@@ -1,8 +1,7 @@
-package main
+package app
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -128,17 +127,23 @@ func (s *BackendSuite) TestTenantDeletionDeletesOnlyItsData() {
 	keptOrg, orgErr := ah.Client(keptCtx).Organization.Query().Only(keptCtx)
 	s.Require().NoError(orgErr)
 
-	_, forbiddenErr := ah.app.mustInvoke[rez.TenantService]().DeleteTenant(goneCtx, gone.Session.TenantID)
+	_, forbiddenErr := ah.app.mustInvoke[rez.TenantService]().DescribeTenant(goneCtx, gone.Session.TenantID)
+	s.ErrorIs(forbiddenErr, errs.ErrForbidden, "only the system can describe a tenant")
+	_, forbiddenErr = ah.app.mustInvoke[rez.TenantService]().DeleteTenant(goneCtx, gone.Session.TenantID)
 	s.ErrorIs(forbiddenErr, errs.ErrForbidden, "only the system can delete a tenant")
 	for _, confirm := range []string{"", keptOrg.AuthProviderID} {
-		var out strings.Builder
-		s.Error(deleteTenant(ctx, ah.app, &out, gone.Session.TenantID, confirm), "confirm %q", confirm)
-		s.Contains(out.String(), goneOrg.AuthProviderID, "the refusal names the accounts id to confirm with")
+		outcome, confirmErr := deleteTenant(ctx, ah.app, gone.Session.TenantID, confirm)
+		s.ErrorIs(confirmErr, ErrTenantDeletionUnconfirmed, "confirm %q", confirm)
+		s.Require().NotNil(outcome)
+		s.Require().NotNil(outcome.Summary)
+		s.Equal(goneOrg.AuthProviderID, outcome.Summary.AuthProviderID, "the refusal names the accounts id to confirm with")
+		s.Nil(outcome.Deletion)
 	}
 	s.Equal(goneBefore, ah.tenantRows(ctx, gone.Session.TenantID), "nothing is deleted without confirmation")
 
-	var out strings.Builder
-	s.Require().NoError(deleteTenant(ctx, ah.app, &out, gone.Session.TenantID, goneOrg.AuthProviderID))
+	outcome, deleteErr := deleteTenant(ctx, ah.app, gone.Session.TenantID, goneOrg.AuthProviderID)
+	s.Require().NoError(deleteErr)
+	s.Require().NotNil(outcome.Deletion)
 
 	for name, count := range ah.tenantRows(ctx, gone.Session.TenantID) {
 		s.Zero(count, "%s names the deleted tenant", name)

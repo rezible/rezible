@@ -417,27 +417,3 @@ func makeDebriefQuestionMatcher(inc *ent.Incident) func(question *ent.IncidentDe
 		return true
 	}
 }
-
-func NewSendIncidentDebriefRequestsWorker(service *DebriefService) jobs.WorkerDefinition {
-	return jobs.DefineWorkerFunc(service.handleSendDebriefRequests)
-}
-
-func NewGenerateIncidentDebriefResponseWorker(service *DebriefService) jobs.WorkerDefinition {
-	return jobs.DefineWorkerFunc(service.handleGenerateDebriefResponse)
-}
-
-func NewGenerateIncidentDebriefSuggestionsWorker(service *DebriefService) jobs.WorkerDefinition {
-	return jobs.DefineWorkerFunc(service.handleGenerateSuggestions)
-}
-
-func (s *DebriefService) handleSendDebriefRequests(ctx context.Context, args jobs.SendIncidentDebriefRequests) error {
-	return s.sendDebriefRequests(ctx, args.IncidentId)
-}
-
-func (s *DebriefService) handleGenerateDebriefResponse(ctx context.Context, args jobs.GenerateIncidentDebriefResponse) error {
-	return s.generateDebriefResponse(ctx, args.DebriefId)
-}
-
-func (s *DebriefService) handleGenerateSuggestions(context.Context, jobs.GenerateIncidentDebriefSuggestions) error {
-	return nil
-}

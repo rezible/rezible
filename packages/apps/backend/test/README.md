@@ -32,7 +32,7 @@ session to a supplied database. It returns `(context.Context, Identity)`; `Ident
 the persisted session, and the context stays local to the caller. Use it when a test needs a
 user session.
 
-Application suite setup, the harness and shared bounded waits live in `cmd/rezible/app_test.go`. The ingestion, investigation and situation detection journeys live in `app_ingest_test.go`, `app_investigation_test.go` and `app_situation_detection_test.go`, respectively, alongside their scenario-specific helpers and models.
+Application suite setup, the harness and shared bounded waits live in `app/app_test.go`. The ingestion, investigation, situation detection and tenant deletion journeys live in `app_ingest_test.go`, `app_investigation_test.go`, `app_situation_detection_test.go` and `app_tenant_deletion_test.go`, respectively, alongside their scenario-specific helpers and models.
 
 The application suite follows the CLI evaluation path: its injector creates and owns the isolated database and dependent services. It does not also call `SetupTestDatabase`. Its harness runs `Application.RunLifecycle` and waits for lifecycle completion before shutting down injector-owned resources. It wraps the application's registered v1 API with `humatest.Wrap` and dispatches through the complete production `Server.Handler()`. Requests use plain test contexts; the outer server middleware initializes the HTTP execution context, and production cookies and Huma security middleware handle authentication. No OIDC login calls or live model/provider calls are involved.
 
@@ -46,8 +46,8 @@ The harness authenticates its Huma test APIs using persisted identities and prod
 
 ```sh
 just test backend ./test ./internal/postgres/pgtestdb -count=1
-just test backend ./cmd/rezible ./test ./pkg/openapi ./internal/postgres/river -count=1
-just test backend ./cmd/rezible -run TestBackendSuite -race -count=3
+just test backend ./app ./test ./pkg/openapi ./internal/postgres/river -count=1
+just test backend ./app -run TestBackendSuite -race -count=3
 just test backend ./internal/postgres/river -run TestJobServiceSuite -race -count=3
 just test backend
 ```

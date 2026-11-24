@@ -27,13 +27,13 @@ type ProviderEventIngester struct {
 	db              rez.Database
 	processors      map[string]rez.ProviderEventProcessor
 	projection      rez.EventProjectionService
-	ingestion       *KnowledgeGraphIngestionService
+	ingestion       rez.KnowledgeGraphIngestionService
 	evidenceSkipped metric.Int64Counter
 }
 
 var _ rez.ProviderEventIngester = (*ProviderEventIngester)(nil)
 
-func NewProviderEventIngester(db rez.Database, processors map[string]rez.ProviderEventProcessor, projection rez.EventProjectionService, ingestion *KnowledgeGraphIngestionService) *ProviderEventIngester {
+func NewProviderEventIngester(db rez.Database, processors map[string]rez.ProviderEventProcessor, projection rez.EventProjectionService, ingestion rez.KnowledgeGraphIngestionService) *ProviderEventIngester {
 	counter, counterErr := otel.Meter("github.com/rezible/rezible").Int64Counter("rezible.knowledge_graph.evidence_skipped", metric.WithDescription("Relationship evidence skipped during projection"))
 	if counterErr != nil {
 		panic("telemetry instruments err: " + counterErr.Error())
@@ -268,6 +268,6 @@ func (s *ProviderEventIngester) ReobserveNormalizedEvent(ctx context.Context, ev
 		if !projected {
 			return nil
 		}
-		return s.ingestion.reobserveEvidence(ctx, eventID, at)
+		return s.ingestion.ReobserveEvidence(ctx, eventID, at)
 	})
 }

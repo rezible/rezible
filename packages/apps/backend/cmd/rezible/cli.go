@@ -5,17 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
+	"text/tabwriter"
 
-	rez "github.com/rezible/rezible"
-	"github.com/rezible/rezible/internal/http"
-	"github.com/rezible/rezible/internal/http/adminpanel"
-	"github.com/rezible/rezible/internal/postgres/migrations"
-	"github.com/rezible/rezible/pkg/execution"
-	oapiv1 "github.com/rezible/rezible/pkg/openapi/v1"
+	"github.com/rezible/rezible/app"
 	"github.com/urfave/cli/v3"
 )
 
@@ -26,18 +21,6 @@ func main() {
 	if runErr := makeApplicationCli().Run(ctx, os.Args); runErr != nil {
 		log.Fatalf("run: %v", runErr)
 	}
-}
-
-// runApplication builds the application with the profiles, runs fn with it, and shuts it down.
-// Each command builds its own, so a command's profiles apply before anything is resolved.
-func runApplication(ctx context.Context, fn func(context.Context, *Application) error, profiles ...Package) error {
-	app := NewApplication(profiles...)
-	appCtx, initErr := app.Init(ctx, true)
-	if initErr != nil {
-		return fmt.Errorf("init application: %w", initErr)
-	}
-	runErr := fn(appCtx, app)
-	return errors.Join(runErr, app.Shutdown(appCtx))
 }
 
 func makeApplicationCli() *cli.Command {
@@ -61,20 +44,7 @@ var (
 		Name:  "serve",
 		Usage: "Run rezible server",
 		Action: func(ctx context.Context, cmd *cli.Command) error {
-			return runApplication(ctx, func(ctx context.Context, app *Application) error {
-				if prepareErr := app.prepare(); prepareErr != nil {
-					return prepareErr
-				}
-				if app.mustInvoke[rez.Config]().HttpServer.Auth.EnableDevSkipMode {
-					slog.WarnContext(ctx, "Auth dev skip mode is on: every API request runs as the development admin")
-				}
-				if seedErr := seedDevelopmentIdentity(ctx, app); seedErr != nil {
-					return fmt.Errorf("seed development identity: %w", seedErr)
-				}
-				return app.With(func(server *http.Server) error {
-					return app.RunLifecycle(ctx, server)
-				})
-			})
+			return app.Serve(ctx)
 		},
 	}
 
@@ -82,12 +52,12 @@ var (
 		Name:  "print-config",
 		Usage: "print loaded configuration",
 		Action: func(ctx context.Context, cmd *cli.Command) error {
-			return runApplication(ctx, func(ctx context.Context, app *Application) error {
-				return app.With(func(cfg rez.Config) error {
-					_, printErr := fmt.Fprintln(cmd.Writer, cfg.Format())
-					return printErr
-				})
-			})
+			formatted, cfgErr := app.FormatConfig(ctx)
+			if cfgErr != nil {
+				return cfgErr
+			}
+			_, printErr := fmt.Fprintln(cmd.Writer, formatted)
+			return printErr
 		},
 	}
 
@@ -96,18 +66,7 @@ var (
 		Usage: "Print the OpenAPI spec",
 		Flags: []cli.Flag{&cli.BoolFlag{Name: "json"}},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
-			specFmt := oapiv1.SpecFormatYAML
-			if cmd.Bool("json") {
-				specFmt = oapiv1.SpecFormatJSON
-			}
-			spec, marshalErr := oapiv1.GetEncodedSpec(specFmt)
-			if marshalErr != nil {
-				return fmt.Errorf("encoded spec: %w", marshalErr)
-			}
-			if _, writeErr := cmd.Writer.Write(spec); writeErr != nil {
-				return fmt.Errorf("writing spec: %w", writeErr)
-			}
-			return nil
+			return app.PrintSpec(cmd.Writer, cmd.Bool("json"))
 		},
 	}
 )
@@ -116,18 +75,7 @@ var setupDemoCommand = &cli.Command{
 	Name:  "setup-demo",
 	Usage: "Create a local incident workspace for the development user",
 	Action: func(ctx context.Context, cmd *cli.Command) error {
-		return runApplication(ctx, func(ctx context.Context, app *Application) error {
-			return app.runLifecycleFunc(ctx, func(ctx context.Context) error {
-				if seedErr := seedDevelopmentIdentity(ctx, app); seedErr != nil {
-					return fmt.Errorf("seed development identity: %w", seedErr)
-				}
-				sess, sessErr := createDevelopmentSession(ctx, app)
-				if sessErr != nil {
-					return fmt.Errorf("seed development identity: %w", sessErr)
-				}
-				return seedDemoData(execution.NewUserContext(ctx, sess), app)
-			})
-		})
+		return app.SetupDemo(ctx)
 	},
 }
 
@@ -139,11 +87,7 @@ var adminCommands = &cli.Command{
 			Name:  "panel",
 			Usage: "Run the admin panel on its private listener",
 			Action: func(ctx context.Context, cmd *cli.Command) error {
-				return runApplication(ctx, func(ctx context.Context, app *Application) error {
-					return app.With(func(cfg rez.Config) error {
-						return adminpanel.Run(ctx, cfg.AdminPanel, app.mustInvoke[rez.Database]())
-					})
-				})
+				return app.RunAdminPanel(ctx)
 			},
 		},
 		{
@@ -162,13 +106,29 @@ var adminCommands = &cli.Command{
 						Usage: "the organization's accounts id; without it, the tenant is described and nothing is deleted",
 					}},
 					Action: func(ctx context.Context, cmd *cli.Command) error {
-						return runApplication(ctx, func(ctx context.Context, app *Application) error {
-							// Registering the workers builds the job client that cancels the tenant's running jobs.
-							if prepareErr := app.prepare(); prepareErr != nil {
-								return prepareErr
+						outcome, deleteErr := app.DeleteTenant(ctx, cmd.IntArg("tenant-id"), cmd.String("confirm"))
+						if outcome != nil && outcome.Deletion != nil {
+							s := outcome.Summary
+							d := outcome.Deletion
+							_, printErr := fmt.Fprintf(cmd.Writer, "Deleted tenant %d: organization %q, accounts id %s, %d users and all its data; "+
+								"%d jobs deleted and %d running jobs cancelled; %d outbox messages deleted.\n",
+								s.TenantID, s.OrganizationName, s.AuthProviderID, s.UserCount,
+								d.DeletedJobs, d.CancelledJobs, d.DeletedMessages)
+							return errors.Join(printErr, deleteErr)
+						}
+						if errors.Is(deleteErr, app.ErrTenantDeletionUnconfirmed) && outcome != nil && outcome.Summary != nil {
+							s := outcome.Summary
+							if _, printErr := fmt.Fprintf(cmd.Writer, "Tenant %d: organization %q, accounts id %s, %d users.\n",
+								s.TenantID, s.OrganizationName, s.AuthProviderID, s.UserCount); printErr != nil {
+								return errors.Join(printErr, deleteErr)
 							}
-							return deleteTenant(ctx, app, cmd.Writer, cmd.IntArg("tenant-id"), cmd.String("confirm"))
-						})
+							refusalErr := fmt.Errorf("nothing deleted: --confirm must be the organization's accounts id")
+							if deleteErr != app.ErrTenantDeletionUnconfirmed {
+								return errors.Join(refusalErr, deleteErr)
+							}
+							return refusalErr
+						}
+						return deleteErr
 					},
 				},
 			},
@@ -187,7 +147,7 @@ var migrationsCommands = &cli.Command{
 				if cmd.Args().Len() != 0 {
 					return fmt.Errorf("migrations apply takes no arguments")
 				}
-				return withMigrationDatabase(ctx, migrations.Apply)
+				return app.ApplyMigrations(ctx)
 			},
 		},
 		{
@@ -199,40 +159,58 @@ var migrationsCommands = &cli.Command{
 				Config:    cli.StringConfig{TrimSpace: true},
 			}},
 			Action: func(ctx context.Context, cmd *cli.Command) error {
-				name := cmd.StringArg("name")
-				if !migrationName.MatchString(name) {
-					return fmt.Errorf("invalid migration name %q: use lowercase snake_case", name)
+				files, createErr := app.CreateMigration(ctx, cmd.StringArg("name"))
+				if createErr != nil {
+					return createErr
 				}
-				return runApplication(ctx, func(ctx context.Context, app *Application) error {
-					return app.With(func(cfg rez.PostgresConfig) error {
-						return createMigration(ctx, cfg, name, cmd.Writer)
-					})
-				})
+				if len(files) == 0 {
+					_, writeErr := fmt.Fprintln(cmd.Writer, "no schema changes")
+					return writeErr
+				}
+				for _, file := range files {
+					if _, writeErr := fmt.Fprintln(cmd.Writer, file); writeErr != nil {
+						return writeErr
+					}
+				}
+				return nil
 			},
 		},
 		{
 			Name:  "regenerate-init",
 			Usage: "Replace every migration with a single 0001_init.sql planned from the schema",
 			Action: func(ctx context.Context, cmd *cli.Command) error {
-				return runApplication(ctx, func(ctx context.Context, app *Application) error {
-					return app.With(func(cfg rez.PostgresConfig) error {
-						return regenerateInitMigration(ctx, cfg)
-					})
-				})
+				return app.RegenerateInitMigration(ctx)
 			},
 		},
 		{
 			Name:  "status",
 			Usage: "Show applied and pending migrations",
 			Action: func(ctx context.Context, cmd *cli.Command) error {
-				return outputMigrationStatus(ctx, cmd.Writer)
+				status, statusErr := app.MigrationStatus(ctx)
+				if statusErr != nil {
+					return statusErr
+				}
+				for _, group := range []struct {
+					name  string
+					files []string
+				}{{"Applied", status.Applied}, {"Pending", status.Pending}} {
+					if _, writeErr := fmt.Fprintln(cmd.Writer, group.name+":"); writeErr != nil {
+						return writeErr
+					}
+					for _, file := range group.files {
+						if _, writeErr := fmt.Fprintln(cmd.Writer, "  "+file); writeErr != nil {
+							return writeErr
+						}
+					}
+				}
+				return nil
 			},
 		},
 		{
 			Name:  "update-checksum",
 			Usage: "Update the database migrations checksum file",
 			Action: func(ctx context.Context, cmd *cli.Command) error {
-				return migrations.UpdateChecksum()
+				return app.UpdateMigrationsChecksum()
 			},
 		},
 	},
@@ -257,9 +235,15 @@ var (
 		Name:  "list",
 		Usage: "List evaluation targets",
 		Action: func(ctx context.Context, cmd *cli.Command) error {
-			return runApplication(ctx, func(ctx context.Context, app *Application) error {
-				return printEvalTargets(cmd.Writer, app)
-			})
+			targets, listErr := app.ListEvalTargets()
+			if listErr != nil {
+				return listErr
+			}
+			table := tabwriter.NewWriter(cmd.Writer, 0, 0, 3, ' ', 0)
+			for _, target := range targets {
+				_, _ = fmt.Fprintf(table, "%s\t%s\t%s\n", target.Name, target.Kind, target.Description)
+			}
+			return table.Flush()
 		},
 	}
 	evalsRunCommand = &cli.Command{
@@ -277,8 +261,7 @@ var (
 			&cli.StringFlag{Name: "out", Usage: "directory for the results (default .evals/<target>-<time>)"},
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
-			er := newEvalRunner(cmd.StringArg("target"), cmd.Int("runs"), cmd.String("out"))
-			return er.run(ctx, cmd.Writer)
+			return app.RunEval(ctx, cmd.StringArg("target"), cmd.Int("runs"), cmd.String("out"), cmd.Writer)
 		},
 	}
 )

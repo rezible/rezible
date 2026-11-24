@@ -83,7 +83,7 @@ func (s *IncidentsHandlerSuite) TestReferencesToAnotherTenantAreNotFound() {
 	msgs := mocks.NewMockMessageQueue(s.T())
 	orgs, orgsErr := db.NewOrganizationService(tdb)
 	s.Require().NoError(orgsErr)
-	situations, situationsErr := db.NewSituationService(rez.SituationsConfig{}, tdb, test.NewClock(time.Now()), jobService, msgs, nil, nil, nil, nil, noJudge{t: s.T()})
+	situations, situationsErr := db.NewSituationService(rez.SituationsConfig{}, tdb, test.NewClock(time.Now()), jobService, msgs, nil, nil, nil, nil, noJudge{t: s.T()}, nil)
 	s.Require().NoError(situationsErr)
 	retros, retrosErr := db.NewRetrospectiveService(tdb, jobService)
 	s.Require().NoError(retrosErr)

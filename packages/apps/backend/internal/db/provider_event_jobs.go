@@ -16,8 +16,12 @@ import (
 	"github.com/rezible/rezible/pkg/jobs"
 )
 
-func NewProcessProviderEventWorker(service *ProviderEventPipelineService) jobs.WorkerDefinition {
-	return jobs.DefineWorkerFunc(service.HandleProcessEventJob)
+func (s *ProviderEventPipelineService) JobWorkers() []jobs.WorkerDefinition {
+	return []jobs.WorkerDefinition{
+		jobs.DefineWorkerFunc(s.HandleProcessEventJob),
+		jobs.DefineWorker(river.WorkFunc(s.HandleEventProjectionJob)),
+		jobs.DefineWorkerFunc(s.HandleEventReobservationJob),
+	}
 }
 
 func (s *ProviderEventPipelineService) HandleProcessEventJob(ctx context.Context, args *jobs.ProcessProviderEventArgs) error {
@@ -56,10 +60,6 @@ func (s *ProviderEventPipelineService) processAndQueueProjections(ctx context.Co
 // The fifth projection attempt records missing endpoints instead of retrying them. It must stay below
 // jobs.ProjectNormalizedEventMaxAttempts.
 const missingEndpointSkipAttempt = 5
-
-func NewProjectNormalizedEventWorker(service *ProviderEventPipelineService) jobs.WorkerDefinition {
-	return jobs.DefineWorker(river.WorkFunc(service.HandleEventProjectionJob))
-}
 
 func (s *ProviderEventPipelineService) HandleEventProjectionJob(ctx context.Context, job *river.Job[jobs.ProjectNormalizedEvent]) error {
 	return s.classifyEventJobError(ctx, job.Args.EventId, eventOperationProjection, s.ingester.ProjectNormalizedEvent(ctx, job.Args.EventId, job.Attempt < missingEndpointSkipAttempt))
@@ -113,10 +113,6 @@ func (s *ProviderEventPipelineService) classifyEventJobError(ctx context.Context
 		return fmt.Errorf("mark event failed: %w", markErr)
 	}
 	return river.JobCancel(jobErr)
-}
-
-func NewReobserveNormalizedEventWorker(service *ProviderEventPipelineService) jobs.WorkerDefinition {
-	return jobs.DefineWorkerFunc(service.HandleEventReobservationJob)
 }
 
 func (s *ProviderEventPipelineService) HandleEventReobservationJob(ctx context.Context, args jobs.ReobserveNormalizedEvent) error {

@@ -701,8 +701,10 @@ func (s *IntegrationsService) RequestIntegrationEventSync(ctx context.Context, i
 	return insertErr
 }
 
-func NewSyncScheduledIntegrationSourcesWorker(service *IntegrationsService) jobs.WorkerDefinition {
-	return jobs.DefineWorkerFunc(service.syncScheduledIntegrationSources)
+func (s *IntegrationsService) JobWorkers() []jobs.WorkerDefinition {
+	return []jobs.WorkerDefinition{
+		jobs.DefineWorkerFunc(s.syncScheduledIntegrationSources),
+	}
 }
 
 // syncScheduledIntegrationSources queues a sync of the scheduled sources of every installation whose integration

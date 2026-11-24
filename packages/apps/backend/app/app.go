@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"context"
@@ -43,13 +43,25 @@ type (
 	}
 )
 
-// NewApplication builds the application's container. The profiles adjust it for one way of running it; they
-// are applied by Init, after the packages that need its context.
+// NewApplication builds an Application configured with profiles. The injector is built by Init,
+// after which the profiles are applied before anything is resolved.
 func NewApplication(profiles ...Package) *Application {
-	i := do.NewWithOpts(&do.InjectorOpts{}, basePackages)
-	shutdownCtx, startShutdown := context.WithCancel(context.Background())
-	do.ProvideValue[rez.ShutdownSignal](i, shutdownSignal{ctx: shutdownCtx})
-	return &Application{i: i, profiles: profiles, startShutdown: startShutdown}
+	return &Application{profiles: profiles}
+}
+
+// runApplication builds the application with the profiles, runs fn with it, and shuts it down.
+// Each command builds its own, so a command's profiles apply before anything is resolved.
+func runApplication(ctx context.Context, fn func(context.Context, *Application) error, profiles ...Package) error {
+	a := NewApplication(profiles...)
+	appCtx, initErr := a.Init(ctx, true)
+	if initErr != nil {
+		return fmt.Errorf("init application: %w", initErr)
+	}
+	runErr := fn(appCtx, a)
+	if shutdownErr := a.Shutdown(appCtx); shutdownErr != nil {
+		return errors.Join(runErr, shutdownErr)
+	}
+	return runErr
 }
 
 type shutdownSignal struct {
@@ -83,7 +95,11 @@ func (a *Application) With[T any](fn func(T) error) error {
 func (a *Application) Init(ctx context.Context, withTelemetry bool) (context.Context, error) {
 	ctx = execution.NewRootContext(ctx, execution.KindAnonymous, execution.SourceCLI)
 
-	applicationPackages(ctx)(a.i)
+	a.i = do.NewWithOpts(&do.InjectorOpts{}, applicationPackages(ctx))
+	shutdownCtx, startShutdown := context.WithCancel(context.Background())
+	a.startShutdown = startShutdown
+	do.ProvideValue(a.i, shutdownSignal{ctx: shutdownCtx})
+	do.Bind[shutdownSignal, rez.ShutdownSignal]()(a.i)
 	for _, profile := range a.profiles {
 		profile(a.i)
 	}
@@ -116,12 +132,14 @@ func (a *Application) initTelemetry(ctx context.Context) error {
 func (a *Application) Shutdown(ctx context.Context) error {
 	cancelCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
-	shutdown := a.i.ShutdownWithContext(cancelCtx)
 	var shutdownErr error
-	for sd, sErr := range shutdown.Errors {
-		if !errors.Is(sErr, context.Canceled) {
-			fmt.Printf("\n\t[%s] ERROR: %s\n", sd.Service, sErr.Error())
-			shutdownErr = errors.Join(shutdownErr, sErr)
+	if a.i != nil {
+		shutdown := a.i.ShutdownWithContext(cancelCtx)
+		for sd, sErr := range shutdown.Errors {
+			if !errors.Is(sErr, context.Canceled) {
+				fmt.Printf("\n\t[%s] ERROR: %s\n", sd.Service, sErr.Error())
+				shutdownErr = errors.Join(shutdownErr, sErr)
+			}
 		}
 	}
 	a.shutdownTelemetry(cancelCtx)

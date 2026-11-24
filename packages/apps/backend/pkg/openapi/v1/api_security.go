@@ -57,30 +57,32 @@ func MethodSecuritySchemes() map[string]*SecurityScheme {
 	}
 }
 
-type authSessionCookie struct {
+type AuthSessionCookie struct {
 	path string
 }
 
-func NewAppAuthSessionCookie(path string) rez.AppAuthSessionCookie {
-	return &authSessionCookie{path: path}
+var _ rez.AppAuthSessionCookie = (*AuthSessionCookie)(nil)
+
+func NewAppAuthSessionCookie(path string) *AuthSessionCookie {
+	return &AuthSessionCookie{path: path}
 }
 
-func (c *authSessionCookie) Set(w http.ResponseWriter, sess *ent.UserAuthSession) {
+func (c *AuthSessionCookie) Set(w http.ResponseWriter, sess *ent.UserAuthSession) {
 	c.set(w, sess.ID.String(), int(time.Until(sess.ExpiresAt).Seconds()))
 }
 
-func (c *authSessionCookie) Get(r *http.Request) (uuid.UUID, error) {
+func (c *AuthSessionCookie) Get(r *http.Request) (uuid.UUID, error) {
 	if cookie, cookieErr := r.Cookie(AppAuthSessionCookieName); cookieErr == nil {
 		return uuid.Parse(cookie.Value)
 	}
 	return uuid.Nil, nil
 }
 
-func (c *authSessionCookie) Clear(w http.ResponseWriter) {
+func (c *AuthSessionCookie) Clear(w http.ResponseWriter) {
 	c.set(w, "", -1)
 }
 
-func (c *authSessionCookie) set(w http.ResponseWriter, value string, maxAge int) {
+func (c *AuthSessionCookie) set(w http.ResponseWriter, value string, maxAge int) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     AppAuthSessionCookieName,
 		Path:     c.path,

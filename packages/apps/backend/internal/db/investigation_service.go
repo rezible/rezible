@@ -85,17 +85,12 @@ func (s *InvestigationService) requestReconcile(ctx context.Context, investigati
 	return nil
 }
 
-type ReconcileInvestigationWorker struct {
-	jobs.WorkerDefaults[jobs.ReconcileInvestigation]
-	investigations *InvestigationService
-}
-
-func NewReconcileInvestigationWorker(investigations *InvestigationService) *ReconcileInvestigationWorker {
-	return &ReconcileInvestigationWorker{investigations: investigations}
-}
-
-func (w *ReconcileInvestigationWorker) Work(ctx context.Context, job *jobs.Job[jobs.ReconcileInvestigation]) error {
-	return w.investigations.ReconcileInvestigation(ctx, job.Args.InvestigationID)
+func (s *InvestigationService) JobWorkers() []jobs.WorkerDefinition {
+	return []jobs.WorkerDefinition{
+		jobs.DefineWorkerFunc(func(ctx context.Context, args jobs.ReconcileInvestigation) error {
+			return s.ReconcileInvestigation(ctx, args.InvestigationID)
+		}),
+	}
 }
 
 func (s *InvestigationService) CreateInvestigation(ctx context.Context, params rez.CreateInvestigationParams) (*ent.Investigation, error) {

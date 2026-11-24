@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/ent/user"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/execution"
 	oapi "github.com/rezible/rezible/pkg/openapi/v1"
@@ -25,6 +26,22 @@ type SecurityProvider struct {
 
 func NewRequestSecurityProvider(sess rez.AuthSessionService, cookie rez.AppAuthSessionCookie) *SecurityProvider {
 	return &SecurityProvider{sessions: sess, cookie: cookie}
+}
+
+func DevelopmentAuthSession() *rez.UserAuthProviderSession {
+	return &rez.UserAuthProviderSession{
+		User: ent.User{
+			Email:          "test@dev.rezible.com",
+			Name:           "Dev User",
+			AuthProviderID: "dev-user",
+		},
+		Org: ent.Organization{
+			Name:           "Dev Org",
+			AuthProviderID: "dev-org",
+		},
+		Role:      user.RoleAdmin,
+		ExpiresAt: time.Now().Add(time.Hour),
+	}
 }
 
 func (v *SecurityProvider) CreateRequestSecurityContext(w http.ResponseWriter, r *http.Request) (context.Context, error) {

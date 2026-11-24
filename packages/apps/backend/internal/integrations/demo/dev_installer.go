@@ -30,8 +30,23 @@ type ObservationProcessor interface {
 	ProcessObservation(ctx context.Context, ref rez.SituationObservationRef) error
 }
 
-func SeedDemoData(
-	ctx context.Context,
+type Seeder struct {
+	integrations   rez.IntegrationService
+	db             rez.Database
+	knowledge      rez.KnowledgeGraphQueryService
+	orgs           rez.OrganizationService
+	incidents      rez.IncidentDetailsService
+	management     rez.IncidentManagementService
+	retrospectives rez.RetrospectiveService
+	systemAnalysis rez.SystemAnalysisService
+	events         rez.EventsService
+	situations     rez.SituationService
+	observations   ObservationProcessor
+	ingester       rez.ProviderEventIngester
+}
+
+func NewSeeder(
+	integrations rez.IntegrationService,
 	db rez.Database,
 	knowledge rez.KnowledgeGraphQueryService,
 	orgs rez.OrganizationService,
@@ -43,11 +58,9 @@ func SeedDemoData(
 	situations rez.SituationService,
 	observations ObservationProcessor,
 	ingester rez.ProviderEventIngester,
-	installation *ent.Integration,
-) error {
-	s := &dataSeeder{
-		ingester:       ingester,
-		installation:   installation,
+) *Seeder {
+	return &Seeder{
+		integrations:   integrations,
 		db:             db,
 		knowledge:      knowledge,
 		orgs:           orgs,
@@ -58,8 +71,30 @@ func SeedDemoData(
 		events:         events,
 		situations:     situations,
 		observations:   observations,
+		ingester:       ingester,
 	}
-	return s.seedData(ctx)
+}
+
+func (s *Seeder) Seed(ctx context.Context) error {
+	installation, installErr := s.integrations.InstallNew(ctx, ProviderName, []byte("{}"))
+	if installErr != nil {
+		return fmt.Errorf("install demo integration: %w", installErr)
+	}
+	ds := &dataSeeder{
+		ingester:       s.ingester,
+		installation:   installation.Integration(),
+		db:             s.db,
+		knowledge:      s.knowledge,
+		orgs:           s.orgs,
+		incidents:      s.incidents,
+		management:     s.management,
+		retrospectives: s.retrospectives,
+		systemAnalysis: s.systemAnalysis,
+		events:         s.events,
+		situations:     s.situations,
+		observations:   s.observations,
+	}
+	return ds.seedData(ctx)
 }
 
 type dataSeeder struct {

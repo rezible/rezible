@@ -177,6 +177,9 @@ type (
 
 	KnowledgeGraphIngestionService interface {
 		IngestEvidence(context.Context, *ent.NormalizedEvent, ...KnowledgeEvidenceRef) error
+		// ReobserveEvidence refreshes repeatable evidence for an already-projected event. It must run inside
+		// the caller's transaction under the event's projection lock, before any identity locks are acquired.
+		ReobserveEvidence(ctx context.Context, eventID uuid.UUID, at time.Time) error
 		ResolveInternalSubject(context.Context, KnowledgeSubjectRef) (*ent.KnowledgeSubjectAlias, error)
 		// MergeEntities merges the two entities holding a proposal's values into the older one, in the caller's
 		// transaction when there is one. It refuses, with ErrConflict, entities that are not services or
@@ -842,9 +845,17 @@ type (
 	}
 
 	TenantService interface {
+		DescribeTenant(ctx context.Context, tenantID int) (*TenantSummary, error)
 		// DeleteTenant deletes the tenant and all its data, its jobs and its outbox messages, in one
 		// transaction. Only the system can delete a tenant.
 		DeleteTenant(ctx context.Context, tenantID int) (*TenantDeletion, error)
+	}
+
+	TenantSummary struct {
+		TenantID         int
+		OrganizationName string
+		AuthProviderID   string
+		UserCount        int
 	}
 
 	// TenantDeletion is what deleting a tenant removed.
@@ -1117,8 +1128,8 @@ type (
 	}
 
 	StartAgentProviderReadParams struct {
-		AgentTurnID     uuid.UUID
-		ToolName        string
+		AgentTurnID uuid.UUID
+		ToolName    string
 		// SubjectEntityID is the entity the read is about: a service, or an alert.
 		SubjectEntityID uuid.UUID
 		// IntegrationID is the installation that runs the read.

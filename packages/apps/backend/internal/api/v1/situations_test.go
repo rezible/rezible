@@ -42,7 +42,7 @@ func (s *SituationsHandlerSuite) TestGetSituationByReference() {
 			SetOpenedAt(time.Now())
 		createSituation.ExecX(ctx)
 	}
-	situations, situationsErr := db.NewSituationService(rez.SituationsConfig{}, tdb, test.NewClock(time.Now()), nil, nil, nil, nil, nil, nil, noJudge{t: s.T()})
+	situations, situationsErr := db.NewSituationService(rez.SituationsConfig{}, tdb, test.NewClock(time.Now()), nil, nil, nil, nil, nil, nil, noJudge{t: s.T()}, nil)
 	s.Require().NoError(situationsErr)
 
 	api := newUserAPI(s.T(), identity.Session)

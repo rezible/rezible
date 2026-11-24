@@ -56,7 +56,13 @@ type (
 	operations struct{ Handler }
 
 	API openapi.API
+
+	ServerAPI struct {
+		openapi.API
+	}
 )
+
+var _ API = (*ServerAPI)(nil)
 
 func makeConfig() openapi.Config {
 	cfg := huma.DefaultConfig("Rezible API", "0.0.1")
@@ -76,7 +82,7 @@ func makeConfig() openapi.Config {
 }
 
 // MakeApi builds the API. Operations of unfinished features answer 404 unless enableUnfinished is set.
-func MakeApi(h Handler, enableUnfinished bool) API {
+func MakeApi(h Handler, enableUnfinished bool) *ServerAPI {
 	o := operations{Handler: h}
 
 	api := humago.NewWithPrefix(http.NewServeMux(), VersionPrefix, makeConfig())
@@ -93,10 +99,10 @@ func MakeApi(h Handler, enableUnfinished bool) API {
 	autoRegisterEnumAliases(api, o)
 	huma.AutoRegister(api, o)
 
-	return api
+	return &ServerAPI{API: api}
 }
 
-func makeUnhandledApi() API {
+func makeUnhandledApi() *ServerAPI {
 	return MakeApi(operations{}, false)
 }
 

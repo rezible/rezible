@@ -82,7 +82,7 @@ type SituationService struct {
 	limitedJudgments metric.Int64Counter
 }
 
-func NewSituationService(cfg rez.SituationsConfig, db rez.Database, clock rez.Clock, js rez.JobService, msgs rez.MessageQueue, investigations rez.InvestigationService, agents rez.AiAgentSessionService, analyses rez.SystemAnalysisService, graph rez.KnowledgeGraphQueryService, judge rezai.JudgeSituationCandidateWorkflow, sources ...rez.SituationObservationSource) (*SituationService, error) {
+func NewSituationService(cfg rez.SituationsConfig, db rez.Database, clock rez.Clock, js rez.JobService, msgs rez.MessageQueue, investigations rez.InvestigationService, agents rez.AiAgentSessionService, analyses rez.SystemAnalysisService, graph rez.KnowledgeGraphQueryService, judge rezai.JudgeSituationCandidateWorkflow, sources []rez.SituationObservationSource) (*SituationService, error) {
 	if judge == nil {
 		return nil, fmt.Errorf("situation judge workflow is required")
 	}
@@ -109,6 +109,20 @@ func NewSituationService(cfg rez.SituationsConfig, db rez.Database, clock rez.Cl
 		s.sources[source.SituationObservationKind()] = source
 	}
 	return s, nil
+}
+
+func (s *SituationService) JobWorkers() []jobs.WorkerDefinition {
+	return []jobs.WorkerDefinition{
+		jobs.DefineWorkerFunc(func(ctx context.Context, args jobs.ProcessSituationObservation) error {
+			return s.ProcessObservation(ctx, args.Ref)
+		}),
+		jobs.DefineWorkerFunc(func(ctx context.Context, _ *jobs.RefreshObservationScopes) error {
+			return s.RefreshObservationScopes(ctx)
+		}),
+		jobs.DefineWorkerFunc(func(ctx context.Context, args jobs.EvaluateSituation) error {
+			return s.EvaluateSituation(ctx, args.SituationID)
+		}),
+	}
 }
 
 func (s *SituationService) withSituationMembership(query *ent.SituationQuery) *ent.SituationQuery {

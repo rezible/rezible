@@ -114,7 +114,7 @@ func (s *SituationServiceSuite) newFixture(tdb rez.Database) *situationServiceFi
 	s.Require().NoError(agentServiceErr)
 	investigations := NewInvestigationService(tdb, agentService, jobService, messageQueue, analysisService)
 	h.agents = agentService
-	situationService, situationServiceErr := NewSituationService(rez.SituationsConfig{}, tdb, h.clock, jobService, messageQueue, investigations, agentService, analysisService, knowledgeQuery, offJudge{t: s.T()}, alerts)
+	situationService, situationServiceErr := NewSituationService(rez.SituationsConfig{}, tdb, h.clock, jobService, messageQueue, investigations, agentService, analysisService, knowledgeQuery, offJudge{t: s.T()}, []rez.SituationObservationSource{alerts})
 	s.Require().NoError(situationServiceErr)
 	h.alerts = alerts
 	h.situations = situationService

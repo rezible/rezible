@@ -842,8 +842,8 @@ func (s *KnowledgeGraphIngestionService) repeatableEvidenceQuery(ctx context.Con
 		WithSubjectAlias(func(q *ent.KnowledgeSubjectAliasQuery) { q.WithRelationship() })
 }
 
-// reobserveEvidence runs under the event's projection lock, before any identity locks in the transaction.
-func (s *KnowledgeGraphIngestionService) reobserveEvidence(ctx context.Context, eventID uuid.UUID, at time.Time) error {
+// ReobserveEvidence runs under the event's projection lock, before any identity locks in the transaction.
+func (s *KnowledgeGraphIngestionService) ReobserveEvidence(ctx context.Context, eventID uuid.UUID, at time.Time) error {
 	query := s.repeatableEvidenceQuery(ctx, eventID)
 	rows, queryErr := query.All(ctx)
 	if queryErr != nil {

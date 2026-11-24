@@ -7,6 +7,8 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/ent/organization"
+	"github.com/rezible/rezible/ent/user"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/execution"
 )
@@ -20,6 +22,31 @@ type TenantService struct {
 
 func NewTenantService(db rez.Database, jobs rez.JobService, msgs rez.MessageQueue) *TenantService {
 	return &TenantService{db: db, jobs: jobs, msgs: msgs}
+}
+
+func (s *TenantService) DescribeTenant(ctx context.Context, tenantID int) (*rez.TenantSummary, error) {
+	if !execution.GetContext(ctx).IsSystem() {
+		return nil, fmt.Errorf("%w: only the system can describe a tenant", errs.ErrForbidden)
+	}
+	client := s.db.Client(ctx)
+	org, orgErr := client.Organization.Query().
+		Where(organization.TenantID(tenantID)).
+		Only(ctx)
+	if orgErr != nil {
+		return nil, fmt.Errorf("read organization of tenant %d: %w", tenantID, orgErr)
+	}
+	users, countErr := client.User.Query().
+		Where(user.TenantID(tenantID)).
+		Count(ctx)
+	if countErr != nil {
+		return nil, fmt.Errorf("count users of tenant %d: %w", tenantID, countErr)
+	}
+	return &rez.TenantSummary{
+		TenantID:         tenantID,
+		OrganizationName: org.Name,
+		AuthProviderID:   org.AuthProviderID,
+		UserCount:        users,
+	}, nil
 }
 
 // DeleteTenant deletes the tenant's jobs and outbox messages, then the tenant, whose rows every tenant-scoped

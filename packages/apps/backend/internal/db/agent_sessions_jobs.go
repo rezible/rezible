@@ -691,8 +691,10 @@ func (w *InvokeAgentTurnWorker) replaceTurnOutputMessages(ctx context.Context, t
 // session was created if it never ran a turn.
 const agentTranscriptRetention = 90 * 24 * time.Hour
 
-func NewPruneAgentTranscriptsWorker(service *AiAgentSessionService) jobs.WorkerDefinition {
-	return jobs.DefineWorkerFunc(service.pruneTranscripts)
+func (s *AiAgentSessionService) JobWorkers() []jobs.WorkerDefinition {
+	return []jobs.WorkerDefinition{
+		jobs.DefineWorkerFunc(s.pruneTranscripts),
+	}
 }
 
 // pruneTranscripts prunes every session past retention, each under its own tenant. It runs as the system, since

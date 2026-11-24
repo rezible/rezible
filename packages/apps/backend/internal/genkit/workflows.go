@@ -33,7 +33,7 @@ func NewWorkflowBuilder(runtime *AiRuntime, runner rez.AiWorkflowRunner) *Workfl
 	}
 }
 
-func (b *WorkflowBuilder) DefineWorkflow[I, O any](name string, run func(context.Context, I) (O, error)) (rez.AiWorkflow[I, O], error) {
+func (b *WorkflowBuilder) DefineWorkflow[I, O any](name string, run func(context.Context, I) (O, error)) (*Workflow[I, O], error) {
 	if b == nil || b.runtime == nil {
 		return nil, fmt.Errorf("AI runtime is required")
 	}
@@ -65,10 +65,10 @@ func (b *WorkflowBuilder) DefineWorkflow[I, O any](name string, run func(context
 		})
 		return output, executeErr
 	})
-	return &typedWorkflow[I, O]{flow: flow}, nil
+	return &Workflow[I, O]{flow: flow}, nil
 }
 
-func (b *WorkflowBuilder) DefinePromptWorkflow[I rez.ValidatingInput, O any](def rezai.AiPromptWorkflowDefinition[I, O]) (rez.AiWorkflow[I, O], error) {
+func (b *WorkflowBuilder) DefinePromptWorkflow[I rez.ValidatingInput, O any](def rezai.AiPromptWorkflowDefinition[I, O]) (*Workflow[I, O], error) {
 	if strings.TrimSpace(def.Name) == "" {
 		return nil, fmt.Errorf("workflow definition name is required")
 	}
@@ -112,10 +112,10 @@ func (b *WorkflowBuilder) buildPromptWorkflowOpts[I rez.ValidatingInput, O any](
 	return opts
 }
 
-type typedWorkflow[I, O any] struct {
+type Workflow[I, O any] struct {
 	flow *core.Flow[I, O, struct{}]
 }
 
-func (w *typedWorkflow[I, O]) Run(ctx context.Context, input I) (O, error) {
+func (w *Workflow[I, O]) Run(ctx context.Context, input I) (O, error) {
 	return w.flow.Run(ctx, input)
 }

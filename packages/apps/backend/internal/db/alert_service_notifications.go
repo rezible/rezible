@@ -421,8 +421,10 @@ func (s *AlertService) storeAlertEpisodeState(ctx context.Context, definition *e
 	return nil
 }
 
-func NewSettleAlertEpisodeWorker(service *AlertService) jobs.WorkerDefinition {
-	return jobs.DefineWorkerFunc(service.settleAlertEpisode)
+func (s *AlertService) JobWorkers() []jobs.WorkerDefinition {
+	return []jobs.WorkerDefinition{
+		jobs.DefineWorkerFunc(s.settleAlertEpisode),
+	}
 }
 
 // settleAlertEpisode stores an episode's state at a deadline and schedules the next one.

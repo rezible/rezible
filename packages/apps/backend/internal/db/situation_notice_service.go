@@ -72,8 +72,11 @@ func (s *SituationNoticeService) MessageHandlers() []rez.MessageEventHandler {
 	}
 }
 
-func NewSyncSituationNoticesWorker(service *SituationNoticeService) jobs.WorkerDefinition {
-	return jobs.DefineWorker[jobs.SyncSituationNotices](&syncSituationNoticesWorker{service: service})
+func (s *SituationNoticeService) JobWorkers() []jobs.WorkerDefinition {
+	return []jobs.WorkerDefinition{
+		jobs.DefineWorker[jobs.SyncSituationNotices](&syncSituationNoticesWorker{service: s}),
+		jobs.DefineWorker[jobs.DeliverSituationNotice](&deliverSituationNoticeWorker{service: s}),
+	}
 }
 
 type syncSituationNoticesWorker struct {
@@ -83,10 +86,6 @@ type syncSituationNoticesWorker struct {
 
 func (w *syncSituationNoticesWorker) Work(ctx context.Context, job *river.Job[jobs.SyncSituationNotices]) error {
 	return w.service.sync(ctx, job.Args.SituationID)
-}
-
-func NewDeliverSituationNoticeWorker(service *SituationNoticeService) jobs.WorkerDefinition {
-	return jobs.DefineWorker[jobs.DeliverSituationNotice](&deliverSituationNoticeWorker{service: service})
 }
 
 type deliverSituationNoticeWorker struct {

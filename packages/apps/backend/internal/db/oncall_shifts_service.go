@@ -367,16 +367,12 @@ func (s *OncallShiftsService) sendShiftHandover(ctx context.Context, ho *ent.Onc
 	return nil, fmt.Errorf("not implemented")
 }
 
-func NewEnsureShiftHandoverReminderSentWorker(service *OncallShiftsService) jobs.WorkerDefinition {
-	return jobs.DefineWorkerFunc(service.ensureShiftHandoverReminderSent)
-}
-
-func NewEnsureShiftHandoverSentWorker(service *OncallShiftsService) jobs.WorkerDefinition {
-	return jobs.DefineWorkerFunc(service.ensureShiftHandoverSent)
-}
-
-func NewScanOncallShiftsWorker(service *OncallShiftsService) jobs.WorkerDefinition {
-	return jobs.DefineWorkerFunc(service.periodicScanShifts)
+func (s *OncallShiftsService) JobWorkers() []jobs.WorkerDefinition {
+	return []jobs.WorkerDefinition{
+		jobs.DefineWorkerFunc(s.periodicScanShifts),
+		jobs.DefineWorkerFunc(s.ensureShiftHandoverSent),
+		jobs.DefineWorkerFunc(s.ensureShiftHandoverReminderSent),
+	}
 }
 
 func (s *OncallShiftsService) periodicScanShifts(ctx context.Context, _ jobs.ScanOncallShifts) error {

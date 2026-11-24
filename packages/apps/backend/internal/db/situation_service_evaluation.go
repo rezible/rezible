@@ -30,12 +30,6 @@ import (
 	"github.com/rezible/rezible/pkg/situations"
 )
 
-func NewEvaluateSituationWorker(service *SituationService) jobs.WorkerDefinition {
-	return jobs.DefineWorkerFunc(func(ctx context.Context, args jobs.EvaluateSituation) error {
-		return service.EvaluateSituation(ctx, args.SituationID)
-	})
-}
-
 // requestEvaluation inserts an immediate evaluation of the situation in the caller's transaction.
 func (s *SituationService) requestEvaluation(ctx context.Context, situationID uuid.UUID) error {
 	args := jobs.EvaluateSituation{SituationID: situationID}

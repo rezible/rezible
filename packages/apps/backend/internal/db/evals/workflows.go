@@ -46,6 +46,22 @@ type WorkflowTarget interface {
 // WorkflowComparer decides whether a workflow's output matches a reference, and says why it does not.
 type WorkflowComparer[O any] func(output, reference O) (bool, string)
 
+func WorkflowTargets() []Target {
+	return []Target{{
+		Name:        rezai.JudgeSituationCandidateDefinition.Name,
+		Kind:        TargetKindWorkflow,
+		Description: rezai.JudgeSituationCandidateDefinition.Description,
+	}}
+}
+
+func AllTargets() ([]Target, error) {
+	targets, scenariosErr := ScenarioTargets()
+	if scenariosErr != nil {
+		return nil, scenariosErr
+	}
+	return append(targets, WorkflowTargets()...), nil
+}
+
 // Workflows holds each workflow that has a dataset.
 type Workflows struct {
 	JudgeSituationCandidate rezai.JudgeSituationCandidateWorkflow

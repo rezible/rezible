@@ -131,8 +131,10 @@ func (s *OncallMetricsService) GetComparisonShiftMetrics(ctx context.Context, fr
 	}, nil
 }
 
-func NewGenerateShiftMetricsWorker(service *OncallMetricsService) jobs.WorkerDefinition {
-	return jobs.DefineWorkerFunc(service.handleGenerateShiftMetrics)
+func (s *OncallMetricsService) JobWorkers() []jobs.WorkerDefinition {
+	return []jobs.WorkerDefinition{
+		jobs.DefineWorkerFunc(s.handleGenerateShiftMetrics),
+	}
 }
 
 func (s *OncallMetricsService) handleGenerateShiftMetrics(ctx context.Context, args jobs.GenerateShiftMetrics) error {

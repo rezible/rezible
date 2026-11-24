@@ -230,8 +230,10 @@ func (s *AuthSessionService) DeleteSession(ctx context.Context, id uuid.UUID) er
 	return s.db.Client(ctx).UserAuthSession.DeleteOneID(id).Exec(ctx)
 }
 
-func NewDeleteExpiredAuthSessionsWorker(service *AuthSessionService) jobs.WorkerDefinition {
-	return jobs.DefineWorkerFunc(service.deleteExpiredSessions)
+func (s *AuthSessionService) JobWorkers() []jobs.WorkerDefinition {
+	return []jobs.WorkerDefinition{
+		jobs.DefineWorkerFunc(s.deleteExpiredSessions),
+	}
 }
 
 // deleteExpiredSessions deletes the sessions whose expiry has passed, each organization's under its own tenant. It

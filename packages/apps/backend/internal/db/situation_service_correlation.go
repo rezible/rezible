@@ -18,25 +18,12 @@ import (
 	sit "github.com/rezible/rezible/ent/situation"
 	sitobs "github.com/rezible/rezible/ent/situationobservation"
 	"github.com/rezible/rezible/pkg/errs"
-	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/rezible/rezible/pkg/knowledgegraph"
 	"github.com/rezible/rezible/pkg/situations"
 )
 
 // situationCorrelationLock names the tenant correlation lock.
 const situationCorrelationLock = "situation_correlation"
-
-func NewProcessSituationObservationWorker(service *SituationService) jobs.WorkerDefinition {
-	return jobs.DefineWorkerFunc(func(ctx context.Context, args jobs.ProcessSituationObservation) error {
-		return service.ProcessObservation(ctx, args.Ref)
-	})
-}
-
-func NewRefreshObservationScopesWorker(service *SituationService) jobs.WorkerDefinition {
-	return jobs.DefineWorkerFunc(func(ctx context.Context, _ *jobs.RefreshObservationScopes) error {
-		return service.RefreshObservationScopes(ctx)
-	})
-}
 
 // ProcessObservation brings situations up to date with an observation's stored state. It stores the
 // observation's entities, then refreshes the situations that have the observation, or places an eligible

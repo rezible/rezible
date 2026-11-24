@@ -212,7 +212,7 @@ func (s *AiRuntimeSuite) TestDefineWorkflowRejectsDuplicateNames() {
 	s.Require().ErrorContains(secondErr, "already defined")
 }
 
-var _ rez.AiWorkflow[testWorkflowInput, testWorkflowOutput] = (*typedWorkflow[testWorkflowInput, testWorkflowOutput])(nil)
+var _ rez.AiWorkflow[testWorkflowInput, testWorkflowOutput] = (*Workflow[testWorkflowInput, testWorkflowOutput])(nil)
 
 func (s *AiRuntimeSuite) TestJudgeSituationCandidateWorkflowAcceptsFactsAndRejectsMalformedAnswers() {
 	ctx := execution.NewSystemContext(s.T().Context())
