@@ -78,7 +78,6 @@ var Package = do.Package(
 		return NewTenantService(
 			do.MustInvoke[rez.Database](i),
 			do.MustInvoke[rez.JobService](i),
-			do.MustInvoke[rez.MessageQueue](i),
 		), nil
 	}),
 	do.Bind[*TenantService, rez.TenantService](),

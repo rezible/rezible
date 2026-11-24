@@ -326,15 +326,17 @@ func (s *RetrospectiveService) SkipReview(ctx context.Context, id uuid.UUID, rea
 }
 
 func (s *RetrospectiveService) closeLocked(ctx context.Context, tx *ent.Client, retro *ent.Retrospective, actor uuid.UUID, skipReason *string) error {
-	update := tx.Retrospective.UpdateOneID(retro.ID).
+	// closed_at uses the database clock, which the documents server's closed review check also reads.
+	closedAt, clockErr := tx.DatabaseTimestamp(ctx)
+	if clockErr != nil {
+		return clockErr
+	}
+	return tx.Retrospective.UpdateOneID(retro.ID).
 		SetState(retrospective.StateClosed).
 		SetClosedByID(actor).
-		SetNillableSkipReason(skipReason)
-	if updateErr := update.Exec(ctx); updateErr != nil {
-		return updateErr
-	}
-	// closed_at uses the database clock; Ent can't set an expression without sql/modifier.
-	return ent.ExecTx(ctx, "UPDATE retrospectives SET closed_at = now() WHERE id = $1", retro.ID)
+		SetNillableSkipReason(skipReason).
+		SetClosedAt(closedAt).
+		Exec(ctx)
 }
 
 // The worker holds its own dependencies: integrations depend on RetrospectiveService, so the service can't

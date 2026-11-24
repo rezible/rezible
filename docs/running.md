@@ -212,15 +212,17 @@ Deletion covers Rezible's data only; the accounts service owns organizations, me
    `rezible admin tenants delete <tenant-id> --confirm <accounts-organization-id>`. Without `--confirm`, or with a
    value that is not the organization's accounts id, it prints the tenant id, the organization's name, its
    accounts id and its number of users, deletes nothing and exits non-zero. With the matching value, one
-   transaction cancels the tenant's running jobs, deletes its other jobs and its outbox messages, and deletes
-   the tenant with all its data, including integration credentials and document content. It prints what it
-   deleted.
+   transaction asks the tenant's running jobs to cancel, deletes its other jobs and its outbox messages, and
+   deletes the tenant with all its data, including integration credentials and document content. It prints what
+   it deleted.
 3. If the customer asks, remove the provider-side installations: the Slack apps, the GitHub App and webhook
    URLs in their pipelines stay on their side. Deliveries to a deleted installation are not processed.
 
-A job that was running ends as cancelled and its record is removed within 24 hours. A job or message for the
-organization that another process committed after the command ran is dropped without acting for it; the job
-record is removed within 24 hours and the message at once. An editor open at the time keeps its copy until it
-disconnects, and its saves write nothing.
+A job that was running ends as cancelled once its worker stops, unless the worker finishes first, and its record
+is removed within 24 hours. A job for the organization that another process committed after the command ran is
+cancelled without acting for it, and its record is removed within 24 hours. A durable message for the
+organization can no longer be published once the command has run; an agent turn still running can stream its
+remaining output to open sessions. An editor open at the time keeps its copy until it disconnects, and its saves
+write nothing.
 
 Database backups and telemetry keep the organization's data for the deployment's own retention periods.

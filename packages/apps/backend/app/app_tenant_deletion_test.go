@@ -20,12 +20,8 @@ type tenantDeletionTestEvent struct{}
 
 func (tenantDeletionTestEvent) MessageName() string { return "test.tenant-deletion.v1" }
 
-var (
-	jobsOfTenant     = execution.TenantIDSQL("metadata->'"+execution.MetadataKey+"'") + " = $1"
-	messagesOfTenant = execution.TenantIDSQL("(payload->'metadata'->>'"+execution.MetadataKey+"')::jsonb") + " = $1"
-)
-
-// tenantRows counts the tenant's rows in every table with a tenant column, and its jobs and outbox messages.
+// tenantRows counts the tenant's rows in every table with a tenant column, the message outbox among them, and
+// its jobs.
 func (ah *appHarness) tenantRows(ctx context.Context, tenantID int) map[string]int {
 	ah.suite.T().Helper()
 	require := ah.suite.Require()
@@ -42,16 +38,15 @@ func (ah *appHarness) tenantRows(ctx context.Context, tenantID int) map[string]i
 	require.NotEmpty(tables)
 
 	counts := make(map[string]int)
-	countRows := func(name, query string) {
+	countRows := func(name, query string, arg any) {
 		var count int
-		require.NoError(ah.pool.QueryRow(ctx, query, tenantID).Scan(&count), name)
+		require.NoError(ah.pool.QueryRow(ctx, query, arg).Scan(&count), name)
 		counts[name] = count
 	}
 	for _, table := range tables {
-		countRows(table, `SELECT count(*) FROM "`+table+`" WHERE tenant_id = $1`)
+		countRows(table, `SELECT count(*) FROM "`+table+`" WHERE tenant_id = $1`, tenantID)
 	}
-	countRows("jobs", "SELECT count(*) FROM river.river_job WHERE "+jobsOfTenant)
-	countRows("messages", "SELECT count(*) FROM "+migrations.OutboxTableName+" WHERE "+messagesOfTenant)
+	countRows("jobs", "SELECT count(*) FROM river.river_job WHERE metadata @> $1::jsonb", execution.TenantMetadataFilter(tenantID))
 	return counts
 }
 
@@ -77,7 +72,7 @@ func (s *BackendSuite) TestTenantDeletionDeletesOnlyItsData() {
 		if txErr != nil {
 			return txErr
 		}
-		ackMessages := "UPDATE " + migrations.OutboxTableName + " SET acked = true WHERE " + messagesOfTenant
+		ackMessages := "UPDATE " + migrations.OutboxTableName + " SET acked = true WHERE " + migrations.OutboxTenantColumn + " = $1"
 		_, ackErr := outboxTx.Exec(ctx, ackMessages, gone.Session.TenantID)
 		return ackErr
 	})
@@ -118,7 +113,7 @@ func (s *BackendSuite) TestTenantDeletionDeletesOnlyItsData() {
 	goneBefore := ah.tenantRows(ctx, gone.Session.TenantID)
 	for _, name := range []string{"incidents", "situations", "investigations", "investigation_user_inputs",
 		"investigation_evidence_revisions", "agent_turns", "alert_instances", "knowledge_entities",
-		"normalized_events", "documents", "integrations", "users", "jobs", "messages"} {
+		"normalized_events", "documents", "integrations", "users", "jobs", migrations.OutboxTableName} {
 		s.Positive(goneBefore[name], "the deleted tenant has %s", name)
 	}
 

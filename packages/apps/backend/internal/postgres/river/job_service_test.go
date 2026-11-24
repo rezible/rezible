@@ -149,7 +149,7 @@ func (s *JobServiceSuite) SetupTest() {
 	slog.SetDefault(slog.New(s.logs))
 	s.T().Cleanup(func() { slog.SetDefault(previousLogger) })
 
-	service, serviceErr := jobriver.NewJobService(s.Config(), pool.Pool)
+	service, serviceErr := jobriver.NewJobService(s.Config(), pool.Pool, database)
 	s.Require().NoError(serviceErr)
 
 	s.observations = make(chan jobObservation, 4)

@@ -95,9 +95,6 @@ type (
 		Publish(context.Context, any) error
 		PublishLive(context.Context, any) error
 		Subscribe(context.Context, *MessageEventSubscriptionOpts, ...MessageEventHandler) error
-		// DeleteTenantMessages deletes the tenant's messages from the outbox, in the transaction in ctx, and
-		// returns how many.
-		DeleteTenantMessages(ctx context.Context, tenantID int) (int, error)
 	}
 )
 
@@ -106,7 +103,8 @@ type (
 		Insert(context.Context, river.JobArgs, *river.InsertOpts) (*rivertype.JobInsertResult, error)
 		InsertMany(context.Context, []river.InsertManyParams) ([]*rivertype.JobInsertResult, error)
 		Cancel(context.Context, int64) error
-		// DeleteTenantJobs cancels the tenant's running jobs and deletes its others, in the transaction in ctx.
+		// DeleteTenantJobs asks the tenant's running jobs to cancel and deletes its others, in the transaction in
+		// ctx.
 		DeleteTenantJobs(ctx context.Context, tenantID int) (cancelled int, deleted int, deleteErr error)
 	}
 )
@@ -860,9 +858,9 @@ type (
 
 	// TenantDeletion is what deleting a tenant removed.
 	TenantDeletion struct {
-		CancelledJobs   int
-		DeletedJobs     int
-		DeletedMessages int
+		// CancelledJobs counts the running jobs asked to cancel. A worker that finishes first completes its job.
+		CancelledJobs int
+		DeletedJobs   int
 	}
 )
 

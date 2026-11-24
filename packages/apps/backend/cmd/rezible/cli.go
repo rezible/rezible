@@ -111,9 +111,9 @@ var adminCommands = &cli.Command{
 							s := outcome.Summary
 							d := outcome.Deletion
 							_, printErr := fmt.Fprintf(cmd.Writer, "Deleted tenant %d: organization %q, accounts id %s, %d users and all its data; "+
-								"%d jobs deleted and %d running jobs cancelled; %d outbox messages deleted.\n",
+								"%d jobs deleted and %d running jobs asked to cancel.\n",
 								s.TenantID, s.OrganizationName, s.AuthProviderID, s.UserCount,
-								d.DeletedJobs, d.CancelledJobs, d.DeletedMessages)
+								d.DeletedJobs, d.CancelledJobs)
 							return errors.Join(printErr, deleteErr)
 						}
 						if errors.Is(deleteErr, app.ErrTenantDeletionUnconfirmed) && outcome != nil && outcome.Summary != nil {

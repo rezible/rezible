@@ -31,6 +31,7 @@ import (
 	"github.com/rezible/rezible/internal/postgres"
 	"github.com/rezible/rezible/internal/postgres/pgtestdb"
 	"github.com/rezible/rezible/internal/postgres/river"
+	pgwatermill "github.com/rezible/rezible/internal/postgres/watermill"
 	"github.com/rezible/rezible/internal/watermill"
 )
 
@@ -39,6 +40,7 @@ func applicationPackages(ctx context.Context) Package {
 		koanf.Package(ctx),
 		postgres.Package(ctx),
 		river.Package,
+		pgwatermill.Package,
 		watermill.Package,
 		genkit.Package(ctx),
 		pkgClock,

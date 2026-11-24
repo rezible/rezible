@@ -13,7 +13,7 @@ import (
 
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/internal/postgres"
-	"github.com/rezible/rezible/pkg/errs"
+	pgwatermill "github.com/rezible/rezible/internal/postgres/watermill"
 	"github.com/rezible/rezible/pkg/execution"
 	"github.com/rezible/rezible/pkg/messages"
 	"github.com/rezible/rezible/test"
@@ -181,93 +181,9 @@ func (s *MessageQueueSuite) createTenant(pool *postgres.ConnectionPool) int {
 	return tenant.ID
 }
 
-type deletionTestEvent struct {
-	TenantID int `json:"tenant_id"`
-}
-
-func (deletionTestEvent) MessageName() string { return "test.deletion.v1" }
-
-// tenantDeletionFixture is a running queue whose handler reports the tenant of each deletionTestEvent it
-// handles, with two tenants to publish for.
-type tenantDeletionFixture struct {
-	pool       *postgres.ConnectionPool
-	db         *postgres.DatabaseClient
-	queue      *MessageQueue
-	received   chan int
-	gone, kept int
-}
-
-func (s *MessageQueueSuite) newTenantDeletionFixture() *tenantDeletionFixture {
-	pool := s.SetupTestPool()
-	db, dbErr := postgres.NewPgxPoolDatabaseClient(pool, s.EncryptionKey())
-	s.Require().NoError(dbErr)
-	received := make(chan int, 2)
-	handler := messages.NewEventHandler("test.deletion", func(_ context.Context, ev *deletionTestEvent) error {
-		received <- ev.TenantID
-		return nil
-	})
-	return &tenantDeletionFixture{
-		pool:     pool,
-		db:       db,
-		queue:    s.runQueue(pool, handler),
-		received: received,
-		gone:     s.createTenant(pool),
-		kept:     s.createTenant(pool),
-	}
-}
-
-// requireOnlyKeptHandled requires the kept tenant's message to be handled, and no other.
-func (s *MessageQueueSuite) requireOnlyKeptHandled(f *tenantDeletionFixture) {
-	select {
-	case got := <-f.received:
-		s.Equal(f.kept, got, "only the kept tenant's message is handled")
-	case <-time.After(10 * time.Second):
-		s.FailNow("the kept tenant's message was not delivered")
-	}
-	s.Never(func() bool { return len(f.received) > 0 }, time.Second, 50*time.Millisecond)
-}
-
-func (s *MessageQueueSuite) TestDeleteTenantMessagesDeletesOnlyTheTenants() {
-	f := s.newTenantDeletionFixture()
-
-	_, forbiddenErr := f.queue.DeleteTenantMessages(execution.NewTenantContext(s.T().Context(), f.gone), f.gone)
-	s.ErrorIs(forbiddenErr, errs.ErrForbidden)
-	systemCtx := execution.NewSystemContext(s.T().Context())
-	deleteErr := f.db.WithTx(systemCtx, func(txCtx context.Context, _ *ent.Client) error {
-		for _, tenantID := range []int{f.gone, f.kept} {
-			publishCtx := execution.NewTenantContext(txCtx, tenantID)
-			if publishErr := f.queue.Publish(publishCtx, deletionTestEvent{TenantID: tenantID}); publishErr != nil {
-				return publishErr
-			}
-		}
-		deleted, deleteErr := f.queue.DeleteTenantMessages(txCtx, f.gone)
-		s.Equal(1, deleted)
-		return deleteErr
-	})
-	s.Require().NoError(deleteErr)
-
-	s.requireOnlyKeptHandled(f)
-}
-
-func (s *MessageQueueSuite) TestMessageOfDeletedTenantIsDroppedWithoutHandling() {
-	f := s.newTenantDeletionFixture()
-	systemCtx := execution.NewSystemContext(s.T().Context())
-	s.Require().NoError(f.db.Client(systemCtx).Tenant.DeleteOneID(f.gone).Exec(systemCtx))
-
-	for _, tenantID := range []int{f.gone, f.kept} {
-		publishCtx := execution.NewTenantContext(s.T().Context(), tenantID)
-		s.Require().NoError(f.queue.Publish(publishCtx, deletionTestEvent{TenantID: tenantID}))
-	}
-
-	s.requireOnlyKeptHandled(f)
-	var outbox int
-	s.Require().NoError(f.pool.Pool.QueryRow(s.T().Context(), "SELECT count(*) FROM "+generateOutboxTableName("")).Scan(&outbox))
-	s.Zero(outbox, "the dropped message is removed")
-}
-
 // runQueue runs an in-process message queue, with its outbox on the pool, until the test ends.
 func (s *MessageQueueSuite) runQueue(pool *postgres.ConnectionPool, handlers ...messages.EventHandler) *MessageQueue {
-	queue, queueErr := NewMessageQueue(s.Config().MessageQueue, NewGoChannelTransport(), pool.Pool)
+	queue, queueErr := NewMessageQueue(s.Config().MessageQueue, NewGoChannelTransport(), pgwatermill.NewMessageOutbox(pool.Pool))
 	s.Require().NoError(queueErr)
 	s.Require().NoError(queue.Register(messages.Definition{Handlers: handlers}))
 

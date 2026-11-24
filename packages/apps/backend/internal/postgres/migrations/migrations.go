@@ -39,10 +39,18 @@ const (
 	versionTableName = "goose_db_version"
 	versionTable     = SchemaName + "." + versionTableName
 
+	// OutboxTableName is the message outbox table. It holds every topic's messages.
 	OutboxTableName = "message_outbox"
+	// OutboxTenantColumn is the outbox column naming the tenant a message was published for.
+	OutboxTenantColumn = "tenant_id"
 )
 
-// outboxTable matches watermill's PostgreSQL queue schema, so the message outbox can use it without initializing it.
+// outboxTenantColumn names the tenant a message was published for, and is NULL for a system message. Its
+// foreign key deletes a tenant's messages with the tenant.
+var outboxTenantColumn = &schema.Column{Name: OutboxTenantColumn, Type: field.TypeInt, Nullable: true}
+
+// outboxTable matches Watermill's PostgreSQL queue schema, with a tenant column, so the outbox can use it without
+// initializing it.
 var outboxTable = schema.NewTable(OutboxTableName).
 	AddPrimary(&schema.Column{Name: "offset", Type: field.TypeInt64, Increment: true}).
 	AddColumn(&schema.Column{Name: "uuid", Type: field.TypeString, Size: 36}).
@@ -52,7 +60,16 @@ var outboxTable = schema.NewTable(OutboxTableName).
 		SchemaType: map[string]string{dialect.Postgres: "json"}}).
 	AddColumn(&schema.Column{Name: "acked", Type: field.TypeBool, Default: false}).
 	AddColumn(&schema.Column{Name: "created_at", Type: field.TypeTime,
-		Default: schema.Expr("CURRENT_TIMESTAMP")})
+		Default: schema.Expr("CURRENT_TIMESTAMP")}).
+	AddColumn(outboxTenantColumn).
+	AddForeignKey(&schema.ForeignKey{
+		Symbol:     OutboxTableName + "_tenants_tenant",
+		Columns:    []*schema.Column{outboxTenantColumn},
+		RefTable:   schemamigrate.TenantsTable,
+		RefColumns: schemamigrate.TenantsTable.PrimaryKey,
+		OnDelete:   schema.Cascade,
+	}).
+	AddIndex(OutboxTableName+"_tenant_id", false, []string{outboxTenantColumn.Name})
 
 // infraTables are the tables outside the Ent schema that the migrations also own.
 var infraTables = []*schema.Table{outboxTable}

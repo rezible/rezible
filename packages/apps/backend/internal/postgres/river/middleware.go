@@ -7,23 +7,21 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 	"go.opentelemetry.io/otel/trace"
 
+	rez "github.com/rezible/rezible"
+	"github.com/rezible/rezible/ent/tenant"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/execution"
 	"github.com/rezible/rezible/pkg/jobs"
 )
 
-// metadataKeyExecutionContext holds the identity a job's worker runs with, as a JSON object so a query can match
-// its tenant with execution.TenantIDSQL(jobExecutionContextSQL). System jobs have no such key. Other keys in a
-// job's metadata, such as the trace context, belong to River and its middleware.
+// metadataKeyExecutionContext holds the identity a job's worker runs with, as a JSON object so a job list can
+// match its tenant with execution.TenantMetadataFilter. System jobs have no such key. Other keys in a job's
+// metadata, such as the trace context, belong to River and its middleware.
 const metadataKeyExecutionContext = execution.MetadataKey
-
-// jobExecutionContextSQL is a job row's encoded execution context, as jsonb.
-const jobExecutionContextSQL = "metadata->'" + metadataKeyExecutionContext + "'"
 
 type jobMetadata struct {
 	ExecutionContext json.RawMessage `json:"ec"`
@@ -31,7 +29,7 @@ type jobMetadata struct {
 
 type accessContextMiddleware struct {
 	river.MiddlewareDefaults
-	pool *pgxpool.Pool
+	db rez.Database
 }
 
 func (m *accessContextMiddleware) InsertMany(ctx context.Context, params []*rivertype.JobInsertParams, doInner func(context.Context) ([]*rivertype.JobInsertResult, error)) ([]*rivertype.JobInsertResult, error) {
@@ -101,8 +99,9 @@ func (m *accessContextMiddleware) Work(ctx context.Context, job *rivertype.JobRo
 	trace.SpanFromContext(ctx).SetAttributes(execution.Attrs(ctx)...)
 	if tenantID, hasTenant := execution.GetContext(ctx).TenantID(); hasTenant {
 		// A job committed after its tenant was deleted is cancelled without acting for the tenant.
-		var tenantExists bool
-		queryErr := m.pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM tenants WHERE id = $1)", tenantID).Scan(&tenantExists)
+		tenantExists, queryErr := m.db.Client(ctx).Tenant.Query().
+			Where(tenant.ID(tenantID)).
+			Exist(ctx)
 		if queryErr != nil {
 			return fmt.Errorf("check job tenant exists: %w", queryErr)
 		}

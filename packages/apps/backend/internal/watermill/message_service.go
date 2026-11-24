@@ -18,7 +18,6 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/ThreeDotsLabs/watermill"
-	wsql "github.com/ThreeDotsLabs/watermill-sql/v4/pkg/sql"
 	"github.com/ThreeDotsLabs/watermill/components/cqrs"
 	"github.com/ThreeDotsLabs/watermill/components/forwarder"
 	"github.com/ThreeDotsLabs/watermill/message"
@@ -29,7 +28,7 @@ import (
 	"github.com/rezible/rezible/pkg/messages"
 )
 
-// outboxTopic names the forwarder topic. MessageOutbox maps every topic to its one table, so it is only a name.
+// outboxTopic names the forwarder topic. The outbox keeps every topic in its one table, so it is only a name.
 const outboxTopic = "outbox"
 
 type MessageQueue struct {
@@ -37,7 +36,7 @@ type MessageQueue struct {
 	logger watermill.LoggerAdapter
 
 	transport         messages.Transport
-	outboxDB          wsql.Beginner
+	outbox            messages.Outbox
 	outboxBacklog     metric.Registration
 	router            *message.Router
 	handlerMiddleware []message.HandlerMiddleware
@@ -47,13 +46,13 @@ type MessageQueue struct {
 	processor *cqrs.EventProcessor
 }
 
-func NewMessageQueue(cfg rez.MessageQueueConfig, transport messages.Transport, outboxConn wsql.Conn) (*MessageQueue, error) {
+func NewMessageQueue(cfg rez.MessageQueueConfig, transport messages.Transport, outbox messages.Outbox) (*MessageQueue, error) {
 	// Watermill logs routine operation at Info; keep it at Debug, below its warnings and errors.
 	logger := slog.Default().With("component", "watermill")
 	ms := &MessageQueue{
 		cfg:       cfg,
 		transport: transport,
-		outboxDB:  wsql.BeginnerFromPgx(outboxConn),
+		outbox:    outbox,
 		logger:    watermill.NewSlogLoggerWithLevelMapping(logger, map[slog.Level]slog.Level{slog.LevelInfo: slog.LevelDebug}),
 	}
 
@@ -160,7 +159,7 @@ func (ms *MessageQueue) makeHandlerMiddleware() ([]message.HandlerMiddleware, er
 
 // makeForwarder adds a handler to the router that moves committed events from the outbox to the transport.
 func (ms *MessageQueue) makeForwarder(transportPub message.Publisher) error {
-	outboxSub, outboxSubErr := ms.makeOutboxSubscriber()
+	outboxSub, outboxSubErr := ms.outbox.Subscriber(ms.logger)
 	if outboxSubErr != nil {
 		return fmt.Errorf("outbox subscriber: %w", outboxSubErr)
 	}
@@ -168,7 +167,7 @@ func (ms *MessageQueue) makeForwarder(transportPub message.Publisher) error {
 		Router:              ms.router,
 		ForwarderTopic:      outboxTopic,
 		AckWhenCannotUnwrap: false,
-		Middlewares:         []message.HandlerMiddleware{ms.awaitRouterRunning, ms.dropDeletedTenantMessages},
+		Middlewares:         []message.HandlerMiddleware{ms.awaitRouterRunning},
 	}
 	_, fwdErr := forwarder.NewForwarder(outboxSub, transportPub, ms.logger, cfg)
 	return fwdErr

@@ -1,7 +1,6 @@
 package watermill
 
 import (
-	"github.com/jackc/pgx/v5/pgxpool"
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/pkg/messages"
 	"github.com/samber/do/v2"
@@ -21,7 +20,7 @@ var Package = do.Package(
 		return NewMessageQueue(
 			do.MustInvoke[rez.MessageQueueConfig](i),
 			do.MustInvoke[messages.Transport](i),
-			do.MustInvoke[*pgxpool.Pool](i),
+			do.MustInvoke[messages.Outbox](i),
 		)
 	}),
 	do.Bind[*MessageQueue, rez.MessageQueue](),

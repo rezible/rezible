@@ -2,11 +2,35 @@ package ent
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"time"
 
 	"entgo.io/ent/dialect/sql"
 )
 
 type TxOption func(*TxOptions)
+
+// DatabaseTimestamp returns the database clock's current time. On a transaction's client it is the time the
+// transaction started, which stays the same for the whole transaction.
+func (c *Client) DatabaseTimestamp(ctx context.Context) (time.Time, error) {
+	rows := &sql.Rows{}
+	if queryErr := c.driver.Query(ctx, "SELECT now()", []any{}, rows); queryErr != nil {
+		return time.Time{}, fmt.Errorf("query database timestamp: %w", queryErr)
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		if rowsErr := rows.Err(); rowsErr != nil {
+			return time.Time{}, fmt.Errorf("read database timestamp: %w", rowsErr)
+		}
+		return time.Time{}, errors.New("read database timestamp: no row")
+	}
+	var now time.Time
+	if scanErr := rows.Scan(&now); scanErr != nil {
+		return time.Time{}, fmt.Errorf("scan database timestamp: %w", scanErr)
+	}
+	return now, nil
+}
 
 type transactionRunner interface {
 	WithTx(context.Context, func(context.Context, *Client) error, ...TxOption) error

@@ -91,7 +91,9 @@ const failedJobsLimit = 50
 // names its tenant in its execution context metadata; a system job has none.
 const (
 	jobExecutionContext = "metadata->'" + execution.MetadataKey + "'"
-	failedJobsColumns   = `SELECT id, kind, state, attempt, coalesce(finalized_at, attempted_at, scheduled_at),
+	// jobTenantID is the tenant a job's encoded execution context names, or NULL for a system job.
+	jobTenantID       = "(" + jobExecutionContext + "->'ctx'->'auth'->>'tenant_id')::int"
+	failedJobsColumns = `SELECT id, kind, state, attempt, coalesce(finalized_at, attempted_at, scheduled_at),
 		coalesce(errors[cardinality(errors)]->>'error', '')
 		FROM river.river_job
 		WHERE state IN ('discarded', 'retryable')`
@@ -101,7 +103,6 @@ const (
 )
 
 var (
-	jobTenantID              = execution.TenantIDSQL(jobExecutionContext)
 	failedJobsTenantFailures = `SELECT ` + jobTenantID + `, count(*)
 		FROM river.river_job
 		WHERE state IN ('discarded', 'retryable') AND ` + jobExecutionContext + ` IS NOT NULL

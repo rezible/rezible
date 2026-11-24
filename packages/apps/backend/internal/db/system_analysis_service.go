@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 
-	"entgo.io/ent/dialect/sql"
 	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/google/uuid"
 	rez "github.com/rezible/rezible"
@@ -613,16 +612,16 @@ func (s *SystemAnalysisService) DeleteSystemAnalysisEntrySubject(ctx context.Con
 
 // This pre-write check uses the transaction's database clock, matching document persistence.
 func (s *SystemAnalysisService) ensureAnalysisWritable(ctx context.Context, analysis predicate.SystemAnalysis) error {
-	closedPastGrace := func(selector *sql.Selector) {
-		selector.Where(sql.P(func(b *sql.Builder) {
-			b.WriteString(selector.C(retrospective.FieldClosedAt)).
-				WriteString(" < now() - make_interval(secs => ").
-				Arg(ClosedReviewGracePeriod.Seconds()).
-				WriteString(")")
-		}))
+	client := s.db.Client(ctx)
+	now, clockErr := client.DatabaseTimestamp(ctx)
+	if clockErr != nil {
+		return clockErr
 	}
-	query := s.db.Client(ctx).Retrospective.Query().
-		Where(retrospective.HasSystemAnalysisWith(analysis), closedPastGrace)
+	query := client.Retrospective.Query().
+		Where(
+			retrospective.HasSystemAnalysisWith(analysis),
+			retrospective.ClosedAtLT(now.Add(-ClosedReviewGracePeriod)),
+		)
 	closed, queryErr := query.Exist(ctx)
 	if queryErr != nil {
 		return fmt.Errorf("check closed review: %w", queryErr)

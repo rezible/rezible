@@ -238,10 +238,10 @@ const encodingVersion = 1
 // MetadataKey is the metadata key under which jobs and messages carry their encoded execution context.
 const MetadataKey = "ec"
 
-// TenantIDSQL is a Postgres expression for the tenant an encoded context names, or NULL for a system context.
-// encoded is an expression of type jsonb that holds the encoded context.
-func TenantIDSQL(encoded string) string {
-	return "(" + encoded + "->'ctx'->'auth'->>'tenant_id')::int"
+// TenantMetadataFilter is a JSON fragment that a metadata object contains, by jsonb containment (@>), when it
+// carries an encoded context naming the tenant under MetadataKey as a JSON object.
+func TenantMetadataFilter(tenantID int) string {
+	return fmt.Sprintf(`{%q:{"ctx":{"auth":{"tenant_id":%d}}}}`, MetadataKey, tenantID)
 }
 
 func (c Context) Encode() ([]byte, error) {

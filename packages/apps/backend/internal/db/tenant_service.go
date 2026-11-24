@@ -17,11 +17,10 @@ import (
 type TenantService struct {
 	db   rez.Database
 	jobs rez.JobService
-	msgs rez.MessageQueue
 }
 
-func NewTenantService(db rez.Database, jobs rez.JobService, msgs rez.MessageQueue) *TenantService {
-	return &TenantService{db: db, jobs: jobs, msgs: msgs}
+func NewTenantService(db rez.Database, jobs rez.JobService) *TenantService {
+	return &TenantService{db: db, jobs: jobs}
 }
 
 func (s *TenantService) DescribeTenant(ctx context.Context, tenantID int) (*rez.TenantSummary, error) {
@@ -49,30 +48,29 @@ func (s *TenantService) DescribeTenant(ctx context.Context, tenantID int) (*rez.
 	}, nil
 }
 
-// DeleteTenant deletes the tenant's jobs and outbox messages, then the tenant, whose rows every tenant-scoped
-// table deletes by cascade. Work for the tenant committed afterwards is dropped by the job and message workers.
+// DeleteTenant deletes the tenant's jobs, then the tenant, whose rows every tenant-scoped table and the message
+// outbox delete by cascade. A job for the tenant committed afterwards is cancelled when it is due to run, and
+// the outbox refuses a message for the deleted tenant.
 func (s *TenantService) DeleteTenant(ctx context.Context, tenantID int) (*rez.TenantDeletion, error) {
 	if !execution.GetContext(ctx).IsSystem() {
 		return nil, fmt.Errorf("%w: only the system can delete a tenant", errs.ErrForbidden)
 	}
-	deletion, deleteErr := ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*rez.TenantDeletion, error) {
-		cancelledJobs, deletedJobs, jobsErr := s.jobs.DeleteTenantJobs(ctx, tenantID)
-		if jobsErr != nil {
-			return nil, fmt.Errorf("delete jobs: %w", jobsErr)
+	var deletion *rez.TenantDeletion
+	var deleteErr error
+	for attempt := 1; attempt <= tenantDeletionAttempts; attempt++ {
+		deletion, deleteErr = s.deleteTenantInTx(ctx, tenantID)
+		// The deletion locks rows in every tenant table and the job queue, so a concurrent write can deadlock
+		// with it. Postgres then aborts one transaction; an aborted deletion changed nothing and runs again,
+		// unless it joined the caller's transaction, which is aborted with it.
+		if deleteErr == nil || !s.db.IsTransientError(deleteErr) || ent.TxFromContext(ctx) != nil {
+			break
 		}
-		deletedMessages, messagesErr := s.msgs.DeleteTenantMessages(ctx, tenantID)
-		if messagesErr != nil {
-			return nil, fmt.Errorf("delete messages: %w", messagesErr)
-		}
-		if tenantErr := tx.Tenant.DeleteOneID(tenantID).Exec(ctx); tenantErr != nil {
-			return nil, fmt.Errorf("delete tenant: %w", tenantErr)
-		}
-		return &rez.TenantDeletion{
-			CancelledJobs:   cancelledJobs,
-			DeletedJobs:     deletedJobs,
-			DeletedMessages: deletedMessages,
-		}, nil
-	})
+		slog.WarnContext(ctx, "tenant deletion aborted by a concurrent write",
+			"tenant_id", tenantID,
+			"attempt", attempt,
+			"error", deleteErr,
+		)
+	}
 	if deleteErr != nil {
 		return nil, deleteErr
 	}
@@ -80,7 +78,25 @@ func (s *TenantService) DeleteTenant(ctx context.Context, tenantID int) (*rez.Te
 		"tenant_id", tenantID,
 		"cancelled_jobs", deletion.CancelledJobs,
 		"deleted_jobs", deletion.DeletedJobs,
-		"deleted_messages", deletion.DeletedMessages,
 	)
 	return deletion, nil
+}
+
+// tenantDeletionAttempts is how many times DeleteTenant runs a deletion that a concurrent write aborted.
+const tenantDeletionAttempts = 3
+
+func (s *TenantService) deleteTenantInTx(ctx context.Context, tenantID int) (*rez.TenantDeletion, error) {
+	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*rez.TenantDeletion, error) {
+		cancelledJobs, deletedJobs, jobsErr := s.jobs.DeleteTenantJobs(ctx, tenantID)
+		if jobsErr != nil {
+			return nil, fmt.Errorf("delete jobs: %w", jobsErr)
+		}
+		if tenantErr := tx.Tenant.DeleteOneID(tenantID).Exec(ctx); tenantErr != nil {
+			return nil, fmt.Errorf("delete tenant: %w", tenantErr)
+		}
+		return &rez.TenantDeletion{
+			CancelledJobs: cancelledJobs,
+			DeletedJobs:   deletedJobs,
+		}, nil
+	})
 }

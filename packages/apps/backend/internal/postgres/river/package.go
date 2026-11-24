@@ -12,6 +12,7 @@ var Package = do.Package(
 		return NewJobService(
 			do.MustInvoke[rez.Config](i),
 			do.MustInvoke[*pgxpool.Pool](i),
+			do.MustInvoke[rez.Database](i),
 		)
 	}),
 	do.Bind[*JobService, rez.JobService](),

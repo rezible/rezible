@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"time"
 
@@ -32,7 +33,7 @@ type JobService struct {
 	client *riverClient
 }
 
-func NewJobService(cfg rez.Config, pool *pgxpool.Pool) (*JobService, error) {
+func NewJobService(cfg rez.Config, pool *pgxpool.Pool, db rez.Database) (*JobService, error) {
 	s := &JobService{
 		pool: pool,
 	}
@@ -61,7 +62,7 @@ func NewJobService(cfg rez.Config, pool *pgxpool.Pool) (*JobService, error) {
 		// inserted the job. The execution context is restored inside it, so the span carries the job's identity.
 		Middleware: []rivertype.Middleware{
 			telemetryMiddleware,
-			&accessContextMiddleware{pool: pool},
+			&accessContextMiddleware{db: db},
 		},
 		Queues: map[string]river.QueueConfig{
 			river.QueueDefault:   {MaxWorkers: 20},
@@ -199,12 +200,20 @@ func (s *JobService) Cancel(ctx context.Context, jobID int64) error {
 	return nil
 }
 
-// tenantJobs matches the jobs that run for a tenant: their execution context names it.
-var tenantJobs = execution.TenantIDSQL(jobExecutionContextSQL) + " = $1"
+// deleteJobsChunkSize is how many jobs DeleteTenantJobs deletes in one statement.
+const deleteJobsChunkSize = 1000
 
-// DeleteTenantJobs deletes the tenant's jobs in every state except running, and cancels its running jobs, whose
-// records end as cancelled once their workers stop. It runs in the transaction in ctx, which must be the
-// system's.
+// lockTenantJobs locks the tenant's jobs and reads their states. Raw SQL: River's job list can't lock rows, and
+// its bulk delete skips rows that are locked, such as a job River is claiming. The lock holds each job in the
+// state read: River can't claim a locked job, and a worker can't record a locked job's outcome, until the
+// transaction ends. The jobs are locked in the order River's scheduler locks due jobs (priority, scheduled_at,
+// id), so the two can't deadlock on a pair of jobs.
+const lockTenantJobs = "SELECT id, state FROM " + SchemaName + ".river_job WHERE metadata @> $1::jsonb " +
+	"ORDER BY priority, scheduled_at, id FOR UPDATE"
+
+// DeleteTenantJobs deletes the tenant's jobs in every state except running, and asks its running jobs to cancel.
+// A running job's record ends as cancelled once its worker stops, unless the worker finishes first. It runs in
+// the transaction in ctx, which must be the system's.
 func (s *JobService) DeleteTenantJobs(ctx context.Context, tenantID int) (cancelled int, deleted int, deleteErr error) {
 	if !execution.GetContext(ctx).IsSystem() {
 		return 0, 0, fmt.Errorf("%w: only the system can delete a tenant's jobs", errs.ErrForbidden)
@@ -216,23 +225,44 @@ func (s *JobService) DeleteTenantJobs(ctx context.Context, tenantID int) (cancel
 	if txErr != nil {
 		return 0, 0, fmt.Errorf("extract pgx tx: %w", txErr)
 	}
-	// Deleting first locks the jobs it deletes, so none of them starts running after the running jobs are read.
-	deletedJobs, execErr := pgxTx.Exec(ctx, "DELETE FROM river.river_job WHERE state <> 'running' AND "+tenantJobs, tenantID)
-	if execErr != nil {
-		return 0, 0, fmt.Errorf("delete jobs: %w", execErr)
+	client, clientErr := s.getClient()
+	if clientErr != nil {
+		return 0, 0, clientErr
 	}
-	rows, queryErr := pgxTx.Query(ctx, "SELECT id FROM river.river_job WHERE state = 'running' AND "+tenantJobs, tenantID)
+	rows, queryErr := pgxTx.Query(ctx, lockTenantJobs, execution.TenantMetadataFilter(tenantID))
 	if queryErr != nil {
-		return 0, 0, fmt.Errorf("list running jobs: %w", queryErr)
+		return 0, 0, fmt.Errorf("lock jobs: %w", queryErr)
 	}
-	runningIDs, collectErr := pgx.CollectRows(rows, pgx.RowTo[int64])
+	type lockedJob struct {
+		ID    int64
+		State rivertype.JobState
+	}
+	locked, collectErr := pgx.CollectRows(rows, pgx.RowToStructByPos[lockedJob])
 	if collectErr != nil {
-		return 0, 0, fmt.Errorf("list running jobs: %w", collectErr)
+		return 0, 0, fmt.Errorf("lock jobs: %w", collectErr)
 	}
-	for _, jobID := range runningIDs {
-		if cancelErr := s.Cancel(ctx, jobID); cancelErr != nil {
-			return 0, 0, cancelErr
+	var runningIDs, otherIDs []int64
+	for _, job := range locked {
+		if job.State == rivertype.JobStateRunning {
+			runningIDs = append(runningIDs, job.ID)
+		} else {
+			otherIDs = append(otherIDs, job.ID)
 		}
 	}
-	return len(runningIDs), int(deletedJobs.RowsAffected()), nil
+	for chunk := range slices.Chunk(otherIDs, deleteJobsChunkSize) {
+		deleteJobs := river.NewJobDeleteManyParams().
+			IDs(chunk...).
+			First(len(chunk))
+		deletedJobs, deleteManyErr := client.JobDeleteManyTx(ctx, pgxTx, deleteJobs)
+		if deleteManyErr != nil {
+			return 0, 0, fmt.Errorf("delete jobs: %w", deleteManyErr)
+		}
+		deleted += len(deletedJobs.Jobs)
+	}
+	for _, jobID := range runningIDs {
+		if _, cancelErr := client.JobCancelTx(ctx, pgxTx, jobID); cancelErr != nil {
+			return 0, 0, fmt.Errorf("cancel job: %w", cancelErr)
+		}
+	}
+	return len(runningIDs), deleted, nil
 }

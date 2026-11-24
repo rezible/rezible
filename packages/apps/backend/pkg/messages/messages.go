@@ -3,6 +3,7 @@ package messages
 import (
 	"context"
 
+	"github.com/ThreeDotsLabs/watermill"
 	"github.com/ThreeDotsLabs/watermill/components/cqrs"
 	"github.com/ThreeDotsLabs/watermill/message"
 	rez "github.com/rezible/rezible"
@@ -28,6 +29,14 @@ type (
 
 	Registrar interface {
 		Register(Definition) error
+	}
+
+	// Outbox stores durable messages, in the publisher's transaction when there is one, until they are
+	// forwarded to the transport.
+	Outbox interface {
+		Publisher(logger watermill.LoggerAdapter) (message.Publisher, error)
+		Subscriber(logger watermill.LoggerAdapter) (message.Subscriber, error)
+		CountMessages(ctx context.Context) (int64, error)
 	}
 )
 

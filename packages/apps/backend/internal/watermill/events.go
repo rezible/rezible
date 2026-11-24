@@ -2,10 +2,7 @@ package watermill
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"log/slog"
 	"reflect"
 	"time"
 
@@ -33,7 +30,7 @@ var eventMarshaller = cqrs.JSONMarshaler{
 
 // makeOutboxEventBus publishes events to the outbox, in the caller's transaction when there is one.
 func (ms *MessageQueue) makeOutboxEventBus() (*cqrs.EventBus, error) {
-	outboxPub, outboxPubErr := ms.makeOutboxPublisher()
+	outboxPub, outboxPubErr := ms.outbox.Publisher(ms.logger)
 	if outboxPubErr != nil {
 		return nil, fmt.Errorf("outbox publisher: %w", outboxPubErr)
 	}
@@ -144,51 +141,4 @@ func (ms *MessageQueue) restoreMessageAccessScope(fn message.HandlerFunc) messag
 		}
 		return fn(msg)
 	}
-}
-
-// dropDeletedTenantMessages acks, without forwarding it to any subscriber, an outbox message whose tenant was
-// deleted after the message was committed. The forwarder's envelope carries the message's metadata; a message
-// it cannot read goes on to the forwarder, which reports it.
-func (ms *MessageQueue) dropDeletedTenantMessages(next message.HandlerFunc) message.HandlerFunc {
-	return func(msg *message.Message) ([]*message.Message, error) {
-		var envelope struct {
-			Metadata message.Metadata `json:"metadata"`
-		}
-		if jsonErr := json.Unmarshal(msg.Payload, &envelope); jsonErr != nil {
-			return next(msg)
-		}
-		exec, decodeErr := execution.DecodeContext([]byte(envelope.Metadata.Get(messageMetadataKeyExecutionContext)))
-		if decodeErr != nil {
-			return next(msg)
-		}
-		tenantID, hasTenant := exec.TenantID()
-		if !hasTenant {
-			return next(msg)
-		}
-		exists, existsErr := ms.tenantExists(msg.Context(), tenantID)
-		if existsErr != nil {
-			return nil, existsErr
-		}
-		if !exists {
-			slog.InfoContext(msg.Context(), "dropped message for deleted tenant", "tenant_id", tenantID)
-			return nil, nil
-		}
-		return next(msg)
-	}
-}
-
-func (ms *MessageQueue) tenantExists(ctx context.Context, tenantID int) (bool, error) {
-	rows, queryErr := ms.outboxDB.QueryContext(ctx, "SELECT EXISTS (SELECT 1 FROM tenants WHERE id = $1)", tenantID)
-	if queryErr != nil {
-		return false, fmt.Errorf("check message tenant exists: %w", queryErr)
-	}
-	// The query always returns a row; without one it failed, and the message must not be dropped.
-	if !rows.Next() {
-		return false, errors.Join(errors.New("check message tenant exists: no result"), rows.Close())
-	}
-	var exists bool
-	if scanErr := rows.Scan(&exists); scanErr != nil {
-		return false, errors.Join(fmt.Errorf("check message tenant exists: %w", scanErr), rows.Close())
-	}
-	return exists, rows.Close()
 }
