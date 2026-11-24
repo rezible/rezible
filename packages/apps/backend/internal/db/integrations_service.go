@@ -173,8 +173,9 @@ func (s *IntegrationsService) ListInstalled(ctx context.Context, params rez.List
 	return ent.DoListQuery[ent.Integration, *ent.IntegrationQuery](ctx, query, params.ListParams)
 }
 
+// ListAllInstalled loads each installation with its activity.
 func (s *IntegrationsService) ListAllInstalled(ctx context.Context, predicates ...predicate.Integration) ([]rez.InstalledIntegration, error) {
-	intgs, listErr := s.ListInstallations(ctx, predicates...)
+	intgs, listErr := s.db.Client(ctx).Integration.Query().Where(predicates...).WithActivity().All(ctx)
 	if listErr != nil {
 		return nil, fmt.Errorf("query: %w", listErr)
 	}
@@ -214,8 +215,9 @@ func (s *IntegrationsService) GetAvailableAgentTools(ctx context.Context, params
 	return tools, nil
 }
 
+// GetInstalledIntegration loads the installation with its activity.
 func (s *IntegrationsService) GetInstalledIntegration(ctx context.Context, id uuid.UUID) (rez.InstalledIntegration, error) {
-	intg, getErr := s.LookupInstallation(ctx, in.ID(id))
+	intg, getErr := s.db.Client(ctx).Integration.Query().Where(in.ID(id)).WithActivity().Only(ctx)
 	if getErr != nil {
 		if ent.IsNotFound(getErr) {
 			return nil, fmt.Errorf("%w: integration installation %s", errs.ErrNotFound, id)

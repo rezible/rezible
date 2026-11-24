@@ -4,7 +4,11 @@
 	import { Spinner } from "$components/ui/spinner";
 	import StatusBadge from "$components/common/status-badge/StatusBadge.svelte";
 	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
-	import { followUpPendingStatus, provisionalStatus } from "$features/situations/lib/status";
+	import {
+		followUpPendingStatus,
+		provisionalStatus,
+		type InvestigationLine,
+	} from "$features/situations/lib/status";
 	import type { NextCheckView } from "$features/situations/lib/brief";
 	import RiArrowRightLine from "remixicon-svelte/icons/arrow-right-line";
 	import InvestigationRetry from "../InvestigationRetry.svelte";
@@ -35,13 +39,13 @@
 	</div>
 {/snippet}
 
-{#snippet raiseButton(label: string)}
-	<Button disabled={controller.actionPending} onclick={controller.raise}>
-		{#if controller.raisePending}
+{#snippet startButton(budgetUsed: boolean)}
+	<Button disabled={controller.actionPending || budgetUsed} onclick={controller.startInvestigation}>
+		{#if controller.startPending}
 			<Spinner data-icon="inline-start" />
 			Starting…
 		{:else}
-			{label}
+			Start investigation
 		{/if}
 	</Button>
 {/snippet}
@@ -51,6 +55,15 @@
 		<span>{message}</span>
 		<Button variant="outline" size="sm" onclick={retry}>Retry</Button>
 	</div>
+{/snippet}
+
+{#snippet lineText(line: InvestigationLine)}
+	<p class="text-sm text-muted-foreground">
+		{line.message}
+		{#if line.at}
+			<Timestamp value={line.at} format="clock" />{line.messageEnd}
+		{/if}
+	</p>
 {/snippet}
 
 {#snippet nextChecksList()}
@@ -95,20 +108,12 @@
 	{#if understanding.kind === "loading"}
 		{@render skeletonLines()}
 	{:else if understanding.kind === "none"}
-		{#if understanding.offer === "raise"}
-			<p class="text-sm text-muted-foreground">
-				Rezible is watching this. It has not been raised, so no investigation has run.
-			</p>
-			<div>{@render raiseButton("Raise and investigate")}</div>
-		{:else if understanding.offer === "start"}
-			<p class="text-sm text-muted-foreground">No investigation has been run for this situation.</p>
-			<div>{@render raiseButton("Start investigation")}</div>
-		{:else if understanding.offer === "muted"}
-			<p class="text-sm text-muted-foreground">
-				This situation is muted. It keeps gathering evidence but is not raised or investigated.
-			</p>
-		{:else}
-			<p class="text-sm text-muted-foreground">No investigation was run for this situation.</p>
+		{@render lineText(understanding.line)}
+		{#if understanding.offer === "start"}
+			<div>{@render startButton(!!understanding.budgetMessage)}</div>
+		{/if}
+		{#if understanding.budgetMessage}
+			<p class="text-sm text-muted-foreground">{understanding.budgetMessage}</p>
 		{/if}
 	{:else if understanding.kind === "unavailable"}
 		<p class="text-sm text-muted-foreground">The investigation is unavailable.</p>
@@ -116,7 +121,10 @@
 		{@render retryLine("The investigation could not be loaded.", controller.retryInvestigation)}
 	{:else}
 		{@const report = understanding.report}
-		<InvestigationRunNotice class="border-0 bg-transparent p-0" />
+		<InvestigationRunNotice
+			class="border-0 bg-transparent p-0"
+			headline={understanding.showRunHeadline}
+		/>
 		{#if report.kind === "published"}
 			{#if report.summary}
 				<p class="max-w-[65ch] text-lg leading-7 font-medium">{report.summary}</p>
@@ -160,7 +168,7 @@
 		{:else if report.kind === "error"}
 			{@render retryLine("The latest report could not be loaded.", controller.retryReport)}
 		{:else}
-			<p class="text-sm text-muted-foreground">{understanding.noReportMessage}</p>
+			{@render lineText(understanding.noReportLine)}
 			{@render investigationActions(understanding.href)}
 		{/if}
 	{/if}

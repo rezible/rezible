@@ -7,20 +7,12 @@
 	import TimezoneSelectField from "$components/forms/timezone-select-field/TimezoneSelectField.svelte";
 	import { Label } from "$components/ui/label";
 	import * as NativeSelect from "$components/ui/native-select";
-	import { Switch } from "$components/ui/switch";
 	import { resetMode, setMode, userPrefersMode } from "mode-watcher";
 	import { resolve } from "$app/paths";
 	import { registerPageDescriptor } from "$lib/app-shell.svelte";
 	import { initUserSettingsController } from "./controller.svelte";
 
 	const view = initUserSettingsController();
-
-	const notificationRows = [
-		{ key: "incidentUpdates", label: "Incident updates" },
-		{ key: "incidentRoleAssignments", label: "Incident role assignments" },
-		{ key: "agentRunResults", label: "Agent run results" },
-		{ key: "integrationSyncFailures", label: "Integration sync failures" },
-	] as const;
 
 	registerPageDescriptor(() => ({
 		title: "Preferences",
@@ -89,29 +81,6 @@
 					</NativeSelect.Root>
 				</div>
 			</Card.Content>
-		</Card.Root>
-
-		<Card.Root>
-			<Card.Header>
-				<Card.Title>Notifications</Card.Title>
-			</Card.Header>
-			<Card.Content class="divide-y">
-				{#each notificationRows as row (row.key)}
-					<div class="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
-						<Label for={`notification-${row.key}`}>{row.label}</Label>
-						<Switch
-							id={`notification-${row.key}`}
-							checked={view.notifications[row.key]}
-							onCheckedChange={(checked) => view.setNotification(row.key, checked)}
-						/>
-					</div>
-				{/each}
-			</Card.Content>
-			<Card.Footer>
-				<Button onclick={() => view.saveNotifications()} disabled={view.saving}>
-					Save notifications
-				</Button>
-			</Card.Footer>
 		</Card.Root>
 	{/if}
 </div>

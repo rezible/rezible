@@ -2,26 +2,23 @@ package apiv1
 
 import (
 	"context"
-	"maps"
 	"strings"
 	"time"
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/organization"
-	"github.com/rezible/rezible/pkg/errs"
 	oapi "github.com/rezible/rezible/pkg/openapi/v1"
 )
 
 type userSessionsHandler struct {
 	*baseHandler
-	orgs rez.OrganizationService
-
-	inboxExamples []oapi.InboxItem
+	orgs  rez.OrganizationService
+	inbox rez.InboxService
 }
 
-func newUserSessionsHandler(bh *baseHandler, orgs rez.OrganizationService) *userSessionsHandler {
-	return &userSessionsHandler{baseHandler: bh, orgs: orgs}
+func newUserSessionsHandler(bh *baseHandler, orgs rez.OrganizationService, inbox rez.InboxService) *userSessionsHandler {
+	return &userSessionsHandler{baseHandler: bh, orgs: orgs, inbox: inbox}
 }
 
 func (h *userSessionsHandler) GetUserSession(ctx context.Context, req *oapi.GetUserSessionRequest) (*oapi.GetUserSessionResponse, error) {
@@ -77,21 +74,6 @@ func (h *userSessionsHandler) UpdateUserSessionPreferences(ctx context.Context, 
 
 	attrs := req.Body.Attributes
 
-	reqPrefs := map[string]*bool{
-		"incidentUpdates":         attrs.IncidentUpdates,
-		"incidentRoleAssignments": attrs.IncidentRoleAssignments,
-		"agentRunResults":         attrs.AgentRunResults,
-		"integrationSyncFailures": attrs.IntegrationSyncFailures,
-	}
-
-	notificationPrefs := map[string]bool{}
-	maps.Copy(notificationPrefs, curr.NotificationPreferences)
-	for key, value := range reqPrefs {
-		if value != nil {
-			notificationPrefs[key] = *value
-		}
-	}
-
 	u, updateErr := h.users.Set(ctx, curr.ID, func(m *ent.UserMutation) {
 		if attrs.Name != nil {
 			m.SetName(strings.TrimSpace(*attrs.Name))
@@ -99,7 +81,6 @@ func (h *userSessionsHandler) UpdateUserSessionPreferences(ctx context.Context, 
 		if attrs.Timezone != nil {
 			m.SetTimezone(strings.TrimSpace(*attrs.Timezone))
 		}
-		m.SetNotificationPreferences(notificationPrefs)
 	})
 	if updateErr != nil {
 		return nil, oapi.Error(ctx, "failed to update preferences", updateErr)
@@ -109,30 +90,18 @@ func (h *userSessionsHandler) UpdateUserSessionPreferences(ctx context.Context, 
 	return &resp, nil
 }
 
-func (h *userSessionsHandler) ListNotifications(ctx context.Context, req *oapi.ListNotificationsRequest) (*oapi.ListNotificationsResponse, error) {
-	var resp oapi.ListNotificationsResponse
-
-	resp.Body.Data = make([]oapi.UserNotification, 0)
-	resp.Body.Pagination = oapi.Pagination{Page: req.Page, PageSize: req.PageSize, Total: 0}
-
-	return &resp, nil
-}
-
-func (h *userSessionsHandler) DeleteNotification(ctx context.Context, req *oapi.DeleteNotificationRequest) (*oapi.DeleteNotificationResponse, error) {
-	var resp oapi.DeleteNotificationResponse
-
-	// TODO: delete from db
-
-	return &resp, nil
-}
-
 func (h *userSessionsHandler) ListInboxItems(ctx context.Context, request *oapi.ListInboxItemsRequest) (*oapi.ListInboxItemsResponse, error) {
 	var response oapi.ListInboxItemsResponse
-	response.Body.Data = make([]oapi.InboxItem, 0)
-	response.Body.Pagination = oapi.Pagination{Page: 1, PageSize: 25, Total: 0}
-	return &response, nil
-}
 
-func (h *userSessionsHandler) GetInboxItem(ctx context.Context, request *oapi.GetInboxItemRequest) (*oapi.GetInboxItemResponse, error) {
-	return nil, oapi.Error(ctx, "inbox item not found", errs.ErrNotFound)
+	// One item past the limit shows whether more wait.
+	items, listErr := h.inbox.ListItems(ctx, oapi.InboxItemsLimit+1)
+	if listErr != nil {
+		return nil, oapi.Error(ctx, "failed to list inbox items", listErr)
+	}
+	if len(items) > oapi.InboxItemsLimit {
+		items = items[:oapi.InboxItemsLimit]
+		response.Body.More = true
+	}
+	response.Body.Data = oapi.ConvertSlice(items, oapi.InboxItemFromRez)
+	return &response, nil
 }

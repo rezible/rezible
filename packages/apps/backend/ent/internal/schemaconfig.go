@@ -51,6 +51,7 @@ type SchemaConfig struct {
 	IncidentTag                               string // IncidentTag table.
 	IncidentType                              string // IncidentType table.
 	Integration                               string // Integration table.
+	IntegrationActivity                       string // IntegrationActivity table.
 	IntegrationEventSyncCursor                string // IntegrationEventSyncCursor table.
 	IntegrationEventSyncRun                   string // IntegrationEventSyncRun table.
 	IntegrationUserInstallState               string // IntegrationUserInstallState table.

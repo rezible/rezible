@@ -25,6 +25,8 @@ type AlertDefinitionMutation struct {
 	title                             *string
 	description                       *string
 	definition                        *string
+	expression                        *string
+	expression_origin                 *string
 	resolution_timeout_seconds        *int
 	addresolution_timeout_seconds     *int
 	identity_group_labels             *[]string
@@ -370,6 +372,104 @@ func (m *AlertDefinitionMutation) DefinitionCleared() bool {
 func (m *AlertDefinitionMutation) ResetDefinition() {
 	m.definition = nil
 	delete(m.clearedFields, alertdefinition.FieldDefinition)
+}
+
+// SetExpression sets the "expression" field.
+func (m *AlertDefinitionMutation) SetExpression(s string) {
+	m.expression = &s
+}
+
+// Expression returns the value of the "expression" field in the mutation.
+func (m *AlertDefinitionMutation) Expression() (r string, exists bool) {
+	v := m.expression
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExpression returns the old "expression" field's value of the AlertDefinition entity.
+// If the AlertDefinition object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlertDefinitionMutation) OldExpression(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExpression is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExpression requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExpression: %w", err)
+	}
+	return oldValue.Expression, nil
+}
+
+// ClearExpression clears the value of the "expression" field.
+func (m *AlertDefinitionMutation) ClearExpression() {
+	m.expression = nil
+	m.clearedFields[alertdefinition.FieldExpression] = struct{}{}
+}
+
+// ExpressionCleared returns if the "expression" field was cleared in this mutation.
+func (m *AlertDefinitionMutation) ExpressionCleared() bool {
+	_, ok := m.clearedFields[alertdefinition.FieldExpression]
+	return ok
+}
+
+// ResetExpression resets all changes to the "expression" field.
+func (m *AlertDefinitionMutation) ResetExpression() {
+	m.expression = nil
+	delete(m.clearedFields, alertdefinition.FieldExpression)
+}
+
+// SetExpressionOrigin sets the "expression_origin" field.
+func (m *AlertDefinitionMutation) SetExpressionOrigin(s string) {
+	m.expression_origin = &s
+}
+
+// ExpressionOrigin returns the value of the "expression_origin" field in the mutation.
+func (m *AlertDefinitionMutation) ExpressionOrigin() (r string, exists bool) {
+	v := m.expression_origin
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExpressionOrigin returns the old "expression_origin" field's value of the AlertDefinition entity.
+// If the AlertDefinition object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlertDefinitionMutation) OldExpressionOrigin(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExpressionOrigin is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExpressionOrigin requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExpressionOrigin: %w", err)
+	}
+	return oldValue.ExpressionOrigin, nil
+}
+
+// ClearExpressionOrigin clears the value of the "expression_origin" field.
+func (m *AlertDefinitionMutation) ClearExpressionOrigin() {
+	m.expression_origin = nil
+	m.clearedFields[alertdefinition.FieldExpressionOrigin] = struct{}{}
+}
+
+// ExpressionOriginCleared returns if the "expression_origin" field was cleared in this mutation.
+func (m *AlertDefinitionMutation) ExpressionOriginCleared() bool {
+	_, ok := m.clearedFields[alertdefinition.FieldExpressionOrigin]
+	return ok
+}
+
+// ResetExpressionOrigin resets all changes to the "expression_origin" field.
+func (m *AlertDefinitionMutation) ResetExpressionOrigin() {
+	m.expression_origin = nil
+	delete(m.clearedFields, alertdefinition.FieldExpressionOrigin)
 }
 
 // SetResolutionTimeoutSeconds sets the "resolution_timeout_seconds" field.
@@ -837,7 +937,7 @@ func (m *AlertDefinitionMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AlertDefinitionMutation) Fields() []string {
-	fields := make([]string, 0, 10)
+	fields := make([]string, 0, 12)
 	if m.tenant != nil {
 		fields = append(fields, alertdefinition.FieldTenantID)
 	}
@@ -852,6 +952,12 @@ func (m *AlertDefinitionMutation) Fields() []string {
 	}
 	if m.definition != nil {
 		fields = append(fields, alertdefinition.FieldDefinition)
+	}
+	if m.expression != nil {
+		fields = append(fields, alertdefinition.FieldExpression)
+	}
+	if m.expression_origin != nil {
+		fields = append(fields, alertdefinition.FieldExpressionOrigin)
 	}
 	if m.resolution_timeout_seconds != nil {
 		fields = append(fields, alertdefinition.FieldResolutionTimeoutSeconds)
@@ -886,6 +992,10 @@ func (m *AlertDefinitionMutation) Field(name string) (ent.Value, bool) {
 		return m.Description()
 	case alertdefinition.FieldDefinition:
 		return m.Definition()
+	case alertdefinition.FieldExpression:
+		return m.Expression()
+	case alertdefinition.FieldExpressionOrigin:
+		return m.ExpressionOrigin()
 	case alertdefinition.FieldResolutionTimeoutSeconds:
 		return m.ResolutionTimeoutSeconds()
 	case alertdefinition.FieldIdentityGroupLabels:
@@ -915,6 +1025,10 @@ func (m *AlertDefinitionMutation) OldField(ctx context.Context, name string) (en
 		return m.OldDescription(ctx)
 	case alertdefinition.FieldDefinition:
 		return m.OldDefinition(ctx)
+	case alertdefinition.FieldExpression:
+		return m.OldExpression(ctx)
+	case alertdefinition.FieldExpressionOrigin:
+		return m.OldExpressionOrigin(ctx)
 	case alertdefinition.FieldResolutionTimeoutSeconds:
 		return m.OldResolutionTimeoutSeconds(ctx)
 	case alertdefinition.FieldIdentityGroupLabels:
@@ -968,6 +1082,20 @@ func (m *AlertDefinitionMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetDefinition(v)
+		return nil
+	case alertdefinition.FieldExpression:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExpression(v)
+		return nil
+	case alertdefinition.FieldExpressionOrigin:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExpressionOrigin(v)
 		return nil
 	case alertdefinition.FieldResolutionTimeoutSeconds:
 		v, ok := value.(int)
@@ -1058,6 +1186,12 @@ func (m *AlertDefinitionMutation) ClearedFields() []string {
 	if m.FieldCleared(alertdefinition.FieldDefinition) {
 		fields = append(fields, alertdefinition.FieldDefinition)
 	}
+	if m.FieldCleared(alertdefinition.FieldExpression) {
+		fields = append(fields, alertdefinition.FieldExpression)
+	}
+	if m.FieldCleared(alertdefinition.FieldExpressionOrigin) {
+		fields = append(fields, alertdefinition.FieldExpressionOrigin)
+	}
 	if m.FieldCleared(alertdefinition.FieldIdentityGroupLabels) {
 		fields = append(fields, alertdefinition.FieldIdentityGroupLabels)
 	}
@@ -1087,6 +1221,12 @@ func (m *AlertDefinitionMutation) ClearField(name string) error {
 	case alertdefinition.FieldDefinition:
 		m.ClearDefinition()
 		return nil
+	case alertdefinition.FieldExpression:
+		m.ClearExpression()
+		return nil
+	case alertdefinition.FieldExpressionOrigin:
+		m.ClearExpressionOrigin()
+		return nil
 	case alertdefinition.FieldIdentityGroupLabels:
 		m.ClearIdentityGroupLabels()
 		return nil
@@ -1115,6 +1255,12 @@ func (m *AlertDefinitionMutation) ResetField(name string) error {
 		return nil
 	case alertdefinition.FieldDefinition:
 		m.ResetDefinition()
+		return nil
+	case alertdefinition.FieldExpression:
+		m.ResetExpression()
+		return nil
+	case alertdefinition.FieldExpressionOrigin:
+		m.ResetExpressionOrigin()
 		return nil
 	case alertdefinition.FieldResolutionTimeoutSeconds:
 		m.ResetResolutionTimeoutSeconds()

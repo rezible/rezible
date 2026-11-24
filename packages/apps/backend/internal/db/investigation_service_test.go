@@ -43,10 +43,6 @@ func TestInvestigationServiceSuite(t *testing.T) {
 }
 
 func (s *InvestigationServiceSuite) newService(tdb rez.Database, jobService *mocks.MockJobService) *InvestigationService {
-	agentService := &AiAgentSessionService{
-		db:   tdb,
-		jobs: jobService,
-	}
 	knowledge, knowledgeErr := NewKnowledgeGraphQueryService(tdb)
 	s.Require().NoError(knowledgeErr)
 	analyses, analysesErr := NewSystemAnalysisService(tdb, knowledge)
@@ -56,12 +52,14 @@ func (s *InvestigationServiceSuite) newService(tdb rez.Database, jobService *moc
 		Publish(mock.Anything, mock.Anything).
 		Return(nil).
 		Maybe()
+	agentService, agentServiceErr := NewAiAgentSessionService(tdb, jobService, messageQueue)
+	s.Require().NoError(agentServiceErr)
 	return NewInvestigationService(tdb, agentService, jobService, messageQueue, analyses)
 }
 
-func (s *InvestigationServiceSuite) expectStartJob(jobService *mocks.MockJobService, result *rivertype.JobInsertResult, insertErr error) {
+func (s *InvestigationServiceSuite) expectFirstTurnJob(jobService *mocks.MockJobService, result *rivertype.JobInsertResult, insertErr error) {
 	jobService.EXPECT().
-		Insert(mock.Anything, mock.IsType(jobs.StartAgentSession{}), (*river.InsertOpts)(nil)).
+		Insert(mock.Anything, mock.IsType(jobs.InvokeAgentTurn{}), (*river.InsertOpts)(nil)).
 		Return(result, insertErr).
 		Once()
 }
@@ -175,7 +173,7 @@ func (s *InvestigationServiceSuite) TestCreateInvestigationUsesPreparedAnalysisA
 	s.Require().NoError(entryErr)
 
 	jobService := mocks.NewMockJobService(s.T())
-	s.expectStartJob(jobService, &rivertype.JobInsertResult{
+	s.expectFirstTurnJob(jobService, &rivertype.JobInsertResult{
 		Job: &rivertype.JobRow{
 			ID: 1001,
 		},
@@ -225,7 +223,7 @@ func (s *InvestigationServiceSuite) TestCreateInvestigationValidatesOwnershipQue
 	ctx, tdb := s.SetupTestDatabase()
 	analysis := s.createAnalysis(tdb, ctx)
 	jobService := mocks.NewMockJobService(s.T())
-	s.expectStartJob(jobService, &rivertype.JobInsertResult{
+	s.expectFirstTurnJob(jobService, &rivertype.JobInsertResult{
 		Job: &rivertype.JobRow{
 			ID: 1001,
 		},
@@ -292,7 +290,7 @@ func (s *InvestigationServiceSuite) TestCreateInvestigationRollsBackWhenSessionS
 	ctx, tdb := s.SetupTestDatabase()
 	analysis := s.createAnalysis(tdb, ctx)
 	jobService := mocks.NewMockJobService(s.T())
-	s.expectStartJob(jobService, nil, errors.New("queue unavailable"))
+	s.expectFirstTurnJob(jobService, nil, errors.New("queue unavailable"))
 	service := s.newService(tdb, jobService)
 
 	createParams := rez.CreateInvestigationParams{
@@ -320,7 +318,7 @@ func (s *InvestigationServiceSuite) TestConcurrentInvestigationsClaimAnalysisOnl
 	releaseSessionStart := make(chan struct{})
 	createResults := make(chan error, 2)
 	jobService.EXPECT().
-		Insert(mock.Anything, mock.IsType(jobs.StartAgentSession{}), (*river.InsertOpts)(nil)).
+		Insert(mock.Anything, mock.IsType(jobs.InvokeAgentTurn{}), (*river.InsertOpts)(nil)).
 		Run(func(context.Context, river.JobArgs, *river.InsertOpts) {
 			enteredSessionStart <- struct{}{}
 			<-releaseSessionStart

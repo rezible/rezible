@@ -110,6 +110,46 @@ func (_u *AlertDefinitionUpdate) ClearDefinition() *AlertDefinitionUpdate {
 	return _u
 }
 
+// SetExpression sets the "expression" field.
+func (_u *AlertDefinitionUpdate) SetExpression(v string) *AlertDefinitionUpdate {
+	_u.mutation.SetExpression(v)
+	return _u
+}
+
+// SetNillableExpression sets the "expression" field if the given value is not nil.
+func (_u *AlertDefinitionUpdate) SetNillableExpression(v *string) *AlertDefinitionUpdate {
+	if v != nil {
+		_u.SetExpression(*v)
+	}
+	return _u
+}
+
+// ClearExpression clears the value of the "expression" field.
+func (_u *AlertDefinitionUpdate) ClearExpression() *AlertDefinitionUpdate {
+	_u.mutation.ClearExpression()
+	return _u
+}
+
+// SetExpressionOrigin sets the "expression_origin" field.
+func (_u *AlertDefinitionUpdate) SetExpressionOrigin(v string) *AlertDefinitionUpdate {
+	_u.mutation.SetExpressionOrigin(v)
+	return _u
+}
+
+// SetNillableExpressionOrigin sets the "expression_origin" field if the given value is not nil.
+func (_u *AlertDefinitionUpdate) SetNillableExpressionOrigin(v *string) *AlertDefinitionUpdate {
+	if v != nil {
+		_u.SetExpressionOrigin(*v)
+	}
+	return _u
+}
+
+// ClearExpressionOrigin clears the value of the "expression_origin" field.
+func (_u *AlertDefinitionUpdate) ClearExpressionOrigin() *AlertDefinitionUpdate {
+	_u.mutation.ClearExpressionOrigin()
+	return _u
+}
+
 // SetResolutionTimeoutSeconds sets the "resolution_timeout_seconds" field.
 func (_u *AlertDefinitionUpdate) SetResolutionTimeoutSeconds(v int) *AlertDefinitionUpdate {
 	_u.mutation.ResetResolutionTimeoutSeconds()
@@ -368,6 +408,18 @@ func (_u *AlertDefinitionUpdate) sqlSave(ctx context.Context) (_node int, err er
 	}
 	if _u.mutation.DefinitionCleared() {
 		_spec.ClearField(alertdefinition.FieldDefinition, field.TypeString)
+	}
+	if value, ok := _u.mutation.Expression(); ok {
+		_spec.SetField(alertdefinition.FieldExpression, field.TypeString, value)
+	}
+	if _u.mutation.ExpressionCleared() {
+		_spec.ClearField(alertdefinition.FieldExpression, field.TypeString)
+	}
+	if value, ok := _u.mutation.ExpressionOrigin(); ok {
+		_spec.SetField(alertdefinition.FieldExpressionOrigin, field.TypeString, value)
+	}
+	if _u.mutation.ExpressionOriginCleared() {
+		_spec.ClearField(alertdefinition.FieldExpressionOrigin, field.TypeString)
 	}
 	if value, ok := _u.mutation.ResolutionTimeoutSeconds(); ok {
 		_spec.SetField(alertdefinition.FieldResolutionTimeoutSeconds, field.TypeInt, value)
@@ -645,6 +697,46 @@ func (_u *AlertDefinitionUpdateOne) SetNillableDefinition(v *string) *AlertDefin
 // ClearDefinition clears the value of the "definition" field.
 func (_u *AlertDefinitionUpdateOne) ClearDefinition() *AlertDefinitionUpdateOne {
 	_u.mutation.ClearDefinition()
+	return _u
+}
+
+// SetExpression sets the "expression" field.
+func (_u *AlertDefinitionUpdateOne) SetExpression(v string) *AlertDefinitionUpdateOne {
+	_u.mutation.SetExpression(v)
+	return _u
+}
+
+// SetNillableExpression sets the "expression" field if the given value is not nil.
+func (_u *AlertDefinitionUpdateOne) SetNillableExpression(v *string) *AlertDefinitionUpdateOne {
+	if v != nil {
+		_u.SetExpression(*v)
+	}
+	return _u
+}
+
+// ClearExpression clears the value of the "expression" field.
+func (_u *AlertDefinitionUpdateOne) ClearExpression() *AlertDefinitionUpdateOne {
+	_u.mutation.ClearExpression()
+	return _u
+}
+
+// SetExpressionOrigin sets the "expression_origin" field.
+func (_u *AlertDefinitionUpdateOne) SetExpressionOrigin(v string) *AlertDefinitionUpdateOne {
+	_u.mutation.SetExpressionOrigin(v)
+	return _u
+}
+
+// SetNillableExpressionOrigin sets the "expression_origin" field if the given value is not nil.
+func (_u *AlertDefinitionUpdateOne) SetNillableExpressionOrigin(v *string) *AlertDefinitionUpdateOne {
+	if v != nil {
+		_u.SetExpressionOrigin(*v)
+	}
+	return _u
+}
+
+// ClearExpressionOrigin clears the value of the "expression_origin" field.
+func (_u *AlertDefinitionUpdateOne) ClearExpressionOrigin() *AlertDefinitionUpdateOne {
+	_u.mutation.ClearExpressionOrigin()
 	return _u
 }
 
@@ -936,6 +1028,18 @@ func (_u *AlertDefinitionUpdateOne) sqlSave(ctx context.Context) (_node *AlertDe
 	}
 	if _u.mutation.DefinitionCleared() {
 		_spec.ClearField(alertdefinition.FieldDefinition, field.TypeString)
+	}
+	if value, ok := _u.mutation.Expression(); ok {
+		_spec.SetField(alertdefinition.FieldExpression, field.TypeString, value)
+	}
+	if _u.mutation.ExpressionCleared() {
+		_spec.ClearField(alertdefinition.FieldExpression, field.TypeString)
+	}
+	if value, ok := _u.mutation.ExpressionOrigin(); ok {
+		_spec.SetField(alertdefinition.FieldExpressionOrigin, field.TypeString, value)
+	}
+	if _u.mutation.ExpressionOriginCleared() {
+		_spec.ClearField(alertdefinition.FieldExpressionOrigin, field.TypeString)
 	}
 	if value, ok := _u.mutation.ResolutionTimeoutSeconds(); ok {
 		_spec.SetField(alertdefinition.FieldResolutionTimeoutSeconds, field.TypeInt, value)

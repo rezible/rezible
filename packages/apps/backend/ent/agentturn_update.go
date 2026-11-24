@@ -16,6 +16,7 @@ import (
 	"github.com/rezible/rezible/ent/agentartifact"
 	"github.com/rezible/rezible/ent/agentmessage"
 	"github.com/rezible/rezible/ent/agentproviderread"
+	"github.com/rezible/rezible/ent/agentsessionbinding"
 	"github.com/rezible/rezible/ent/agentturn"
 	"github.com/rezible/rezible/ent/internal"
 	"github.com/rezible/rezible/ent/predicate"
@@ -365,6 +366,21 @@ func (_u *AgentTurnUpdate) AddProviderReads(v ...*AgentProviderRead) *AgentTurnU
 	return _u.AddProviderReadIDs(ids...)
 }
 
+// AddBindingIDs adds the "bindings" edge to the AgentSessionBinding entity by IDs.
+func (_u *AgentTurnUpdate) AddBindingIDs(ids ...uuid.UUID) *AgentTurnUpdate {
+	_u.mutation.AddBindingIDs(ids...)
+	return _u
+}
+
+// AddBindings adds the "bindings" edges to the AgentSessionBinding entity.
+func (_u *AgentTurnUpdate) AddBindings(v ...*AgentSessionBinding) *AgentTurnUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddBindingIDs(ids...)
+}
+
 // Mutation returns the AgentTurnMutation object of the builder.
 func (_u *AgentTurnUpdate) Mutation() *AgentTurnMutation {
 	return _u.mutation
@@ -437,6 +453,27 @@ func (_u *AgentTurnUpdate) RemoveProviderReads(v ...*AgentProviderRead) *AgentTu
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveProviderReadIDs(ids...)
+}
+
+// ClearBindings clears all "bindings" edges to the AgentSessionBinding entity.
+func (_u *AgentTurnUpdate) ClearBindings() *AgentTurnUpdate {
+	_u.mutation.ClearBindings()
+	return _u
+}
+
+// RemoveBindingIDs removes the "bindings" edge to AgentSessionBinding entities by IDs.
+func (_u *AgentTurnUpdate) RemoveBindingIDs(ids ...uuid.UUID) *AgentTurnUpdate {
+	_u.mutation.RemoveBindingIDs(ids...)
+	return _u
+}
+
+// RemoveBindings removes "bindings" edges to AgentSessionBinding entities.
+func (_u *AgentTurnUpdate) RemoveBindings(v ...*AgentSessionBinding) *AgentTurnUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveBindingIDs(ids...)
 }
 
 // Save executes the query and returns the number of nodes affected by the update operation.
@@ -785,6 +822,54 @@ func (_u *AgentTurnUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 			},
 		}
 		edge.Schema = _u.schemaConfig.AgentProviderRead
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.BindingsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   agentturn.BindingsTable,
+			Columns: []string{agentturn.BindingsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(agentsessionbinding.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.AgentSessionBinding
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedBindingsIDs(); len(nodes) > 0 && !_u.mutation.BindingsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   agentturn.BindingsTable,
+			Columns: []string{agentturn.BindingsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(agentsessionbinding.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.AgentSessionBinding
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.BindingsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   agentturn.BindingsTable,
+			Columns: []string{agentturn.BindingsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(agentsessionbinding.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.AgentSessionBinding
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
@@ -1144,6 +1229,21 @@ func (_u *AgentTurnUpdateOne) AddProviderReads(v ...*AgentProviderRead) *AgentTu
 	return _u.AddProviderReadIDs(ids...)
 }
 
+// AddBindingIDs adds the "bindings" edge to the AgentSessionBinding entity by IDs.
+func (_u *AgentTurnUpdateOne) AddBindingIDs(ids ...uuid.UUID) *AgentTurnUpdateOne {
+	_u.mutation.AddBindingIDs(ids...)
+	return _u
+}
+
+// AddBindings adds the "bindings" edges to the AgentSessionBinding entity.
+func (_u *AgentTurnUpdateOne) AddBindings(v ...*AgentSessionBinding) *AgentTurnUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddBindingIDs(ids...)
+}
+
 // Mutation returns the AgentTurnMutation object of the builder.
 func (_u *AgentTurnUpdateOne) Mutation() *AgentTurnMutation {
 	return _u.mutation
@@ -1216,6 +1316,27 @@ func (_u *AgentTurnUpdateOne) RemoveProviderReads(v ...*AgentProviderRead) *Agen
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveProviderReadIDs(ids...)
+}
+
+// ClearBindings clears all "bindings" edges to the AgentSessionBinding entity.
+func (_u *AgentTurnUpdateOne) ClearBindings() *AgentTurnUpdateOne {
+	_u.mutation.ClearBindings()
+	return _u
+}
+
+// RemoveBindingIDs removes the "bindings" edge to AgentSessionBinding entities by IDs.
+func (_u *AgentTurnUpdateOne) RemoveBindingIDs(ids ...uuid.UUID) *AgentTurnUpdateOne {
+	_u.mutation.RemoveBindingIDs(ids...)
+	return _u
+}
+
+// RemoveBindings removes "bindings" edges to AgentSessionBinding entities.
+func (_u *AgentTurnUpdateOne) RemoveBindings(v ...*AgentSessionBinding) *AgentTurnUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveBindingIDs(ids...)
 }
 
 // Where appends a list predicates to the AgentTurnUpdate builder.
@@ -1594,6 +1715,54 @@ func (_u *AgentTurnUpdateOne) sqlSave(ctx context.Context) (_node *AgentTurn, er
 			},
 		}
 		edge.Schema = _u.schemaConfig.AgentProviderRead
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.BindingsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   agentturn.BindingsTable,
+			Columns: []string{agentturn.BindingsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(agentsessionbinding.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.AgentSessionBinding
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedBindingsIDs(); len(nodes) > 0 && !_u.mutation.BindingsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   agentturn.BindingsTable,
+			Columns: []string{agentturn.BindingsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(agentsessionbinding.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.AgentSessionBinding
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.BindingsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   agentturn.BindingsTable,
+			Columns: []string{agentturn.BindingsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(agentsessionbinding.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.AgentSessionBinding
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}

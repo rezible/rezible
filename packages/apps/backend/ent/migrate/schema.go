@@ -31,7 +31,7 @@ var (
 				Symbol:     "agent_artifacts_tenants_tenant",
 				Columns:    []*schema.Column{AgentArtifactsColumns[6]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "agent_artifacts_agent_sessions_artifacts",
@@ -93,7 +93,7 @@ var (
 				Symbol:     "agent_messages_tenants_tenant",
 				Columns:    []*schema.Column{AgentMessagesColumns[8]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "agent_messages_agent_sessions_messages",
@@ -141,11 +141,12 @@ var (
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"running", "succeeded", "failed"}, Default: "running"},
 		{Name: "read", Type: field.TypeJSON, Nullable: true, SchemaType: map[string]string{"postgres": "jsonb"}},
 		{Name: "highlight", Type: field.TypeJSON, Nullable: true, SchemaType: map[string]string{"postgres": "jsonb"}},
+		{Name: "highlight_pruned_at", Type: field.TypeTime, Nullable: true},
 		{Name: "error", Type: field.TypeString, Nullable: true},
 		{Name: "finished_at", Type: field.TypeTime, Nullable: true},
 		{Name: "tenant_id", Type: field.TypeInt},
 		{Name: "agent_session_id", Type: field.TypeUUID},
-		{Name: "service_entity_id", Type: field.TypeUUID},
+		{Name: "subject_entity_id", Type: field.TypeUUID},
 		{Name: "integration_id", Type: field.TypeUUID, Nullable: true},
 		{Name: "agent_turn_id", Type: field.TypeUUID},
 	}
@@ -157,31 +158,31 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "agent_provider_reads_tenants_tenant",
-				Columns:    []*schema.Column{AgentProviderReadsColumns[10]},
+				Columns:    []*schema.Column{AgentProviderReadsColumns[11]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "agent_provider_reads_agent_sessions_agent_session",
-				Columns:    []*schema.Column{AgentProviderReadsColumns[11]},
+				Columns:    []*schema.Column{AgentProviderReadsColumns[12]},
 				RefColumns: []*schema.Column{AgentSessionsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
-				Symbol:     "agent_provider_reads_knowledge_entities_service_entity",
-				Columns:    []*schema.Column{AgentProviderReadsColumns[12]},
+				Symbol:     "agent_provider_reads_knowledge_entities_subject_entity",
+				Columns:    []*schema.Column{AgentProviderReadsColumns[13]},
 				RefColumns: []*schema.Column{KnowledgeEntitiesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "agent_provider_reads_integrations_integration",
-				Columns:    []*schema.Column{AgentProviderReadsColumns[13]},
+				Columns:    []*schema.Column{AgentProviderReadsColumns[14]},
 				RefColumns: []*schema.Column{IntegrationsColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "agent_provider_reads_agent_turns_provider_reads",
-				Columns:    []*schema.Column{AgentProviderReadsColumns[14]},
+				Columns:    []*schema.Column{AgentProviderReadsColumns[15]},
 				RefColumns: []*schema.Column{AgentTurnsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -190,12 +191,12 @@ var (
 			{
 				Name:    "agentproviderread_tenant_id",
 				Unique:  false,
-				Columns: []*schema.Column{AgentProviderReadsColumns[10]},
+				Columns: []*schema.Column{AgentProviderReadsColumns[11]},
 			},
 			{
 				Name:    "agentproviderread_agent_turn_id",
 				Unique:  false,
-				Columns: []*schema.Column{AgentProviderReadsColumns[14]},
+				Columns: []*schema.Column{AgentProviderReadsColumns[15]},
 			},
 		},
 	}
@@ -206,8 +207,9 @@ var (
 		{Name: "updated_at", Type: field.TypeTime},
 		{Name: "agent_name", Type: field.TypeString},
 		{Name: "scopes", Type: field.TypeJSON},
-		{Name: "input", Type: field.TypeBytes},
+		{Name: "input", Type: field.TypeBytes, Nullable: true},
 		{Name: "metadata", Type: field.TypeJSON, Nullable: true, SchemaType: map[string]string{"postgres": "jsonb"}},
+		{Name: "transcript_pruned_at", Type: field.TypeTime, Nullable: true},
 		{Name: "tenant_id", Type: field.TypeInt},
 	}
 	// AgentSessionsTable holds the schema information for the "agent_sessions" table.
@@ -218,21 +220,21 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "agent_sessions_tenants_tenant",
-				Columns:    []*schema.Column{AgentSessionsColumns[7]},
+				Columns:    []*schema.Column{AgentSessionsColumns[8]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
 			{
 				Name:    "agentsession_tenant_id",
 				Unique:  false,
-				Columns: []*schema.Column{AgentSessionsColumns[7]},
+				Columns: []*schema.Column{AgentSessionsColumns[8]},
 			},
 			{
 				Name:    "agentsession_tenant_id_agent_name_created_at",
 				Unique:  false,
-				Columns: []*schema.Column{AgentSessionsColumns[7], AgentSessionsColumns[3], AgentSessionsColumns[1]},
+				Columns: []*schema.Column{AgentSessionsColumns[8], AgentSessionsColumns[3], AgentSessionsColumns[1]},
 			},
 		},
 	}
@@ -249,6 +251,7 @@ var (
 		{Name: "agent_session_id", Type: field.TypeUUID},
 		{Name: "tenant_id", Type: field.TypeInt},
 		{Name: "integration_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "agent_turn_id", Type: field.TypeUUID, Nullable: true},
 	}
 	// AgentSessionBindingsTable holds the schema information for the "agent_session_bindings" table.
 	AgentSessionBindingsTable = &schema.Table{
@@ -266,12 +269,18 @@ var (
 				Symbol:     "agent_session_bindings_tenants_tenant",
 				Columns:    []*schema.Column{AgentSessionBindingsColumns[9]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "agent_session_bindings_integrations_integration",
 				Columns:    []*schema.Column{AgentSessionBindingsColumns[10]},
 				RefColumns: []*schema.Column{IntegrationsColumns[0]},
+				OnDelete:   schema.SetNull,
+			},
+			{
+				Symbol:     "agent_session_bindings_agent_turns_bindings",
+				Columns:    []*schema.Column{AgentSessionBindingsColumns[11]},
+				RefColumns: []*schema.Column{AgentTurnsColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 		},
@@ -332,7 +341,7 @@ var (
 				Symbol:     "agent_turns_tenants_tenant",
 				Columns:    []*schema.Column{AgentTurnsColumns[18]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "agent_turns_agent_messages_input_message",
@@ -381,6 +390,8 @@ var (
 		{Name: "title", Type: field.TypeString},
 		{Name: "description", Type: field.TypeString, Nullable: true},
 		{Name: "definition", Type: field.TypeString, Nullable: true},
+		{Name: "expression", Type: field.TypeString, Nullable: true},
+		{Name: "expression_origin", Type: field.TypeString, Nullable: true},
 		{Name: "resolution_timeout_seconds", Type: field.TypeInt},
 		{Name: "identity_group_labels", Type: field.TypeJSON, Nullable: true},
 		{Name: "metadata_observed_at", Type: field.TypeTime},
@@ -397,19 +408,19 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "alert_definitions_tenants_tenant",
-				Columns:    []*schema.Column{AlertDefinitionsColumns[8]},
+				Columns:    []*schema.Column{AlertDefinitionsColumns[10]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "alert_definitions_knowledge_entities_knowledge_entity",
-				Columns:    []*schema.Column{AlertDefinitionsColumns[9]},
+				Columns:    []*schema.Column{AlertDefinitionsColumns[11]},
 				RefColumns: []*schema.Column{KnowledgeEntitiesColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "alert_definitions_situation_signal_attentions_situation_signal_attention",
-				Columns:    []*schema.Column{AlertDefinitionsColumns[10]},
+				Columns:    []*schema.Column{AlertDefinitionsColumns[12]},
 				RefColumns: []*schema.Column{SituationSignalAttentionsColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
@@ -418,17 +429,17 @@ var (
 			{
 				Name:    "alertdefinition_tenant_id",
 				Unique:  false,
-				Columns: []*schema.Column{AlertDefinitionsColumns[8]},
+				Columns: []*schema.Column{AlertDefinitionsColumns[10]},
 			},
 			{
 				Name:    "alertdefinition_tenant_id_knowledge_entity_id",
 				Unique:  true,
-				Columns: []*schema.Column{AlertDefinitionsColumns[8], AlertDefinitionsColumns[9]},
+				Columns: []*schema.Column{AlertDefinitionsColumns[10], AlertDefinitionsColumns[11]},
 			},
 			{
 				Name:    "alertdefinition_situation_signal_attention_id",
 				Unique:  true,
-				Columns: []*schema.Column{AlertDefinitionsColumns[10]},
+				Columns: []*schema.Column{AlertDefinitionsColumns[12]},
 			},
 		},
 	}
@@ -460,7 +471,7 @@ var (
 				Symbol:     "alert_episodes_tenants_tenant",
 				Columns:    []*schema.Column{AlertEpisodesColumns[8]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -496,7 +507,7 @@ var (
 				Symbol:     "alert_feedbacks_tenants_tenant",
 				Columns:    []*schema.Column{AlertFeedbacksColumns[5]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "alert_feedbacks_alert_instances_alert_instance",
@@ -519,6 +530,7 @@ var (
 		{Name: "instance_key", Type: field.TypeString},
 		{Name: "grouping_key", Type: field.TypeString},
 		{Name: "labels", Type: field.TypeJSON, Nullable: true},
+		{Name: "environment", Type: field.TypeString, Nullable: true},
 		{Name: "summary", Type: field.TypeString, Nullable: true},
 		{Name: "severity", Type: field.TypeEnum, Enums: []string{"unknown", "info", "warning", "critical"}, Default: "unknown"},
 		{Name: "fired_at", Type: field.TypeTime},
@@ -537,27 +549,27 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "alert_instances_alert_episodes_instances",
-				Columns:    []*schema.Column{AlertInstancesColumns[11]},
+				Columns:    []*schema.Column{AlertInstancesColumns[12]},
 				RefColumns: []*schema.Column{AlertEpisodesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "alert_instances_tenants_tenant",
-				Columns:    []*schema.Column{AlertInstancesColumns[12]},
+				Columns:    []*schema.Column{AlertInstancesColumns[13]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
 			{
 				Name:    "alertinstance_tenant_id",
 				Unique:  false,
-				Columns: []*schema.Column{AlertInstancesColumns[12]},
+				Columns: []*schema.Column{AlertInstancesColumns[13]},
 			},
 			{
 				Name:    "alertinstance_tenant_id_alert_episode_id_instance_key_fired_at",
 				Unique:  true,
-				Columns: []*schema.Column{AlertInstancesColumns[12], AlertInstancesColumns[11], AlertInstancesColumns[1], AlertInstancesColumns[6]},
+				Columns: []*schema.Column{AlertInstancesColumns[13], AlertInstancesColumns[12], AlertInstancesColumns[1], AlertInstancesColumns[7]},
 			},
 		},
 	}
@@ -584,7 +596,7 @@ var (
 				Symbol:     "alert_instance_events_tenants_tenant",
 				Columns:    []*schema.Column{AlertInstanceEventsColumns[2]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "alert_instance_events_normalized_events_event",
@@ -629,7 +641,7 @@ var (
 				Symbol:     "change_points_tenants_tenant",
 				Columns:    []*schema.Column{ChangePointsColumns[8]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "change_points_normalized_events_latest_event",
@@ -675,7 +687,7 @@ var (
 				Symbol:     "change_point_involvements_tenants_tenant",
 				Columns:    []*schema.Column{ChangePointInvolvementsColumns[2]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "change_point_involvements_change_points_change_point",
@@ -735,7 +747,7 @@ var (
 				Symbol:     "discussion_comments_tenants_tenant",
 				Columns:    []*schema.Column{DiscussionCommentsColumns[4]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "discussion_comments_discussion_threads_thread",
@@ -793,7 +805,7 @@ var (
 				Symbol:     "discussion_threads_tenants_tenant",
 				Columns:    []*schema.Column{DiscussionThreadsColumns[7]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "discussion_threads_system_analyses_analysis",
@@ -894,7 +906,7 @@ var (
 				Symbol:     "documents_tenants_tenant",
 				Columns:    []*schema.Column{DocumentsColumns[3]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -928,7 +940,7 @@ var (
 				Symbol:     "document_accesses_tenants_tenant",
 				Columns:    []*schema.Column{DocumentAccessesColumns[6]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "document_accesses_documents_document",
@@ -978,7 +990,7 @@ var (
 				Symbol:     "event_annotations_tenants_tenant",
 				Columns:    []*schema.Column{EventAnnotationsColumns[5]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "event_annotations_normalized_events_event",
@@ -1033,7 +1045,7 @@ var (
 				Symbol:     "incidents_tenants_tenant",
 				Columns:    []*schema.Column{IncidentsColumns[15]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "incidents_incident_severities_severity",
@@ -1108,7 +1120,7 @@ var (
 				Symbol:     "incident_debriefs_tenants_tenant",
 				Columns:    []*schema.Column{IncidentDebriefsColumns[4]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "incident_debriefs_users_incident_debriefs",
@@ -1152,7 +1164,7 @@ var (
 				Symbol:     "incident_debrief_messages_tenants_tenant",
 				Columns:    []*schema.Column{IncidentDebriefMessagesColumns[6]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "incident_debrief_messages_incident_debrief_questions_from_question",
@@ -1185,7 +1197,7 @@ var (
 				Symbol:     "incident_debrief_questions_tenants_tenant",
 				Columns:    []*schema.Column{IncidentDebriefQuestionsColumns[2]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -1219,7 +1231,7 @@ var (
 				Symbol:     "incident_debrief_suggestions_tenants_tenant",
 				Columns:    []*schema.Column{IncidentDebriefSuggestionsColumns[3]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -1247,7 +1259,7 @@ var (
 				Symbol:     "incident_fields_tenants_tenant",
 				Columns:    []*schema.Column{IncidentFieldsColumns[3]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -1283,7 +1295,7 @@ var (
 				Symbol:     "incident_field_options_tenants_tenant",
 				Columns:    []*schema.Column{IncidentFieldOptionsColumns[5]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -1315,7 +1327,7 @@ var (
 				Symbol:     "incident_impacts_tenants_tenant",
 				Columns:    []*schema.Column{IncidentImpactsColumns[5]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "incident_impacts_incidents_incident",
@@ -1372,7 +1384,7 @@ var (
 				Symbol:     "incident_links_tenants_tenant",
 				Columns:    []*schema.Column{IncidentLinksColumns[3]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "incident_links_incidents_incident",
@@ -1428,7 +1440,7 @@ var (
 				Symbol:     "incident_milestones_tenants_tenant",
 				Columns:    []*schema.Column{IncidentMilestonesColumns[7]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "incident_milestones_users_incident_milestones",
@@ -1463,7 +1475,7 @@ var (
 				Symbol:     "incident_roles_tenants_tenant",
 				Columns:    []*schema.Column{IncidentRolesColumns[4]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -1492,7 +1504,7 @@ var (
 				Symbol:     "incident_role_assignments_tenants_tenant",
 				Columns:    []*schema.Column{IncidentRoleAssignmentsColumns[1]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "incident_role_assignments_incidents_incident",
@@ -1546,7 +1558,7 @@ var (
 				Symbol:     "incident_severities_tenants_tenant",
 				Columns:    []*schema.Column{IncidentSeveritiesColumns[6]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -1580,7 +1592,7 @@ var (
 				Symbol:     "incident_tags_tenants_tenant",
 				Columns:    []*schema.Column{IncidentTagsColumns[4]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -1608,7 +1620,7 @@ var (
 				Symbol:     "incident_types_tenants_tenant",
 				Columns:    []*schema.Column{IncidentTypesColumns[3]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -1648,7 +1660,7 @@ var (
 				Symbol:     "integrations_tenants_tenant",
 				Columns:    []*schema.Column{IntegrationsColumns[10]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -1679,6 +1691,41 @@ var (
 			},
 		},
 	}
+	// IntegrationActivitiesColumns holds the columns for the "integration_activities" table.
+	IntegrationActivitiesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "last_event_received_at", Type: field.TypeTime, Nullable: true},
+		{Name: "last_synced_at", Type: field.TypeTime, Nullable: true},
+		{Name: "integration_id", Type: field.TypeUUID, Unique: true},
+		{Name: "tenant_id", Type: field.TypeInt},
+	}
+	// IntegrationActivitiesTable holds the schema information for the "integration_activities" table.
+	IntegrationActivitiesTable = &schema.Table{
+		Name:       "integration_activities",
+		Columns:    IntegrationActivitiesColumns,
+		PrimaryKey: []*schema.Column{IntegrationActivitiesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "integration_activities_integrations_activity",
+				Columns:    []*schema.Column{IntegrationActivitiesColumns[3]},
+				RefColumns: []*schema.Column{IntegrationsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "integration_activities_tenants_tenant",
+				Columns:    []*schema.Column{IntegrationActivitiesColumns[4]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "integrationactivity_tenant_id",
+				Unique:  false,
+				Columns: []*schema.Column{IntegrationActivitiesColumns[4]},
+			},
+		},
+	}
 	// IntegrationEventSyncCursorsColumns holds the columns for the "integration_event_sync_cursors" table.
 	IntegrationEventSyncCursorsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -1700,7 +1747,7 @@ var (
 				Symbol:     "integration_event_sync_cursors_tenants_tenant",
 				Columns:    []*schema.Column{IntegrationEventSyncCursorsColumns[6]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "integration_event_sync_cursors_integrations_integration",
@@ -1747,7 +1794,7 @@ var (
 				Symbol:     "integration_event_sync_runs_tenants_tenant",
 				Columns:    []*schema.Column{IntegrationEventSyncRunsColumns[10]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "integration_event_sync_runs_integrations_integration",
@@ -1794,7 +1841,7 @@ var (
 				Symbol:     "integration_user_install_states_tenants_tenant",
 				Columns:    []*schema.Column{IntegrationUserInstallStatesColumns[5]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "integration_user_install_states_users_user",
@@ -1821,6 +1868,7 @@ var (
 		{Name: "id", Type: field.TypeUUID},
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "started_automatically_at", Type: field.TypeTime, Nullable: true},
 		{Name: "agent_session_id", Type: field.TypeUUID, Unique: true},
 		{Name: "tenant_id", Type: field.TypeInt},
 		{Name: "system_analysis_id", Type: field.TypeUUID, Unique: true},
@@ -1833,19 +1881,19 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "investigations_agent_sessions_investigation",
-				Columns:    []*schema.Column{InvestigationsColumns[3]},
+				Columns:    []*schema.Column{InvestigationsColumns[4]},
 				RefColumns: []*schema.Column{AgentSessionsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "investigations_tenants_tenant",
-				Columns:    []*schema.Column{InvestigationsColumns[4]},
+				Columns:    []*schema.Column{InvestigationsColumns[5]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "investigations_system_analyses_investigation",
-				Columns:    []*schema.Column{InvestigationsColumns[5]},
+				Columns:    []*schema.Column{InvestigationsColumns[6]},
 				RefColumns: []*schema.Column{SystemAnalysesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -1854,17 +1902,17 @@ var (
 			{
 				Name:    "investigation_tenant_id",
 				Unique:  false,
-				Columns: []*schema.Column{InvestigationsColumns[4]},
+				Columns: []*schema.Column{InvestigationsColumns[5]},
 			},
 			{
 				Name:    "investigation_tenant_id_agent_session_id",
 				Unique:  true,
-				Columns: []*schema.Column{InvestigationsColumns[4], InvestigationsColumns[3]},
+				Columns: []*schema.Column{InvestigationsColumns[5], InvestigationsColumns[4]},
 			},
 			{
 				Name:    "investigation_tenant_id_system_analysis_id",
 				Unique:  true,
-				Columns: []*schema.Column{InvestigationsColumns[4], InvestigationsColumns[5]},
+				Columns: []*schema.Column{InvestigationsColumns[5], InvestigationsColumns[6]},
 			},
 		},
 	}
@@ -1894,7 +1942,7 @@ var (
 				Symbol:     "investigation_evidence_revisions_tenants_tenant",
 				Columns:    []*schema.Column{InvestigationEvidenceRevisionsColumns[5]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "investigation_evidence_revisions_agent_turns_agent_turn",
@@ -1952,7 +2000,7 @@ var (
 				Symbol:     "investigation_findings_tenants_tenant",
 				Columns:    []*schema.Column{InvestigationFindingsColumns[5]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "investigation_findings_investigation_user_inputs_user_input",
@@ -2000,7 +2048,7 @@ var (
 				Symbol:     "investigation_finding_versions_tenants_tenant",
 				Columns:    []*schema.Column{InvestigationFindingVersionsColumns[5]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "investigation_finding_versions_investigation_findings_finding",
@@ -2051,7 +2099,7 @@ var (
 				Symbol:     "investigation_finding_version_links_tenants_tenant",
 				Columns:    []*schema.Column{InvestigationFindingVersionLinksColumns[2]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "investigation_finding_version_links_investigation_finding_versions_source_version",
@@ -2109,7 +2157,7 @@ var (
 				Symbol:     "investigation_hypotheses_tenants_tenant",
 				Columns:    []*schema.Column{InvestigationHypothesesColumns[5]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -2147,7 +2195,7 @@ var (
 				Symbol:     "investigation_hypothesis_versions_tenants_tenant",
 				Columns:    []*schema.Column{InvestigationHypothesisVersionsColumns[6]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "investigation_hypothesis_versions_investigation_hypotheses_hypothesis",
@@ -2200,7 +2248,7 @@ var (
 				Symbol:     "investigation_output_references_tenants_tenant",
 				Columns:    []*schema.Column{InvestigationOutputReferencesColumns[1]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "investigation_output_references_investigation_reports_report",
@@ -2284,7 +2332,7 @@ var (
 				Symbol:     "investigation_reports_tenants_tenant",
 				Columns:    []*schema.Column{InvestigationReportsColumns[7]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "investigation_reports_agent_turns_agent_turn",
@@ -2338,7 +2386,7 @@ var (
 				Symbol:     "investigation_user_inputs_tenants_tenant",
 				Columns:    []*schema.Column{InvestigationUserInputsColumns[6]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "investigation_user_inputs_agent_turns_agent_turn",
@@ -2397,7 +2445,7 @@ var (
 				Symbol:     "knowledge_entities_tenants_tenant",
 				Columns:    []*schema.Column{KnowledgeEntitiesColumns[12]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "knowledge_entities_knowledge_entities_redirects",
@@ -2460,7 +2508,7 @@ var (
 				Symbol:     "knowledge_entity_linking_attributes_tenants_tenant",
 				Columns:    []*schema.Column{KnowledgeEntityLinkingAttributesColumns[3]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "knowledge_entity_linking_attributes_knowledge_entities_entity",
@@ -2512,7 +2560,7 @@ var (
 				Symbol:     "knowledge_evidences_tenants_tenant",
 				Columns:    []*schema.Column{KnowledgeEvidencesColumns[9]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "knowledge_evidences_normalized_events_event",
@@ -2576,7 +2624,7 @@ var (
 				Symbol:     "knowledge_proposals_tenants_tenant",
 				Columns:    []*schema.Column{KnowledgeProposalsColumns[11]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "knowledge_proposals_knowledge_evidences_evidence",
@@ -2623,7 +2671,7 @@ var (
 				Symbol:     "knowledge_proposal_decisions_tenants_tenant",
 				Columns:    []*schema.Column{KnowledgeProposalDecisionsColumns[3]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "knowledge_proposal_decisions_knowledge_proposals_proposal",
@@ -2685,7 +2733,7 @@ var (
 				Symbol:     "knowledge_relationships_tenants_tenant",
 				Columns:    []*schema.Column{KnowledgeRelationshipsColumns[11]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "knowledge_relationships_knowledge_entities_source_entity",
@@ -2781,7 +2829,7 @@ var (
 				Symbol:     "knowledge_subject_alias_tenants_tenant",
 				Columns:    []*schema.Column{KnowledgeSubjectAliasColumns[12]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "knowledge_subject_alias_knowledge_entities_entity",
@@ -2852,7 +2900,7 @@ var (
 				Symbol:     "meeting_schedules_tenants_tenant",
 				Columns:    []*schema.Column{MeetingSchedulesColumns[13]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -2883,7 +2931,7 @@ var (
 				Symbol:     "meeting_sessions_tenants_tenant",
 				Columns:    []*schema.Column{MeetingSessionsColumns[5]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "meeting_sessions_meeting_schedules_schedule",
@@ -2929,7 +2977,7 @@ var (
 				Symbol:     "normalized_events_tenants_tenant",
 				Columns:    []*schema.Column{NormalizedEventsColumns[14]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "normalized_events_integrations_integration",
@@ -2953,6 +3001,11 @@ var (
 				Name:    "normalizedevent_tenant_id_provider_provider_namespace_provider_event_source_occurred_at",
 				Unique:  false,
 				Columns: []*schema.Column{NormalizedEventsColumns[14], NormalizedEventsColumns[1], NormalizedEventsColumns[2], NormalizedEventsColumns[5], NormalizedEventsColumns[9]},
+			},
+			{
+				Name:    "normalizedevent_tenant_id_integration_id_received_at",
+				Unique:  false,
+				Columns: []*schema.Column{NormalizedEventsColumns[14], NormalizedEventsColumns[15], NormalizedEventsColumns[11]},
 			},
 		},
 	}
@@ -2980,7 +3033,7 @@ var (
 				Symbol:     "normalized_event_projections_tenants_tenant",
 				Columns:    []*schema.Column{NormalizedEventProjectionsColumns[4]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -3014,7 +3067,7 @@ var (
 				Symbol:     "normalized_event_projection_entities_tenants_tenant",
 				Columns:    []*schema.Column{NormalizedEventProjectionEntitiesColumns[3]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "normalized_event_projection_entities_normalized_event_projections_projection",
@@ -3065,7 +3118,7 @@ var (
 				Symbol:     "observation_scopes_tenants_tenant",
 				Columns:    []*schema.Column{ObservationScopesColumns[4]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -3099,7 +3152,7 @@ var (
 				Symbol:     "observation_scope_entities_tenants_tenant",
 				Columns:    []*schema.Column{ObservationScopeEntitiesColumns[2]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "observation_scope_entities_knowledge_entities_knowledge_entity",
@@ -3145,7 +3198,7 @@ var (
 				Symbol:     "oncall_handover_templates_tenants_tenant",
 				Columns:    []*schema.Column{OncallHandoverTemplatesColumns[5]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -3184,7 +3237,7 @@ var (
 				Symbol:     "oncall_rosters_tenants_tenant",
 				Columns:    []*schema.Column{OncallRostersColumns[8]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -3216,7 +3269,7 @@ var (
 				Symbol:     "oncall_roster_metrics_tenants_tenant",
 				Columns:    []*schema.Column{OncallRosterMetricsColumns[1]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "oncall_roster_metrics_oncall_rosters_roster",
@@ -3258,7 +3311,7 @@ var (
 				Symbol:     "oncall_schedules_tenants_tenant",
 				Columns:    []*schema.Column{OncallSchedulesColumns[5]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -3293,7 +3346,7 @@ var (
 				Symbol:     "oncall_schedule_participants_tenants_tenant",
 				Columns:    []*schema.Column{OncallScheduleParticipantsColumns[3]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "oncall_schedule_participants_users_user",
@@ -3331,7 +3384,7 @@ var (
 				Symbol:     "oncall_shifts_tenants_tenant",
 				Columns:    []*schema.Column{OncallShiftsColumns[4]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "oncall_shifts_users_user",
@@ -3387,7 +3440,7 @@ var (
 				Symbol:     "oncall_shift_handovers_tenants_tenant",
 				Columns:    []*schema.Column{OncallShiftHandoversColumns[7]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -3434,7 +3487,7 @@ var (
 				Symbol:     "oncall_shift_metrics_tenants_tenant",
 				Columns:    []*schema.Column{OncallShiftMetricsColumns[16]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -3462,7 +3515,7 @@ var (
 				Symbol:     "organizations_tenants_tenant",
 				Columns:    []*schema.Column{OrganizationsColumns[3]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -3503,7 +3556,7 @@ var (
 				Symbol:     "organization_preferences_tenants_tenant",
 				Columns:    []*schema.Column{OrganizationPreferencesColumns[5]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -3531,7 +3584,7 @@ var (
 				Symbol:     "playbooks_tenants_tenant",
 				Columns:    []*schema.Column{PlaybooksColumns[3]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -3577,7 +3630,7 @@ var (
 				Symbol:     "retrospectives_tenants_tenant",
 				Columns:    []*schema.Column{RetrospectivesColumns[6]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "retrospectives_users_owner",
@@ -3631,7 +3684,7 @@ var (
 				Symbol:     "reviews_tenants_tenant",
 				Columns:    []*schema.Column{ReviewsColumns[6]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "reviews_retrospectives_retrospective",
@@ -3694,7 +3747,7 @@ var (
 				Symbol:     "sequence_counters_tenants_tenant",
 				Columns:    []*schema.Column{SequenceCountersColumns[3]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -3724,7 +3777,8 @@ var (
 		{Name: "mute_reason", Type: field.TypeEnum, Nullable: true, Enums: []string{"not_noteworthy", "expected"}},
 		{Name: "hold_until", Type: field.TypeTime, Nullable: true},
 		{Name: "closed_at", Type: field.TypeTime, Nullable: true},
-		{Name: "close_reason", Type: field.TypeEnum, Nullable: true, Enums: []string{"stabilized", "expired", "merged", "dismissed"}},
+		{Name: "close_reason", Type: field.TypeEnum, Nullable: true, Enums: []string{"closed", "stabilized", "expired", "merged", "dismissed"}},
+		{Name: "investigation_not_started_reason", Type: field.TypeEnum, Nullable: true, Enums: []string{"automatic_limit", "budget"}},
 		{Name: "tenant_id", Type: field.TypeInt},
 		{Name: "investigation_id", Type: field.TypeUUID, Nullable: true},
 		{Name: "merged_into_id", Type: field.TypeUUID, Nullable: true},
@@ -3737,19 +3791,19 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "situations_tenants_tenant",
-				Columns:    []*schema.Column{SituationsColumns[13]},
+				Columns:    []*schema.Column{SituationsColumns[14]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "situations_investigations_investigation",
-				Columns:    []*schema.Column{SituationsColumns[14]},
+				Columns:    []*schema.Column{SituationsColumns[15]},
 				RefColumns: []*schema.Column{InvestigationsColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "situations_situations_merged_sources",
-				Columns:    []*schema.Column{SituationsColumns[15]},
+				Columns:    []*schema.Column{SituationsColumns[16]},
 				RefColumns: []*schema.Column{SituationsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -3758,32 +3812,32 @@ var (
 			{
 				Name:    "situation_tenant_id",
 				Unique:  false,
-				Columns: []*schema.Column{SituationsColumns[13]},
+				Columns: []*schema.Column{SituationsColumns[14]},
 			},
 			{
 				Name:    "situations_number_key",
 				Unique:  true,
-				Columns: []*schema.Column{SituationsColumns[13], SituationsColumns[3]},
+				Columns: []*schema.Column{SituationsColumns[14], SituationsColumns[3]},
 			},
 			{
 				Name:    "situation_tenant_id_opened_at",
 				Unique:  false,
-				Columns: []*schema.Column{SituationsColumns[13], SituationsColumns[6]},
+				Columns: []*schema.Column{SituationsColumns[14], SituationsColumns[6]},
 			},
 			{
 				Name:    "situation_tenant_id_closed_at",
 				Unique:  false,
-				Columns: []*schema.Column{SituationsColumns[13], SituationsColumns[11]},
+				Columns: []*schema.Column{SituationsColumns[14], SituationsColumns[11]},
 			},
 			{
 				Name:    "situation_tenant_id_investigation_id",
 				Unique:  false,
-				Columns: []*schema.Column{SituationsColumns[13], SituationsColumns[14]},
+				Columns: []*schema.Column{SituationsColumns[14], SituationsColumns[15]},
 			},
 			{
 				Name:    "situation_tenant_id_merged_into_id",
 				Unique:  false,
-				Columns: []*schema.Column{SituationsColumns[13], SituationsColumns[15]},
+				Columns: []*schema.Column{SituationsColumns[14], SituationsColumns[16]},
 			},
 		},
 	}
@@ -3807,7 +3861,7 @@ var (
 				Symbol:     "situation_actions_tenants_tenant",
 				Columns:    []*schema.Column{SituationActionsColumns[4]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "situation_actions_situations_situation",
@@ -3860,7 +3914,7 @@ var (
 				Symbol:     "situation_judgments_tenants_tenant",
 				Columns:    []*schema.Column{SituationJudgmentsColumns[10]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "situation_judgments_situations_situation",
@@ -3891,10 +3945,10 @@ var (
 		{Name: "channel_name", Type: field.TypeString, Nullable: true},
 		{Name: "message_ref", Type: field.TypeString, Nullable: true},
 		{Name: "permalink", Type: field.TypeString, Nullable: true},
-		{Name: "status", Type: field.TypeEnum, Enums: []string{"pending", "posted", "failed", "skipped"}, Default: "pending"},
+		{Name: "shown_digest", Type: field.TypeString, Nullable: true},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"sending", "posted", "failed", "skipped"}, Default: "sending"},
 		{Name: "error", Type: field.TypeString, Nullable: true},
 		{Name: "last_attempt_at", Type: field.TypeTime, Nullable: true},
-		{Name: "first_posted_at", Type: field.TypeTime, Nullable: true},
 		{Name: "situation_id", Type: field.TypeUUID},
 		{Name: "tenant_id", Type: field.TypeInt},
 		{Name: "integration_id", Type: field.TypeUUID},
@@ -3915,7 +3969,7 @@ var (
 				Symbol:     "situation_notices_tenants_tenant",
 				Columns:    []*schema.Column{SituationNoticesColumns[12]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "situation_notices_integrations_integration",
@@ -3936,9 +3990,9 @@ var (
 				Columns: []*schema.Column{SituationNoticesColumns[12], SituationNoticesColumns[11], SituationNoticesColumns[13]},
 			},
 			{
-				Name:    "situationnotice_integration_id_channel_id_first_posted_at",
+				Name:    "situationnotice_integration_id_channel_id_created_at",
 				Unique:  false,
-				Columns: []*schema.Column{SituationNoticesColumns[13], SituationNoticesColumns[3], SituationNoticesColumns[10]},
+				Columns: []*schema.Column{SituationNoticesColumns[13], SituationNoticesColumns[3], SituationNoticesColumns[1]},
 			},
 		},
 	}
@@ -3969,7 +4023,7 @@ var (
 				Symbol:     "situation_observations_tenants_tenant",
 				Columns:    []*schema.Column{SituationObservationsColumns[5]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "situation_observations_situations_situation",
@@ -4022,7 +4076,7 @@ var (
 				Symbol:     "situation_observation_groups_tenants_tenant",
 				Columns:    []*schema.Column{SituationObservationGroupsColumns[5]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "situation_observation_groups_situations_situation",
@@ -4057,7 +4111,7 @@ var (
 				Symbol:     "situation_signal_attentions_tenants_tenant",
 				Columns:    []*schema.Column{SituationSignalAttentionsColumns[3]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "situation_signal_attentions_users_set_by_user",
@@ -4094,7 +4148,7 @@ var (
 				Symbol:     "system_analyses_tenants_tenant",
 				Columns:    []*schema.Column{SystemAnalysesColumns[4]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "system_analyses_knowledge_entities_scope_entity",
@@ -4152,7 +4206,7 @@ var (
 				Symbol:     "system_analysis_entities_tenants_tenant",
 				Columns:    []*schema.Column{SystemAnalysisEntitiesColumns[9]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "system_analysis_entities_system_analyses_analysis",
@@ -4212,7 +4266,7 @@ var (
 				Symbol:     "system_analysis_entries_tenants_tenant",
 				Columns:    []*schema.Column{SystemAnalysisEntriesColumns[11]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "system_analysis_entries_system_analyses_analysis",
@@ -4272,7 +4326,7 @@ var (
 				Symbol:     "system_analysis_entry_subjects_tenants_tenant",
 				Columns:    []*schema.Column{SystemAnalysisEntrySubjectsColumns[4]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "system_analysis_entry_subjects_system_analysis_entries_entry",
@@ -4361,7 +4415,7 @@ var (
 				Symbol:     "system_analysis_relationships_tenants_tenant",
 				Columns:    []*schema.Column{SystemAnalysisRelationshipsColumns[8]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "system_analysis_relationships_system_analyses_analysis",
@@ -4416,7 +4470,7 @@ var (
 				Symbol:     "system_hazards_tenants_tenant",
 				Columns:    []*schema.Column{SystemHazardsColumns[7]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "system_hazards_knowledge_entities_knowledge_entity",
@@ -4473,7 +4527,7 @@ var (
 				Symbol:     "system_hazard_risk_assessments_tenants_tenant",
 				Columns:    []*schema.Column{SystemHazardRiskAssessmentsColumns[10]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -4522,7 +4576,7 @@ var (
 				Symbol:     "tasks_tenants_tenant",
 				Columns:    []*schema.Column{TasksColumns[10]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "tasks_system_analysis_entries_origin_entry",
@@ -4578,7 +4632,7 @@ var (
 				Symbol:     "teams_tenants_tenant",
 				Columns:    []*schema.Column{TeamsColumns[6]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "teams_knowledge_entities_knowledge_entity",
@@ -4624,7 +4678,7 @@ var (
 				Symbol:     "team_memberships_tenants_tenant",
 				Columns:    []*schema.Column{TeamMembershipsColumns[2]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "team_memberships_knowledge_relationships_knowledge_relationship",
@@ -4696,7 +4750,7 @@ var (
 				Symbol:     "tickets_tenants_tenant",
 				Columns:    []*schema.Column{TicketsColumns[9]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -4714,7 +4768,6 @@ var (
 		{Name: "name", Type: field.TypeString, Default: ""},
 		{Name: "chat_id", Type: field.TypeString, Nullable: true},
 		{Name: "timezone", Type: field.TypeString, Nullable: true},
-		{Name: "notification_preferences", Type: field.TypeJSON, Nullable: true},
 		{Name: "auth_provider_id", Type: field.TypeString, Nullable: true},
 		{Name: "role", Type: field.TypeEnum, Enums: []string{"admin", "member"}, Default: "member"},
 		{Name: "tenant_id", Type: field.TypeInt},
@@ -4728,13 +4781,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "users_tenants_tenant",
-				Columns:    []*schema.Column{UsersColumns[8]},
+				Columns:    []*schema.Column{UsersColumns[7]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "users_knowledge_entities_knowledge_entity",
-				Columns:    []*schema.Column{UsersColumns[9]},
+				Columns:    []*schema.Column{UsersColumns[8]},
 				RefColumns: []*schema.Column{KnowledgeEntitiesColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
@@ -4743,22 +4796,22 @@ var (
 			{
 				Name:    "user_tenant_id",
 				Unique:  false,
-				Columns: []*schema.Column{UsersColumns[8]},
+				Columns: []*schema.Column{UsersColumns[7]},
 			},
 			{
 				Name:    "user_tenant_id_knowledge_entity_id",
 				Unique:  true,
-				Columns: []*schema.Column{UsersColumns[8], UsersColumns[9]},
+				Columns: []*schema.Column{UsersColumns[7], UsersColumns[8]},
 			},
 			{
 				Name:    "user_tenant_id_auth_provider_id",
 				Unique:  true,
-				Columns: []*schema.Column{UsersColumns[8], UsersColumns[6]},
+				Columns: []*schema.Column{UsersColumns[7], UsersColumns[5]},
 			},
 			{
 				Name:    "user_tenant_id_email",
 				Unique:  true,
-				Columns: []*schema.Column{UsersColumns[8], UsersColumns[1]},
+				Columns: []*schema.Column{UsersColumns[7], UsersColumns[1]},
 			},
 		},
 	}
@@ -4782,7 +4835,7 @@ var (
 				Symbol:     "user_auth_sessions_tenants_tenant",
 				Columns:    []*schema.Column{UserAuthSessionsColumns[4]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "user_auth_sessions_users_user",
@@ -4839,7 +4892,7 @@ var (
 				Symbol:     "video_conferences_tenants_tenant",
 				Columns:    []*schema.Column{VideoConferencesColumns[13]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.NoAction,
+				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "video_conferences_incidents_incident",
@@ -5252,6 +5305,7 @@ var (
 		IncidentTagsTable,
 		IncidentTypesTable,
 		IntegrationsTable,
+		IntegrationActivitiesTable,
 		IntegrationEventSyncCursorsTable,
 		IntegrationEventSyncRunsTable,
 		IntegrationUserInstallStatesTable,
@@ -5348,6 +5402,7 @@ func init() {
 	AgentSessionBindingsTable.ForeignKeys[0].RefTable = AgentSessionsTable
 	AgentSessionBindingsTable.ForeignKeys[1].RefTable = TenantsTable
 	AgentSessionBindingsTable.ForeignKeys[2].RefTable = IntegrationsTable
+	AgentSessionBindingsTable.ForeignKeys[3].RefTable = AgentTurnsTable
 	AgentTurnsTable.ForeignKeys[0].RefTable = AgentSessionsTable
 	AgentTurnsTable.ForeignKeys[1].RefTable = TenantsTable
 	AgentTurnsTable.ForeignKeys[2].RefTable = AgentMessagesTable
@@ -5433,6 +5488,8 @@ func init() {
 	IncidentTagsTable.ForeignKeys[0].RefTable = TenantsTable
 	IncidentTypesTable.ForeignKeys[0].RefTable = TenantsTable
 	IntegrationsTable.ForeignKeys[0].RefTable = TenantsTable
+	IntegrationActivitiesTable.ForeignKeys[0].RefTable = IntegrationsTable
+	IntegrationActivitiesTable.ForeignKeys[1].RefTable = TenantsTable
 	IntegrationEventSyncCursorsTable.ForeignKeys[0].RefTable = TenantsTable
 	IntegrationEventSyncCursorsTable.ForeignKeys[1].RefTable = IntegrationsTable
 	IntegrationEventSyncRunsTable.ForeignKeys[0].RefTable = TenantsTable

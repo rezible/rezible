@@ -61,12 +61,15 @@ func (c *client) get(ctx context.Context, ds dataSource, path string, query url.
 	}
 	defer response.Body.Close()
 
-	rawBody, readErr := io.ReadAll(response.Body)
+	rawBody, readErr := io.ReadAll(io.LimitReader(response.Body, integrations.MaxTelemetryResponseBytes+1))
 	if readErr != nil {
 		if errors.Is(readErr, context.DeadlineExceeded) {
 			return fmt.Errorf("grafana did not respond within %s", integrations.TelemetryReadTimeout)
 		}
 		return fmt.Errorf("read grafana response: %w", readErr)
+	}
+	if len(rawBody) > integrations.MaxTelemetryResponseBytes {
+		return integrations.ErrResponseTooLarge
 	}
 	var body apiResponse
 	decodeErr := json.Unmarshal(rawBody, &body)

@@ -11,11 +11,12 @@ import (
 )
 
 type organizationsHandler struct {
-	orgs rez.OrganizationService
+	orgs   rez.OrganizationService
+	agents rez.AiAgentSessionService
 }
 
-func newOrganizationsHandler(orgs rez.OrganizationService) *organizationsHandler {
-	return &organizationsHandler{orgs: orgs}
+func newOrganizationsHandler(orgs rez.OrganizationService, agents rez.AiAgentSessionService) *organizationsHandler {
+	return &organizationsHandler{orgs: orgs, agents: agents}
 }
 
 func (h *organizationsHandler) GetOrganization(ctx context.Context, req *oapi.GetOrganizationRequest) (*oapi.GetOrganizationResponse, error) {
@@ -69,6 +70,22 @@ func (h *organizationsHandler) UpdateOrganizationPreferences(ctx context.Context
 		return nil, oapi.Error(ctx, "failed to update", prefsErr)
 	}
 	resp.Body.Data = oapi.OrganizationPreferencesFromEnt(prefs)
+
+	return &resp, nil
+}
+
+// GetInvestigationBudget reads the budget of the caller's organization; another organization is not found.
+func (h *organizationsHandler) GetInvestigationBudget(ctx context.Context, req *oapi.GetInvestigationBudgetRequest) (*oapi.GetInvestigationBudgetResponse, error) {
+	var resp oapi.GetInvestigationBudgetResponse
+
+	if _, orgErr := h.orgs.Get(ctx, organization.ID(req.Id)); orgErr != nil {
+		return nil, oapi.Error(ctx, "failed to fetch organization", orgErr)
+	}
+	budget, budgetErr := h.agents.GetAgentTokenBudget(ctx)
+	if budgetErr != nil {
+		return nil, oapi.Error(ctx, "failed to read investigation budget", budgetErr)
+	}
+	resp.Body.Data = oapi.InvestigationBudgetFromRez(budget)
 
 	return &resp, nil
 }

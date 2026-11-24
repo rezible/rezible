@@ -1,162 +1,87 @@
-import type { Component } from "svelte";
 import { resolve } from "$app/paths";
-import type { ActivityRecord, InboxItem } from "$lib/api";
+import type { InboxItem } from "$lib/api";
 import type { StatusPresentation } from "$components/common/status-badge/status";
-import { formatTime } from "$lib/time";
-import { investigationHref } from "$features/situations/lib/routes";
+import { catalogueProposalPath } from "$features/system/lib/catalogue/links";
 
 import RiAlarmWarningLine from "remixicon-svelte/icons/alarm-warning-line";
-import RiChatQuoteLine from "remixicon-svelte/icons/chat-quote-line";
 import RiFileTextLine from "remixicon-svelte/icons/file-text-line";
-import RiInboxLine from "remixicon-svelte/icons/inbox-line";
-import RiQuestionLine from "remixicon-svelte/icons/question-line";
-import RiSearchLine from "remixicon-svelte/icons/search-line";
-import RiTaskLine from "remixicon-svelte/icons/task-line";
-import RiTimeLine from "remixicon-svelte/icons/time-line";
+import RiGitMergeLine from "remixicon-svelte/icons/git-merge-line";
 
 type InboxKind = InboxItem["attributes"]["kind"];
-type ActivityKind = ActivityRecord["attributes"]["recordKind"];
 
 export type HomeInboxRow = {
 	id: string;
 	kind: StatusPresentation;
 	title: string;
 	reason: string;
-	context: string | undefined;
-	href: string | undefined;
-	actionLabel: string | undefined;
+	href: string;
+	actionLabel: string;
 	occurredAt: string;
-	due: StatusPresentation | undefined;
 };
 
-export type HomeActivityRow = {
-	id: string;
-	icon: Component;
-	title: string;
-	explanation: string;
-	href: string | undefined;
-	occurredAt: string;
-	day: "Today" | "Earlier";
-};
-
-const inboxActions = {
-	question: "Answer",
-	annotation: "Add context",
-	task: "Open task",
-	maintenance: "Review",
-} satisfies Record<InboxKind, string>;
-
-const inboxKindLabels = {
-	question: "Question",
-	annotation: "Context request",
-	task: "Task",
-	maintenance: "Maintenance",
-} satisfies Record<InboxKind, string>;
-
-const inboxIcons = {
-	question: RiQuestionLine,
-	annotation: RiChatQuoteLine,
-	task: RiTaskLine,
-	maintenance: RiFileTextLine,
-} satisfies Record<InboxKind, Component>;
-
-const activityIcons = {
-	"incident-update": RiAlarmWarningLine,
-	"situation-investigation": RiSearchLine,
-	"inbox-item": RiInboxLine,
-} satisfies Record<ActivityKind, Component>;
+const inboxKinds = {
+	incident_role: { label: "Incident role", tone: "neutral", icon: RiAlarmWarningLine },
+	review: { label: "Review", tone: "neutral", icon: RiFileTextLine },
+	catalogue_match: { label: "Catalogue match", tone: "neutral", icon: RiGitMergeLine },
+} satisfies Record<InboxKind, StatusPresentation>;
 
 function incidentHref(ref: string, view?: "report") {
 	return resolve("/incidents/[ref]/[[view=incidentView]]", { ref, view });
 }
 
-export function inboxItemHref(item: InboxItem): string | undefined {
+/** Joins names as prose: "A", "A and B", "A, B and C". */
+function joinNames(names: string[]) {
+	if (names.length <= 1) {
+		return names.join("");
+	}
+	return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+type InboxContent = Pick<HomeInboxRow, "title" | "reason" | "href" | "actionLabel">;
+
+function inboxContent(item: InboxItem): InboxContent | undefined {
 	const attributes = item.attributes;
 
-	if (attributes.targetKind === "normalized-event" && attributes.targetId) {
-		return resolve("/events/[id]", { id: attributes.targetId });
+	if (attributes.kind === "incident_role" && attributes.incidentRole) {
+		const role = attributes.incidentRole;
+		return {
+			title: role.incidentTitle,
+			reason: `You are ${joinNames(role.roleNames)}`,
+			href: incidentHref(role.incidentReference),
+			actionLabel: "Open incident",
+		};
 	}
-	if (attributes.targetKind === "discussion-thread" && attributes.incidentId) {
-		return incidentHref(attributes.incidentId, "report");
+	if (attributes.kind === "review" && attributes.review) {
+		const review = attributes.review;
+		return {
+			title: review.incidentTitle,
+			reason: `${review.requesterName} asked you to review the report`,
+			href: incidentHref(review.incidentReference, "report"),
+			actionLabel: "Review",
+		};
+	}
+	if (attributes.kind === "catalogue_match" && attributes.catalogueMatch) {
+		const match = attributes.catalogueMatch;
+		return {
+			title: `${match.valueA} and ${match.valueB}`,
+			reason: `May be the same ${match.kind}`,
+			href: catalogueProposalPath(item.id),
+			actionLabel: "Decide",
+		};
 	}
 	return undefined;
 }
 
-export function activityHref(item: ActivityRecord): string | undefined {
-	const attributes = item.attributes;
-
-	switch (attributes.recordKind) {
-		case "incident-update":
-			if (attributes.incidentId) {
-				return incidentHref(attributes.incidentId);
-			}
-			return undefined;
-		case "situation-investigation":
-			if (attributes.situationId) {
-				return investigationHref(attributes.situationId);
-			}
-			return undefined;
-		default:
-			return undefined;
-	}
-}
-
-function dueStatus(dueAt: string | undefined, now: number): StatusPresentation | undefined {
-	const due = formatTime(dueAt, now);
-	if (due.epochMs === undefined) {
+/** The row for an inbox item, or undefined when the item lacks the record its kind names. */
+export function inboxRow(item: InboxItem): HomeInboxRow | undefined {
+	const content = inboxContent(item);
+	if (!content) {
 		return undefined;
 	}
-	if (due.epochMs < now) {
-		return { label: "Overdue", tone: "danger", icon: RiTimeLine, description: due.absolute };
-	}
-	return { label: `Due ${due.relative}`, tone: "neutral", icon: RiTimeLine };
-}
-
-export function inboxRow(item: InboxItem, now = Date.now()): HomeInboxRow {
-	const attributes = item.attributes;
-	const href = inboxItemHref(item);
-	const context = attributes.context.trim();
-
-	let actionLabel: string | undefined;
-	if (href) {
-		actionLabel = inboxActions[attributes.kind];
-	}
-
 	return {
 		id: item.id,
-		kind: { label: inboxKindLabels[attributes.kind], tone: "neutral", icon: inboxIcons[attributes.kind] },
-		title: attributes.title,
-		reason: attributes.reason,
-		context: context || undefined,
-		href,
-		actionLabel,
-		occurredAt: attributes.occurredAt,
-		due: dueStatus(attributes.dueAt, now),
-	};
-}
-
-function isSameLocalDay(value: string, now: number) {
-	const epochMs = formatTime(value, now).epochMs;
-	if (epochMs === undefined) {
-		return false;
-	}
-	return new Date(epochMs).toDateString() === new Date(now).toDateString();
-}
-
-export function activityRow(item: ActivityRecord, now = Date.now()): HomeActivityRow {
-	const attributes = item.attributes;
-	let day: HomeActivityRow["day"] = "Earlier";
-	if (isSameLocalDay(attributes.occurredAt, now)) {
-		day = "Today";
-	}
-
-	return {
-		id: item.id,
-		icon: activityIcons[attributes.recordKind],
-		title: attributes.title,
-		explanation: attributes.explanation,
-		href: activityHref(item),
-		occurredAt: attributes.occurredAt,
-		day,
+		kind: inboxKinds[item.attributes.kind],
+		occurredAt: item.attributes.occurredAt,
+		...content,
 	};
 }

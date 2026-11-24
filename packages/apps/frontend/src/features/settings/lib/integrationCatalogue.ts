@@ -1,4 +1,5 @@
 import type { InstallableIntegration, IntegrationInstallation } from "$lib/api";
+import { formatTime } from "$lib/time";
 
 const capabilityLabels: Record<string, string> = {
 	alerts: "Alerts",
@@ -46,7 +47,7 @@ export const capabilityPills = (provider: CatalogueProviderInput): string[] => {
 };
 
 // Describes what is connected, or undefined when nothing is.
-// Connections named after the app itself (such as "Google Workspace") say nothing new, so only
+// Connections named after the app itself (such as "Grafana") say nothing new, so only
 // names that identify an account or workspace are shown.
 export const connectionStatus = (provider: CatalogueProviderInput): string | undefined => {
 	if (provider.installations.length === 0) {
@@ -81,4 +82,40 @@ export const connectionStatus = (provider: CatalogueProviderInput): string | und
 	const installedApps = new Set(provider.installations.map((installation) => installation.attributes.name));
 	const appList = Array.from(installedApps, (name) => appLabels[name] ?? name).toSorted();
 	return `${label} · ${appList.join(", ")}`;
+};
+
+// The latest of a time across the provider's installations, or undefined when none has it.
+const latestTime = (times: (string | null)[]): string | undefined => {
+	let latest: string | undefined;
+	for (const time of times) {
+		if (!time) {
+			continue;
+		}
+		if (!latest || Date.parse(time) > Date.parse(latest)) {
+			latest = time;
+		}
+	}
+	return latest;
+};
+
+// When the provider's installations last sent data, by delivery or by sync, or undefined when nothing is
+// connected or the provider sends none.
+export const lastDataLabel = (provider: CatalogueProviderInput): string | undefined => {
+	if (provider.installations.length === 0) {
+		return undefined;
+	}
+	const lastEvent = latestTime(provider.installations.map((intg) => intg.attributes.lastEventReceivedAt));
+	const lastSync = latestTime(provider.installations.map((intg) => intg.attributes.lastSyncedAt));
+
+	if (lastEvent && (!lastSync || Date.parse(lastEvent) >= Date.parse(lastSync))) {
+		return `Last data ${formatTime(lastEvent).relative}`;
+	}
+	if (lastSync) {
+		return `Synced ${formatTime(lastSync).relative}`;
+	}
+	const installedNames = new Set(provider.installations.map((intg) => intg.attributes.name));
+	if (provider.installable.some((intg) => installedNames.has(intg.name) && intg.receivesEvents)) {
+		return "No data yet";
+	}
+	return undefined;
 };

@@ -35,6 +35,8 @@ type AgentSession struct {
 	Input []byte `json:"input,omitempty"`
 	// Metadata holds the value of the "metadata" field.
 	Metadata map[string]interface{} `json:"metadata,omitempty"`
+	// TranscriptPrunedAt holds the value of the "transcript_pruned_at" field.
+	TranscriptPrunedAt *time.Time `json:"transcript_pruned_at,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the AgentSessionQuery when eager-loading is set.
 	Edges        AgentSessionEdges `json:"edges"`
@@ -129,7 +131,7 @@ func (*AgentSession) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullInt64)
 		case agentsession.FieldAgentName:
 			values[i] = new(sql.NullString)
-		case agentsession.FieldCreatedAt, agentsession.FieldUpdatedAt:
+		case agentsession.FieldCreatedAt, agentsession.FieldUpdatedAt, agentsession.FieldTranscriptPrunedAt:
 			values[i] = new(sql.NullTime)
 		case agentsession.FieldID:
 			values[i] = new(uuid.UUID)
@@ -199,6 +201,13 @@ func (_m *AgentSession) assignValues(columns []string, values []any) error {
 				if err := json.Unmarshal(*value, &_m.Metadata); err != nil {
 					return fmt.Errorf("unmarshal field metadata: %w", err)
 				}
+			}
+		case agentsession.FieldTranscriptPrunedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field transcript_pruned_at", values[i])
+			} else if value.Valid {
+				_m.TranscriptPrunedAt = new(time.Time)
+				*_m.TranscriptPrunedAt = value.Time
 			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
@@ -286,6 +295,11 @@ func (_m *AgentSession) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("metadata=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Metadata))
+	builder.WriteString(", ")
+	if v := _m.TranscriptPrunedAt; v != nil {
+		builder.WriteString("transcript_pruned_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
 	builder.WriteByte(')')
 	return builder.String()
 }

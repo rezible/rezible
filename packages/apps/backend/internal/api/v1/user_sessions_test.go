@@ -13,7 +13,6 @@ import (
 	"github.com/rezible/rezible/pkg/execution"
 	oapi "github.com/rezible/rezible/pkg/openapi/v1"
 	"github.com/rezible/rezible/test"
-	"github.com/rezible/rezible/test/mocks"
 )
 
 type UserSessionsHandlerSuite struct {
@@ -26,7 +25,7 @@ func TestUserSessionsHandlerSuite(t *testing.T) {
 
 func (s *UserSessionsHandlerSuite) TestSessionReportsItsOwnRole() {
 	_, tdb := s.SetupTestDatabase()
-	orgs, orgsErr := db.NewOrganizationService(tdb, mocks.NewMockJobService(s.T()))
+	orgs, orgsErr := db.NewOrganizationService(tdb)
 	s.Require().NoError(orgsErr)
 	users, usersErr := db.NewUserService(tdb, orgs)
 	s.Require().NoError(usersErr)
@@ -46,7 +45,7 @@ func (s *UserSessionsHandlerSuite) TestSessionReportsItsOwnRole() {
 	adminSession := signIn(user.RoleAdmin)
 	memberSession := signIn(user.RoleMember)
 
-	sessionsHandler := newUserSessionsHandler(&baseHandler{users: users}, orgs)
+	sessionsHandler := newUserSessionsHandler(&baseHandler{users: users}, orgs, nil)
 	sessionRole := func(sess *ent.UserAuthSession) user.Role {
 		resp, err := sessionsHandler.GetUserSession(execution.NewUserContext(s.T().Context(), sess), &oapi.GetUserSessionRequest{})
 		s.Require().NoError(err)

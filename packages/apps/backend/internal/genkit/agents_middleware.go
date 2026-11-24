@@ -101,11 +101,22 @@ func (m *toolErrorResultMiddleware) New(ctx context.Context) (*ai.Hooks, error) 
 		WrapTool: func(ctx context.Context, params *ai.ToolParams, next ai.ToolNext) (*ai.MultipartToolResponse, error) {
 			resp, toolErr := next(ctx, params)
 			if toolErr != nil && m.isAgentError(toolErr) {
-				return nil, tool.Fail(ctx, toolErr)
+				return nil, tool.Fail(ctx, m.withoutCallPrefix(params, toolErr))
 			}
 			return resp, toolErr
 		},
 	}, nil
+}
+
+// withoutCallPrefix drops the "error calling tool <name>: " prefix Genkit puts on a tool's error, as Genkit's tool
+// loop does for an error it answers itself: the model's tool response already names the call, so the agent reads
+// the tool's own words.
+func (m *toolErrorResultMiddleware) withoutCallPrefix(params *ai.ToolParams, toolErr error) error {
+	inner := errors.Unwrap(toolErr)
+	if inner != nil && toolErr.Error() == fmt.Sprintf("error calling tool %v: %v", params.Request.Name, inner) {
+		return inner
+	}
+	return toolErr
 }
 
 func (m *toolErrorResultMiddleware) isAgentError(toolErr error) bool {

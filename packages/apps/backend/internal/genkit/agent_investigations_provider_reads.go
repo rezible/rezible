@@ -8,6 +8,7 @@ import (
 	"maps"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -28,7 +29,7 @@ import (
 // introduceSources says which sources the agent can read, and why not, without calling a provider.
 func (i *investigationInvocation) introduceSources(ctx context.Context) *rezai.InvestigationSources {
 	sources := integrations.CheckSources(ctx, i.integrations)
-	return &rezai.InvestigationSources{Logs: sources.Logs, Changes: sources.Changes}
+	return &rezai.InvestigationSources{Logs: sources.Logs, Metrics: sources.Metrics, Changes: sources.Changes}
 }
 
 // listServices lists the containers holding a service.name linking attribute, optionally only those whose
@@ -179,13 +180,13 @@ func (i *investigationInvocation) searchLogs(ctx context.Context, input rezai.Se
 		return nil, validateErr
 	}
 
-	run, startErr := i.startProviderRead(ctx, rezai.SearchLogsTool.Name(), target, input)
+	run, startErr := i.startProviderRead(ctx, rezai.SearchLogsTool.Name(), target.service.ID, target.source.Installation.ID, input)
 	if startErr != nil {
 		return nil, startErr
 	}
 	searched, searchErr := target.source.Querier.SearchLogs(ctx, params)
 	if searchErr != nil {
-		return nil, i.failProviderRead(ctx, run, searchErr)
+		return nil, i.failProviderRead(ctx, run, nil, searchErr)
 	}
 	record := i.providerReadRecord(searched.Read)
 	labels, items := i.collapseLogLines(searched.Lines)
@@ -224,13 +225,13 @@ func (i *investigationInvocation) countLogs(ctx context.Context, input rezai.Cou
 		return nil, validateErr
 	}
 
-	run, startErr := i.startProviderRead(ctx, rezai.CountLogsTool.Name(), target, input)
+	run, startErr := i.startProviderRead(ctx, rezai.CountLogsTool.Name(), target.service.ID, target.source.Installation.ID, input)
 	if startErr != nil {
 		return nil, startErr
 	}
 	counted, countErr := target.source.Querier.CountLogs(ctx, params)
 	if countErr != nil {
-		return nil, i.failProviderRead(ctx, run, countErr)
+		return nil, i.failProviderRead(ctx, run, nil, countErr)
 	}
 	result := &rezai.CountLogsToolResult{
 		ProviderReadRef: i.formatRef(run.id),
@@ -255,6 +256,247 @@ func (i *investigationInvocation) countLogs(ctx context.Context, input rezai.Cou
 	}
 	i.keepReadItems(run.id, nil, result.Items)
 	return result, nil
+}
+
+// signalMetricRead is a validated read of an alert's own metric: the alert, its episode's expression, the one
+// source reporting it as a rule, and the range with how its defaults were cut.
+type signalMetricRead struct {
+	alertID    uuid.UUID
+	metric     *rez.AlertEpisodeMetric
+	source     *integrations.MetricSource
+	start, end time.Time
+	limits     []string
+}
+
+func (i *investigationInvocation) readSignalMetric(ctx context.Context, input rezai.ReadSignalMetricArgs) (*rezai.ReadSignalMetricToolResult, error) {
+	target, prepareErr := i.prepareSignalMetricRead(ctx, input)
+	if prepareErr != nil {
+		return nil, prepareErr
+	}
+	params := integrations.MetricRangeParams{
+		Query:     target.metric.Expression,
+		Start:     target.start,
+		End:       target.end,
+		Step:      time.Duration(math.Ceil(target.end.Sub(target.start).Seconds()/rezai.SignalMetricPoints)) * time.Second,
+		KeepFirst: target.metric.FiringLabels,
+	}
+	if validateErr := params.Validate(); validateErr != nil {
+		return nil, validateErr
+	}
+
+	run, startErr := i.startProviderRead(ctx, rezai.ReadSignalMetricTool.Name(), target.alertID, target.source.Installation.ID, input)
+	if startErr != nil {
+		return nil, startErr
+	}
+	queried, queryErr := target.source.Querier.QueryMetricRange(ctx, params)
+	if queryErr != nil {
+		failed := rezai.ProviderReadRecord{
+			Query:  params.Query,
+			Start:  params.Start,
+			End:    params.End,
+			Step:   params.Step.String(),
+			Limits: slices.Concat([]string{}, target.limits),
+		}
+		if queried != nil {
+			failed = i.providerReadRecord(queried.Read)
+			failed.Limits = slices.Concat(target.limits, failed.Limits)
+		}
+		return nil, i.refuseSignalMetric(target.alertID, i.failProviderRead(ctx, run, &failed, queryErr))
+	}
+	record := i.providerReadRecord(queried.Read)
+	record.Limits = slices.Concat(target.limits, record.Limits)
+	result := &rezai.ReadSignalMetricToolResult{
+		ProviderReadRef:  i.formatRef(run.id),
+		SignalRef:        i.formatRef(target.alertID),
+		Expression:       queried.Read.Query,
+		DataSource:       queried.Read.DataSourceUID,
+		ExpressionOrigin: target.metric.ExpressionOrigin,
+		Start:            queried.Read.Start,
+		End:              queried.Read.End,
+		Step:             record.Step,
+		Series:           make([]rezai.SignalMetricSeries, len(queried.Series)),
+		Limits:           record.Limits,
+		Reading:          rezai.SignalMetricReading,
+		BudgetRemaining:  run.budgetRemaining,
+	}
+	for index, series := range queried.Series {
+		record.Series = append(record.Series, series.Labels)
+		items := make([]rezai.ProviderReadItem, len(series.Points))
+		for point, value := range series.Points {
+			items[point] = rezai.ProviderReadItem{Ref: fmt.Sprintf("%d.%d", index+1, point+1), Time: value.Time, Value: &value.Value}
+			if math.IsNaN(value.Value) || math.IsInf(value.Value, 0) {
+				// JSON cannot carry NaN or an infinity, so the value is given as Prometheus writes it.
+				items[point].Value = nil
+				items[point].Text = strconv.FormatFloat(value.Value, 'f', -1, 64)
+			}
+		}
+		result.Series[index] = rezai.SignalMetricSeries{Labels: series.Labels, Items: items}
+	}
+	if len(result.Series) == 0 {
+		result.Note = "No values for this expression in this range."
+	}
+	if finishErr := i.finishProviderRead(ctx, run, record); finishErr != nil {
+		return nil, finishErr
+	}
+	i.keepReadItems(run.id, nil, signalMetricItems(result.Series))
+	return result, nil
+}
+
+// signalMetricItems are the points of a read_signal_metric result as citable items, each with its series' labels.
+func signalMetricItems(series []rezai.SignalMetricSeries) []rezai.ProviderReadItem {
+	var items []rezai.ProviderReadItem
+	for _, s := range series {
+		for _, item := range s.Items {
+			item.Labels = s.Labels
+			items = append(items, item)
+		}
+	}
+	return items
+}
+
+// prepareSignalMetricRead validates a read of an alert's metric before it is recorded: the alert, its episode's
+// expression, the range and the one source reporting the expression as the alert's rule. A refusal here does not
+// count against the budget. One about the alert, or a default range with no time left after the cut, is kept for
+// the rest of the turn.
+func (i *investigationInvocation) prepareSignalMetricRead(ctx context.Context, input rezai.ReadSignalMetricArgs) (*signalMetricRead, error) {
+	alertID, resolveErr := i.resolveRef(input.Signal)
+	episodeID, observed := i.situationAlerts[alertID]
+	if resolveErr != nil || !observed {
+		return nil, rezai.Refusal("That ref is not an alert of this situation.")
+	}
+	if refusal := i.signalMetricRefusal(alertID); refusal != nil {
+		return nil, refusal
+	}
+
+	metric, metricErr := i.alerts.GetAlertEpisodeMetric(ctx, episodeID)
+	if metricErr != nil {
+		return nil, fmt.Errorf("read alert episode: %w", metricErr)
+	}
+	if metric.Expression == "" {
+		refusal := rezai.Refusal("This alert's source states no expression for this episode, so its metric cannot be read.")
+		return nil, i.refuseSignalMetric(alertID, refusal)
+	}
+	start, end, limits, rangeErr := i.signalMetricRange(metric, input.Start, input.End)
+	if errors.Is(rangeErr, errSignalMetricEmptyRange) && input.Start == "" && input.End == "" {
+		return nil, i.refuseSignalMetric(alertID, rangeErr)
+	}
+	if rangeErr != nil {
+		return nil, rangeErr
+	}
+	source, lookupErr := integrations.LookupAlertingRuleSource(ctx, i.integrations, metric.AlertName, metric.Expression)
+	if lookupErr != nil {
+		return nil, i.refuseSignalMetric(alertID, signalMetricSourceRefusal(lookupErr))
+	}
+	return &signalMetricRead{alertID: alertID, metric: metric, source: source, start: start, end: end, limits: limits}, nil
+}
+
+// errSignalMetricEmptyRange refuses a read of an alert's metric whose range has no time left after the cut.
+var errSignalMetricEmptyRange = rezai.Refusal("The range has no time within this situation's read window.")
+
+// signalMetricSourceRefusal says why no source runs the alert's expression.
+func signalMetricSourceRefusal(lookupErr error) error {
+	var unavailable *integrations.UnavailableError
+	switch {
+	case errors.As(lookupErr, &unavailable):
+		return rezai.Refusal(fmt.Sprintf("Metrics cannot be read: %s.", unavailable.Reason))
+	case errors.Is(lookupErr, integrations.ErrNoAlertingRule):
+		return rezai.Refusal("No connected metrics source reports a rule with this alert's expression, so it is not run.")
+	case errors.Is(lookupErr, integrations.ErrSeveralAlertingRuleSources):
+		return rezai.Refusal("Several connected metrics sources report this rule, so Rezible cannot tell which the alert came from.")
+	}
+	return rezai.Refusal(fmt.Sprintf("The metrics sources' rules could not be read: %s.", lookupErr))
+}
+
+// signalMetricRange returns the range of an alert's metric read and the limits that cut it. A supplied endpoint
+// follows the provider read window and range rules; an omitted start is SignalMetricLeadIn before the episode
+// first fired and an omitted end is when it closed, or now, both cut to the window. A range longer than the
+// limit keeps the part next to a supplied endpoint, or the last part when neither was supplied.
+func (i *investigationInvocation) signalMetricRange(metric *rez.AlertEpisodeMetric, rawStart, rawEnd string) (time.Time, time.Time, []string, error) {
+	start, startErr := i.parseOptionalTime("start", rawStart)
+	if startErr != nil {
+		return time.Time{}, time.Time{}, nil, startErr
+	}
+	end, endErr := i.parseOptionalTime("end", rawEnd)
+	if endErr != nil {
+		return time.Time{}, time.Time{}, nil, endErr
+	}
+	window := i.providerReadWindow
+	if window == nil {
+		return time.Time{}, time.Time{}, nil, i.checkProviderReadWindow(start, end)
+	}
+	windowEnd := i.clock.Now()
+	if window.End != nil {
+		windowEnd = *window.End
+	}
+
+	var limits []string
+	if rawStart == "" {
+		start = metric.StartedAt.Add(-rezai.SignalMetricLeadIn)
+		if start.Before(window.Start) {
+			start = window.Start
+			limits = append(limits, "the default start was moved to the start of the provider read window")
+		}
+	}
+	if rawEnd == "" {
+		end = i.clock.Now()
+		if metric.ClosedAt != nil {
+			end = *metric.ClosedAt
+		}
+		if end.After(windowEnd) {
+			end = windowEnd
+			limits = append(limits, "the default end was moved to the end of the provider read window")
+		}
+	}
+	if windowErr := i.checkProviderReadWindow(start, end); windowErr != nil {
+		return time.Time{}, time.Time{}, nil, windowErr
+	}
+	if rawStart != "" && rawEnd != "" {
+		if !end.After(start) {
+			return time.Time{}, time.Time{}, nil, fmt.Errorf("%w: end must be after start", errs.ErrInvalidInput)
+		}
+		if end.Sub(start) > integrations.MaxTelemetryReadRange {
+			return time.Time{}, time.Time{}, nil, fmt.Errorf("%w: range of %s is longer than the %s limit", errs.ErrInvalidInput, end.Sub(start), integrations.MaxTelemetryReadRange)
+		}
+		return start, end, nil, nil
+	}
+
+	maxRange := integrations.MaxTelemetryReadRange
+	hours := int(maxRange.Hours())
+	if end.Sub(start) > maxRange {
+		switch {
+		case rawStart != "":
+			end = start.Add(maxRange)
+			limits = append(limits, fmt.Sprintf("kept the %d hours after start", hours))
+		case rawEnd != "":
+			start = end.Add(-maxRange)
+			limits = append(limits, fmt.Sprintf("kept the %d hours before end", hours))
+		default:
+			start = end.Add(-maxRange)
+			limits = append(limits, fmt.Sprintf("kept the last %d hours", hours))
+		}
+	}
+	if !end.After(start) {
+		if rawStart != "" || rawEnd != "" {
+			return time.Time{}, time.Time{}, nil, rezai.Refusal("end must be after start; pass both start and end when querying outside the episode's default range.")
+		}
+		return time.Time{}, time.Time{}, nil, errSignalMetricEmptyRange
+	}
+	return start, end, limits, nil
+}
+
+// signalMetricRefusal returns the turn's earlier refusal of a read of the alert's metric, or nil.
+func (i *investigationInvocation) signalMetricRefusal(alertID uuid.UUID) error {
+	i.signalMetricMu.Lock()
+	defer i.signalMetricMu.Unlock()
+	return i.signalMetricRefusals[alertID]
+}
+
+// refuseSignalMetric keeps the refusal of a read of the alert's metric for the rest of the turn, and returns it.
+func (i *investigationInvocation) refuseSignalMetric(alertID uuid.UUID, refusal error) error {
+	i.signalMetricMu.Lock()
+	defer i.signalMetricMu.Unlock()
+	i.signalMetricRefusals[alertID] = refusal
+	return refusal
 }
 
 // collapseLogLines returns the labels every line carries with the same value, and the lines, newest first, each
@@ -341,7 +583,7 @@ func (i *investigationInvocation) prepareLogRead(ctx context.Context, serviceVal
 	if sourceErr != nil {
 		var unavailable *integrations.UnavailableError
 		if errors.As(sourceErr, &unavailable) {
-			return nil, fmt.Errorf("%w: logs cannot be read: %s", rezai.ErrToolRefused, unavailable.Reason)
+			return nil, rezai.Refusal(fmt.Sprintf("Logs cannot be read: %s.", unavailable.Reason))
 		}
 		return nil, fmt.Errorf("look up log source: %w", sourceErr)
 	}
@@ -429,19 +671,19 @@ func (i *investigationInvocation) logSourceAliases(ctx context.Context, serviceI
 func (i *investigationInvocation) checkProviderReadWindow(start, end time.Time) error {
 	window := i.providerReadWindow
 	if window == nil {
-		return fmt.Errorf("%w: this investigation has no situation, so it has no provider read window", rezai.ErrToolRefused)
+		return rezai.Refusal("This investigation has no situation, so it has no provider read window.")
 	}
 	windowEnd := i.clock.Now()
 	if window.End != nil {
 		windowEnd = *window.End
 	}
 	if start.Before(window.Start) {
-		return fmt.Errorf("%w: start %s is before the provider read window, which starts at %s",
-			rezai.ErrToolRefused, start.UTC().Format(time.RFC3339), window.Start.UTC().Format(time.RFC3339))
+		return rezai.Refusal(fmt.Sprintf("Start %s is before the provider read window, which starts at %s.",
+			start.UTC().Format(time.RFC3339), window.Start.UTC().Format(time.RFC3339)))
 	}
 	if end.After(windowEnd) {
-		return fmt.Errorf("%w: end %s is after the provider read window, which ends at %s",
-			rezai.ErrToolRefused, end.UTC().Format(time.RFC3339), windowEnd.UTC().Format(time.RFC3339))
+		return rezai.Refusal(fmt.Sprintf("End %s is after the provider read window, which ends at %s.",
+			end.UTC().Format(time.RFC3339), windowEnd.UTC().Format(time.RFC3339)))
 	}
 	return nil
 }
@@ -452,7 +694,8 @@ type providerReadRun struct {
 	budgetRemaining int
 }
 
-func (i *investigationInvocation) startProviderRead(ctx context.Context, toolName string, target *logRead, input any) (*providerReadRun, error) {
+// startProviderRead records a read of the entity, a service or an alert, by the installation.
+func (i *investigationInvocation) startProviderRead(ctx context.Context, toolName string, entityID, integrationID uuid.UUID, input any) (*providerReadRun, error) {
 	encodedInput, encodeErr := json.Marshal(input)
 	if encodeErr != nil {
 		return nil, fmt.Errorf("encode provider read input: %w", encodeErr)
@@ -460,8 +703,8 @@ func (i *investigationInvocation) startProviderRead(ctx context.Context, toolNam
 	params := rez.StartAgentProviderReadParams{
 		AgentTurnID:     i.turnID,
 		ToolName:        toolName,
-		ServiceEntityID: target.service.ID,
-		IntegrationID:   target.source.Installation.ID,
+		SubjectEntityID: entityID,
+		IntegrationID:   integrationID,
 		Input:           encodedInput,
 	}
 	read, used, startErr := i.providerReads.StartProviderRead(ctx, params)
@@ -483,26 +726,34 @@ func (i *investigationInvocation) finishProviderRead(ctx context.Context, run *p
 	return nil
 }
 
-// failProviderRead records a provider's failure and returns it to the agent as a refusal. A read cut short by
-// the turn ending stays running and fails the turn.
-func (i *investigationInvocation) failProviderRead(ctx context.Context, run *providerReadRun, readErr error) error {
+// failProviderRead records a provider's failure, with the read's record when it is known before the read runs,
+// and returns it to the agent as a refusal. A read cut short by the turn ending stays running and fails the turn.
+func (i *investigationInvocation) failProviderRead(ctx context.Context, run *providerReadRun, record *rezai.ProviderReadRecord, readErr error) error {
 	if ctx.Err() != nil {
 		return fmt.Errorf("provider read: %w", readErr)
 	}
 	params := rez.FinishAgentProviderReadParams{ID: run.id, Error: readErr.Error()}
+	if record != nil {
+		encodedRecord, recordErr := json.Marshal(record)
+		if recordErr != nil {
+			return fmt.Errorf("encode provider read record: %w", recordErr)
+		}
+		params.Read = encodedRecord
+	}
 	if finishErr := i.providerReads.FinishProviderRead(ctx, params); finishErr != nil {
 		return fmt.Errorf("record provider read failure: %w", finishErr)
 	}
-	return fmt.Errorf("%w: the provider read failed: %w", rezai.ErrToolRefused, readErr)
+	return rezai.Refusal(fmt.Sprintf("The provider read failed: %s.", readErr))
 }
 
 func (i *investigationInvocation) providerReadRecord(read integrations.ReadRecord) rezai.ProviderReadRecord {
 	record := rezai.ProviderReadRecord{
-		Query:     read.Query,
-		Start:     read.Start,
-		End:       read.End,
-		Limits:    read.Limits,
-		SourceURL: read.ExploreURL,
+		DataSource: read.DataSourceUID,
+		Query:      read.Query,
+		Start:      read.Start,
+		End:        read.End,
+		Limits:     read.Limits,
+		SourceURL:  read.ExploreURL,
 	}
 	if record.Limits == nil {
 		record.Limits = []string{}

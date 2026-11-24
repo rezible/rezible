@@ -82,18 +82,23 @@ func (i *Integration) ValidateUserSettings([]byte) error {
 	return nil
 }
 
-// GetInstalledIntegration returns an installation that reads logs only when its scenario has logs, so a
-// scenario without them has no log source.
+// GetInstalledIntegration returns an installation that reads logs only when its scenario has logs or metrics,
+// and metrics only when it has metrics, so a scenario without them has no such source.
 func (i *Integration) GetInstalledIntegration(intg *ent.Integration) (rez.InstalledIntegration, error) {
 	cfg, cfgErr := i.ValidateInstallationConfig(intg.InstallationConfig)
 	if cfgErr != nil {
 		return nil, cfgErr
 	}
 	installed := &installedIntegration{intg: intg, config: cfg}
-	if logs := cfg.(*integrationConfig).Logs; len(logs) > 0 {
-		return &installedLogs{installedIntegration: installed, clock: i.clock, logs: logs}, nil
+	config := cfg.(*integrationConfig)
+	if len(config.Logs) == 0 && config.Metrics == nil {
+		return installed, nil
 	}
-	return installed, nil
+	logs := &installedLogs{installedIntegration: installed, clock: i.clock, logs: config.Logs}
+	if config.Metrics != nil {
+		return &installedMetrics{installedLogs: logs, metrics: *config.Metrics}, nil
+	}
+	return logs, nil
 }
 
 type installedIntegration struct {
@@ -116,7 +121,8 @@ func (ii *installedIntegration) Capabilities() []string {
 type integrationConfig struct {
 	InstallationRef string `json:"installation_ref"`
 	// Logs are the scenario's, unexpanded.
-	Logs []ScenarioLog `json:"logs,omitempty"`
+	Logs    []ScenarioLog    `json:"logs,omitempty"`
+	Metrics *ScenarioMetrics `json:"metrics,omitempty"`
 }
 
 func (c *integrationConfig) Encode() ([]byte, error) {

@@ -32,6 +32,8 @@ type (
 		ready        chan struct{}
 		cancelRunCtx context.CancelFunc
 		services     []appService
+		// startShutdown cancels the context the application's shutdown signal reports.
+		startShutdown context.CancelFunc
 	}
 
 	appService struct {
@@ -45,7 +47,17 @@ type (
 // are applied by Init, after the packages that need its context.
 func NewApplication(profiles ...Package) *Application {
 	i := do.NewWithOpts(&do.InjectorOpts{}, basePackages)
-	return &Application{i: i, profiles: profiles}
+	shutdownCtx, startShutdown := context.WithCancel(context.Background())
+	do.ProvideValue[rez.ShutdownSignal](i, shutdownSignal{ctx: shutdownCtx})
+	return &Application{i: i, profiles: profiles, startShutdown: startShutdown}
+}
+
+type shutdownSignal struct {
+	ctx context.Context
+}
+
+func (s shutdownSignal) Context() context.Context {
+	return s.ctx
 }
 
 func (a *Application) invoke[T any]() (T, error) {
@@ -286,13 +298,34 @@ func (a *Application) waitForServices(ctx context.Context) error {
 	}
 }
 
+// defaultStopTimeout is how long a service has to stop, unless it sets its own with StopTimeout.
+const defaultStopTimeout = 5 * time.Second
+
+// stopTimeouter is a service that needs a different time to stop than defaultStopTimeout.
+type stopTimeouter interface {
+	StopTimeout() time.Duration
+}
+
+func stopTimeout(svc rez.LifecycleService) time.Duration {
+	if timeouter, ok := svc.(stopTimeouter); ok {
+		return timeouter.StopTimeout()
+	}
+	return defaultStopTimeout
+}
+
+// shutdownServices stops the services one at a time, in the reverse of the order they started. Each has its own
+// time to stop, so a slow one cannot use up the time of those stopped after it.
 func (a *Application) shutdownServices(ctx context.Context) error {
+	a.startShutdown()
 	var shutdownErr error
-	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-	defer cancel()
+	timedOut := false
 	for _, running := range slices.Backward(a.services) {
 		svcName := a.getServiceName(running.service)
-		if stopErr := running.service.Shutdown(stopCtx); stopErr != nil {
+		stopCtx, cancelStopCtx := context.WithTimeout(context.WithoutCancel(ctx), stopTimeout(running.service))
+		stopErr := running.service.Shutdown(stopCtx)
+		timedOut = timedOut || stopCtx.Err() != nil
+		cancelStopCtx()
+		if stopErr != nil {
 			shutdownErr = errors.Join(shutdownErr, fmt.Errorf("shutdown %s: %w", svcName, stopErr))
 			slog.Error("service shutdown failed",
 				"service", svcName,
@@ -301,7 +334,7 @@ func (a *Application) shutdownServices(ctx context.Context) error {
 		}
 		running.cancelServiceCtx()
 	}
-	if stopCtx.Err() != nil {
+	if timedOut {
 		a.cancelRunCtx()
 	}
 	return shutdownErr

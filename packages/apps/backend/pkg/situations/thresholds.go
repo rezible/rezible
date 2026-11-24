@@ -59,8 +59,8 @@ const (
 	PersistenceNoBaseline = 30 * time.Minute
 	// PastIncidentLookback is how far back an incident-linked situation of a source counts.
 	PastIncidentLookback = 90 * 24 * time.Hour
-	// AutoInvestigationLimit is the most investigations automatic raises start per tenant within
-	// AutoInvestigationWindow.
+	// AutoInvestigationLimit is the most investigations Rezible starts on its own per tenant within
+	// AutoInvestigationWindow, before raising a critical candidate or on an automatic raise.
 	AutoInvestigationLimit  = 3
 	AutoInvestigationWindow = time.Hour
 
@@ -70,8 +70,11 @@ const (
 	JudgeMaxEntities = 30
 	// JudgeCallTimeout bounds one model judge call in real time.
 	JudgeCallTimeout = 30 * time.Second
-	// JudgeRetryAfter is how long after the judge was unavailable the same facts are judged again.
+	// JudgeRetryAfter is how long after the judge was unavailable or limited the same facts are judged again.
 	JudgeRetryAfter = 5 * time.Minute
+	// JudgeCallLimit is about how many model judge calls one organization makes in any JudgeCallWindow.
+	JudgeCallLimit  = 30
+	JudgeCallWindow = time.Hour
 )
 
 // IsBroad reports whether an observation touching this many runtime entities is broad.

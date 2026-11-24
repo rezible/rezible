@@ -20,7 +20,6 @@ func (a *App) RespondEventTypes() []slackevents.EventsAPIType {
 	return []slackevents.EventsAPIType{
 		slackevents.AppHomeOpened,
 		slackevents.AppMention,
-		slackevents.AssistantThreadStarted,
 		slackevents.Message,
 	}
 }
@@ -37,8 +36,6 @@ func (a *App) EventsApiHandler() slackintegration.EventsApiHandler {
 			return a.onUserHomeOpenedEvent(ctx, cw, data)
 		case *slackevents.AppMentionEvent:
 			return a.onMentionEvent(ctx, cw, data)
-		case *slackevents.AssistantThreadStartedEvent:
-			return a.onAssistantThreadStartedEvent(ctx, data)
 		case *slackevents.MessageEvent:
 			return a.onMessageEvent(ctx, cw, data)
 		default:
@@ -57,7 +54,7 @@ func (a *App) onMentionEvent(ctx context.Context, cw *slackintegration.ClientWra
 		return fmt.Errorf("lookup mentioning user: %w", lookupErr)
 	}
 	userID, _ := execution.GetContext(userCtx).UserID()
-	return a.onAgentMentionedByUser(ctx, userID, cw.Integration(), data)
+	return a.onAgentMentionedByUser(ctx, userID, cw, data)
 }
 
 // replyUnknownMentioningUser tells the Slack user who mentioned the app, and only them, that Rezible does
@@ -80,19 +77,10 @@ func (a *App) replyUnknownMentioningUser(ctx context.Context, cw *slackintegrati
 var mentionRe = regexp.MustCompile(`<@([^>]+)>`)
 
 func (a *App) onMessageEvent(ctx context.Context, cw *slackintegration.ClientWrapper, data *slackevents.MessageEvent) error {
-	switch data.ChannelType {
-	case slackevents.ChannelTypeIM:
-		return a.onDirectMessageEvent(ctx, cw, data)
-	case slackevents.ChannelTypeChannel:
-		return a.onChannelMessageEvent(ctx, cw, data)
-	default:
+	if data.ChannelType != slackevents.ChannelTypeChannel {
 		return nil
 	}
-}
-
-func (a *App) onDirectMessageEvent(ctx context.Context, cw *slackintegration.ClientWrapper, data *slackevents.MessageEvent) error {
-	fmt.Printf("direct message:\n%+v\n", data)
-	return nil
+	return a.onChannelMessageEvent(ctx, cw, data)
 }
 
 func (a *App) onChannelMessageEvent(ctx context.Context, cw *slackintegration.ClientWrapper, data *slackevents.MessageEvent) error {
@@ -123,11 +111,6 @@ func (a *App) onChannelMessageEvent(ctx context.Context, cw *slackintegration.Cl
 	//}
 
 	return a.onBoundAgentThreadUserMessage(ctx, binding, data.Message)
-}
-
-func (a *App) onAssistantThreadStartedEvent(ctx context.Context, data *slackevents.AssistantThreadStartedEvent) error {
-	fmt.Printf("assistant thread started\n")
-	return nil
 }
 
 func (a *App) onUserHomeOpenedEvent(ctx context.Context, cw *slackintegration.ClientWrapper, data *slackevents.AppHomeOpenedEvent) error {

@@ -47,6 +47,7 @@ import (
 	"github.com/rezible/rezible/ent/incidenttag"
 	"github.com/rezible/rezible/ent/incidenttype"
 	"github.com/rezible/rezible/ent/integration"
+	"github.com/rezible/rezible/ent/integrationactivity"
 	"github.com/rezible/rezible/ent/integrationeventsynccursor"
 	"github.com/rezible/rezible/ent/integrationeventsyncrun"
 	"github.com/rezible/rezible/ent/integrationuserinstallstate"
@@ -205,6 +206,7 @@ func checkColumn(t, c string) error {
 			incidenttag.Table:                     incidenttag.ValidColumn,
 			incidenttype.Table:                    incidenttype.ValidColumn,
 			integration.Table:                     integration.ValidColumn,
+			integrationactivity.Table:             integrationactivity.ValidColumn,
 			integrationeventsynccursor.Table:      integrationeventsynccursor.ValidColumn,
 			integrationeventsyncrun.Table:         integrationeventsyncrun.ValidColumn,
 			integrationuserinstallstate.Table:     integrationuserinstallstate.ValidColumn,

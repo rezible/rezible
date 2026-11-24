@@ -396,8 +396,9 @@ func (s *InvestigationService) PublishInvestigationHypothesis(ctx context.Contex
 	})
 }
 
-// GetInvestigationReport returns the newest report eligible for the selection, or nil when none is. A missing
-// investigation is not found.
+// GetInvestigationReport returns the newest report eligible for the selection, or nil when none is. Latest
+// takes a report from any turn that is not queued, including one that failed or was stopped after publishing
+// it; completed takes only reports of completed turns. A missing investigation is not found.
 func (s *InvestigationService) GetInvestigationReport(ctx context.Context, params rez.GetInvestigationReportParams) (*ent.InvestigationReport, error) {
 	selection := params.Selection
 	if selection == "" {
@@ -415,7 +416,11 @@ func (s *InvestigationService) GetInvestigationReport(ctx context.Context, param
 	}
 	eligible := make([]*ent.InvestigationReport, 0, len(reports))
 	for _, report := range reports {
-		if report.Edges.AgentTurn == nil || !s.eligibleTurnStatus(report.Edges.AgentTurn.Status, selection == rez.InvestigationReportSelectionCompleted) {
+		turn := report.Edges.AgentTurn
+		if turn == nil || turn.Status == at.StatusQueued {
+			continue
+		}
+		if selection == rez.InvestigationReportSelectionCompleted && turn.Status != at.StatusCompleted {
 			continue
 		}
 		eligible = append(eligible, report)
@@ -538,7 +543,7 @@ func (s *InvestigationService) ListInvestigationHypotheses(ctx context.Context, 
 	}, nil
 }
 
-// orderOutputReferences orders references by what they cite, loading cited provider reads with their service
+// orderOutputReferences orders references by what they cite, loading cited provider reads with their subject
 // and integration.
 func (s *InvestigationService) orderOutputReferences(q *ent.InvestigationOutputReferenceQuery) {
 	q.Order(invor.ByKnowledgeEvidenceID(), invor.ByAgentProviderReadID()).
@@ -546,14 +551,15 @@ func (s *InvestigationService) orderOutputReferences(q *ent.InvestigationOutputR
 			q.Select(
 				apr.FieldAgentSessionID,
 				apr.FieldToolName,
-				apr.FieldServiceEntityID,
+				apr.FieldSubjectEntityID,
 				apr.FieldInput,
 				apr.FieldStatus,
 				apr.FieldIntegrationID,
 				apr.FieldRead,
 				apr.FieldHighlight,
+				apr.FieldHighlightPrunedAt,
 			).
-				WithServiceEntity().
+				WithSubjectEntity().
 				WithIntegration()
 		})
 }
@@ -947,7 +953,7 @@ func (s *InvestigationService) latestInvestigationFindingVersions(ctx context.Co
 	for _, version := range versions {
 		turn := version.Edges.AgentTurn
 		finding := version.Edges.Finding
-		if turn == nil || finding == nil || !s.eligibleTurnStatus(turn.Status, false) {
+		if turn == nil || finding == nil || !s.eligibleTurnStatus(turn.Status) {
 			continue
 		}
 		current, hasCurrent := latest[finding.ID]
@@ -976,7 +982,7 @@ func (s *InvestigationService) latestInvestigationHypothesisVersions(ctx context
 	for _, version := range versions {
 		turn := version.Edges.AgentTurn
 		hypothesis := version.Edges.Hypothesis
-		if turn == nil || hypothesis == nil || !s.eligibleTurnStatus(turn.Status, false) {
+		if turn == nil || hypothesis == nil || !s.eligibleTurnStatus(turn.Status) {
 			continue
 		}
 		current, hasCurrent := latest[hypothesis.ID]
@@ -994,10 +1000,7 @@ func (s *InvestigationService) latestInvestigationHypothesisVersions(ctx context
 	return result, nil
 }
 
-func (s *InvestigationService) eligibleTurnStatus(status at.Status, completedOnly bool) bool {
-	if completedOnly {
-		return status == at.StatusCompleted
-	}
+func (s *InvestigationService) eligibleTurnStatus(status at.Status) bool {
 	return status == at.StatusRunning || status == at.StatusCompleted
 }
 

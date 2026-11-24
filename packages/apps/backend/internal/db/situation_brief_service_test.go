@@ -63,6 +63,10 @@ type briefFixture struct {
 	// deployments reports deployments and merges through the changes tests' helpers.
 	deployments  *ServiceChangesSuite
 	changesSetup *changesFixture
+	// alertEnvironment is the environment the alerts openSituation records name, and alertExpression the
+	// expression they state.
+	alertEnvironment string
+	alertExpression  string
 }
 
 // briefInstallations is the organization's installations, each with only its capabilities.
@@ -119,6 +123,32 @@ func (b *briefLogReader) CheckLogsAvailable() error {
 	return nil
 }
 
+// briefMetricReader is an installation that can read metrics.
+type briefMetricReader struct {
+	*briefInstallation
+}
+
+func newBriefMetricReader() *briefMetricReader {
+	intg := &ent.Integration{ID: uuid.New(), Provider: "provider-d", Name: "provider-d"}
+	return &briefMetricReader{briefInstallation: &briefInstallation{intg: intg}}
+}
+
+func (b *briefMetricReader) ListMetricNames(context.Context, integrations.MetricNamesParams) (*integrations.MetricNamesResult, error) {
+	return &integrations.MetricNamesResult{}, nil
+}
+
+func (b *briefMetricReader) QueryMetricRange(context.Context, integrations.MetricRangeParams) (*integrations.MetricRangeResult, error) {
+	return &integrations.MetricRangeResult{}, nil
+}
+
+func (b *briefMetricReader) ListAlertingRules(context.Context, string) ([]integrations.AlertingRule, error) {
+	return nil, nil
+}
+
+func (b *briefMetricReader) CheckMetricsAvailable() error {
+	return nil
+}
+
 // countingChanges records each changes lookup before running it. A lookup of the failing service fails.
 type countingChanges struct {
 	rez.ChangePointService
@@ -158,21 +188,22 @@ func (s *SituationBriefServiceSuite) newFixture(tdb rez.Database) *briefFixture 
 	s.Require().NoError(analysesErr)
 	alerts, alertsErr := NewAlertService(rez.DefaultConfig().Alerts, h.clock, tdb, jobService, NewSituationObservationService(h.clock, jobService))
 	s.Require().NoError(alertsErr)
-	agentSessions := &AiAgentSessionService{db: tdb, jobs: jobService}
 	messageQueue := mocks.NewMockMessageQueue(s.T())
+	agentSessions, agentSessionsErr := NewAiAgentSessionService(tdb, jobService, messageQueue)
+	s.Require().NoError(agentSessionsErr)
 	messageQueue.EXPECT().
 		Publish(mock.Anything, mock.Anything).
 		Return(nil).
 		Maybe()
 	investigations := NewInvestigationService(tdb, agentSessions, jobService, messageQueue, analyses)
-	situations, situationsErr := NewSituationService(rez.SituationsConfig{}, tdb, h.clock, jobService, messageQueue, investigations, analyses, knowledgeQuery, offJudge{t: s.T()}, alerts)
+	situations, situationsErr := NewSituationService(rez.SituationsConfig{}, tdb, h.clock, jobService, messageQueue, investigations, agentSessions, analyses, knowledgeQuery, offJudge{t: s.T()}, alerts)
 	s.Require().NoError(situationsErr)
 	knowledgeAliases, aliasesErr := NewKnowledgeEntityAliasService(tdb, nil)
 	s.Require().NoError(aliasesErr)
 	proposals, proposalsErr := NewKnowledgeProposalService(tdb, knowledge, knowledgeAliases, nil)
 	s.Require().NoError(proposalsErr)
 
-	briefs, briefsErr := NewSituationBriefService(tdb, h.clock, h.lookups, proposals, h.installed)
+	briefs, briefsErr := NewSituationBriefService(tdb, h.clock, h.lookups, proposals, h.installed, alerts)
 	s.Require().NoError(briefsErr)
 
 	h.knowledge = knowledge
@@ -209,19 +240,7 @@ func (s *SituationBriefServiceSuite) containerRef(kind string, name string) rez.
 // openSituation records a firing alert at briefOpenedAt observing the entities, and opens a situation with it.
 func (s *SituationBriefServiceSuite) openSituation(ctx context.Context, h *briefFixture, entities ...rez.KnowledgeEntityRef) *ent.Situation {
 	definition := "alert-" + uuid.NewString()
-	createEvent := h.tdb.Client(ctx).NormalizedEvent.Create().
-		SetProvider("provider-a").
-		SetProviderNamespace("alerts").
-		SetProviderResourceRef(definition).
-		SetProviderEventSource("alerts").
-		SetProviderEventRef(uuid.NewString()).
-		SetKind("alert").
-		SetOccurredAt(briefOpenedAt).
-		SetLastOccurredAt(briefOpenedAt).
-		SetReceivedAt(briefOpenedAt).
-		SetAttributes([]byte(`{}`))
-	event, eventErr := createEvent.Save(ctx)
-	s.Require().NoError(eventErr)
+	event := s.alertEvent(ctx, h, definition, h.alertExpression, true, briefOpenedAt, briefOpenedAt)
 
 	definitionRef := rez.KnowledgeEntityRef{
 		Category: kne.CategorySignal,
@@ -253,12 +272,13 @@ func (s *SituationBriefServiceSuite) openSituation(ctx context.Context, h *brief
 
 	record := rez.RecordAlertInstanceParams{
 		Event:      event,
-		Definition: rez.AlertDefinitionValues{KnowledgeEntityID: *definitionAlias.EntityID, Title: definition},
+		Definition: rez.AlertDefinitionValues{KnowledgeEntityID: *definitionAlias.EntityID, Title: definition, Expression: h.alertExpression},
 		Instance: rez.AlertInstanceValues{
-			InstanceID: definition,
-			Severity:   schematypes.SignalSeverityCritical,
-			Firing:     true,
-			StartedAt:  briefOpenedAt,
+			InstanceID:  definition,
+			Environment: h.alertEnvironment,
+			Severity:    schematypes.SignalSeverityCritical,
+			Firing:      true,
+			StartedAt:   briefOpenedAt,
 		},
 	}
 	_, recordErr := h.alerts.RecordAlertInstance(ctx, record)
@@ -281,6 +301,50 @@ func (s *SituationBriefServiceSuite) openSituation(ctx context.Context, h *brief
 	s.Require().NoError(createErr)
 	s.Require().True(briefOpenedAt.Equal(created.OpenedAt))
 	return created
+}
+
+// alertEvent stores a notification of the definition's alert stating the expression, as an alert projection
+// stores it.
+func (s *SituationBriefServiceSuite) alertEvent(ctx context.Context, h *briefFixture, definition, expression string, firing bool, at, startedAt time.Time) *ent.NormalizedEvent {
+	ref := rez.ProviderResourceRef{Provider: "provider-a", ProviderNamespace: "alerts", ResourceRef: definition}
+	attrs := projections.AlertInstanceEventAttributes{
+		Title:      definition,
+		Expression: expression,
+		Severity:   string(schematypes.SignalSeverityCritical),
+		StartedAt:  startedAt,
+	}
+	return createAlertEvent(ctx, s.Require(), h.tdb, ref, uuid.NewString(), at, firing, attrs)
+}
+
+// restateAlert resolves the situation's alert at the time and fires it again past the flap grace, in an episode the
+// situation does not observe, stating the expression. The definition then states that expression.
+func (s *SituationBriefServiceSuite) restateAlert(ctx context.Context, h *briefFixture, expression string, at time.Time) {
+	definition, definitionErr := h.tdb.Client(ctx).AlertDefinition.Query().Only(ctx)
+	s.Require().NoError(definitionErr)
+	notify := func(firing bool, at, startedAt time.Time, expression string) {
+		record := rez.RecordAlertInstanceParams{
+			Event:      s.alertEvent(ctx, h, definition.Title, expression, firing, at, startedAt),
+			Definition: rez.AlertDefinitionValues{KnowledgeEntityID: *definition.KnowledgeEntityID, Title: definition.Title, Expression: expression},
+			Instance: rez.AlertInstanceValues{
+				InstanceID:  definition.Title,
+				Environment: h.alertEnvironment,
+				Severity:    schematypes.SignalSeverityCritical,
+				Firing:      firing,
+				StartedAt:   startedAt,
+			},
+		}
+		_, recordErr := h.alerts.RecordAlertInstance(ctx, record)
+		s.Require().NoError(recordErr)
+	}
+	notify(false, at, briefOpenedAt, h.alertExpression)
+	notify(true, at.Add(30*time.Minute), at.Add(30*time.Minute), expression)
+
+	episodes, episodesErr := h.tdb.Client(ctx).AlertEpisode.Query().Count(ctx)
+	s.Require().NoError(episodesErr)
+	s.Require().Equal(2, episodes, "the alert fired again in a new episode")
+	restated, restatedErr := h.tdb.Client(ctx).AlertDefinition.Get(ctx, definition.ID)
+	s.Require().NoError(restatedErr)
+	s.Require().Equal(expression, restated.Expression, "the definition states the later episode's expression")
 }
 
 func (s *SituationBriefServiceSuite) closeAt(ctx context.Context, h *briefFixture, situation *ent.Situation, at time.Time) {
@@ -334,6 +398,22 @@ func (s *SituationBriefServiceSuite) TestSituationBriefChanges() {
 		s.Equal(7, listed[1].MergedChanges[0].Number)
 		s.Empty(listed[1].MergedChangesUnlinked)
 		s.NotNil(listed[1].Deployment.Involvement, "a deployment carries its involvement")
+	})
+
+	s.Run("a service with no deployments was looked up and has none", func() {
+		ctx, tdb := s.SetupTestDatabase()
+		h := s.newFixture(tdb)
+		h.installed.install("provider-b", "deployments")
+		situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
+
+		brief := s.brief(ctx, h, situation)
+
+		s.True(brief.Changes.Available)
+		s.Require().Len(brief.Changes.Services, 1)
+		s.Require().Len(brief.Services, 1)
+		s.Equal(brief.Services[0].Entity.ID, brief.Changes.Services[0].ServiceEntityID)
+		s.Empty(brief.Changes.Services[0].UnavailableReason, "the lookup succeeded")
+		s.Empty(brief.Changes.Services[0].Deployments)
 	})
 
 	s.Run("many deployments after opening do not push out the one before", func() {
@@ -486,6 +566,20 @@ func (s *SituationBriefServiceSuite) TestSituationBriefWithoutServices() {
 	s.Empty(h.lookups.lookups)
 }
 
+func (s *SituationBriefServiceSuite) TestSituationBriefEnvironments() {
+	ctx, tdb := s.SetupTestDatabase()
+	h := s.newFixture(tdb)
+	h.alertEnvironment = "production"
+	production := s.openSituation(ctx, h)
+	h.alertEnvironment = "staging"
+	s.openSituation(ctx, h)
+	h.alertEnvironment = ""
+	unnamed := s.openSituation(ctx, h)
+
+	s.Equal([]string{"production"}, s.brief(ctx, h, production).Environments, "only the situation's own alerts")
+	s.Empty(s.brief(ctx, h, unnamed).Environments, "an alert that named no environment shows none")
+}
+
 func (s *SituationBriefServiceSuite) TestLatestDeploymentBefore() {
 	ctx, tdb := s.SetupTestDatabase()
 	h := s.newFixture(tdb)
@@ -534,6 +628,8 @@ func (s *SituationBriefServiceSuite) TestSituationBriefUnseen() {
 			rez.SituationBriefUnseenSourceUnavailable,
 			rez.SituationBriefUnseenSourceUnavailable,
 			rez.SituationBriefUnseenSourceUnavailable,
+			rez.SituationBriefUnseenSourceUnavailable,
+			rez.SituationBriefUnseenNotRead,
 			rez.SituationBriefUnseenNotRead,
 		}, kinds(brief))
 		s.Contains(brief.Unseen[0].Text, "no logs integration installed", "logs say why")
@@ -543,7 +639,8 @@ func (s *SituationBriefServiceSuite) TestSituationBriefUnseen() {
 		ctx, tdb := s.SetupTestDatabase()
 		h := s.newFixture(tdb)
 		h.installed.install("provider-b", "deployments")
-		h.installed.installed = append(h.installed.installed, newBriefLogReader())
+		h.installed.installed = append(h.installed.installed, newBriefLogReader(), newBriefMetricReader())
+		h.alertExpression = "errors > 0.05"
 		situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
 
 		brief := s.brief(ctx, h, situation)
@@ -554,11 +651,50 @@ func (s *SituationBriefServiceSuite) TestSituationBriefUnseen() {
 		}, kinds(brief), "only code changes cannot be read")
 	})
 
+	// The brief and read_signal_metric judge an alert by the situation's own episode, not by its definition,
+	// which a later episode may restate.
+	restated := []struct {
+		name                 string
+		observed, restatedAs string
+		want                 []rez.SituationBriefUnseenKind
+	}{
+		{
+			name:       "an expression a later episode drops",
+			observed:   "errors > 0.05",
+			restatedAs: "",
+			want:       []rez.SituationBriefUnseenKind{rez.SituationBriefUnseenSourceUnavailable, rez.SituationBriefUnseenNotRead},
+		},
+		{
+			name:       "an expression a later episode adds",
+			observed:   "",
+			restatedAs: "errors > 0.05",
+			want: []rez.SituationBriefUnseenKind{
+				rez.SituationBriefUnseenSourceUnavailable,
+				rez.SituationBriefUnseenNotRead,
+				rez.SituationBriefUnseenNotRead,
+			},
+		},
+	}
+	for _, tc := range restated {
+		s.Run(tc.name, func() {
+			ctx, tdb := s.SetupTestDatabase()
+			h := s.newFixture(tdb)
+			h.installed.install("provider-b", "deployments")
+			h.installed.installed = append(h.installed.installed, newBriefLogReader(), newBriefMetricReader())
+			h.alertExpression = tc.observed
+			situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
+			s.restateAlert(ctx, h, tc.restatedAs, briefOpenedAt.Add(30*time.Minute))
+
+			s.Equal(tc.want, kinds(s.brief(ctx, h, situation)), "the observed episode decides")
+		})
+	}
+
 	s.Run("eleven services", func() {
 		ctx, tdb := s.SetupTestDatabase()
 		h := s.newFixture(tdb)
 		h.installed.install("provider-b", "deployments", "code_changes")
-		h.installed.installed = append(h.installed.installed, newBriefLogReader())
+		h.installed.installed = append(h.installed.installed, newBriefLogReader(), newBriefMetricReader())
+		h.alertExpression = "errors > 0.05"
 		var services []rez.KnowledgeEntityRef
 		for index := range 11 {
 			services = append(services, s.serviceRef("service-"+strconv.Itoa(index)))
@@ -666,8 +802,8 @@ func (s *SituationBriefServiceSuite) TestReadersAfterServiceMerge() {
 	readParams := rez.StartAgentProviderReadParams{
 		AgentTurnID:     turn.ID,
 		ToolName:        "search_logs",
-		ServiceEntityID: otherID,
-		IntegrationID:   createTestLogIntegration(ctx, s.Require(), tdb),
+		SubjectEntityID: otherID,
+		IntegrationID:   createTestIntegration(ctx, s.Require(), tdb, "installation-1").ID,
 		Input:           json.RawMessage(`{"service":"` + otherID.String() + `"}`),
 	}
 	providerRead, _, readErr := NewAgentProviderReadService(tdb, h.clock).StartProviderRead(ctx, readParams)
@@ -729,9 +865,9 @@ func (s *SituationBriefServiceSuite) TestReadersAfterServiceMerge() {
 	s.Run("the provider read names the survivor and keeps its input", func() {
 		queryRead := client.AgentProviderRead.Query().
 			Where(apr.ID(providerRead.ID)).
-			WithServiceEntity()
+			WithSubjectEntity()
 		read := queryRead.OnlyX(ctx)
-		s.Equal(survivorID, read.Edges.ServiceEntity.ID)
+		s.Equal(survivorID, read.Edges.SubjectEntity.ID)
 		s.Contains(string(read.Input), otherID.String())
 	})
 

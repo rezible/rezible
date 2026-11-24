@@ -4,6 +4,8 @@
 	import Filters from "$features/incidents/components/incident-filters/IncidentFilters.svelte";
 	import Row from "$features/incidents/components/incident-row/IncidentRow.svelte";
 	import { Button } from "$components/ui/button";
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
+	import IntegrationsLink from "$components/common/integrations-link/IntegrationsLink.svelte";
 	import FilterPage from "$components/layout/filter-page/FilterPage.svelte";
 	import LoadingQueryWrapper from "$components/layout/loading-query-wrapper/LoadingQueryWrapper.svelte";
 	import ListSkeleton from "$components/layout/list-skeleton/ListSkeleton.svelte";
@@ -45,18 +47,24 @@
 				<ListSkeleton label="Loading incidents" />
 			{/snippet}
 			{#snippet empty()}
-				<div
-					class="flex flex-col items-start gap-2 rounded-lg border bg-card p-6 text-sm text-muted-foreground"
-				>
-					{#if controller.activeFilterCount > 0}
-						<p>No incidents match these filters.</p>
-						<Button variant="link" size="inline" onclick={controller.resetFilters}>
-							Clear filters
-						</Button>
-					{:else}
-						<p>No incidents yet.</p>
-					{/if}
-				</div>
+				{#if controller.activeFilterCount > 0}
+					<EmptyState message="No incidents match these filters.">
+						{#snippet actions()}
+							<Button variant="link" size="inline" onclick={controller.resetFilters}>
+								Clear filters
+							</Button>
+						{/snippet}
+					</EmptyState>
+				{:else}
+					<EmptyState
+						message="No incidents yet."
+						detail="Declare one from this page, or connect a chat integration to declare them from chat."
+					>
+						{#snippet actions()}
+							<IntegrationsLink />
+						{/snippet}
+					</EmptyState>
+				{/if}
 			{/snippet}
 			{#snippet view(incidents)}
 				<ul class="divide-y overflow-hidden rounded-lg border bg-card">

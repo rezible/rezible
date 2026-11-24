@@ -29,6 +29,8 @@ type OncallShiftsHandler interface {
 }
 
 func (o operations) RegisterOncallShifts(api huma.API) {
+	api = unfinished(api)
+
 	huma.Register(api, ListOncallShifts, o.ListOncallShifts)
 
 	huma.Register(api, GetOncallShift, o.GetOncallShift)

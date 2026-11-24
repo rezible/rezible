@@ -30,13 +30,14 @@ function noticeLine(notice: SituationNotice): NoticeLine {
 		retryable: false,
 	};
 
-	if (notice.status === "posted") {
+	// A sending notice with a link was posted, and is being updated.
+	if (notice.status === "posted" || (notice.status === "sending" && notice.permalink)) {
 		line.kind = "posted";
 		line.href = notice.permalink || undefined;
 		return line;
 	}
 
-	if (notice.status === "pending") {
+	if (notice.status === "sending") {
 		line.text = `Posting to ${line.channel}…`;
 		return line;
 	}

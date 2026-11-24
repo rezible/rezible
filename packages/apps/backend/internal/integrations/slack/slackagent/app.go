@@ -74,35 +74,19 @@ func (a *App) PublishEventTypes() []slackevents.EventsAPIType {
 	return []slackevents.EventsAPIType{}
 }
 
+// OAuthScopes are what the agent app's features use; docs/integration-permissions.md names the feature behind
+// each.
 func (a *App) OAuthScopes() []string {
 	return []string{
 		"app_mentions:read",
-		"assistant:write",
 		"channels:history",
-		"channels:join",
 		"channels:read",
 		"chat:write",
-		"chat:write.customize",
 		"chat:write.public",
 		"commands",
-		"groups:history",
-		"groups:read",
-		"im:history",
-		"im:read",
-		"im:write",
-		"im:write.topic",
-		"incoming-webhook",
-		"metadata.message:read",
-		"mpim:history",
-		"pins:read",
-		"reactions:read",
 		"usergroups:read",
-		"users.profile:read",
 		"users:read",
 		"users:read.email",
-		"channels:write.topic",
-		"channels:manage",
-		"channels:write.invites",
 	}
 }
 
@@ -133,6 +117,8 @@ func (a *App) lookupAiAgentSessionBinding(ctx context.Context, sessionId uuid.UU
 	preds := []predicate.AgentSessionBinding{
 		asb.AgentSessionID(sessionId),
 		asb.Provider(slackintegration.ProviderName),
+		// The session's thread binding, not the bindings of the turns it took.
+		asb.AgentTurnIDIsNil(),
 	}
 	binding, bindingErr := a.agents.LookupAgentSessionBinding(ctx, preds...)
 	if bindingErr != nil {

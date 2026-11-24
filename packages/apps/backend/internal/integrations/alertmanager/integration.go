@@ -8,6 +8,7 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/pkg/integrations"
 )
 
 const (
@@ -65,6 +66,9 @@ func (i *Integration) InstallationLinks() []rez.IntegrationInstallationLink {
 	return nil
 }
 
+// DeliversProviderEvents marks the integration as sending events as they happen. Alertmanager posts alerts to the installation's webhook.
+func (i *Integration) DeliversProviderEvents() {}
+
 func (i *Integration) WebhookHandler() http.Handler {
 	return i.webhookHandler
 }
@@ -75,7 +79,7 @@ func (i *Integration) ValidateInstallationConfig([]byte) (rez.IntegrationInstall
 }
 
 func (i *Integration) ValidateUserSettings(settings []byte) error {
-	_, parseErr := parseInstallationSettings(settings)
+	_, parseErr := parseInstallationSettings(settings, integrations.SubmittedSettings)
 	return parseErr
 }
 

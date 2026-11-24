@@ -19,53 +19,54 @@ import (
 // SituationMutation represents an operation that mutates the Situation nodes in the graph.
 type SituationMutation struct {
 	config
-	op                        Op
-	typ                       string
-	id                        *uuid.UUID
-	created_at                *time.Time
-	updated_at                *time.Time
-	number                    *int
-	addnumber                 *int
-	title                     *string
-	summary                   *string
-	opened_at                 *time.Time
-	raised_at                 *time.Time
-	muted_at                  *time.Time
-	mute_reason               *situation.MuteReason
-	hold_until                *time.Time
-	closed_at                 *time.Time
-	close_reason              *situation.CloseReason
-	clearedFields             map[string]struct{}
-	tenant                    *int
-	clearedtenant             bool
-	investigation             *uuid.UUID
-	clearedinvestigation      bool
-	observation_groups        map[uuid.UUID]struct{}
-	removedobservation_groups map[uuid.UUID]struct{}
-	clearedobservation_groups bool
-	incidents                 map[uuid.UUID]struct{}
-	removedincidents          map[uuid.UUID]struct{}
-	clearedincidents          bool
-	observations              map[uuid.UUID]struct{}
-	removedobservations       map[uuid.UUID]struct{}
-	clearedobservations       bool
-	actions                   map[uuid.UUID]struct{}
-	removedactions            map[uuid.UUID]struct{}
-	clearedactions            bool
-	judgments                 map[uuid.UUID]struct{}
-	removedjudgments          map[uuid.UUID]struct{}
-	clearedjudgments          bool
-	notices                   map[uuid.UUID]struct{}
-	removednotices            map[uuid.UUID]struct{}
-	clearednotices            bool
-	merged_into               *uuid.UUID
-	clearedmerged_into        bool
-	merged_sources            map[uuid.UUID]struct{}
-	removedmerged_sources     map[uuid.UUID]struct{}
-	clearedmerged_sources     bool
-	done                      bool
-	oldValue                  func(context.Context) (*Situation, error)
-	predicates                []predicate.Situation
+	op                               Op
+	typ                              string
+	id                               *uuid.UUID
+	created_at                       *time.Time
+	updated_at                       *time.Time
+	number                           *int
+	addnumber                        *int
+	title                            *string
+	summary                          *string
+	opened_at                        *time.Time
+	raised_at                        *time.Time
+	muted_at                         *time.Time
+	mute_reason                      *situation.MuteReason
+	hold_until                       *time.Time
+	closed_at                        *time.Time
+	close_reason                     *situation.CloseReason
+	investigation_not_started_reason *situation.InvestigationNotStartedReason
+	clearedFields                    map[string]struct{}
+	tenant                           *int
+	clearedtenant                    bool
+	investigation                    *uuid.UUID
+	clearedinvestigation             bool
+	observation_groups               map[uuid.UUID]struct{}
+	removedobservation_groups        map[uuid.UUID]struct{}
+	clearedobservation_groups        bool
+	incidents                        map[uuid.UUID]struct{}
+	removedincidents                 map[uuid.UUID]struct{}
+	clearedincidents                 bool
+	observations                     map[uuid.UUID]struct{}
+	removedobservations              map[uuid.UUID]struct{}
+	clearedobservations              bool
+	actions                          map[uuid.UUID]struct{}
+	removedactions                   map[uuid.UUID]struct{}
+	clearedactions                   bool
+	judgments                        map[uuid.UUID]struct{}
+	removedjudgments                 map[uuid.UUID]struct{}
+	clearedjudgments                 bool
+	notices                          map[uuid.UUID]struct{}
+	removednotices                   map[uuid.UUID]struct{}
+	clearednotices                   bool
+	merged_into                      *uuid.UUID
+	clearedmerged_into               bool
+	merged_sources                   map[uuid.UUID]struct{}
+	removedmerged_sources            map[uuid.UUID]struct{}
+	clearedmerged_sources            bool
+	done                             bool
+	oldValue                         func(context.Context) (*Situation, error)
+	predicates                       []predicate.Situation
 }
 
 var _ ent.Mutation = (*SituationMutation)(nil)
@@ -800,6 +801,55 @@ func (m *SituationMutation) ResetInvestigationID() {
 	delete(m.clearedFields, situation.FieldInvestigationID)
 }
 
+// SetInvestigationNotStartedReason sets the "investigation_not_started_reason" field.
+func (m *SituationMutation) SetInvestigationNotStartedReason(snsr situation.InvestigationNotStartedReason) {
+	m.investigation_not_started_reason = &snsr
+}
+
+// InvestigationNotStartedReason returns the value of the "investigation_not_started_reason" field in the mutation.
+func (m *SituationMutation) InvestigationNotStartedReason() (r situation.InvestigationNotStartedReason, exists bool) {
+	v := m.investigation_not_started_reason
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldInvestigationNotStartedReason returns the old "investigation_not_started_reason" field's value of the Situation entity.
+// If the Situation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SituationMutation) OldInvestigationNotStartedReason(ctx context.Context) (v *situation.InvestigationNotStartedReason, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldInvestigationNotStartedReason is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldInvestigationNotStartedReason requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldInvestigationNotStartedReason: %w", err)
+	}
+	return oldValue.InvestigationNotStartedReason, nil
+}
+
+// ClearInvestigationNotStartedReason clears the value of the "investigation_not_started_reason" field.
+func (m *SituationMutation) ClearInvestigationNotStartedReason() {
+	m.investigation_not_started_reason = nil
+	m.clearedFields[situation.FieldInvestigationNotStartedReason] = struct{}{}
+}
+
+// InvestigationNotStartedReasonCleared returns if the "investigation_not_started_reason" field was cleared in this mutation.
+func (m *SituationMutation) InvestigationNotStartedReasonCleared() bool {
+	_, ok := m.clearedFields[situation.FieldInvestigationNotStartedReason]
+	return ok
+}
+
+// ResetInvestigationNotStartedReason resets all changes to the "investigation_not_started_reason" field.
+func (m *SituationMutation) ResetInvestigationNotStartedReason() {
+	m.investigation_not_started_reason = nil
+	delete(m.clearedFields, situation.FieldInvestigationNotStartedReason)
+}
+
 // SetMergedIntoID sets the "merged_into_id" field.
 func (m *SituationMutation) SetMergedIntoID(u uuid.UUID) {
 	m.merged_into = &u
@@ -1342,7 +1392,7 @@ func (m *SituationMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *SituationMutation) Fields() []string {
-	fields := make([]string, 0, 15)
+	fields := make([]string, 0, 16)
 	if m.tenant != nil {
 		fields = append(fields, situation.FieldTenantID)
 	}
@@ -1385,6 +1435,9 @@ func (m *SituationMutation) Fields() []string {
 	if m.investigation != nil {
 		fields = append(fields, situation.FieldInvestigationID)
 	}
+	if m.investigation_not_started_reason != nil {
+		fields = append(fields, situation.FieldInvestigationNotStartedReason)
+	}
 	if m.merged_into != nil {
 		fields = append(fields, situation.FieldMergedIntoID)
 	}
@@ -1424,6 +1477,8 @@ func (m *SituationMutation) Field(name string) (ent.Value, bool) {
 		return m.CloseReason()
 	case situation.FieldInvestigationID:
 		return m.InvestigationID()
+	case situation.FieldInvestigationNotStartedReason:
+		return m.InvestigationNotStartedReason()
 	case situation.FieldMergedIntoID:
 		return m.MergedIntoID()
 	}
@@ -1463,6 +1518,8 @@ func (m *SituationMutation) OldField(ctx context.Context, name string) (ent.Valu
 		return m.OldCloseReason(ctx)
 	case situation.FieldInvestigationID:
 		return m.OldInvestigationID(ctx)
+	case situation.FieldInvestigationNotStartedReason:
+		return m.OldInvestigationNotStartedReason(ctx)
 	case situation.FieldMergedIntoID:
 		return m.OldMergedIntoID(ctx)
 	}
@@ -1572,6 +1629,13 @@ func (m *SituationMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetInvestigationID(v)
 		return nil
+	case situation.FieldInvestigationNotStartedReason:
+		v, ok := value.(situation.InvestigationNotStartedReason)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetInvestigationNotStartedReason(v)
+		return nil
 	case situation.FieldMergedIntoID:
 		v, ok := value.(uuid.UUID)
 		if !ok {
@@ -1648,6 +1712,9 @@ func (m *SituationMutation) ClearedFields() []string {
 	if m.FieldCleared(situation.FieldInvestigationID) {
 		fields = append(fields, situation.FieldInvestigationID)
 	}
+	if m.FieldCleared(situation.FieldInvestigationNotStartedReason) {
+		fields = append(fields, situation.FieldInvestigationNotStartedReason)
+	}
 	if m.FieldCleared(situation.FieldMergedIntoID) {
 		fields = append(fields, situation.FieldMergedIntoID)
 	}
@@ -1688,6 +1755,9 @@ func (m *SituationMutation) ClearField(name string) error {
 		return nil
 	case situation.FieldInvestigationID:
 		m.ClearInvestigationID()
+		return nil
+	case situation.FieldInvestigationNotStartedReason:
+		m.ClearInvestigationNotStartedReason()
 		return nil
 	case situation.FieldMergedIntoID:
 		m.ClearMergedIntoID()
@@ -1741,6 +1811,9 @@ func (m *SituationMutation) ResetField(name string) error {
 		return nil
 	case situation.FieldInvestigationID:
 		m.ResetInvestigationID()
+		return nil
+	case situation.FieldInvestigationNotStartedReason:
+		m.ResetInvestigationNotStartedReason()
 		return nil
 	case situation.FieldMergedIntoID:
 		m.ResetMergedIntoID()

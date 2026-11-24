@@ -14,7 +14,6 @@ import (
 type Handler struct {
 	oapi.SecurityProvider
 
-	*activityHandler
 	*aiHandler
 	*alertsHandler
 	*discussionHandler
@@ -49,6 +48,7 @@ func NewHandler(
 	agents rez.AiAgentCatalogue,
 	agentSessions rez.AiAgentSessionService,
 	messages rez.MessageQueue,
+	shutdown rez.ShutdownSignal,
 	alerts rez.AlertService,
 	orgs rez.OrganizationService,
 	users rez.UserService,
@@ -74,6 +74,7 @@ func NewHandler(
 	situations rez.SituationService,
 	situationBriefs rez.SituationBriefService,
 	situationNotices rez.SituationNoticeService,
+	inbox rez.InboxService,
 ) *Handler {
 	bh := &baseHandler{users: users}
 
@@ -81,14 +82,13 @@ func NewHandler(
 		SecurityProvider: securityProvider,
 
 		alertsHandler:           newAlertsHandler(alerts),
-		aiHandler:               newAiHandler(agents, agentSessions, messages),
-		userSessionsHandler:     newUserSessionsHandler(bh, orgs),
+		aiHandler:               newAiHandler(agents, agentSessions, messages, shutdown),
+		userSessionsHandler:     newUserSessionsHandler(bh, orgs, inbox),
 		documentsHandler:        newDocumentsHandler(bh, documents),
 		incidentDebriefsHandler: newIncidentDebriefsHandler(bh, db, debriefs),
 		incidentMetadataHandler: newIncidentMetadataHandler(db, incidents),
 		tasksHandler:            newTasksHandler(bh, tasks),
 		incidentsHandler:        newIncidentsHandler(bh, incidents, incidentManagement),
-		activityHandler:         newActivityHandler(),
 		integrationsHandler:     newIntegrationsHandler(integrations),
 		investigationsHandler:   newInvestigationsHandler(investigations, investigationOutputs),
 		meetingsHandler:         newMeetingsHandler(),
@@ -96,7 +96,7 @@ func NewHandler(
 		oncallRostersHandler:    newOncallRostersHandler(bh, incidents, rosters, shifts),
 		oncallShiftsHandler:     newOncallShiftsHandler(users, incidents, shifts),
 		oncallMetricsHandler:    newOncallMetricsHandler(oncallMetrics),
-		organizationsHandler:    newOrganizationsHandler(orgs),
+		organizationsHandler:    newOrganizationsHandler(orgs, agentSessions),
 		playbooksHandler:        newPlaybooksHandler(playbooks),
 		retrospectivesHandler:   newRetrospectivesHandler(retros),
 		systemAnalysisHandler:   newSystemAnalysisHandler(systemAnalysis),

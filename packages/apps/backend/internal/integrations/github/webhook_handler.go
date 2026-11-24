@@ -113,6 +113,7 @@ func (h *webhookHandler) ingestEvent(ctx context.Context, pe rez.ProviderEvent) 
 	}
 
 	ctx = execution.NewTenantContext(ctx, intg.TenantID)
+	pe.IntegrationID = &intg.ID
 
 	if ingestErr := h.provEvents.Ingest(ctx, pe); ingestErr != nil {
 		slog.ErrorContext(ctx, "failed to ingest github webhook event", "error", ingestErr)

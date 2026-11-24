@@ -23,11 +23,14 @@ func (a *App) JobWorkers() []jobs.WorkerDefinition {
 	}
 }
 
+// SendMessageJobArgs posts a turn's response. It is unique by turn in every state but discarded and cancelled,
+// so a repeated "turn finished" event does not post the response again.
 type SendMessageJobArgs struct {
-	IntegrationID uuid.UUID `json:"integration_id" river:"unique"`
-	Message       string    `json:"message" river:"unique"`
+	AgentTurnID   uuid.UUID `json:"agent_turn_id" river:"unique"`
+	IntegrationID uuid.UUID `json:"integration_id"`
+	Message       string    `json:"message"`
 	Channel       string    `json:"channel"`
-	ReplyTs       string    `json:"reply_ts" river:"unique"`
+	ReplyTs       string    `json:"reply_ts"`
 }
 
 func (SendMessageJobArgs) Kind() string {
@@ -38,12 +41,13 @@ func (SendMessageJobArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{
 		MaxAttempts: 2,
 		UniqueOpts: river.UniqueOpts{
-			ByArgs:  true,
-			ByState: jobs.UniqueStateNonCompleted,
+			ByArgs: true,
 		},
 	}
 }
 
+// HandleBoundAgentThreadMessagedArgs decides whether a message in a bound thread wants a reply. It is unique
+// by message in every state but discarded and cancelled, so a repeated delivery does not decide again.
 type HandleBoundAgentThreadMessagedArgs struct {
 	BindingId uuid.UUID `json:"binding_id" river:"unique"`
 	MessageTs string    `json:"message_ts" river:"unique"`
@@ -57,8 +61,7 @@ func (HandleBoundAgentThreadMessagedArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{
 		MaxAttempts: 2,
 		UniqueOpts: river.UniqueOpts{
-			ByArgs:  true,
-			ByState: jobs.UniqueStateNonCompleted,
+			ByArgs: true,
 		},
 	}
 }
@@ -139,10 +142,12 @@ func (a *App) handleBoundAgentThreadMessagedJob(ctx context.Context, args Handle
 		return nil
 	}
 	params := &rez.RequestAiAgentTurnParams{
-		Input: &rez.AiAgentTurnInput{Message: ai.NewUserTextMessage(usrMsg.Text)},
+		Input:               &rez.AiAgentTurnInput{Message: ai.NewUserTextMessage(usrMsg.Text)},
+		ProviderResourceRef: new(res.makeTurnRef(binding.ProviderNamespace, args.MessageTs)),
 	}
-	if _, requestErr := a.agents.RequestAgentTurn(ctx, binding.AgentSessionID, params); requestErr != nil {
-		return fmt.Errorf("request agent turn: %w", requestErr)
+	_, requestErr := a.agents.RequestAgentTurn(ctx, binding.AgentSessionID, params)
+	if replyErr := a.replyIfOverBudget(ctx, client, res, requestErr); replyErr != nil {
+		return fmt.Errorf("request agent turn: %w", replyErr)
 	}
 	return nil
 }

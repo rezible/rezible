@@ -18,7 +18,8 @@
 	import { WebhookUrlController } from "../../webhook-url/webhookUrl.svelte";
 	import WebhookUrlGenerateDialog from "../../webhook-url-generate-dialog/WebhookUrlGenerateDialog.svelte";
 	import { useIntegrationProviderController } from "../controller.svelte";
-	import AlertmanagerServiceLabelsForm from "./AlertmanagerServiceLabelsForm.svelte";
+	import AlertmanagerLabelSettingsForm from "./AlertmanagerLabelSettingsForm.svelte";
+	import AlertmanagerServiceMatches from "./AlertmanagerServiceMatches.svelte";
 	import { alertmanagerSettings, routingExample } from "./alertmanagerSettings";
 	import {
 		AlertmanagerProviderController,
@@ -73,8 +74,8 @@
 				This wraps your existing routing tree; it is not a fragment to append to a route. Keep your
 				receivers, copy the old root's grouping and timing settings to the new root, and move the
 				entire old root, with its receiver and child routes, to the second child. Rezible receives
-				every alert first, and the old tree still chooses the original receiver, including its
-				fallback.
+				production alerts first, and the old tree still chooses the original receiver for every alert,
+				including its fallback.
 			</p>
 			<pre class="overflow-x-auto border bg-muted p-3 font-mono text-xs">{example}</pre>
 			<p class="text-sm text-muted-foreground">
@@ -83,7 +84,9 @@
 			</p>
 		</div>
 
-		<AlertmanagerServiceLabelsForm {installation} {forms} />
+		<AlertmanagerServiceMatches installationId={installation.id} />
+
+		<AlertmanagerLabelSettingsForm {installation} {forms} />
 	</div>
 {/snippet}
 

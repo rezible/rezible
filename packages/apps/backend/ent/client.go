@@ -50,6 +50,7 @@ import (
 	"github.com/rezible/rezible/ent/incidenttag"
 	"github.com/rezible/rezible/ent/incidenttype"
 	"github.com/rezible/rezible/ent/integration"
+	"github.com/rezible/rezible/ent/integrationactivity"
 	"github.com/rezible/rezible/ent/integrationeventsynccursor"
 	"github.com/rezible/rezible/ent/integrationeventsyncrun"
 	"github.com/rezible/rezible/ent/integrationuserinstallstate"
@@ -192,6 +193,8 @@ type Client struct {
 	IncidentType *IncidentTypeClient
 	// Integration is the client for interacting with the Integration builders.
 	Integration *IntegrationClient
+	// IntegrationActivity is the client for interacting with the IntegrationActivity builders.
+	IntegrationActivity *IntegrationActivityClient
 	// IntegrationEventSyncCursor is the client for interacting with the IntegrationEventSyncCursor builders.
 	IntegrationEventSyncCursor *IntegrationEventSyncCursorClient
 	// IntegrationEventSyncRun is the client for interacting with the IntegrationEventSyncRun builders.
@@ -364,6 +367,7 @@ func (c *Client) init() {
 	c.IncidentTag = NewIncidentTagClient(c.config)
 	c.IncidentType = NewIncidentTypeClient(c.config)
 	c.Integration = NewIntegrationClient(c.config)
+	c.IntegrationActivity = NewIntegrationActivityClient(c.config)
 	c.IntegrationEventSyncCursor = NewIntegrationEventSyncCursorClient(c.config)
 	c.IntegrationEventSyncRun = NewIntegrationEventSyncRunClient(c.config)
 	c.IntegrationUserInstallState = NewIntegrationUserInstallStateClient(c.config)
@@ -557,6 +561,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		IncidentTag:                     NewIncidentTagClient(cfg),
 		IncidentType:                    NewIncidentTypeClient(cfg),
 		Integration:                     NewIntegrationClient(cfg),
+		IntegrationActivity:             NewIntegrationActivityClient(cfg),
 		IntegrationEventSyncCursor:      NewIntegrationEventSyncCursorClient(cfg),
 		IntegrationEventSyncRun:         NewIntegrationEventSyncRunClient(cfg),
 		IntegrationUserInstallState:     NewIntegrationUserInstallStateClient(cfg),
@@ -674,6 +679,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		IncidentTag:                     NewIncidentTagClient(cfg),
 		IncidentType:                    NewIncidentTypeClient(cfg),
 		Integration:                     NewIntegrationClient(cfg),
+		IntegrationActivity:             NewIntegrationActivityClient(cfg),
 		IntegrationEventSyncCursor:      NewIntegrationEventSyncCursorClient(cfg),
 		IntegrationEventSyncRun:         NewIntegrationEventSyncRunClient(cfg),
 		IntegrationUserInstallState:     NewIntegrationUserInstallStateClient(cfg),
@@ -775,8 +781,8 @@ func (c *Client) Use(hooks ...Hook) {
 		c.IncidentDebriefSuggestion, c.IncidentField, c.IncidentFieldOption,
 		c.IncidentImpact, c.IncidentLink, c.IncidentMilestone, c.IncidentRole,
 		c.IncidentRoleAssignment, c.IncidentSeverity, c.IncidentTag, c.IncidentType,
-		c.Integration, c.IntegrationEventSyncCursor, c.IntegrationEventSyncRun,
-		c.IntegrationUserInstallState, c.Investigation,
+		c.Integration, c.IntegrationActivity, c.IntegrationEventSyncCursor,
+		c.IntegrationEventSyncRun, c.IntegrationUserInstallState, c.Investigation,
 		c.InvestigationEvidenceRevision, c.InvestigationFinding,
 		c.InvestigationFindingVersion, c.InvestigationFindingVersionLink,
 		c.InvestigationHypothesis, c.InvestigationHypothesisVersion,
@@ -815,8 +821,9 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.IncidentDebriefQuestion, c.IncidentDebriefSuggestion, c.IncidentField,
 		c.IncidentFieldOption, c.IncidentImpact, c.IncidentLink, c.IncidentMilestone,
 		c.IncidentRole, c.IncidentRoleAssignment, c.IncidentSeverity, c.IncidentTag,
-		c.IncidentType, c.Integration, c.IntegrationEventSyncCursor,
-		c.IntegrationEventSyncRun, c.IntegrationUserInstallState, c.Investigation,
+		c.IncidentType, c.Integration, c.IntegrationActivity,
+		c.IntegrationEventSyncCursor, c.IntegrationEventSyncRun,
+		c.IntegrationUserInstallState, c.Investigation,
 		c.InvestigationEvidenceRevision, c.InvestigationFinding,
 		c.InvestigationFindingVersion, c.InvestigationFindingVersionLink,
 		c.InvestigationHypothesis, c.InvestigationHypothesisVersion,
@@ -913,6 +920,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.IncidentType.mutate(ctx, m)
 	case *IntegrationMutation:
 		return c.Integration.mutate(ctx, m)
+	case *IntegrationActivityMutation:
+		return c.IntegrationActivity.mutate(ctx, m)
 	case *IntegrationEventSyncCursorMutation:
 		return c.IntegrationEventSyncCursor.mutate(ctx, m)
 	case *IntegrationEventSyncRunMutation:
@@ -1591,15 +1600,15 @@ func (c *AgentProviderReadClient) QueryAgentTurn(_m *AgentProviderRead) *AgentTu
 	return query
 }
 
-// QueryServiceEntity queries the service_entity edge of a AgentProviderRead.
-func (c *AgentProviderReadClient) QueryServiceEntity(_m *AgentProviderRead) *KnowledgeEntityQuery {
+// QuerySubjectEntity queries the subject_entity edge of a AgentProviderRead.
+func (c *AgentProviderReadClient) QuerySubjectEntity(_m *AgentProviderRead) *KnowledgeEntityQuery {
 	query := (&KnowledgeEntityClient{config: c.config}).Query()
 	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
 		id := _m.ID
 		step := sqlgraph.NewStep(
 			sqlgraph.From(agentproviderread.Table, agentproviderread.FieldID, id),
 			sqlgraph.To(knowledgeentity.Table, knowledgeentity.FieldID),
-			sqlgraph.Edge(sqlgraph.M2O, false, agentproviderread.ServiceEntityTable, agentproviderread.ServiceEntityColumn),
+			sqlgraph.Edge(sqlgraph.M2O, false, agentproviderread.SubjectEntityTable, agentproviderread.SubjectEntityColumn),
 		)
 		schemaConfig := _m.schemaConfig
 		step.To.Schema = schemaConfig.KnowledgeEntity
@@ -2068,6 +2077,25 @@ func (c *AgentSessionBindingClient) QueryIntegration(_m *AgentSessionBinding) *I
 	return query
 }
 
+// QueryAgentTurn queries the agent_turn edge of a AgentSessionBinding.
+func (c *AgentSessionBindingClient) QueryAgentTurn(_m *AgentSessionBinding) *AgentTurnQuery {
+	query := (&AgentTurnClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(agentsessionbinding.Table, agentsessionbinding.FieldID, id),
+			sqlgraph.To(agentturn.Table, agentturn.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, agentsessionbinding.AgentTurnTable, agentsessionbinding.AgentTurnColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.AgentTurn
+		step.Edge.Schema = schemaConfig.AgentSessionBinding
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // Hooks returns the client hooks.
 func (c *AgentSessionBindingClient) Hooks() []Hook {
 	hooks := c.hooks.AgentSessionBinding
@@ -2310,6 +2338,25 @@ func (c *AgentTurnClient) QueryProviderReads(_m *AgentTurn) *AgentProviderReadQu
 		schemaConfig := _m.schemaConfig
 		step.To.Schema = schemaConfig.AgentProviderRead
 		step.Edge.Schema = schemaConfig.AgentProviderRead
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryBindings queries the bindings edge of a AgentTurn.
+func (c *AgentTurnClient) QueryBindings(_m *AgentTurn) *AgentSessionBindingQuery {
+	query := (&AgentSessionBindingClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(agentturn.Table, agentturn.FieldID, id),
+			sqlgraph.To(agentsessionbinding.Table, agentsessionbinding.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, agentturn.BindingsTable, agentturn.BindingsColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.AgentSessionBinding
+		step.Edge.Schema = schemaConfig.AgentSessionBinding
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
 	}
@@ -8328,6 +8375,25 @@ func (c *IntegrationClient) QueryTenant(_m *Integration) *TenantQuery {
 	return query
 }
 
+// QueryActivity queries the activity edge of a Integration.
+func (c *IntegrationClient) QueryActivity(_m *Integration) *IntegrationActivityQuery {
+	query := (&IntegrationActivityClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(integration.Table, integration.FieldID, id),
+			sqlgraph.To(integrationactivity.Table, integrationactivity.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, false, integration.ActivityTable, integration.ActivityColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.IntegrationActivity
+		step.Edge.Schema = schemaConfig.IntegrationActivity
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // Hooks returns the client hooks.
 func (c *IntegrationClient) Hooks() []Hook {
 	hooks := c.hooks.Integration
@@ -8351,6 +8417,178 @@ func (c *IntegrationClient) mutate(ctx context.Context, m *IntegrationMutation) 
 		return (&IntegrationDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown Integration mutation op: %q", m.Op())
+	}
+}
+
+// IntegrationActivityClient is a client for the IntegrationActivity schema.
+type IntegrationActivityClient struct {
+	config
+}
+
+// NewIntegrationActivityClient returns a client for the IntegrationActivity from the given config.
+func NewIntegrationActivityClient(c config) *IntegrationActivityClient {
+	return &IntegrationActivityClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `integrationactivity.Hooks(f(g(h())))`.
+func (c *IntegrationActivityClient) Use(hooks ...Hook) {
+	c.hooks.IntegrationActivity = append(c.hooks.IntegrationActivity, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `integrationactivity.Intercept(f(g(h())))`.
+func (c *IntegrationActivityClient) Intercept(interceptors ...Interceptor) {
+	c.inters.IntegrationActivity = append(c.inters.IntegrationActivity, interceptors...)
+}
+
+// Create returns a builder for creating a IntegrationActivity entity.
+func (c *IntegrationActivityClient) Create() *IntegrationActivityCreate {
+	mutation := newIntegrationActivityMutation(c.config, OpCreate)
+	return &IntegrationActivityCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of IntegrationActivity entities.
+func (c *IntegrationActivityClient) CreateBulk(builders ...*IntegrationActivityCreate) *IntegrationActivityCreateBulk {
+	return &IntegrationActivityCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *IntegrationActivityClient) MapCreateBulk(slice any, setFunc func(*IntegrationActivityCreate, int)) *IntegrationActivityCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &IntegrationActivityCreateBulk{err: fmt.Errorf("calling to IntegrationActivityClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*IntegrationActivityCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &IntegrationActivityCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for IntegrationActivity.
+func (c *IntegrationActivityClient) Update() *IntegrationActivityUpdate {
+	mutation := newIntegrationActivityMutation(c.config, OpUpdate)
+	return &IntegrationActivityUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *IntegrationActivityClient) UpdateOne(_m *IntegrationActivity) *IntegrationActivityUpdateOne {
+	mutation := newIntegrationActivityMutation(c.config, OpUpdateOne, withIntegrationActivity(_m))
+	return &IntegrationActivityUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *IntegrationActivityClient) UpdateOneID(id uuid.UUID) *IntegrationActivityUpdateOne {
+	mutation := newIntegrationActivityMutation(c.config, OpUpdateOne, withIntegrationActivityID(id))
+	return &IntegrationActivityUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for IntegrationActivity.
+func (c *IntegrationActivityClient) Delete() *IntegrationActivityDelete {
+	mutation := newIntegrationActivityMutation(c.config, OpDelete)
+	return &IntegrationActivityDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *IntegrationActivityClient) DeleteOne(_m *IntegrationActivity) *IntegrationActivityDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *IntegrationActivityClient) DeleteOneID(id uuid.UUID) *IntegrationActivityDeleteOne {
+	builder := c.Delete().Where(integrationactivity.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &IntegrationActivityDeleteOne{builder}
+}
+
+// Query returns a query builder for IntegrationActivity.
+func (c *IntegrationActivityClient) Query() *IntegrationActivityQuery {
+	return &IntegrationActivityQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeIntegrationActivity},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a IntegrationActivity entity by its id.
+func (c *IntegrationActivityClient) Get(ctx context.Context, id uuid.UUID) (*IntegrationActivity, error) {
+	return c.Query().Where(integrationactivity.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *IntegrationActivityClient) GetX(ctx context.Context, id uuid.UUID) *IntegrationActivity {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a IntegrationActivity.
+func (c *IntegrationActivityClient) QueryTenant(_m *IntegrationActivity) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(integrationactivity.Table, integrationactivity.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, integrationactivity.TenantTable, integrationactivity.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.IntegrationActivity
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryIntegration queries the integration edge of a IntegrationActivity.
+func (c *IntegrationActivityClient) QueryIntegration(_m *IntegrationActivity) *IntegrationQuery {
+	query := (&IntegrationClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(integrationactivity.Table, integrationactivity.FieldID, id),
+			sqlgraph.To(integration.Table, integration.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, true, integrationactivity.IntegrationTable, integrationactivity.IntegrationColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Integration
+		step.Edge.Schema = schemaConfig.IntegrationActivity
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *IntegrationActivityClient) Hooks() []Hook {
+	hooks := c.hooks.IntegrationActivity
+	return append(hooks[:len(hooks):len(hooks)], integrationactivity.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *IntegrationActivityClient) Interceptors() []Interceptor {
+	return c.inters.IntegrationActivity
+}
+
+func (c *IntegrationActivityClient) mutate(ctx context.Context, m *IntegrationActivityMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&IntegrationActivityCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&IntegrationActivityUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&IntegrationActivityUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&IntegrationActivityDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown IntegrationActivity mutation op: %q", m.Op())
 	}
 }
 
@@ -21544,7 +21782,7 @@ type (
 		Incident, IncidentDebrief, IncidentDebriefMessage, IncidentDebriefQuestion,
 		IncidentDebriefSuggestion, IncidentField, IncidentFieldOption, IncidentImpact,
 		IncidentLink, IncidentMilestone, IncidentRole, IncidentRoleAssignment,
-		IncidentSeverity, IncidentTag, IncidentType, Integration,
+		IncidentSeverity, IncidentTag, IncidentType, Integration, IntegrationActivity,
 		IntegrationEventSyncCursor, IntegrationEventSyncRun,
 		IntegrationUserInstallState, Investigation, InvestigationEvidenceRevision,
 		InvestigationFinding, InvestigationFindingVersion,
@@ -21575,20 +21813,21 @@ type (
 		IncidentDebriefMessage, IncidentDebriefQuestion, IncidentDebriefSuggestion,
 		IncidentField, IncidentFieldOption, IncidentImpact, IncidentLink,
 		IncidentMilestone, IncidentRole, IncidentRoleAssignment, IncidentSeverity,
-		IncidentTag, IncidentType, Integration, IntegrationEventSyncCursor,
-		IntegrationEventSyncRun, IntegrationUserInstallState, Investigation,
-		InvestigationEvidenceRevision, InvestigationFinding,
-		InvestigationFindingVersion, InvestigationFindingVersionLink,
-		InvestigationHypothesis, InvestigationHypothesisVersion,
-		InvestigationOutputReference, InvestigationReport, InvestigationUserInput,
-		KnowledgeEntity, KnowledgeEntityLinkingAttribute, KnowledgeEvidence,
-		KnowledgeProposal, KnowledgeProposalDecision, KnowledgeRelationship,
-		KnowledgeSubjectAlias, MeetingSchedule, MeetingSession, NormalizedEvent,
-		NormalizedEventProjection, NormalizedEventProjectionEntity, ObservationScope,
-		ObservationScopeEntity, OncallHandoverTemplate, OncallRoster,
-		OncallRosterMetrics, OncallSchedule, OncallScheduleParticipant, OncallShift,
-		OncallShiftHandover, OncallShiftMetrics, Organization, OrganizationPreferences,
-		Playbook, Retrospective, Review, SequenceCounter, Situation, SituationAction,
+		IncidentTag, IncidentType, Integration, IntegrationActivity,
+		IntegrationEventSyncCursor, IntegrationEventSyncRun,
+		IntegrationUserInstallState, Investigation, InvestigationEvidenceRevision,
+		InvestigationFinding, InvestigationFindingVersion,
+		InvestigationFindingVersionLink, InvestigationHypothesis,
+		InvestigationHypothesisVersion, InvestigationOutputReference,
+		InvestigationReport, InvestigationUserInput, KnowledgeEntity,
+		KnowledgeEntityLinkingAttribute, KnowledgeEvidence, KnowledgeProposal,
+		KnowledgeProposalDecision, KnowledgeRelationship, KnowledgeSubjectAlias,
+		MeetingSchedule, MeetingSession, NormalizedEvent, NormalizedEventProjection,
+		NormalizedEventProjectionEntity, ObservationScope, ObservationScopeEntity,
+		OncallHandoverTemplate, OncallRoster, OncallRosterMetrics, OncallSchedule,
+		OncallScheduleParticipant, OncallShift, OncallShiftHandover,
+		OncallShiftMetrics, Organization, OrganizationPreferences, Playbook,
+		Retrospective, Review, SequenceCounter, Situation, SituationAction,
 		SituationJudgment, SituationNotice, SituationObservation,
 		SituationObservationGroup, SituationSignalAttention, SystemAnalysis,
 		SystemAnalysisEntity, SystemAnalysisEntry, SystemAnalysisEntrySubject,
@@ -21644,6 +21883,7 @@ var (
 		IncidentTag:                               tableSchemas[0],
 		IncidentType:                              tableSchemas[0],
 		Integration:                               tableSchemas[0],
+		IntegrationActivity:                       tableSchemas[0],
 		IntegrationEventSyncCursor:                tableSchemas[0],
 		IntegrationEventSyncRun:                   tableSchemas[0],
 		IntegrationUserInstallState:               tableSchemas[0],

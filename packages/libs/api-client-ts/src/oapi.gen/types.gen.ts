@@ -4,22 +4,6 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}/v1` | (string & {});
 };
 
-export type ActivityRecord = {
-    attributes: ActivityRecordAttributes;
-    id: string;
-};
-
-export type ActivityRecordAttributes = {
-    explanation: string;
-    incidentId?: string;
-    occurredAt: string;
-    recordId: string;
-    recordKind: 'incident-update' | 'situation-investigation' | 'inbox-item';
-    scope: string;
-    situationId?: string;
-    title: string;
-};
-
 export type AddIncidentDebriefUserMessageAttributes = {
     messageContent: string;
 };
@@ -176,14 +160,18 @@ export type AgentProviderReadAttributes = {
      * Items the agent cited, newest citation first
      */
     highlight: Array<AgentProviderReadItem>;
+    /**
+     * When retention removed the cited items
+     */
+    highlightPrunedAt: string | null;
     integrationDisplayName: string;
     integrationProvider: string;
     limits: Array<string>;
     query: string;
-    serviceName: string;
     sourceUrl: string;
     start: string;
     status: 'running' | 'succeeded' | 'failed';
+    subjectName: string;
     toolName: string;
 };
 
@@ -294,6 +282,14 @@ export type AlertDefinitionAttributes = {
     definition: string;
     description: string;
     /**
+     * The query the newest notification stated; empty when it stated none
+     */
+    expression: string;
+    /**
+     * Scheme, host and port of the source that stated the expression; empty when it stated none
+     */
+    expressionOrigin: string;
+    /**
      * Label names that group the alert's instances
      */
     identityGroupLabels: Array<string>;
@@ -340,6 +336,10 @@ export type AlertInstance = {
 export type AlertInstanceAttributes = {
     endReason?: 'resolved' | 'superseded' | 'timeout';
     endedAt?: string;
+    /**
+     * The normalized name of the environment the alert named; empty when it named none
+     */
+    environment: string;
     feedback?: AlertInstanceFeedback;
     firedAt: string;
     groupingKey: string;
@@ -360,6 +360,11 @@ export type AlertInstanceFeedback = {
     userId: string;
 };
 
+export type AlertLabelCount = {
+    alerts: number;
+    name: string;
+};
+
 export type AlertMetrics = {
     accurate: number;
     accurateUnknown: number;
@@ -371,6 +376,22 @@ export type AlertMetrics = {
     interrupts: number;
     nightInterrupts: number;
     triggers: number;
+};
+
+export type AlertServiceMatches = {
+    /**
+     * Alerts the installation delivered since then, each counted once
+     */
+    alerts: number;
+    since: string;
+    /**
+     * Label names on the alerts that named no service, most common first
+     */
+    unmatchedLabels: Array<AlertLabelCount>;
+    /**
+     * How many of them named a service
+     */
+    withService: number;
 };
 
 export type AlertSituationSignalAttention = {
@@ -1414,6 +1435,14 @@ export type GetAlertMetricsResponseBody = {
     data: AlertMetrics;
 };
 
+export type GetAlertServiceMatchesResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: AlertServiceMatches;
+};
+
 export type GetDirectMessageDeliveryResponseBody = {
     /**
      * A URL to the JSON Schema for this object.
@@ -1452,14 +1481,6 @@ export type GetEventResponseBody = {
      */
     readonly $schema?: string;
     data: Event;
-};
-
-export type GetInboxItemResponseBody = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
-    data: InboxItem;
 };
 
 export type GetIncidentDebriefQuestionResponseBody = {
@@ -1548,6 +1569,14 @@ export type GetIntegrationInstallationResponseBody = {
      */
     readonly $schema?: string;
     data: IntegrationInstallation;
+};
+
+export type GetInvestigationBudgetResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: InvestigationBudget;
 };
 
 export type GetInvestigationFindingResponseBody = {
@@ -1814,29 +1843,47 @@ export type GetUserSessionResponseBody = {
     data: UserSession;
 };
 
+export type InboxCatalogueMatch = {
+    /**
+     * The kind of entity both values may name, such as service
+     */
+    kind: string;
+    valueA: string;
+    valueB: string;
+};
+
+export type InboxIncidentRole = {
+    incidentReference: string;
+    incidentTitle: string;
+    /**
+     * The roles the member holds in the incident
+     */
+    roleNames: Array<string>;
+};
+
 export type InboxItem = {
     attributes: InboxItemAttributes;
+    /**
+     * The ID of the record the item is about: the incident, review or catalogue match
+     */
     id: string;
 };
 
 export type InboxItemAttributes = {
-    analysisId?: string;
-    context: string;
-    dueAt?: string;
-    incidentId?: string;
-    kind: 'question' | 'annotation' | 'task' | 'maintenance';
-    occurredAt: string;
-    proposedChange?: string;
-    reason: string;
-    recipientId?: string;
-    state: 'open' | 'completed' | 'dismissed';
+    catalogueMatch?: InboxCatalogueMatch;
+    incidentRole?: InboxIncidentRole;
+    kind: 'incident_role' | 'review' | 'catalogue_match';
     /**
-     * Canonical target ID; absent for maintenance until a canonical resource exists.
+     * When the incident opened, the review was requested or the match was proposed
      */
-    targetId?: string;
-    targetKind: 'discussion-thread' | 'normalized-event' | 'task' | 'maintenance-request';
-    teamId?: string;
-    title: string;
+    occurredAt: string;
+    review?: InboxReview;
+};
+
+export type InboxReview = {
+    incidentReference: string;
+    incidentTitle: string;
+    requesterName: string;
 };
 
 export type Incident = {
@@ -2111,6 +2158,10 @@ export type InstallableIntegration = {
     name: string;
     oauthInstall: boolean;
     provider: string;
+    /**
+     * Whether installations send Rezible events, as they happen or by sync
+     */
+    receivesEvents: boolean;
 };
 
 export type InstallableIntegrationLink = {
@@ -2154,6 +2205,14 @@ export type IntegrationInstallation = {
 export type IntegrationInstallationAttributes = {
     capabilities: Array<string>;
     displayName: string;
+    /**
+     * When the installation last sent new events, updated at most once a minute; null if it never has
+     */
+    lastEventReceivedAt: string | null;
+    /**
+     * When a sync of the installation's sources last finished without errors; null if none has
+     */
+    lastSyncedAt: string | null;
     /**
      * Read-only facts about the installation, defined by its integration
      */
@@ -2205,7 +2264,35 @@ export type InvestigationAttributes = {
     pendingEvidenceRevisions: number;
     query: string;
     sessionId: string;
+    /**
+     * What the investigation's turns did: in progress while a turn is queued or running, otherwise its latest turn's outcome
+     */
+    state: 'in_progress' | 'failed' | 'stopped' | 'no_report';
+    transcriptPrunedAt: string | null;
     updatedAt: string;
+};
+
+export type InvestigationBudget = {
+    /**
+     * Model tokens the organization may use per calendar month (UTC)
+     */
+    budgetTokens: number;
+    /**
+     * Usage reached the budget: no investigation, question or chat turn starts
+     */
+    exhausted: boolean;
+    /**
+     * Start of this month, at 00:00 UTC on the 1st
+     */
+    periodStart: string;
+    /**
+     * Start of next month, when usage counts from zero
+     */
+    resetsAt: string;
+    /**
+     * Input and output tokens the organization's agent turns used this month
+     */
+    usedTokens: number;
 };
 
 export type InvestigationEvidenceRevision = {
@@ -2579,6 +2666,18 @@ export type LinkIncidentSituationRequestBody = {
     attributes: LinkIncidentSituationRequestAttributes;
 };
 
+export type ListInboxItemsResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: Array<InboxItem>;
+    /**
+     * More items wait than the limit allows
+     */
+    more: boolean;
+};
+
 export type ListIntegrationChatChannelsResponseBody = {
     /**
      * A URL to the JSON Schema for this object.
@@ -2792,15 +2891,6 @@ export type OrganizationPreferences = {
     timezone: string;
 };
 
-export type PaginatedResponseBodyActivityRecord = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
-    data: Array<ActivityRecord>;
-    pagination: Pagination;
-};
-
 export type PaginatedResponseBodyAgentArtifact = {
     /**
      * A URL to the JSON Schema for this object.
@@ -2888,15 +2978,6 @@ export type PaginatedResponseBodyEventAnnotation = {
      */
     readonly $schema?: string;
     data: Array<EventAnnotation>;
-    pagination: Pagination;
-};
-
-export type PaginatedResponseBodyInboxItem = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
-    data: Array<InboxItem>;
     pagination: Pagination;
 };
 
@@ -3140,15 +3221,6 @@ export type PaginatedResponseBodyUser = {
      */
     readonly $schema?: string;
     data: Array<User>;
-    pagination: Pagination;
-};
-
-export type PaginatedResponseBodyUserNotification = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
-    data: Array<UserNotification>;
     pagination: Pagination;
 };
 
@@ -3532,7 +3604,7 @@ export type SituationAlertInstanceFacts = {
 };
 
 export type SituationAttributes = {
-    closeReason?: 'stabilized' | 'expired' | 'merged' | 'dismissed';
+    closeReason?: 'closed' | 'stabilized' | 'expired' | 'merged' | 'dismissed';
     closedAt?: string;
     /**
      * When watching began
@@ -3540,6 +3612,10 @@ export type SituationAttributes = {
     createdAt: string;
     holdUntil?: string;
     investigationId?: string;
+    /**
+     * Why it was raised without an investigation; set only while it has none
+     */
+    investigationNotStartedReason?: 'automatic_limit' | 'budget';
     /**
      * Set when getting one situation
      */
@@ -3573,6 +3649,10 @@ export type SituationBaselineFacts = {
 
 export type SituationBrief = {
     changes: SituationBriefChanges;
+    /**
+     * The normalized names of the environments the situation's alerts named
+     */
+    environments: Array<string>;
     /**
      * Matching services first, then by name, at most 10
      */
@@ -3721,7 +3801,10 @@ export type SituationNotice = {
     error?: string;
     lastAttemptAt?: string;
     permalink?: string;
-    status: 'pending' | 'posted' | 'failed' | 'skipped';
+    /**
+     * sending while a post or edit is queued or running
+     */
+    status: 'sending' | 'posted' | 'failed' | 'skipped';
 };
 
 export type SituationObservation = {
@@ -3817,6 +3900,14 @@ export type StartIntegrationOAuthFlowResponseBody = {
      */
     readonly $schema?: string;
     data: IntegrationOAuthFlow;
+};
+
+export type StartSituationInvestigationResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: Situation;
 };
 
 export type SubmitInvestigationUserInputRequestBody = {
@@ -4565,10 +4656,6 @@ export type UpdateTeamResponseBody = {
 };
 
 export type UpdateUserSessionPreferencesAttributes = {
-    agentRunResults?: boolean;
-    incidentRoleAssignments?: boolean;
-    incidentUpdates?: boolean;
-    integrationSyncFailures?: boolean;
     name?: string;
     timezone?: string;
 };
@@ -4600,15 +4687,6 @@ export type UserAttributes = {
     organizationRole: 'admin' | 'member';
 };
 
-export type UserNotification = {
-    attributes: UserNotificationAttributes;
-    id: string;
-};
-
-export type UserNotificationAttributes = {
-    text: string;
-};
-
 export type UserOncallInformation = {
     activeShifts: Array<OncallShift>;
     pastShifts: Array<OncallShift>;
@@ -4624,19 +4702,11 @@ export type UserSession = {
     user: User;
 };
 
-export type UserSessionNotificationPreferences = {
-    agentRunResults: boolean;
-    incidentRoleAssignments: boolean;
-    incidentUpdates: boolean;
-    integrationSyncFailures: boolean;
-};
-
 export type UserSessionPreferences = {
     /**
      * Current member team ID; null means no default team.
      */
     defaultTeamId: string | null;
-    notifications: UserSessionNotificationPreferences;
     profile: UserSessionPreferencesProfile;
     reducedMotion: 'system' | 'reduce' | 'full';
     theme: 'system' | 'light' | 'dark';
@@ -4670,57 +4740,6 @@ export type VideoConferenceAttributes = {
     provider: string;
     status: string;
 };
-
-export type ListActivityData = {
-    body?: never;
-    path?: never;
-    query?: {
-        page?: number;
-        pageSize?: number;
-        from?: string;
-        to?: string;
-        scope?: 'team';
-    };
-    url: '/activity';
-};
-
-export type ListActivityErrors = {
-    /**
-     * Bad Request
-     */
-    400: ErrorModel;
-    /**
-     * Unauthorized
-     */
-    401: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
-};
-
-export type ListActivityError = ListActivityErrors[keyof ListActivityErrors];
-
-export type ListActivityResponses = {
-    /**
-     * OK
-     */
-    200: PaginatedResponseBodyActivityRecord;
-};
-
-export type ListActivityResponse = ListActivityResponses[keyof ListActivityResponses];
 
 export type ListAgentSessionsData = {
     body?: never;
@@ -5582,54 +5601,6 @@ export type SetAlertSituationSignalAttentionResponses = {
 };
 
 export type SetAlertSituationSignalAttentionResponse = SetAlertSituationSignalAttentionResponses[keyof SetAlertSituationSignalAttentionResponses];
-
-export type ListUserNotificationsData = {
-    body?: never;
-    path?: never;
-    query?: {
-        page?: number;
-        pageSize?: number;
-    };
-    url: '/auth_session/notifications';
-};
-
-export type ListUserNotificationsErrors = {
-    /**
-     * Bad Request
-     */
-    400: ErrorModel;
-    /**
-     * Unauthorized
-     */
-    401: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
-};
-
-export type ListUserNotificationsError = ListUserNotificationsErrors[keyof ListUserNotificationsErrors];
-
-export type ListUserNotificationsResponses = {
-    /**
-     * OK
-     */
-    200: PaginatedResponseBodyUserNotification;
-};
-
-export type ListUserNotificationsResponse = ListUserNotificationsResponses[keyof ListUserNotificationsResponses];
 
 export type ListDebriefQuestionsData = {
     body?: never;
@@ -9351,6 +9322,53 @@ export type UpdateIntegrationInstallationResponses = {
 
 export type UpdateIntegrationInstallationResponse = UpdateIntegrationInstallationResponses[keyof UpdateIntegrationInstallationResponses];
 
+export type GetAlertServiceMatchesData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/integrations/installations/{id}/alert-service-matches';
+};
+
+export type GetAlertServiceMatchesErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type GetAlertServiceMatchesError = GetAlertServiceMatchesErrors[keyof GetAlertServiceMatchesErrors];
+
+export type GetAlertServiceMatchesResponses = {
+    /**
+     * OK
+     */
+    200: GetAlertServiceMatchesResponseBody;
+};
+
+export type GetAlertServiceMatchesResponse = GetAlertServiceMatchesResponses[keyof GetAlertServiceMatchesResponses];
+
 export type ListIntegrationChatChannelsData = {
     body?: never;
     path: {
@@ -9964,6 +9982,10 @@ export type UpdateInvestigationErrors = {
      * Not Found
      */
     404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
     /**
      * Unprocessable Entity
      */
@@ -12228,6 +12250,53 @@ export type GetOrganizationResponses = {
 
 export type GetOrganizationResponse = GetOrganizationResponses[keyof GetOrganizationResponses];
 
+export type GetInvestigationBudgetData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/organizations/{id}/investigation-budget';
+};
+
+export type GetInvestigationBudgetErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type GetInvestigationBudgetError = GetInvestigationBudgetErrors[keyof GetInvestigationBudgetErrors];
+
+export type GetInvestigationBudgetResponses = {
+    /**
+     * OK
+     */
+    200: GetInvestigationBudgetResponseBody;
+};
+
+export type GetInvestigationBudgetResponse = GetInvestigationBudgetResponses[keyof GetInvestigationBudgetResponses];
+
 export type UpdateOrganizationPreferencesData = {
     body: UpdateOrganizationPreferencesRequestBody;
     path: {
@@ -13413,6 +13482,57 @@ export type SetSituationHoldResponses = {
 };
 
 export type SetSituationHoldResponse = SetSituationHoldResponses[keyof SetSituationHoldResponses];
+
+export type StartSituationInvestigationData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/situations/{id}/investigation';
+};
+
+export type StartSituationInvestigationErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type StartSituationInvestigationError = StartSituationInvestigationErrors[keyof StartSituationInvestigationErrors];
+
+export type StartSituationInvestigationResponses = {
+    /**
+     * OK
+     */
+    200: StartSituationInvestigationResponseBody;
+};
+
+export type StartSituationInvestigationResponse = StartSituationInvestigationResponses[keyof StartSituationInvestigationResponses];
 
 export type ListSituationJudgmentsData = {
     body?: never;
@@ -15296,15 +15416,7 @@ export type GetUserSessionResponse = GetUserSessionResponses[keyof GetUserSessio
 export type ListInboxItemsData = {
     body?: never;
     path?: never;
-    query?: {
-        page?: number;
-        pageSize?: number;
-        recipientId?: string;
-        kind?: 'question' | 'annotation' | 'task' | 'maintenance';
-        state?: 'open' | 'completed' | 'dismissed';
-        scope?: 'mine' | 'team';
-        teamId?: string;
-    };
+    query?: never;
     url: '/user_session/inbox';
 };
 
@@ -15341,104 +15453,10 @@ export type ListInboxItemsResponses = {
     /**
      * OK
      */
-    200: PaginatedResponseBodyInboxItem;
+    200: ListInboxItemsResponseBody;
 };
 
 export type ListInboxItemsResponse = ListInboxItemsResponses[keyof ListInboxItemsResponses];
-
-export type GetInboxItemData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/user_session/inbox/{id}';
-};
-
-export type GetInboxItemErrors = {
-    /**
-     * Bad Request
-     */
-    400: ErrorModel;
-    /**
-     * Unauthorized
-     */
-    401: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
-};
-
-export type GetInboxItemError = GetInboxItemErrors[keyof GetInboxItemErrors];
-
-export type GetInboxItemResponses = {
-    /**
-     * OK
-     */
-    200: GetInboxItemResponseBody;
-};
-
-export type GetInboxItemResponse = GetInboxItemResponses[keyof GetInboxItemResponses];
-
-export type DeleteUserNotificationData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/user_session/notifications/{id}';
-};
-
-export type DeleteUserNotificationErrors = {
-    /**
-     * Bad Request
-     */
-    400: ErrorModel;
-    /**
-     * Unauthorized
-     */
-    401: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
-};
-
-export type DeleteUserNotificationError = DeleteUserNotificationErrors[keyof DeleteUserNotificationErrors];
-
-export type DeleteUserNotificationResponses = {
-    /**
-     * No Content
-     */
-    204: void;
-};
-
-export type DeleteUserNotificationResponse = DeleteUserNotificationResponses[keyof DeleteUserNotificationResponses];
 
 export type GetUserSessionPreferencesData = {
     body?: never;

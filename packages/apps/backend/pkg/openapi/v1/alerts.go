@@ -8,6 +8,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 
+	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/situationsignalattention"
 	"github.com/rezible/rezible/pkg/openapi"
@@ -22,6 +23,7 @@ type AlertsHandler interface {
 	GetAlertMetrics(context.Context, *GetAlertMetricsRequest) (*GetAlertMetricsResponse, error)
 	ListAlertIncidentLinks(context.Context, *ListAlertIncidentLinksRequest) (*ListAlertIncidentLinksResponse, error)
 	ListSituationAlertEpisodes(context.Context, *ListSituationAlertEpisodesRequest) (*ListSituationAlertEpisodesResponse, error)
+	GetAlertServiceMatches(context.Context, *GetAlertServiceMatchesRequest) (*GetAlertServiceMatchesResponse, error)
 }
 
 func (o operations) RegisterAlerts(api huma.API) {
@@ -32,6 +34,7 @@ func (o operations) RegisterAlerts(api huma.API) {
 	huma.Register(api, GetAlertMetrics, o.GetAlertMetrics)
 	huma.Register(api, ListAlertIncidentLinks, o.ListAlertIncidentLinks)
 	huma.Register(api, ListSituationAlertEpisodes, o.ListSituationAlertEpisodes)
+	huma.Register(api, GetAlertServiceMatches, o.GetAlertServiceMatches)
 }
 
 type (
@@ -44,6 +47,8 @@ type (
 		Title                    string                              `json:"title"`
 		Description              string                              `json:"description"`
 		Definition               string                              `json:"definition"`
+		Expression               string                              `json:"expression" doc:"The query the newest notification stated; empty when it stated none"`
+		ExpressionOrigin         string                              `json:"expressionOrigin" doc:"Scheme, host and port of the source that stated the expression; empty when it stated none"`
 		KnowledgeEntityId        *uuid.UUID                          `json:"knowledgeEntityId,omitempty"`
 		ResolutionTimeoutSeconds int                                 `json:"resolutionTimeoutSeconds" doc:"How long after its last firing notification a window is assumed ended; 0 never"`
 		IdentityGroupLabels      []string                            `json:"identityGroupLabels" doc:"Label names that group the alert's instances"`
@@ -65,6 +70,7 @@ type (
 		InstanceKey    string                 `json:"instanceKey"`
 		GroupingKey    string                 `json:"groupingKey"`
 		Labels         map[string]string      `json:"labels"`
+		Environment    string                 `json:"environment" doc:"The normalized name of the environment the alert named; empty when it named none"`
 		Summary        string                 `json:"summary"`
 		Severity       string                 `json:"severity" enum:"unknown,info,warning,critical"`
 		FiredAt        time.Time              `json:"firedAt"`
@@ -109,6 +115,19 @@ type (
 		FeedbackDocumentationNeedsUpdate int `json:"docsNeedsUpdate"`
 	}
 
+	AlertServiceMatches struct {
+		Since       time.Time `json:"since"`
+		Alerts      int       `json:"alerts" doc:"Alerts the installation delivered since then, each counted once"`
+		WithService int       `json:"withService" doc:"How many of them named a service"`
+		// UnmatchedLabels are the label names on the alerts that named no service.
+		UnmatchedLabels []AlertLabelCount `json:"unmatchedLabels" doc:"Label names on the alerts that named no service, most common first"`
+	}
+
+	AlertLabelCount struct {
+		Name   string `json:"name"`
+		Alerts int    `json:"alerts"`
+	}
+
 	AlertIncidentLink struct {
 		Id         uuid.UUID                   `json:"id"`
 		Attributes AlertIncidentLinkAttributes `json:"attributes"`
@@ -126,6 +145,8 @@ func AlertDefinitionFromEnt(a *ent.AlertDefinition) AlertDefinition {
 		Title:                    a.Title,
 		Description:              a.Description,
 		Definition:               a.Definition,
+		Expression:               a.Expression,
+		ExpressionOrigin:         a.ExpressionOrigin,
 		KnowledgeEntityId:        a.KnowledgeEntityID,
 		ResolutionTimeoutSeconds: a.ResolutionTimeoutSeconds,
 		IdentityGroupLabels:      a.IdentityGroupLabels,
@@ -146,6 +167,7 @@ func AlertInstanceFromEnt(instance *ent.AlertInstance) AlertInstance {
 		InstanceKey:    instance.InstanceKey,
 		GroupingKey:    instance.GroupingKey,
 		Labels:         instance.Labels,
+		Environment:    instance.Environment,
 		Summary:        instance.Summary,
 		Severity:       string(instance.Severity),
 		FiredAt:        instance.FiredAt,
@@ -188,6 +210,19 @@ func AlertMetricsFromEnt(m *ent.AlertMetrics) AlertMetrics {
 		FeedbackDocumentationAvailable:   m.FeedbackDocsAvailable,
 		FeedbackDocumentationNeedsUpdate: m.FeedbackDocsNeedUpdate,
 	}
+}
+
+func AlertServiceMatchesFromRez(summary *rez.AlertServiceMatchSummary) AlertServiceMatches {
+	converted := AlertServiceMatches{
+		Since:           summary.Since,
+		Alerts:          summary.Alerts,
+		WithService:     summary.WithService,
+		UnmatchedLabels: make([]AlertLabelCount, len(summary.UnmatchedLabels)),
+	}
+	for index, label := range summary.UnmatchedLabels {
+		converted.UnmatchedLabels[index] = AlertLabelCount{Name: label.Name, Alerts: label.Alerts}
+	}
+	return converted
 }
 
 var alertsTags = []string{"Alerts"}
@@ -269,6 +304,19 @@ type ListSituationAlertEpisodesRequest struct {
 	PaginationRequest
 }
 type ListSituationAlertEpisodesResponse PaginatedResponse[AlertEpisode]
+
+var GetAlertServiceMatches = openapi.Operation{
+	OperationID: "get-alert-service-matches",
+	Method:      http.MethodGet,
+	Path:        "/integrations/installations/{id}/alert-service-matches",
+	Summary:     "Count an installation's recent alerts by whether they named a service",
+	Description: "Of the alerts the installation delivered in the last 24 hours, counts those that named a service and lists the label names on those that did not.",
+	Tags:        alertsTags,
+	Errors:      ErrorCodes(),
+}
+
+type GetAlertServiceMatchesRequest IdRequest
+type GetAlertServiceMatchesResponse ItemResponse[AlertServiceMatches]
 
 var SetAlertIdentityGroupLabels = openapi.Operation{
 	OperationID: "set-alert-identity-group-labels",

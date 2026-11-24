@@ -235,6 +235,15 @@ type encodedContext struct {
 
 const encodingVersion = 1
 
+// MetadataKey is the metadata key under which jobs and messages carry their encoded execution context.
+const MetadataKey = "ec"
+
+// TenantIDSQL is a Postgres expression for the tenant an encoded context names, or NULL for a system context.
+// encoded is an expression of type jsonb that holds the encoded context.
+func TenantIDSQL(encoded string) string {
+	return "(" + encoded + "->'ctx'->'auth'->>'tenant_id')::int"
+}
+
 func (c Context) Encode() ([]byte, error) {
 	return json.Marshal(encodedContext{
 		Version: encodingVersion,

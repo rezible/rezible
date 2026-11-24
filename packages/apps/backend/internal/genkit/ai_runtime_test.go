@@ -59,10 +59,53 @@ func (s *AiRuntimeSuite) TestInitDefaultsToTheOnlyEnabledProvidersModel() {
 	cfg.AI.Providers.Anthropic = rez.AiProviderConfigAnthropic{Enabled: true, APIKey: "test-key"}
 	svc := NewAiRuntime(cfg)
 	s.Require().NoError(svc.Init(s.T().Context()))
-	s.Equal("anthropic/claude-haiku-5-5", svc.modelFor(rezai.ChatAgent.Name))
+	s.Equal(enabledProviders(cfg.AI.Providers)[0].defaultModel, svc.modelFor(rezai.ChatAgent.Name))
 
 	cfg.AI.Providers.GoogleAI = rez.AiProviderConfigGoogleAI{Enabled: true, APIKey: "test-key"}
 	s.ErrorContains(NewAiRuntime(cfg).Init(s.T().Context()), "ai.models.default is required")
+}
+
+func (s *AiRuntimeSuite) TestInvestigationsDefaultToTheProvidersInvestigationModel() {
+	provider := modelProvider{defaultModel: "provider/default-model", investigationModel: "provider/investigation-model"}
+	modelsFor := func(provider modelProvider, models rez.AiModelsConfig) map[string]string {
+		filled, fillErr := withProviderDefaults(models, []modelProvider{provider})
+		s.Require().NoError(fillErr)
+		resolved := map[string]string{}
+		for _, name := range []string{rezai.InvestigationAgent.Name, rezai.ChatAgent.Name, rezai.JudgeSituationCandidateDefinition.Name, rezai.ClassifyAgentThreadResponseDefinition.Name} {
+			resolved[name] = rezai.ModelFor(filled, name)
+		}
+		return resolved
+	}
+
+	s.Run("with no model set, investigations use the provider's investigation model and the rest its default", func() {
+		s.Equal(map[string]string{
+			rezai.InvestigationAgent.Name:                    provider.investigationModel,
+			rezai.ChatAgent.Name:                             provider.defaultModel,
+			rezai.JudgeSituationCandidateDefinition.Name:     provider.defaultModel,
+			rezai.ClassifyAgentThreadResponseDefinition.Name: provider.defaultModel,
+		}, modelsFor(provider, rez.AiModelsConfig{}))
+	})
+
+	s.Run("a configured default model applies to investigations too", func() {
+		models := modelsFor(provider, rez.AiModelsConfig{Default: "configured/default-model"})
+		s.Equal("configured/default-model", models[rezai.InvestigationAgent.Name])
+	})
+
+	s.Run("a configured investigation model wins over the configured default", func() {
+		models := modelsFor(provider, rez.AiModelsConfig{Default: "configured/default-model", Investigation: "configured/investigation-model"})
+		s.Equal("configured/investigation-model", models[rezai.InvestigationAgent.Name])
+		s.Equal("configured/default-model", models[rezai.ChatAgent.Name])
+	})
+
+	s.Run("a configured investigation model wins over the provider's", func() {
+		models := modelsFor(provider, rez.AiModelsConfig{Investigation: "configured/investigation-model"})
+		s.Equal("configured/investigation-model", models[rezai.InvestigationAgent.Name])
+	})
+
+	s.Run("a provider without an investigation model uses its default", func() {
+		models := modelsFor(modelProvider{defaultModel: provider.defaultModel}, rez.AiModelsConfig{})
+		s.Equal(provider.defaultModel, models[rezai.InvestigationAgent.Name])
+	})
 }
 
 // testModelName is the model makeRuntime configures as the default.

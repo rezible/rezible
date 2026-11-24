@@ -87,6 +87,16 @@ func (h *situationsHandler) RaiseSituation(ctx context.Context, request *oapi.Ra
 	return &response, nil
 }
 
+func (h *situationsHandler) StartSituationInvestigation(ctx context.Context, request *oapi.StartSituationInvestigationRequest) (*oapi.StartSituationInvestigationResponse, error) {
+	started, startErr := h.situations.StartSituationInvestigation(ctx, request.Id)
+	if startErr != nil {
+		return nil, oapi.Error(ctx, "failed to start situation investigation", startErr)
+	}
+	var response oapi.StartSituationInvestigationResponse
+	response.Body.Data = oapi.SituationFromEnt(started)
+	return &response, nil
+}
+
 func (h *situationsHandler) SetSituationMute(ctx context.Context, request *oapi.SetSituationMuteRequest) (*oapi.SetSituationMuteResponse, error) {
 	updated, changeErr := h.situations.SetSituationMute(ctx, request.Id, &rez.SituationMute{Reason: request.Body.Attributes.Reason})
 	if changeErr != nil {

@@ -62,6 +62,9 @@ type AgentTurnMutation struct {
 	provider_reads         map[uuid.UUID]struct{}
 	removedprovider_reads  map[uuid.UUID]struct{}
 	clearedprovider_reads  bool
+	bindings               map[uuid.UUID]struct{}
+	removedbindings        map[uuid.UUID]struct{}
+	clearedbindings        bool
 	done                   bool
 	oldValue               func(context.Context) (*AgentTurn, error)
 	predicates             []predicate.AgentTurn
@@ -1303,6 +1306,60 @@ func (m *AgentTurnMutation) ResetProviderReads() {
 	m.removedprovider_reads = nil
 }
 
+// AddBindingIDs adds the "bindings" edge to the AgentSessionBinding entity by ids.
+func (m *AgentTurnMutation) AddBindingIDs(ids ...uuid.UUID) {
+	if m.bindings == nil {
+		m.bindings = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.bindings[ids[i]] = struct{}{}
+	}
+}
+
+// ClearBindings clears the "bindings" edge to the AgentSessionBinding entity.
+func (m *AgentTurnMutation) ClearBindings() {
+	m.clearedbindings = true
+}
+
+// BindingsCleared reports if the "bindings" edge to the AgentSessionBinding entity was cleared.
+func (m *AgentTurnMutation) BindingsCleared() bool {
+	return m.clearedbindings
+}
+
+// RemoveBindingIDs removes the "bindings" edge to the AgentSessionBinding entity by IDs.
+func (m *AgentTurnMutation) RemoveBindingIDs(ids ...uuid.UUID) {
+	if m.removedbindings == nil {
+		m.removedbindings = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.bindings, ids[i])
+		m.removedbindings[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedBindings returns the removed IDs of the "bindings" edge to the AgentSessionBinding entity.
+func (m *AgentTurnMutation) RemovedBindingsIDs() (ids []uuid.UUID) {
+	for id := range m.removedbindings {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// BindingsIDs returns the "bindings" edge IDs in the mutation.
+func (m *AgentTurnMutation) BindingsIDs() (ids []uuid.UUID) {
+	for id := range m.bindings {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetBindings resets all changes to the "bindings" edge.
+func (m *AgentTurnMutation) ResetBindings() {
+	m.bindings = nil
+	m.clearedbindings = false
+	m.removedbindings = nil
+}
+
 // Where appends a list predicates to the AgentTurnMutation builder.
 func (m *AgentTurnMutation) Where(ps ...predicate.AgentTurn) {
 	m.predicates = append(m.predicates, ps...)
@@ -1862,7 +1919,7 @@ func (m *AgentTurnMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *AgentTurnMutation) AddedEdges() []string {
-	edges := make([]string, 0, 6)
+	edges := make([]string, 0, 7)
 	if m.tenant != nil {
 		edges = append(edges, agentturn.EdgeTenant)
 	}
@@ -1880,6 +1937,9 @@ func (m *AgentTurnMutation) AddedEdges() []string {
 	}
 	if m.provider_reads != nil {
 		edges = append(edges, agentturn.EdgeProviderReads)
+	}
+	if m.bindings != nil {
+		edges = append(edges, agentturn.EdgeBindings)
 	}
 	return edges
 }
@@ -1918,13 +1978,19 @@ func (m *AgentTurnMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case agentturn.EdgeBindings:
+		ids := make([]ent.Value, 0, len(m.bindings))
+		for id := range m.bindings {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *AgentTurnMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 6)
+	edges := make([]string, 0, 7)
 	if m.removedmessages != nil {
 		edges = append(edges, agentturn.EdgeMessages)
 	}
@@ -1933,6 +1999,9 @@ func (m *AgentTurnMutation) RemovedEdges() []string {
 	}
 	if m.removedprovider_reads != nil {
 		edges = append(edges, agentturn.EdgeProviderReads)
+	}
+	if m.removedbindings != nil {
+		edges = append(edges, agentturn.EdgeBindings)
 	}
 	return edges
 }
@@ -1959,13 +2028,19 @@ func (m *AgentTurnMutation) RemovedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case agentturn.EdgeBindings:
+		ids := make([]ent.Value, 0, len(m.removedbindings))
+		for id := range m.removedbindings {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *AgentTurnMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 6)
+	edges := make([]string, 0, 7)
 	if m.clearedtenant {
 		edges = append(edges, agentturn.EdgeTenant)
 	}
@@ -1983,6 +2058,9 @@ func (m *AgentTurnMutation) ClearedEdges() []string {
 	}
 	if m.clearedprovider_reads {
 		edges = append(edges, agentturn.EdgeProviderReads)
+	}
+	if m.clearedbindings {
+		edges = append(edges, agentturn.EdgeBindings)
 	}
 	return edges
 }
@@ -2003,6 +2081,8 @@ func (m *AgentTurnMutation) EdgeCleared(name string) bool {
 		return m.clearedartifacts
 	case agentturn.EdgeProviderReads:
 		return m.clearedprovider_reads
+	case agentturn.EdgeBindings:
+		return m.clearedbindings
 	}
 	return false
 }
@@ -2045,6 +2125,9 @@ func (m *AgentTurnMutation) ResetEdge(name string) error {
 		return nil
 	case agentturn.EdgeProviderReads:
 		m.ResetProviderReads()
+		return nil
+	case agentturn.EdgeBindings:
+		m.ResetBindings()
 		return nil
 	}
 	return fmt.Errorf("unknown AgentTurn edge %s", name)

@@ -81,9 +81,11 @@ type AgentTurnEdges struct {
 	Artifacts []*AgentArtifact `json:"artifacts,omitempty"`
 	// ProviderReads holds the value of the provider_reads edge.
 	ProviderReads []*AgentProviderRead `json:"provider_reads,omitempty"`
+	// Bindings holds the value of the bindings edge.
+	Bindings []*AgentSessionBinding `json:"bindings,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [6]bool
+	loadedTypes [7]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -144,6 +146,15 @@ func (e AgentTurnEdges) ProviderReadsOrErr() ([]*AgentProviderRead, error) {
 		return e.ProviderReads, nil
 	}
 	return nil, &NotLoadedError{edge: "provider_reads"}
+}
+
+// BindingsOrErr returns the Bindings value or an error if the edge
+// was not loaded in eager-loading.
+func (e AgentTurnEdges) BindingsOrErr() ([]*AgentSessionBinding, error) {
+	if e.loadedTypes[6] {
+		return e.Bindings, nil
+	}
+	return nil, &NotLoadedError{edge: "bindings"}
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -345,6 +356,11 @@ func (_m *AgentTurn) QueryArtifacts() *AgentArtifactQuery {
 // QueryProviderReads queries the "provider_reads" edge of the AgentTurn entity.
 func (_m *AgentTurn) QueryProviderReads() *AgentProviderReadQuery {
 	return NewAgentTurnClient(_m.config).QueryProviderReads(_m)
+}
+
+// QueryBindings queries the "bindings" edge of the AgentTurn entity.
+func (_m *AgentTurn) QueryBindings() *AgentSessionBindingQuery {
+	return NewAgentTurnClient(_m.config).QueryBindings(_m)
 }
 
 // Update returns a builder for updating this AgentTurn.

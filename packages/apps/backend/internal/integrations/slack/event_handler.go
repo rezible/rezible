@@ -86,7 +86,7 @@ func (h *appEventHandler) OnEventsApiCallback(ctx context.Context, ev *slackeven
 	}
 	if h.publishEventTypes.Contains(innerType) {
 		installIds := InstallationIds{TeamId: ev.TeamID, EnterpriseId: ev.EnterpriseID}
-		installationCtx, installationErr := h.createInstallationCtx(ctx, installIds)
+		intg, installationCtx, installationErr := h.createInstallationCtx(ctx, installIds)
 		if installationErr != nil {
 			return fmt.Errorf("lookup integration: %w", installationErr)
 		}
@@ -96,6 +96,7 @@ func (h *appEventHandler) OnEventsApiCallback(ctx context.Context, ev *slackeven
 			namespace = ev.EnterpriseID
 		}
 		pe := rez.ProviderEvent{
+			IntegrationID:       &intg.ID,
 			Provider:            ProviderName,
 			ProviderNamespace:   namespace,
 			ProviderEventSource: "events_api",

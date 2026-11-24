@@ -68,6 +68,12 @@
 						{/if}
 					</li>
 				{/each}
+				{#if controller.environment}
+					<li class="flex items-center gap-x-1.5">
+						<span aria-hidden="true">·</span>
+						<span class="wrap-anywhere">{controller.environment}</span>
+					</li>
+				{/if}
 			</ul>
 			<SituationNotices notices={controller.notices} />
 		</section>

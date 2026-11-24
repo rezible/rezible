@@ -19,7 +19,7 @@ const maxNoticeErrorRunes = 200
 var _ integrations.SituationNoticeSender = (*InstalledIntegration)(nil)
 
 func (ii *InstalledIntegration) SituationNoticeChannel() string {
-	settings, settingsErr := integrations.DecodeUserSettings[UserSettings](ii.intg.UserSettings)
+	settings, settingsErr := integrations.DecodeUserSettings[UserSettings](ii.intg.UserSettings, integrations.StoredSettings)
 	if settingsErr != nil {
 		slog.Error("decode slack agent settings", "error", settingsErr, "integration_id", ii.intg.ID)
 		return ""
@@ -48,6 +48,11 @@ func (ii *InstalledIntegration) UpdateSituationNotice(ctx context.Context, chann
 		return noticeDeliveryError(updateErr)
 	}
 	return nil
+}
+
+// SituationNoticeDigest hashes the message's text and blocks, as they are sent.
+func (ii *InstalledIntegration) SituationNoticeDigest(content *integrations.SituationNoticeContent) string {
+	return (*noticeContent)(content).digest()
 }
 
 func (ii *InstalledIntegration) SituationNoticeLink(ctx context.Context, channelID, messageRef string) (string, error) {

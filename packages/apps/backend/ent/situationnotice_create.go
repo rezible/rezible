@@ -121,6 +121,20 @@ func (_c *SituationNoticeCreate) SetNillablePermalink(v *string) *SituationNotic
 	return _c
 }
 
+// SetShownDigest sets the "shown_digest" field.
+func (_c *SituationNoticeCreate) SetShownDigest(v string) *SituationNoticeCreate {
+	_c.mutation.SetShownDigest(v)
+	return _c
+}
+
+// SetNillableShownDigest sets the "shown_digest" field if the given value is not nil.
+func (_c *SituationNoticeCreate) SetNillableShownDigest(v *string) *SituationNoticeCreate {
+	if v != nil {
+		_c.SetShownDigest(*v)
+	}
+	return _c
+}
+
 // SetStatus sets the "status" field.
 func (_c *SituationNoticeCreate) SetStatus(v situationnotice.Status) *SituationNoticeCreate {
 	_c.mutation.SetStatus(v)
@@ -159,20 +173,6 @@ func (_c *SituationNoticeCreate) SetLastAttemptAt(v time.Time) *SituationNoticeC
 func (_c *SituationNoticeCreate) SetNillableLastAttemptAt(v *time.Time) *SituationNoticeCreate {
 	if v != nil {
 		_c.SetLastAttemptAt(*v)
-	}
-	return _c
-}
-
-// SetFirstPostedAt sets the "first_posted_at" field.
-func (_c *SituationNoticeCreate) SetFirstPostedAt(v time.Time) *SituationNoticeCreate {
-	_c.mutation.SetFirstPostedAt(v)
-	return _c
-}
-
-// SetNillableFirstPostedAt sets the "first_posted_at" field if the given value is not nil.
-func (_c *SituationNoticeCreate) SetNillableFirstPostedAt(v *time.Time) *SituationNoticeCreate {
-	if v != nil {
-		_c.SetFirstPostedAt(*v)
 	}
 	return _c
 }
@@ -374,6 +374,10 @@ func (_c *SituationNoticeCreate) createSpec() (*SituationNotice, *sqlgraph.Creat
 		_spec.SetField(situationnotice.FieldPermalink, field.TypeString, value)
 		_node.Permalink = value
 	}
+	if value, ok := _c.mutation.ShownDigest(); ok {
+		_spec.SetField(situationnotice.FieldShownDigest, field.TypeString, value)
+		_node.ShownDigest = value
+	}
 	if value, ok := _c.mutation.Status(); ok {
 		_spec.SetField(situationnotice.FieldStatus, field.TypeEnum, value)
 		_node.Status = value
@@ -385,10 +389,6 @@ func (_c *SituationNoticeCreate) createSpec() (*SituationNotice, *sqlgraph.Creat
 	if value, ok := _c.mutation.LastAttemptAt(); ok {
 		_spec.SetField(situationnotice.FieldLastAttemptAt, field.TypeTime, value)
 		_node.LastAttemptAt = &value
-	}
-	if value, ok := _c.mutation.FirstPostedAt(); ok {
-		_spec.SetField(situationnotice.FieldFirstPostedAt, field.TypeTime, value)
-		_node.FirstPostedAt = &value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -520,6 +520,18 @@ func (u *SituationNoticeUpsert) UpdateUpdatedAt() *SituationNoticeUpsert {
 	return u
 }
 
+// SetChannelID sets the "channel_id" field.
+func (u *SituationNoticeUpsert) SetChannelID(v string) *SituationNoticeUpsert {
+	u.Set(situationnotice.FieldChannelID, v)
+	return u
+}
+
+// UpdateChannelID sets the "channel_id" field to the value that was provided on create.
+func (u *SituationNoticeUpsert) UpdateChannelID() *SituationNoticeUpsert {
+	u.SetExcluded(situationnotice.FieldChannelID)
+	return u
+}
+
 // SetChannelName sets the "channel_name" field.
 func (u *SituationNoticeUpsert) SetChannelName(v string) *SituationNoticeUpsert {
 	u.Set(situationnotice.FieldChannelName, v)
@@ -574,6 +586,24 @@ func (u *SituationNoticeUpsert) ClearPermalink() *SituationNoticeUpsert {
 	return u
 }
 
+// SetShownDigest sets the "shown_digest" field.
+func (u *SituationNoticeUpsert) SetShownDigest(v string) *SituationNoticeUpsert {
+	u.Set(situationnotice.FieldShownDigest, v)
+	return u
+}
+
+// UpdateShownDigest sets the "shown_digest" field to the value that was provided on create.
+func (u *SituationNoticeUpsert) UpdateShownDigest() *SituationNoticeUpsert {
+	u.SetExcluded(situationnotice.FieldShownDigest)
+	return u
+}
+
+// ClearShownDigest clears the value of the "shown_digest" field.
+func (u *SituationNoticeUpsert) ClearShownDigest() *SituationNoticeUpsert {
+	u.SetNull(situationnotice.FieldShownDigest)
+	return u
+}
+
 // SetStatus sets the "status" field.
 func (u *SituationNoticeUpsert) SetStatus(v situationnotice.Status) *SituationNoticeUpsert {
 	u.Set(situationnotice.FieldStatus, v)
@@ -622,24 +652,6 @@ func (u *SituationNoticeUpsert) ClearLastAttemptAt() *SituationNoticeUpsert {
 	return u
 }
 
-// SetFirstPostedAt sets the "first_posted_at" field.
-func (u *SituationNoticeUpsert) SetFirstPostedAt(v time.Time) *SituationNoticeUpsert {
-	u.Set(situationnotice.FieldFirstPostedAt, v)
-	return u
-}
-
-// UpdateFirstPostedAt sets the "first_posted_at" field to the value that was provided on create.
-func (u *SituationNoticeUpsert) UpdateFirstPostedAt() *SituationNoticeUpsert {
-	u.SetExcluded(situationnotice.FieldFirstPostedAt)
-	return u
-}
-
-// ClearFirstPostedAt clears the value of the "first_posted_at" field.
-func (u *SituationNoticeUpsert) ClearFirstPostedAt() *SituationNoticeUpsert {
-	u.SetNull(situationnotice.FieldFirstPostedAt)
-	return u
-}
-
 // UpdateNewValues updates the mutable fields using the new values that were set on create except the ID field.
 // Using this option is equivalent to using:
 //
@@ -665,9 +677,6 @@ func (u *SituationNoticeUpsertOne) UpdateNewValues() *SituationNoticeUpsertOne {
 		}
 		if _, exists := u.create.mutation.IntegrationID(); exists {
 			s.SetIgnore(situationnotice.FieldIntegrationID)
-		}
-		if _, exists := u.create.mutation.ChannelID(); exists {
-			s.SetIgnore(situationnotice.FieldChannelID)
 		}
 	}))
 	return u
@@ -725,6 +734,20 @@ func (u *SituationNoticeUpsertOne) SetUpdatedAt(v time.Time) *SituationNoticeUps
 func (u *SituationNoticeUpsertOne) UpdateUpdatedAt() *SituationNoticeUpsertOne {
 	return u.Update(func(s *SituationNoticeUpsert) {
 		s.UpdateUpdatedAt()
+	})
+}
+
+// SetChannelID sets the "channel_id" field.
+func (u *SituationNoticeUpsertOne) SetChannelID(v string) *SituationNoticeUpsertOne {
+	return u.Update(func(s *SituationNoticeUpsert) {
+		s.SetChannelID(v)
+	})
+}
+
+// UpdateChannelID sets the "channel_id" field to the value that was provided on create.
+func (u *SituationNoticeUpsertOne) UpdateChannelID() *SituationNoticeUpsertOne {
+	return u.Update(func(s *SituationNoticeUpsert) {
+		s.UpdateChannelID()
 	})
 }
 
@@ -791,6 +814,27 @@ func (u *SituationNoticeUpsertOne) ClearPermalink() *SituationNoticeUpsertOne {
 	})
 }
 
+// SetShownDigest sets the "shown_digest" field.
+func (u *SituationNoticeUpsertOne) SetShownDigest(v string) *SituationNoticeUpsertOne {
+	return u.Update(func(s *SituationNoticeUpsert) {
+		s.SetShownDigest(v)
+	})
+}
+
+// UpdateShownDigest sets the "shown_digest" field to the value that was provided on create.
+func (u *SituationNoticeUpsertOne) UpdateShownDigest() *SituationNoticeUpsertOne {
+	return u.Update(func(s *SituationNoticeUpsert) {
+		s.UpdateShownDigest()
+	})
+}
+
+// ClearShownDigest clears the value of the "shown_digest" field.
+func (u *SituationNoticeUpsertOne) ClearShownDigest() *SituationNoticeUpsertOne {
+	return u.Update(func(s *SituationNoticeUpsert) {
+		s.ClearShownDigest()
+	})
+}
+
 // SetStatus sets the "status" field.
 func (u *SituationNoticeUpsertOne) SetStatus(v situationnotice.Status) *SituationNoticeUpsertOne {
 	return u.Update(func(s *SituationNoticeUpsert) {
@@ -844,27 +888,6 @@ func (u *SituationNoticeUpsertOne) UpdateLastAttemptAt() *SituationNoticeUpsertO
 func (u *SituationNoticeUpsertOne) ClearLastAttemptAt() *SituationNoticeUpsertOne {
 	return u.Update(func(s *SituationNoticeUpsert) {
 		s.ClearLastAttemptAt()
-	})
-}
-
-// SetFirstPostedAt sets the "first_posted_at" field.
-func (u *SituationNoticeUpsertOne) SetFirstPostedAt(v time.Time) *SituationNoticeUpsertOne {
-	return u.Update(func(s *SituationNoticeUpsert) {
-		s.SetFirstPostedAt(v)
-	})
-}
-
-// UpdateFirstPostedAt sets the "first_posted_at" field to the value that was provided on create.
-func (u *SituationNoticeUpsertOne) UpdateFirstPostedAt() *SituationNoticeUpsertOne {
-	return u.Update(func(s *SituationNoticeUpsert) {
-		s.UpdateFirstPostedAt()
-	})
-}
-
-// ClearFirstPostedAt clears the value of the "first_posted_at" field.
-func (u *SituationNoticeUpsertOne) ClearFirstPostedAt() *SituationNoticeUpsertOne {
-	return u.Update(func(s *SituationNoticeUpsert) {
-		s.ClearFirstPostedAt()
 	})
 }
 
@@ -1060,9 +1083,6 @@ func (u *SituationNoticeUpsertBulk) UpdateNewValues() *SituationNoticeUpsertBulk
 			if _, exists := b.mutation.IntegrationID(); exists {
 				s.SetIgnore(situationnotice.FieldIntegrationID)
 			}
-			if _, exists := b.mutation.ChannelID(); exists {
-				s.SetIgnore(situationnotice.FieldChannelID)
-			}
 		}
 	}))
 	return u
@@ -1120,6 +1140,20 @@ func (u *SituationNoticeUpsertBulk) SetUpdatedAt(v time.Time) *SituationNoticeUp
 func (u *SituationNoticeUpsertBulk) UpdateUpdatedAt() *SituationNoticeUpsertBulk {
 	return u.Update(func(s *SituationNoticeUpsert) {
 		s.UpdateUpdatedAt()
+	})
+}
+
+// SetChannelID sets the "channel_id" field.
+func (u *SituationNoticeUpsertBulk) SetChannelID(v string) *SituationNoticeUpsertBulk {
+	return u.Update(func(s *SituationNoticeUpsert) {
+		s.SetChannelID(v)
+	})
+}
+
+// UpdateChannelID sets the "channel_id" field to the value that was provided on create.
+func (u *SituationNoticeUpsertBulk) UpdateChannelID() *SituationNoticeUpsertBulk {
+	return u.Update(func(s *SituationNoticeUpsert) {
+		s.UpdateChannelID()
 	})
 }
 
@@ -1186,6 +1220,27 @@ func (u *SituationNoticeUpsertBulk) ClearPermalink() *SituationNoticeUpsertBulk 
 	})
 }
 
+// SetShownDigest sets the "shown_digest" field.
+func (u *SituationNoticeUpsertBulk) SetShownDigest(v string) *SituationNoticeUpsertBulk {
+	return u.Update(func(s *SituationNoticeUpsert) {
+		s.SetShownDigest(v)
+	})
+}
+
+// UpdateShownDigest sets the "shown_digest" field to the value that was provided on create.
+func (u *SituationNoticeUpsertBulk) UpdateShownDigest() *SituationNoticeUpsertBulk {
+	return u.Update(func(s *SituationNoticeUpsert) {
+		s.UpdateShownDigest()
+	})
+}
+
+// ClearShownDigest clears the value of the "shown_digest" field.
+func (u *SituationNoticeUpsertBulk) ClearShownDigest() *SituationNoticeUpsertBulk {
+	return u.Update(func(s *SituationNoticeUpsert) {
+		s.ClearShownDigest()
+	})
+}
+
 // SetStatus sets the "status" field.
 func (u *SituationNoticeUpsertBulk) SetStatus(v situationnotice.Status) *SituationNoticeUpsertBulk {
 	return u.Update(func(s *SituationNoticeUpsert) {
@@ -1239,27 +1294,6 @@ func (u *SituationNoticeUpsertBulk) UpdateLastAttemptAt() *SituationNoticeUpsert
 func (u *SituationNoticeUpsertBulk) ClearLastAttemptAt() *SituationNoticeUpsertBulk {
 	return u.Update(func(s *SituationNoticeUpsert) {
 		s.ClearLastAttemptAt()
-	})
-}
-
-// SetFirstPostedAt sets the "first_posted_at" field.
-func (u *SituationNoticeUpsertBulk) SetFirstPostedAt(v time.Time) *SituationNoticeUpsertBulk {
-	return u.Update(func(s *SituationNoticeUpsert) {
-		s.SetFirstPostedAt(v)
-	})
-}
-
-// UpdateFirstPostedAt sets the "first_posted_at" field to the value that was provided on create.
-func (u *SituationNoticeUpsertBulk) UpdateFirstPostedAt() *SituationNoticeUpsertBulk {
-	return u.Update(func(s *SituationNoticeUpsert) {
-		s.UpdateFirstPostedAt()
-	})
-}
-
-// ClearFirstPostedAt clears the value of the "first_posted_at" field.
-func (u *SituationNoticeUpsertBulk) ClearFirstPostedAt() *SituationNoticeUpsertBulk {
-	return u.Update(func(s *SituationNoticeUpsert) {
-		s.ClearFirstPostedAt()
 	})
 }
 

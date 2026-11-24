@@ -57,6 +57,13 @@ type investigationInvocation struct {
 	hasAssignedQuestion bool
 	// providerReadWindow is set from the situation when the introduction is built; nil without a situation.
 	providerReadWindow *rezai.ProviderReadWindow
+	// situationAlerts are the alert episodes the introduction lists, by their alert's knowledge entity ID.
+	situationAlerts map[uuid.UUID]uuid.UUID
+
+	// signalMetricRefusals are this turn's refusals and rejections of an alert's metric read, by the alert's
+	// knowledge entity ID; a further read of the alert is refused with the same error.
+	signalMetricMu       sync.Mutex
+	signalMetricRefusals map[uuid.UUID]error
 
 	// readItems are the items of the session's provider reads by read ID, for citing them: this invocation's
 	// reads as they run, and earlier reads once loadStoredReadItems has run.
@@ -200,6 +207,10 @@ func (i *investigationInvocation) introduceSituation(ctx context.Context, change
 	for _, observation := range observations {
 		if observation.SourceEntityID == nil {
 			continue
+		}
+		// Observations are newest first, so an alert observed by several episodes reads its newest.
+		if _, listed := i.situationAlerts[*observation.SourceEntityID]; !listed && observation.Ref.AlertEpisodeID != uuid.Nil {
+			i.situationAlerts[*observation.SourceEntityID] = observation.Ref.AlertEpisodeID
 		}
 		introduced.Observations = append(introduced.Observations, rezai.InvestigationObservation{
 			Ref:        i.formatRef(*observation.SourceEntityID),
@@ -368,6 +379,7 @@ func (i *investigationInvocation) makeTools() []ai.Tool {
 		makeDefinedTool(rezai.ListChangesTool, i.listChanges),
 		makeDefinedTool(rezai.SearchLogsTool, i.searchLogs),
 		makeDefinedTool(rezai.CountLogsTool, i.countLogs),
+		makeDefinedTool(rezai.ReadSignalMetricTool, i.readSignalMetric),
 		makeDefinedTool(rezai.PublishInvestigationReportTool, i.publishReport),
 		makeDefinedTool(rezai.PublishInvestigationFindingTool, i.publishFinding),
 		makeDefinedTool(rezai.PublishInvestigationHypothesisTool, i.publishHypothesis),
@@ -798,7 +810,7 @@ func (i *investigationInvocation) reportToolResult(report *ent.InvestigationRepo
 		Summary:      report.Summary,
 		EvidenceRefs: i.formatRefs(ent.InvestigationOutputReferences(report.Edges.OutputReferences).CitedIDs()),
 		TurnStatus:   string(turnStatus),
-		Provisional:  turnStatus == at.StatusRunning,
+		Provisional:  turnStatus != at.StatusCompleted,
 		CreatedAt:    report.CreatedAt,
 	}
 	for _, check := range report.NextChecks {
@@ -1091,8 +1103,8 @@ func (i *investigationInvocation) loadStoredReadItems(ctx context.Context) error
 	return nil
 }
 
-// keepStoredReadItems keeps the items of a stored search_logs or count_logs response. A response that does not
-// decode to a read, such as a failed read's error, is skipped.
+// keepStoredReadItems keeps the items of a stored search_logs, count_logs or read_signal_metric response. A
+// response that does not decode to a read, such as a failed read's error, is skipped.
 func (i *investigationInvocation) keepStoredReadItems(part *ai.Part) {
 	if part == nil || !part.IsToolResponse() || part.ToolResponse == nil {
 		return
@@ -1116,6 +1128,12 @@ func (i *investigationInvocation) keepStoredReadItems(part *ai.Part) {
 			return
 		}
 		readRef, read = result.ProviderReadRef, providerReadItems{items: result.Items}
+	case rezai.ReadSignalMetricTool.Name():
+		var result rezai.ReadSignalMetricToolResult
+		if json.Unmarshal(encoded, &result) != nil {
+			return
+		}
+		readRef, read = result.ProviderReadRef, providerReadItems{items: signalMetricItems(result.Series)}
 	default:
 		return
 	}

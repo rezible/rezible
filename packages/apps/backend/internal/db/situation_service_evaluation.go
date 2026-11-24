@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql/driver"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -19,11 +20,12 @@ import (
 	"github.com/rezible/rezible/ent"
 	ale "github.com/rezible/rezible/ent/alertepisode"
 	inc "github.com/rezible/rezible/ent/incident"
+	inv "github.com/rezible/rezible/ent/investigation"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	sit "github.com/rezible/rezible/ent/situation"
-	sitact "github.com/rezible/rezible/ent/situationaction"
 	sitjudg "github.com/rezible/rezible/ent/situationjudgment"
 	sitobs "github.com/rezible/rezible/ent/situationobservation"
+	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/rezible/rezible/pkg/situations"
 )
@@ -57,8 +59,9 @@ func (s *SituationService) scheduleEvaluation(ctx context.Context, situationID u
 }
 
 // EvaluateSituation brings an unclosed situation up to date as of one processing time, under its row lock:
-// it closes the situation if the closure rule allows, refreshes its investigation for changed evidence,
-// judges an unmuted candidate, and schedules the next deadline. Repeating it changes nothing.
+// it closes the situation if the closure rule allows, starts a critical candidate's investigation, refreshes
+// its investigation for changed evidence and a raised situation's notices, judges an unmuted candidate, and
+// schedules the next deadline. Repeating it changes nothing.
 //
 // When the model judge is to decide a candidate, evaluation runs in three phases and holds no transaction or
 // lock while the model runs: capture under the row lock, judge outside any transaction, then apply under the
@@ -70,7 +73,7 @@ func (s *SituationService) EvaluateSituation(ctx context.Context, id uuid.UUID) 
 	if evaluateErr != nil || captured == nil {
 		return evaluateErr
 	}
-	judgment, judgeErr := s.judgeByModel(ctx, captured)
+	judgment, judgeErr := s.judgeWithinLimit(ctx, captured)
 	if judgeErr != nil {
 		return judgeErr
 	}
@@ -98,8 +101,19 @@ func (s *SituationService) evaluateLocked(ctx context.Context, id uuid.UUID) (*c
 	if closeableAt := input.CloseableAt(); closeableAt != nil && !now.Before(*closeableAt) {
 		return nil, s.closeLocked(ctx, situation, input.CloseReason(), nil, "", *closeableAt, now)
 	}
-	if refreshErr := s.refreshInvestigation(ctx, situation, members, input); refreshErr != nil {
+	if situation.InvestigationID == nil && input.StartsEarly() {
+		if startErr := s.startEarly(ctx, situation, now); startErr != nil {
+			return nil, startErr
+		}
+	} else if refreshErr := s.refreshInvestigation(ctx, situation, members, input); refreshErr != nil {
 		return nil, refreshErr
+	}
+	// Every change of the situation's evidence requests an evaluation, so a raised situation's notices are
+	// refreshed here; a refresh that shows nothing new edits nothing.
+	if input.Raised {
+		if publishErr := s.msgs.Publish(ctx, rez.EventOnSituationUpdated{SituationID: id}); publishErr != nil {
+			return nil, fmt.Errorf("publish situation updated: %w", publishErr)
+		}
 	}
 	if !input.Raised && !input.Muted {
 		snapshot, snapshotErr := s.snapshotCandidate(ctx, situation, input)
@@ -180,9 +194,11 @@ func (s *SituationService) loadEvaluationInput(ctx context.Context, situation *e
 	return input, members, nil
 }
 
-// refreshInvestigation refreshes the investigation of an unmuted situation for the observations that
-// changed since it last saw them, and records that it saw them. A raised situation also records one evidence
-// revision for the change. A muted situation is left alone, and catches up once after an unmute.
+// refreshInvestigation refreshes the analysis of an unmuted situation's investigation for the observations
+// that changed since the investigation last saw them. A raised situation also records one evidence revision
+// for the change and that the investigation saw them. A candidate's investigation waits: it sees the changes
+// once raised, in one revision however many evaluations happened meanwhile. A muted situation is left alone,
+// and catches up once after an unmute.
 func (s *SituationService) refreshInvestigation(ctx context.Context, situation *ent.Situation, members []*ent.SituationObservation, input situations.EvaluationInput) error {
 	if input.Muted || situation.InvestigationID == nil {
 		return nil
@@ -216,17 +232,18 @@ func (s *SituationService) refreshInvestigation(ctx context.Context, situation *
 	if refreshErr := s.prepareOrRefreshSituationAnalysis(ctx, analysisID, changedEventIDs); refreshErr != nil {
 		return fmt.Errorf("refresh situation investigation analysis: %w", refreshErr)
 	}
-	if input.Raised {
-		slices.Sort(keyParts)
-		digest := sha256.Sum256([]byte(strings.Join(keyParts, ",")))
-		revisionParams := rez.RecordInvestigationEvidenceRevisionParams{
-			InvestigationID: investigation.ID,
-			CallerKey:       "situation:" + situation.ID.String() + ":evidence:" + hex.EncodeToString(digest[:16]),
-			Explanation:     "Evidence changed: " + strings.Join(titles, ", ") + ".",
-		}
-		if _, revisionErr := s.investigations.RecordInvestigationEvidenceRevision(ctx, revisionParams); revisionErr != nil {
-			return fmt.Errorf("record investigation evidence revision: %w", revisionErr)
-		}
+	if !input.Raised {
+		return nil
+	}
+	slices.Sort(keyParts)
+	digest := sha256.Sum256([]byte(strings.Join(keyParts, ",")))
+	revisionParams := rez.RecordInvestigationEvidenceRevisionParams{
+		InvestigationID: investigation.ID,
+		CallerKey:       "situation:" + situation.ID.String() + ":evidence:" + hex.EncodeToString(digest[:16]),
+		Explanation:     "Evidence changed: " + strings.Join(titles, ", ") + ".",
+	}
+	if _, revisionErr := s.investigations.RecordInvestigationEvidenceRevision(ctx, revisionParams); revisionErr != nil {
+		return fmt.Errorf("record investigation evidence revision: %w", revisionErr)
 	}
 	return s.observeRevisions(ctx, situation.ID, changed)
 }
@@ -390,29 +407,61 @@ func (s *SituationService) priorOutcomes(ctx context.Context, situationID uuid.U
 	return outcomes, nil
 }
 
-// raiseAutomatically raises the candidate with no user, citing its reasons. It starts the investigation
-// unless the tenant's automatic raises (raised actions with no user, other than incident links) within
-// AutoInvestigationWindow have reached AutoInvestigationLimit; then a person can start it. Concurrent
-// evaluations may overshoot the limit by the number running at once.
+// raiseAutomatically raises the candidate with no user, citing its reasons. A candidate investigated before
+// it was raised is evaluated again at once, so its investigation catches up with the evidence that changed
+// while it was held. Otherwise the investigation starts unless the automatic limit is reached or the budget is
+// used, and which of them is recorded as the reason none started; a person can start it.
 func (s *SituationService) raiseAutomatically(ctx context.Context, situation *ent.Situation, cited []schematypes.SituationRaiseReason, now time.Time) error {
-	countRaises := s.db.Client(ctx).SituationAction.Query().
-		Where(
-			sitact.ActionEQ(sitact.ActionRaised),
-			sitact.UserIDIsNil(),
-			sitact.ReasonNEQ(situationIncidentRaiseReason),
-			sitact.AtGT(now.Add(-situations.AutoInvestigationWindow)),
-		)
-	raises, countErr := countRaises.Count(ctx)
-	if countErr != nil {
-		return fmt.Errorf("count automatic situation raises: %w", countErr)
-	}
 	reasons := make([]string, len(cited))
 	for i, reason := range cited {
 		reasons[i] = string(reason)
 	}
-	params := rez.RaiseSituationParams{
-		StartInvestigation: raises < situations.AutoInvestigationLimit,
-		Reason:             strings.Join(reasons, ", "),
+	params := rez.RaiseSituationParams{Reason: strings.Join(reasons, ", ")}
+	if raiseErr := s.raiseLocked(ctx, situation, params, now); raiseErr != nil {
+		return raiseErr
 	}
-	return s.raiseLocked(ctx, situation, params, now)
+	if situation.InvestigationID != nil {
+		return s.requestEvaluation(ctx, situation.ID)
+	}
+	notStarted, startErr := s.startInvestigationAutomatically(ctx, situation, now)
+	if startErr != nil || notStarted == nil {
+		return startErr
+	}
+	return s.recordInvestigationNotStarted(ctx, situation.ID, *notStarted)
+}
+
+// startEarly investigates a critical candidate before it is raised. Over the budget or the automatic limit it
+// starts nothing, and the candidate waits for a later evaluation. A start skipped over budget is not a
+// refused request, so the budget is read rather than checked.
+func (s *SituationService) startEarly(ctx context.Context, situation *ent.Situation, now time.Time) error {
+	budget, budgetErr := s.agents.GetAgentTokenBudget(ctx)
+	if budgetErr != nil {
+		return fmt.Errorf("read agent token budget: %w", budgetErr)
+	}
+	if budget.Exhausted() {
+		return nil
+	}
+	_, startErr := s.startInvestigationAutomatically(ctx, situation, now)
+	return startErr
+}
+
+// startInvestigationAutomatically starts the situation's investigation on Rezible's own behalf. It returns why
+// none started when the tenant's investigations started this way within AutoInvestigationWindow have reached
+// AutoInvestigationLimit, or when the investigation budget is used. Concurrent evaluations may overshoot the
+// limit by the number running at once.
+func (s *SituationService) startInvestigationAutomatically(ctx context.Context, situation *ent.Situation, now time.Time) (*sit.InvestigationNotStartedReason, error) {
+	countStarted := s.db.Client(ctx).Investigation.Query().
+		Where(inv.StartedAutomaticallyAtGT(now.Add(-situations.AutoInvestigationWindow)))
+	started, countErr := countStarted.Count(ctx)
+	if countErr != nil {
+		return nil, fmt.Errorf("count investigations started automatically: %w", countErr)
+	}
+	if started >= situations.AutoInvestigationLimit {
+		return new(sit.InvestigationNotStartedReasonAutomaticLimit), nil
+	}
+	startErr := s.createInvestigation(ctx, situation, &now)
+	if errors.Is(startErr, errs.ErrAgentTokenBudgetUsed) {
+		return new(sit.InvestigationNotStartedReasonBudget), nil
+	}
+	return nil, startErr
 }

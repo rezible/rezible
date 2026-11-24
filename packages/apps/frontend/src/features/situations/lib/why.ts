@@ -17,6 +17,8 @@ const reasonOrder: { key: ReasonKey; label: string }[] = [
 ];
 
 const unavailableJudge = "unavailable";
+/** Held without asking the model, at the organization's hourly limit; shown as an unavailable judge is. */
+const limitedJudge = "limited";
 const rulesJudge = "rules";
 const rejectedJudgeSuffix = ":rejected";
 const modelJudgePrefix = "llm:";
@@ -170,13 +172,13 @@ function whyAssessment(judgment: SituationJudgment, title: string, standing: Sta
 		checksAgain: standing === "candidate",
 	};
 
-	if (judgment.judge === unavailableJudge) {
+	if (judgment.judge === unavailableJudge || judgment.judge === limitedJudge) {
 		assessment.verdict = unavailableVerdict;
 		if (standing === "candidate") {
 			assessment.notice = "Rezible could not assess this; it will retry.";
 		} else {
 			assessment.notice = "Rezible could not assess this at the time.";
-			assessment.explanationContext = staleRetryContext(standing);
+			assessment.explanationContext = staleRetryContext(judgment.judge, standing);
 		}
 	} else if (judgment.judge.endsWith(rejectedJudgeSuffix)) {
 		assessment.verdict = rejectedVerdict;
@@ -186,12 +188,19 @@ function whyAssessment(judgment: SituationJudgment, title: string, standing: Sta
 	return assessment;
 }
 
-/** An unavailable judgment promises a retry; that promise ended when the situation stopped being a candidate. */
-function staleRetryContext(standing: "raised" | "closed") {
-	if (standing === "closed") {
-		return "Recorded while the judge was unavailable. The retry it mentions did not apply once the situation closed.";
+/**
+ * An unavailable or limited judgment promises a retry; that promise ended when the situation stopped being a
+ * candidate.
+ */
+function staleRetryContext(judge: string, standing: "raised" | "closed") {
+	let recorded = "Recorded while the judge was unavailable.";
+	if (judge === limitedJudge) {
+		recorded = "Recorded at the hourly limit of model judgments.";
 	}
-	return "Recorded while the judge was unavailable. The retry it mentions did not apply once the situation was raised.";
+	if (standing === "closed") {
+		return `${recorded} The retry it mentions did not apply once the situation closed.`;
+	}
+	return `${recorded} The retry it mentions did not apply once the situation was raised.`;
 }
 
 function decisionVerdict(decision: SituationJudgment["decision"]) {
@@ -215,6 +224,9 @@ function whyReasons(judgment: SituationJudgment): WhyReason[] {
 function assessedBy(judge: string) {
 	if (judge === rulesJudge) {
 		return "Assessed by the rules";
+	}
+	if (judge === limitedJudge) {
+		return "Not sent to Rezible's judgment";
 	}
 	if (judge === unavailableJudge || judge.endsWith(rejectedJudgeSuffix)) {
 		return "Asked Rezible's judgment";

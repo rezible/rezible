@@ -1,0 +1,26 @@
+{{define "head"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{.}} · Rezible admin</title>
+<style>
+body { font: 14px/1.5 system-ui, sans-serif; margin: 2rem; color: #222; }
+table { border-collapse: collapse; margin-bottom: 1.5rem; }
+th, td { border: 1px solid #ddd; padding: 0.25rem 0.6rem; text-align: left; vertical-align: top; }
+th { background: #f5f5f5; }
+.muted { color: #666; }
+</style>
+</head>
+<body>
+{{end}}
+{{define "foot"}}</body>
+</html>
+{{end}}
+{{define "failedJobs"}}
+{{if .}}
+<table>
+<tr><th>Job</th><th>Kind</th><th>State</th><th>Attempt</th><th>At</th><th>Last error</th></tr>
+{{range .}}<tr><td>{{.ID}}</td><td>{{.Kind}}</td><td>{{.State}}</td><td>{{.Attempt}}</td><td>{{time .At}}</td><td>{{.LastError}}</td></tr>
+{{end}}</table>
+{{else}}<p class="muted">No failed jobs.</p>{{end}}
+{{end}}

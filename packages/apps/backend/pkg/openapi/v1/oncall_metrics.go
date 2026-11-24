@@ -16,6 +16,8 @@ type OncallMetricsHandler interface {
 }
 
 func (o operations) RegisterOncallMetrics(api huma.API) {
+	api = unfinished(api)
+
 	huma.Register(api, GetOncallRosterMetrics, o.GetOncallRosterMetrics)
 	huma.Register(api, GetOncallShiftMetrics, o.GetOncallShiftMetrics)
 	huma.Register(api, GetOncallShiftBurdenMetricWeights, o.GetOncallShiftBurdenMetricWeights)

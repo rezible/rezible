@@ -21,7 +21,7 @@ export type CitationView = {
 /** What a cited provider read read, and where to open it. */
 export type ProviderReadView = {
 	label: string;
-	serviceName: string;
+	subjectName: string;
 	/** The integration that ran the read; empty once it is deleted. */
 	integration: string;
 	/** The range read, with its date: a read can start the day before the situation opened. */
@@ -35,6 +35,8 @@ export type ProviderReadView = {
 	failed: boolean;
 	/** The items the investigation cited, newest citation first. */
 	highlight: ProviderReadItemView[];
+	/** Set when retention removed the cited items. */
+	highlightRemoved: boolean;
 };
 
 /** A log line or a counted point, shown the same way. */
@@ -113,6 +115,7 @@ export function buildCitationIndex(
 const PROVIDER_READ_LABELS: Record<string, string> = {
 	search_logs: "Log search",
 	count_logs: "Log count",
+	read_signal_metric: "Alert metric",
 };
 
 const PROVIDER_READ_RANGE_FORMAT = new Intl.DateTimeFormat(undefined, {
@@ -163,7 +166,7 @@ export function providerReadView(read: AgentProviderRead): ProviderReadView {
 
 	return {
 		label: PROVIDER_READ_LABELS[attributes.toolName] ?? attributes.toolName,
-		serviceName: attributes.serviceName,
+		subjectName: attributes.subjectName,
 		integration,
 		range: providerReadRangeLabel(attributes.start, attributes.end),
 		query: attributes.query,
@@ -171,6 +174,7 @@ export function providerReadView(read: AgentProviderRead): ProviderReadView {
 		sourceUrl,
 		sourceLabel,
 		failed: attributes.status === "failed",
+		highlightRemoved: !!attributes.highlightPrunedAt,
 		highlight: attributes.highlight.map((item) => {
 			let repeats: string | undefined;
 			if (item.count > 1) {

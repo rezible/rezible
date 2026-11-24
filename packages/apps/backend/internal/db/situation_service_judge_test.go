@@ -218,3 +218,54 @@ func (s *SituationServiceSuite) TestModelJudgeAnswerIsDiscardedWhenFactsChange()
 	s.Empty(discarded.Edges.Judgments)
 	s.Contains(h.evaluations, jobs.EvaluateSituation{SituationID: candidate.ID}, "an evaluation is requested now")
 }
+
+func (s *SituationServiceSuite) TestModelJudgeIsLimitedPerHour() {
+	ctx, tdb := s.SetupTestDatabase()
+	h := s.newFixture(tdb)
+	judge := &stubJudge{s: s, fail: errors.New("model overloaded")}
+	candidate := s.persistentCandidate(ctx, tdb, h, judge)
+	other := s.create(ctx, h, map[string][]uuid.UUID{"Payments": {s.alertEpisode(ctx, tdb, h, "payment-errors", 0)}})
+	start := h.clock.Now()
+	earlierCalls := tdb.Client(ctx).SituationJudgment.MapCreateBulk(make([]struct{}, situations.JudgeCallLimit-1), func(c *ent.SituationJudgmentCreate, _ int) {
+		c.SetSituationID(other.ID).
+			SetJudgedAt(start).
+			SetOutcome(sitjudg.OutcomeNeedsDecision).
+			SetDecision(sitjudg.DecisionHold).
+			SetReasons([]schematypes.SituationReasonResult{}).
+			SetCitedReasons([]schematypes.SituationRaiseReason{}).
+			SetFacts(schematypes.SituationFacts{}).
+			SetExplanation("Only one alert.").
+			SetJudge(situations.JudgeModel).
+			SetFingerprint("earlier")
+	})
+	s.Require().NoError(earlierCalls.Exec(ctx))
+
+	failed, _ := s.evaluate(ctx, h, candidate.ID)
+	s.Equal(situations.JudgeUnavailable, failed.Edges.Judgments[0].Judge, "the last call under the limit fails")
+
+	h.clock.Advance(situations.JudgeRetryAfter)
+	limited, deadline := s.evaluate(ctx, h, candidate.ID)
+	s.Len(judge.inputs, 1, "the failed call counted, so the judge is not called")
+	s.Equal(situations.JudgeLimited, limited.Edges.Judgments[0].Judge)
+	s.Equal(sitjudg.DecisionHold, limited.Edges.Judgments[0].Decision)
+	s.Require().NotNil(deadline)
+	s.True(h.clock.Now().Add(situations.JudgeRetryAfter).Equal(*deadline), "a limited hold is judged again after the retry delay")
+
+	h.clock.Set(*deadline)
+	s.evaluate(ctx, h, candidate.ID)
+	s.Equal(3, s.countJudgments(ctx, tdb, candidate.ID), "judged again, and still limited")
+	s.Len(judge.inputs, 1)
+
+	otherCtx, _ := s.SetupTestDatabase()
+	otherCandidate := s.persistentCandidate(otherCtx, tdb, h, judge)
+	otherJudged, _ := s.evaluate(otherCtx, h, otherCandidate.ID)
+	s.Len(judge.inputs, 2, "another organization's limit is its own")
+	s.NotEqual(situations.JudgeLimited, otherJudged.Edges.Judgments[0].Judge)
+
+	h.clock.Set(start.Add(situations.JudgeCallWindow + time.Second))
+	judge.fail = nil
+	judge.answer = rezai.SituationJudgeOutput{Decision: "hold", Explanation: "Only one alert."}
+	judged, _ := s.evaluate(ctx, h, candidate.ID)
+	s.Len(judge.inputs, 3, "the judge is called once the earlier calls leave the hour")
+	s.Equal(situations.JudgeModel, judged.Edges.Judgments[0].Judge)
+}

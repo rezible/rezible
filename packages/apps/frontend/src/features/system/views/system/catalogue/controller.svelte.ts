@@ -18,6 +18,7 @@ import {
 	type KnowledgeProposal,
 } from "$lib/api";
 import { createPaginatedQuery } from "$lib/api/queryPaginator.svelte";
+import { useUserSessionState } from "$lib/user-session.svelte";
 import {
 	confirmQuestion,
 	entityRowView,
@@ -50,6 +51,9 @@ const URL_WRITE_DEBOUNCE_MS = 300;
 
 export class CatalogueController {
 	private queryClient = useQueryClient();
+	private session = useUserSessionState();
+
+	canConfirm = $derived(this.session.isAdmin);
 
 	constructor() {
 		onMount(() => {
@@ -103,7 +107,7 @@ export class CatalogueController {
 		if (!proposal) {
 			return undefined;
 		}
-		return proposalView(proposal);
+		return proposalView(proposal, this.canConfirm);
 	});
 
 	pendingProposals = createPaginatedQuery({
@@ -115,7 +119,9 @@ export class CatalogueController {
 	});
 
 	pendingQuery = $derived(this.pendingProposals.query);
-	pendingViews = $derived((this.pendingQuery.data?.data ?? []).map((proposal) => proposalView(proposal)));
+	pendingViews = $derived(
+		(this.pendingQuery.data?.data ?? []).map((proposal) => proposalView(proposal, this.canConfirm))
+	);
 	pendingTotal = $derived(this.pendingQuery.data?.pagination.total ?? 0);
 
 	showRejected = $state(false);
@@ -131,7 +137,9 @@ export class CatalogueController {
 	});
 
 	rejectedQuery = $derived(this.rejectedProposals.query);
-	rejectedViews = $derived((this.rejectedQuery.data?.data ?? []).map((proposal) => proposalView(proposal)));
+	rejectedViews = $derived(
+		(this.rejectedQuery.data?.data ?? []).map((proposal) => proposalView(proposal, this.canConfirm))
+	);
 	rejectedTotal = $derived(this.rejectedQuery.data?.pagination.total ?? 0);
 
 	get search(): string {

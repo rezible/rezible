@@ -32,8 +32,7 @@ func (SituationNotice) Fields() []ent.Field {
 			Comment("The installation that posts it"),
 		field.String("channel_id").
 			NotEmpty().
-			Immutable().
-			Comment("The installation's notice channel when the notice was created"),
+			Comment("The channel the message is posted to; until it is posted, the installation's current notice channel"),
 		field.String("channel_name").
 			Optional().
 			Comment("The channel's name, as the provider last reported it"),
@@ -41,17 +40,17 @@ func (SituationNotice) Fields() []ent.Field {
 			Optional().
 			Comment("The provider's identifier of the posted message; empty until posted"),
 		field.String("permalink").Optional(),
+		field.String("shown_digest").
+			Optional().
+			Comment("The installation's digest of what the message shows, once the provider confirmed it; an edit that would show the same is skipped"),
 		field.Enum("status").
-			Values("pending", "posted", "failed", "skipped").
-			Default("pending"),
+			Values("sending", "posted", "failed", "skipped").
+			Default("sending").
+			Comment("sending while a delivery job is queued or running"),
 		field.String("error").
 			Optional().
 			Comment("Why the last delivery failed, or why the notice was skipped"),
 		field.Time("last_attempt_at").Optional().Nillable(),
-		field.Time("first_posted_at").
-			Optional().
-			Nillable().
-			Comment("When the message was first posted; the hourly notice limit counts these"),
 	}
 }
 
@@ -75,6 +74,6 @@ func (SituationNotice) Edges() []ent.Edge {
 func (SituationNotice) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("tenant_id", "situation_id", "integration_id").Unique(),
-		index.Fields("integration_id", "channel_id", "first_posted_at"),
+		index.Fields("integration_id", "channel_id", "created_at"),
 	}
 }

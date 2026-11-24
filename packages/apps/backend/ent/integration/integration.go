@@ -40,6 +40,8 @@ const (
 	FieldWebhookTokenHash = "webhook_token_hash"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
+	// EdgeActivity holds the string denoting the activity edge name in mutations.
+	EdgeActivity = "activity"
 	// Table holds the table name of the integration in the database.
 	Table = "integrations"
 	// TenantTable is the table that holds the tenant relation/edge.
@@ -49,6 +51,13 @@ const (
 	TenantInverseTable = "tenants"
 	// TenantColumn is the table column denoting the tenant relation/edge.
 	TenantColumn = "tenant_id"
+	// ActivityTable is the table that holds the activity relation/edge.
+	ActivityTable = "integration_activities"
+	// ActivityInverseTable is the table name for the IntegrationActivity entity.
+	// It exists in this package in order to avoid circular dependency with the "integrationactivity" package.
+	ActivityInverseTable = "integration_activities"
+	// ActivityColumn is the table column denoting the activity relation/edge.
+	ActivityColumn = "integration_id"
 )
 
 // Columns holds all SQL columns for integration fields.
@@ -153,10 +162,24 @@ func ByTenantField(field string, opts ...sql.OrderTermOption) OrderOption {
 		sqlgraph.OrderByNeighborTerms(s, newTenantStep(), sql.OrderByField(field, opts...))
 	}
 }
+
+// ByActivityField orders the results by activity field.
+func ByActivityField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newActivityStep(), sql.OrderByField(field, opts...))
+	}
+}
 func newTenantStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(TenantInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.M2O, false, TenantTable, TenantColumn),
+	)
+}
+func newActivityStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(ActivityInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2O, false, ActivityTable, ActivityColumn),
 	)
 }

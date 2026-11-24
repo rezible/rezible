@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -45,8 +46,12 @@ func (s *InvestigationService) MessageHandlers() []rez.MessageEventHandler {
 	}
 }
 
+// onAgentTurnUpdated reconciles the investigation after a turn finishes, and refreshes what its situations
+// show when a turn is requested, retried or finishes: a completed turn may have published a report, and a
+// failed or stopped one changes what the investigation did.
 func (s *InvestigationService) onAgentTurnUpdated(ctx context.Context, event *rezai.AgentTurnUpdated) error {
-	if event.Status != at.StatusCompleted && event.Status != at.StatusFailed && event.Status != at.StatusAborted {
+	terminal := event.Status == at.StatusCompleted || event.Status == at.StatusFailed || event.Status == at.StatusAborted
+	if !terminal && event.Status != at.StatusQueued {
 		return nil
 	}
 	queryInvestigation := s.db.Client(ctx).Investigation.Query().
@@ -57,15 +62,13 @@ func (s *InvestigationService) onAgentTurnUpdated(ctx context.Context, event *re
 		if ent.IsNotFound(queryErr) {
 			return nil
 		}
-		return fmt.Errorf("lookup investigation for terminal turn: %w", queryErr)
+		return fmt.Errorf("lookup investigation for turn update: %w", queryErr)
 	}
-	if requestErr := s.requestReconcile(ctx, current.ID); requestErr != nil {
-		return fmt.Errorf("queue investigation after terminal turn: %w", requestErr)
+	if terminal {
+		if requestErr := s.requestReconcile(ctx, current.ID); requestErr != nil {
+			return fmt.Errorf("queue investigation after terminal turn: %w", requestErr)
+		}
 	}
-	if event.Status != at.StatusCompleted {
-		return nil
-	}
-	// A completed turn may have written a new summary of the situation.
 	for _, situation := range current.Edges.Situations {
 		if publishErr := s.msgs.Publish(ctx, rez.EventOnSituationUpdated{SituationID: situation.ID}); publishErr != nil {
 			return fmt.Errorf("publish situation updated: %w", publishErr)
@@ -121,7 +124,8 @@ func (s *InvestigationService) CreateInvestigation(ctx context.Context, params r
 
 		createInvestigation := tx.Investigation.Create().
 			SetSystemAnalysisID(params.AnalysisID).
-			SetAgentSessionID(session.ID)
+			SetAgentSessionID(session.ID).
+			SetNillableStartedAutomaticallyAt(params.StartedAutomaticallyAt)
 		created, saveErr := createInvestigation.Save(ctx)
 		if saveErr != nil {
 			if _, isConstraint := s.db.IsConstraintError(saveErr); isConstraint {
@@ -164,9 +168,12 @@ func (s *InvestigationService) ReadInvestigationDetail(ctx context.Context, invI
 		if sessionErr != nil {
 			return nil, fmt.Errorf("load investigation session: %w", sessionErr)
 		}
+		// A pruned session's first prompt, which holds the question, was removed with its transcript.
 		var input rezai.InvestigationAgentSessionInput
-		if decodeErr := json.Unmarshal(session.Input, &input); decodeErr != nil {
-			return nil, fmt.Errorf("decode investigation question: %w", decodeErr)
+		if session.TranscriptPrunedAt == nil {
+			if decodeErr := json.Unmarshal(session.Input, &input); decodeErr != nil {
+				return nil, fmt.Errorf("decode investigation question: %w", decodeErr)
+			}
 		}
 
 		queryTurns := session.QueryTurns().
@@ -227,6 +234,7 @@ func (s *InvestigationService) ReadInvestigationDetail(ctx context.Context, invI
 			PendingEvidenceRevisions: pendingRevisions,
 			AutomaticUpdatesPaused:   automaticUpdatesPaused,
 			EvidenceCurrentAsOf:      evidenceCurrentAsOf,
+			TranscriptPrunedAt:       session.TranscriptPrunedAt,
 		}
 		return detail, nil
 	})
@@ -292,8 +300,15 @@ func (s *InvestigationService) SubmitInvestigationUserInput(ctx context.Context,
 
 	inputID, txErr := ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (uuid.UUID, error) {
 		var inputID uuid.UUID
-		if _, investigationErr := tx.Investigation.Get(ctx, params.InvestigationID); investigationErr != nil {
+		queryInvestigation := tx.Investigation.Query().
+			Where(inv.ID(params.InvestigationID)).
+			WithAgentSession()
+		current, investigationErr := queryInvestigation.Only(ctx)
+		if investigationErr != nil {
 			return uuid.Nil, fmt.Errorf("load investigation for user input: %w", investigationErr)
+		}
+		if current.Edges.AgentSession.TranscriptPrunedAt != nil {
+			return uuid.Nil, errs.ErrAgentSessionPruned
 		}
 		lockKey := params.InvestigationID.String() + ":" + submissionKey
 		if lockErr := s.db.AcquireTxLocks(ctx, "investigation_user_input_submission", lockKey); lockErr != nil {
@@ -313,6 +328,10 @@ func (s *InvestigationService) SubmitInvestigationUserInput(ctx context.Context,
 		} else if !ent.IsNotFound(queryErr) {
 			return uuid.Nil, fmt.Errorf("lookup investigation user input submission: %w", queryErr)
 		} else {
+			// The question's turn is requested later, so a question that could not start one is refused here.
+			if budgetErr := s.agents.CheckAgentTokenBudget(ctx); budgetErr != nil {
+				return uuid.Nil, budgetErr
+			}
 			createInput := tx.InvestigationUserInput.Create().
 				SetInvestigationID(params.InvestigationID).
 				SetUserID(userID).
@@ -424,13 +443,11 @@ func (s *InvestigationService) reconcile(ctx context.Context, investigationID uu
 		if queryErr != nil {
 			return fmt.Errorf("reread investigation for reconciliation: %w", queryErr)
 		}
-
-		queryTurns := tx.AgentTurn.Query().
-			Where(at.AgentSessionID(current.AgentSessionID))
-		turnsExist, turnsErr := queryTurns.Exist(ctx)
-		if !turnsExist {
-			if turnsErr != nil {
-				return fmt.Errorf("check investigation startup turn: %w", turnsErr)
+		// A pruned session cannot continue. A person's update is refused; automatic work is dropped, so new
+		// evidence starts no turn and queues no retry.
+		if current.Edges.AgentSession.TranscriptPrunedAt != nil {
+			if ignoreLimit {
+				return errs.ErrAgentSessionPruned
 			}
 			return nil
 		}
@@ -478,6 +495,10 @@ func (s *InvestigationService) reconcile(ctx context.Context, investigationID uu
 		turnInput := &rez.AiAgentTurnInput{Message: ai.NewUserTextMessage(s.turnMessage(userInput, evidenceRevisions))}
 		turn, requestTurnErr := s.agents.RequestAgentTurn(ctx, current.AgentSessionID, &rez.RequestAiAgentTurnParams{Input: turnInput})
 		if requestTurnErr != nil {
+			// Over budget, automatic work leaves the pending work to wait and queues no retry.
+			if errors.Is(requestTurnErr, errs.ErrAgentTokenBudgetUsed) && !ignoreLimit {
+				return nil
+			}
 			return fmt.Errorf("request investigation turn: %w", requestTurnErr)
 		}
 

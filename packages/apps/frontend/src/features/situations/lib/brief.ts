@@ -267,6 +267,25 @@ export function checkedState(report: InvestigationReportAttributes | undefined):
 	return { kind: "reads", reads };
 }
 
+/**
+ * "Environment: production", from the normalized names of the environments the situation's alerts named.
+ * Undefined while the brief is not loaded, and when no alert named one.
+ */
+export function environmentLabel(load: BriefLoad): string | undefined {
+	if (load.kind !== "loaded") {
+		return undefined;
+	}
+
+	const environments = load.brief.environments;
+	if (environments.length === 0) {
+		return undefined;
+	}
+	if (environments.length === 1) {
+		return `Environment: ${environments[0]}`;
+	}
+	return `Environments: ${environments.join(", ")}`;
+}
+
 export function unseenState(load: BriefLoad): UnseenState {
 	if (load.kind !== "loaded") {
 		return { kind: load.kind };

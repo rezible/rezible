@@ -122,6 +122,9 @@ func IntegrationOrErr(p Integration, err error) Integration {
 	}
 }
 
+// IntegrationActivity is the predicate function for integrationactivity builders.
+type IntegrationActivity func(*sql.Selector)
+
 // IntegrationEventSyncCursor is the predicate function for integrationeventsynccursor builders.
 type IntegrationEventSyncCursor func(*sql.Selector)
 

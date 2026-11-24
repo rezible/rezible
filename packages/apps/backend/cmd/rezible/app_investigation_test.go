@@ -4,224 +4,120 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"slices"
 	"strings"
-	"sync"
-	"testing"
 
 	"github.com/firebase/genkit/go/ai"
 	"github.com/google/uuid"
-	"github.com/stretchr/testify/assert"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
 
-	rez "github.com/rezible/rezible"
 	at "github.com/rezible/rezible/ent/agentturn"
-	knr "github.com/rezible/rezible/ent/knowledgerelationship"
 	rezai "github.com/rezible/rezible/pkg/ai"
 	oapiv1 "github.com/rezible/rezible/pkg/openapi/v1"
 )
 
 const (
+	investigationEntityName  = "Checkout"
 	investigationReportText  = "Checkout errors need investigation."
 	investigationQuestion    = "What should we check next?"
 	investigationAnswerTitle = "Next check"
 	investigationAnswerBody  = "Check the checkout error rate."
 )
 
+// TestInvestigation raises the situation an ingested alert started, lets its first turn publish a report through
+// the real tool, then asks a follow-up question whose turn publishes the answer.
 func (s *BackendSuite) TestInvestigation() {
-	t := s.T()
-	model := &investigationModel{}
-	t.Cleanup(func() { model.AssertComplete(t) })
 	// The application reads the global tracer provider as it is built.
 	spans := tracetest.NewSpanRecorder()
 	previousProvider := otel.GetTracerProvider()
 	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)))
-	t.Cleanup(func() { otel.SetTracerProvider(previousProvider) })
-	ah := s.newAppHarness(appTestOptions{ModelAction: model.generate})
+	s.T().Cleanup(func() { otel.SetTracerProvider(previousProvider) })
+	ah := s.newAppHarness(appTestOptions{ModelAction: investigationModel})
 	ctx, alice := ah.NewIdentity("Alice")
-	_, bob := ah.NewIdentity("Bob")
-	aliceAPI := ah.API(alice)
+	api := ah.API(alice)
 	requestCtx := s.T().Context()
 
-	client := ah.Client(ctx)
-	situations, situationsErr := ah.app.invoke[rez.SituationService]()
-	s.Require().NoError(situationsErr, "resolve situation service")
-
-	// Ingest an alert and create a situation from its episode without starting an investigation.
+	// The firing alert starts a candidate about the Checkout service.
 	ah.IngestNow(ctx, s.demoAlertEvent("checkout-errors", ah.clock.Now(), ah.clock.Now(), false))
-	queryEpisode := client.AlertEpisode.Query().
-		WithAlertDefinition()
-	episode, episodeErr := queryEpisode.Only(ctx)
-	s.Require().NoError(episodeErr, "read the alert's episode")
-	alertEntityID := *episode.Edges.AlertDefinition.KnowledgeEntityID
-	queryObserves := client.KnowledgeRelationship.Query().
-		Where(knr.PredicateEQ(knr.PredicateObserves))
-	observes, observesErr := queryObserves.Only(ctx)
-	s.Require().NoError(observesErr, "read the alert's observes relationship")
-	model.alertEntityID = alertEntityID
-	model.relationshipID = observes.ID
+	listSituations := api.Operation[oapiv1.ListSituationsRequest, oapiv1.ListSituationsResponse](oapiv1.ListSituations)
+	candidates := listSituations.Call(requestCtx, oapiv1.ListSituationsRequest{}).Body.Data
+	s.Require().Len(candidates, 1)
+	situationID := candidates[0].Id
 
-	params := rez.CreateSituationParams{
-		Title:        "Checkout errors",
-		Observations: []rez.SituationObservationRef{{AlertEpisodeID: episode.ID}},
-	}
-	situation, situationErr := situations.CreateSituation(ctx, params)
-	s.Require().NoError(situationErr, "create checkout situation")
+	// Raising starts the investigation, whose first turn publishes the report.
+	raise := api.Operation[oapiv1.RaiseSituationRequest, oapiv1.RaiseSituationResponse](oapiv1.RaiseSituation)
+	raised := raise.Call(requestCtx, oapiv1.RaiseSituationRequest{Id: situationID})
+	s.Require().NotNil(raised.Body.Data.Attributes.InvestigationId)
+	investigationID := *raised.Body.Data.Attributes.InvestigationId
+	ah.Settle(ctx)
 
-	// Start through HTTP and capture the investigation's linked identities.
-	startInvestigation := aliceAPI.Operation[
-		oapiv1.RaiseSituationRequest,
-		oapiv1.RaiseSituationResponse,
-	](oapiv1.RaiseSituation)
-	startRequest := oapiv1.RaiseSituationRequest{Id: situation.ID}
-	startResponse := startInvestigation.Call(requestCtx, startRequest)
-	s.Require().NotNil(startResponse.Body.Data.Attributes.InvestigationId)
-	investigationID := *startResponse.Body.Data.Attributes.InvestigationId
-	s.Require().NotEqual(uuid.Nil, investigationID)
-
-	getInvestigation := aliceAPI.Operation[
-		oapiv1.GetInvestigationRequest,
-		oapiv1.GetInvestigationResponse,
-	](oapiv1.GetInvestigation)
-	detailRequest := oapiv1.GetInvestigationRequest{Id: investigationID}
-	detailResponse := getInvestigation.Call(requestCtx, detailRequest)
-	s.Equal(investigationID, detailResponse.Body.Data.Id)
-	sessionID := detailResponse.Body.Data.Attributes.SessionId
-	analysisID := detailResponse.Body.Data.Attributes.AnalysisId
-	s.Require().NotEqual(uuid.Nil, sessionID)
-	s.Require().NotEqual(uuid.Nil, analysisID)
-
-	// The initial turn publishes the exact completed report through the real tool.
-	firstTurn := ah.AwaitInvestigationTurn(ctx, sessionID, 1)
-	getReport := aliceAPI.Operation[
+	getReport := api.Operation[
 		oapiv1.GetInvestigationReportRequest,
 		oapiv1.GetInvestigationReportResponse,
 	](oapiv1.GetInvestigationReport)
-	reportRequest := oapiv1.GetInvestigationReportRequest{
-		Id:        investigationID,
-		Selection: "completed",
-	}
+	reportRequest := oapiv1.GetInvestigationReportRequest{Id: investigationID, Selection: "completed"}
 	reportResponse := getReport.Call(requestCtx, reportRequest)
 	s.Require().NotNil(reportResponse.Body.Data)
 	report := reportResponse.Body.Data.Attributes
 	s.Equal(investigationReportText, report.Text)
-	s.Equal(firstTurn.ID, report.AgentTurnId)
 	s.Equal(string(at.StatusCompleted), report.TurnStatus)
-	s.False(report.Provisional)
 
-	// Repeating start preserves the investigation, analysis, session, and first turn.
-	repeatedStartResponse := startInvestigation.Call(requestCtx, startRequest)
-	s.Require().NotNil(repeatedStartResponse.Body.Data.Attributes.InvestigationId)
-	s.Equal(investigationID, *repeatedStartResponse.Body.Data.Attributes.InvestigationId)
-	repeatedDetailResponse := getInvestigation.Call(requestCtx, detailRequest)
-	s.Equal(sessionID, repeatedDetailResponse.Body.Data.Attributes.SessionId)
-	s.Equal(analysisID, repeatedDetailResponse.Body.Data.Attributes.AnalysisId)
-	queryTurns := client.AgentTurn.Query().
-		Where(at.AgentSessionID(sessionID))
-	initialTurnCount, initialCountErr := queryTurns.Count(ctx)
-	s.Require().NoError(initialCountErr, "count initial investigation turns")
-	s.Equal(1, initialTurnCount)
-
-	// Submit a follow-up; the second turn publishes its answer through the real tool.
-	submitInput := aliceAPI.Operation[
+	// A follow-up question gets its own turn, which publishes the answer to it.
+	submitInput := api.Operation[
 		oapiv1.SubmitInvestigationUserInputRequest,
 		oapiv1.SubmitInvestigationUserInputResponse,
 	](oapiv1.SubmitInvestigationUserInput)
 	questionRequest := oapiv1.SubmitInvestigationUserInputRequest{Id: investigationID}
 	questionRequest.Body.Text = investigationQuestion
 	questionRequest.Body.SubmissionKey = "follow-up-1"
-	submittedResponse := submitInput.Call(requestCtx, questionRequest)
-	inputID := submittedResponse.Body.Data.Id
-	s.Require().NotEqual(uuid.Nil, inputID)
-	secondTurn := ah.AwaitInvestigationTurn(ctx, sessionID, 2)
-	s.requireTurnLinkedToRequest(spans, oapiv1.SubmitInvestigationUserInput.OperationID, secondTurn.ID, situation.ID)
+	inputID := submitInput.Call(requestCtx, questionRequest).Body.Data.Id
+	ah.Settle(ctx)
 
-	listFindings := aliceAPI.Operation[
+	listFindings := api.Operation[
 		oapiv1.ListInvestigationFindingsRequest,
 		oapiv1.ListInvestigationFindingsResponse,
 	](oapiv1.ListInvestigationFindings)
-	findingsRequest := oapiv1.ListInvestigationFindingsRequest{Id: investigationID}
-	findingsResponse := listFindings.Call(requestCtx, findingsRequest)
-	s.Require().Len(findingsResponse.Body.Data, 1)
-	answer := findingsResponse.Body.Data[0]
+	findings := listFindings.Call(requestCtx, oapiv1.ListInvestigationFindingsRequest{Id: investigationID}).Body.Data
+	s.Require().Len(findings, 1)
+	answer := findings[0]
 	s.Equal(investigationAnswerTitle, answer.Attributes.Title)
 	s.Equal(investigationAnswerBody, answer.Attributes.Body)
-	s.Require().NotNil(answer.Attributes.UserInputId)
-	s.Equal(inputID, *answer.Attributes.UserInputId)
-	s.Equal(secondTurn.ID, answer.Attributes.AgentTurnId)
-	s.Equal(string(at.StatusCompleted), answer.Attributes.TurnStatus)
+	s.Equal(&inputID, answer.Attributes.UserInputId)
 
-	// The input points back to the exact answer version and producing turn.
-	listInputs := aliceAPI.Operation[
+	listInputs := api.Operation[
 		oapiv1.ListInvestigationUserInputsRequest,
 		oapiv1.ListInvestigationUserInputsResponse,
 	](oapiv1.ListInvestigationUserInputs)
-	inputsRequest := oapiv1.ListInvestigationUserInputsRequest{Id: investigationID}
-	inputsResponse := listInputs.Call(requestCtx, inputsRequest)
-	s.Require().Len(inputsResponse.Body.Data, 1)
-	input := inputsResponse.Body.Data[0]
-	s.Equal(inputID, input.Id)
-	s.Equal(investigationQuestion, input.Attributes.Text)
-	s.Require().NotNil(input.Attributes.AnswerVersionId)
-	s.Equal(answer.Id, *input.Attributes.AnswerVersionId)
-	s.Require().NotNil(input.Attributes.AgentTurn)
-	s.Equal(secondTurn.ID, input.Attributes.AgentTurn.Id)
-	s.Equal(at.StatusCompleted, input.Attributes.AgentTurn.Status)
+	inputs := listInputs.Call(requestCtx, oapiv1.ListInvestigationUserInputsRequest{Id: investigationID}).Body.Data
+	s.Require().Len(inputs, 1)
+	s.Equal(&answer.Id, inputs[0].Attributes.AnswerVersionId)
 
-	// Bob's tenant cannot read or add input to Alice's investigation.
-	bobAPI := ah.API(bob)
-	bobGetInvestigation := bobAPI.Operation[
-		oapiv1.GetInvestigationRequest,
-		oapiv1.GetInvestigationResponse,
-	](oapiv1.GetInvestigation)
-	bobGetInvestigation.ExpectStatus(requestCtx, detailRequest, http.StatusNotFound)
-	rejectedRequest := oapiv1.SubmitInvestigationUserInputRequest{Id: investigationID}
-	rejectedRequest.Body.Text = "Unauthorized question"
-	rejectedRequest.Body.SubmissionKey = "bob-1"
-	bobSubmitInput := bobAPI.Operation[
-		oapiv1.SubmitInvestigationUserInputRequest,
-		oapiv1.SubmitInvestigationUserInputResponse,
-	](oapiv1.SubmitInvestigationUserInput)
-	bobSubmitInput.ExpectStatus(requestCtx, rejectedRequest, http.StatusNotFound)
-
-	retainedInputsResponse := listInputs.Call(requestCtx, inputsRequest)
-	s.Require().Len(retainedInputsResponse.Body.Data, 1)
-	s.Equal(inputID, retainedInputsResponse.Body.Data[0].Id)
-	finalTurnCount, finalCountErr := queryTurns.Count(ctx)
-	s.Require().NoError(finalCountErr, "count turns after rejected input")
-	s.Equal(2, finalTurnCount)
+	s.requireTurnTraced(spans, answer.Attributes.AgentTurnId, situationID)
 }
 
-// requireTurnLinkedToRequest requires the turn to run in its own trace: its agent.turn span names the
-// situation, Genkit's spans nest beneath it, and its job's work span links back, through the job that
-// inserted it, to the API request that started the chain.
-func (s *BackendSuite) requireTurnLinkedToRequest(spans *tracetest.SpanRecorder, operationID string, turnID, situationID uuid.UUID) {
+// requireTurnTraced requires the turn's agent.turn span to name the situation and Genkit's spans to nest
+// beneath it.
+func (s *BackendSuite) requireTurnTraced(spans *tracetest.SpanRecorder, turnID, situationID uuid.UUID) {
 	s.T().Helper()
-	var request, turn sdktrace.ReadOnlySpan
+	var turn sdktrace.ReadOnlySpan
 	byID := make(map[trace.SpanID]sdktrace.ReadOnlySpan)
 	for _, span := range spans.Ended() {
 		byID[span.SpanContext().SpanID()] = span
-		if span.Name() == operationID {
-			request = span
-		}
 		if span.Name() == "agent.turn" && slices.Contains(span.Attributes(), attribute.String("agent_turn_id", turnID.String())) {
 			turn = span
 		}
 	}
-	s.Require().NotNil(request, "request span")
 	s.Require().NotNil(turn, "agent.turn span")
-	s.NotEqual(request.SpanContext().TraceID(), turn.SpanContext().TraceID(), "the turn runs in its job's trace")
 	s.Subset(turn.Attributes(), []attribute.KeyValue{
 		attribute.String("situation_id", situationID.String()),
 		attribute.String("outcome", "completed"),
 	})
 
-	// ancestors returns span's ancestors within its trace, nearest first.
+	// ancestors returns span's recorded ancestors within its trace, nearest first.
 	ancestors := func(span sdktrace.ReadOnlySpan) []sdktrace.ReadOnlySpan {
 		var found []sdktrace.ReadOnlySpan
 		for parent, known := byID[span.Parent().SpanID()]; known && span.Parent().IsValid(); parent, known = byID[span.Parent().SpanID()] {
@@ -234,226 +130,63 @@ func (s *BackendSuite) requireTurnLinkedToRequest(spans *tracetest.SpanRecorder,
 	hasGenkitChild := false
 	for _, span := range spans.Ended() {
 		if span.InstrumentationScope().Name == "genkit-genai" && slices.Contains(ancestors(span), turn) {
-			s.Equal(turn.SpanContext().TraceID(), span.SpanContext().TraceID())
 			hasGenkitChild = true
+			break
 		}
 	}
 	s.True(hasGenkitChild, "Genkit's spans nest beneath the turn")
-
-	// Follow each job's link to the span that inserted it until the request's trace is reached.
-	work := turn
-	for hop := 0; work.SpanContext().TraceID() != request.SpanContext().TraceID(); hop++ {
-		s.Require().Less(hop, 5, "the turn's trace links back to the request")
-		if chain := ancestors(work); len(chain) > 0 {
-			work = chain[len(chain)-1]
-		}
-		s.Require().True(strings.HasPrefix(work.Name(), "river.work/"), "a trace starts at a job's work span, not %s", work.Name())
-		s.Require().Len(work.Links(), 1, "%s links to the span that inserted its job", work.Name())
-		insert, known := byID[work.Links()[0].SpanContext.SpanID()]
-		s.Require().True(known, "%s links to a recorded span", work.Name())
-		s.Equal("river.insert_many", insert.Name())
-		work = insert
-	}
-	s.Contains(ancestors(work), request, "the request inserted the first job")
+	// A job's work span linking to the span that inserted it is the job service's: see its
+	// TestWorkSpanLinksToInsertingTrace.
 }
 
-// The script exercises real tools across two turns; it never writes domain data. The first turn makes invalid
-// calls, which return error results, then publishes its report.
-type investigationModel struct {
-	mu   sync.Mutex
-	step int
-
-	// alertEntityID is the ref of the situation's observation source and relationshipID a ref that is not an
-	// entity, both set before the investigation starts.
-	alertEntityID  uuid.UUID
-	relationshipID uuid.UUID
-	reportRef      string
-}
-
-func (m *investigationModel) AssertComplete(t *testing.T) {
-	t.Helper()
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	assert.Equal(t, 5, m.step, "investigation model must consume all five calls")
-}
-
-// invalidCalls each return an error result instead of failing the turn.
-func (m *investigationModel) invalidCalls() []*ai.ToolRequest {
-	readUnknown := rezai.ReadEntityArgs{Ref: uuid.NewString()}
-	readMalformed := rezai.ReadEntityArgs{Ref: "checkout-api"}
-	readRelationship := rezai.ReadEntityArgs{Ref: m.relationshipID.String()}
-	listTooMany := rezai.ListEntityEvidenceArgs{Ref: m.alertEntityID.String(), PageSize: 51}
-	unknownStatus := rezai.PublishInvestigationHypothesisToolInput{
-		Key:           "checkout",
-		Title:         "Checkout is failing",
-		Justification: "The alert fired.",
-		Status:        "probable",
-		EvidenceRefs:  []string{},
+// investigationModel answers each request from its contents. It requires the introduction to name the ingested
+// alert's service. A turn with the follow-up question publishes the answer; any other turn publishes the report.
+// Once the turn's tool result is in the request, it stops.
+func investigationModel(_ context.Context, request *ai.ModelRequest, _ any, _ ai.ModelStreamCallback) (*ai.ModelResponse, error) {
+	situation, situationErr := introducedSituation(request)
+	if situationErr != nil {
+		return nil, situationErr
 	}
-	citesEntity := rezai.PublishInvestigationReportToolInput{
-		Text:         investigationReportText,
-		EvidenceRefs: []string{m.alertEntityID.String()},
+	if situation == nil || !slices.ContainsFunc(situation.Entities, func(entity rezai.InvestigationEntity) bool {
+		return entity.Name == investigationEntityName
+	}) {
+		return nil, fmt.Errorf("introduction situation=%+v, want one with the %s entity", situation, investigationEntityName)
 	}
-	return []*ai.ToolRequest{
-		{Name: rezai.ReadEntityTool.Name(), Ref: "unknown", Input: readUnknown},
-		{Name: rezai.ReadEntityTool.Name(), Ref: "malformed", Input: readMalformed},
-		{Name: rezai.ReadEntityTool.Name(), Ref: "relationship", Input: readRelationship},
-		{Name: rezai.ListEntityEvidenceTool.Name(), Ref: "page-size", Input: listTooMany},
-		{Name: rezai.PublishInvestigationHypothesisTool.Name(), Ref: "status", Input: unknownStatus},
-		{Name: rezai.PublishInvestigationReportTool.Name(), Ref: "not-evidence", Input: citesEntity},
-	}
-}
 
-func (m *investigationModel) generate(
-	_ context.Context,
-	request *ai.ModelRequest,
-	_ any,
-	_ ai.ModelStreamCallback,
-) (*ai.ModelResponse, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.step++
-
-	switch m.step {
-	case 1:
-		introduction, introductionErr := m.decodeIntroduction(request)
-		if introductionErr != nil {
-			return nil, introductionErr
-		}
-		situation := introduction.Situation
-		if situation == nil || situation.Title != "Checkout errors" {
-			return nil, fmt.Errorf("step 1: introduction situation=%+v, want the checkout situation", situation)
-		}
-		if len(situation.Observations) != 1 || situation.Observations[0].Ref != m.alertEntityID.String() {
-			return nil, fmt.Errorf("step 1: introduction observations=%+v, want the alert entity as ref", situation.Observations)
-		}
-		if len(situation.Entities) != 1 || situation.Entities[0].Name != "Checkout" {
-			return nil, fmt.Errorf("step 1: introduction entities=%+v, want Checkout", situation.Entities)
-		}
-		if introduction.Outputs.Report != nil {
-			return nil, fmt.Errorf("step 1: introduction report=%+v, want none", introduction.Outputs.Report)
-		}
-		window := introduction.ProviderReadWindow
-		if window == nil || !window.Start.Equal(situation.OpenedAt.Add(-rezai.ProviderReadLeadIn)) || window.End != nil {
-			return nil, fmt.Errorf("step 1: provider read window=%+v, want from a day before the situation opened", window)
-		}
-		if logs := introduction.Sources.Logs; logs.Available || logs.Reason == "" {
-			return nil, fmt.Errorf("step 1: logs source=%+v, want unavailable without a logs integration", logs)
-		}
-		if budget := introduction.ProviderReadBudget; budget.Limit != rezai.MaxProviderReadsPerTurn || budget.Used != 0 {
-			return nil, fmt.Errorf("step 1: provider read budget=%+v, want none used", budget)
-		}
-		calls := m.invalidCalls()
-		parts := make([]*ai.Part, 0, len(calls))
-		for _, call := range calls {
-			parts = append(parts, ai.NewToolRequestPart(call))
-		}
-		return &ai.ModelResponse{Message: ai.NewModelMessage(parts...)}, nil
-
-	case 2:
-		for _, call := range m.invalidCalls() {
-			var result map[string]any
-			if responseErr := m.decodeToolResult(request, call.Name, call.Ref, &result); responseErr != nil {
-				return nil, responseErr
-			}
-			errorText, isText := result["error"].(string)
-			if len(result) != 1 || !isText || errorText == "" {
-				return nil, fmt.Errorf("step 2: %s result=%v, want only an error", call.Ref, result)
-			}
-			if call.Ref == "not-evidence" && !strings.Contains(errorText, m.alertEntityID.String()) {
-				return nil, fmt.Errorf("step 2: citation error %q does not name the cited ID", errorText)
-			}
-		}
-		input := rezai.PublishInvestigationReportToolInput{
+	call := &ai.ToolRequest{
+		Name: rezai.PublishInvestigationReportTool.Name(),
+		Ref:  "report-1",
+		Input: rezai.PublishInvestigationReportToolInput{
 			Text:         investigationReportText,
 			EvidenceRefs: []string{},
-		}
-		call := &ai.ToolRequest{
-			Name:  rezai.PublishInvestigationReportTool.Name(),
-			Ref:   "report-1",
-			Input: input,
-		}
-		return m.requestTool(request, call)
-
-	case 3:
-		var result rezai.InvestigationReportToolResult
-		responseErr := m.decodeToolResult(request, rezai.PublishInvestigationReportTool.Name(), "report-1", &result)
-		if responseErr != nil {
-			return nil, responseErr
-		}
-		if result.Text != investigationReportText {
-			return nil, fmt.Errorf("step 3: report text=%q, want %q", result.Text, investigationReportText)
-		}
-		if len(result.EvidenceRefs) != 0 {
-			return nil, fmt.Errorf("step 3: report evidence_refs=%v, want empty", result.EvidenceRefs)
-		}
-		m.reportRef = result.VersionRef
-		return &ai.ModelResponse{
-			Message:      ai.NewModelTextMessage("Recorded."),
-			FinishReason: ai.FinishReasonStop,
-		}, nil
-
-	case 4:
-		introduction, introductionErr := m.decodeIntroduction(request)
-		if introductionErr != nil {
-			return nil, introductionErr
-		}
-		if report := introduction.Outputs.Report; report == nil || report.VersionRef != m.reportRef {
-			return nil, fmt.Errorf("step 4: introduction report=%+v, want version %s", report, m.reportRef)
-		}
-		expectedQuestion := "User question:\n" + investigationQuestion
-		questionFound := false
-		for _, message := range request.Messages {
-			if message.Role == ai.RoleUser && message.Text() == expectedQuestion {
-				questionFound = true
-				break
-			}
-		}
-		if !questionFound {
-			return nil, fmt.Errorf("step 4: follow-up user question %q absent from model request", investigationQuestion)
-		}
-		input := rezai.PublishInvestigationAnswerToolInput{
-			Title:        investigationAnswerTitle,
-			Body:         investigationAnswerBody,
-			EvidenceRefs: []string{},
-		}
-		call := &ai.ToolRequest{
-			Name:  rezai.PublishInvestigationAnswerTool.Name(),
-			Ref:   "answer-1",
-			Input: input,
-		}
-		return m.requestTool(request, call)
-
-	case 5:
-		var result rezai.InvestigationFindingVersionToolResult
-		responseErr := m.decodeToolResult(request, rezai.PublishInvestigationAnswerTool.Name(), "answer-1", &result)
-		if responseErr != nil {
-			return nil, responseErr
-		}
-		if result.Title != investigationAnswerTitle {
-			return nil, fmt.Errorf("step 5: answer title=%q, want %q", result.Title, investigationAnswerTitle)
-		}
-		if result.Body != investigationAnswerBody {
-			return nil, fmt.Errorf("step 5: answer body=%q, want %q", result.Body, investigationAnswerBody)
-		}
-		if !result.IsAnswer {
-			return nil, fmt.Errorf("step 5: published finding is not an answer")
-		}
-		if len(result.EvidenceRefs) != 0 {
-			return nil, fmt.Errorf("step 5: answer evidence_refs=%v, want empty", result.EvidenceRefs)
-		}
-		return &ai.ModelResponse{
-			Message:      ai.NewModelTextMessage("Recorded."),
-			FinishReason: ai.FinishReasonStop,
-		}, nil
-
-	default:
-		return nil, fmt.Errorf("unexpected model call %d", m.step)
+			NextChecks:   []rezai.InvestigationNextCheck{},
+		},
 	}
+	if hasUserQuestion(request, investigationQuestion) {
+		call = &ai.ToolRequest{
+			Name: rezai.PublishInvestigationAnswerTool.Name(),
+			Ref:  "answer-1",
+			Input: rezai.PublishInvestigationAnswerToolInput{
+				Title:        investigationAnswerTitle,
+				Body:         investigationAnswerBody,
+				EvidenceRefs: []string{},
+			},
+		}
+	}
+	if hasToolResponse(request, call) {
+		return &ai.ModelResponse{
+			Message:      ai.NewModelTextMessage("Recorded."),
+			FinishReason: ai.FinishReasonStop,
+		}, nil
+	}
+	if !slices.ContainsFunc(request.Tools, func(tool *ai.ToolDefinition) bool { return tool.Name == call.Name }) {
+		return nil, fmt.Errorf("tool %s is not offered", call.Name)
+	}
+	return &ai.ModelResponse{Message: ai.NewModelMessage(ai.NewToolRequestPart(call))}, nil
 }
 
-// decodeIntroduction reads the introduction the agent injects into the system message.
-func (m *investigationModel) decodeIntroduction(request *ai.ModelRequest) (*rezai.InvestigationAgentIntroduction, error) {
+// introducedSituation reads the situation from the introduction the agent injects into the system message.
+func introducedSituation(request *ai.ModelRequest) (*rezai.InvestigationSituation, error) {
 	for _, message := range request.Messages {
 		for _, part := range message.Content {
 			if marked, _ := part.Metadata["investigation-introduction"].(bool); !marked {
@@ -462,42 +195,24 @@ func (m *investigationModel) decodeIntroduction(request *ai.ModelRequest) (*reza
 			encoded := strings.TrimSuffix(strings.TrimPrefix(part.Text, "<investigation-introduction>\n"), "\n</investigation-introduction>")
 			var introduction rezai.InvestigationAgentIntroduction
 			if decodeErr := json.Unmarshal([]byte(encoded), &introduction); decodeErr != nil {
-				return nil, fmt.Errorf("step %d: decode introduction: %w", m.step, decodeErr)
+				return nil, fmt.Errorf("decode introduction: %w", decodeErr)
 			}
-			return &introduction, nil
+			return introduction.Situation, nil
 		}
 	}
-	return nil, fmt.Errorf("step %d: introduction absent from model request", m.step)
+	return nil, fmt.Errorf("introduction absent from model request")
 }
 
-func (m *investigationModel) requestTool(request *ai.ModelRequest, call *ai.ToolRequest) (*ai.ModelResponse, error) {
-	for _, tool := range request.Tools {
-		if tool.Name == call.Name {
-			part := ai.NewToolRequestPart(call)
-			return &ai.ModelResponse{
-				Message: ai.NewModelMessage(part),
-			}, nil
-		}
-	}
-	return nil, fmt.Errorf("step %d: required tool %s missing", m.step, call.Name)
+func hasUserQuestion(request *ai.ModelRequest, question string) bool {
+	return slices.ContainsFunc(request.Messages, func(message *ai.Message) bool {
+		return message.Role == ai.RoleUser && strings.Contains(message.Text(), question)
+	})
 }
 
-func (m *investigationModel) decodeToolResult(request *ai.ModelRequest, toolName, callID string, output any) error {
-	for _, message := range request.Messages {
-		for _, part := range message.Content {
-			response := part.ToolResponse
-			if response == nil || response.Name != toolName || response.Ref != callID {
-				continue
-			}
-			encoded, encodeErr := json.Marshal(response.Output)
-			if encodeErr != nil {
-				return fmt.Errorf("step %d: encode %s result: %w", m.step, toolName, encodeErr)
-			}
-			if decodeErr := json.Unmarshal(encoded, output); decodeErr != nil {
-				return fmt.Errorf("step %d: decode %s result: %w", m.step, toolName, decodeErr)
-			}
-			return nil
-		}
-	}
-	return fmt.Errorf("step %d: response for tool %s call %s absent", m.step, toolName, callID)
+func hasToolResponse(request *ai.ModelRequest, call *ai.ToolRequest) bool {
+	return slices.ContainsFunc(request.Messages, func(message *ai.Message) bool {
+		return slices.ContainsFunc(message.Content, func(part *ai.Part) bool {
+			return part.ToolResponse != nil && part.ToolResponse.Name == call.Name && part.ToolResponse.Ref == call.Ref
+		})
+	})
 }

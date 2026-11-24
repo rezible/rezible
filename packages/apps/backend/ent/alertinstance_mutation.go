@@ -26,6 +26,7 @@ type AlertInstanceMutation struct {
 	instance_key     *string
 	grouping_key     *string
 	labels           *map[string]string
+	environment      *string
 	summary          *string
 	severity         *schematypes.SignalSeverity
 	fired_at         *time.Time
@@ -344,6 +345,55 @@ func (m *AlertInstanceMutation) LabelsCleared() bool {
 func (m *AlertInstanceMutation) ResetLabels() {
 	m.labels = nil
 	delete(m.clearedFields, alertinstance.FieldLabels)
+}
+
+// SetEnvironment sets the "environment" field.
+func (m *AlertInstanceMutation) SetEnvironment(s string) {
+	m.environment = &s
+}
+
+// Environment returns the value of the "environment" field in the mutation.
+func (m *AlertInstanceMutation) Environment() (r string, exists bool) {
+	v := m.environment
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEnvironment returns the old "environment" field's value of the AlertInstance entity.
+// If the AlertInstance object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlertInstanceMutation) OldEnvironment(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEnvironment is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEnvironment requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEnvironment: %w", err)
+	}
+	return oldValue.Environment, nil
+}
+
+// ClearEnvironment clears the value of the "environment" field.
+func (m *AlertInstanceMutation) ClearEnvironment() {
+	m.environment = nil
+	m.clearedFields[alertinstance.FieldEnvironment] = struct{}{}
+}
+
+// EnvironmentCleared returns if the "environment" field was cleared in this mutation.
+func (m *AlertInstanceMutation) EnvironmentCleared() bool {
+	_, ok := m.clearedFields[alertinstance.FieldEnvironment]
+	return ok
+}
+
+// ResetEnvironment resets all changes to the "environment" field.
+func (m *AlertInstanceMutation) ResetEnvironment() {
+	m.environment = nil
+	delete(m.clearedFields, alertinstance.FieldEnvironment)
 }
 
 // SetSummary sets the "summary" field.
@@ -859,7 +909,7 @@ func (m *AlertInstanceMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AlertInstanceMutation) Fields() []string {
-	fields := make([]string, 0, 12)
+	fields := make([]string, 0, 13)
 	if m.tenant != nil {
 		fields = append(fields, alertinstance.FieldTenantID)
 	}
@@ -874,6 +924,9 @@ func (m *AlertInstanceMutation) Fields() []string {
 	}
 	if m.labels != nil {
 		fields = append(fields, alertinstance.FieldLabels)
+	}
+	if m.environment != nil {
+		fields = append(fields, alertinstance.FieldEnvironment)
 	}
 	if m.summary != nil {
 		fields = append(fields, alertinstance.FieldSummary)
@@ -914,6 +967,8 @@ func (m *AlertInstanceMutation) Field(name string) (ent.Value, bool) {
 		return m.GroupingKey()
 	case alertinstance.FieldLabels:
 		return m.Labels()
+	case alertinstance.FieldEnvironment:
+		return m.Environment()
 	case alertinstance.FieldSummary:
 		return m.Summary()
 	case alertinstance.FieldSeverity:
@@ -947,6 +1002,8 @@ func (m *AlertInstanceMutation) OldField(ctx context.Context, name string) (ent.
 		return m.OldGroupingKey(ctx)
 	case alertinstance.FieldLabels:
 		return m.OldLabels(ctx)
+	case alertinstance.FieldEnvironment:
+		return m.OldEnvironment(ctx)
 	case alertinstance.FieldSummary:
 		return m.OldSummary(ctx)
 	case alertinstance.FieldSeverity:
@@ -1004,6 +1061,13 @@ func (m *AlertInstanceMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetLabels(v)
+		return nil
+	case alertinstance.FieldEnvironment:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEnvironment(v)
 		return nil
 	case alertinstance.FieldSummary:
 		v, ok := value.(string)
@@ -1090,6 +1154,9 @@ func (m *AlertInstanceMutation) ClearedFields() []string {
 	if m.FieldCleared(alertinstance.FieldLabels) {
 		fields = append(fields, alertinstance.FieldLabels)
 	}
+	if m.FieldCleared(alertinstance.FieldEnvironment) {
+		fields = append(fields, alertinstance.FieldEnvironment)
+	}
 	if m.FieldCleared(alertinstance.FieldSummary) {
 		fields = append(fields, alertinstance.FieldSummary)
 	}
@@ -1118,6 +1185,9 @@ func (m *AlertInstanceMutation) ClearField(name string) error {
 	switch name {
 	case alertinstance.FieldLabels:
 		m.ClearLabels()
+		return nil
+	case alertinstance.FieldEnvironment:
+		m.ClearEnvironment()
 		return nil
 	case alertinstance.FieldSummary:
 		m.ClearSummary()
@@ -1153,6 +1223,9 @@ func (m *AlertInstanceMutation) ResetField(name string) error {
 		return nil
 	case alertinstance.FieldLabels:
 		m.ResetLabels()
+		return nil
+	case alertinstance.FieldEnvironment:
+		m.ResetEnvironment()
 		return nil
 	case alertinstance.FieldSummary:
 		m.ResetSummary()

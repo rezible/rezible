@@ -1,9 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
-import { alertmanagerSettings, defaultServiceLabels, routingExample } from "./alertmanagerSettings";
+import {
+	alertmanagerSettings,
+	defaultEnvironmentLabels,
+	defaultServiceLabels,
+	routingExample,
+} from "./alertmanagerSettings";
 
-const fieldError = (serviceLabels: string) => {
-	const result = alertmanagerSettings.schema.safeParse({ serviceLabels });
+const fieldError = (serviceLabels: string, environmentLabels = "") => {
+	const result = alertmanagerSettings.schema.safeParse({ serviceLabels, environmentLabels });
 	if (result.success) {
 		return undefined;
 	}
@@ -12,20 +17,32 @@ const fieldError = (serviceLabels: string) => {
 
 describe("alertmanager service labels", () => {
 	test("missing settings show the backend defaults", () => {
-		expect(alertmanagerSettings.read({}).serviceLabels).toBe(defaultServiceLabels.join(", "));
+		const read = alertmanagerSettings.read({});
+		expect(read.serviceLabels).toBe(defaultServiceLabels.join(", "));
+		expect(read.environmentLabels).toBe(defaultEnvironmentLabels.join(", "));
 	});
 
 	test("a saved empty list stays empty", () => {
-		expect(alertmanagerSettings.read({ service_labels: [] }).serviceLabels).toBe("");
+		const read = alertmanagerSettings.read({ service_labels: [], environment_labels: [] });
+		expect(read.serviceLabels).toBe("");
+		expect(read.environmentLabels).toBe("");
 	});
 
-	test("saving writes an ordered list and keeps other settings", () => {
-		const saved = alertmanagerSettings.write({ serviceLabels: "job,\n service  app" }, { other: true });
-		expect(saved).toEqual({ other: true, service_labels: ["job", "service", "app"] });
+	test("saving writes ordered lists and keeps other settings", () => {
+		const values = { serviceLabels: "job,\n service  app", environmentLabels: "cluster env" };
+		const saved = alertmanagerSettings.write(values, { other: true });
+		expect(saved).toEqual({
+			other: true,
+			service_labels: ["job", "service", "app"],
+			environment_labels: ["cluster", "env"],
+		});
 	});
 
-	test("saving an empty field turns service attachment off", () => {
-		expect(alertmanagerSettings.write({ serviceLabels: " " }, {})).toEqual({ service_labels: [] });
+	test("saving an empty field turns that lookup off", () => {
+		expect(alertmanagerSettings.write({ serviceLabels: " ", environmentLabels: "" }, {})).toEqual({
+			service_labels: [],
+			environment_labels: [],
+		});
 	});
 
 	test("duplicate and invalid label names are rejected before saving", () => {
@@ -34,6 +51,7 @@ describe("alertmanager service labels", () => {
 		expect(fieldError("service, service")).toBeDefined();
 		expect(fieldError("service, app.name")).toBeDefined();
 		expect(fieldError("1service")).toBeDefined();
+		expect(fieldError("service", "env, env")).toBeDefined();
 	});
 });
 
@@ -44,7 +62,7 @@ describe("alertmanager routing example", () => {
 		expect(routingExample()).toContain("- url: <webhook url>");
 	});
 
-	test("routes every alert to Rezible first and keeps the old tree's receiver", () => {
+	test("routes production alerts to Rezible first and keeps the old tree's receiver for every alert", () => {
 		const example = routingExample();
 		expect(example).toContain("send_resolved: true");
 		expect(example).toContain("max_alerts: 0");
@@ -52,6 +70,9 @@ describe("alertmanager routing example", () => {
 		const previousRoot = example.lastIndexOf("- receiver: existing-default");
 		expect(rezibleRoute).toBeGreaterThan(-1);
 		expect(previousRoot).toBeGreaterThan(rezibleRoute);
-		expect(example.slice(rezibleRoute, previousRoot)).toContain("continue: true");
+		const rezibleRouteText = example.slice(rezibleRoute, previousRoot);
+		expect(rezibleRouteText).toContain(`- environment="production"`);
+		expect(rezibleRouteText).toContain("continue: true");
+		expect(example.slice(previousRoot)).not.toContain("matchers");
 	});
 });

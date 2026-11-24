@@ -1,8 +1,12 @@
 package slackagent
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/slack-go/slack"
 
@@ -10,6 +14,7 @@ import (
 	slackintegration "github.com/rezible/rezible/internal/integrations/slack"
 	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/projections"
+	"github.com/rezible/rezible/pkg/situations"
 )
 
 const (
@@ -20,6 +25,8 @@ const (
 
 	// maxNoticeSummaryRunes bounds the interpretation shown in a notice.
 	maxNoticeSummaryRunes = 600
+	// maxNoticeEnvironmentRunes bounds the environments shown in a notice, well within Slack's limit on a field.
+	maxNoticeEnvironmentRunes = 100
 	// maxNoticeTitleRunes is Slack's limit on a header's text.
 	maxNoticeTitleRunes = 150
 	shortShaLength      = 7
@@ -35,7 +42,7 @@ func (c *noticeContent) stageText() string {
 		if target := situation.Edges.MergedInto; target != nil {
 			return fmt.Sprintf("Merged into <%s|%s>", c.MergedIntoURL, target.Reference())
 		}
-		return "Closed: " + c.closeReasonText()
+		return c.closedText()
 	}
 	if situation.MutedAt != nil {
 		if situation.MuteReason != nil && *situation.MuteReason == sit.MuteReasonExpected {
@@ -49,17 +56,22 @@ func (c *noticeContent) stageText() string {
 	return "Raised"
 }
 
-func (c *noticeContent) closeReasonText() string {
+// closedText states who closed the situation and why: a person, or Rezible on what it saw.
+func (c *noticeContent) closedText() string {
 	if c.Situation.CloseReason == nil {
-		return "closed"
+		return "Closed"
 	}
 	switch *c.Situation.CloseReason {
+	case sit.CloseReasonClosed:
+		return "Closed by a person"
+	case sit.CloseReasonStabilized:
+		return "Closed: signals stopped"
 	case sit.CloseReasonDismissed:
-		return "dismissed after it was muted"
+		return "Closed: dismissed after it was muted"
 	case sit.CloseReasonExpired:
-		return "no longer watched"
+		return "Closed: no longer watched"
 	default:
-		return "observations stopped"
+		return "Closed"
 	}
 }
 
@@ -72,6 +84,10 @@ func (c *noticeContent) servicesText() string {
 		names[i] = slackintegration.EscapeText(service.State.DisplayName)
 	}
 	return strings.Join(names, ", ")
+}
+
+func (c *noticeContent) environmentsText() string {
+	return slackintegration.TruncateRunes(strings.Join(c.Environments, ", "), maxNoticeEnvironmentRunes)
 }
 
 // deploymentText states the deployment as plain text: its URL comes from its source, and only links Rezible
@@ -97,16 +113,81 @@ func (c *noticeContent) deploymentText() string {
 	return "Last deployment before it started: " + strings.Join(parts, " · ")
 }
 
+// interpretationText shows the newest report published by a completed turn. Without one, it states what the
+// investigation did, and what a person can do about it from the situation page.
 func (c *noticeContent) interpretationText() string {
+	progress := &c.Investigation
 	if c.Report == nil {
-		return "*Rezible's interpretation:* Investigation in progress"
+		return "*Rezible's interpretation:* " + c.progressText()
 	}
 	summary := strings.TrimSpace(c.Report.Summary)
 	if summary == "" {
 		summary = strings.TrimSpace(c.Report.Text)
 	}
 	summary = slackintegration.EscapeText(slackintegration.TruncateRunes(summary, maxNoticeSummaryRunes))
-	return fmt.Sprintf("*Rezible's interpretation, as of %s:*\n%s", slackintegration.SlackDate(c.Report.CreatedAt), summary)
+	text := fmt.Sprintf("*Rezible's interpretation, as of %s:*\n%s", slackintegration.SlackDate(c.Report.CreatedAt), summary)
+	if progress.LatestUpdateFailed() {
+		text += "\nThe latest update failed" + clockSuffix(progress.LatestTurn.FinishedAt) + "."
+		if !progress.Closed {
+			text += " Retry from the situation page."
+		}
+	}
+	return text
+}
+
+// progressText states what the investigation did without a report: the state's sentence, led by the close
+// on a closed situation, then what a person can do.
+func (c *noticeContent) progressText() string {
+	progress := &c.Investigation
+	state := progress.State()
+	if state == situations.InvestigationInProgress {
+		return "In progress."
+	}
+	text := c.stateSentence(state)
+	if progress.Closed {
+		return "Closed without a report. " + text
+	}
+	switch state {
+	case situations.InvestigationFailed:
+		text += " Retry from the situation page."
+	case situations.InvestigationNotStartedLimit, situations.InvestigationNotStarted:
+		// A muted situation is not investigated, so nobody can start one until it is unmuted.
+		if !progress.Muted {
+			text += " A person can start one from the situation page."
+		}
+	}
+	return text
+}
+
+func (c *noticeContent) stateSentence(state situations.InvestigationState) string {
+	var finishedAt *time.Time
+	if latest := c.Investigation.LatestTurn; latest != nil {
+		finishedAt = latest.FinishedAt
+	}
+	switch state {
+	case situations.InvestigationFailed:
+		return "The investigation failed" + clockSuffix(finishedAt) + "."
+	case situations.InvestigationStopped:
+		return "The investigation was stopped" + clockSuffix(finishedAt) + "."
+	case situations.InvestigationNoReport:
+		return "The investigation finished" + clockSuffix(finishedAt) + " without a report."
+	case situations.InvestigationNotStartedLimit:
+		return fmt.Sprintf("Not started: Rezible starts at most %d investigations an hour on its own, and had reached that.", situations.AutoInvestigationLimit)
+	case situations.InvestigationNotStartedBudget:
+		return "Not started: this organization has used its investigation budget for this month. It resets on the 1st at 00:00 UTC."
+	case situations.InvestigationNotStartedMuted:
+		return "Not started: the situation is muted."
+	default:
+		return "Not started."
+	}
+}
+
+// clockSuffix is " at <time>", or nothing when the time is unknown.
+func clockSuffix(at *time.Time) string {
+	if at == nil {
+		return ""
+	}
+	return " at " + slackintegration.SlackClock(*at)
 }
 
 // fallbackText is the message's plain text, shown in notifications.
@@ -124,6 +205,11 @@ func (c *noticeContent) blocks() []slack.Block {
 		markdownText("*Stage*\n" + c.stageText()),
 		markdownText("*Started*\n" + slackintegration.SlackDate(c.Situation.OpenedAt)),
 		markdownText("*Services*\n" + c.servicesText()),
+	}
+	// An alert that named no environment shows none, rather than a guess. The environment is plain text, so
+	// Slack does not read markup in it.
+	if len(c.Environments) > 0 {
+		fields = append(fields, slack.NewTextBlockObject(slack.PlainTextType, "Environment\n"+c.environmentsText(), false, false))
 	}
 	blocks := []slack.Block{
 		header,
@@ -154,6 +240,20 @@ func (c *noticeContent) blocks() []slack.Block {
 	}
 	blocks = append(blocks, slack.NewActionBlock("situation_notice_actions", actions...))
 	return blocks
+}
+
+// digest hashes the message as it is sent: its notification text and blocks.
+func (c *noticeContent) digest() string {
+	encoded, encodeErr := json.Marshal(struct {
+		Text   string        `json:"text"`
+		Blocks []slack.Block `json:"blocks"`
+	}{Text: c.fallbackText(), Blocks: c.blocks()})
+	if encodeErr != nil {
+		// Without a digest every refresh edits the message, as it did before digests.
+		return ""
+	}
+	sum := sha256.Sum256(encoded)
+	return hex.EncodeToString(sum[:])
 }
 
 // markdownText is mrkdwn that Slack shows verbatim: escaped source text cannot become a link or mention

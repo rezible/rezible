@@ -1,4 +1,5 @@
 <script lang="ts">
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
 	import { Button } from "$components/ui/button";
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
 	import LoadingQueryWrapper from "$components/layout/loading-query-wrapper/LoadingQueryWrapper.svelte";
@@ -31,7 +32,7 @@
 			<span>Could not load active incidents.</span>
 		{/snippet}
 		{#snippet empty()}
-			<p class="rounded-lg border bg-card p-6 text-sm text-muted-foreground">No active incidents.</p>
+			<EmptyState message="No active incidents." />
 		{/snippet}
 		{#snippet view()}
 			<ul class="divide-y overflow-hidden rounded-lg border bg-card">

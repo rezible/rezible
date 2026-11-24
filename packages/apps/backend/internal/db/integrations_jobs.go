@@ -77,7 +77,7 @@ func (w *IntegrationEventsSyncWorker) Work(ctx context.Context, job *river.Job[j
 		return cursorsErr
 	}
 
-	res := w.pipeline.SyncEvents(ctx, querier, cursors)
+	res := w.pipeline.SyncEvents(ctx, intg.ID, querier, cursors)
 	if saveResErr := w.saveSyncResult(ctx, args, res); saveResErr != nil {
 		slog.ErrorContext(ctx, "failed to save integration event sync run", "error", saveResErr)
 	}

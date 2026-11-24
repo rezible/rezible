@@ -43,6 +43,7 @@ import (
 	"github.com/rezible/rezible/ent/incidenttag"
 	"github.com/rezible/rezible/ent/incidenttype"
 	"github.com/rezible/rezible/ent/integration"
+	"github.com/rezible/rezible/ent/integrationactivity"
 	"github.com/rezible/rezible/ent/integrationeventsynccursor"
 	"github.com/rezible/rezible/ent/integrationeventsyncrun"
 	"github.com/rezible/rezible/ent/integrationuserinstallstate"
@@ -397,7 +398,7 @@ func init() {
 	alertdefinitionFields := schema.AlertDefinition{}.Fields()
 	_ = alertdefinitionFields
 	// alertdefinitionDescResolutionTimeoutSeconds is the schema descriptor for resolution_timeout_seconds field.
-	alertdefinitionDescResolutionTimeoutSeconds := alertdefinitionFields[3].Descriptor()
+	alertdefinitionDescResolutionTimeoutSeconds := alertdefinitionFields[5].Descriptor()
 	// alertdefinition.ResolutionTimeoutSecondsValidator is a validator for the "resolution_timeout_seconds" field. It is called by the builders before save.
 	alertdefinition.ResolutionTimeoutSecondsValidator = alertdefinitionDescResolutionTimeoutSeconds.Validators[0].(func(int) error)
 	// alertdefinitionDescID is the schema descriptor for id field.
@@ -1098,6 +1099,24 @@ func init() {
 	integrationDescID := integrationMixinFields0[0].Descriptor()
 	// integration.DefaultID holds the default value on creation for the id field.
 	integration.DefaultID = integrationDescID.Default.(func() uuid.UUID)
+	integrationactivityMixin := schema.IntegrationActivity{}.Mixin()
+	integrationactivity.Policy = privacy.NewPolicies(integrationactivityMixin[1], integrationactivityMixin[2], schema.IntegrationActivity{})
+	integrationactivity.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := integrationactivity.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	integrationactivityMixinFields0 := integrationactivityMixin[0].Fields()
+	_ = integrationactivityMixinFields0
+	integrationactivityFields := schema.IntegrationActivity{}.Fields()
+	_ = integrationactivityFields
+	// integrationactivityDescID is the schema descriptor for id field.
+	integrationactivityDescID := integrationactivityMixinFields0[0].Descriptor()
+	// integrationactivity.DefaultID holds the default value on creation for the id field.
+	integrationactivity.DefaultID = integrationactivityDescID.Default.(func() uuid.UUID)
 	integrationeventsynccursorMixin := schema.IntegrationEventSyncCursor{}.Mixin()
 	integrationeventsynccursor.Policy = privacy.NewPolicies(integrationeventsynccursorMixin[1], integrationeventsynccursorMixin[2], schema.IntegrationEventSyncCursor{})
 	integrationeventsynccursor.Hooks[0] = func(next ent.Mutator) ent.Mutator {

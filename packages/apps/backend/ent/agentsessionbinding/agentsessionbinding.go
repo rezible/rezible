@@ -32,6 +32,8 @@ const (
 	FieldAgentSessionID = "agent_session_id"
 	// FieldIntegrationID holds the string denoting the integration_id field in the database.
 	FieldIntegrationID = "integration_id"
+	// FieldAgentTurnID holds the string denoting the agent_turn_id field in the database.
+	FieldAgentTurnID = "agent_turn_id"
 	// FieldClosedAt holds the string denoting the closed_at field in the database.
 	FieldClosedAt = "closed_at"
 	// FieldMetadata holds the string denoting the metadata field in the database.
@@ -42,6 +44,8 @@ const (
 	EdgeAgentSession = "agent_session"
 	// EdgeIntegration holds the string denoting the integration edge name in mutations.
 	EdgeIntegration = "integration"
+	// EdgeAgentTurn holds the string denoting the agent_turn edge name in mutations.
+	EdgeAgentTurn = "agent_turn"
 	// Table holds the table name of the agentsessionbinding in the database.
 	Table = "agent_session_bindings"
 	// TenantTable is the table that holds the tenant relation/edge.
@@ -65,6 +69,13 @@ const (
 	IntegrationInverseTable = "integrations"
 	// IntegrationColumn is the table column denoting the integration relation/edge.
 	IntegrationColumn = "integration_id"
+	// AgentTurnTable is the table that holds the agent_turn relation/edge.
+	AgentTurnTable = "agent_session_bindings"
+	// AgentTurnInverseTable is the table name for the AgentTurn entity.
+	// It exists in this package in order to avoid circular dependency with the "agentturn" package.
+	AgentTurnInverseTable = "agent_turns"
+	// AgentTurnColumn is the table column denoting the agent_turn relation/edge.
+	AgentTurnColumn = "agent_turn_id"
 )
 
 // Columns holds all SQL columns for agentsessionbinding fields.
@@ -78,6 +89,7 @@ var Columns = []string{
 	FieldProviderResourceRef,
 	FieldAgentSessionID,
 	FieldIntegrationID,
+	FieldAgentTurnID,
 	FieldClosedAt,
 	FieldMetadata,
 }
@@ -162,6 +174,11 @@ func ByIntegrationID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldIntegrationID, opts...).ToFunc()
 }
 
+// ByAgentTurnID orders the results by the agent_turn_id field.
+func ByAgentTurnID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldAgentTurnID, opts...).ToFunc()
+}
+
 // ByClosedAt orders the results by the closed_at field.
 func ByClosedAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldClosedAt, opts...).ToFunc()
@@ -187,6 +204,13 @@ func ByIntegrationField(field string, opts ...sql.OrderTermOption) OrderOption {
 		sqlgraph.OrderByNeighborTerms(s, newIntegrationStep(), sql.OrderByField(field, opts...))
 	}
 }
+
+// ByAgentTurnField orders the results by agent_turn field.
+func ByAgentTurnField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newAgentTurnStep(), sql.OrderByField(field, opts...))
+	}
+}
 func newTenantStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
@@ -206,5 +230,12 @@ func newIntegrationStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(IntegrationInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.M2O, false, IntegrationTable, IntegrationColumn),
+	)
+}
+func newAgentTurnStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(AgentTurnInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.M2O, true, AgentTurnTable, AgentTurnColumn),
 	)
 }

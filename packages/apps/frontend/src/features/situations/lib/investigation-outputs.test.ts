@@ -139,7 +139,7 @@ test("provider read citations carry what was read and where to open it", () => {
 		toolName: "search_logs",
 		integrationProvider: "provider-a",
 		integrationDisplayName: "Provider A",
-		serviceName: "payments-api",
+		subjectName: "payments-api",
 		start: "2026-05-14T04:00:00Z",
 		end: "2026-05-14T05:00:00Z",
 		query: '{service="payments-api"} |= "pool"',
@@ -147,6 +147,7 @@ test("provider read citations carry what was read and where to open it", () => {
 		sourceUrl: "https://example.com/explore",
 		status: "succeeded" as const,
 		highlight: [],
+		highlightPrunedAt: null,
 	};
 	const references = [
 		ref("e1"),

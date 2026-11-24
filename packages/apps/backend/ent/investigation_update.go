@@ -358,6 +358,9 @@ func (_u *InvestigationUpdate) sqlSave(ctx context.Context) (_node int, err erro
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(investigation.FieldUpdatedAt, field.TypeTime, value)
 	}
+	if _u.mutation.StartedAutomaticallyAtCleared() {
+		_spec.ClearField(investigation.FieldStartedAutomaticallyAt, field.TypeTime)
+	}
 	if _u.mutation.SituationsCleared() {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.O2M,
@@ -1020,6 +1023,9 @@ func (_u *InvestigationUpdateOne) sqlSave(ctx context.Context) (_node *Investiga
 	}
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(investigation.FieldUpdatedAt, field.TypeTime, value)
+	}
+	if _u.mutation.StartedAutomaticallyAtCleared() {
+		_spec.ClearField(investigation.FieldStartedAutomaticallyAt, field.TypeTime)
 	}
 	if _u.mutation.SituationsCleared() {
 		edge := &sqlgraph.EdgeSpec{

@@ -81,6 +81,9 @@ func (i *Integration) InstallationLinks() []rez.IntegrationInstallationLink {
 	return nil
 }
 
+// DeliversProviderEvents marks the integration as sending events as they happen. Slack sends messages from the channels the app is in.
+func (i *Integration) DeliversProviderEvents() {}
+
 func (i *Integration) WebhookHandler() http.Handler {
 	return i.appSvc.WebhookHandler()
 }
@@ -98,7 +101,7 @@ func (i *Integration) ValidateInstallationConfig(cfg []byte) (rez.IntegrationIns
 }
 
 func (i *Integration) ValidateUserSettings(m []byte) error {
-	settings, decodeErr := integrations.DecodeUserSettings[UserSettings](m)
+	settings, decodeErr := integrations.DecodeUserSettings[UserSettings](m, integrations.SubmittedSettings)
 	if decodeErr != nil {
 		return decodeErr
 	}

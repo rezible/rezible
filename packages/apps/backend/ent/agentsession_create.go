@@ -88,6 +88,20 @@ func (_c *AgentSessionCreate) SetMetadata(v map[string]interface{}) *AgentSessio
 	return _c
 }
 
+// SetTranscriptPrunedAt sets the "transcript_pruned_at" field.
+func (_c *AgentSessionCreate) SetTranscriptPrunedAt(v time.Time) *AgentSessionCreate {
+	_c.mutation.SetTranscriptPrunedAt(v)
+	return _c
+}
+
+// SetNillableTranscriptPrunedAt sets the "transcript_pruned_at" field if the given value is not nil.
+func (_c *AgentSessionCreate) SetNillableTranscriptPrunedAt(v *time.Time) *AgentSessionCreate {
+	if v != nil {
+		_c.SetTranscriptPrunedAt(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *AgentSessionCreate) SetID(v uuid.UUID) *AgentSessionCreate {
 	_c.mutation.SetID(v)
@@ -273,9 +287,6 @@ func (_c *AgentSessionCreate) check() error {
 	if _, ok := _c.mutation.Scopes(); !ok {
 		return &ValidationError{Name: "scopes", err: errors.New(`ent: missing required field "AgentSession.scopes"`)}
 	}
-	if _, ok := _c.mutation.Input(); !ok {
-		return &ValidationError{Name: "input", err: errors.New(`ent: missing required field "AgentSession.input"`)}
-	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "AgentSession.tenant"`)}
 	}
@@ -339,6 +350,10 @@ func (_c *AgentSessionCreate) createSpec() (*AgentSession, *sqlgraph.CreateSpec)
 	if value, ok := _c.mutation.Metadata(); ok {
 		_spec.SetField(agentsession.FieldMetadata, field.TypeJSON, value)
 		_node.Metadata = value
+	}
+	if value, ok := _c.mutation.TranscriptPrunedAt(); ok {
+		_spec.SetField(agentsession.FieldTranscriptPrunedAt, field.TypeTime, value)
+		_node.TranscriptPrunedAt = &value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -555,6 +570,12 @@ func (u *AgentSessionUpsert) UpdateInput() *AgentSessionUpsert {
 	return u
 }
 
+// ClearInput clears the value of the "input" field.
+func (u *AgentSessionUpsert) ClearInput() *AgentSessionUpsert {
+	u.SetNull(agentsession.FieldInput)
+	return u
+}
+
 // SetMetadata sets the "metadata" field.
 func (u *AgentSessionUpsert) SetMetadata(v map[string]interface{}) *AgentSessionUpsert {
 	u.Set(agentsession.FieldMetadata, v)
@@ -570,6 +591,24 @@ func (u *AgentSessionUpsert) UpdateMetadata() *AgentSessionUpsert {
 // ClearMetadata clears the value of the "metadata" field.
 func (u *AgentSessionUpsert) ClearMetadata() *AgentSessionUpsert {
 	u.SetNull(agentsession.FieldMetadata)
+	return u
+}
+
+// SetTranscriptPrunedAt sets the "transcript_pruned_at" field.
+func (u *AgentSessionUpsert) SetTranscriptPrunedAt(v time.Time) *AgentSessionUpsert {
+	u.Set(agentsession.FieldTranscriptPrunedAt, v)
+	return u
+}
+
+// UpdateTranscriptPrunedAt sets the "transcript_pruned_at" field to the value that was provided on create.
+func (u *AgentSessionUpsert) UpdateTranscriptPrunedAt() *AgentSessionUpsert {
+	u.SetExcluded(agentsession.FieldTranscriptPrunedAt)
+	return u
+}
+
+// ClearTranscriptPrunedAt clears the value of the "transcript_pruned_at" field.
+func (u *AgentSessionUpsert) ClearTranscriptPrunedAt() *AgentSessionUpsert {
+	u.SetNull(agentsession.FieldTranscriptPrunedAt)
 	return u
 }
 
@@ -694,6 +733,13 @@ func (u *AgentSessionUpsertOne) UpdateInput() *AgentSessionUpsertOne {
 	})
 }
 
+// ClearInput clears the value of the "input" field.
+func (u *AgentSessionUpsertOne) ClearInput() *AgentSessionUpsertOne {
+	return u.Update(func(s *AgentSessionUpsert) {
+		s.ClearInput()
+	})
+}
+
 // SetMetadata sets the "metadata" field.
 func (u *AgentSessionUpsertOne) SetMetadata(v map[string]interface{}) *AgentSessionUpsertOne {
 	return u.Update(func(s *AgentSessionUpsert) {
@@ -712,6 +758,27 @@ func (u *AgentSessionUpsertOne) UpdateMetadata() *AgentSessionUpsertOne {
 func (u *AgentSessionUpsertOne) ClearMetadata() *AgentSessionUpsertOne {
 	return u.Update(func(s *AgentSessionUpsert) {
 		s.ClearMetadata()
+	})
+}
+
+// SetTranscriptPrunedAt sets the "transcript_pruned_at" field.
+func (u *AgentSessionUpsertOne) SetTranscriptPrunedAt(v time.Time) *AgentSessionUpsertOne {
+	return u.Update(func(s *AgentSessionUpsert) {
+		s.SetTranscriptPrunedAt(v)
+	})
+}
+
+// UpdateTranscriptPrunedAt sets the "transcript_pruned_at" field to the value that was provided on create.
+func (u *AgentSessionUpsertOne) UpdateTranscriptPrunedAt() *AgentSessionUpsertOne {
+	return u.Update(func(s *AgentSessionUpsert) {
+		s.UpdateTranscriptPrunedAt()
+	})
+}
+
+// ClearTranscriptPrunedAt clears the value of the "transcript_pruned_at" field.
+func (u *AgentSessionUpsertOne) ClearTranscriptPrunedAt() *AgentSessionUpsertOne {
+	return u.Update(func(s *AgentSessionUpsert) {
+		s.ClearTranscriptPrunedAt()
 	})
 }
 
@@ -1003,6 +1070,13 @@ func (u *AgentSessionUpsertBulk) UpdateInput() *AgentSessionUpsertBulk {
 	})
 }
 
+// ClearInput clears the value of the "input" field.
+func (u *AgentSessionUpsertBulk) ClearInput() *AgentSessionUpsertBulk {
+	return u.Update(func(s *AgentSessionUpsert) {
+		s.ClearInput()
+	})
+}
+
 // SetMetadata sets the "metadata" field.
 func (u *AgentSessionUpsertBulk) SetMetadata(v map[string]interface{}) *AgentSessionUpsertBulk {
 	return u.Update(func(s *AgentSessionUpsert) {
@@ -1021,6 +1095,27 @@ func (u *AgentSessionUpsertBulk) UpdateMetadata() *AgentSessionUpsertBulk {
 func (u *AgentSessionUpsertBulk) ClearMetadata() *AgentSessionUpsertBulk {
 	return u.Update(func(s *AgentSessionUpsert) {
 		s.ClearMetadata()
+	})
+}
+
+// SetTranscriptPrunedAt sets the "transcript_pruned_at" field.
+func (u *AgentSessionUpsertBulk) SetTranscriptPrunedAt(v time.Time) *AgentSessionUpsertBulk {
+	return u.Update(func(s *AgentSessionUpsert) {
+		s.SetTranscriptPrunedAt(v)
+	})
+}
+
+// UpdateTranscriptPrunedAt sets the "transcript_pruned_at" field to the value that was provided on create.
+func (u *AgentSessionUpsertBulk) UpdateTranscriptPrunedAt() *AgentSessionUpsertBulk {
+	return u.Update(func(s *AgentSessionUpsert) {
+		s.UpdateTranscriptPrunedAt()
+	})
+}
+
+// ClearTranscriptPrunedAt clears the value of the "transcript_pruned_at" field.
+func (u *AgentSessionUpsertBulk) ClearTranscriptPrunedAt() *AgentSessionUpsertBulk {
+	return u.Update(func(s *AgentSessionUpsert) {
+		s.ClearTranscriptPrunedAt()
 	})
 }
 

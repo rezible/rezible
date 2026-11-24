@@ -732,6 +732,36 @@ func InvestigationIDNotNil() predicate.Situation {
 	return predicate.Situation(sql.FieldNotNull(FieldInvestigationID))
 }
 
+// InvestigationNotStartedReasonEQ applies the EQ predicate on the "investigation_not_started_reason" field.
+func InvestigationNotStartedReasonEQ(v InvestigationNotStartedReason) predicate.Situation {
+	return predicate.Situation(sql.FieldEQ(FieldInvestigationNotStartedReason, v))
+}
+
+// InvestigationNotStartedReasonNEQ applies the NEQ predicate on the "investigation_not_started_reason" field.
+func InvestigationNotStartedReasonNEQ(v InvestigationNotStartedReason) predicate.Situation {
+	return predicate.Situation(sql.FieldNEQ(FieldInvestigationNotStartedReason, v))
+}
+
+// InvestigationNotStartedReasonIn applies the In predicate on the "investigation_not_started_reason" field.
+func InvestigationNotStartedReasonIn(vs ...InvestigationNotStartedReason) predicate.Situation {
+	return predicate.Situation(sql.FieldIn(FieldInvestigationNotStartedReason, vs...))
+}
+
+// InvestigationNotStartedReasonNotIn applies the NotIn predicate on the "investigation_not_started_reason" field.
+func InvestigationNotStartedReasonNotIn(vs ...InvestigationNotStartedReason) predicate.Situation {
+	return predicate.Situation(sql.FieldNotIn(FieldInvestigationNotStartedReason, vs...))
+}
+
+// InvestigationNotStartedReasonIsNil applies the IsNil predicate on the "investigation_not_started_reason" field.
+func InvestigationNotStartedReasonIsNil() predicate.Situation {
+	return predicate.Situation(sql.FieldIsNull(FieldInvestigationNotStartedReason))
+}
+
+// InvestigationNotStartedReasonNotNil applies the NotNil predicate on the "investigation_not_started_reason" field.
+func InvestigationNotStartedReasonNotNil() predicate.Situation {
+	return predicate.Situation(sql.FieldNotNull(FieldInvestigationNotStartedReason))
+}
+
 // MergedIntoIDEQ applies the EQ predicate on the "merged_into_id" field.
 func MergedIntoIDEQ(v uuid.UUID) predicate.Situation {
 	return predicate.Situation(sql.FieldEQ(FieldMergedIntoID, v))

@@ -36,6 +36,8 @@ type IntegrationMutation struct {
 	clearedFields             map[string]struct{}
 	tenant                    *int
 	clearedtenant             bool
+	activity                  *uuid.UUID
+	clearedactivity           bool
 	done                      bool
 	oldValue                  func(context.Context) (*Integration, error)
 	predicates                []predicate.Integration
@@ -574,6 +576,45 @@ func (m *IntegrationMutation) ResetTenant() {
 	m.clearedtenant = false
 }
 
+// SetActivityID sets the "activity" edge to the IntegrationActivity entity by id.
+func (m *IntegrationMutation) SetActivityID(id uuid.UUID) {
+	m.activity = &id
+}
+
+// ClearActivity clears the "activity" edge to the IntegrationActivity entity.
+func (m *IntegrationMutation) ClearActivity() {
+	m.clearedactivity = true
+}
+
+// ActivityCleared reports if the "activity" edge to the IntegrationActivity entity was cleared.
+func (m *IntegrationMutation) ActivityCleared() bool {
+	return m.clearedactivity
+}
+
+// ActivityID returns the "activity" edge ID in the mutation.
+func (m *IntegrationMutation) ActivityID() (id uuid.UUID, exists bool) {
+	if m.activity != nil {
+		return *m.activity, true
+	}
+	return
+}
+
+// ActivityIDs returns the "activity" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// ActivityID instead. It exists only for internal usage by the builders.
+func (m *IntegrationMutation) ActivityIDs() (ids []uuid.UUID) {
+	if id := m.activity; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetActivity resets all changes to the "activity" edge.
+func (m *IntegrationMutation) ResetActivity() {
+	m.activity = nil
+	m.clearedactivity = false
+}
+
 // Where appends a list predicates to the IntegrationMutation builder.
 func (m *IntegrationMutation) Where(ps ...predicate.Integration) {
 	m.predicates = append(m.predicates, ps...)
@@ -878,9 +919,12 @@ func (m *IntegrationMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *IntegrationMutation) AddedEdges() []string {
-	edges := make([]string, 0, 1)
+	edges := make([]string, 0, 2)
 	if m.tenant != nil {
 		edges = append(edges, integration.EdgeTenant)
+	}
+	if m.activity != nil {
+		edges = append(edges, integration.EdgeActivity)
 	}
 	return edges
 }
@@ -893,13 +937,17 @@ func (m *IntegrationMutation) AddedIDs(name string) []ent.Value {
 		if id := m.tenant; id != nil {
 			return []ent.Value{*id}
 		}
+	case integration.EdgeActivity:
+		if id := m.activity; id != nil {
+			return []ent.Value{*id}
+		}
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *IntegrationMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 1)
+	edges := make([]string, 0, 2)
 	return edges
 }
 
@@ -911,9 +959,12 @@ func (m *IntegrationMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *IntegrationMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 1)
+	edges := make([]string, 0, 2)
 	if m.clearedtenant {
 		edges = append(edges, integration.EdgeTenant)
+	}
+	if m.clearedactivity {
+		edges = append(edges, integration.EdgeActivity)
 	}
 	return edges
 }
@@ -924,6 +975,8 @@ func (m *IntegrationMutation) EdgeCleared(name string) bool {
 	switch name {
 	case integration.EdgeTenant:
 		return m.clearedtenant
+	case integration.EdgeActivity:
+		return m.clearedactivity
 	}
 	return false
 }
@@ -935,6 +988,9 @@ func (m *IntegrationMutation) ClearEdge(name string) error {
 	case integration.EdgeTenant:
 		m.ClearTenant()
 		return nil
+	case integration.EdgeActivity:
+		m.ClearActivity()
+		return nil
 	}
 	return fmt.Errorf("unknown Integration unique edge %s", name)
 }
@@ -945,6 +1001,9 @@ func (m *IntegrationMutation) ResetEdge(name string) error {
 	switch name {
 	case integration.EdgeTenant:
 		m.ResetTenant()
+		return nil
+	case integration.EdgeActivity:
+		m.ResetActivity()
 		return nil
 	}
 	return fmt.Errorf("unknown Integration edge %s", name)

@@ -50,6 +50,20 @@ func (_u *SituationNoticeUpdate) SetUpdatedAt(v time.Time) *SituationNoticeUpdat
 	return _u
 }
 
+// SetChannelID sets the "channel_id" field.
+func (_u *SituationNoticeUpdate) SetChannelID(v string) *SituationNoticeUpdate {
+	_u.mutation.SetChannelID(v)
+	return _u
+}
+
+// SetNillableChannelID sets the "channel_id" field if the given value is not nil.
+func (_u *SituationNoticeUpdate) SetNillableChannelID(v *string) *SituationNoticeUpdate {
+	if v != nil {
+		_u.SetChannelID(*v)
+	}
+	return _u
+}
+
 // SetChannelName sets the "channel_name" field.
 func (_u *SituationNoticeUpdate) SetChannelName(v string) *SituationNoticeUpdate {
 	_u.mutation.SetChannelName(v)
@@ -110,6 +124,26 @@ func (_u *SituationNoticeUpdate) ClearPermalink() *SituationNoticeUpdate {
 	return _u
 }
 
+// SetShownDigest sets the "shown_digest" field.
+func (_u *SituationNoticeUpdate) SetShownDigest(v string) *SituationNoticeUpdate {
+	_u.mutation.SetShownDigest(v)
+	return _u
+}
+
+// SetNillableShownDigest sets the "shown_digest" field if the given value is not nil.
+func (_u *SituationNoticeUpdate) SetNillableShownDigest(v *string) *SituationNoticeUpdate {
+	if v != nil {
+		_u.SetShownDigest(*v)
+	}
+	return _u
+}
+
+// ClearShownDigest clears the value of the "shown_digest" field.
+func (_u *SituationNoticeUpdate) ClearShownDigest() *SituationNoticeUpdate {
+	_u.mutation.ClearShownDigest()
+	return _u
+}
+
 // SetStatus sets the "status" field.
 func (_u *SituationNoticeUpdate) SetStatus(v situationnotice.Status) *SituationNoticeUpdate {
 	_u.mutation.SetStatus(v)
@@ -164,26 +198,6 @@ func (_u *SituationNoticeUpdate) ClearLastAttemptAt() *SituationNoticeUpdate {
 	return _u
 }
 
-// SetFirstPostedAt sets the "first_posted_at" field.
-func (_u *SituationNoticeUpdate) SetFirstPostedAt(v time.Time) *SituationNoticeUpdate {
-	_u.mutation.SetFirstPostedAt(v)
-	return _u
-}
-
-// SetNillableFirstPostedAt sets the "first_posted_at" field if the given value is not nil.
-func (_u *SituationNoticeUpdate) SetNillableFirstPostedAt(v *time.Time) *SituationNoticeUpdate {
-	if v != nil {
-		_u.SetFirstPostedAt(*v)
-	}
-	return _u
-}
-
-// ClearFirstPostedAt clears the value of the "first_posted_at" field.
-func (_u *SituationNoticeUpdate) ClearFirstPostedAt() *SituationNoticeUpdate {
-	_u.mutation.ClearFirstPostedAt()
-	return _u
-}
-
 // Mutation returns the SituationNoticeMutation object of the builder.
 func (_u *SituationNoticeUpdate) Mutation() *SituationNoticeMutation {
 	return _u.mutation
@@ -233,6 +247,11 @@ func (_u *SituationNoticeUpdate) defaults() error {
 
 // check runs all checks and user-defined validators on the builder.
 func (_u *SituationNoticeUpdate) check() error {
+	if v, ok := _u.mutation.ChannelID(); ok {
+		if err := situationnotice.ChannelIDValidator(v); err != nil {
+			return &ValidationError{Name: "channel_id", err: fmt.Errorf(`ent: validator failed for field "SituationNotice.channel_id": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.Status(); ok {
 		if err := situationnotice.StatusValidator(v); err != nil {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "SituationNotice.status": %w`, err)}
@@ -274,6 +293,9 @@ func (_u *SituationNoticeUpdate) sqlSave(ctx context.Context) (_node int, err er
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(situationnotice.FieldUpdatedAt, field.TypeTime, value)
 	}
+	if value, ok := _u.mutation.ChannelID(); ok {
+		_spec.SetField(situationnotice.FieldChannelID, field.TypeString, value)
+	}
 	if value, ok := _u.mutation.ChannelName(); ok {
 		_spec.SetField(situationnotice.FieldChannelName, field.TypeString, value)
 	}
@@ -292,6 +314,12 @@ func (_u *SituationNoticeUpdate) sqlSave(ctx context.Context) (_node int, err er
 	if _u.mutation.PermalinkCleared() {
 		_spec.ClearField(situationnotice.FieldPermalink, field.TypeString)
 	}
+	if value, ok := _u.mutation.ShownDigest(); ok {
+		_spec.SetField(situationnotice.FieldShownDigest, field.TypeString, value)
+	}
+	if _u.mutation.ShownDigestCleared() {
+		_spec.ClearField(situationnotice.FieldShownDigest, field.TypeString)
+	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(situationnotice.FieldStatus, field.TypeEnum, value)
 	}
@@ -306,12 +334,6 @@ func (_u *SituationNoticeUpdate) sqlSave(ctx context.Context) (_node int, err er
 	}
 	if _u.mutation.LastAttemptAtCleared() {
 		_spec.ClearField(situationnotice.FieldLastAttemptAt, field.TypeTime)
-	}
-	if value, ok := _u.mutation.FirstPostedAt(); ok {
-		_spec.SetField(situationnotice.FieldFirstPostedAt, field.TypeTime, value)
-	}
-	if _u.mutation.FirstPostedAtCleared() {
-		_spec.ClearField(situationnotice.FieldFirstPostedAt, field.TypeTime)
 	}
 	_spec.Node.Schema = _u.schemaConfig.SituationNotice
 	ctx = internal.NewSchemaConfigContext(ctx, _u.schemaConfig)
@@ -354,6 +376,20 @@ func (_u *SituationNoticeUpdateOne) SetNillableCreatedAt(v *time.Time) *Situatio
 // SetUpdatedAt sets the "updated_at" field.
 func (_u *SituationNoticeUpdateOne) SetUpdatedAt(v time.Time) *SituationNoticeUpdateOne {
 	_u.mutation.SetUpdatedAt(v)
+	return _u
+}
+
+// SetChannelID sets the "channel_id" field.
+func (_u *SituationNoticeUpdateOne) SetChannelID(v string) *SituationNoticeUpdateOne {
+	_u.mutation.SetChannelID(v)
+	return _u
+}
+
+// SetNillableChannelID sets the "channel_id" field if the given value is not nil.
+func (_u *SituationNoticeUpdateOne) SetNillableChannelID(v *string) *SituationNoticeUpdateOne {
+	if v != nil {
+		_u.SetChannelID(*v)
+	}
 	return _u
 }
 
@@ -417,6 +453,26 @@ func (_u *SituationNoticeUpdateOne) ClearPermalink() *SituationNoticeUpdateOne {
 	return _u
 }
 
+// SetShownDigest sets the "shown_digest" field.
+func (_u *SituationNoticeUpdateOne) SetShownDigest(v string) *SituationNoticeUpdateOne {
+	_u.mutation.SetShownDigest(v)
+	return _u
+}
+
+// SetNillableShownDigest sets the "shown_digest" field if the given value is not nil.
+func (_u *SituationNoticeUpdateOne) SetNillableShownDigest(v *string) *SituationNoticeUpdateOne {
+	if v != nil {
+		_u.SetShownDigest(*v)
+	}
+	return _u
+}
+
+// ClearShownDigest clears the value of the "shown_digest" field.
+func (_u *SituationNoticeUpdateOne) ClearShownDigest() *SituationNoticeUpdateOne {
+	_u.mutation.ClearShownDigest()
+	return _u
+}
+
 // SetStatus sets the "status" field.
 func (_u *SituationNoticeUpdateOne) SetStatus(v situationnotice.Status) *SituationNoticeUpdateOne {
 	_u.mutation.SetStatus(v)
@@ -468,26 +524,6 @@ func (_u *SituationNoticeUpdateOne) SetNillableLastAttemptAt(v *time.Time) *Situ
 // ClearLastAttemptAt clears the value of the "last_attempt_at" field.
 func (_u *SituationNoticeUpdateOne) ClearLastAttemptAt() *SituationNoticeUpdateOne {
 	_u.mutation.ClearLastAttemptAt()
-	return _u
-}
-
-// SetFirstPostedAt sets the "first_posted_at" field.
-func (_u *SituationNoticeUpdateOne) SetFirstPostedAt(v time.Time) *SituationNoticeUpdateOne {
-	_u.mutation.SetFirstPostedAt(v)
-	return _u
-}
-
-// SetNillableFirstPostedAt sets the "first_posted_at" field if the given value is not nil.
-func (_u *SituationNoticeUpdateOne) SetNillableFirstPostedAt(v *time.Time) *SituationNoticeUpdateOne {
-	if v != nil {
-		_u.SetFirstPostedAt(*v)
-	}
-	return _u
-}
-
-// ClearFirstPostedAt clears the value of the "first_posted_at" field.
-func (_u *SituationNoticeUpdateOne) ClearFirstPostedAt() *SituationNoticeUpdateOne {
-	_u.mutation.ClearFirstPostedAt()
 	return _u
 }
 
@@ -553,6 +589,11 @@ func (_u *SituationNoticeUpdateOne) defaults() error {
 
 // check runs all checks and user-defined validators on the builder.
 func (_u *SituationNoticeUpdateOne) check() error {
+	if v, ok := _u.mutation.ChannelID(); ok {
+		if err := situationnotice.ChannelIDValidator(v); err != nil {
+			return &ValidationError{Name: "channel_id", err: fmt.Errorf(`ent: validator failed for field "SituationNotice.channel_id": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.Status(); ok {
 		if err := situationnotice.StatusValidator(v); err != nil {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "SituationNotice.status": %w`, err)}
@@ -611,6 +652,9 @@ func (_u *SituationNoticeUpdateOne) sqlSave(ctx context.Context) (_node *Situati
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(situationnotice.FieldUpdatedAt, field.TypeTime, value)
 	}
+	if value, ok := _u.mutation.ChannelID(); ok {
+		_spec.SetField(situationnotice.FieldChannelID, field.TypeString, value)
+	}
 	if value, ok := _u.mutation.ChannelName(); ok {
 		_spec.SetField(situationnotice.FieldChannelName, field.TypeString, value)
 	}
@@ -629,6 +673,12 @@ func (_u *SituationNoticeUpdateOne) sqlSave(ctx context.Context) (_node *Situati
 	if _u.mutation.PermalinkCleared() {
 		_spec.ClearField(situationnotice.FieldPermalink, field.TypeString)
 	}
+	if value, ok := _u.mutation.ShownDigest(); ok {
+		_spec.SetField(situationnotice.FieldShownDigest, field.TypeString, value)
+	}
+	if _u.mutation.ShownDigestCleared() {
+		_spec.ClearField(situationnotice.FieldShownDigest, field.TypeString)
+	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(situationnotice.FieldStatus, field.TypeEnum, value)
 	}
@@ -643,12 +693,6 @@ func (_u *SituationNoticeUpdateOne) sqlSave(ctx context.Context) (_node *Situati
 	}
 	if _u.mutation.LastAttemptAtCleared() {
 		_spec.ClearField(situationnotice.FieldLastAttemptAt, field.TypeTime)
-	}
-	if value, ok := _u.mutation.FirstPostedAt(); ok {
-		_spec.SetField(situationnotice.FieldFirstPostedAt, field.TypeTime, value)
-	}
-	if _u.mutation.FirstPostedAtCleared() {
-		_spec.ClearField(situationnotice.FieldFirstPostedAt, field.TypeTime)
 	}
 	_spec.Node.Schema = _u.schemaConfig.SituationNotice
 	ctx = internal.NewSchemaConfigContext(ctx, _u.schemaConfig)

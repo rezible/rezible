@@ -82,6 +82,8 @@ type Tx struct {
 	IncidentType *IncidentTypeClient
 	// Integration is the client for interacting with the Integration builders.
 	Integration *IntegrationClient
+	// IntegrationActivity is the client for interacting with the IntegrationActivity builders.
+	IntegrationActivity *IntegrationActivityClient
 	// IntegrationEventSyncCursor is the client for interacting with the IntegrationEventSyncCursor builders.
 	IntegrationEventSyncCursor *IntegrationEventSyncCursorClient
 	// IntegrationEventSyncRun is the client for interacting with the IntegrationEventSyncRun builders.
@@ -374,6 +376,7 @@ func (tx *Tx) init() {
 	tx.IncidentTag = NewIncidentTagClient(tx.config)
 	tx.IncidentType = NewIncidentTypeClient(tx.config)
 	tx.Integration = NewIntegrationClient(tx.config)
+	tx.IntegrationActivity = NewIntegrationActivityClient(tx.config)
 	tx.IntegrationEventSyncCursor = NewIntegrationEventSyncCursorClient(tx.config)
 	tx.IntegrationEventSyncRun = NewIntegrationEventSyncRunClient(tx.config)
 	tx.IntegrationUserInstallState = NewIntegrationUserInstallStateClient(tx.config)

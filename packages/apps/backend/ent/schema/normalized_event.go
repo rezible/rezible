@@ -65,6 +65,7 @@ func (NormalizedEvent) Indexes() []ent.Index {
 		index.Fields("tenant_id", "provider", "provider_namespace", "provider_event_source", "provider_event_ref", "provider_resource_ref").
 			Unique(),
 		index.Fields("tenant_id", "provider", "provider_namespace", "provider_event_source", "occurred_at"),
+		index.Fields("tenant_id", "integration_id", "received_at"),
 	}
 }
 

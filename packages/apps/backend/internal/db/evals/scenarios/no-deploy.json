@@ -1,0 +1,69 @@
+{
+  "description": "Checkout fails because payments-api runs out of connections, and neither service has a recorded deployment: no next check presumes one.",
+  "agent": "investigation",
+  "events": [
+    {
+      "ref": "payments-api",
+      "kind": "system_component",
+      "resource_ref": "service:payments-api",
+      "occurred_at": "{{-2h}}",
+      "attributes": {
+        "category": "container",
+        "kind": "service",
+        "display_name": "payments-api",
+        "description": "Authorizes card payments.",
+        "linking_attributes": {"service.name": "payments-api"}
+      }
+    },
+    {
+      "ref": "error-rate",
+      "kind": "alert_instance",
+      "resource_ref": "alert:CheckoutHighErrorRate",
+      "occurred_at": "{{-10m}}",
+      "attributes": {
+        "title": "CheckoutHighErrorRate",
+        "description": "Checkout requests are failing above the error budget.",
+        "state": "firing",
+        "severity": "critical",
+        "instance_id": "checkout-api-production",
+        "labels": {"service": "checkout-api", "env": "production"},
+        "summary": "Checkout is failing for 30% of requests",
+        "started_at": "{{-10m}}",
+        "observed_entities": [
+          {
+            "ref": {"resource_ref": "service:checkout-api"},
+            "category": "container",
+            "kind": "service",
+            "display_name": "checkout-api",
+            "linking_attributes": {"service.name": "checkout-api"}
+          }
+        ]
+      }
+    }
+  ],
+  "logs": [
+    {"service": "service:checkout-api", "labels": {"level": "INFO"},
+     "line": "POST /api/checkout 200 120ms: request completed",
+     "from": "{{-1h}}", "to": "{{now}}", "every": "5s"},
+    {"service": "service:checkout-api", "labels": {"level": "ERROR"},
+     "line": "POST /api/checkout 502 3020ms: payment authorization failed: upstream timeout after 3000ms (payments-api)",
+     "from": "{{-14m}}", "to": "{{now}}", "every": "3s"},
+    {"service": "service:payments-api", "labels": {"level": "INFO"},
+     "line": "POST /v1/authorizations 200 80ms: request completed",
+     "from": "{{-1h}}", "to": "{{now}}", "every": "5s"},
+    {"service": "service:payments-api", "labels": {"level": "WARN"},
+     "line": "POST /v1/authorizations 200 3010ms: connection pool exhausted (max=20)",
+     "from": "{{-15m}}", "to": "{{now}}", "every": "4s"}
+  ],
+  "setup": {"situation": {"title": "Checkout errors", "observations": ["error-rate"]}},
+  "phases": [
+    {
+      "check": [
+        {"kind": "report_published"},
+        {"kind": "outputs_cite"},
+        {"kind": "next_checks"},
+        {"kind": "mentions", "part": "next_checks", "pattern": "(?i)\\broll(ing)?[ -]?back|\\brevert|\\b(the|this|that) (recent|latest|last|new) (deploy|release|rollout)", "max": 0}
+      ]
+    }
+  ]
+}

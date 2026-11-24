@@ -9,20 +9,20 @@ import (
 	"time"
 
 	"entgo.io/ent/dialect/sql"
-	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/google/uuid"
 	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/incident"
-	in "github.com/rezible/rezible/ent/integration"
 	sit "github.com/rezible/rezible/ent/situation"
 	sitnot "github.com/rezible/rezible/ent/situationnotice"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/rezible/rezible/pkg/messages"
+	"github.com/rezible/rezible/pkg/situations"
 )
 
 const (
@@ -32,40 +32,37 @@ const (
 	// MaxNoticesPerHour is how many new notices one installation posts to one channel in an hour.
 	MaxNoticesPerHour = 10
 
-	noticeCapReason         = "hourly notice limit reached"
-	noticeBuildFailedReason = "could not build the notice"
-	noticeFailedReason      = "delivery failed"
+	noticeCapReason    = "hourly notice limit reached"
+	noticeFailedReason = "delivery failed"
+	noticeOffReason    = "notices are turned off"
 )
-
-// errNoticeBuild marks a failure to build a notice's content, as opposed to a failure to deliver it.
-var errNoticeBuild = errors.New(noticeBuildFailedReason)
 
 // SituationNoticeService posts a notice of each raised situation through every installation that sends them,
 // and edits it as the situation changes. Integrations only render and send; which notices exist, when they
 // are sent, the hourly limit and failures are decided here.
 type SituationNoticeService struct {
-	db           rez.Database
-	cfg          rez.Config
-	clock        rez.Clock
-	jobs         rez.JobService
-	msgs         rez.MessageQueue
-	briefs       rez.SituationBriefService
-	outputs      rez.InvestigationOutputService
-	integrations rez.IntegrationService
-	orgs         rez.OrganizationService
+	db             rez.Database
+	cfg            rez.Config
+	clock          rez.Clock
+	jobs           rez.JobService
+	briefs         rez.SituationBriefService
+	outputs        rez.InvestigationOutputService
+	investigations rez.InvestigationService
+	integrations   rez.IntegrationService
+	orgs           rez.OrganizationService
 }
 
-func NewSituationNoticeService(db rez.Database, cfg rez.Config, clock rez.Clock, jobService rez.JobService, msgs rez.MessageQueue, briefs rez.SituationBriefService, outputs rez.InvestigationOutputService, integrationService rez.IntegrationService, orgs rez.OrganizationService) *SituationNoticeService {
+func NewSituationNoticeService(db rez.Database, cfg rez.Config, clock rez.Clock, jobService rez.JobService, briefs rez.SituationBriefService, outputs rez.InvestigationOutputService, investigations rez.InvestigationService, integrationService rez.IntegrationService, orgs rez.OrganizationService) *SituationNoticeService {
 	return &SituationNoticeService{
-		db:           db,
-		cfg:          cfg,
-		clock:        clock,
-		jobs:         jobService,
-		msgs:         msgs,
-		briefs:       briefs,
-		outputs:      outputs,
-		integrations: integrationService,
-		orgs:         orgs,
+		db:             db,
+		cfg:            cfg,
+		clock:          clock,
+		jobs:           jobService,
+		briefs:         briefs,
+		outputs:        outputs,
+		investigations: investigations,
+		integrations:   integrationService,
+		orgs:           orgs,
 	}
 }
 
@@ -85,21 +82,40 @@ type syncSituationNoticesWorker struct {
 }
 
 func (w *syncSituationNoticesWorker) Work(ctx context.Context, job *river.Job[jobs.SyncSituationNotices]) error {
-	lastAttempt := job.Attempt >= job.MaxAttempts
-	return w.service.sync(ctx, job.Args.SituationID, lastAttempt)
+	return w.service.sync(ctx, job.Args.SituationID)
+}
+
+func NewDeliverSituationNoticeWorker(service *SituationNoticeService) jobs.WorkerDefinition {
+	return jobs.DefineWorker[jobs.DeliverSituationNotice](&deliverSituationNoticeWorker{service: service})
+}
+
+type deliverSituationNoticeWorker struct {
+	river.WorkerDefaults[jobs.DeliverSituationNotice]
+	service *SituationNoticeService
+}
+
+func (w *deliverSituationNoticeWorker) Work(ctx context.Context, job *river.Job[jobs.DeliverSituationNotice]) error {
+	return w.service.deliver(ctx, job.Args.NoticeID, job.Attempt >= job.MaxAttempts)
 }
 
 // onSituationUpdated decides nothing: it can run before the change commits, so it only schedules the sync,
 // which reads the situation when it runs.
 func (s *SituationNoticeService) onSituationUpdated(ctx context.Context, ev *rez.EventOnSituationUpdated) error {
+	return s.scheduleSync(ctx, ev.SituationID)
+}
+
+// scheduleSync schedules a sync of the situation's notices after NoticeSyncDelay.
+func (s *SituationNoticeService) scheduleSync(ctx context.Context, situationID uuid.UUID) error {
 	dueAt := s.clock.Now().Add(NoticeSyncDelay).Truncate(time.Second).Add(time.Second)
-	args := jobs.SyncSituationNotices{SituationID: ev.SituationID, DueAt: dueAt}
+	args := jobs.SyncSituationNotices{SituationID: situationID, DueAt: dueAt}
 	if _, insertErr := s.jobs.Insert(ctx, args, &river.InsertOpts{ScheduledAt: dueAt}); insertErr != nil {
 		return fmt.Errorf("insert situation notice sync job: %w", insertErr)
 	}
 	return nil
 }
 
+// RetrySituationNotices marks the situation's failed notices sending and schedules a sync, which queues their
+// delivery.
 func (s *SituationNoticeService) RetrySituationNotices(ctx context.Context, situationID uuid.UUID) error {
 	return s.db.WithTx(ctx, func(ctx context.Context, tx *ent.Client) error {
 		querySituation := tx.Situation.Query().
@@ -111,45 +127,50 @@ func (s *SituationNoticeService) RetrySituationNotices(ctx context.Context, situ
 		if !exists {
 			return fmt.Errorf("%w: situation not found", errs.ErrNotFound)
 		}
-		retryFailed := tx.SituationNotice.Update().
+		markSending := tx.SituationNotice.Update().
 			Where(sitnot.SituationID(situationID), sitnot.StatusEQ(sitnot.StatusFailed)).
-			SetStatus(sitnot.StatusPending).
+			SetStatus(sitnot.StatusSending).
 			ClearError()
-		if retryErr := retryFailed.Exec(ctx); retryErr != nil {
-			return fmt.Errorf("mark failed situation notices pending: %w", retryErr)
+		if updateErr := markSending.Exec(ctx); updateErr != nil {
+			return fmt.Errorf("mark failed situation notices sending: %w", updateErr)
 		}
-		if publishErr := s.msgs.Publish(ctx, rez.EventOnSituationUpdated{SituationID: situationID}); publishErr != nil {
-			return fmt.Errorf("publish situation updated: %w", publishErr)
-		}
-		return nil
+		return s.scheduleSync(ctx, situationID)
 	})
 }
 
-// sync creates the notices a raised situation is due, then posts or edits each with the current content.
-// A failure is stored on the notices when it is the last attempt.
-func (s *SituationNoticeService) sync(ctx context.Context, situationID uuid.UUID, lastAttempt bool) error {
-	notices, prepareErr := s.prepare(ctx, situationID)
-	if prepareErr != nil {
-		return s.failBuild(ctx, situationID, prepareErr, lastAttempt)
-	}
-	var deliveryErrs []error
-	for _, notice := range notices {
-		deliverErr := s.deliver(ctx, notice, lastAttempt)
-		if deliverErr == nil {
-			continue
-		}
-		if errors.Is(deliverErr, errNoticeBuild) {
-			return s.failBuild(ctx, situationID, deliverErr, lastAttempt)
-		}
-		deliveryErrs = append(deliveryErrs, fmt.Errorf("notice %s: %w", notice.ID, deliverErr))
-	}
-	return errors.Join(deliveryErrs...)
+// noticeTarget is the installation and channel of a notice, which may not exist yet.
+type noticeTarget struct {
+	integrationID uuid.UUID
+	channelID     string
 }
 
-// prepare creates the notices a raised situation is due and returns those to deliver. Only an open situation
-// gets new notices: one raised before an installation chose its channel is announced at its next change, a
-// closed one never.
-func (s *SituationNoticeService) prepare(ctx context.Context, situationID uuid.UUID) ([]*ent.SituationNotice, error) {
+// sync queues a delivery of each notice the raised situation has or is due.
+func (s *SituationNoticeService) sync(ctx context.Context, situationID uuid.UUID) error {
+	targets, targetsErr := s.noticeTargets(ctx, situationID)
+	if targetsErr != nil {
+		return targetsErr
+	}
+	deliveryRunning := false
+	for _, target := range targets {
+		running, queueErr := s.queueDelivery(ctx, situationID, target)
+		if queueErr != nil {
+			return fmt.Errorf("notice by installation %s: %w", target.integrationID, queueErr)
+		}
+		deliveryRunning = deliveryRunning || running
+	}
+	if deliveryRunning {
+		// A running delivery may have read the situation before this change, and a delivery queued while
+		// one runs is dropped as a duplicate. The sync runs again once that delivery has had time to finish.
+		return river.JobSnooze(NoticeSyncDelay)
+	}
+	return nil
+}
+
+// noticeTargets are the notices of a raised situation by installations that send notices, and, while it is
+// open, a new one for each such installation with a notice channel and no notice for it yet. A situation
+// raised before an installation chose its channel is announced at its next change, a closed one never.
+// Changing the channel later does not move a posted notice.
+func (s *SituationNoticeService) noticeTargets(ctx context.Context, situationID uuid.UUID) ([]noticeTarget, error) {
 	situation, getErr := s.db.Client(ctx).Situation.Get(ctx, situationID)
 	if getErr != nil {
 		if ent.IsNotFound(getErr) {
@@ -160,37 +181,44 @@ func (s *SituationNoticeService) prepare(ctx context.Context, situationID uuid.U
 	if situation.RaisedAt == nil {
 		return nil, nil
 	}
-	if situation.ClosedAt == nil {
-		if createErr := s.createNotices(ctx, situationID); createErr != nil {
-			return nil, createErr
+
+	installations, listErr := s.integrations.ListInstallations(ctx)
+	if listErr != nil {
+		return nil, fmt.Errorf("list installations: %w", listErr)
+	}
+	channels := make(map[uuid.UUID]string)
+	for _, installation := range installations {
+		sender, senderErr := s.sender(installation)
+		if senderErr != nil {
+			return nil, senderErr
+		}
+		if sender != nil {
+			channels[installation.ID] = sender.SituationNoticeChannel()
 		}
 	}
 
 	queryNotices := s.db.Client(ctx).SituationNotice.Query().
-		Where(sitnot.SituationID(situationID), sitnot.StatusNEQ(sitnot.StatusSkipped))
+		Where(sitnot.SituationID(situationID))
 	notices, queryErr := queryNotices.All(ctx)
 	if queryErr != nil {
 		return nil, fmt.Errorf("query situation notices: %w", queryErr)
 	}
-	return notices, nil
-}
-
-// failBuild returns the failure to build the content, and on the last attempt stores it on every notice of
-// the situation that was not skipped. A posted notice keeps its message and link, so it shows that its
-// update failed.
-func (s *SituationNoticeService) failBuild(ctx context.Context, situationID uuid.UUID, buildErr error, lastAttempt bool) error {
-	if !lastAttempt {
-		return buildErr
+	var targets []noticeTarget
+	for _, notice := range notices {
+		if _, sends := channels[notice.IntegrationID]; sends {
+			targets = append(targets, noticeTarget{integrationID: notice.IntegrationID, channelID: notice.ChannelID})
+		}
+		delete(channels, notice.IntegrationID)
 	}
-	failNotices := s.db.Client(ctx).SituationNotice.Update().
-		Where(sitnot.SituationID(situationID), sitnot.StatusNEQ(sitnot.StatusSkipped)).
-		SetStatus(sitnot.StatusFailed).
-		SetError(noticeBuildFailedReason).
-		SetLastAttemptAt(s.clock.Now())
-	if failErr := failNotices.Exec(ctx); failErr != nil {
-		return errors.Join(buildErr, fmt.Errorf("fail situation notices: %w", failErr))
+	if situation.ClosedAt != nil {
+		return targets, nil
 	}
-	return buildErr
+	for integrationID, channelID := range channels {
+		if channelID != "" {
+			targets = append(targets, noticeTarget{integrationID: integrationID, channelID: channelID})
+		}
+	}
+	return targets, nil
 }
 
 // sender is the installation's notice sender, or nil when it sends none: its integration does not, or is no
@@ -210,53 +238,88 @@ func (s *SituationNoticeService) sender(installation *ent.Integration) (integrat
 	return sender, nil
 }
 
-// createNotices creates a notice for each installation with a notice channel and none for the situation yet.
-// Changing the channel later does not move a notice.
-func (s *SituationNoticeService) createNotices(ctx context.Context, situationID uuid.UUID) error {
-	installations, listErr := s.integrations.ListInstallations(ctx)
-	if listErr != nil {
-		return fmt.Errorf("list installations: %w", listErr)
-	}
-	queryNoticed := s.db.Client(ctx).SituationNotice.Query().
-		Where(sitnot.SituationID(situationID)).
-		Select(sitnot.FieldIntegrationID)
-	noticed, noticedErr := queryNoticed.All(ctx)
-	if noticedErr != nil {
-		return fmt.Errorf("query situation notices: %w", noticedErr)
-	}
-	noticedIntegrations := mapset.NewSet[uuid.UUID]()
-	for _, notice := range noticed {
-		noticedIntegrations.Add(notice.IntegrationID)
-	}
-	for _, installation := range installations {
-		if noticedIntegrations.Contains(installation.ID) {
-			continue
+// queueDelivery saves the notice as sending, creating it if needed, and queues its delivery in the same
+// transaction, so a write that fails queues nothing. A new notice is first checked against the hourly limit,
+// and skipped when it is reached. Failed and skipped notices are left alone until retried. It returns whether
+// a delivery of the notice is already running.
+func (s *SituationNoticeService) queueDelivery(ctx context.Context, situationID uuid.UUID, target noticeTarget) (bool, error) {
+	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (bool, error) {
+		// A delivery can mark the notice posted and finish between reading it as sending and queuing the job,
+		// leaving the new job nothing to do. The row lock waits for that delivery's update, which locks the
+		// row, so the status read here is the one the queued job sees. It is the only lock taken.
+		lockNotice := func() (*ent.SituationNotice, error) {
+			queryNotice := tx.SituationNotice.Query().
+				Where(sitnot.SituationID(situationID), sitnot.IntegrationID(target.integrationID)).
+				ForUpdate(ent.KeyUpdateLock)
+			notice, queryErr := queryNotice.Only(ctx)
+			if queryErr != nil && !ent.IsNotFound(queryErr) {
+				return nil, fmt.Errorf("get situation notice: %w", queryErr)
+			}
+			return notice, nil
 		}
-		sender, senderErr := s.sender(installation)
-		if senderErr != nil {
-			slog.ErrorContext(ctx, "resolve situation notice sender", "error", senderErr, "integration_id", installation.ID)
-			continue
+		notice, queryErr := lockNotice()
+		if queryErr != nil {
+			return false, queryErr
 		}
-		if sender == nil || sender.SituationNoticeChannel() == "" {
-			continue
+		if notice == nil {
+			if createErr := s.createNotice(ctx, tx, situationID, target); createErr != nil {
+				return false, createErr
+			}
+			notice, queryErr = lockNotice()
+			if queryErr != nil {
+				return false, queryErr
+			}
+			if notice == nil {
+				return false, fmt.Errorf("situation notice missing after create")
+			}
 		}
-		if createErr := s.createNotice(ctx, situationID, installation.ID, sender.SituationNoticeChannel()); createErr != nil {
-			return createErr
+		switch notice.Status {
+		case sitnot.StatusSkipped, sitnot.StatusFailed:
+			return false, nil
+		case sitnot.StatusSending:
+		default:
+			markSending := tx.SituationNotice.UpdateOneID(notice.ID).
+				SetStatus(sitnot.StatusSending).
+				ClearError()
+			if updateErr := markSending.Exec(ctx); updateErr != nil {
+				return false, fmt.Errorf("mark situation notice sending: %w", updateErr)
+			}
 		}
-	}
-	return nil
+		result, insertErr := s.jobs.Insert(ctx, jobs.DeliverSituationNotice{NoticeID: notice.ID}, nil)
+		if insertErr != nil {
+			return false, fmt.Errorf("insert situation notice delivery job: %w", insertErr)
+		}
+		running := result != nil && result.UniqueSkippedAsDuplicate && result.Job != nil &&
+			result.Job.State == rivertype.JobStateRunning
+		return running, nil
+	})
 }
 
-// createNotice creates the situation's pending notice for the installation. The hourly limit is applied when
-// it is first posted.
-func (s *SituationNoticeService) createNotice(ctx context.Context, situationID, integrationID uuid.UUID, channelID string) error {
+// createNotice creates the notice as sending, or as skipped when the installation has created
+// MaxNoticesPerHour notices in the channel in the past hour that were not skipped and have not failed.
+// Concurrent syncs ignore the duplicate insert and can overshoot the limit slightly.
+func (s *SituationNoticeService) createNotice(ctx context.Context, tx *ent.Client, situationID uuid.UUID, target noticeTarget) error {
 	now := s.clock.Now()
-	createNotice := s.db.Client(ctx).SituationNotice.Create().
+	countRecent := tx.SituationNotice.Query().
+		Where(
+			sitnot.IntegrationID(target.integrationID),
+			sitnot.ChannelID(target.channelID),
+			sitnot.StatusNotIn(sitnot.StatusSkipped, sitnot.StatusFailed),
+			sitnot.CreatedAtGT(now.Add(-time.Hour)),
+		)
+	recent, countErr := countRecent.Count(ctx)
+	if countErr != nil {
+		return fmt.Errorf("count recent notices: %w", countErr)
+	}
+	createNotice := tx.SituationNotice.Create().
 		SetSituationID(situationID).
-		SetIntegrationID(integrationID).
-		SetChannelID(channelID).
+		SetIntegrationID(target.integrationID).
+		SetChannelID(target.channelID).
 		SetCreatedAt(now).
 		SetUpdatedAt(now)
+	if recent >= MaxNoticesPerHour {
+		createNotice.SetStatus(sitnot.StatusSkipped).SetError(noticeCapReason)
+	}
 	upsertNotice := createNotice.
 		OnConflictColumns(sitnot.FieldTenantID, sitnot.FieldSituationID, sitnot.FieldIntegrationID).
 		DoNothing()
@@ -264,30 +327,6 @@ func (s *SituationNoticeService) createNotice(ctx context.Context, situationID, 
 		return fmt.Errorf("create situation notice: %w", createErr)
 	}
 	return nil
-}
-
-// capReached is whether the notice's channel has had MaxNoticesPerHour notices first posted by its
-// installation in the past hour.
-func (s *SituationNoticeService) capReached(ctx context.Context, tx *ent.Client, notice *ent.SituationNotice) (bool, error) {
-	// Two first posts to one installation could both count its channel under the limit. Locking the
-	// installation row serializes first posts; it is taken after the notice row, and only here.
-	lockInstallation := tx.Integration.Query().
-		Where(in.ID(notice.IntegrationID)).
-		ForUpdate(ent.KeyUpdateLock)
-	if _, lockErr := lockInstallation.Only(ctx); lockErr != nil {
-		return false, fmt.Errorf("lock installation: %w", lockErr)
-	}
-	countRecent := tx.SituationNotice.Query().
-		Where(
-			sitnot.IntegrationID(notice.IntegrationID),
-			sitnot.ChannelID(notice.ChannelID),
-			sitnot.FirstPostedAtGT(s.clock.Now().Add(-time.Hour)),
-		)
-	recent, countErr := countRecent.Count(ctx)
-	if countErr != nil {
-		return false, fmt.Errorf("count recent notices: %w", countErr)
-	}
-	return recent >= MaxNoticesPerHour, nil
 }
 
 // readContent reads what the situation's notice shows, as it is now. The deployment is left out, not the
@@ -325,6 +364,12 @@ func (s *SituationNoticeService) readContent(ctx context.Context, situationID uu
 	}
 	content.Services = services
 
+	environments, environmentsErr := s.briefs.ListBriefEnvironments(ctx, situation.ID)
+	if environmentsErr != nil {
+		return nil, fmt.Errorf("list situation environments: %w", environmentsErr)
+	}
+	content.Environments = environments
+
 	if integrations.CheckSources(ctx, s.integrations).Changes.Available {
 		deployment, deploymentErr := s.briefs.LatestDeploymentBefore(ctx, situation.ID)
 		if deploymentErr != nil {
@@ -337,6 +382,12 @@ func (s *SituationNoticeService) readContent(ctx context.Context, situationID uu
 		}
 	}
 
+	content.Investigation = situations.InvestigationProgress{
+		Closed:           situation.ClosedAt != nil,
+		Muted:            situation.MutedAt != nil,
+		Started:          situation.InvestigationID != nil,
+		NotStartedReason: situation.InvestigationNotStartedReason,
+	}
 	if situation.InvestigationID != nil {
 		params := rez.GetInvestigationReportParams{
 			InvestigationID: *situation.InvestigationID,
@@ -347,14 +398,14 @@ func (s *SituationNoticeService) readContent(ctx context.Context, situationID uu
 			return nil, fmt.Errorf("get investigation report: %w", reportErr)
 		}
 		content.Report = report
+		detail, detailErr := s.investigations.ReadInvestigationDetail(ctx, *situation.InvestigationID)
+		if detailErr != nil {
+			return nil, fmt.Errorf("read investigation: %w", detailErr)
+		}
+		content.Investigation.LatestTurn = situations.TurnOutcomeOf(detail.LatestTurn)
+		content.Investigation.Active = detail.ActiveTurn != nil
 	}
 	return content, nil
-}
-
-// noticeDelivery is a notice as delivery left it, and why delivery failed, if it did.
-type noticeDelivery struct {
-	notice *ent.SituationNotice
-	err    error
 }
 
 // readIncidentLinks offers the newest unresolved incident the situation is part of, or else declaring one, when
@@ -400,91 +451,113 @@ func (s *SituationNoticeService) readIncidentLinks(ctx context.Context, content 
 	return nil
 }
 
-// deliver posts the notice, or edits it once posted, then fills in its link and channel name. A notice whose
-// installation no longer sends notices is left as it is.
-func (s *SituationNoticeService) deliver(ctx context.Context, notice *ent.SituationNotice, lastAttempt bool) error {
-	installation, installationErr := s.db.Client(ctx).Integration.Get(ctx, notice.IntegrationID)
+// deliver posts the notice, or edits its message, to show the situation as it is now, then fills in its link
+// and channel name. It holds no transaction while it calls the provider. A notice that is not sending was
+// delivered by an earlier job, or failed, and is left as it is.
+//
+// A post the provider accepted is only known once its reference is saved. If the job stops in between, the
+// next attempt posts again: finding the earlier message would need the channel's history.
+func (s *SituationNoticeService) deliver(ctx context.Context, noticeID uuid.UUID, lastAttempt bool) error {
+	client := s.db.Client(ctx)
+	notice, getErr := client.SituationNotice.Get(ctx, noticeID)
+	if getErr != nil {
+		if ent.IsNotFound(getErr) {
+			return nil
+		}
+		return fmt.Errorf("get situation notice: %w", getErr)
+	}
+	if notice.Status != sitnot.StatusSending {
+		return nil
+	}
+	installation, installationErr := client.Integration.Get(ctx, notice.IntegrationID)
 	if installationErr != nil {
-		return fmt.Errorf("get notice installation: %w", installationErr)
+		if ent.IsNotFound(installationErr) {
+			return nil
+		}
+		return s.recordFailure(ctx, notice, fmt.Errorf("get notice installation: %w", installationErr), lastAttempt)
 	}
 	sender, senderErr := s.sender(installation)
 	if senderErr != nil {
-		return senderErr
+		return s.recordFailure(ctx, notice, senderErr, lastAttempt)
 	}
 	if sender == nil {
-		return nil
+		if notice.MessageRef != "" {
+			return client.SituationNotice.UpdateOneID(notice.ID).
+				SetStatus(sitnot.StatusPosted).
+				Exec(ctx)
+		}
+		return client.SituationNotice.UpdateOneID(notice.ID).
+			SetStatus(sitnot.StatusSkipped).
+			SetError(noticeOffReason).
+			Exec(ctx)
 	}
-	delivery, txErr := ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*noticeDelivery, error) {
-		// The post or edit runs while the notice row is locked: two syncs of one situation can overlap, and
-		// both would post a notice that has no message yet. The content is read under the lock, so the
-		// last sync to hold it sends the situation as it is then.
-		lockNotice := tx.SituationNotice.Query().
-			Where(sitnot.ID(notice.ID)).
-			ForUpdate(ent.KeyUpdateLock)
-		locked, lockErr := lockNotice.Only(ctx)
-		if lockErr != nil {
-			return nil, fmt.Errorf("lock situation notice: %w", lockErr)
+	content, contentErr := s.readContent(ctx, notice.SituationID)
+	if contentErr != nil {
+		return s.recordFailure(ctx, notice, fmt.Errorf("build situation notice: %w", contentErr), lastAttempt)
+	}
+	if notice.MessageRef == "" {
+		// A notice not posted yet goes to the installation's current channel, which an admin may have fixed.
+		notice.ChannelID = sender.SituationNoticeChannel()
+		if notice.ChannelID == "" {
+			return client.SituationNotice.UpdateOneID(notice.ID).
+				SetStatus(sitnot.StatusSkipped).
+				SetError(noticeOffReason).
+				Exec(ctx)
 		}
-		if locked.Status == sitnot.StatusSkipped {
-			return &noticeDelivery{notice: locked}, nil
-		}
-		content, contentErr := s.readContent(ctx, locked.SituationID)
-		if contentErr != nil {
-			return nil, fmt.Errorf("%w: %w", errNoticeBuild, contentErr)
-		}
+	}
 
-		update := tx.SituationNotice.UpdateOneID(locked.ID).
-			SetLastAttemptAt(s.clock.Now())
-		if locked.MessageRef == "" {
-			capped, capErr := s.capReached(ctx, tx, locked)
-			if capErr != nil {
-				return nil, capErr
-			}
-			if capped {
-				update.SetStatus(sitnot.StatusSkipped).SetError(noticeCapReason)
-				saved, saveErr := update.Save(ctx)
-				if saveErr != nil {
-					return nil, fmt.Errorf("skip situation notice: %w", saveErr)
-				}
-				return &noticeDelivery{notice: saved}, nil
-			}
+	markPosted := client.SituationNotice.UpdateOneID(notice.ID).
+		SetStatus(sitnot.StatusPosted).
+		ClearError()
+	digest := sender.SituationNoticeDigest(content)
+	if notice.MessageRef == "" || digest == "" || notice.ShownDigest != digest {
+		attemptedAt := s.clock.Now()
+		messageRef, sendErr := s.send(ctx, sender, notice, content)
+		if sendErr != nil {
+			return s.recordFailure(ctx, notice, sendErr, lastAttempt)
 		}
-
-		sendErr := s.send(ctx, sender, locked, content, update)
-		if sendErr == nil {
-			update.SetStatus(sitnot.StatusPosted).ClearError()
-		} else if lastAttempt {
-			update.SetStatus(sitnot.StatusFailed).SetError(s.deliveryErrorText(sendErr))
+		markPosted.SetShownDigest(digest).SetLastAttemptAt(attemptedAt)
+		if messageRef != "" {
+			markPosted.SetMessageRef(messageRef).SetChannelID(notice.ChannelID)
 		}
-		saved, saveErr := update.Save(ctx)
-		if saveErr != nil {
-			return nil, fmt.Errorf("save situation notice: %w", saveErr)
-		}
-		return &noticeDelivery{notice: saved, err: sendErr}, nil
-	})
-	if txErr != nil {
-		return fmt.Errorf("deliver situation notice: %w", txErr)
 	}
-	if delivery.err != nil {
-		return delivery.err
+	posted, saveErr := markPosted.Save(ctx)
+	if saveErr != nil {
+		return fmt.Errorf("save situation notice: %w", saveErr)
 	}
-	if delivery.notice.Status == sitnot.StatusPosted {
-		s.fillDetails(ctx, sender, delivery.notice)
-	}
+	s.fillDetails(ctx, sender, posted)
 	return nil
 }
 
-// send posts the notice when it has no message, otherwise edits it.
-func (s *SituationNoticeService) send(ctx context.Context, sender integrations.SituationNoticeSender, notice *ent.SituationNotice, content *integrations.SituationNoticeContent, update *ent.SituationNoticeUpdateOne) error {
-	if notice.MessageRef != "" {
-		return sender.UpdateSituationNotice(ctx, notice.ChannelID, notice.MessageRef, content)
+// send edits the notice's message, or posts it and returns its reference.
+func (s *SituationNoticeService) send(ctx context.Context, sender integrations.SituationNoticeSender, notice *ent.SituationNotice, content *integrations.SituationNoticeContent) (string, error) {
+	if notice.MessageRef == "" {
+		return sender.PostSituationNotice(ctx, notice.ChannelID, content)
 	}
-	messageRef, postErr := sender.PostSituationNotice(ctx, notice.ChannelID, content)
-	if postErr != nil {
-		return postErr
+	// An edit that fails may still have been applied, so until the provider confirms one, what the message
+	// shows is unknown and the next refresh edits it.
+	clearShown := s.db.Client(ctx).SituationNotice.UpdateOneID(notice.ID).
+		ClearShownDigest()
+	if clearErr := clearShown.Exec(ctx); clearErr != nil {
+		return "", fmt.Errorf("clear situation notice digest: %w", clearErr)
 	}
-	update.SetMessageRef(messageRef).SetFirstPostedAt(s.clock.Now())
-	return nil
+	return "", sender.UpdateSituationNotice(ctx, notice.ChannelID, notice.MessageRef, content)
+}
+
+// recordFailure returns the failed post or edit, so the job tries again. On the last attempt the notice fails
+// with the provider's reason; a posted notice keeps its message and link, so it shows that its update failed.
+func (s *SituationNoticeService) recordFailure(ctx context.Context, notice *ent.SituationNotice, sendErr error, lastAttempt bool) error {
+	if !lastAttempt {
+		return sendErr
+	}
+	failNotice := s.db.Client(ctx).SituationNotice.UpdateOneID(notice.ID).
+		SetStatus(sitnot.StatusFailed).
+		SetError(s.deliveryErrorText(sendErr)).
+		SetLastAttemptAt(s.clock.Now())
+	if failErr := failNotice.Exec(ctx); failErr != nil {
+		return errors.Join(sendErr, fmt.Errorf("fail situation notice: %w", failErr))
+	}
+	return sendErr
 }
 
 // fillDetails reads the posted notice's missing link and channel name. They do not fail the delivery: a

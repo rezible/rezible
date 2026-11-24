@@ -8,7 +8,6 @@ import { onDestroy } from "svelte";
 import RiPlugLine from "remixicon-svelte/icons/plug-line";
 import RiBuilding2Line from "remixicon-svelte/icons/building-2-line";
 import RiUserSettingsLine from "remixicon-svelte/icons/user-settings-line";
-import RiNotification3Line from "remixicon-svelte/icons/notification-3-line";
 import RiTeamLine from "remixicon-svelte/icons/team-line";
 import RiAlarmWarningLine from "remixicon-svelte/icons/alarm-warning-line";
 
@@ -18,7 +17,6 @@ const isOrgPath = (currPath: string) => orgPaths.some((p) => currPath.startsWith
 const makeSettingsSidebar = (isAdmin: boolean): AppSidebarModel => {
 	const personalItems: AppSidebarItem[] = [
 		{ label: "Preferences", href: "/settings/user", icon: RiUserSettingsLine },
-		{ label: "Notifications", href: "/settings/user/notifications", icon: RiNotification3Line },
 	];
 
 	let groups: AppSidebarModel["groups"] = [{ label: "Personal", items: personalItems }];

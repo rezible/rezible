@@ -89,6 +89,12 @@ func (_u *AgentSessionUpdate) SetInput(v []byte) *AgentSessionUpdate {
 	return _u
 }
 
+// ClearInput clears the value of the "input" field.
+func (_u *AgentSessionUpdate) ClearInput() *AgentSessionUpdate {
+	_u.mutation.ClearInput()
+	return _u
+}
+
 // SetMetadata sets the "metadata" field.
 func (_u *AgentSessionUpdate) SetMetadata(v map[string]interface{}) *AgentSessionUpdate {
 	_u.mutation.SetMetadata(v)
@@ -98,6 +104,26 @@ func (_u *AgentSessionUpdate) SetMetadata(v map[string]interface{}) *AgentSessio
 // ClearMetadata clears the value of the "metadata" field.
 func (_u *AgentSessionUpdate) ClearMetadata() *AgentSessionUpdate {
 	_u.mutation.ClearMetadata()
+	return _u
+}
+
+// SetTranscriptPrunedAt sets the "transcript_pruned_at" field.
+func (_u *AgentSessionUpdate) SetTranscriptPrunedAt(v time.Time) *AgentSessionUpdate {
+	_u.mutation.SetTranscriptPrunedAt(v)
+	return _u
+}
+
+// SetNillableTranscriptPrunedAt sets the "transcript_pruned_at" field if the given value is not nil.
+func (_u *AgentSessionUpdate) SetNillableTranscriptPrunedAt(v *time.Time) *AgentSessionUpdate {
+	if v != nil {
+		_u.SetTranscriptPrunedAt(*v)
+	}
+	return _u
+}
+
+// ClearTranscriptPrunedAt clears the value of the "transcript_pruned_at" field.
+func (_u *AgentSessionUpdate) ClearTranscriptPrunedAt() *AgentSessionUpdate {
+	_u.mutation.ClearTranscriptPrunedAt()
 	return _u
 }
 
@@ -368,11 +394,20 @@ func (_u *AgentSessionUpdate) sqlSave(ctx context.Context) (_node int, err error
 	if value, ok := _u.mutation.Input(); ok {
 		_spec.SetField(agentsession.FieldInput, field.TypeBytes, value)
 	}
+	if _u.mutation.InputCleared() {
+		_spec.ClearField(agentsession.FieldInput, field.TypeBytes)
+	}
 	if value, ok := _u.mutation.Metadata(); ok {
 		_spec.SetField(agentsession.FieldMetadata, field.TypeJSON, value)
 	}
 	if _u.mutation.MetadataCleared() {
 		_spec.ClearField(agentsession.FieldMetadata, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.TranscriptPrunedAt(); ok {
+		_spec.SetField(agentsession.FieldTranscriptPrunedAt, field.TypeTime, value)
+	}
+	if _u.mutation.TranscriptPrunedAtCleared() {
+		_spec.ClearField(agentsession.FieldTranscriptPrunedAt, field.TypeTime)
 	}
 	if _u.mutation.TurnsCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -673,6 +708,12 @@ func (_u *AgentSessionUpdateOne) SetInput(v []byte) *AgentSessionUpdateOne {
 	return _u
 }
 
+// ClearInput clears the value of the "input" field.
+func (_u *AgentSessionUpdateOne) ClearInput() *AgentSessionUpdateOne {
+	_u.mutation.ClearInput()
+	return _u
+}
+
 // SetMetadata sets the "metadata" field.
 func (_u *AgentSessionUpdateOne) SetMetadata(v map[string]interface{}) *AgentSessionUpdateOne {
 	_u.mutation.SetMetadata(v)
@@ -682,6 +723,26 @@ func (_u *AgentSessionUpdateOne) SetMetadata(v map[string]interface{}) *AgentSes
 // ClearMetadata clears the value of the "metadata" field.
 func (_u *AgentSessionUpdateOne) ClearMetadata() *AgentSessionUpdateOne {
 	_u.mutation.ClearMetadata()
+	return _u
+}
+
+// SetTranscriptPrunedAt sets the "transcript_pruned_at" field.
+func (_u *AgentSessionUpdateOne) SetTranscriptPrunedAt(v time.Time) *AgentSessionUpdateOne {
+	_u.mutation.SetTranscriptPrunedAt(v)
+	return _u
+}
+
+// SetNillableTranscriptPrunedAt sets the "transcript_pruned_at" field if the given value is not nil.
+func (_u *AgentSessionUpdateOne) SetNillableTranscriptPrunedAt(v *time.Time) *AgentSessionUpdateOne {
+	if v != nil {
+		_u.SetTranscriptPrunedAt(*v)
+	}
+	return _u
+}
+
+// ClearTranscriptPrunedAt clears the value of the "transcript_pruned_at" field.
+func (_u *AgentSessionUpdateOne) ClearTranscriptPrunedAt() *AgentSessionUpdateOne {
+	_u.mutation.ClearTranscriptPrunedAt()
 	return _u
 }
 
@@ -982,11 +1043,20 @@ func (_u *AgentSessionUpdateOne) sqlSave(ctx context.Context) (_node *AgentSessi
 	if value, ok := _u.mutation.Input(); ok {
 		_spec.SetField(agentsession.FieldInput, field.TypeBytes, value)
 	}
+	if _u.mutation.InputCleared() {
+		_spec.ClearField(agentsession.FieldInput, field.TypeBytes)
+	}
 	if value, ok := _u.mutation.Metadata(); ok {
 		_spec.SetField(agentsession.FieldMetadata, field.TypeJSON, value)
 	}
 	if _u.mutation.MetadataCleared() {
 		_spec.ClearField(agentsession.FieldMetadata, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.TranscriptPrunedAt(); ok {
+		_spec.SetField(agentsession.FieldTranscriptPrunedAt, field.TypeTime, value)
+	}
+	if _u.mutation.TranscriptPrunedAtCleared() {
+		_spec.ClearField(agentsession.FieldTranscriptPrunedAt, field.TypeTime)
 	}
 	if _u.mutation.TurnsCleared() {
 		edge := &sqlgraph.EdgeSpec{

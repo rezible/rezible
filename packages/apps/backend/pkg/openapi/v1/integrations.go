@@ -67,14 +67,15 @@ func (o operations) RegisterIntegrations(api huma.API) {
 
 type (
 	InstallableIntegration struct {
-		Name         string                       `json:"name"`
-		DisplayName  string                       `json:"displayName"`
-		Description  string                       `json:"description"`
-		Provider     string                       `json:"provider"`
-		MaxInstalls  *int                         `json:"maxInstalls,omitempty"`
-		OAuthInstall bool                         `json:"oauthInstall"`
-		Capabilities []string                     `json:"capabilities"`
-		Links        []InstallableIntegrationLink `json:"links"`
+		Name           string                       `json:"name"`
+		DisplayName    string                       `json:"displayName"`
+		Description    string                       `json:"description"`
+		Provider       string                       `json:"provider"`
+		MaxInstalls    *int                         `json:"maxInstalls,omitempty"`
+		OAuthInstall   bool                         `json:"oauthInstall"`
+		Capabilities   []string                     `json:"capabilities"`
+		Links          []InstallableIntegrationLink `json:"links"`
+		ReceivesEvents bool                         `json:"receivesEvents" doc:"Whether installations send Rezible events, as they happen or by sync"`
 	}
 
 	InstallableIntegrationLink struct {
@@ -97,6 +98,8 @@ type (
 		WebhookUrlIssued        bool              `json:"webhookUrlIssued" doc:"Whether a webhook URL has been issued; issuing another replaces it"`
 		UserSettings            map[string]any    `json:"userSettings"`
 		Capabilities            []string          `json:"capabilities"`
+		LastEventReceivedAt     *time.Time        `json:"lastEventReceivedAt" doc:"When the installation last sent new events, updated at most once a minute; null if it never has"`
+		LastSyncedAt            *time.Time        `json:"lastSyncedAt" doc:"When a sync of the installation's sources last finished without errors; null if none has"`
 	}
 
 	IntegrationOAuthInstallResult struct {
@@ -165,14 +168,15 @@ func InstallableIntegrationFromPackage(p rez.IntegrationDefinition) InstallableI
 		links = append(links, apiLink)
 	}
 	return InstallableIntegration{
-		Name:         p.Name(),
-		DisplayName:  p.DisplayName(),
-		Description:  p.Description(),
-		Provider:     p.Provider(),
-		OAuthInstall: p.OAuthInstallRequired(),
-		MaxInstalls:  p.MaxInstalls(),
-		Capabilities: p.Capabilities(),
-		Links:        links,
+		ReceivesEvents: integrations.ReceivesEvents(p),
+		Name:           p.Name(),
+		DisplayName:    p.DisplayName(),
+		Description:    p.Description(),
+		Provider:       p.Provider(),
+		OAuthInstall:   p.OAuthInstallRequired(),
+		MaxInstalls:    p.MaxInstalls(),
+		Capabilities:   p.Capabilities(),
+		Links:          links,
 	}
 }
 
@@ -193,6 +197,10 @@ func IntegrationInstallationFromRez(ii rez.InstalledIntegration) IntegrationInst
 		Capabilities:            ii.Capabilities(),
 		// Ent scans a NULL hash into an empty slice, not a nil pointer.
 		WebhookUrlIssued: intg.WebhookTokenHash != nil && len(*intg.WebhookTokenHash) > 0,
+	}
+	if activity := intg.Edges.Activity; activity != nil {
+		attrs.LastEventReceivedAt = activity.LastEventReceivedAt
+		attrs.LastSyncedAt = activity.LastSyncedAt
 	}
 	if withMetadata, ok := ii.(integrations.InstalledIntegrationWithMetadata); ok {
 		attrs.Metadata = withMetadata.Metadata()

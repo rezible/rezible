@@ -4,6 +4,8 @@
 	import Filters from "$features/situations/components/situation-filters/SituationFilters.svelte";
 	import Row from "$features/situations/components/situation-row/SituationRow.svelte";
 	import { Button } from "$components/ui/button";
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
+	import IntegrationsLink from "$components/common/integrations-link/IntegrationsLink.svelte";
 	import FilterPage from "$components/layout/filter-page/FilterPage.svelte";
 	import LoadingQueryWrapper from "$components/layout/loading-query-wrapper/LoadingQueryWrapper.svelte";
 	import ListSkeleton from "$components/layout/list-skeleton/ListSkeleton.svelte";
@@ -40,18 +42,26 @@
 				<ListSkeleton label="Loading situations" />
 			{/snippet}
 			{#snippet empty()}
-				<div
-					class="flex flex-col items-start gap-2 rounded-lg border bg-card p-6 text-sm text-muted-foreground"
-				>
-					{#if controller.activeFilterCount > 0}
-						<p>No {controller.activeStatus.label.toLowerCase()} situations match this search.</p>
-						<Button variant="link" size="inline" onclick={controller.clearSearch}>
-							Clear search
-						</Button>
-					{:else}
-						<p>{controller.activeStatus.emptyMessage}</p>
-					{/if}
-				</div>
+				{#if controller.activeFilterCount > 0}
+					<EmptyState
+						message="No {controller.activeStatus.label.toLowerCase()} situations match this search."
+					>
+						{#snippet actions()}
+							<Button variant="link" size="inline" onclick={controller.clearSearch}>
+								Clear search
+							</Button>
+						{/snippet}
+					</EmptyState>
+				{:else}
+					<EmptyState
+						message={controller.activeStatus.emptyMessage}
+						detail="Situations open from the alerts that connected alert sources send."
+					>
+						{#snippet actions()}
+							<IntegrationsLink />
+						{/snippet}
+					</EmptyState>
+				{/if}
 			{/snippet}
 			{#snippet view(situations)}
 				<ul class="divide-y overflow-hidden rounded-lg border bg-card">

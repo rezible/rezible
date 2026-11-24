@@ -15,6 +15,7 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/eventannotation"
+	intgactivity "github.com/rezible/rezible/ent/integrationactivity"
 	ne "github.com/rezible/rezible/ent/normalizedevent"
 	nep "github.com/rezible/rezible/ent/normalizedeventprojection"
 	"github.com/rezible/rezible/pkg/errs"
@@ -102,6 +103,8 @@ func (s *ProviderEventPipelineServiceSuite) TestIngestProcessAndProjectEndToEnd(
 	svc := s.newPipelineService(tdb, jobSvc, projector)
 
 	ev := s.makeTestEvent()
+	integrationID := createTestIntegration(ctx, s.Require(), tdb, "installation-1").ID
+	ev.IntegrationID = &integrationID
 
 	var capturedProcessArgs *jobs.ProcessProviderEventArgs
 	jobSvc.EXPECT().
@@ -143,6 +146,7 @@ func (s *ProviderEventPipelineServiceSuite) TestIngestProcessAndProjectEndToEnd(
 	s.Equal(pipelineTestProvider, normalized.Provider)
 	s.Equal(pipelineTestNamespace, normalized.ProviderNamespace)
 	s.Equal(pipelineTestSource, normalized.ProviderEventSource)
+	s.Equal(ev.IntegrationID, normalized.IntegrationID)
 	s.Equal("subject-1", normalized.ProviderResourceRef)
 	s.Equal("pipeline_test", normalized.Kind)
 	s.Equal(`{"summary": "processed subject-1"}`, string(normalized.Attributes))
@@ -185,6 +189,8 @@ func (s *ProviderEventPipelineServiceSuite) TestIngesterProcessesAndProjectsDire
 func (s *ProviderEventPipelineServiceSuite) TestSyncEventsEnqueuesEventPointers() {
 	ctx, tdb := s.SetupTestDatabase()
 	event := s.makeTestEvent()
+	integrationID := createTestIntegration(ctx, s.Require(), tdb, "installation-1").ID
+	event.IntegrationID = &integrationID
 
 	secondEvent := event
 	secondEvent.ProviderEventRef = "second-event"
@@ -214,9 +220,14 @@ func (s *ProviderEventPipelineServiceSuite) TestSyncEventsEnqueuesEventPointers(
 	}
 
 	svc := s.newPipelineService(tdb, jq, nil)
-	result := svc.SyncEvents(ctx, providerEventQuerierFunc(querierFn), make(rez.ProviderEventSourceCursors))
+	result := svc.SyncEvents(ctx, integrationID, providerEventQuerierFunc(querierFn), make(rez.ProviderEventSourceCursors))
 	s.Require().Empty(result.SyncErrors)
 	s.Equal(2, result.EventsIngested)
+	activity, activityErr := tdb.Client(ctx).IntegrationActivity.Query().
+		Where(intgactivity.IntegrationID(integrationID)).
+		Only(ctx)
+	s.Require().NoError(activityErr)
+	s.NotNil(activity.LastSyncedAt, "a sync without errors is recorded")
 }
 
 func (s *ProviderEventPipelineServiceSuite) TestIngestManyQueuesAllEventsInOneInsert() {
@@ -241,6 +252,55 @@ func (s *ProviderEventPipelineServiceSuite) TestIngestManyQueuesAllEventsInOneIn
 
 	svc := s.newPipelineService(tdb, jq, nil)
 	s.Require().NoError(svc.IngestMany(ctx, []rez.ProviderEvent{event, secondEvent}))
+}
+
+func (s *ProviderEventPipelineServiceSuite) TestIngestRecordsWhenTheIntegrationLastSentEvents() {
+	ctx, tdb := s.SetupTestDatabase()
+	event := s.makeTestEvent()
+	integrationID := createTestIntegration(ctx, s.Require(), tdb, "installation-1").ID
+	event.IntegrationID = &integrationID
+	lastReceived := func() *time.Time {
+		activity, activityErr := tdb.Client(ctx).IntegrationActivity.Query().
+			Where(intgactivity.IntegrationID(integrationID)).
+			Only(ctx)
+		s.Require().NoError(activityErr)
+		return activity.LastEventReceivedAt
+	}
+
+	jq := mocks.NewMockJobService(s.T())
+	jq.EXPECT().InsertMany(mock.Anything, mock.Anything).Return([]*rivertype.JobInsertResult{{}}, nil)
+
+	s.Require().NoError(s.newPipelineService(tdb, jq, nil).IngestMany(ctx, []rez.ProviderEvent{event}))
+	first := lastReceived()
+	s.Require().NotNil(first, "first delivery is recorded")
+
+	s.Require().NoError(s.newPipelineService(tdb, jq, nil).IngestMany(ctx, []rez.ProviderEvent{event}))
+	s.True(first.Equal(*lastReceived()), "a delivery within a minute of the last is not written")
+}
+
+func (s *ProviderEventPipelineServiceSuite) TestSyncOfOnlyKnownEventsDoesNotCountAsReceived() {
+	ctx, tdb := s.SetupTestDatabase()
+	event := s.makeTestEvent()
+	integrationID := createTestIntegration(ctx, s.Require(), tdb, "installation-1").ID
+	event.IntegrationID = &integrationID
+
+	jq := mocks.NewMockJobService(s.T())
+	jq.EXPECT().InsertMany(mock.Anything, mock.Anything).
+		Return([]*rivertype.JobInsertResult{{UniqueSkippedAsDuplicate: true}}, nil).
+		Once()
+	svc := s.newPipelineService(tdb, jq, nil)
+	querier := func(yield func(*rez.ProviderEventQueryResult, error) bool) {
+		yield(&rez.ProviderEventQueryResult{Event: event}, nil)
+	}
+
+	result := svc.SyncEvents(ctx, integrationID, providerEventQuerierFunc(querier), rez.ProviderEventSourceCursors{})
+	s.Require().Empty(result.SyncErrors)
+	s.Equal(1, result.NumDuplicates)
+	activity, activityErr := tdb.Client(ctx).IntegrationActivity.Query().
+		Where(intgactivity.IntegrationID(integrationID)).
+		Only(ctx)
+	s.Require().NoError(activityErr)
+	s.Nil(activity.LastEventReceivedAt)
 }
 
 func (s *ProviderEventPipelineServiceSuite) TestIngestManyQueuesNothingWhenAnyEventIsInvalid() {
@@ -754,6 +814,7 @@ func (listingTestProcessor) ProcessProviderEvent(_ context.Context, ev rez.Provi
 
 func (s *ProviderEventPipelineServiceSuite) TestSyncedListingIsIngestedOnce() {
 	ctx, tdb := s.SetupTestDatabase()
+	integrationID := createTestIntegration(ctx, s.Require(), tdb, "installation-1").ID
 	const listingProvider = "listing"
 
 	var processArgs []*jobs.ProcessProviderEventArgs
@@ -793,7 +854,7 @@ func (s *ProviderEventPipelineServiceSuite) TestSyncedListingIsIngestedOnce() {
 			yield(&rez.ProviderEventQueryResult{Event: listing, ProviderEventSourceCursorAfter: new("services")}, nil)
 		}
 		processArgs = nil
-		result := svc.SyncEvents(ctx, providerEventQuerierFunc(querier), rez.ProviderEventSourceCursors{})
+		result := svc.SyncEvents(ctx, integrationID, providerEventQuerierFunc(querier), rez.ProviderEventSourceCursors{})
 		s.Require().Empty(result.SyncErrors)
 		s.Require().Len(processArgs, 1)
 		s.Require().NoError(svc.HandleProcessEventJob(ctx, processArgs[0]))

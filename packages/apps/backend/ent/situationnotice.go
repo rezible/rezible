@@ -31,7 +31,7 @@ type SituationNotice struct {
 	SituationID uuid.UUID `json:"situation_id,omitempty"`
 	// The installation that posts it
 	IntegrationID uuid.UUID `json:"integration_id,omitempty"`
-	// The installation's notice channel when the notice was created
+	// The channel the message is posted to; until it is posted, the installation's current notice channel
 	ChannelID string `json:"channel_id,omitempty"`
 	// The channel's name, as the provider last reported it
 	ChannelName string `json:"channel_name,omitempty"`
@@ -39,14 +39,14 @@ type SituationNotice struct {
 	MessageRef string `json:"message_ref,omitempty"`
 	// Permalink holds the value of the "permalink" field.
 	Permalink string `json:"permalink,omitempty"`
-	// Status holds the value of the "status" field.
+	// The installation's digest of what the message shows, once the provider confirmed it; an edit that would show the same is skipped
+	ShownDigest string `json:"shown_digest,omitempty"`
+	// sending while a delivery job is queued or running
 	Status situationnotice.Status `json:"status,omitempty"`
 	// Why the last delivery failed, or why the notice was skipped
 	Error string `json:"error,omitempty"`
 	// LastAttemptAt holds the value of the "last_attempt_at" field.
 	LastAttemptAt *time.Time `json:"last_attempt_at,omitempty"`
-	// When the message was first posted; the hourly notice limit counts these
-	FirstPostedAt *time.Time `json:"first_posted_at,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the SituationNoticeQuery when eager-loading is set.
 	Edges        SituationNoticeEdges `json:"edges"`
@@ -106,9 +106,9 @@ func (*SituationNotice) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case situationnotice.FieldTenantID:
 			values[i] = new(sql.NullInt64)
-		case situationnotice.FieldChannelID, situationnotice.FieldChannelName, situationnotice.FieldMessageRef, situationnotice.FieldPermalink, situationnotice.FieldStatus, situationnotice.FieldError:
+		case situationnotice.FieldChannelID, situationnotice.FieldChannelName, situationnotice.FieldMessageRef, situationnotice.FieldPermalink, situationnotice.FieldShownDigest, situationnotice.FieldStatus, situationnotice.FieldError:
 			values[i] = new(sql.NullString)
-		case situationnotice.FieldCreatedAt, situationnotice.FieldUpdatedAt, situationnotice.FieldLastAttemptAt, situationnotice.FieldFirstPostedAt:
+		case situationnotice.FieldCreatedAt, situationnotice.FieldUpdatedAt, situationnotice.FieldLastAttemptAt:
 			values[i] = new(sql.NullTime)
 		case situationnotice.FieldID, situationnotice.FieldSituationID, situationnotice.FieldIntegrationID:
 			values[i] = new(uuid.UUID)
@@ -187,6 +187,12 @@ func (_m *SituationNotice) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.Permalink = value.String
 			}
+		case situationnotice.FieldShownDigest:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field shown_digest", values[i])
+			} else if value.Valid {
+				_m.ShownDigest = value.String
+			}
 		case situationnotice.FieldStatus:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field status", values[i])
@@ -205,13 +211,6 @@ func (_m *SituationNotice) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.LastAttemptAt = new(time.Time)
 				*_m.LastAttemptAt = value.Time
-			}
-		case situationnotice.FieldFirstPostedAt:
-			if value, ok := values[i].(*sql.NullTime); !ok {
-				return fmt.Errorf("unexpected type %T for field first_posted_at", values[i])
-			} else if value.Valid {
-				_m.FirstPostedAt = new(time.Time)
-				*_m.FirstPostedAt = value.Time
 			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
@@ -291,6 +290,9 @@ func (_m *SituationNotice) String() string {
 	builder.WriteString("permalink=")
 	builder.WriteString(_m.Permalink)
 	builder.WriteString(", ")
+	builder.WriteString("shown_digest=")
+	builder.WriteString(_m.ShownDigest)
+	builder.WriteString(", ")
 	builder.WriteString("status=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Status))
 	builder.WriteString(", ")
@@ -299,11 +301,6 @@ func (_m *SituationNotice) String() string {
 	builder.WriteString(", ")
 	if v := _m.LastAttemptAt; v != nil {
 		builder.WriteString("last_attempt_at=")
-		builder.WriteString(v.Format(time.ANSIC))
-	}
-	builder.WriteString(", ")
-	if v := _m.FirstPostedAt; v != nil {
-		builder.WriteString("first_posted_at=")
 		builder.WriteString(v.Format(time.ANSIC))
 	}
 	builder.WriteByte(')')

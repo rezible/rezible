@@ -48,9 +48,10 @@ func (deploymentPreset) MapDelivery(integrationID uuid.UUID, body []byte, receiv
 		return nil, &fieldError{field: "body", reason: "must be a JSON object"}
 	}
 	m := reportMapper{
-		namespace:  integrationID.String(),
-		fields:     fields,
-		receivedAt: receivedAt.UTC(),
+		integrationID: integrationID,
+		namespace:     integrationID.String(),
+		fields:        fields,
+		receivedAt:    receivedAt.UTC(),
 	}
 	report, mapErr := m.mapReport()
 	if mapErr != nil {
@@ -61,6 +62,7 @@ func (deploymentPreset) MapDelivery(integrationID uuid.UUID, body []byte, receiv
 		return nil, fmt.Errorf("encode deployment report: %w", encodeErr)
 	}
 	event := &rez.ProviderEvent{
+		IntegrationID:       &m.integrationID,
 		Provider:            ProviderName,
 		ProviderNamespace:   m.namespace,
 		ProviderEventSource: presetDeployment,
@@ -133,9 +135,10 @@ func (f reportFields) required(name string) (string, error) {
 }
 
 type reportMapper struct {
-	namespace  string
-	fields     reportFields
-	receivedAt time.Time
+	integrationID uuid.UUID
+	namespace     string
+	fields        reportFields
+	receivedAt    time.Time
 }
 
 func (m *reportMapper) mapReport() (*deploymentReport, error) {
@@ -163,7 +166,7 @@ func (m *reportMapper) mapReport() (*deploymentReport, error) {
 		ExternalID: externalID,
 		Status:     status,
 		Service:    m.serviceObservation(serviceValue, serviceName),
-		Environment: projections.DeploymentEnvironment{
+		Environment: projections.Environment{
 			Name:        environmentName,
 			DisplayName: environmentValue,
 		},

@@ -129,7 +129,7 @@ func (i *Integration) CheckInstallRequirements(state *integrations.IntegrationIn
 var channelIDPattern = regexp.MustCompile(`^[CG][A-Z0-9]{2,}$`)
 
 func (i *Integration) ValidateUserSettings(m []byte) error {
-	settings, decodeErr := integrations.DecodeUserSettings[UserSettings](m)
+	settings, decodeErr := integrations.DecodeUserSettings[UserSettings](m, integrations.SubmittedSettings)
 	if decodeErr != nil {
 		return decodeErr
 	}
@@ -156,7 +156,7 @@ func (i *Integration) makeInstalledIntegration(intg *ent.Integration) (*Installe
 	if cfgErr != nil {
 		return nil, cfgErr
 	}
-	settings, decErr := integrations.DecodeUserSettings[UserSettings](intg.UserSettings)
+	settings, decErr := integrations.DecodeUserSettings[UserSettings](intg.UserSettings, integrations.StoredSettings)
 	if decErr != nil {
 		return nil, decErr
 	}
@@ -200,8 +200,6 @@ type UserSettingsIncidents struct {
 	// AnnouncementChannelID is where new incidents are announced; empty uses the channel chosen at install.
 	AnnouncementChannelID string `json:"announcement_channel_id"`
 	ChannelNamePattern    string `json:"channel_name_pattern"`
-	// AutoCreateVideoConference is accepted and ignored.
-	AutoCreateVideoConference bool `json:"auto_create_video_conference"`
 }
 
 var defaultIncidentPreferences = UserSettingsIncidents{
@@ -210,7 +208,7 @@ var defaultIncidentPreferences = UserSettingsIncidents{
 
 // readIncidentSettings decodes the installation's settings, with the defaults for missing keys.
 func readIncidentSettings(intg *ent.Integration) (*UserSettingsIncidents, error) {
-	settings, decodeErr := integrations.DecodeUserSettings[UserSettings](intg.UserSettings)
+	settings, decodeErr := integrations.DecodeUserSettings[UserSettings](intg.UserSettings, integrations.StoredSettings)
 	if decodeErr != nil {
 		return nil, fmt.Errorf("decode slack incidents settings: %w", decodeErr)
 	}

@@ -244,6 +244,30 @@ func TestReadLimits(t *testing.T) {
 		require.Equal(t, []string{"kept the first 20 of 25 series, ordered by labels"}, result.Read.Limits)
 	})
 
+	t.Run("series matching a kept label set come first", func(t *testing.T) {
+		fake := newFakeGrafana(t)
+		series := make([]testSeries, 0, 25)
+		for i := range 25 {
+			s := testSeries{
+				labels: map[string]string{"__name__": "up", "instance": fmt.Sprintf("host-%02d", i)},
+				points: map[time.Time]float64{testEnd: 1},
+			}
+			series = append(series, s)
+		}
+		fake.respond("prometheus", "/api/v1/query_range", http.StatusOK, matrixBody(t, series...))
+		installed := fake.install(testSettings)
+
+		keep := []map[string]string{{"instance": "host-23", "alertname": "HostDown"}, {"job": "node"}}
+		params := integrations.MetricRangeParams{Query: "up", Start: testStart, End: testEnd, KeepFirst: keep}
+		result, rangeErr := installed.QueryMetricRange(t.Context(), params)
+
+		require.NoError(t, rangeErr)
+		require.Len(t, result.Series, 20)
+		require.Equal(t, "host-23", result.Series[0].Labels["instance"], "a match is kept though it sorts after the first 20")
+		require.Equal(t, "host-00", result.Series[1].Labels["instance"], "a label set sharing no label matches nothing")
+		require.Equal(t, []string{"kept the first 20 of 25 series, matching series first, then ordered by labels"}, result.Read.Limits)
+	})
+
 	t.Run("metric names beyond 200 are dropped in sorted order", func(t *testing.T) {
 		fake := newFakeGrafana(t)
 		names := make([]string, 0, 250)
@@ -433,6 +457,21 @@ func TestGrafanaErrorsAreReported(t *testing.T) {
 		require.NotContains(t, searchErr.Error(), strings.Repeat("x", 301))
 	})
 
+	t.Run("a response over 5 MB is an error", func(t *testing.T) {
+		fake := newFakeGrafana(t)
+		fake.respond("prometheus", "/api/v1/query_range", http.StatusOK, strings.Repeat(" ", integrations.MaxTelemetryResponseBytes)+matrixBody(t))
+		installed := fake.install(testSettings)
+
+		params := integrations.MetricRangeParams{Query: "up", Start: testStart, End: testEnd}
+		result, rangeErr := installed.QueryMetricRange(t.Context(), params)
+
+		require.ErrorIs(t, rangeErr, integrations.ErrResponseTooLarge)
+		require.NotNil(t, result, "a sent query that failed keeps its read")
+		require.Equal(t, "prometheus", result.Read.DataSourceUID)
+		require.NotEmpty(t, result.Read.ExploreURL)
+		require.Empty(t, result.Series)
+	})
+
 	t.Run("a read without a data source is an error", func(t *testing.T) {
 		fake := newFakeGrafana(t)
 		installed := fake.install(map[string]any{})
@@ -449,6 +488,35 @@ func TestGrafanaErrorsAreReported(t *testing.T) {
 		require.Error(t, fake.install(map[string]any{}).CheckLogsAvailable())
 		require.NoError(t, fake.install(testSettings).CheckLogsAvailable())
 		require.Empty(t, fake.requests)
+	})
+}
+
+func TestAlertingRulesAreListedByName(t *testing.T) {
+	fake := newFakeGrafana(t)
+	fake.respond("prometheus", "/api/v1/rules", http.StatusOK, successBody(t, map[string]any{
+		"groups": []any{map[string]any{
+			"name": "checkout",
+			"file": "/etc/prometheus/alerts.yaml",
+			"rules": []any{
+				map[string]any{"name": "CheckoutHighErrorRate", "query": "errors > 0.05", "type": "alerting"},
+				map[string]any{"name": "CheckoutHighErrorRate", "query": "sum(errors)", "type": "recording"},
+			},
+		}},
+	}))
+	installed := fake.install(testSettings)
+
+	rules, listErr := installed.ListAlertingRules(t.Context(), "CheckoutHighErrorRate")
+
+	require.NoError(t, listErr)
+	require.Equal(t, []integrations.AlertingRule{{Name: "CheckoutHighErrorRate", Query: "errors > 0.05"}}, rules)
+	query := fake.onlyRequest().URL.Query()
+	require.Equal(t, "alert", query.Get("type"))
+	require.Equal(t, []string{"CheckoutHighErrorRate"}, query["rule_name[]"])
+
+	t.Run("metrics are unavailable without a metrics data source", func(t *testing.T) {
+		noDataSource := fake.install(map[string]any{})
+		require.EqualError(t, noDataSource.CheckMetricsAvailable(), "no metrics data source configured")
+		require.NoError(t, installed.CheckMetricsAvailable())
 	})
 }
 

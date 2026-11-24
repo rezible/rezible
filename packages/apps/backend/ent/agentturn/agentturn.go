@@ -67,6 +67,8 @@ const (
 	EdgeArtifacts = "artifacts"
 	// EdgeProviderReads holds the string denoting the provider_reads edge name in mutations.
 	EdgeProviderReads = "provider_reads"
+	// EdgeBindings holds the string denoting the bindings edge name in mutations.
+	EdgeBindings = "bindings"
 	// Table holds the table name of the agentturn in the database.
 	Table = "agent_turns"
 	// TenantTable is the table that holds the tenant relation/edge.
@@ -111,6 +113,13 @@ const (
 	ProviderReadsInverseTable = "agent_provider_reads"
 	// ProviderReadsColumn is the table column denoting the provider_reads relation/edge.
 	ProviderReadsColumn = "agent_turn_id"
+	// BindingsTable is the table that holds the bindings relation/edge.
+	BindingsTable = "agent_session_bindings"
+	// BindingsInverseTable is the table name for the AgentSessionBinding entity.
+	// It exists in this package in order to avoid circular dependency with the "agentsessionbinding" package.
+	BindingsInverseTable = "agent_session_bindings"
+	// BindingsColumn is the table column denoting the bindings relation/edge.
+	BindingsColumn = "agent_turn_id"
 )
 
 // Columns holds all SQL columns for agentturn fields.
@@ -377,6 +386,20 @@ func ByProviderReads(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
 		sqlgraph.OrderByNeighborTerms(s, newProviderReadsStep(), append([]sql.OrderTerm{term}, terms...)...)
 	}
 }
+
+// ByBindingsCount orders the results by bindings count.
+func ByBindingsCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newBindingsStep(), opts...)
+	}
+}
+
+// ByBindings orders the results by bindings terms.
+func ByBindings(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newBindingsStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
 func newTenantStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
@@ -417,6 +440,13 @@ func newProviderReadsStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(ProviderReadsInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, false, ProviderReadsTable, ProviderReadsColumn),
+	)
+}
+func newBindingsStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(BindingsInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, BindingsTable, BindingsColumn),
 	)
 }
 

@@ -34,8 +34,8 @@
 		<Dialog.Header>
 			<Dialog.Title>Mute situation</Dialog.Title>
 			<Dialog.Description>
-				A muted situation keeps its evidence and still gathers matching observations, but is not assessed,
-				raised or investigated.
+				A muted situation keeps its evidence and still gathers matching observations, but is not
+				assessed, raised or investigated.
 			</Dialog.Description>
 		</Dialog.Header>
 
@@ -108,8 +108,9 @@
 		<AlertDialog.Header>
 			<AlertDialog.Title>Close situation?</AlertDialog.Title>
 			<AlertDialog.Description>
-				Closing means the noteworthy activity is over. A closed situation stays closed; later matching
-				activity starts a new situation linked to this one.
+				Closing records that a person closed this situation. It does not mean its alerts have stopped.
+				A closed situation stays closed; later matching activity starts a new situation linked to this
+				one.
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>

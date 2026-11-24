@@ -17,6 +17,7 @@ import (
 	"github.com/riverqueue/river/rivertype"
 
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/execution"
 	"github.com/rezible/rezible/pkg/jobs"
 )
@@ -44,18 +45,23 @@ func NewJobService(cfg rez.Config, pool *pgxpool.Pool) (*JobService, error) {
 	})
 
 	s.config = &river.Config{
-		Schema:            SchemaName,
-		Logger:            slog.New(riverLogHandler{Handler: slog.Default().With("component", "river").Handler()}),
-		ErrorHandler:      jobErrorHandler{},
-		MaxAttempts:       3,
-		SoftStopTimeout:   5 * time.Second,
-		FetchPollInterval: cfg.Jobs.FetchPollInterval,
-		FetchCooldown:     cfg.Jobs.FetchCooldown,
+		Schema:          SchemaName,
+		Logger:          slog.New(riverLogHandler{Handler: slog.Default().With("component", "river").Handler()}),
+		ErrorHandler:    jobErrorHandler{},
+		MaxAttempts:     3,
+		SoftStopTimeout: 5 * time.Second,
+		// Finished jobs hold raw provider payloads in their arguments, so their retention is stated here rather
+		// than left to River's defaults.
+		CompletedJobRetentionPeriod: 24 * time.Hour,
+		CancelledJobRetentionPeriod: 24 * time.Hour,
+		DiscardedJobRetentionPeriod: 7 * 24 * time.Hour,
+		FetchPollInterval:           cfg.Jobs.FetchPollInterval,
+		FetchCooldown:               cfg.Jobs.FetchCooldown,
 		// The telemetry middleware starts each job's work span in a new trace, linked to the span that
 		// inserted the job. The execution context is restored inside it, so the span carries the job's identity.
 		Middleware: []rivertype.Middleware{
 			telemetryMiddleware,
-			&accessContextMiddleware{},
+			&accessContextMiddleware{pool: pool},
 		},
 		Queues: map[string]river.QueueConfig{
 			river.QueueDefault:   {MaxWorkers: 20},
@@ -114,6 +120,12 @@ func (s *JobService) Run(ctx context.Context, ready chan<- struct{}) error {
 	close(ready)
 	<-client.Stopped()
 	return nil
+}
+
+// StopTimeout is how long running jobs have to finish once shutdown starts. Jobs still running then are
+// cancelled.
+func (s *JobService) StopTimeout() time.Duration {
+	return 20 * time.Second
 }
 
 func (s *JobService) Shutdown(ctx context.Context) error {
@@ -185,4 +197,42 @@ func (s *JobService) Cancel(ctx context.Context, jobID int64) error {
 		return fmt.Errorf("cancel job: %w", cancelErr)
 	}
 	return nil
+}
+
+// tenantJobs matches the jobs that run for a tenant: their execution context names it.
+var tenantJobs = execution.TenantIDSQL(jobExecutionContextSQL) + " = $1"
+
+// DeleteTenantJobs deletes the tenant's jobs in every state except running, and cancels its running jobs, whose
+// records end as cancelled once their workers stop. It runs in the transaction in ctx, which must be the
+// system's.
+func (s *JobService) DeleteTenantJobs(ctx context.Context, tenantID int) (cancelled int, deleted int, deleteErr error) {
+	if !execution.GetContext(ctx).IsSystem() {
+		return 0, 0, fmt.Errorf("%w: only the system can delete a tenant's jobs", errs.ErrForbidden)
+	}
+	isTx, pgxTx, txErr := s.extractContextPgxTx(ctx)
+	if !isTx {
+		return 0, 0, fmt.Errorf("deleting a tenant's jobs needs a transaction")
+	}
+	if txErr != nil {
+		return 0, 0, fmt.Errorf("extract pgx tx: %w", txErr)
+	}
+	// Deleting first locks the jobs it deletes, so none of them starts running after the running jobs are read.
+	deletedJobs, execErr := pgxTx.Exec(ctx, "DELETE FROM river.river_job WHERE state <> 'running' AND "+tenantJobs, tenantID)
+	if execErr != nil {
+		return 0, 0, fmt.Errorf("delete jobs: %w", execErr)
+	}
+	rows, queryErr := pgxTx.Query(ctx, "SELECT id FROM river.river_job WHERE state = 'running' AND "+tenantJobs, tenantID)
+	if queryErr != nil {
+		return 0, 0, fmt.Errorf("list running jobs: %w", queryErr)
+	}
+	runningIDs, collectErr := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if collectErr != nil {
+		return 0, 0, fmt.Errorf("list running jobs: %w", collectErr)
+	}
+	for _, jobID := range runningIDs {
+		if cancelErr := s.Cancel(ctx, jobID); cancelErr != nil {
+			return 0, 0, cancelErr
+		}
+	}
+	return len(runningIDs), int(deletedJobs.RowsAffected()), nil
 }

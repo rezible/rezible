@@ -79,6 +79,20 @@ func (_c *InvestigationCreate) SetSystemAnalysisID(v uuid.UUID) *InvestigationCr
 	return _c
 }
 
+// SetStartedAutomaticallyAt sets the "started_automatically_at" field.
+func (_c *InvestigationCreate) SetStartedAutomaticallyAt(v time.Time) *InvestigationCreate {
+	_c.mutation.SetStartedAutomaticallyAt(v)
+	return _c
+}
+
+// SetNillableStartedAutomaticallyAt sets the "started_automatically_at" field if the given value is not nil.
+func (_c *InvestigationCreate) SetNillableStartedAutomaticallyAt(v *time.Time) *InvestigationCreate {
+	if v != nil {
+		_c.SetStartedAutomaticallyAt(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *InvestigationCreate) SetID(v uuid.UUID) *InvestigationCreate {
 	_c.mutation.SetID(v)
@@ -329,6 +343,10 @@ func (_c *InvestigationCreate) createSpec() (*Investigation, *sqlgraph.CreateSpe
 	if value, ok := _c.mutation.UpdatedAt(); ok {
 		_spec.SetField(investigation.FieldUpdatedAt, field.TypeTime, value)
 		_node.UpdatedAt = value
+	}
+	if value, ok := _c.mutation.StartedAutomaticallyAt(); ok {
+		_spec.SetField(investigation.FieldStartedAutomaticallyAt, field.TypeTime, value)
+		_node.StartedAutomaticallyAt = &value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -588,6 +606,9 @@ func (u *InvestigationUpsertOne) UpdateNewValues() *InvestigationUpsertOne {
 		if _, exists := u.create.mutation.SystemAnalysisID(); exists {
 			s.SetIgnore(investigation.FieldSystemAnalysisID)
 		}
+		if _, exists := u.create.mutation.StartedAutomaticallyAt(); exists {
+			s.SetIgnore(investigation.FieldStartedAutomaticallyAt)
+		}
 	}))
 	return u
 }
@@ -838,6 +859,9 @@ func (u *InvestigationUpsertBulk) UpdateNewValues() *InvestigationUpsertBulk {
 			}
 			if _, exists := b.mutation.SystemAnalysisID(); exists {
 				s.SetIgnore(investigation.FieldSystemAnalysisID)
+			}
+			if _, exists := b.mutation.StartedAutomaticallyAt(); exists {
+				s.SetIgnore(investigation.FieldStartedAutomaticallyAt)
 			}
 		}
 	}))

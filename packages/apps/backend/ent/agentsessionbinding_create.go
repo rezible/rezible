@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/agentsession"
 	"github.com/rezible/rezible/ent/agentsessionbinding"
+	"github.com/rezible/rezible/ent/agentturn"
 	"github.com/rezible/rezible/ent/integration"
 	"github.com/rezible/rezible/ent/tenant"
 )
@@ -99,6 +100,20 @@ func (_c *AgentSessionBindingCreate) SetNillableIntegrationID(v *uuid.UUID) *Age
 	return _c
 }
 
+// SetAgentTurnID sets the "agent_turn_id" field.
+func (_c *AgentSessionBindingCreate) SetAgentTurnID(v uuid.UUID) *AgentSessionBindingCreate {
+	_c.mutation.SetAgentTurnID(v)
+	return _c
+}
+
+// SetNillableAgentTurnID sets the "agent_turn_id" field if the given value is not nil.
+func (_c *AgentSessionBindingCreate) SetNillableAgentTurnID(v *uuid.UUID) *AgentSessionBindingCreate {
+	if v != nil {
+		_c.SetAgentTurnID(*v)
+	}
+	return _c
+}
+
 // SetClosedAt sets the "closed_at" field.
 func (_c *AgentSessionBindingCreate) SetClosedAt(v time.Time) *AgentSessionBindingCreate {
 	_c.mutation.SetClosedAt(v)
@@ -146,6 +161,11 @@ func (_c *AgentSessionBindingCreate) SetAgentSession(v *AgentSession) *AgentSess
 // SetIntegration sets the "integration" edge to the Integration entity.
 func (_c *AgentSessionBindingCreate) SetIntegration(v *Integration) *AgentSessionBindingCreate {
 	return _c.SetIntegrationID(v.ID)
+}
+
+// SetAgentTurn sets the "agent_turn" edge to the AgentTurn entity.
+func (_c *AgentSessionBindingCreate) SetAgentTurn(v *AgentTurn) *AgentSessionBindingCreate {
+	return _c.SetAgentTurnID(v.ID)
 }
 
 // Mutation returns the AgentSessionBindingMutation object of the builder.
@@ -367,6 +387,24 @@ func (_c *AgentSessionBindingCreate) createSpec() (*AgentSessionBinding, *sqlgra
 		_node.IntegrationID = &nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
+	if nodes := _c.mutation.AgentTurnIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   agentsessionbinding.AgentTurnTable,
+			Columns: []string{agentsessionbinding.AgentTurnColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(agentturn.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.AgentSessionBinding
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.AgentTurnID = &nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
 	return _node, _spec
 }
 
@@ -440,6 +478,24 @@ func (u *AgentSessionBindingUpsert) SetUpdatedAt(v time.Time) *AgentSessionBindi
 // UpdateUpdatedAt sets the "updated_at" field to the value that was provided on create.
 func (u *AgentSessionBindingUpsert) UpdateUpdatedAt() *AgentSessionBindingUpsert {
 	u.SetExcluded(agentsessionbinding.FieldUpdatedAt)
+	return u
+}
+
+// SetAgentTurnID sets the "agent_turn_id" field.
+func (u *AgentSessionBindingUpsert) SetAgentTurnID(v uuid.UUID) *AgentSessionBindingUpsert {
+	u.Set(agentsessionbinding.FieldAgentTurnID, v)
+	return u
+}
+
+// UpdateAgentTurnID sets the "agent_turn_id" field to the value that was provided on create.
+func (u *AgentSessionBindingUpsert) UpdateAgentTurnID() *AgentSessionBindingUpsert {
+	u.SetExcluded(agentsessionbinding.FieldAgentTurnID)
+	return u
+}
+
+// ClearAgentTurnID clears the value of the "agent_turn_id" field.
+func (u *AgentSessionBindingUpsert) ClearAgentTurnID() *AgentSessionBindingUpsert {
+	u.SetNull(agentsessionbinding.FieldAgentTurnID)
 	return u
 }
 
@@ -570,6 +626,27 @@ func (u *AgentSessionBindingUpsertOne) SetUpdatedAt(v time.Time) *AgentSessionBi
 func (u *AgentSessionBindingUpsertOne) UpdateUpdatedAt() *AgentSessionBindingUpsertOne {
 	return u.Update(func(s *AgentSessionBindingUpsert) {
 		s.UpdateUpdatedAt()
+	})
+}
+
+// SetAgentTurnID sets the "agent_turn_id" field.
+func (u *AgentSessionBindingUpsertOne) SetAgentTurnID(v uuid.UUID) *AgentSessionBindingUpsertOne {
+	return u.Update(func(s *AgentSessionBindingUpsert) {
+		s.SetAgentTurnID(v)
+	})
+}
+
+// UpdateAgentTurnID sets the "agent_turn_id" field to the value that was provided on create.
+func (u *AgentSessionBindingUpsertOne) UpdateAgentTurnID() *AgentSessionBindingUpsertOne {
+	return u.Update(func(s *AgentSessionBindingUpsert) {
+		s.UpdateAgentTurnID()
+	})
+}
+
+// ClearAgentTurnID clears the value of the "agent_turn_id" field.
+func (u *AgentSessionBindingUpsertOne) ClearAgentTurnID() *AgentSessionBindingUpsertOne {
+	return u.Update(func(s *AgentSessionBindingUpsert) {
+		s.ClearAgentTurnID()
 	})
 }
 
@@ -873,6 +950,27 @@ func (u *AgentSessionBindingUpsertBulk) SetUpdatedAt(v time.Time) *AgentSessionB
 func (u *AgentSessionBindingUpsertBulk) UpdateUpdatedAt() *AgentSessionBindingUpsertBulk {
 	return u.Update(func(s *AgentSessionBindingUpsert) {
 		s.UpdateUpdatedAt()
+	})
+}
+
+// SetAgentTurnID sets the "agent_turn_id" field.
+func (u *AgentSessionBindingUpsertBulk) SetAgentTurnID(v uuid.UUID) *AgentSessionBindingUpsertBulk {
+	return u.Update(func(s *AgentSessionBindingUpsert) {
+		s.SetAgentTurnID(v)
+	})
+}
+
+// UpdateAgentTurnID sets the "agent_turn_id" field to the value that was provided on create.
+func (u *AgentSessionBindingUpsertBulk) UpdateAgentTurnID() *AgentSessionBindingUpsertBulk {
+	return u.Update(func(s *AgentSessionBindingUpsert) {
+		s.UpdateAgentTurnID()
+	})
+}
+
+// ClearAgentTurnID clears the value of the "agent_turn_id" field.
+func (u *AgentSessionBindingUpsertBulk) ClearAgentTurnID() *AgentSessionBindingUpsertBulk {
+	return u.Update(func(s *AgentSessionBindingUpsert) {
+		s.ClearAgentTurnID()
 	})
 }
 

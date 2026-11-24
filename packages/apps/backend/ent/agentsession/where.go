@@ -82,6 +82,11 @@ func Input(v []byte) predicate.AgentSession {
 	return predicate.AgentSession(sql.FieldEQ(FieldInput, v))
 }
 
+// TranscriptPrunedAt applies equality check predicate on the "transcript_pruned_at" field. It's identical to TranscriptPrunedAtEQ.
+func TranscriptPrunedAt(v time.Time) predicate.AgentSession {
+	return predicate.AgentSession(sql.FieldEQ(FieldTranscriptPrunedAt, v))
+}
+
 // TenantIDEQ applies the EQ predicate on the "tenant_id" field.
 func TenantIDEQ(v int) predicate.AgentSession {
 	return predicate.AgentSession(sql.FieldEQ(FieldTenantID, v))
@@ -287,6 +292,16 @@ func InputLTE(v []byte) predicate.AgentSession {
 	return predicate.AgentSession(sql.FieldLTE(FieldInput, v))
 }
 
+// InputIsNil applies the IsNil predicate on the "input" field.
+func InputIsNil() predicate.AgentSession {
+	return predicate.AgentSession(sql.FieldIsNull(FieldInput))
+}
+
+// InputNotNil applies the NotNil predicate on the "input" field.
+func InputNotNil() predicate.AgentSession {
+	return predicate.AgentSession(sql.FieldNotNull(FieldInput))
+}
+
 // MetadataIsNil applies the IsNil predicate on the "metadata" field.
 func MetadataIsNil() predicate.AgentSession {
 	return predicate.AgentSession(sql.FieldIsNull(FieldMetadata))
@@ -295,6 +310,56 @@ func MetadataIsNil() predicate.AgentSession {
 // MetadataNotNil applies the NotNil predicate on the "metadata" field.
 func MetadataNotNil() predicate.AgentSession {
 	return predicate.AgentSession(sql.FieldNotNull(FieldMetadata))
+}
+
+// TranscriptPrunedAtEQ applies the EQ predicate on the "transcript_pruned_at" field.
+func TranscriptPrunedAtEQ(v time.Time) predicate.AgentSession {
+	return predicate.AgentSession(sql.FieldEQ(FieldTranscriptPrunedAt, v))
+}
+
+// TranscriptPrunedAtNEQ applies the NEQ predicate on the "transcript_pruned_at" field.
+func TranscriptPrunedAtNEQ(v time.Time) predicate.AgentSession {
+	return predicate.AgentSession(sql.FieldNEQ(FieldTranscriptPrunedAt, v))
+}
+
+// TranscriptPrunedAtIn applies the In predicate on the "transcript_pruned_at" field.
+func TranscriptPrunedAtIn(vs ...time.Time) predicate.AgentSession {
+	return predicate.AgentSession(sql.FieldIn(FieldTranscriptPrunedAt, vs...))
+}
+
+// TranscriptPrunedAtNotIn applies the NotIn predicate on the "transcript_pruned_at" field.
+func TranscriptPrunedAtNotIn(vs ...time.Time) predicate.AgentSession {
+	return predicate.AgentSession(sql.FieldNotIn(FieldTranscriptPrunedAt, vs...))
+}
+
+// TranscriptPrunedAtGT applies the GT predicate on the "transcript_pruned_at" field.
+func TranscriptPrunedAtGT(v time.Time) predicate.AgentSession {
+	return predicate.AgentSession(sql.FieldGT(FieldTranscriptPrunedAt, v))
+}
+
+// TranscriptPrunedAtGTE applies the GTE predicate on the "transcript_pruned_at" field.
+func TranscriptPrunedAtGTE(v time.Time) predicate.AgentSession {
+	return predicate.AgentSession(sql.FieldGTE(FieldTranscriptPrunedAt, v))
+}
+
+// TranscriptPrunedAtLT applies the LT predicate on the "transcript_pruned_at" field.
+func TranscriptPrunedAtLT(v time.Time) predicate.AgentSession {
+	return predicate.AgentSession(sql.FieldLT(FieldTranscriptPrunedAt, v))
+}
+
+// TranscriptPrunedAtLTE applies the LTE predicate on the "transcript_pruned_at" field.
+func TranscriptPrunedAtLTE(v time.Time) predicate.AgentSession {
+	return predicate.AgentSession(sql.FieldLTE(FieldTranscriptPrunedAt, v))
+}
+
+// TranscriptPrunedAtIsNil applies the IsNil predicate on the "transcript_pruned_at" field.
+func TranscriptPrunedAtIsNil() predicate.AgentSession {
+	return predicate.AgentSession(sql.FieldIsNull(FieldTranscriptPrunedAt))
+}
+
+// TranscriptPrunedAtNotNil applies the NotNil predicate on the "transcript_pruned_at" field.
+func TranscriptPrunedAtNotNil() predicate.AgentSession {
+	return predicate.AgentSession(sql.FieldNotNull(FieldTranscriptPrunedAt))
 }
 
 // HasTenant applies the HasEdge predicate on the "tenant" edge.

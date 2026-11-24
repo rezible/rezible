@@ -363,6 +363,12 @@ func (s *Server) makeListener() (net.Listener, error) {
 	return l, nil
 }
 
+// StopTimeout is how long requests have to finish once shutdown starts. Connections still open then are closed.
+func (s *Server) StopTimeout() time.Duration {
+	return 10 * time.Second
+}
+
+// Shutdown waits for requests to finish until ctx ends, then closes the connections still open.
 func (s *Server) Shutdown(ctx context.Context) error {
 	s.listenerMu.Lock()
 	defer s.listenerMu.Unlock()

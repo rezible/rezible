@@ -18,6 +18,7 @@ import (
 	rezai "github.com/rezible/rezible/pkg/ai"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/execution"
+	"github.com/rezible/rezible/pkg/situations"
 )
 
 // ChatChannelQuerier lists channels from a chat provider on demand. Results are
@@ -59,20 +60,26 @@ type SituationNoticeSender interface {
 	// PostSituationNotice posts the notice and returns the reference its message is edited by.
 	PostSituationNotice(ctx context.Context, channelID string, content *SituationNoticeContent) (string, error)
 	UpdateSituationNotice(ctx context.Context, channelID, messageRef string, content *SituationNoticeContent) error
+	// SituationNoticeDigest is a digest of what a message of the content shows: equal digests show the same.
+	SituationNoticeDigest(content *SituationNoticeContent) string
 	// SituationNoticeLink is the link to the posted notice's message.
 	SituationNoticeLink(ctx context.Context, channelID, messageRef string) (string, error)
 	ChatChannelName(ctx context.Context, channelID string) (string, error)
 }
 
-// SituationNoticeContent is what a notice shows, read when it is synced.
+// SituationNoticeContent is what a notice shows, read when it is delivered.
 type SituationNoticeContent struct {
 	// Situation is loaded with the situation it was merged into, if any.
 	Situation *ent.Situation
 	Services  []*ent.KnowledgeEntity
+	// Environments are the normalized names of the environments the situation's alerts named.
+	Environments []string
 	// Deployment is the latest deployment before the situation started, or nil to omit it.
 	Deployment *rez.SituationLatestDeployment
 	// Report is the investigation's latest completed report, or nil while there is none.
 	Report *ent.InvestigationReport
+	// Investigation is what the situation's investigation has done, stated without a report or after one.
+	Investigation situations.InvestigationProgress
 	// SituationURL links to the situation.
 	SituationURL string
 	// MergedIntoURL links to the situation it was merged into, if any.
@@ -117,7 +124,21 @@ type LogQuerier interface {
 // are never ingested as provider events.
 type MetricQuerier interface {
 	ListMetricNames(ctx context.Context, params MetricNamesParams) (*MetricNamesResult, error)
+	// QueryMetricRange runs the query over the range. When the query was sent and failed, the result is still
+	// returned beside the error, with the read as sent and no series.
 	QueryMetricRange(ctx context.Context, params MetricRangeParams) (*MetricRangeResult, error)
+	// ListAlertingRules lists the source's alerting rules with the alert name, asking the source for only those.
+	ListAlertingRules(ctx context.Context, alertName string) ([]AlertingRule, error)
+	// CheckMetricsAvailable returns why the installation cannot read metrics, or nil, without calling the
+	// provider.
+	CheckMetricsAvailable() error
+}
+
+// AlertingRule is an alerting rule a metrics source reports.
+type AlertingRule struct {
+	Name string
+	// Query is the rule's expression as the source reports it.
+	Query string
 }
 
 // LogService identifies the service whose logs are read. The integration chooses the value to query by.
@@ -161,6 +182,8 @@ type MetricRangeParams struct {
 	Start time.Time
 	End   time.Time
 	Step  time.Duration // 0 uses the minimum step for the range
+	// KeepFirst are label sets whose matching series are kept before the others; see SeriesMatches.
+	KeepFirst []map[string]string
 }
 
 // ReadRecord describes the read that produced a result.
@@ -224,7 +247,29 @@ const (
 	MaxMetricSeries       = 20
 	MaxMetricNames        = 200
 	TelemetryReadTimeout  = 10 * time.Second
+	// MaxTelemetryResponseBytes bounds one provider response; a larger response fails the read.
+	MaxTelemetryResponseBytes = 5 << 20
 )
+
+// ErrResponseTooLarge is a provider response over MaxTelemetryResponseBytes.
+var ErrResponseTooLarge = errors.New("the response was larger than 5 MB")
+
+// SeriesMatches reports whether a series matches a label set: they share at least one label, and every label
+// they share has the same value.
+func SeriesMatches(series, labels map[string]string) bool {
+	shared := false
+	for name, value := range labels {
+		seriesValue, present := series[name]
+		if !present {
+			continue
+		}
+		if seriesValue != value {
+			return false
+		}
+		shared = true
+	}
+	return shared
+}
 
 func (p LogSearchParams) Validate() error {
 	if serviceErr := validateReadService(p.Service.DisplayName); serviceErr != nil {

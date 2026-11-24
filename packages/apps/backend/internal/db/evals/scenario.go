@@ -28,6 +28,8 @@ type Scenario struct {
 	Events []ScenarioEvent `json:"events"`
 	// Logs are the services' log lines, read through the evaluation integration for the whole scenario.
 	Logs []ScenarioLog `json:"logs,omitempty"`
+	// Metrics are the metrics source read through the evaluation integration for the whole scenario.
+	Metrics *ScenarioMetrics `json:"metrics,omitempty"`
 	// Setup is the agent's own, decoded by its harness.
 	Setup  json.RawMessage `json:"setup"`
 	Phases []ScenarioPhase `json:"phases"`
@@ -46,16 +48,20 @@ type ScenarioEvent struct {
 	Attributes json.RawMessage `json:"attributes"`
 }
 
-// ScenarioPhase optionally ingests events and asks a question, then waits for the agent and runs its checks.
+// ScenarioPhase optionally ingests events, asks a question and raises what the agent works on, then waits for
+// the agent and runs its checks. A held phase's events are expected to start no turn: it waits for the agent
+// to be able to read them instead.
 type ScenarioPhase struct {
 	Events []ScenarioEvent `json:"events,omitempty"`
 	Ask    string          `json:"ask,omitempty"`
+	Raise  bool            `json:"raise,omitempty"`
+	Held   bool            `json:"held,omitempty"`
 	Check  []CheckSpec     `json:"check"`
 }
 
 // acts reports whether the phase gives the agent anything to respond to.
 func (p ScenarioPhase) acts() bool {
-	return len(p.Events) > 0 || p.Ask != ""
+	return !p.Held && (len(p.Events) > 0 || p.Ask != "" || p.Raise)
 }
 
 // ScenarioTargets returns every embedded scenario as a target, in name order.
@@ -173,6 +179,9 @@ func (s *Scenario) validate(harness AgentHarness) error {
 	if logsErr := validateLogs(s.Logs); logsErr != nil {
 		return fmt.Errorf("logs: %w", logsErr)
 	}
+	if metricsErr := s.Metrics.validate(); metricsErr != nil {
+		return fmt.Errorf("metrics: %w", metricsErr)
+	}
 	if setupErr := harness.ValidateSetup(s.Setup, refs.Clone()); setupErr != nil {
 		return fmt.Errorf("setup: %w", setupErr)
 	}
@@ -192,6 +201,9 @@ func (s *Scenario) validate(harness AgentHarness) error {
 func (p ScenarioPhase) validate(refs mapset.Set[string], kinds mapset.Set[string]) error {
 	if eventsErr := validateEvents(p.Events, refs); eventsErr != nil {
 		return fmt.Errorf("events: %w", eventsErr)
+	}
+	if p.Held && (len(p.Events) == 0 || p.Ask != "" || p.Raise) {
+		return fmt.Errorf("a held phase has events, and neither asks nor raises")
 	}
 	if len(p.Check) == 0 {
 		return fmt.Errorf("no checks")

@@ -1,6 +1,7 @@
 import type { InvestigationAttributes, SituationAttributes } from "$lib/api";
 import type { StatusPresentation } from "$components/common/status-badge/status";
 
+import RiArchiveLine from "remixicon-svelte/icons/archive-line";
 import RiCheckboxCircleLine from "remixicon-svelte/icons/checkbox-circle-line";
 import RiCloseCircleLine from "remixicon-svelte/icons/close-circle-line";
 import RiDraftLine from "remixicon-svelte/icons/draft-line";
@@ -18,10 +19,21 @@ import RiVolumeMuteLine from "remixicon-svelte/icons/volume-mute-line";
 
 const LONG_RUNNING_AFTER_MS = 24 * 60 * 60 * 1000;
 
+/** How long an investigation's conversation history, and the provider reads it cited, are kept. */
+export const TRANSCRIPT_RETENTION = "90 days";
+
+/** Shown in place of the controls that continue an investigation whose conversation history was removed. */
+export const TRANSCRIPT_PRUNED_MESSAGE = `This conversation's history was removed ${TRANSCRIPT_RETENTION} after its last update, so it can't continue.`;
+
+/** The pending evidence line while the budget is used: no automatic update can start. */
+const BUDGET_PAUSED_MESSAGE = "Automatic updates paused: the monthly investigation budget is used.";
+
 export function closeReasonLabel(reason: SituationAttributes["closeReason"]) {
 	switch (reason) {
+		case "closed":
+			return "Closed by a person";
 		case "stabilized":
-			return "Stabilized";
+			return "Signals stopped";
 		case "expired":
 			return "Expired while watching";
 		case "merged":
@@ -61,7 +73,7 @@ export function situationStatus(attributes: SituationAttributes): StatusPresenta
 		return {
 			label: "Closed",
 			tone: "neutral",
-			icon: RiCheckboxCircleLine,
+			icon: RiArchiveLine,
 			description: closeReasonLabel(attributes.closeReason),
 		};
 	}
@@ -82,7 +94,7 @@ export function situationStatus(attributes: SituationAttributes): StatusPresenta
 export function situationStageStatus(stage: SituationAttributes["stage"]): StatusPresentation {
 	switch (stage) {
 		case "closed":
-			return { label: "Closed", tone: "neutral", icon: RiCheckboxCircleLine };
+			return { label: "Closed", tone: "neutral", icon: RiArchiveLine };
 		case "raised":
 			return { label: "Raised", tone: "warning", icon: RiFlagLine };
 		default:
@@ -183,7 +195,7 @@ export function investigationRunStatus(attributes?: InvestigationAttributes): St
 				label: "Failed",
 				tone: "danger",
 				icon: RiErrorWarningLine,
-				description: "The investigation could not finish.",
+				description: "The investigation failed.",
 			};
 		case "aborted":
 			return {
@@ -202,11 +214,15 @@ export type InvestigationUpdateNotice = {
 	message: string;
 	/** Shown after the message, as a time. */
 	at?: string;
-	/** When the last update failed, shown under the message. */
-	failedAt?: string;
-	/** Pending evidence changes, shown under a failed or stopped headline. */
+	/** Ends the message after its time. */
+	messageEnd?: string;
+	/** Pending evidence changes, shown under the headline unless they are the headline. */
 	pendingMessage?: string;
 	offerUpdate: boolean;
+	/** Set when the investigation can no longer continue, in place of its continuation controls. */
+	prunedMessage?: string;
+	/** Set while the investigation budget is used: the continuation controls are disabled and this says why. */
+	budgetMessage?: string;
 };
 
 function evidenceChanges(count: number) {
@@ -216,10 +232,13 @@ function evidenceChanges(count: number) {
 	return `${count} evidence changes`;
 }
 
-function pendingEvidenceMessage(attributes: InvestigationAttributes) {
+function pendingEvidenceMessage(attributes: InvestigationAttributes, budgetUsed: boolean) {
 	const pending = attributes.pendingEvidenceRevisions;
 	if (pending <= 0) {
 		return undefined;
+	}
+	if (budgetUsed) {
+		return BUDGET_PAUSED_MESSAGE;
 	}
 	if (attributes.automaticUpdatesPaused) {
 		return `Automatic updates paused. ${evidenceChanges(pending)} not yet reflected.`;
@@ -228,66 +247,211 @@ function pendingEvidenceMessage(attributes: InvestigationAttributes) {
 }
 
 /**
+ * Why an investigation of a never-raised situation may not reflect its evidence: it waits while the situation
+ * is watched, and closing does not bring it up to date.
+ */
+export type HeldInvestigation = "watching" | "closed";
+
+/**
  * Whether the investigation's account reflects the current evidence: updating, then a failed or stopped last
  * update, then paused or pending evidence changes, otherwise up to date. Undefined before the first turn.
- * Whenever no turn is queued or running, pending evidence changes are shown and can be updated now.
+ * Whenever no turn is queued or running, pending evidence changes are shown and can be updated now. A failure
+ * after a shown report is the latest update's; without one, the investigation's. The investigation of a
+ * never-raised situation is never up to date: it reflects evidence as of a time, and while the situation is
+ * watched it is brought up to date when the situation is raised. The budget's message, set while the investigation budget is used, is carried unless the investigation can no
+ * longer continue.
  */
 export function investigationUpdateNotice(
-	attributes?: InvestigationAttributes
+	attributes: InvestigationAttributes | undefined,
+	reported: boolean,
+	held: HeldInvestigation | undefined,
+	budgetUsedMessage?: string
 ): InvestigationUpdateNotice | undefined {
 	if (!attributes) {
 		return undefined;
 	}
 
+	let prunedMessage: string | undefined;
+	let budgetMessage: string | undefined;
+	if (attributes.transcriptPrunedAt) {
+		prunedMessage = TRANSCRIPT_PRUNED_MESSAGE;
+	} else {
+		budgetMessage = budgetUsedMessage;
+	}
+
 	const run = investigationRunStatus(attributes);
-	if (attributes.activeTurn) {
+	if (attributes.state === "in_progress") {
 		return {
 			status: run,
 			message: "Updating. Findings and the report change as they are published.",
 			offerUpdate: false,
+			budgetMessage,
 		};
 	}
 
-	const pendingMessage = pendingEvidenceMessage(attributes);
-	const offerUpdate = pendingMessage !== undefined;
+	const pendingMessage = pendingEvidenceMessage(attributes, !!budgetMessage);
+	const offerUpdate = pendingMessage !== undefined && !prunedMessage;
 	const latestTurn = attributes.latestTurn;
-	if (latestTurn?.status === "failed") {
+	if (attributes.state === "failed") {
+		let message = "The investigation failed";
+		if (reported) {
+			message = "The latest update failed";
+		}
 		return {
 			status: run,
-			message: "The investigation could not finish.",
-			failedAt: latestTurn.finishedAt,
+			...turnTimeSentence(message, latestTurn?.finishedAt),
 			pendingMessage,
 			offerUpdate,
+			prunedMessage,
+			budgetMessage,
 		};
 	}
-	if (latestTurn?.status === "aborted") {
-		return { status: run, message: "The investigation was stopped.", pendingMessage, offerUpdate };
+	if (attributes.state === "stopped") {
+		return {
+			status: run,
+			...turnTimeSentence("The investigation was stopped", latestTurn?.finishedAt),
+			pendingMessage,
+			offerUpdate,
+			prunedMessage,
+			budgetMessage,
+		};
 	}
 
 	if (pendingMessage) {
-		if (attributes.automaticUpdatesPaused) {
+		if (attributes.automaticUpdatesPaused || budgetMessage) {
 			return {
 				status: { label: "Paused", tone: "warning", icon: RiPauseCircleLine },
 				message: pendingMessage,
+				pendingMessage,
 				offerUpdate,
+				prunedMessage,
+				budgetMessage,
 			};
 		}
 		return {
 			status: { label: "Pending", tone: "neutral", icon: RiHourglassLine },
 			message: pendingMessage,
+			pendingMessage,
 			offerUpdate,
+			prunedMessage,
+			budgetMessage,
 		};
 	}
 
 	if (!latestTurn) {
 		return undefined;
 	}
+	if (held) {
+		let messageEnd = ".";
+		if (held === "watching") {
+			messageEnd = ". It is brought up to date when the situation is raised.";
+		}
+		return {
+			status: run,
+			message: "Reflects evidence as of",
+			at: attributes.evidenceCurrentAsOf,
+			messageEnd,
+			offerUpdate: false,
+			prunedMessage,
+			budgetMessage,
+		};
+	}
 	return {
 		status: run,
 		message: "Up to date with evidence as of",
 		at: attributes.evidenceCurrentAsOf,
 		offerUpdate: false,
+		prunedMessage,
+		budgetMessage,
 	};
+}
+
+/** "<lead> at <time>.", or "<lead>." when the time is unknown. */
+function turnTimeSentence(lead: string, finishedAt: string | undefined) {
+	if (!finishedAt) {
+		return { message: `${lead}.` };
+	}
+	return { message: `${lead} at`, at: finishedAt, messageEnd: "." };
+}
+
+export type InvestigationLine = {
+	/** The sentence, up to the time it names, if any. */
+	message: string;
+	at?: string;
+	/** Ends the sentence after its time. */
+	messageEnd?: string;
+};
+
+/**
+ * What the investigation did, when there is no report to show: a started investigation's state, as the
+ * backend reports it, otherwise why it did not start. A closed situation's sentence is led by "Closed without a
+ * report.", unless the investigation is still in progress.
+ */
+export function investigationLine(
+	situation: SituationAttributes,
+	investigation: InvestigationAttributes | undefined
+): InvestigationLine {
+	let line: InvestigationLine;
+	if (situation.investigationId) {
+		const started = startedLine(investigation);
+		if (!started) {
+			return { message: "In progress." };
+		}
+		line = started;
+	} else {
+		line = { message: notStartedSentence(situation) };
+	}
+
+	if (situation.closedAt) {
+		return { ...line, message: `Closed without a report. ${line.message}` };
+	}
+	return line;
+}
+
+/** The sentence for a started investigation's state, or undefined while it is in progress or loading. */
+function startedLine(investigation: InvestigationAttributes | undefined): InvestigationLine | undefined {
+	const finishedAt = investigation?.latestTurn?.finishedAt;
+	switch (investigation?.state) {
+		case "failed":
+			return turnTimeSentence("The investigation failed", finishedAt);
+		case "stopped":
+			return turnTimeSentence("The investigation was stopped", finishedAt);
+		case "no_report":
+			if (!finishedAt) {
+				return { message: "The investigation finished without a report." };
+			}
+			return {
+				message: "The investigation finished at",
+				at: finishedAt,
+				messageEnd: " without a report.",
+			};
+		default:
+			return undefined;
+	}
+}
+
+/** Said of an open, unmuted candidate without an investigation, beside "Start investigation". */
+export const CANDIDATE_NOT_INVESTIGATED_MESSAGE =
+	"Rezible is watching this. It investigates before raising only for critical alerts. You can start an investigation without raising it.";
+
+/**
+ * Why no investigation started; the investigation budget words its own reason. An open candidate can be
+ * investigated without raising it.
+ */
+function notStartedSentence(situation: SituationAttributes) {
+	switch (situation.investigationNotStartedReason) {
+		case "budget":
+			return "Not started.";
+		case "automatic_limit":
+			return "Not started: Rezible had reached its hourly limit of automatic investigations.";
+	}
+	if (situation.mutedAt) {
+		return "Not started: the situation is muted.";
+	}
+	if (situation.stage === "candidate") {
+		return CANDIDATE_NOT_INVESTIGATED_MESSAGE;
+	}
+	return "Not started.";
 }
 
 export function hypothesisStatus(status: string): StatusPresentation {

@@ -150,5 +150,7 @@ func TestInstallationWithoutLogs(t *testing.T) {
 	require.NoError(t, installErr)
 	_, isQuerier := installed.(integrations.LogQuerier)
 	require.False(t, isQuerier, "a scenario without logs has no log source")
+	_, isMetricQuerier := installed.(integrations.MetricQuerier)
+	require.False(t, isMetricQuerier, "a scenario without metrics has no metrics source")
 	require.Equal(t, []string{"deployments"}, installed.Capabilities())
 }

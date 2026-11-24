@@ -58,6 +58,9 @@ func (s *ProviderEventIngester) ProcessProviderEvent(ctx context.Context, prov r
 		return nil, fmt.Errorf("processing event: %w", procErr)
 	}
 
+	for _, ev := range procEvents {
+		ev.IntegrationID = prov.IntegrationID
+	}
 	result, saveErr := s.saveNormalizedEvents(ctx, procEvents)
 	if saveErr != nil {
 		return nil, fmt.Errorf("saving normalized events: %w", saveErr)
@@ -100,6 +103,7 @@ func (s *ProviderEventIngester) saveNormalizedEvents(ctx context.Context, evts e
 				SetProviderResourceRef(ev.ProviderResourceRef).
 				SetProviderEventSource(ev.ProviderEventSource).
 				SetProviderEventRef(ev.ProviderEventRef).
+				SetNillableIntegrationID(ev.IntegrationID).
 				SetReceivedAt(ev.ReceivedAt).
 				SetAttributes(ev.Attributes).
 				SetOccurredAt(ev.OccurredAt).

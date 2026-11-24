@@ -1,6 +1,7 @@
 package watermill
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -47,32 +48,47 @@ func (p messageExecutionContextPublisher) Publish(topic string, messages ...*mes
 	return p.Publisher.Publish(topic, messages...)
 }
 
+// goChannelTransport delivers in memory. Until a durable transport replaces it, a publish waits for every
+// persistent handler to finish with the message, or give up and send it to the poison topic, so the outbox
+// keeps an event until it has been handled. Live subscribers read from a separate channel that does not wait,
+// so a slow stream cannot hold the outbox. A message being handled when the process stops is lost; that is
+// accepted until the durable transport.
 type goChannelTransport struct {
-	pubsub *gochannel.GoChannel
+	handled *gochannel.GoChannel
+	live    *gochannel.GoChannel
 }
 
 func NewGoChannelTransport() messages.Transport {
-	cfg := gochannel.Config{
-		PreserveContext: false,
-	}
-	pubsub := gochannel.NewGoChannel(cfg, watermill.NewSlogLogger(slog.Default()))
-	return &goChannelTransport{pubsub: pubsub}
+	logger := watermill.NewSlogLogger(slog.Default())
+	handled := gochannel.NewGoChannel(gochannel.Config{BlockPublishUntilSubscriberAck: true}, logger)
+	live := gochannel.NewGoChannel(gochannel.Config{}, logger)
+	return &goChannelTransport{handled: handled, live: live}
 }
 
 func (t *goChannelTransport) Publisher() message.Publisher {
-	return t.pubsub
+	return t
+}
+
+func (t *goChannelTransport) Publish(topic string, msgs ...*message.Message) error {
+	if liveErr := t.live.Publish(topic, msgs...); liveErr != nil {
+		return fmt.Errorf("publish to live subscribers: %w", liveErr)
+	}
+	if handledErr := t.handled.Publish(topic, msgs...); handledErr != nil {
+		return fmt.Errorf("publish to handlers: %w", handledErr)
+	}
+	return nil
 }
 
 func (t *goChannelTransport) Subscriber(name string) (message.Subscriber, error) {
-	return &wrappedSubscriber{Subscriber: t.pubsub}, nil
+	return &wrappedSubscriber{Subscriber: t.handled}, nil
 }
 
 func (t *goChannelTransport) AdhocSubscriber(name string) (message.Subscriber, error) {
-	return &wrappedSubscriber{Subscriber: t.pubsub}, nil
+	return &wrappedSubscriber{Subscriber: t.live}, nil
 }
 
 func (t *goChannelTransport) Close() error {
-	return t.pubsub.Close()
+	return errors.Join(t.handled.Close(), t.live.Close())
 }
 
 type wrappedSubscriber struct {

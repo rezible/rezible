@@ -15,39 +15,43 @@
 <section aria-labelledby="follow-up-questions-title" class="flex flex-col gap-4">
 	<SectionHeading id="follow-up-questions-title" title="Questions and answers" />
 
-	<form
-		class="flex flex-col items-start gap-3"
-		onsubmit={(event) => {
-			event.preventDefault();
-			void controller.submitQuestion();
-		}}
-	>
-		<Field.FieldGroup>
-			<Field.Field data-invalid={controller.questionValidationError}>
-				<Field.FieldLabel for="investigation-follow-up-question">Ask a question</Field.FieldLabel>
-				<Textarea
-					id="investigation-follow-up-question"
-					bind:value={controller.questionDraft}
-					rows={4}
-					disabled={controller.questionSubmitting}
-					aria-invalid={controller.questionValidationError}
-					oninput={(event) => controller.updateQuestionDraft(event.currentTarget.value)}
-				/>
-				<Field.FieldDescription>Ask about the investigation's current report.</Field.FieldDescription>
-				{#if controller.questionValidationError}
-					<Field.FieldError>Enter a question before submitting.</Field.FieldError>
-				{/if}
-			</Field.Field>
-		</Field.FieldGroup>
+	{#if !controller.transcriptPruned}
+		<form
+			class="flex flex-col items-start gap-3"
+			onsubmit={(event) => {
+				event.preventDefault();
+				void controller.submitQuestion();
+			}}
+		>
+			<Field.FieldGroup>
+				<Field.Field data-invalid={controller.questionValidationError}>
+					<Field.FieldLabel for="investigation-follow-up-question">Ask a question</Field.FieldLabel>
+					<Textarea
+						id="investigation-follow-up-question"
+						bind:value={controller.questionDraft}
+						rows={4}
+						disabled={controller.questionSubmitting || !!controller.budgetMessage}
+						aria-invalid={controller.questionValidationError}
+						oninput={(event) => controller.updateQuestionDraft(event.currentTarget.value)}
+					/>
+					<Field.FieldDescription>
+						Ask about the investigation's current report.
+					</Field.FieldDescription>
+					{#if controller.questionValidationError}
+						<Field.FieldError>Enter a question before submitting.</Field.FieldError>
+					{/if}
+				</Field.Field>
+			</Field.FieldGroup>
 
-		<Button type="submit" disabled={controller.questionSubmitting}>
-			{#if controller.questionSubmitting}
-				<Spinner data-icon="inline-start" /> Submitting
-			{:else}
-				Ask
-			{/if}
-		</Button>
-	</form>
+			<Button type="submit" disabled={controller.questionSubmitting || !!controller.budgetMessage}>
+				{#if controller.questionSubmitting}
+					<Spinner data-icon="inline-start" /> Submitting
+				{:else}
+					Ask
+				{/if}
+			</Button>
+		</form>
+	{/if}
 
 	{#if controller.questionError}
 		<Alert.Root variant="destructive">

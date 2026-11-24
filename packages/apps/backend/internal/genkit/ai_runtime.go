@@ -2,6 +2,7 @@ package genkit
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -41,16 +42,11 @@ func NewAiRuntime(cfg rez.Config, extraModels ...*ai.ModelAction) *AiRuntime {
 
 func (r *AiRuntime) Init(ctx context.Context) error {
 	providers := enabledProviders(r.cfg.Providers)
-	if r.cfg.Models.Default == "" {
-		switch len(providers) {
-		case 0:
-			// Without a provider there is no model, and the AI features need none.
-		case 1:
-			r.cfg.Models.Default = providers[0].defaultModel
-		default:
-			return fmt.Errorf("ai.models.default is required when more than one provider is enabled")
-		}
+	models, modelsErr := withProviderDefaults(r.cfg.Models, providers)
+	if modelsErr != nil {
+		return modelsErr
 	}
+	r.cfg.Models = models
 
 	var plugins []gkapi.Plugin
 	if len(r.extraModels) > 0 {
@@ -108,11 +104,33 @@ func (p extraModelsPlugin) Init(context.Context) []gkapi.Action {
 	return actions
 }
 
+// withProviderDefaults fills the models left empty when ai.models.default is empty: with one enabled provider,
+// the default model is that provider's, and so is the investigation model when the provider names one and
+// ai.models.investigation is empty.
+func withProviderDefaults(models rez.AiModelsConfig, providers []modelProvider) (rez.AiModelsConfig, error) {
+	if models.Default != "" {
+		return models, nil
+	}
+	switch len(providers) {
+	case 0:
+		// Without a provider there is no model, and the AI features need none.
+	case 1:
+		models.Default = providers[0].defaultModel
+		models.Investigation = cmp.Or(models.Investigation, providers[0].investigationModel)
+	default:
+		return models, fmt.Errorf("ai.models.default is required when more than one provider is enabled")
+	}
+	return models, nil
+}
+
 // modelProvider is an enabled model provider.
 type modelProvider struct {
 	// defaultModel is the model used when ai.models.default is empty and this is the only enabled provider.
 	defaultModel string
-	plugin       func(rez.AiModelsConfig) gkapi.Plugin
+	// investigationModel, when set, is the investigation agent's model when ai.models.default and
+	// ai.models.investigation are empty and this is the only enabled provider.
+	investigationModel string
+	plugin             func(rez.AiModelsConfig) gkapi.Plugin
 }
 
 func enabledProviders(cfg rez.AiProvidersConfig) []modelProvider {
@@ -127,7 +145,8 @@ func enabledProviders(cfg rez.AiProvidersConfig) []modelProvider {
 	}
 	if cfg.Anthropic.Enabled {
 		providers = append(providers, modelProvider{
-			defaultModel: "anthropic/claude-haiku-5-5",
+			defaultModel:       "anthropic/claude-haiku-5-5",
+			investigationModel: "anthropic/claude-sonnet-5-5",
 			plugin: func(models rez.AiModelsConfig) gkapi.Plugin {
 				return anthropicPlugin(cfg.Anthropic, models.Names())
 			},

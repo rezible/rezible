@@ -48,6 +48,7 @@ const (
 	TypeIncidentTag                     = "IncidentTag"
 	TypeIncidentType                    = "IncidentType"
 	TypeIntegration                     = "Integration"
+	TypeIntegrationActivity             = "IntegrationActivity"
 	TypeIntegrationEventSyncCursor      = "IntegrationEventSyncCursor"
 	TypeIntegrationEventSyncRun         = "IntegrationEventSyncRun"
 	TypeIntegrationUserInstallState     = "IntegrationUserInstallState"

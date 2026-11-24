@@ -48,6 +48,12 @@ type (
 		WebhookHandler() http.Handler
 	}
 
+	// IntegrationWithEventDelivery is implemented by integrations whose installations send Rezible events as
+	// they happen, such as by webhook.
+	IntegrationWithEventDelivery interface {
+		DeliversProviderEvents()
+	}
+
 	IntegrationWithProviderEventQuerier interface {
 		MakeProviderEventQuerier(*ent.Integration) (rez.ProviderEventQuerier, error)
 	}
@@ -192,6 +198,84 @@ func logSources(installed []rez.InstalledIntegration) ([]*LogSource, *Unavailabl
 	return sources, nil
 }
 
+// MetricSource is an installation that reads metrics.
+type MetricSource struct {
+	Installation *ent.Integration
+	Querier      MetricQuerier
+}
+
+var (
+	// ErrNoAlertingRule is no metrics source reporting the alerting rule.
+	ErrNoAlertingRule = errors.New("no metrics source reports the alerting rule")
+	// ErrSeveralAlertingRuleSources is more than one metrics source reporting the alerting rule.
+	ErrSeveralAlertingRuleSources = errors.New("several metrics sources report the alerting rule")
+)
+
+// LookupAlertingRuleSource returns the one metrics source reporting an alerting rule with the alert name and
+// exactly the expression. It returns ErrNoAlertingRule when no source reports one, and
+// ErrSeveralAlertingRuleSources when more than one does. When metrics cannot be read, it returns an
+// *UnavailableError saying why, worked out without calling a provider.
+func LookupAlertingRuleSource(ctx context.Context, getter rez.InstalledIntegrationGetter, alertName, expression string) (*MetricSource, error) {
+	installed, listErr := getter.ListAllInstalled(ctx)
+	if listErr != nil {
+		return nil, fmt.Errorf("list installed integrations: %w", listErr)
+	}
+	sources, unavailable := metricSources(installed)
+	if unavailable != nil {
+		return nil, unavailable
+	}
+	var matching []*MetricSource
+	for _, source := range sources {
+		rules, rulesErr := source.Querier.ListAlertingRules(ctx, alertName)
+		if rulesErr != nil {
+			return nil, fmt.Errorf("list alerting rules of installation %s: %w", source.Installation.ID, rulesErr)
+		}
+		if slices.ContainsFunc(rules, func(rule AlertingRule) bool { return rule.Name == alertName && rule.Query == expression }) {
+			matching = append(matching, source)
+		}
+	}
+	switch len(matching) {
+	case 0:
+		return nil, ErrNoAlertingRule
+	case 1:
+		return matching[0], nil
+	}
+	return nil, ErrSeveralAlertingRuleSources
+}
+
+// metricSources returns the installations that can read metrics, oldest first by created_at, then ID. When
+// none can, it says why: none is installed, or the oldest installation's own reason.
+func metricSources(installed []rez.InstalledIntegration) ([]*MetricSource, *UnavailableError) {
+	var candidates []*MetricSource
+	for _, ii := range installed {
+		if querier, supported := ii.(MetricQuerier); supported {
+			candidates = append(candidates, &MetricSource{Installation: ii.Integration(), Querier: querier})
+		}
+	}
+	if len(candidates) == 0 {
+		return nil, &UnavailableError{Reason: "no metrics source is connected"}
+	}
+	slices.SortFunc(candidates, func(a, b *MetricSource) int {
+		return cmp.Or(a.Installation.CreatedAt.Compare(b.Installation.CreatedAt), strings.Compare(a.Installation.ID.String(), b.Installation.ID.String()))
+	})
+
+	var sources []*MetricSource
+	var unavailable *UnavailableError
+	for _, candidate := range candidates {
+		if availableErr := candidate.Querier.CheckMetricsAvailable(); availableErr != nil {
+			if unavailable == nil {
+				unavailable = &UnavailableError{Reason: availableErr.Error()}
+			}
+			continue
+		}
+		sources = append(sources, candidate)
+	}
+	if len(sources) == 0 {
+		return nil, unavailable
+	}
+	return sources, nil
+}
+
 // UnavailableError says why a source cannot be read.
 type UnavailableError struct {
 	Reason string
@@ -213,6 +297,7 @@ const (
 // Sources says which sources the organization's installations can read, and why not.
 type Sources struct {
 	Logs    rezai.SourceAvailability
+	Metrics rezai.SourceAvailability
 	Changes rezai.SourceAvailability
 	// CodeChanges is whether merged code changes are reported, so deployments can be linked to them.
 	CodeChanges rezai.SourceAvailability
@@ -225,15 +310,19 @@ func CheckSources(ctx context.Context, getter rez.InstalledIntegrationGetter) So
 	if listErr != nil {
 		slog.ErrorContext(ctx, "list installed integrations for sources", "error", listErr)
 		unavailable := rezai.SourceAvailability{Reason: "installed integrations could not be loaded"}
-		return Sources{Logs: unavailable, Changes: unavailable, CodeChanges: unavailable}
+		return Sources{Logs: unavailable, Metrics: unavailable, Changes: unavailable, CodeChanges: unavailable}
 	}
 	sources := Sources{
 		Logs:        rezai.SourceAvailability{Available: true},
+		Metrics:     rezai.SourceAvailability{Available: true},
 		Changes:     rezai.SourceAvailability{Reason: "no deployments integration installed"},
 		CodeChanges: rezai.SourceAvailability{Reason: "no code changes integration installed"},
 	}
 	if _, unavailable := logSources(installed); unavailable != nil {
 		sources.Logs = rezai.SourceAvailability{Reason: unavailable.Reason}
+	}
+	if _, unavailable := metricSources(installed); unavailable != nil {
+		sources.Metrics = rezai.SourceAvailability{Reason: unavailable.Reason}
 	}
 	for _, ii := range installed {
 		if slices.Contains(ii.Capabilities(), CapabilityDeployments) {
@@ -265,15 +354,35 @@ func WebhookTokenHash(token string) []byte {
 	return sum[:]
 }
 
-// DecodeUserSettings decodes an installation's user settings by the json tags of T. Unknown keys and mistyped
-// values are invalid input; missing settings decode to the zero value.
-func DecodeUserSettings[T any](userSettings []byte) (*T, error) {
+// ReceivesEvents reports whether an integration's installations send Rezible events, as they happen or by sync.
+func ReceivesEvents(definition rez.IntegrationDefinition) bool {
+	_, delivers := definition.(IntegrationWithEventDelivery)
+	_, syncs := definition.(IntegrationWithProviderEventQuerier)
+	return delivers || syncs
+}
+
+// SettingsSource is where user settings being decoded came from, which decides how unknown keys are treated.
+type SettingsSource int
+
+const (
+	// SubmittedSettings are settings a person submits: unknown keys are invalid input.
+	SubmittedSettings SettingsSource = iota
+	// StoredSettings are an installation's stored settings: unknown keys are ignored, so a release reads
+	// settings that a newer release, running beside it during a deploy, has written.
+	StoredSettings
+)
+
+// DecodeUserSettings decodes user settings by the json tags of T. Mistyped values are invalid input, and
+// missing settings decode to the zero value.
+func DecodeUserSettings[T any](userSettings []byte, source SettingsSource) (*T, error) {
 	var settings T
 	if len(userSettings) == 0 {
 		return &settings, nil
 	}
 	decoder := json.NewDecoder(bytes.NewReader(userSettings))
-	decoder.DisallowUnknownFields()
+	if source == SubmittedSettings {
+		decoder.DisallowUnknownFields()
+	}
 	if decodeErr := decoder.Decode(&settings); decodeErr != nil {
 		return nil, fmt.Errorf("%w: invalid settings: %w", errs.ErrInvalidInput, decodeErr)
 	}

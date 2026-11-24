@@ -20,6 +20,7 @@ type SituationsHandler interface {
 	GetSituation(context.Context, *GetSituationRequest) (*GetSituationResponse, error)
 	GetSituationBrief(context.Context, *GetSituationBriefRequest) (*GetSituationBriefResponse, error)
 	RaiseSituation(context.Context, *RaiseSituationRequest) (*RaiseSituationResponse, error)
+	StartSituationInvestigation(context.Context, *StartSituationInvestigationRequest) (*StartSituationInvestigationResponse, error)
 	ListSituationJudgments(context.Context, *ListSituationJudgmentsRequest) (*ListSituationJudgmentsResponse, error)
 	CloseSituation(context.Context, *CloseSituationRequest) (*CloseSituationResponse, error)
 	MergeSituation(context.Context, *MergeSituationRequest) (*MergeSituationResponse, error)
@@ -37,6 +38,7 @@ func (o operations) RegisterSituations(api huma.API) {
 	huma.Register(api, GetSituation, o.GetSituation)
 	huma.Register(api, GetSituationBrief, o.GetSituationBrief)
 	huma.Register(api, RaiseSituation, o.RaiseSituation)
+	huma.Register(api, StartSituationInvestigation, o.StartSituationInvestigation)
 	huma.Register(api, ListSituationJudgments, o.ListSituationJudgments)
 	huma.Register(api, CloseSituation, o.CloseSituation)
 	huma.Register(api, MergeSituation, o.MergeSituation)
@@ -56,27 +58,28 @@ type (
 	}
 
 	SituationAttributes struct {
-		Reference         string                      `json:"reference"`
-		Title             string                      `json:"title"`
-		Summary           string                      `json:"summary"`
-		Stage             string                      `json:"stage" enum:"candidate,raised,closed"`
-		OpenedAt          time.Time                   `json:"openedAt"`
-		CreatedAt         time.Time                   `json:"createdAt" doc:"When watching began"`
-		RaisedBy          *SituationRaisedBy          `json:"raisedBy,omitempty"`
-		RaisedAt          *time.Time                  `json:"raisedAt,omitempty"`
-		MutedAt           *time.Time                  `json:"mutedAt,omitempty"`
-		MuteReason        *string                     `json:"muteReason,omitempty" enum:"not_noteworthy,expected"`
-		HoldUntil         *time.Time                  `json:"holdUntil,omitempty"`
-		ClosedAt          *time.Time                  `json:"closedAt,omitempty"`
-		CloseReason       *string                     `json:"closeReason,omitempty" enum:"stabilized,expired,merged,dismissed"`
-		MergedInto        *SituationMergeTarget       `json:"mergedInto,omitempty" doc:"Set when the situation was merged"`
-		UpdatedAt         time.Time                   `json:"updatedAt"`
-		LinkedIncidentIds []uuid.UUID                 `json:"linkedIncidentIds"`
-		InvestigationId   *uuid.UUID                  `json:"investigationId,omitempty"`
-		Observations      []SituationObservation      `json:"observations"`
-		ObservationGroups []SituationObservationGroup `json:"observationGroups"`
-		LatestJudgment    *SituationJudgment          `json:"latestJudgment,omitempty" doc:"Set when getting one situation"`
-		Notices           []SituationNotice           `json:"notices"`
+		Reference                     string                      `json:"reference"`
+		Title                         string                      `json:"title"`
+		Summary                       string                      `json:"summary"`
+		Stage                         string                      `json:"stage" enum:"candidate,raised,closed"`
+		OpenedAt                      time.Time                   `json:"openedAt"`
+		CreatedAt                     time.Time                   `json:"createdAt" doc:"When watching began"`
+		RaisedBy                      *SituationRaisedBy          `json:"raisedBy,omitempty"`
+		RaisedAt                      *time.Time                  `json:"raisedAt,omitempty"`
+		MutedAt                       *time.Time                  `json:"mutedAt,omitempty"`
+		MuteReason                    *string                     `json:"muteReason,omitempty" enum:"not_noteworthy,expected"`
+		HoldUntil                     *time.Time                  `json:"holdUntil,omitempty"`
+		ClosedAt                      *time.Time                  `json:"closedAt,omitempty"`
+		CloseReason                   *string                     `json:"closeReason,omitempty" enum:"closed,stabilized,expired,merged,dismissed"`
+		MergedInto                    *SituationMergeTarget       `json:"mergedInto,omitempty" doc:"Set when the situation was merged"`
+		UpdatedAt                     time.Time                   `json:"updatedAt"`
+		LinkedIncidentIds             []uuid.UUID                 `json:"linkedIncidentIds"`
+		InvestigationId               *uuid.UUID                  `json:"investigationId,omitempty"`
+		InvestigationNotStartedReason *string                     `json:"investigationNotStartedReason,omitempty" enum:"automatic_limit,budget" doc:"Why it was raised without an investigation; set only while it has none"`
+		Observations                  []SituationObservation      `json:"observations"`
+		ObservationGroups             []SituationObservationGroup `json:"observationGroups"`
+		LatestJudgment                *SituationJudgment          `json:"latestJudgment,omitempty" doc:"Set when getting one situation"`
+		Notices                       []SituationNotice           `json:"notices"`
 	}
 
 	// SituationMergeTarget is the situation a merged situation was merged into.
@@ -90,7 +93,7 @@ type (
 	SituationNotice struct {
 		ChannelId     string     `json:"channelId"`
 		ChannelName   string     `json:"channelName,omitempty" doc:"The channel's name, once it is known"`
-		Status        string     `json:"status" enum:"pending,posted,failed,skipped"`
+		Status        string     `json:"status" enum:"sending,posted,failed,skipped" doc:"sending while a post or edit is queued or running"`
 		Permalink     string     `json:"permalink,omitempty"`
 		Error         string     `json:"error,omitempty" doc:"Why delivery failed, or why the notice was skipped"`
 		LastAttemptAt *time.Time `json:"lastAttemptAt,omitempty"`
@@ -205,6 +208,9 @@ func SituationFromEnt(s *ent.Situation) Situation {
 	if s.CloseReason != nil {
 		attrs.CloseReason = new(s.CloseReason.String())
 	}
+	if s.InvestigationNotStartedReason != nil && s.InvestigationID == nil {
+		attrs.InvestigationNotStartedReason = new(s.InvestigationNotStartedReason.String())
+	}
 	if target := s.Edges.MergedInto; target != nil {
 		attrs.MergedInto = &SituationMergeTarget{Id: target.ID, Reference: target.Reference(), Title: target.Title}
 	}
@@ -315,9 +321,10 @@ type GetSituationBriefResponse ItemResponse[SituationBrief]
 
 type (
 	SituationBrief struct {
-		Services []SituationBriefService `json:"services" doc:"Matching services first, then by name, at most 10"`
-		Changes  SituationBriefChanges   `json:"changes"`
-		Unseen   []SituationBriefUnseen  `json:"unseen"`
+		Services     []SituationBriefService `json:"services" doc:"Matching services first, then by name, at most 10"`
+		Environments []string                `json:"environments" doc:"The normalized names of the environments the situation's alerts named"`
+		Changes      SituationBriefChanges   `json:"changes"`
+		Unseen       []SituationBriefUnseen  `json:"unseen"`
 	}
 
 	SituationBriefService struct {
@@ -387,7 +394,8 @@ type (
 
 func SituationBriefFromRez(brief *rez.SituationBrief) SituationBrief {
 	converted := SituationBrief{
-		Services: make([]SituationBriefService, len(brief.Services)),
+		Services:     make([]SituationBriefService, len(brief.Services)),
+		Environments: append([]string{}, brief.Environments...),
 		Changes: SituationBriefChanges{
 			Available:         brief.Changes.Available,
 			UnavailableReason: brief.Changes.UnavailableReason,
@@ -485,6 +493,19 @@ var RaiseSituation = openapi.Operation{
 
 type RaiseSituationRequest IdRequest
 type RaiseSituationResponse ItemResponse[Situation]
+
+var StartSituationInvestigation = openapi.Operation{
+	OperationID: "start-situation-investigation",
+	Method:      http.MethodPost,
+	Path:        "/situations/{id}/investigation",
+	Summary:     "Start Situation Investigation",
+	Description: "Starts the investigation of an open, unmuted situation without raising it.",
+	Tags:        situationsTags,
+	Errors:      ErrorCodes(http.StatusConflict),
+}
+
+type StartSituationInvestigationRequest IdRequest
+type StartSituationInvestigationResponse ItemResponse[Situation]
 
 var SetSituationMute = openapi.Operation{
 	OperationID: "set-situation-mute",

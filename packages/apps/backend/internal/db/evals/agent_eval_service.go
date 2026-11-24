@@ -40,6 +40,7 @@ func NewAgentEvalService(
 	integrations rez.IntegrationService,
 	ingester rez.ProviderEventIngester,
 	projection rez.EventProjectionService,
+	observations rez.SituationObservationService,
 	situations rez.SituationService,
 	investigations rez.InvestigationService,
 ) *AgentEvalService {
@@ -52,6 +53,7 @@ func NewAgentEvalService(
 		projection:   projection,
 		harnesses: newAgentHarnesses(&agentHarnessDeps{
 			db:             db,
+			observations:   observations,
 			situations:     situations,
 			investigations: investigations,
 		}),
@@ -185,9 +187,9 @@ func (r *agentRun) enterTenant(ctx context.Context) (context.Context, error) {
 	return execution.NewUserContext(ctx, sess), nil
 }
 
-// install installs the evaluation integration with the scenario's logs.
+// install installs the evaluation integration with the scenario's logs and metrics.
 func (r *agentRun) install(ctx context.Context, scenario *Scenario) error {
-	config, encodeErr := json.Marshal(integrationConfig{Logs: scenario.Logs})
+	config, encodeErr := json.Marshal(integrationConfig{Logs: scenario.Logs, Metrics: scenario.Metrics})
 	if encodeErr != nil {
 		return fmt.Errorf("encode installation config: %w", encodeErr)
 	}
@@ -206,7 +208,7 @@ func (r *agentRun) setup(ctx context.Context, scenario *Scenario) error {
 	observations := make(map[string][]rez.SituationObservationRef, len(scenario.Events))
 	for _, event := range scenario.Events {
 		setupCtx, recorder := withSetupEvent(ctx)
-		if ingestErr := r.ingest(setupCtx, event); ingestErr != nil {
+		if _, ingestErr := r.ingest(setupCtx, event); ingestErr != nil {
 			return ingestErr
 		}
 		observations[event.Ref] = recorder.observations
@@ -220,14 +222,27 @@ func (r *agentRun) setup(ctx context.Context, scenario *Scenario) error {
 }
 
 func (r *agentRun) runPhase(ctx context.Context, index int, phase ScenarioPhase, checkIDs []string) error {
+	var eventIDs []uuid.UUID
 	for _, event := range phase.Events {
-		if ingestErr := r.ingest(ctx, event); ingestErr != nil {
+		ingested, ingestErr := r.ingest(ctx, event)
+		if ingestErr != nil {
 			return ingestErr
 		}
+		eventIDs = append(eventIDs, ingested...)
 	}
 	if phase.Ask != "" {
 		if askErr := r.harness.Ask(ctx, r.sessionID, phase.Ask, fmt.Sprintf("eval-phase-%d", index+1)); askErr != nil {
 			return askErr
+		}
+	}
+	if phase.Raise {
+		if raiseErr := r.harness.Raise(ctx, r.sessionID); raiseErr != nil {
+			return raiseErr
+		}
+	}
+	if phase.Held {
+		if waitErr := r.harness.WaitForEvidence(ctx, r.sessionID, eventIDs); waitErr != nil {
+			return waitErr
 		}
 	}
 	if phase.acts() {
@@ -253,15 +268,16 @@ func (r *agentRun) waitForAgent(ctx context.Context) error {
 	return r.recordTurns(ctx)
 }
 
-// ingest passes the event through the evaluation integration and projects it. Projection skips a kind it has
-// no projector for, so such an event is refused here instead of vanishing.
-func (r *agentRun) ingest(ctx context.Context, event ScenarioEvent) error {
+// ingest passes the event through the evaluation integration and projects it, and returns the new normalized
+// events. Projection skips a kind it has no projector for, so such an event is refused here instead of
+// vanishing.
+func (r *agentRun) ingest(ctx context.Context, event ScenarioEvent) ([]uuid.UUID, error) {
 	if _, projected := r.service.projection.GetEventProjectorFunc(&ent.NormalizedEvent{Kind: event.Kind}); !projected {
-		return fmt.Errorf("event %s: no projection for kind %q", event.Ref, event.Kind)
+		return nil, fmt.Errorf("event %s: no projection for kind %q", event.Ref, event.Kind)
 	}
 	encoded, encodeErr := json.Marshal(event)
 	if encodeErr != nil {
-		return fmt.Errorf("encode event %s: %w", event.Ref, encodeErr)
+		return nil, fmt.Errorf("encode event %s: %w", event.Ref, encodeErr)
 	}
 	providerEvent := rez.ProviderEvent{
 		Provider:            r.provider,
@@ -273,20 +289,20 @@ func (r *agentRun) ingest(ctx context.Context, event ScenarioEvent) error {
 	}
 	eventIDs, processErr := r.service.ingester.ProcessProviderEvent(ctx, providerEvent)
 	if processErr != nil {
-		return fmt.Errorf("process event %s: %w", event.Ref, processErr)
+		return nil, fmt.Errorf("process event %s: %w", event.Ref, processErr)
 	}
 	for _, repeat := range eventIDs.Reobservations {
 		if repeatErr := r.service.ingester.ReobserveNormalizedEvent(ctx, repeat.EventID, repeat.At); repeatErr != nil {
-			return repeatErr
+			return nil, repeatErr
 		}
 	}
 
 	for _, eventID := range eventIDs.NewEventIDs {
 		if projectErr := r.service.ingester.ProjectNormalizedEvent(ctx, eventID, false); projectErr != nil {
-			return fmt.Errorf("project event %s: %w", event.Ref, projectErr)
+			return nil, fmt.Errorf("project event %s: %w", event.Ref, projectErr)
 		}
 	}
-	return nil
+	return eventIDs.NewEventIDs, nil
 }
 
 // recordTurns records a turn_completed check for each turn that ended since the last call. A turn that failed

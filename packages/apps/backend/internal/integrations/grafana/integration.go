@@ -10,6 +10,7 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/pkg/errs"
+	"github.com/rezible/rezible/pkg/integrations"
 )
 
 const (
@@ -73,7 +74,7 @@ func (i *Integration) ValidateInstallationConfig(raw []byte) (rez.IntegrationIns
 }
 
 func (i *Integration) ValidateUserSettings(settings []byte) error {
-	_, parseErr := parseInstallationSettings(settings)
+	_, parseErr := parseInstallationSettings(settings, integrations.SubmittedSettings)
 	return parseErr
 }
 
@@ -82,7 +83,7 @@ func (i *Integration) GetInstalledIntegration(intg *ent.Integration) (rez.Instal
 	if configErr != nil {
 		return nil, fmt.Errorf("installation config: %w", configErr)
 	}
-	settings, settingsErr := parseInstallationSettings(intg.UserSettings)
+	settings, settingsErr := parseInstallationSettings(intg.UserSettings, integrations.StoredSettings)
 	if settingsErr != nil {
 		return nil, fmt.Errorf("installation settings: %w", settingsErr)
 	}

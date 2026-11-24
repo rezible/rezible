@@ -1,4 +1,6 @@
 <script lang="ts">
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
+	import IntegrationsLink from "$components/common/integrations-link/IntegrationsLink.svelte";
 	import { Button } from "$components/ui/button";
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
 	import LoadingQueryWrapper from "$components/layout/loading-query-wrapper/LoadingQueryWrapper.svelte";
@@ -31,7 +33,14 @@
 			<span>Could not load open situations.</span>
 		{/snippet}
 		{#snippet empty()}
-			<p class="rounded-lg border bg-card p-6 text-sm text-muted-foreground">No open situations.</p>
+			<EmptyState
+				message="No open situations."
+				detail="Situations open from the alerts that connected alert sources send."
+			>
+				{#snippet actions()}
+					<IntegrationsLink />
+				{/snippet}
+			</EmptyState>
 		{/snippet}
 		{#snippet view()}
 			<ul class="divide-y overflow-hidden rounded-lg border bg-card">

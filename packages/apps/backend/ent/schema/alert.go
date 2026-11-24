@@ -28,6 +28,12 @@ func (AlertDefinition) Fields() []ent.Field {
 		field.String("title"),
 		field.String("description").Optional(),
 		field.String("definition").Optional(),
+		field.String("expression").
+			Optional().
+			Comment("The query the newest notification stated; empty when it stated none"),
+		field.String("expression_origin").
+			Optional().
+			Comment("Scheme, host and port of the source that stated the expression"),
 		field.Int("resolution_timeout_seconds").
 			NonNegative().
 			Comment("How long after its last firing notification a window is assumed ended; 0 never"),
@@ -84,6 +90,9 @@ func (AlertInstance) Fields() []ent.Field {
 		field.JSON("labels", map[string]string{}).
 			Optional().
 			Comment("From the window's newest notification"),
+		field.String("environment").
+			Optional().
+			Comment("The normalized name of the environment the newest notification named; empty when it named none"),
 		field.String("summary").
 			Optional().
 			Comment("From the window's newest notification"),

@@ -97,6 +97,11 @@ func IntegrationID(v uuid.UUID) predicate.AgentSessionBinding {
 	return predicate.AgentSessionBinding(sql.FieldEQ(FieldIntegrationID, v))
 }
 
+// AgentTurnID applies equality check predicate on the "agent_turn_id" field. It's identical to AgentTurnIDEQ.
+func AgentTurnID(v uuid.UUID) predicate.AgentSessionBinding {
+	return predicate.AgentSessionBinding(sql.FieldEQ(FieldAgentTurnID, v))
+}
+
 // ClosedAt applies equality check predicate on the "closed_at" field. It's identical to ClosedAtEQ.
 func ClosedAt(v time.Time) predicate.AgentSessionBinding {
 	return predicate.AgentSessionBinding(sql.FieldEQ(FieldClosedAt, v))
@@ -447,6 +452,36 @@ func IntegrationIDNotNil() predicate.AgentSessionBinding {
 	return predicate.AgentSessionBinding(sql.FieldNotNull(FieldIntegrationID))
 }
 
+// AgentTurnIDEQ applies the EQ predicate on the "agent_turn_id" field.
+func AgentTurnIDEQ(v uuid.UUID) predicate.AgentSessionBinding {
+	return predicate.AgentSessionBinding(sql.FieldEQ(FieldAgentTurnID, v))
+}
+
+// AgentTurnIDNEQ applies the NEQ predicate on the "agent_turn_id" field.
+func AgentTurnIDNEQ(v uuid.UUID) predicate.AgentSessionBinding {
+	return predicate.AgentSessionBinding(sql.FieldNEQ(FieldAgentTurnID, v))
+}
+
+// AgentTurnIDIn applies the In predicate on the "agent_turn_id" field.
+func AgentTurnIDIn(vs ...uuid.UUID) predicate.AgentSessionBinding {
+	return predicate.AgentSessionBinding(sql.FieldIn(FieldAgentTurnID, vs...))
+}
+
+// AgentTurnIDNotIn applies the NotIn predicate on the "agent_turn_id" field.
+func AgentTurnIDNotIn(vs ...uuid.UUID) predicate.AgentSessionBinding {
+	return predicate.AgentSessionBinding(sql.FieldNotIn(FieldAgentTurnID, vs...))
+}
+
+// AgentTurnIDIsNil applies the IsNil predicate on the "agent_turn_id" field.
+func AgentTurnIDIsNil() predicate.AgentSessionBinding {
+	return predicate.AgentSessionBinding(sql.FieldIsNull(FieldAgentTurnID))
+}
+
+// AgentTurnIDNotNil applies the NotNil predicate on the "agent_turn_id" field.
+func AgentTurnIDNotNil() predicate.AgentSessionBinding {
+	return predicate.AgentSessionBinding(sql.FieldNotNull(FieldAgentTurnID))
+}
+
 // ClosedAtEQ applies the EQ predicate on the "closed_at" field.
 func ClosedAtEQ(v time.Time) predicate.AgentSessionBinding {
 	return predicate.AgentSessionBinding(sql.FieldEQ(FieldClosedAt, v))
@@ -585,6 +620,35 @@ func HasIntegrationWith(preds ...predicate.Integration) predicate.AgentSessionBi
 		step := newIntegrationStep()
 		schemaConfig := internal.SchemaConfigFromContext(s.Context())
 		step.To.Schema = schemaConfig.Integration
+		step.Edge.Schema = schemaConfig.AgentSessionBinding
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasAgentTurn applies the HasEdge predicate on the "agent_turn" edge.
+func HasAgentTurn() predicate.AgentSessionBinding {
+	return predicate.AgentSessionBinding(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, AgentTurnTable, AgentTurnColumn),
+		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.AgentTurn
+		step.Edge.Schema = schemaConfig.AgentSessionBinding
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasAgentTurnWith applies the HasEdge predicate on the "agent_turn" edge with a given conditions (other predicates).
+func HasAgentTurnWith(preds ...predicate.AgentTurn) predicate.AgentSessionBinding {
+	return predicate.AgentSessionBinding(func(s *sql.Selector) {
+		step := newAgentTurnStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.AgentTurn
 		step.Edge.Schema = schemaConfig.AgentSessionBinding
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {

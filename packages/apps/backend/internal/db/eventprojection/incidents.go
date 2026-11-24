@@ -84,53 +84,39 @@ func (s *ProjectionService) handleIncidentEvent(ctx context.Context, e *projecti
 	})
 }
 
+// saveProjectedIncidentSeverity creates the severity of the given name, or returns the existing one with the
+// event's rank when it has one. It is an upsert, so concurrent projections of one severity settle on one row.
 func (s *ProjectionService) saveProjectedIncidentSeverity(ctx context.Context, attributes projections.IncidentEventAttributes) (uuid.UUID, error) {
-	existing, queryErr := s.db.Client(ctx).IncidentSeverity.Query().
-		Where(incsev.Name(attributes.SeverityRef)).
-		Only(ctx)
-	if queryErr != nil && !ent.IsNotFound(queryErr) {
-		return uuid.Nil, fmt.Errorf("query incident severity: %w", queryErr)
-	}
-	if existing != nil {
-		if attributes.SeverityRank != nil && existing.Rank != *attributes.SeverityRank {
-			updateRank := s.db.Client(ctx).IncidentSeverity.UpdateOneID(existing.ID).
-				SetRank(*attributes.SeverityRank)
-			if updateErr := updateRank.Exec(ctx); updateErr != nil {
-				return uuid.Nil, fmt.Errorf("update incident severity rank: %w", updateErr)
-			}
-		}
-		return existing.ID, nil
-	}
-
 	rank := 0
 	if attributes.SeverityRank != nil {
 		rank = *attributes.SeverityRank
 	}
-	created, createErr := s.db.Client(ctx).IncidentSeverity.Create().
+	upsertSeverity := s.db.Client(ctx).IncidentSeverity.Create().
 		SetName(attributes.SeverityRef).
 		SetRank(rank).
-		Save(ctx)
-	if createErr != nil {
-		return uuid.Nil, fmt.Errorf("create incident severity: %w", createErr)
+		OnConflictColumns(incsev.FieldTenantID, incsev.FieldName)
+	if attributes.SeverityRank != nil {
+		upsertSeverity = upsertSeverity.UpdateRank()
+	} else {
+		upsertSeverity = upsertSeverity.Ignore()
 	}
-	return created.ID, nil
+	severityID, upsertErr := upsertSeverity.ID(ctx)
+	if upsertErr != nil {
+		return uuid.Nil, fmt.Errorf("upsert incident severity: %w", upsertErr)
+	}
+	return severityID, nil
 }
 
+// saveProjectedIncidentType creates the type of the given name, or returns the existing one. It is an upsert, so
+// concurrent projections of one type settle on one row.
 func (s *ProjectionService) saveProjectedIncidentType(ctx context.Context, attributes projections.IncidentEventAttributes) (uuid.UUID, error) {
-	existing, queryErr := s.db.Client(ctx).IncidentType.Query().
-		Where(incidenttype.Name(attributes.TypeRef)).
-		Only(ctx)
-	if queryErr != nil && !ent.IsNotFound(queryErr) {
-		return uuid.Nil, fmt.Errorf("query incident type: %w", queryErr)
-	}
-	if existing != nil {
-		return existing.ID, nil
-	}
-	created, createErr := s.db.Client(ctx).IncidentType.Create().
+	upsertType := s.db.Client(ctx).IncidentType.Create().
 		SetName(attributes.TypeRef).
-		Save(ctx)
-	if createErr != nil {
-		return uuid.Nil, fmt.Errorf("create incident type: %w", createErr)
+		OnConflictColumns(incidenttype.FieldTenantID, incidenttype.FieldName).
+		Ignore()
+	typeID, upsertErr := upsertType.ID(ctx)
+	if upsertErr != nil {
+		return uuid.Nil, fmt.Errorf("upsert incident type: %w", upsertErr)
 	}
-	return created.ID, nil
+	return typeID, nil
 }

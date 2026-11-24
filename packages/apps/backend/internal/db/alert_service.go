@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"entgo.io/ent/dialect/sql"
 	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/google/uuid"
 
@@ -23,6 +24,8 @@ import (
 	ssa "github.com/rezible/rezible/ent/situationsignalattention"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/execution"
+	"github.com/rezible/rezible/pkg/knowledgegraph"
+	"github.com/rezible/rezible/pkg/projections"
 	"github.com/rezible/rezible/pkg/situations"
 )
 
@@ -100,8 +103,106 @@ func (s *AlertService) GetAlertInstance(ctx context.Context, id uuid.UUID) (*ent
 	return query.Only(ctx)
 }
 
+func (s *AlertService) GetAlertEpisodeMetric(ctx context.Context, episodeID uuid.UUID) (*rez.AlertEpisodeMetric, error) {
+	client := s.db.Client(ctx)
+	queryEpisode := client.AlertEpisode.Query().
+		Where(ale.ID(episodeID)).
+		WithAlertDefinition().
+		WithInstances(func(query *ent.AlertInstanceQuery) {
+			query.WithEvents()
+		})
+	episode, episodeErr := queryEpisode.Only(ctx)
+	if episodeErr != nil {
+		return nil, fmt.Errorf("query alert episode: %w", episodeErr)
+	}
+	metric := &rez.AlertEpisodeMetric{
+		AlertName: episode.Edges.AlertDefinition.Title,
+		StartedAt: episode.StartedAt,
+		ClosedAt:  episode.ClosedAt,
+	}
+	var eventIDs []uuid.UUID
+	for _, window := range episode.Edges.Instances {
+		if window.EndedAt == nil {
+			metric.FiringLabels = append(metric.FiringLabels, window.Labels)
+		}
+		for _, link := range window.Edges.Events {
+			eventIDs = append(eventIDs, link.EventID)
+		}
+	}
+
+	queryNewest := client.NormalizedEvent.Query().
+		Where(nev.IDIn(eventIDs...)).
+		Order(nev.ByOccurredAt(sql.OrderDesc()), nev.ByProviderEventRef(sql.OrderDesc()))
+	newest, newestErr := queryNewest.First(ctx)
+	if newestErr != nil {
+		if ent.IsNotFound(newestErr) {
+			return metric, nil
+		}
+		return nil, fmt.Errorf("query newest alert episode notification: %w", newestErr)
+	}
+	notification, decodeErr := projections.DecodeAlertInstanceEvent(newest)
+	if decodeErr != nil {
+		return nil, fmt.Errorf("decode newest alert episode notification: %w", decodeErr)
+	}
+	metric.Expression = notification.Attributes.Expression
+	metric.ExpressionOrigin = notification.Attributes.ExpressionOrigin
+	return metric, nil
+}
+
 func (s *AlertService) GetAlertMetrics(ctx context.Context, params rez.GetAlertMetricsParams) (*ent.AlertMetrics, error) {
 	return &ent.AlertMetrics{}, nil
+}
+
+func (s *AlertService) SummarizeAlertServiceMatches(ctx context.Context, integrationID uuid.UUID) (*rez.AlertServiceMatchSummary, error) {
+	now := s.clock.Now()
+	since := now.Add(-rez.AlertServiceMatchWindow)
+	queryNotifications := s.db.Client(ctx).NormalizedEvent.Query().
+		Where(
+			nev.IntegrationID(integrationID),
+			nev.Kind(projections.KindAlertInstance),
+			nev.ReceivedAtGTE(since),
+			nev.ReceivedAtLTE(now),
+		).
+		Order(ent.Desc(nev.FieldReceivedAt), ent.Desc(nev.FieldID))
+	notifications, queryErr := queryNotifications.All(ctx)
+	if queryErr != nil {
+		return nil, fmt.Errorf("query alert notifications: %w", queryErr)
+	}
+
+	// Each alert counts once, by fingerprint, and its newest notification decides.
+	summary := &rez.AlertServiceMatchSummary{Since: since, UnmatchedLabels: []rez.AlertLabelCount{}}
+	counted := mapset.NewThreadUnsafeSet[string]()
+	labelCounts := make(map[string]int)
+	for _, notification := range notifications {
+		alert, decodeErr := projections.DecodeAlertInstanceEvent(notification)
+		if decodeErr != nil {
+			return nil, fmt.Errorf("decode alert notification %s: %w", notification.ID, decodeErr)
+		}
+		if !counted.Add(alert.Attributes.InstanceID) {
+			continue
+		}
+		summary.Alerts++
+		namesService := slices.ContainsFunc(alert.Attributes.ObservedEntities, func(observed projections.EntityObservation) bool {
+			return knowledgegraph.IsService(observed.Category, observed.Kind)
+		})
+		if namesService {
+			summary.WithService++
+			continue
+		}
+		for name := range alert.Attributes.Labels {
+			labelCounts[name]++
+		}
+	}
+	for name, alerts := range labelCounts {
+		summary.UnmatchedLabels = append(summary.UnmatchedLabels, rez.AlertLabelCount{Name: name, Alerts: alerts})
+	}
+	slices.SortFunc(summary.UnmatchedLabels, func(a, b rez.AlertLabelCount) int {
+		if a.Alerts != b.Alerts {
+			return b.Alerts - a.Alerts
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+	return summary, nil
 }
 
 // lockAlertDefinition loads a definition with a row lock. Every write to a definition's windows, episodes and settings

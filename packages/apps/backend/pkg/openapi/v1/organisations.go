@@ -4,9 +4,12 @@ import (
 	"cmp"
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
+
+	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 )
 
@@ -14,12 +17,14 @@ type OrganizationsHandler interface {
 	GetOrganization(context.Context, *GetOrganizationRequest) (*GetOrganizationResponse, error)
 	CompleteOrgSetup(context.Context, *CompleteOrgSetupRequest) (*CompleteOrgSetupResponse, error)
 	UpdateOrganizationPreferences(context.Context, *UpdateOrganizationPreferencesRequest) (*UpdateOrganizationPreferencesResponse, error)
+	GetInvestigationBudget(context.Context, *GetInvestigationBudgetRequest) (*GetInvestigationBudgetResponse, error)
 }
 
 func (o operations) RegisterOrganizations(api huma.API) {
 	huma.Register(api, GetOrganization, o.GetOrganization)
 	huma.Register(api, CompleteOrgSetup, o.CompleteOrgSetup)
 	huma.Register(api, UpdateOrganizationPreferences, o.UpdateOrganizationPreferences)
+	huma.Register(api, GetInvestigationBudget, o.GetInvestigationBudget)
 }
 
 type (
@@ -38,7 +43,25 @@ type (
 		EnableIncidentManagement bool   `json:"enableIncidentManagement"`
 		Timezone                 string `json:"timezone"`
 	}
+
+	InvestigationBudget struct {
+		UsedTokens   int       `json:"usedTokens" doc:"Input and output tokens the organization's agent turns used this month"`
+		BudgetTokens int       `json:"budgetTokens" doc:"Model tokens the organization may use per calendar month (UTC)"`
+		PeriodStart  time.Time `json:"periodStart" doc:"Start of this month, at 00:00 UTC on the 1st"`
+		ResetsAt     time.Time `json:"resetsAt" doc:"Start of next month, when usage counts from zero"`
+		Exhausted    bool      `json:"exhausted" doc:"Usage reached the budget: no investigation, question or chat turn starts"`
+	}
 )
+
+func InvestigationBudgetFromRez(budget *rez.AgentTokenBudget) InvestigationBudget {
+	return InvestigationBudget{
+		UsedTokens:   budget.UsedTokens,
+		BudgetTokens: budget.BudgetTokens,
+		PeriodStart:  budget.PeriodStart,
+		ResetsAt:     budget.ResetsAt,
+		Exhausted:    budget.Exhausted(),
+	}
+}
 
 func OrganizationFromEnt(org *ent.Organization) Organization {
 	attr := OrganizationAttributes{
@@ -109,3 +132,15 @@ type UpdateOrganizationPreferencesRequestAttributes struct {
 }
 type UpdateOrganizationPreferencesRequest IdRequestWithBody[UpdateOrganizationPreferencesRequestAttributes]
 type UpdateOrganizationPreferencesResponse ItemResponse[OrganizationPreferences]
+
+var GetInvestigationBudget = huma.Operation{
+	OperationID: "get-investigation-budget",
+	Method:      http.MethodGet,
+	Path:        "/organizations/{id}/investigation-budget",
+	Summary:     "Get Investigation Budget",
+	Tags:        organizationsTags,
+	Errors:      ErrorCodes(),
+}
+
+type GetInvestigationBudgetRequest IdRequest
+type GetInvestigationBudgetResponse ItemResponse[InvestigationBudget]

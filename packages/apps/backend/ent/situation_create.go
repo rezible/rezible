@@ -196,6 +196,20 @@ func (_c *SituationCreate) SetNillableInvestigationID(v *uuid.UUID) *SituationCr
 	return _c
 }
 
+// SetInvestigationNotStartedReason sets the "investigation_not_started_reason" field.
+func (_c *SituationCreate) SetInvestigationNotStartedReason(v situation.InvestigationNotStartedReason) *SituationCreate {
+	_c.mutation.SetInvestigationNotStartedReason(v)
+	return _c
+}
+
+// SetNillableInvestigationNotStartedReason sets the "investigation_not_started_reason" field if the given value is not nil.
+func (_c *SituationCreate) SetNillableInvestigationNotStartedReason(v *situation.InvestigationNotStartedReason) *SituationCreate {
+	if v != nil {
+		_c.SetInvestigationNotStartedReason(*v)
+	}
+	return _c
+}
+
 // SetMergedIntoID sets the "merged_into_id" field.
 func (_c *SituationCreate) SetMergedIntoID(v uuid.UUID) *SituationCreate {
 	_c.mutation.SetMergedIntoID(v)
@@ -445,6 +459,11 @@ func (_c *SituationCreate) check() error {
 			return &ValidationError{Name: "close_reason", err: fmt.Errorf(`ent: validator failed for field "Situation.close_reason": %w`, err)}
 		}
 	}
+	if v, ok := _c.mutation.InvestigationNotStartedReason(); ok {
+		if err := situation.InvestigationNotStartedReasonValidator(v); err != nil {
+			return &ValidationError{Name: "investigation_not_started_reason", err: fmt.Errorf(`ent: validator failed for field "Situation.investigation_not_started_reason": %w`, err)}
+		}
+	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "Situation.tenant"`)}
 	}
@@ -532,6 +551,10 @@ func (_c *SituationCreate) createSpec() (*Situation, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.CloseReason(); ok {
 		_spec.SetField(situation.FieldCloseReason, field.TypeEnum, value)
 		_node.CloseReason = &value
+	}
+	if value, ok := _c.mutation.InvestigationNotStartedReason(); ok {
+		_spec.SetField(situation.FieldInvestigationNotStartedReason, field.TypeEnum, value)
+		_node.InvestigationNotStartedReason = &value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -950,6 +973,24 @@ func (u *SituationUpsert) ClearInvestigationID() *SituationUpsert {
 	return u
 }
 
+// SetInvestigationNotStartedReason sets the "investigation_not_started_reason" field.
+func (u *SituationUpsert) SetInvestigationNotStartedReason(v situation.InvestigationNotStartedReason) *SituationUpsert {
+	u.Set(situation.FieldInvestigationNotStartedReason, v)
+	return u
+}
+
+// UpdateInvestigationNotStartedReason sets the "investigation_not_started_reason" field to the value that was provided on create.
+func (u *SituationUpsert) UpdateInvestigationNotStartedReason() *SituationUpsert {
+	u.SetExcluded(situation.FieldInvestigationNotStartedReason)
+	return u
+}
+
+// ClearInvestigationNotStartedReason clears the value of the "investigation_not_started_reason" field.
+func (u *SituationUpsert) ClearInvestigationNotStartedReason() *SituationUpsert {
+	u.SetNull(situation.FieldInvestigationNotStartedReason)
+	return u
+}
+
 // SetMergedIntoID sets the "merged_into_id" field.
 func (u *SituationUpsert) SetMergedIntoID(v uuid.UUID) *SituationUpsert {
 	u.Set(situation.FieldMergedIntoID, v)
@@ -1243,6 +1284,27 @@ func (u *SituationUpsertOne) UpdateInvestigationID() *SituationUpsertOne {
 func (u *SituationUpsertOne) ClearInvestigationID() *SituationUpsertOne {
 	return u.Update(func(s *SituationUpsert) {
 		s.ClearInvestigationID()
+	})
+}
+
+// SetInvestigationNotStartedReason sets the "investigation_not_started_reason" field.
+func (u *SituationUpsertOne) SetInvestigationNotStartedReason(v situation.InvestigationNotStartedReason) *SituationUpsertOne {
+	return u.Update(func(s *SituationUpsert) {
+		s.SetInvestigationNotStartedReason(v)
+	})
+}
+
+// UpdateInvestigationNotStartedReason sets the "investigation_not_started_reason" field to the value that was provided on create.
+func (u *SituationUpsertOne) UpdateInvestigationNotStartedReason() *SituationUpsertOne {
+	return u.Update(func(s *SituationUpsert) {
+		s.UpdateInvestigationNotStartedReason()
+	})
+}
+
+// ClearInvestigationNotStartedReason clears the value of the "investigation_not_started_reason" field.
+func (u *SituationUpsertOne) ClearInvestigationNotStartedReason() *SituationUpsertOne {
+	return u.Update(func(s *SituationUpsert) {
+		s.ClearInvestigationNotStartedReason()
 	})
 }
 
@@ -1709,6 +1771,27 @@ func (u *SituationUpsertBulk) UpdateInvestigationID() *SituationUpsertBulk {
 func (u *SituationUpsertBulk) ClearInvestigationID() *SituationUpsertBulk {
 	return u.Update(func(s *SituationUpsert) {
 		s.ClearInvestigationID()
+	})
+}
+
+// SetInvestigationNotStartedReason sets the "investigation_not_started_reason" field.
+func (u *SituationUpsertBulk) SetInvestigationNotStartedReason(v situation.InvestigationNotStartedReason) *SituationUpsertBulk {
+	return u.Update(func(s *SituationUpsert) {
+		s.SetInvestigationNotStartedReason(v)
+	})
+}
+
+// UpdateInvestigationNotStartedReason sets the "investigation_not_started_reason" field to the value that was provided on create.
+func (u *SituationUpsertBulk) UpdateInvestigationNotStartedReason() *SituationUpsertBulk {
+	return u.Update(func(s *SituationUpsert) {
+		s.UpdateInvestigationNotStartedReason()
+	})
+}
+
+// ClearInvestigationNotStartedReason clears the value of the "investigation_not_started_reason" field.
+func (u *SituationUpsertBulk) ClearInvestigationNotStartedReason() *SituationUpsertBulk {
+	return u.Update(func(s *SituationUpsert) {
+		s.ClearInvestigationNotStartedReason()
 	})
 }
 

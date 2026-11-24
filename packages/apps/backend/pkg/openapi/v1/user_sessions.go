@@ -1,13 +1,14 @@
 package v1
 
 import (
+	"cmp"
 	"context"
-	"maps"
 	"net/http"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
+	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/user"
 )
@@ -17,11 +18,7 @@ type UserSessionsHandler interface {
 	GetUserSessionPreferences(context.Context, *GetUserSessionPreferencesRequest) (*GetUserSessionPreferencesResponse, error)
 	UpdateUserSessionPreferences(context.Context, *UpdateUserSessionPreferencesRequest) (*UpdateUserSessionPreferencesResponse, error)
 
-	ListNotifications(context.Context, *ListNotificationsRequest) (*ListNotificationsResponse, error)
-	DeleteNotification(context.Context, *DeleteNotificationRequest) (*DeleteNotificationResponse, error)
-
 	ListInboxItems(context.Context, *ListInboxItemsRequest) (*ListInboxItemsResponse, error)
-	GetInboxItem(context.Context, *GetInboxItemRequest) (*GetInboxItemResponse, error)
 }
 
 func (o operations) RegisterUserSessions(api huma.API) {
@@ -29,11 +26,7 @@ func (o operations) RegisterUserSessions(api huma.API) {
 	huma.Register(api, GetUserSessionPreferences, o.GetUserSessionPreferences)
 	huma.Register(api, UpdateUserSessionPreferences, o.UpdateUserSessionPreferences)
 
-	huma.Register(api, ListNotifications, o.ListNotifications)
-	huma.Register(api, DeleteNotification, o.DeleteNotification)
-
 	huma.Register(api, ListInboxItems, o.ListInboxItems)
-	huma.Register(api, GetInboxItem, o.GetInboxItem)
 }
 
 func (o operations) RegisterUserSessionEnums(api huma.API) {
@@ -48,23 +41,13 @@ type (
 		ExpiresAt        time.Time    `json:"expiresAt"`
 	}
 
-	UserNotification struct {
-		Id         uuid.UUID                  `json:"id"`
-		Attributes UserNotificationAttributes `json:"attributes"`
-	}
-
-	UserNotificationAttributes struct {
-		Text string `json:"text"`
-	}
-
 	UserSessionPreferences struct {
-		Profile       UserSessionPreferencesProfile      `json:"profile"`
-		Notifications UserSessionNotificationPreferences `json:"notifications"`
-		Theme         string                             `json:"theme" enum:"system,light,dark"`
-		Timezone      *string                            `json:"timezone" doc:"IANA timezone; null follows the browser timezone."`
-		TimeFormat    string                             `json:"timeFormat" enum:"12h,24h"`
-		ReducedMotion string                             `json:"reducedMotion" enum:"system,reduce,full"`
-		DefaultTeamId *uuid.UUID                         `json:"defaultTeamId" nullable:"true" doc:"Current member team ID; null means no default team."`
+		Profile       UserSessionPreferencesProfile `json:"profile"`
+		Theme         string                        `json:"theme" enum:"system,light,dark"`
+		Timezone      *string                       `json:"timezone" doc:"IANA timezone; null follows the browser timezone."`
+		TimeFormat    string                        `json:"timeFormat" enum:"12h,24h"`
+		ReducedMotion string                        `json:"reducedMotion" enum:"system,reduce,full"`
+		DefaultTeamId *uuid.UUID                    `json:"defaultTeamId" nullable:"true" doc:"Current member team ID; null means no default team."`
 	}
 
 	UserSessionPreferencesProfile struct {
@@ -72,33 +55,36 @@ type (
 		Email string `json:"email"`
 	}
 
-	UserSessionNotificationPreferences struct {
-		IncidentUpdates         bool `json:"incidentUpdates"`
-		IncidentRoleAssignments bool `json:"incidentRoleAssignments"`
-		AgentRunResults         bool `json:"agentRunResults"`
-		IntegrationSyncFailures bool `json:"integrationSyncFailures"`
-	}
-
 	InboxItem struct {
-		Id         uuid.UUID           `json:"id"`
+		Id         uuid.UUID           `json:"id" doc:"The ID of the record the item is about: the incident, review or catalogue match"`
 		Attributes InboxItemAttributes `json:"attributes"`
 	}
 
+	// InboxItemAttributes describe one thing waiting for the member. The field named after the kind is set.
 	InboxItemAttributes struct {
-		Kind           string     `json:"kind" enum:"question,annotation,task,maintenance"`
-		Title          string     `json:"title"`
-		Reason         string     `json:"reason"`
-		RecipientId    *uuid.UUID `json:"recipientId,omitempty"`
-		TargetKind     string     `json:"targetKind" enum:"discussion-thread,normalized-event,task,maintenance-request"`
-		TargetId       *uuid.UUID `json:"targetId,omitempty" doc:"Canonical target ID; absent for maintenance until a canonical resource exists."`
-		State          string     `json:"state" enum:"open,completed,dismissed"`
-		Context        string     `json:"context"`
-		OccurredAt     time.Time  `json:"occurredAt"`
-		TeamId         *uuid.UUID `json:"teamId,omitempty"`
-		DueAt          *time.Time `json:"dueAt,omitempty"`
-		AnalysisId     *uuid.UUID `json:"analysisId,omitempty"`
-		IncidentId     *uuid.UUID `json:"incidentId,omitempty"`
-		ProposedChange string     `json:"proposedChange,omitempty"`
+		Kind           string               `json:"kind" enum:"incident_role,review,catalogue_match"`
+		OccurredAt     time.Time            `json:"occurredAt" doc:"When the incident opened, the review was requested or the match was proposed"`
+		IncidentRole   *InboxIncidentRole   `json:"incidentRole,omitempty"`
+		Review         *InboxReview         `json:"review,omitempty"`
+		CatalogueMatch *InboxCatalogueMatch `json:"catalogueMatch,omitempty"`
+	}
+
+	InboxIncidentRole struct {
+		IncidentReference string   `json:"incidentReference"`
+		IncidentTitle     string   `json:"incidentTitle"`
+		RoleNames         []string `json:"roleNames" doc:"The roles the member holds in the incident"`
+	}
+
+	InboxReview struct {
+		IncidentReference string `json:"incidentReference"`
+		IncidentTitle     string `json:"incidentTitle"`
+		RequesterName     string `json:"requesterName"`
+	}
+
+	InboxCatalogueMatch struct {
+		Kind   string `json:"kind" doc:"The kind of entity both values may name, such as service"`
+		ValueA string `json:"valueA"`
+		ValueB string `json:"valueB"`
 	}
 )
 
@@ -114,27 +100,49 @@ func UserSessionPreferencesFromEnt(user *ent.User) UserSessionPreferences {
 			Name:  user.Name,
 			Email: user.Email,
 		},
-		Notifications: UserSessionNotificationPreferencesFromEnt(user.NotificationPreferences),
-		Timezone:      &user.Timezone,
+		Timezone: &user.Timezone,
 	}
 }
 
-func UserSessionNotificationPreferencesFromEnt(userPrefs map[string]bool) UserSessionNotificationPreferences {
-	notifications := map[string]bool{
-		"incidentUpdates":         true,
-		"incidentRoleAssignments": true,
-		"agentRunResults":         true,
-		"integrationSyncFailures": true,
+func InboxItemFromRez(item *rez.InboxItem) InboxItem {
+	attrs := InboxItemAttributes{Kind: string(item.Kind), OccurredAt: item.OccurredAt}
+	var id uuid.UUID
+	switch item.Kind {
+	case rez.InboxItemKindIncidentRole:
+		inc := item.Incident
+		id = inc.ID
+		roleNames := make([]string, 0, len(inc.Edges.RoleAssignments))
+		for _, assignment := range inc.Edges.RoleAssignments {
+			if role := assignment.Edges.Role; role != nil {
+				roleNames = append(roleNames, role.Name)
+			}
+		}
+		attrs.IncidentRole = &InboxIncidentRole{
+			IncidentReference: inc.Reference(),
+			IncidentTitle:     inc.Title,
+			RoleNames:         roleNames,
+		}
+	case rez.InboxItemKindReview:
+		r := item.Review
+		id = r.ID
+		attrs.Review = &InboxReview{}
+		if requester := r.Edges.Requester; requester != nil {
+			attrs.Review.RequesterName = cmp.Or(requester.Name, requester.Email)
+		}
+		if retro := r.Edges.Retrospective; retro != nil && retro.Edges.Incident != nil {
+			attrs.Review.IncidentReference = retro.Edges.Incident.Reference()
+			attrs.Review.IncidentTitle = retro.Edges.Incident.Title
+		}
+	case rez.InboxItemKindCatalogueMatch:
+		proposal := item.Proposal
+		id = proposal.ID
+		attrs.CatalogueMatch = &InboxCatalogueMatch{
+			Kind:   proposal.Kind,
+			ValueA: proposal.ValueA,
+			ValueB: proposal.ValueB,
+		}
 	}
-	if userPrefs != nil {
-		maps.Copy(userPrefs, notifications)
-	}
-	return UserSessionNotificationPreferences{
-		IncidentUpdates:         notifications["incidentUpdates"],
-		IncidentRoleAssignments: notifications["incidentRoleAssignments"],
-		AgentRunResults:         notifications["agentRunResults"],
-		IntegrationSyncFailures: notifications["integrationSyncFailures"],
-	}
+	return InboxItem{Id: id, Attributes: attrs}
 }
 
 // Operations
@@ -175,68 +183,30 @@ var UpdateUserSessionPreferences = huma.Operation{
 }
 
 type UpdateUserSessionPreferencesAttributes struct {
-	Name                    *string `json:"name,omitempty"`
-	Timezone                *string `json:"timezone,omitempty"`
-	IncidentUpdates         *bool   `json:"incidentUpdates,omitempty"`
-	IncidentRoleAssignments *bool   `json:"incidentRoleAssignments,omitempty"`
-	AgentRunResults         *bool   `json:"agentRunResults,omitempty"`
-	IntegrationSyncFailures *bool   `json:"integrationSyncFailures,omitempty"`
+	Name     *string `json:"name,omitempty"`
+	Timezone *string `json:"timezone,omitempty"`
 }
 type UpdateUserSessionPreferencesRequest RequestWithBodyAttributes[UpdateUserSessionPreferencesAttributes]
 type UpdateUserSessionPreferencesResponse ItemResponse[UserSessionPreferences]
-
-var ListNotifications = huma.Operation{
-	OperationID: "list-user-notifications",
-	Method:      http.MethodGet,
-	Path:        "/auth_session/notifications",
-	Summary:     "List Notifications for the Current User",
-	Tags:        userSessionsTags,
-	Errors:      ErrorCodes(),
-}
-
-type ListNotificationsRequest = PaginationRequest
-type ListNotificationsResponse PaginatedResponse[UserNotification]
-
-var DeleteNotification = huma.Operation{
-	OperationID: "delete-user-notification",
-	Method:      http.MethodDelete,
-	Path:        "/user_session/notifications/{id}",
-	Summary:     "Delete a Notification for the Current User",
-	Tags:        userSessionsTags,
-	Errors:      ErrorCodes(),
-}
-
-type DeleteNotificationRequest IdRequest
-type DeleteNotificationResponse EmptyResponse
 
 var ListInboxItems = huma.Operation{
 	OperationID: "list-inbox-items",
 	Method:      http.MethodGet,
 	Path:        "/user_session/inbox",
 	Summary:     "List Inbox Items",
+	Description: "Lists what waits for the current member, up to a fixed limit.",
 	Tags:        userSessionsTags,
 	Errors:      ErrorCodes(),
 }
 
-type ListInboxItemsRequest struct {
-	PaginationRequest
-	RecipientId uuid.UUID `query:"recipientId,omitempty"`
-	Kind        string    `query:"kind,omitempty" enum:"question,annotation,task,maintenance"`
-	State       string    `query:"state,omitempty" enum:"open,completed,dismissed"`
-	Scope       string    `query:"scope,omitempty" enum:"mine,team"`
-	TeamId      uuid.UUID `query:"teamId,omitempty"`
+// InboxItemsLimit is the most items list-inbox-items returns.
+const InboxItemsLimit = 50
+
+type ListInboxItemsRequest EmptyRequest
+
+type ListInboxItemsResponse struct {
+	Body struct {
+		Data []InboxItem `json:"data" nullable:"false"`
+		More bool        `json:"more" doc:"More items wait than the limit allows"`
+	}
 }
-
-type ListInboxItemsResponse PaginatedResponse[InboxItem]
-
-var GetInboxItem = huma.Operation{
-	OperationID: "get-inbox-item",
-	Method:      http.MethodGet,
-	Path:        "/user_session/inbox/{id}",
-	Summary:     "Get Inbox Item",
-	Tags:        userSessionsTags,
-	Errors:      ErrorCodes(),
-}
-
-type GetInboxItemRequest IdRequest
-type GetInboxItemResponse ItemResponse[InboxItem]

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"unicode/utf8"
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
@@ -26,15 +27,19 @@ func (p EventProcessor) ProcessProviderEvent(ctx context.Context, prov rez.Provi
 	}
 	alertname := alert.Labels["alertname"]
 	severityRef := alert.Labels["severity"]
+	expression, expressionOrigin := generatorExpression(alert.GeneratorURL)
 	attrs := projections.AlertInstanceEventAttributes{
 		Title:            alertname,
 		Summary:          alert.Annotations["summary"],
 		Description:      alert.Annotations["description"],
 		Definition:       alert.GeneratorURL,
+		Expression:       expression,
+		ExpressionOrigin: expressionOrigin,
 		RunbookURL:       runbookURL(alert.Annotations["runbook_url"]),
 		State:            alert.Status,
 		InstanceID:       alert.Fingerprint,
 		Labels:           alert.Labels,
+		Environment:      alert.Environment,
 		Severity:         string(mapSeverity(severityRef)),
 		SeverityRef:      severityRef,
 		StartedAt:        alert.StartsAt,
@@ -85,6 +90,25 @@ func runbookURL(raw string) string {
 		return ""
 	}
 	return trimmed
+}
+
+// maxExpressionLength is the longest expression, in characters, that is stored.
+const maxExpressionLength = 4000
+
+// generatorExpression reads the expression a Prometheus-form generator URL states
+// (`http://prometheus:9090/graph?g0.expr=<expression>`) and the URL's origin, without credentials. Any other
+// URL states none.
+func generatorExpression(generatorURL string) (string, string) {
+	parsed, parseErr := url.Parse(generatorURL)
+	if parseErr != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return "", ""
+	}
+	expression := parsed.Query().Get("g0.expr")
+	if expression == "" || utf8.RuneCountInString(expression) > maxExpressionLength {
+		return "", ""
+	}
+	origin := url.URL{Scheme: parsed.Scheme, Host: parsed.Host}
+	return expression, origin.String()
 }
 
 func mapSeverity(raw string) schematypes.SignalSeverity {

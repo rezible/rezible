@@ -39,6 +39,7 @@ import (
 	"github.com/rezible/rezible/ent/incidenttag"
 	"github.com/rezible/rezible/ent/incidenttype"
 	"github.com/rezible/rezible/ent/integration"
+	"github.com/rezible/rezible/ent/integrationactivity"
 	"github.com/rezible/rezible/ent/integrationuserinstallstate"
 	"github.com/rezible/rezible/ent/investigation"
 	"github.com/rezible/rezible/ent/investigationevidencerevision"
@@ -144,7 +145,7 @@ func (m *AgentProviderReadMutation) CheckTenantReferences(ctx context.Context) e
 			return err
 		}
 	}
-	if ids := m.ServiceEntityIDs(); len(ids) > 0 {
+	if ids := m.SubjectEntityIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, knowledgeentity.Label, len(ids), m.Client().KnowledgeEntity.Query().Where(knowledgeentity.IDIn(ids...))); err != nil {
 			return err
 		}
@@ -201,6 +202,11 @@ func (m *AgentSessionBindingMutation) CheckTenantReferences(ctx context.Context)
 			return err
 		}
 	}
+	if ids := m.AgentTurnIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, agentturn.Label, len(ids), m.Client().AgentTurn.Query().Where(agentturn.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -229,6 +235,11 @@ func (m *AgentTurnMutation) CheckTenantReferences(ctx context.Context) error {
 	}
 	if ids := m.ProviderReadsIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, agentproviderread.Label, len(ids), m.Client().AgentProviderRead.Query().Where(agentproviderread.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.BindingsIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, agentsessionbinding.Label, len(ids), m.Client().AgentSessionBinding.Query().Where(agentsessionbinding.IDIn(ids...))); err != nil {
 			return err
 		}
 	}
@@ -845,6 +856,22 @@ func (m *IncidentTypeMutation) CheckTenantReferences(ctx context.Context) error 
 // CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
 // that is missing or belongs to another tenant.
 func (m *IntegrationMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.ActivityIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, integrationactivity.Label, len(ids), m.Client().IntegrationActivity.Query().Where(integrationactivity.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
+func (m *IntegrationActivityMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.IntegrationIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, integration.Label, len(ids), m.Client().Integration.Query().Where(integration.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

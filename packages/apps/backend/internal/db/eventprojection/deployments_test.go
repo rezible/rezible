@@ -53,7 +53,7 @@ func newDeploymentReport(status string, receivedAt time.Time, service string) de
 				projections.LinkingAttributeServiceName: serviceName,
 			},
 		},
-		Environment: projections.DeploymentEnvironment{
+		Environment: projections.Environment{
 			Name:        "production",
 			DisplayName: "production",
 		},

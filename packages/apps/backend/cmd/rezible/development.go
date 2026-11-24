@@ -9,6 +9,8 @@ import (
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/organization"
 	"github.com/rezible/rezible/ent/user"
+	"github.com/rezible/rezible/internal/db"
+	demoprovider "github.com/rezible/rezible/internal/integrations/demo"
 	"github.com/rezible/rezible/pkg/execution"
 )
 
@@ -74,4 +76,28 @@ func seedDevelopmentIdentity(ctx context.Context, a *Application) error {
 	}
 
 	return nil
+}
+
+// seedDemoData installs the demo integration for the user in ctx and seeds its demo data into the user's
+// organization.
+func seedDemoData(ctx context.Context, app *Application) error {
+	installation, installErr := app.mustInvoke[rez.IntegrationService]().InstallNew(ctx, "demo", []byte("{}"))
+	if installErr != nil {
+		return fmt.Errorf("install demo integration: %w", installErr)
+	}
+	return demoprovider.SeedDemoData(
+		ctx,
+		app.mustInvoke[rez.Database](),
+		app.mustInvoke[rez.KnowledgeGraphQueryService](),
+		app.mustInvoke[rez.OrganizationService](),
+		app.mustInvoke[rez.IncidentDetailsService](),
+		app.mustInvoke[rez.IncidentManagementService](),
+		app.mustInvoke[rez.RetrospectiveService](),
+		app.mustInvoke[rez.SystemAnalysisService](),
+		app.mustInvoke[rez.EventsService](),
+		app.mustInvoke[rez.SituationService](),
+		app.mustInvoke[*db.SituationService](),
+		app.mustInvoke[rez.ProviderEventIngester](),
+		installation.Integration(),
+	)
 }

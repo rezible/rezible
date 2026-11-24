@@ -26,6 +26,8 @@ type MeetingsHandler interface {
 }
 
 func (o operations) RegisterMeetings(api huma.API) {
+	api = unfinished(api)
+
 	huma.Register(api, ListMeetingSchedules, o.ListMeetingSchedules)
 	huma.Register(api, GetMeetingSchedule, o.GetMeetingSchedule)
 	huma.Register(api, CreateMeetingSchedule, o.CreateMeetingSchedule)

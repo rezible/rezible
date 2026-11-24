@@ -1,0 +1,13 @@
+{{template "head" "Organizations"}}
+<h1>Organizations</h1>
+{{if .Organizations}}
+<table>
+<tr><th>Organization</th><th>Tenant</th><th>Accounts id</th><th>Failed jobs</th></tr>
+{{range .Organizations}}<tr><td><a href="/organizations/{{.TenantID}}">{{.Name}}</a></td><td>{{.TenantID}}</td><td>{{.AccountsID}}</td><td>{{.FailedJobs}}</td></tr>
+{{end}}</table>
+{{else}}<p class="muted">No organizations.</p>{{end}}
+
+<h2>Failed system jobs</h2>
+<p class="muted">Jobs that run as the system name no organization.</p>
+{{template "failedJobs" .SystemFailedJobs}}
+{{template "foot"}}

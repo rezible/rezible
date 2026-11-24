@@ -919,8 +919,9 @@ var ConfirmKnowledgeProposal = huma.Operation{
 	Method:      http.MethodPost,
 	Path:        "/knowledge/proposals/{id}/confirm",
 	Summary:     "Confirm Knowledge Proposal",
-	Description: "Confirms that the proposal's two values name one entity, and merges their entities. This can't be undone.",
+	Description: "Confirms that the proposal's two values name one entity, and merges their entities. This can't be undone. Admins only.",
 	Tags:        knowledgeTags,
+	Security:    ManageOrganizationSecurity,
 	Errors:      ErrorCodes(http.StatusConflict),
 }
 

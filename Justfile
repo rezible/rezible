@@ -3,6 +3,7 @@ set shell := ["bash", "-uc"]
 mod dev 'devenv'
 mod sim 'devenv/simulations'
 mod test 'devenv/test.Justfile'
+mod ci 'devenv/ci.Justfile'
 mod backend 'packages/apps/backend'
 mod frontend 'packages/apps/frontend'
 mod documents-server 'packages/apps/documents-server'

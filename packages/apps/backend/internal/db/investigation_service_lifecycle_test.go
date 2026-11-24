@@ -64,7 +64,7 @@ func (s *InvestigationServiceSuite) expectInvokeJobs(jobService *mocks.MockJobSe
 
 func (s *InvestigationServiceSuite) createLifecycleInvestigation(ctx context.Context, tdb rez.Database, jobService *mocks.MockJobService) (*InvestigationService, *ent.Investigation) {
 	analysis := s.createAnalysis(tdb, ctx)
-	s.expectStartJob(jobService, &rivertype.JobInsertResult{
+	s.expectFirstTurnJob(jobService, &rivertype.JobInsertResult{
 		Job: &rivertype.JobRow{
 			ID: 1001,
 		},
@@ -85,7 +85,18 @@ func (s *InvestigationServiceSuite) createTerminalTurn(ctx context.Context, tdb 
 	return s.createTurn(ctx, tdb, sessionID, sequence, agentturn.StatusCompleted)
 }
 
+// createTurn seeds a turn of the session. The session's first turn is created with the session, so sequence 1 takes
+// that turn and sets its status.
 func (s *InvestigationServiceSuite) createTurn(ctx context.Context, tdb rez.Database, sessionID uuid.UUID, sequence int, status agentturn.Status) *ent.AgentTurn {
+	if sequence == 1 {
+		queryFirstTurn := tdb.Client(ctx).AgentTurn.Query().
+			Where(agentturn.AgentSessionID(sessionID), agentturn.Sequence(1))
+		firstTurn, firstTurnErr := queryFirstTurn.Only(ctx)
+		s.Require().NoError(firstTurnErr)
+		updated, updateErr := firstTurn.Update().SetStatus(status).Save(ctx)
+		s.Require().NoError(updateErr)
+		return updated
+	}
 	createAgentTurn := tdb.Client(ctx).AgentTurn.Create().
 		SetID(uuid.New()).
 		SetAgentSessionID(sessionID).
@@ -316,7 +327,7 @@ func (s *InvestigationServiceSuite) TestReconcileRetainsFailedTurnAssignmentsAnd
 	}
 }
 
-func (s *InvestigationServiceSuite) TestReconcileLeavesWorkForStartupAndRollsBackWhenTurnJobFails() {
+func (s *InvestigationServiceSuite) TestReconcileLeavesWorkForFirstTurnAndRollsBackWhenTurnJobFails() {
 	ctx, tdb := s.SetupTestDatabase()
 	jobService := mocks.NewMockJobService(s.T())
 	service, investigation := s.createLifecycleInvestigation(ctx, tdb, jobService)
@@ -339,7 +350,7 @@ func (s *InvestigationServiceSuite) TestReconcileLeavesWorkForStartupAndRollsBac
 	agentTurnCount, agentTurnCountErr := queryAgentTurn.Count(ctx)
 	s.Require().NoError(agentTurnCountErr)
 
-	s.Zero(agentTurnCount)
+	s.Equal(1, agentTurnCount, "the input waits for the queued first turn")
 	waitingInput, waitingInputErr := tdb.Client(ctx).InvestigationUserInput.Get(ctx, input.ID)
 	s.Require().NoError(waitingInputErr)
 
@@ -688,4 +699,67 @@ func (s *InvestigationServiceSuite) TestInvestigationEvidenceCurrency() {
 	caughtUp := readDetail()
 	s.Zero(caughtUp.PendingEvidenceRevisions)
 	s.WithinDuration(newerRevision.CreatedAt, caughtUp.EvidenceCurrentAsOf, 0)
+}
+
+func (s *InvestigationServiceSuite) TestInvestigationThatCannotContinueRefusesNewWork() {
+	cases := []struct {
+		name    string
+		prevent func(ctx context.Context, tdb rez.Database, sessionID uuid.UUID)
+		refused error
+	}{
+		{
+			name: "its transcript is pruned",
+			prevent: func(ctx context.Context, tdb rez.Database, sessionID uuid.UUID) {
+				prune := tdb.Client(ctx).AgentSession.UpdateOneID(sessionID).
+					ClearInput().
+					SetTranscriptPrunedAt(time.Now())
+				s.Require().NoError(prune.Exec(ctx))
+			},
+			refused: errs.ErrAgentSessionPruned,
+		},
+		{
+			name: "the budget is used",
+			prevent: func(ctx context.Context, tdb rez.Database, _ uuid.UUID) {
+				recordTurnUsage(ctx, s.Require(), tdb, time.Now(), agentTokenBudget, 0, 0)
+			},
+			refused: errs.ErrAgentTokenBudgetUsed,
+		},
+	}
+	for _, tc := range cases {
+		s.Run(tc.name, func() {
+			ctx, tdb := s.SetupTestDatabase()
+			jobService := mocks.NewMockJobService(s.T())
+			service, investigation := s.createLifecycleInvestigation(ctx, tdb, jobService)
+			userCtx := s.userContext(tdb, ctx)
+			sessionID := investigation.AgentSessionID
+			s.createTerminalTurn(ctx, tdb, sessionID, 1)
+			tc.prevent(ctx, tdb, sessionID)
+			detail, detailErr := service.ReadInvestigationDetail(ctx, investigation.ID)
+			s.Require().NoError(detailErr, "the investigation still reads")
+			s.Equal(errors.Is(tc.refused, errs.ErrAgentSessionPruned), detail.TranscriptPrunedAt != nil)
+			s.expectReconcileJobs(jobService, investigation.ID, 1)
+			revision := s.recordEvidenceRevision(ctx, tdb, service, investigation.ID, "deploy")
+
+			s.Require().NoError(service.ReconcileInvestigation(ctx, investigation.ID), "automatic work returns quietly")
+			pending, pendingErr := tdb.Client(ctx).InvestigationEvidenceRevision.Get(ctx, revision.ID)
+			s.Require().NoError(pendingErr)
+			s.Nil(pending.AgentTurnID, "the revision waits")
+			s.Equal(1, s.countTurns(ctx, tdb, sessionID))
+
+			s.ErrorIs(service.UpdateInvestigation(userCtx, investigation.ID), tc.refused)
+
+			questionParams := rez.SubmitInvestigationUserInputParams{
+				InvestigationID: investigation.ID,
+				Text:            "Is it still failing?",
+				SubmissionKey:   "question",
+			}
+			_, questionErr := service.SubmitInvestigationUserInput(userCtx, questionParams)
+			s.ErrorIs(questionErr, tc.refused)
+			queryInputs := tdb.Client(ctx).InvestigationUserInput.Query().
+				Where(investigationuserinput.InvestigationID(investigation.ID))
+			inputs, inputsErr := queryInputs.Count(ctx)
+			s.Require().NoError(inputsErr)
+			s.Zero(inputs, "a refused question is not saved")
+		})
+	}
 }

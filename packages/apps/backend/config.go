@@ -67,10 +67,14 @@ func DefaultConfig() Config {
 			},
 		},
 		Integrations: IntegrationsConfig{},
+		AdminPanel: AdminPanelConfig{
+			Address: "127.0.0.1:7004",
+		},
 	}
 }
 
 type Config struct {
+	AdminPanel   AdminPanelConfig   `cfg:",squash"`
 	App          AppConfig          `cfg:"app"`
 	AI           AiConfig           `cfg:"ai"`
 	Alerts       AlertsConfig       `cfg:"alerts"`
@@ -98,6 +102,8 @@ type (
 		FrontendApiPath string                `cfg:"frontend_api_path" default:"/api"`
 		ApiDomain       string                `cfg:"api_domain" validate:"required"`
 		SingleTenant    AppSingleTenantConfig `cfg:"singletenant"`
+		// EnableUnfinishedFeatures serves the API operations of features that are not finished.
+		EnableUnfinishedFeatures bool `cfg:"enable_unfinished_features"`
 	}
 	AppSingleTenantConfig struct {
 		Enabled bool   `cfg:"enabled"`
@@ -181,6 +187,15 @@ type (
 	}
 )
 
+// AdminPanelConfig configures the admin panel, which `rezible admin panel` serves. Its variables keep the
+// REZIBLE_ADMIN_PANEL_ prefix rather than a section, and only the panel requires them.
+type AdminPanelConfig struct {
+	Username string `cfg:"rezible_admin_panel_username"`
+	Password string `cfg:"rezible_admin_panel_password"`
+	// Address is the panel's listen address, which must stay private to the deployment.
+	Address string `cfg:"rezible_admin_panel_address"`
+}
+
 type (
 	HttpServerConfig struct {
 		Host     string `cfg:"host"`
@@ -218,7 +233,6 @@ type (
 
 		Slack  IntegrationsConfigSlack  `cfg:"slack" validate:"omitempty"`
 		Github IntegrationsConfigGithub `cfg:"github" validate:"omitempty"`
-		Google IntegrationsConfigGoogle `cfg:"google" validate:"omitempty"`
 	}
 	IntegrationsConfigSlack struct {
 		// ApiUrl is the Slack Web API base URL, ending in a slash. Empty uses Slack's own; set it for GovSlack
@@ -249,9 +263,6 @@ type (
 			ClientSecret  string `cfg:"client_secret"`
 			PrivateKeyPEM string `cfg:"private_key_pem"`
 		} `cfg:"app"`
-	}
-	IntegrationsConfigGoogle struct {
-		Enabled bool `cfg:"enabled"`
 	}
 )
 

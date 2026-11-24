@@ -97,13 +97,20 @@ export type EntityRowView = {
 	possibleMatchProposalId?: string;
 };
 
-/** The label and the decisions a person can make for a proposal in its current status. */
-export function proposalStatusView(status: KnowledgeProposal["attributes"]["status"]): ProposalStatusView {
+/**
+ * The label and the decisions a person can make for a proposal in its current status. Only admins can confirm,
+ * because confirming can merge entities and can't be undone.
+ */
+export function proposalStatusView(
+	status: KnowledgeProposal["attributes"]["status"],
+	canConfirm: boolean
+): ProposalStatusView {
+	const confirm: ProposalAction[] = canConfirm ? ["confirm"] : [];
 	if (status === "pending") {
-		return { label: "Proposed match", tone: "pending", actions: ["confirm", "reject"] };
+		return { label: "Proposed match", tone: "pending", actions: [...confirm, "reject"] };
 	}
 	if (status === "rejected") {
-		return { label: "Rejected", tone: "rejected", actions: ["confirm"] };
+		return { label: "Rejected", tone: "rejected", actions: confirm };
 	}
 	return { label: "Confirmed", tone: "confirmed", actions: [] };
 }
@@ -203,13 +210,17 @@ function sharedEntity(proposal: KnowledgeProposal, now: number): ProposalView["s
 	return { kind: proposal.attributes.kind, aliases: aliasViews(first.aliases, now) };
 }
 
-export function proposalView(proposal: KnowledgeProposal, now = Date.now()): ProposalView {
+export function proposalView(
+	proposal: KnowledgeProposal,
+	canConfirm: boolean,
+	now = Date.now()
+): ProposalView {
 	const attributes = proposal.attributes;
 	const created = formatTime(attributes.createdAt, now);
 	return {
 		id: proposal.id,
 		label: attributes.values.map((value) => value.value).join(" and "),
-		status: proposalStatusView(attributes.status),
+		status: proposalStatusView(attributes.status, canConfirm),
 		values: proposalValueViews(attributes.values, now),
 		sharedEntity: sharedEntity(proposal, now),
 		rationale: rationaleParts(attributes.rationale),

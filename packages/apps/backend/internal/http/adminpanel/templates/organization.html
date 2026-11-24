@@ -1,0 +1,46 @@
+{{template "head" .Name}}
+<p><a href="/">Organizations</a></p>
+<h1>{{.Name}}</h1>
+<p>Tenant {{.TenantID}} · Accounts id {{.AccountsID}} · This month counts from {{time .MonthStart}}</p>
+
+<h2>Integrations</h2>
+{{if .Integrations}}
+<table>
+<tr><th>Provider</th><th>Name</th><th>Installed</th><th>Last events received</th><th>Last successful sync</th></tr>
+{{range .Integrations}}<tr><td>{{.Provider}}</td><td>{{.DisplayName}}</td><td>{{time .InstalledAt}}</td><td>{{time .LastEventReceivedAt}}</td><td>{{time .LastSyncedAt}}</td></tr>
+{{end}}</table>
+<p class="muted">Health evidence is when an installation last handed in events and last synced without errors. Nothing else about an installation's health is recorded.</p>
+{{else}}<p class="muted">No integrations installed.</p>{{end}}
+
+<h2>Alerts</h2>
+<p>{{.AlertsReceivedThisMonth}} alert notifications received this month. Latest received: {{time .LastAlertReceivedAt}}.</p>
+
+<h2>Open situations</h2>
+<table>
+<tr><th>Waiting</th><td>{{.WaitingSituations}}</td></tr>
+<tr><th>Raised</th><td>{{.RaisedSituations}}</td></tr>
+<tr><th>Held</th><td>{{len .HeldSituations}}</td></tr>
+<tr><th>Muted</th><td>{{.MutedSituations}}</td></tr>
+</table>
+{{if .HeldSituations}}
+<table>
+<tr><th>Situation</th><th>Title</th><th>Held because</th></tr>
+{{range .HeldSituations}}<tr><td>{{.Reference}}</td><td>{{.Title}}</td><td>{{.Reason}}</td></tr>
+{{end}}</table>
+{{end}}
+
+<h2>Investigations this month</h2>
+<table>
+<tr><th>Investigations started</th><td>{{.InvestigationsThisMonth}}</td></tr>
+<tr><th>Agent turns</th><td>{{.TurnsThisMonth}}</td></tr>
+<tr><th>Input tokens</th><td>{{.InputTokens}}</td></tr>
+<tr><th>Cached input tokens</th><td>{{.CachedInputTokens}}</td></tr>
+<tr><th>Output tokens</th><td>{{.OutputTokens}}</td></tr>
+</table>
+
+<h2>Failed jobs</h2>
+{{template "failedJobs" .FailedJobs}}
+
+<h2>Notice ratings</h2>
+<p class="muted">Not recorded: Rezible does not store ratings of its notices.</p>
+{{template "foot"}}

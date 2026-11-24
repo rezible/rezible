@@ -322,7 +322,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestConfirmMergesEntities() {
 			Where(sae.AnalysisID(analysis.ID))
 		s.Equal(survivorID, queryAnalysisEntities.OnlyX(ctx).KnowledgeEntityID)
 
-		s.Equal(survivorID, client.AgentProviderRead.GetX(ctx, providerRead.ID).ServiceEntityID)
+		s.Equal(survivorID, client.AgentProviderRead.GetX(ctx, providerRead.ID).SubjectEntityID)
 	})
 
 	s.Run("discussions follow the survivor and the kept relationship", func() {
@@ -389,8 +389,8 @@ func (s *KnowledgeGraphIngestionServiceSuite) startProviderRead(ctx context.Cont
 	params := rez.StartAgentProviderReadParams{
 		AgentTurnID:     turn.ID,
 		ToolName:        "search_logs",
-		ServiceEntityID: serviceID,
-		IntegrationID:   createTestLogIntegration(ctx, s.Require(), tdb),
+		SubjectEntityID: serviceID,
+		IntegrationID:   createTestIntegration(ctx, s.Require(), tdb, "installation-1").ID,
 		Input:           json.RawMessage(`{}`),
 	}
 	read, _, startErr := NewAgentProviderReadService(tdb, test.NewClock(time.Now())).StartProviderRead(ctx, params)

@@ -28,8 +28,6 @@ const (
 	FieldChatID = "chat_id"
 	// FieldTimezone holds the string denoting the timezone field in the database.
 	FieldTimezone = "timezone"
-	// FieldNotificationPreferences holds the string denoting the notification_preferences field in the database.
-	FieldNotificationPreferences = "notification_preferences"
 	// FieldAuthProviderID holds the string denoting the auth_provider_id field in the database.
 	FieldAuthProviderID = "auth_provider_id"
 	// FieldRole holds the string denoting the role field in the database.
@@ -187,7 +185,6 @@ var Columns = []string{
 	FieldName,
 	FieldChatID,
 	FieldTimezone,
-	FieldNotificationPreferences,
 	FieldAuthProviderID,
 	FieldRole,
 }

@@ -21,6 +21,8 @@ type OncallRostersHandler interface {
 }
 
 func (o operations) RegisterOncallRosters(api huma.API) {
+	api = unfinished(api)
+
 	huma.Register(api, GetUserOncallInformation, o.GetUserOncallInformation)
 
 	huma.Register(api, ListOncallRosters, o.ListOncallRosters)

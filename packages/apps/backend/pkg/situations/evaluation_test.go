@@ -33,6 +33,7 @@ func member(attached int, finished *int, activeMinutes int) Member {
 	if finished != nil {
 		observation.FinishedAt = new(at(*finished))
 	} else {
+		observation.Active = true
 		observation.Alert.Active = true
 		observation.Alert.ActiveSeconds = int64(activeMinutes * 60)
 	}
@@ -56,6 +57,10 @@ func TestCloseableAt(t *testing.T) {
 		{
 			name:  "a raised situation with unfinished evidence stays open",
 			input: EvaluationInput{Raised: true, Members: []Member{member(-60, nil, 60)}},
+		},
+		{
+			name:  "a raised, muted situation with unfinished evidence stays open",
+			input: EvaluationInput{Raised: true, Muted: true, Members: []Member{member(-60, nil, 60)}},
 		},
 		{
 			name:       "a candidate with unfinished evidence expires after its maximum age from creation",
@@ -126,6 +131,11 @@ func TestNextDeadline(t *testing.T) {
 			want:  new(at(-10).Add(SituationQuietPeriod)),
 		},
 		{
+			name:  "the end of a raised situation's hold",
+			input: EvaluationInput{Raised: true, CreatedAt: at(-60), HoldUntil: new(at(30)), Members: []Member{member(-60, nil, 20)}},
+			want:  new(at(30)),
+		},
+		{
 			name:  "the end of a candidate's collection window",
 			input: EvaluationInput{CreatedAt: at(0), Members: []Member{member(0, nil, 0)}},
 			want:  new(at(0).Add(CollectionWindow)),
@@ -163,6 +173,83 @@ func TestNextDeadline(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.input.Now = evaluationNow
 			assert.Equal(t, tc.want, tc.input.NextDeadline())
+		})
+	}
+}
+
+func TestStartsEarly(t *testing.T) {
+	withObservation := func(change func(*rez.SituationObservation)) []Member {
+		critical := member(-10, nil, 10)
+		change(&critical.Observation)
+		return []Member{critical}
+	}
+	unchanged := func(*rez.SituationObservation) {}
+	collected := at(-10)
+
+	cases := []struct {
+		name  string
+		input EvaluationInput
+		want  bool
+	}{
+		{
+			name:  "a critical, default-attention, active alert after collection",
+			input: EvaluationInput{CreatedAt: collected, Members: withObservation(unchanged)},
+			want:  true,
+		},
+		{
+			name:  "not while collecting",
+			input: EvaluationInput{CreatedAt: at(-1), Members: withObservation(unchanged)},
+		},
+		{
+			name: "not for a warning alert",
+			input: EvaluationInput{CreatedAt: collected, Members: withObservation(func(observation *rez.SituationObservation) {
+				observation.Severity = schematypes.SignalSeverityWarning
+			})},
+		},
+		{
+			name: "not for an unknown severity",
+			input: EvaluationInput{CreatedAt: collected, Members: withObservation(func(observation *rez.SituationObservation) {
+				observation.Severity = schematypes.SignalSeverityUnknown
+			})},
+		},
+		{
+			name: "not for a watch-only source",
+			input: EvaluationInput{CreatedAt: collected, Members: withObservation(func(observation *rez.SituationObservation) {
+				observation.SignalAttention = ssa.LevelWatchOnly
+			})},
+		},
+		{
+			name: "not for a join-only source",
+			input: EvaluationInput{CreatedAt: collected, Members: withObservation(func(observation *rez.SituationObservation) {
+				observation.SignalAttention = ssa.LevelJoinOnly
+			})},
+		},
+		{
+			name: "not for an alert that stopped firing",
+			input: EvaluationInput{CreatedAt: collected, Members: withObservation(func(observation *rez.SituationObservation) {
+				observation.Active = false
+			})},
+		},
+		{
+			name:  "not for a muted candidate",
+			input: EvaluationInput{CreatedAt: collected, Muted: true, Members: withObservation(unchanged)},
+		},
+		{
+			name:  "not for a raised situation",
+			input: EvaluationInput{CreatedAt: collected, Raised: true, Members: withObservation(unchanged)},
+		},
+		{
+			name: "a critical alert beside a warning one",
+			input: EvaluationInput{CreatedAt: collected, Members: append(withObservation(func(observation *rez.SituationObservation) {
+				observation.Severity = schematypes.SignalSeverityWarning
+			}), member(-5, nil, 5))},
+			want: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.input.Now = evaluationNow
+			assert.Equal(t, tc.want, tc.input.StartsEarly())
 		})
 	}
 }

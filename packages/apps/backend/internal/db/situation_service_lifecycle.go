@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -43,14 +44,35 @@ func (s *SituationService) changeSituation(ctx context.Context, id uuid.UUID, ve
 	})
 }
 
+// RaiseSituation is a person's raise. Over the investigation budget it still raises, without an investigation;
+// a request whose only effect would be to start the investigation of a raised situation is refused.
 func (s *SituationService) RaiseSituation(ctx context.Context, id uuid.UUID, params rez.RaiseSituationParams) (*ent.Situation, error) {
 	return s.changeSituation(ctx, id, func(ctx context.Context, situation *ent.Situation, now time.Time) error {
+		onlyInvestigation := situation.RaisedAt != nil && situation.MutedAt == nil && situation.InvestigationID == nil
+		if onlyInvestigation && params.StartInvestigation {
+			return s.createInvestigation(ctx, situation, nil)
+		}
 		return s.raiseLocked(ctx, situation, params, now)
 	})
 }
 
-// raiseLocked raises a candidate, clears a mute and starts a missing investigation when asked. Repeating it
-// changes nothing.
+// StartSituationInvestigation is a person's start of an open situation's investigation; it does not raise a
+// candidate. A muted situation is a conflict, one that has an investigation is left as it is, and the budget's
+// error passes through.
+func (s *SituationService) StartSituationInvestigation(ctx context.Context, id uuid.UUID) (*ent.Situation, error) {
+	return s.changeSituation(ctx, id, func(ctx context.Context, situation *ent.Situation, now time.Time) error {
+		if situation.MutedAt != nil {
+			return errs.Wrap(errs.ErrConflict, errs.CodeConflict, "This situation is muted. Unmute it first.")
+		}
+		if situation.InvestigationID != nil {
+			return nil
+		}
+		return s.createInvestigation(ctx, situation, nil)
+	})
+}
+
+// raiseLocked raises a candidate, clears a mute and starts a missing investigation when asked. Over the
+// investigation budget it records the budget as the reason none started. Repeating it changes nothing.
 func (s *SituationService) raiseLocked(ctx context.Context, situation *ent.Situation, params rez.RaiseSituationParams, now time.Time) error {
 	if situation.MutedAt != nil {
 		if unmuteErr := s.unmuteLocked(ctx, situation, now); unmuteErr != nil {
@@ -74,7 +96,21 @@ func (s *SituationService) raiseLocked(ctx context.Context, situation *ent.Situa
 	if situation.InvestigationID != nil {
 		return nil
 	}
-	return s.createInvestigation(ctx, situation.ID)
+	investigationErr := s.createInvestigation(ctx, situation, nil)
+	if !errors.Is(investigationErr, errs.ErrAgentTokenBudgetUsed) {
+		return investigationErr
+	}
+	return s.recordInvestigationNotStarted(ctx, situation.ID, sit.InvestigationNotStartedReasonBudget)
+}
+
+// recordInvestigationNotStarted records why the situation was raised without an investigation.
+func (s *SituationService) recordInvestigationNotStarted(ctx context.Context, situationID uuid.UUID, reason sit.InvestigationNotStartedReason) error {
+	recordReason := s.db.Client(ctx).Situation.UpdateOneID(situationID).
+		SetInvestigationNotStartedReason(reason)
+	if recordErr := recordReason.Exec(ctx); recordErr != nil {
+		return fmt.Errorf("record why no investigation started: %w", recordErr)
+	}
+	return nil
 }
 
 func (s *SituationService) SetSituationMute(ctx context.Context, id uuid.UUID, mute *rez.SituationMute) (*ent.Situation, error) {
@@ -150,8 +186,8 @@ func (s *SituationService) SetSituationHold(ctx context.Context, id uuid.UUID, h
 	})
 }
 
-// CloseSituation closes the situation as dismissed when muted, otherwise as stabilized. Closing again is a
-// no-op when that decided reason matches the stored one, and a conflict otherwise.
+// CloseSituation records that a person closed the situation, whatever its state. Closing again is a no-op on
+// a situation closed this way, keeping its time and note, and a conflict on one closed for any other reason.
 func (s *SituationService) CloseSituation(ctx context.Context, id uuid.UUID, params rez.CloseSituationParams) (*ent.Situation, error) {
 	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*ent.Situation, error) {
 		locked, lockErr := s.lockSituations(ctx, id)
@@ -159,18 +195,15 @@ func (s *SituationService) CloseSituation(ctx context.Context, id uuid.UUID, par
 			return nil, lockErr
 		}
 		situation := locked[id]
-		reason := sit.CloseReasonStabilized
-		if situation.MutedAt != nil {
-			reason = sit.CloseReasonDismissed
-		}
 		if situation.ClosedAt != nil {
-			if *situation.CloseReason != reason {
-				return nil, fmt.Errorf("%w: situation is already closed as %s", errs.ErrConflict, *situation.CloseReason)
+			if *situation.CloseReason != sit.CloseReasonClosed {
+				public := fmt.Sprintf("This situation is already closed as %s.", *situation.CloseReason)
+				return nil, errs.Wrap(errs.ErrConflict, errs.CodeConflict, public)
 			}
 			return s.GetSituation(ctx, sit.ID(id))
 		}
 		now := s.clock.Now()
-		if closeErr := s.closeLocked(ctx, situation, reason, nil, params.Note, now, now); closeErr != nil {
+		if closeErr := s.closeLocked(ctx, situation, sit.CloseReasonClosed, nil, params.Note, now, now); closeErr != nil {
 			return nil, closeErr
 		}
 		return s.GetSituation(ctx, sit.ID(id))

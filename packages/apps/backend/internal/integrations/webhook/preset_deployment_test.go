@@ -128,7 +128,7 @@ func (s *DeploymentPresetSuite) TestMapsAReport() {
 		},
 	}
 	s.Equal(expectedService, attrs.Service)
-	expectedEnvironment := projections.DeploymentEnvironment{
+	expectedEnvironment := projections.Environment{
 		Name:        "production",
 		DisplayName: "Production",
 	}

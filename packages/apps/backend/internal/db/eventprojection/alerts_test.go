@@ -46,6 +46,7 @@ func (s *ProjectionServiceSuite) TestAlertProjectionCreatesUpdatesAndRecordsEvid
 		Title:       "Search latency high",
 		Description: "p95 latency above threshold",
 		Definition:  "latency > 2000",
+		Expression:  "histogram_quantile(0.95, rate(latency_bucket[5m])) > 2000",
 		State:       projections.AlertStateFiring,
 		Severity:    "warning",
 		StartedAt:   startedAt,
@@ -60,6 +61,7 @@ func (s *ProjectionServiceSuite) TestAlertProjectionCreatesUpdatesAndRecordsEvid
 			DisplayName: "Search API",
 		}},
 	}
+	attrs.ExpressionOrigin = "http://prometheus:9090"
 	first := s.createAlertProjectionEvent(ctx, tdb, "alert-1", startedAt, attrs)
 
 	_, projectErr := runProjection(ctx, service, first)
@@ -72,9 +74,13 @@ func (s *ProjectionServiceSuite) TestAlertProjectionCreatesUpdatesAndRecordsEvid
 	s.Require().NoError(alertsErr)
 	s.Require().Len(alerts, 1)
 	s.Equal(attrs.Title, alerts[0].Title)
+	s.Equal(attrs.Expression, alerts[0].Expression)
+	s.Equal(attrs.ExpressionOrigin, alerts[0].ExpressionOrigin)
 	s.NotNil(alerts[0].KnowledgeEntityID)
 
 	attrs.Title = "Search latency critical"
+	attrs.Expression = ""
+	attrs.ExpressionOrigin = ""
 	second := s.createAlertProjectionEvent(ctx, tdb, "alert-1", startedAt.Add(time.Minute), attrs)
 	_, projectErr = runProjection(ctx, service, second)
 	s.Require().NoError(projectErr)
@@ -84,6 +90,8 @@ func (s *ProjectionServiceSuite) TestAlertProjectionCreatesUpdatesAndRecordsEvid
 	updated, updatedErr := queryUpdated.Only(ctx)
 	s.Require().NoError(updatedErr)
 	s.Equal("Search latency critical", updated.Title)
+	s.Empty(updated.Expression, "a newer notification without an expression clears it")
+	s.Empty(updated.ExpressionOrigin)
 
 	evidenceCount, evidenceCountErr := client.KnowledgeEvidence.Query().Count(ctx)
 	s.Require().NoError(evidenceCountErr)

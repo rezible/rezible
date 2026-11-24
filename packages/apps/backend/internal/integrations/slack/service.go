@@ -48,7 +48,7 @@ type App interface {
 	RespondEventTypes() []slackevents.EventsAPIType
 }
 
-type createInstallationCtxFunc func(context.Context, InstallationIds) (context.Context, error)
+type createInstallationCtxFunc func(context.Context, InstallationIds) (*ent.Integration, context.Context, error)
 
 type AppService[A App] struct {
 	app             A
@@ -91,11 +91,7 @@ func NewAppService[A App](app A, d *AppServiceDependencies) (*AppService[A], err
 	}
 
 	if cfg.Enabled {
-		instCtxFn := func(ctx context.Context, ids InstallationIds) (context.Context, error) {
-			_, instCtx, lookupErr := s.createInstallationContext(ctx, ids)
-			return instCtx, lookupErr
-		}
-		eventHandler := makeAppEventHandler(app, d.MessageQueue, d.ProviderEventPipelineService, instCtxFn,
+		eventHandler := makeAppEventHandler(app, d.MessageQueue, d.ProviderEventPipelineService, s.createInstallationContext,
 			s.handleSlashCommand, s.handleInteractionCallback)
 
 		if cfg.EnableSocketMode {

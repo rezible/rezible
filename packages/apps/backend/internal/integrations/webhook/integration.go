@@ -67,6 +67,9 @@ func (i *Integration) InstallationLinks() []rez.IntegrationInstallationLink {
 	return nil
 }
 
+// DeliversProviderEvents marks the integration as sending events as they happen. Deployment pipelines post reports to the installation's webhook.
+func (i *Integration) DeliversProviderEvents() {}
+
 func (i *Integration) WebhookHandler() http.Handler {
 	return i.webhookHandler
 }
@@ -84,7 +87,7 @@ func (i *Integration) ValidateInstallationConfig(raw []byte) (rez.IntegrationIns
 
 // ValidateUserSettings rejects any setting: the webhook integration has none.
 func (i *Integration) ValidateUserSettings(settings []byte) error {
-	_, decodeErr := integrations.DecodeUserSettings[struct{}](settings)
+	_, decodeErr := integrations.DecodeUserSettings[struct{}](settings, integrations.SubmittedSettings)
 	return decodeErr
 }
 

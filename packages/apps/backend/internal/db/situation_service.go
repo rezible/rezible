@@ -11,6 +11,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/riverqueue/river"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/metric"
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
@@ -71,27 +73,37 @@ type SituationService struct {
 	jobs           rez.JobService
 	msgs           rez.MessageQueue
 	investigations rez.InvestigationService
+	agents         rez.AiAgentSessionService
 	analyses       rez.SystemAnalysisService
 	graph          rez.KnowledgeGraphQueryService
 	judge          rezai.JudgeSituationCandidateWorkflow
 	sources        map[schematypes.SituationObservationKind]rez.SituationObservationSource
+
+	limitedJudgments metric.Int64Counter
 }
 
-func NewSituationService(cfg rez.SituationsConfig, db rez.Database, clock rez.Clock, js rez.JobService, msgs rez.MessageQueue, investigations rez.InvestigationService, analyses rez.SystemAnalysisService, graph rez.KnowledgeGraphQueryService, judge rezai.JudgeSituationCandidateWorkflow, sources ...rez.SituationObservationSource) (*SituationService, error) {
+func NewSituationService(cfg rez.SituationsConfig, db rez.Database, clock rez.Clock, js rez.JobService, msgs rez.MessageQueue, investigations rez.InvestigationService, agents rez.AiAgentSessionService, analyses rez.SystemAnalysisService, graph rez.KnowledgeGraphQueryService, judge rezai.JudgeSituationCandidateWorkflow, sources ...rez.SituationObservationSource) (*SituationService, error) {
 	if judge == nil {
 		return nil, fmt.Errorf("situation judge workflow is required")
 	}
+	limitedJudgments, counterErr := otel.Meter("github.com/rezible/rezible").Int64Counter("rezible.backend.situations.judgments.limited",
+		metric.WithDescription("Candidates held because the organization reached its hourly limit of model judgments"))
+	if counterErr != nil {
+		return nil, fmt.Errorf("limited judgments counter: %w", counterErr)
+	}
 	s := &SituationService{
-		cfg:            cfg,
-		db:             db,
-		clock:          clock,
-		jobs:           js,
-		msgs:           msgs,
-		investigations: investigations,
-		analyses:       analyses,
-		graph:          graph,
-		judge:          judge,
-		sources:        make(map[schematypes.SituationObservationKind]rez.SituationObservationSource, len(sources)),
+		cfg:              cfg,
+		db:               db,
+		clock:            clock,
+		jobs:             js,
+		msgs:             msgs,
+		investigations:   investigations,
+		agents:           agents,
+		analyses:         analyses,
+		graph:            graph,
+		judge:            judge,
+		sources:          make(map[schematypes.SituationObservationKind]rez.SituationObservationSource, len(sources)),
+		limitedJudgments: limitedJudgments,
 	}
 	for _, source := range sources {
 		s.sources[source.SituationObservationKind()] = source

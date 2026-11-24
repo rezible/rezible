@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/danielgtaylor/huma/v2/humatest"
 	"github.com/stretchr/testify/suite"
 
 	rez "github.com/rezible/rezible"
@@ -59,10 +58,7 @@ func (s *IncidentsHandlerSuite) TestGetIncidentByReference() {
 	details, detailsErr := db.NewIncidentDetailsService(tdb, mocks.NewMockMessageQueue(s.T()), mocks.NewMockSituationService(s.T()))
 	s.Require().NoError(detailsErr)
 
-	_, api := humatest.New(s.T())
-	api.UseMiddleware(func(hctx huma.Context, next func(huma.Context)) {
-		next(huma.WithContext(hctx, execution.NewUserContext(hctx.Context(), identity.Session)))
-	})
+	api := newUserAPI(s.T(), identity.Session)
 	huma.Register(api, oapi.GetIncident, newIncidentsHandler(nil, details, nil).GetIncident)
 
 	for _, key := range []string{"INC-2", "inc-2", "2", second.ID.String()} {
@@ -85,9 +81,9 @@ func (s *IncidentsHandlerSuite) TestReferencesToAnotherTenantAreNotFound() {
 
 	jobService := mocks.NewMockJobService(s.T())
 	msgs := mocks.NewMockMessageQueue(s.T())
-	orgs, orgsErr := db.NewOrganizationService(tdb, jobService)
+	orgs, orgsErr := db.NewOrganizationService(tdb)
 	s.Require().NoError(orgsErr)
-	situations, situationsErr := db.NewSituationService(rez.SituationsConfig{}, tdb, test.NewClock(time.Now()), jobService, msgs, nil, nil, nil, noJudge{t: s.T()})
+	situations, situationsErr := db.NewSituationService(rez.SituationsConfig{}, tdb, test.NewClock(time.Now()), jobService, msgs, nil, nil, nil, nil, noJudge{t: s.T()})
 	s.Require().NoError(situationsErr)
 	retros, retrosErr := db.NewRetrospectiveService(tdb, jobService)
 	s.Require().NoError(retrosErr)
@@ -113,10 +109,7 @@ func (s *IncidentsHandlerSuite) TestReferencesToAnotherTenantAreNotFound() {
 	otherSituation := otherClient.Situation.Create().SetNumber(1).SetTitle("errors").SetOpenedAt(time.Now()).SaveX(otherCtx)
 	otherUserID := otherIdentity.Session.UserID
 
-	_, api := humatest.New(s.T())
-	api.UseMiddleware(func(hctx huma.Context, next func(huma.Context)) {
-		next(huma.WithContext(hctx, execution.NewUserContext(hctx.Context(), identity.Session)))
-	})
+	api := newUserAPI(s.T(), identity.Session)
 	incidents := newIncidentsHandler(nil, details, management)
 	huma.Register(api, oapi.GetIncident, incidents.GetIncident)
 	huma.Register(api, oapi.UpdateIncident, incidents.UpdateIncident)

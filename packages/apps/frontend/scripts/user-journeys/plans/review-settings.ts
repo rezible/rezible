@@ -42,20 +42,6 @@ export default {
 		},
 		{
 			action: "navigate",
-			path: "/settings/user/notifications",
-		},
-		{
-			action: "waitFor",
-			selector: 'a[href="/settings/user/notifications"][aria-current="page"]',
-			state: "visible",
-		},
-		{
-			action: "screenshot",
-			name: "03-notifications",
-			caption: "Known unfinished notification preferences.",
-		},
-		{
-			action: "navigate",
 			path: "/settings/organization",
 		},
 		{
@@ -65,7 +51,7 @@ export default {
 		},
 		{
 			action: "screenshot",
-			name: "04-organization",
+			name: "03-organization",
 			caption: "Organization preferences; no changes submitted.",
 		},
 		{
@@ -79,7 +65,7 @@ export default {
 		},
 		{
 			action: "screenshot",
-			name: "05-members",
+			name: "04-members",
 			caption: "Organization members.",
 		},
 		{
@@ -93,7 +79,7 @@ export default {
 		},
 		{
 			action: "screenshot",
-			name: "06-incidents",
+			name: "05-incidents",
 			caption: "Incident management settings after setup-demo.",
 		},
 		{
@@ -107,7 +93,7 @@ export default {
 		},
 		{
 			action: "screenshot",
-			name: "07-integrations",
+			name: "06-integrations",
 			caption: "Installed demo and available integration providers.",
 		},
 		{
@@ -127,7 +113,7 @@ export default {
 		},
 		{
 			action: "screenshot",
-			name: "08-demo",
+			name: "07-demo",
 			caption: "Installed demo integration management; no actions submitted.",
 		},
 		{
@@ -141,7 +127,7 @@ export default {
 		},
 		{
 			action: "screenshot",
-			name: "09-alertmanager",
+			name: "08-alertmanager",
 			caption: "Uninstalled Alertmanager setup surface; nothing installed.",
 		},
 	],

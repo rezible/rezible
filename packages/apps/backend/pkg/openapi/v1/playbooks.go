@@ -19,6 +19,8 @@ type PlaybooksHandler interface {
 }
 
 func (o operations) RegisterPlaybooks(api huma.API) {
+	api = unfinished(api)
+
 	huma.Register(api, ListPlaybooks, o.ListPlaybooks)
 	huma.Register(api, CreatePlaybook, o.CreatePlaybook)
 	huma.Register(api, GetPlaybook, o.GetPlaybook)

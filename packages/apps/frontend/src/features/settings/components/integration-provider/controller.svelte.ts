@@ -10,7 +10,6 @@ import { IntegrationOAuthController } from "$features/settings/lib/integrationsO
 import { useIntegrationsController } from "$features/settings/lib/integrationsController.svelte";
 
 import SlackProvider from "./slack/SlackProvider.svelte";
-import GoogleProvider from "./google/GoogleProvider.svelte";
 import GithubProvider from "./github/GithubProvider.svelte";
 import DemoProvider from "./demo/DemoProvider.svelte";
 import AlertmanagerProvider from "./alertmanager/AlertmanagerProvider.svelte";
@@ -19,7 +18,6 @@ import WebhookProvider from "./webhook/WebhookProvider.svelte";
 
 const providerComponents: Record<string, Component> = {
 	slack: SlackProvider,
-	google: GoogleProvider,
 	github: GithubProvider,
 	demo: DemoProvider,
 	alertmanager: AlertmanagerProvider,
@@ -129,8 +127,7 @@ export class IntegrationProviderController {
 		return this.installError;
 	}
 
-	// Installing again for an existing target, such as the same Google customer ID,
-	// replaces its credentials and keeps its settings.
+	// Installing again for an existing target replaces its credentials and keeps its settings.
 	async install(name: string, config: Record<string, unknown>, successMessage?: string) {
 		if (this.installPendingName) return false;
 

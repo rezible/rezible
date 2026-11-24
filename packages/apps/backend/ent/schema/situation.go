@@ -55,13 +55,19 @@ func (Situation) Fields() []ent.Field {
 			Comment("Automatic closure is delayed until this time"),
 		field.Time("closed_at").Optional().Nillable(),
 		field.Enum("close_reason").
-			Values("stabilized", "expired", "merged", "dismissed").
+			Values("closed", "stabilized", "expired", "merged", "dismissed").
+			Comment("closed: a person closed it; stabilized, expired and dismissed: Rezible closed it; merged: a person merged it").
 			Optional().
 			Nillable(),
 		field.UUID("investigation_id", uuid.UUID{}).
 			Optional().
 			Nillable().
 			Comment("The investigation of its observations; several situations may share one"),
+		field.Enum("investigation_not_started_reason").
+			Values("automatic_limit", "budget").
+			Optional().
+			Nillable().
+			Comment("Why it was raised without an investigation; cleared when one starts"),
 		field.UUID("merged_into_id", uuid.UUID{}).
 			Optional().
 			Nillable().

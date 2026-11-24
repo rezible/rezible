@@ -4,11 +4,13 @@ import {
 	activeHoldUntil,
 	hypothesisStatus,
 	investigationRunStatus,
+	investigationLine,
 	investigationUpdateNotice,
 	longRunningStatus,
 	mergedIntoLink,
 	situationStatus,
 	situationSummaryTimes,
+	TRANSCRIPT_PRUNED_MESSAGE,
 } from "./status";
 
 const at = "2026-05-14T04:45:00Z";
@@ -21,10 +23,16 @@ const turn = (status: "queued" | "running" | "completed" | "failed" | "aborted")
 test("situationStatus precedence: closed, muted, raised, watching", () => {
 	const cases: [Partial<SituationAttributes>, string, string, string | undefined][] = [
 		[
-			{ stage: "closed", closedAt: at, closeReason: "stabilized", mutedAt: at },
+			{ stage: "closed", closedAt: at, closeReason: "closed", mutedAt: at },
 			"Closed",
 			"neutral",
-			"Stabilized",
+			"Closed by a person",
+		],
+		[
+			{ stage: "closed", closedAt: at, closeReason: "stabilized" },
+			"Closed",
+			"neutral",
+			"Signals stopped",
 		],
 		[
 			{ stage: "closed", closedAt: at, closeReason: "expired" },
@@ -120,60 +128,118 @@ test("investigationRunStatus prefers the active turn", () => {
 	}
 });
 
-test("investigationUpdateNotice: updating, failed or stopped, paused, pending, then up to date", () => {
-	const failedTurn = { ...turn("failed"), finishedAt: at };
-	const cases: [Partial<InvestigationAttributes>, string | undefined, boolean][] = [
-		[
-			{ activeTurn: turn("running"), latestTurn: failedTurn, automaticUpdatesPaused: true },
-			"Running",
-			false,
-		],
-		[
-			{ latestTurn: failedTurn, pendingEvidenceRevisions: 2, automaticUpdatesPaused: true },
-			"Failed",
-			true,
-		],
-		[{ latestTurn: failedTurn, pendingEvidenceRevisions: 0 }, "Failed", false],
-		[{ latestTurn: turn("aborted"), pendingEvidenceRevisions: 2 }, "Stopped", true],
-		[{ latestTurn: turn("aborted"), pendingEvidenceRevisions: 0 }, "Stopped", false],
-		[
-			{ latestTurn: turn("completed"), pendingEvidenceRevisions: 2, automaticUpdatesPaused: true },
-			"Paused",
-			true,
-		],
-		[{ latestTurn: turn("completed"), pendingEvidenceRevisions: 2 }, "Pending", true],
-		[{ latestTurn: turn("completed"), pendingEvidenceRevisions: 0 }, "Completed", false],
-		[{ latestTurn: null, pendingEvidenceRevisions: 0 }, undefined, false],
+const failedTurn = { ...turn("failed"), finishedAt: at };
+
+function updateNotice(
+	attributes: Partial<InvestigationAttributes>,
+	options: { reported?: boolean; held?: "watching" | "closed"; budgetUsed?: string } = {}
+) {
+	const loaded = investigation({ activeTurn: null, pendingEvidenceRevisions: 0, ...attributes });
+	return investigationUpdateNotice(loaded, options.reported ?? false, options.held, options.budgetUsed);
+}
+
+test("investigationUpdateNotice: an update in progress offers nothing, even while automatic updates are paused", () => {
+	const notice = updateNotice({
+		state: "in_progress",
+		activeTurn: turn("running"),
+		pendingEvidenceRevisions: 2,
+		automaticUpdatesPaused: true,
+	});
+
+	expect(notice?.status.label).toBe("Running");
+	expect(notice?.offerUpdate).toBe(false);
+});
+
+test("investigationUpdateNotice: a failed or stopped investigation keeps its status and offers an update for pending evidence", () => {
+	const cases: [Partial<InvestigationAttributes>, string][] = [
+		[{ state: "failed", latestTurn: failedTurn, automaticUpdatesPaused: true }, "Failed"],
+		[{ state: "stopped", latestTurn: turn("aborted") }, "Stopped"],
 	];
-	for (const [attributes, label, offerUpdate] of cases) {
-		const notice = investigationUpdateNotice(investigation({ activeTurn: null, ...attributes }));
-		expect([notice?.status.label, notice?.offerUpdate ?? false]).toEqual([label, offerUpdate]);
+	for (const [attributes, label] of cases) {
+		const withPending = updateNotice({ ...attributes, pendingEvidenceRevisions: 2 });
+		expect([withPending?.status.label, withPending?.offerUpdate]).toEqual([label, true]);
+		expect(withPending?.pendingMessage).toBeDefined();
+
+		const withoutPending = updateNotice(attributes);
+		expect([withoutPending?.status.label, withoutPending?.offerUpdate]).toEqual([label, false]);
+		expect(withoutPending?.pendingMessage).toBeUndefined();
 	}
+});
 
-	const failed = investigationUpdateNotice(
-		investigation({ activeTurn: null, latestTurn: failedTurn, pendingEvidenceRevisions: 0 })
-	);
-	expect([failed?.failedAt, failed?.pendingMessage]).toEqual([at, undefined]);
+test("investigationUpdateNotice: a failure names its time and, after a report, that the latest update failed", () => {
+	const failed = updateNotice({ state: "failed", latestTurn: failedTurn });
+	const failedAfterReport = updateNotice({ state: "failed", latestTurn: failedTurn }, { reported: true });
 
-	const failedWithPending = investigationUpdateNotice(
-		investigation({ activeTurn: null, latestTurn: failedTurn, pendingEvidenceRevisions: 3 })
-	);
-	expect(failedWithPending?.pendingMessage).toContain("3 evidence changes");
+	expect(failed?.at).toBe(at);
+	expect(failed?.message).not.toBe(failedAfterReport?.message);
+	expect(failedAfterReport?.message).toContain("latest update failed");
+});
 
-	const stoppedWithPending = investigationUpdateNotice(
-		investigation({ activeTurn: null, latestTurn: turn("aborted"), pendingEvidenceRevisions: 1 })
-	);
-	expect(stoppedWithPending?.pendingMessage).toContain("1 evidence change");
+test("investigationUpdateNotice: pending evidence after a finished run is pending, or paused while automatic updates are", () => {
+	const pending = updateNotice({
+		state: "no_report",
+		latestTurn: turn("completed"),
+		pendingEvidenceRevisions: 2,
+	});
+	const paused = updateNotice({
+		state: "no_report",
+		latestTurn: turn("completed"),
+		pendingEvidenceRevisions: 2,
+		automaticUpdatesPaused: true,
+	});
 
-	const current = investigationUpdateNotice(
-		investigation({
-			activeTurn: null,
-			latestTurn: turn("completed"),
-			pendingEvidenceRevisions: 0,
-			evidenceCurrentAsOf: at,
-		})
+	expect([pending?.status.label, pending?.offerUpdate]).toEqual(["Pending", true]);
+	expect(pending?.pendingMessage).toContain("2 evidence changes");
+	expect([paused?.status.label, paused?.offerUpdate]).toEqual(["Paused", true]);
+});
+
+test("investigationUpdateNotice: without pending evidence a finished run is current as of its evidence", () => {
+	const current = updateNotice({
+		state: "no_report",
+		latestTurn: turn("completed"),
+		evidenceCurrentAsOf: at,
+	});
+
+	expect([current?.status.label, current?.offerUpdate, current?.at]).toEqual(["Completed", false, at]);
+	expect(current?.pendingMessage).toBeUndefined();
+});
+
+test("investigationUpdateNotice: a never-raised situation's investigation is brought up to date only while watched", () => {
+	const held: Partial<InvestigationAttributes> = {
+		state: "no_report",
+		latestTurn: turn("completed"),
+		evidenceCurrentAsOf: at,
+	};
+	const watching = updateNotice(held, { reported: true, held: "watching" });
+	const closed = updateNotice(held, { reported: true, held: "closed" });
+
+	expect([watching?.at, watching?.offerUpdate]).toEqual([at, false]);
+	expect(watching?.messageEnd).toContain("raised");
+	expect([closed?.at, closed?.messageEnd]).toEqual([at, "."]);
+});
+
+test("investigationUpdateNotice: a pruned investigation says so and offers no update, without the budget's line", () => {
+	for (const pendingEvidenceRevisions of [0, 2]) {
+		const pruned = updateNotice(
+			{ state: "failed", latestTurn: failedTurn, pendingEvidenceRevisions, transcriptPrunedAt: at },
+			{ budgetUsed: "Budget used." }
+		);
+
+		expect(pruned?.prunedMessage).toBe(TRANSCRIPT_PRUNED_MESSAGE);
+		expect(pruned?.offerUpdate).toBe(false);
+		expect(pruned?.budgetMessage).toBeUndefined();
+	}
+});
+
+test("investigationUpdateNotice: while the budget is used, pending evidence is paused for it and the update stays offered", () => {
+	const overBudget = updateNotice(
+		{ state: "no_report", latestTurn: turn("completed"), pendingEvidenceRevisions: 2 },
+		{ reported: true, budgetUsed: "Budget used." }
 	);
-	expect(current?.at).toBe(at);
+
+	expect([overBudget?.status.label, overBudget?.offerUpdate]).toEqual(["Paused", true]);
+	expect(overBudget?.budgetMessage).toBe("Budget used.");
+	expect(overBudget?.pendingMessage).toContain("budget");
 });
 
 test("hypothesisStatus maps every status and falls back to Unknown", () => {
@@ -187,5 +253,64 @@ test("hypothesisStatus maps every status and falls back to Unknown", () => {
 	for (const [value, label, tone] of cases) {
 		const status = hypothesisStatus(value);
 		expect([status.label, status.tone]).toEqual([label, tone]);
+	}
+});
+
+test("investigationLine states the investigation's state or why none started, led by the close once closed", () => {
+	const latestTurn = { ...turn("completed"), finishedAt: at };
+	const cases: [
+		string,
+		Partial<SituationAttributes>,
+		InvestigationAttributes["state"] | undefined,
+		string,
+		string,
+	][] = [
+		["in progress", { investigationId: "inv" }, "in_progress", "In progress.", "In progress."],
+		[
+			"failed",
+			{ investigationId: "inv" },
+			"failed",
+			"The investigation failed at",
+			"Closed without a report. The investigation failed at",
+		],
+		[
+			"stopped",
+			{ investigationId: "inv" },
+			"stopped",
+			"The investigation was stopped at",
+			"Closed without a report. The investigation was stopped at",
+		],
+		[
+			"no report",
+			{ investigationId: "inv" },
+			"no_report",
+			"The investigation finished at",
+			"Closed without a report. The investigation finished at",
+		],
+		[
+			"the limit, even when muted",
+			{ investigationNotStartedReason: "automatic_limit", mutedAt: at },
+			undefined,
+			"Not started: Rezible had reached its hourly limit of automatic investigations.",
+			"Closed without a report. Not started: Rezible had reached its hourly limit of automatic investigations.",
+		],
+		[
+			"muted",
+			{ mutedAt: at },
+			undefined,
+			"Not started: the situation is muted.",
+			"Closed without a report. Not started: the situation is muted.",
+		],
+		["no reason", {}, undefined, "Not started.", "Closed without a report. Not started."],
+	];
+	for (const [name, attributes, state, open, closed] of cases) {
+		const loaded = state ? investigation({ state, latestTurn }) : undefined;
+		const openLine = investigationLine(situation({ stage: "raised", ...attributes }), loaded);
+		expect([name, openLine.message]).toEqual([name, open]);
+		const closedLine = investigationLine(
+			situation({ stage: "closed", closedAt: at, ...attributes }),
+			loaded
+		);
+		expect([name, closedLine.message]).toEqual([name, closed]);
 	}
 });

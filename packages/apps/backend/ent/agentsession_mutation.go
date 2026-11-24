@@ -29,6 +29,7 @@ type AgentSessionMutation struct {
 	appendscopes         []string
 	input                *[]byte
 	metadata             *map[string]interface{}
+	transcript_pruned_at *time.Time
 	clearedFields        map[string]struct{}
 	tenant               *int
 	clearedtenant        bool
@@ -381,9 +382,22 @@ func (m *AgentSessionMutation) OldInput(ctx context.Context) (v []byte, err erro
 	return oldValue.Input, nil
 }
 
+// ClearInput clears the value of the "input" field.
+func (m *AgentSessionMutation) ClearInput() {
+	m.input = nil
+	m.clearedFields[agentsession.FieldInput] = struct{}{}
+}
+
+// InputCleared returns if the "input" field was cleared in this mutation.
+func (m *AgentSessionMutation) InputCleared() bool {
+	_, ok := m.clearedFields[agentsession.FieldInput]
+	return ok
+}
+
 // ResetInput resets all changes to the "input" field.
 func (m *AgentSessionMutation) ResetInput() {
 	m.input = nil
+	delete(m.clearedFields, agentsession.FieldInput)
 }
 
 // SetMetadata sets the "metadata" field.
@@ -433,6 +447,55 @@ func (m *AgentSessionMutation) MetadataCleared() bool {
 func (m *AgentSessionMutation) ResetMetadata() {
 	m.metadata = nil
 	delete(m.clearedFields, agentsession.FieldMetadata)
+}
+
+// SetTranscriptPrunedAt sets the "transcript_pruned_at" field.
+func (m *AgentSessionMutation) SetTranscriptPrunedAt(t time.Time) {
+	m.transcript_pruned_at = &t
+}
+
+// TranscriptPrunedAt returns the value of the "transcript_pruned_at" field in the mutation.
+func (m *AgentSessionMutation) TranscriptPrunedAt() (r time.Time, exists bool) {
+	v := m.transcript_pruned_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTranscriptPrunedAt returns the old "transcript_pruned_at" field's value of the AgentSession entity.
+// If the AgentSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AgentSessionMutation) OldTranscriptPrunedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTranscriptPrunedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTranscriptPrunedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTranscriptPrunedAt: %w", err)
+	}
+	return oldValue.TranscriptPrunedAt, nil
+}
+
+// ClearTranscriptPrunedAt clears the value of the "transcript_pruned_at" field.
+func (m *AgentSessionMutation) ClearTranscriptPrunedAt() {
+	m.transcript_pruned_at = nil
+	m.clearedFields[agentsession.FieldTranscriptPrunedAt] = struct{}{}
+}
+
+// TranscriptPrunedAtCleared returns if the "transcript_pruned_at" field was cleared in this mutation.
+func (m *AgentSessionMutation) TranscriptPrunedAtCleared() bool {
+	_, ok := m.clearedFields[agentsession.FieldTranscriptPrunedAt]
+	return ok
+}
+
+// ResetTranscriptPrunedAt resets all changes to the "transcript_pruned_at" field.
+func (m *AgentSessionMutation) ResetTranscriptPrunedAt() {
+	m.transcript_pruned_at = nil
+	delete(m.clearedFields, agentsession.FieldTranscriptPrunedAt)
 }
 
 // ClearTenant clears the "tenant" edge to the Tenant entity.
@@ -751,7 +814,7 @@ func (m *AgentSessionMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AgentSessionMutation) Fields() []string {
-	fields := make([]string, 0, 7)
+	fields := make([]string, 0, 8)
 	if m.tenant != nil {
 		fields = append(fields, agentsession.FieldTenantID)
 	}
@@ -772,6 +835,9 @@ func (m *AgentSessionMutation) Fields() []string {
 	}
 	if m.metadata != nil {
 		fields = append(fields, agentsession.FieldMetadata)
+	}
+	if m.transcript_pruned_at != nil {
+		fields = append(fields, agentsession.FieldTranscriptPrunedAt)
 	}
 	return fields
 }
@@ -795,6 +861,8 @@ func (m *AgentSessionMutation) Field(name string) (ent.Value, bool) {
 		return m.Input()
 	case agentsession.FieldMetadata:
 		return m.Metadata()
+	case agentsession.FieldTranscriptPrunedAt:
+		return m.TranscriptPrunedAt()
 	}
 	return nil, false
 }
@@ -818,6 +886,8 @@ func (m *AgentSessionMutation) OldField(ctx context.Context, name string) (ent.V
 		return m.OldInput(ctx)
 	case agentsession.FieldMetadata:
 		return m.OldMetadata(ctx)
+	case agentsession.FieldTranscriptPrunedAt:
+		return m.OldTranscriptPrunedAt(ctx)
 	}
 	return nil, fmt.Errorf("unknown AgentSession field %s", name)
 }
@@ -876,6 +946,13 @@ func (m *AgentSessionMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetMetadata(v)
 		return nil
+	case agentsession.FieldTranscriptPrunedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTranscriptPrunedAt(v)
+		return nil
 	}
 	return fmt.Errorf("unknown AgentSession field %s", name)
 }
@@ -909,8 +986,14 @@ func (m *AgentSessionMutation) AddField(name string, value ent.Value) error {
 // mutation.
 func (m *AgentSessionMutation) ClearedFields() []string {
 	var fields []string
+	if m.FieldCleared(agentsession.FieldInput) {
+		fields = append(fields, agentsession.FieldInput)
+	}
 	if m.FieldCleared(agentsession.FieldMetadata) {
 		fields = append(fields, agentsession.FieldMetadata)
+	}
+	if m.FieldCleared(agentsession.FieldTranscriptPrunedAt) {
+		fields = append(fields, agentsession.FieldTranscriptPrunedAt)
 	}
 	return fields
 }
@@ -926,8 +1009,14 @@ func (m *AgentSessionMutation) FieldCleared(name string) bool {
 // error if the field is not defined in the schema.
 func (m *AgentSessionMutation) ClearField(name string) error {
 	switch name {
+	case agentsession.FieldInput:
+		m.ClearInput()
+		return nil
 	case agentsession.FieldMetadata:
 		m.ClearMetadata()
+		return nil
+	case agentsession.FieldTranscriptPrunedAt:
+		m.ClearTranscriptPrunedAt()
 		return nil
 	}
 	return fmt.Errorf("unknown AgentSession nullable field %s", name)
@@ -957,6 +1046,9 @@ func (m *AgentSessionMutation) ResetField(name string) error {
 		return nil
 	case agentsession.FieldMetadata:
 		m.ResetMetadata()
+		return nil
+	case agentsession.FieldTranscriptPrunedAt:
+		m.ResetTranscriptPrunedAt()
 		return nil
 	}
 	return fmt.Errorf("unknown AgentSession field %s", name)

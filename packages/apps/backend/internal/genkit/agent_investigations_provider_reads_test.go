@@ -349,7 +349,7 @@ func (s *AiRuntimeSuite) TestProviderReadBudgetRefusalSkipsTheProvider() {
 	ctx := s.T().Context()
 	f := s.newProviderReadFixture()
 	f.expectService()
-	budgetErr := fmt.Errorf("%w: this turn has used its budget of %d provider reads", rezai.ErrToolRefused, rezai.MaxProviderReadsPerTurn)
+	budgetErr := rezai.Refusal(fmt.Sprintf("This turn has used its budget of %d provider reads.", rezai.MaxProviderReadsPerTurn))
 	f.h.providerReads.EXPECT().StartProviderRead(mock.Anything, mock.Anything).Return(nil, 0, budgetErr)
 
 	var result map[string]any
@@ -370,7 +370,7 @@ func (s *AiRuntimeSuite) TestProviderReadsAreRecorded() {
 		f.h.providerReads.EXPECT().StartProviderRead(mock.Anything, mock.MatchedBy(func(params rez.StartAgentProviderReadParams) bool {
 			return params.AgentTurnID == f.h.invocation.turnID &&
 				params.ToolName == rezai.CountLogsTool.Name() &&
-				params.ServiceEntityID == f.service.ID &&
+				params.SubjectEntityID == f.service.ID &&
 				params.IntegrationID == f.reader.Integration().ID
 		})).Return(&ent.AgentProviderRead{ID: readID}, 4, nil)
 
@@ -538,7 +538,7 @@ func (s *AiRuntimeSuite) TestCitingProviderReadItems() {
 	var published map[string]any
 	publish := func(refs ...string) {
 		published = nil
-		input := rezai.PublishInvestigationReportToolInput{Text: "Checkout timed out.", Summary: "Checkout timed out.", EvidenceRefs: refs}
+		input := rezai.PublishInvestigationReportToolInput{Text: "Checkout timed out.", Summary: "Checkout timed out.", EvidenceRefs: refs, NextChecks: []rezai.InvestigationNextCheck{}}
 		s.runInvestigationToolResult(ctx, f.h, rezai.PublishInvestigationReportTool.Name(), input, &published)
 	}
 	publish(searched.ProviderReadRef + "#2")
@@ -743,4 +743,446 @@ func (s *AiRuntimeSuite) TestListServices() {
 	s.runInvestigationToolResult(ctx, h, rezai.ListServicesTool.Name(), rezai.ListServicesArgs{Name: "--"}, &invalid)
 	s.requireErrorResult(invalid, "no name once normalized")
 	// Which entities hold the attribute is a query: see the query service's TestListEntitiesByLinkingAttribute.
+}
+
+// fakeMetricReader is an installation that reads metrics: it reports its alerting rules, answers each range
+// query with its series, and records each query it is asked for.
+type fakeMetricReader struct {
+	*fakeInstallation
+	rules   []integrations.AlertingRule
+	series  []integrations.MetricSeries
+	readErr error
+
+	mu      sync.Mutex
+	queries []integrations.MetricRangeParams
+}
+
+func newFakeMetricReader(rules ...integrations.AlertingRule) *fakeMetricReader {
+	return &fakeMetricReader{fakeInstallation: newFakeInstallation("provider-m"), rules: rules}
+}
+
+func (f *fakeMetricReader) CheckMetricsAvailable() error {
+	return nil
+}
+
+func (f *fakeMetricReader) ListMetricNames(context.Context, integrations.MetricNamesParams) (*integrations.MetricNamesResult, error) {
+	return &integrations.MetricNamesResult{}, nil
+}
+
+func (f *fakeMetricReader) ListAlertingRules(_ context.Context, alertName string) ([]integrations.AlertingRule, error) {
+	var named []integrations.AlertingRule
+	for _, rule := range f.rules {
+		if rule.Name == alertName {
+			named = append(named, rule)
+		}
+	}
+	return named, nil
+}
+
+func (f *fakeMetricReader) QueryMetricRange(_ context.Context, params integrations.MetricRangeParams) (*integrations.MetricRangeResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.queries = append(f.queries, params)
+	read := integrations.ReadRecord{
+		DataSourceUID: "prometheus",
+		Query:         params.Query,
+		Start:         params.Start,
+		End:           params.End,
+		Step:          params.Step,
+		RanAt:         params.End,
+		ExploreURL:    "https://example.com/explore",
+	}
+	if f.readErr != nil {
+		return &integrations.MetricRangeResult{Read: read}, f.readErr
+	}
+	return &integrations.MetricRangeResult{Series: f.series, Read: read}, nil
+}
+
+func (f *fakeMetricReader) queried() []integrations.MetricRangeParams {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.queries
+}
+
+const testAlertExpression = `sum(rate(http_requests_total{code=~"5.."}[5m])) > 0.05`
+
+// signalMetricFixture is an open situation's investigation reading the metric of the alert it observes.
+type signalMetricFixture struct {
+	h         *investigationHarness
+	reader    *fakeMetricReader
+	alertID   uuid.UUID
+	episodeID uuid.UUID
+	metric    *rez.AlertEpisodeMetric
+	openedAt  time.Time
+}
+
+func (s *AiRuntimeSuite) newSignalMetricFixture() *signalMetricFixture {
+	h := s.newInvestigationHarness()
+	openedAt := h.clock.Now().Add(-2 * time.Hour)
+	h.invocation.providerReadWindow = &rezai.ProviderReadWindow{Start: openedAt.Add(-rezai.ProviderReadLeadIn)}
+	f := &signalMetricFixture{
+		h:         h,
+		reader:    newFakeMetricReader(integrations.AlertingRule{Name: "CheckoutHighErrorRate", Query: testAlertExpression}),
+		alertID:   uuid.New(),
+		episodeID: uuid.New(),
+		openedAt:  openedAt,
+		metric: &rez.AlertEpisodeMetric{
+			AlertName:        "CheckoutHighErrorRate",
+			Expression:       testAlertExpression,
+			ExpressionOrigin: "http://prometheus:9090",
+			StartedAt:        openedAt.Add(-10 * time.Minute),
+			FiringLabels:     []map[string]string{{"service": "checkout-api"}},
+		},
+	}
+	h.invocation.situationAlerts[f.alertID] = f.episodeID
+	return f
+}
+
+// expectAlert makes the alert's episode readable once, with the given installations.
+func (f *signalMetricFixture) expectAlert(installed ...rez.InstalledIntegration) {
+	f.h.alerts.EXPECT().GetAlertEpisodeMetric(mock.Anything, f.episodeID).Return(f.metric, nil).Once()
+	f.h.integrations.EXPECT().ListAllInstalled(mock.Anything).Return(installed, nil).Maybe()
+}
+
+func (f *signalMetricFixture) args(start, end string) rezai.ReadSignalMetricArgs {
+	return rezai.ReadSignalMetricArgs{Signal: f.alertID.String(), Start: start, End: end}
+}
+
+func (s *AiRuntimeSuite) TestSignalMetricRefusalsDoNotCount() {
+	ctx := s.T().Context()
+	// Which source runs the expression is integrations.LookupAlertingRuleSource's: see its tests. One of its
+	// refusals here shows a source refusal is kept for the turn like the others.
+	for name, tc := range map[string]struct {
+		setup func(*signalMetricFixture) []rez.InstalledIntegration
+		text  string
+	}{
+		"no expression": {
+			setup: func(f *signalMetricFixture) []rez.InstalledIntegration {
+				f.metric.Expression = ""
+				return []rez.InstalledIntegration{f.reader}
+			},
+			text: "This alert's source states no expression for this episode, so its metric cannot be read.",
+		},
+		"a mismatched expression": {
+			setup: func(f *signalMetricFixture) []rez.InstalledIntegration {
+				f.reader.rules[0].Query = `sum(rate(http_requests_total{code=~"5.."}[5m])) > 0.1`
+				return []rez.InstalledIntegration{f.reader}
+			},
+			text: "No connected metrics source reports a rule with this alert's expression, so it is not run.",
+		},
+		"nothing left after the cut": {
+			setup: func(f *signalMetricFixture) []rez.InstalledIntegration {
+				f.metric.StartedAt = f.openedAt.Add(-30 * time.Hour)
+				f.metric.ClosedAt = new(f.openedAt.Add(-26 * time.Hour))
+				return []rez.InstalledIntegration{f.reader}
+			},
+			text: "The range has no time within this situation's read window.",
+		},
+	} {
+		s.Run(name, func() {
+			f := s.newSignalMetricFixture()
+			f.expectAlert(tc.setup(f)...)
+
+			for range 2 {
+				var result map[string]any
+				s.runInvestigationToolResult(ctx, f.h, rezai.ReadSignalMetricTool.Name(), f.args("", ""), &result)
+				s.requireErrorResult(result, tc.text)
+			}
+			// The episode was read once: the second call was refused from the first's refusal. The provider read
+			// service mocks expect no calls, so neither counted.
+			s.Empty(f.reader.queried(), "a refused expression never reaches the source")
+		})
+	}
+
+	for name, signal := range map[string]string{
+		"a ref that is not an alert of this situation": uuid.NewString(),
+		"a ref that does not resolve":                  "not-a-ref",
+		"an empty ref":                                 "",
+	} {
+		s.Run(name, func() {
+			f := s.newSignalMetricFixture()
+			var result map[string]any
+			s.runInvestigationToolResult(ctx, f.h, rezai.ReadSignalMetricTool.Name(), rezai.ReadSignalMetricArgs{Signal: signal}, &result)
+			s.requireErrorResult(result, "not an alert of this situation")
+		})
+	}
+
+	// The provider does not enforce the tool's schema; the tool's own schema check and parsing reject malformed
+	// arguments before a read is recorded.
+	for name, tc := range map[string]struct {
+		input     func(*signalMetricFixture) map[string]any
+		readAlert bool
+		contains  string
+	}{
+		"a missing signal": {
+			input:    func(*signalMetricFixture) map[string]any { return map[string]any{} },
+			contains: "signal is required",
+		},
+		"an unparseable start": {
+			input: func(f *signalMetricFixture) map[string]any {
+				return map[string]any{"signal": f.alertID.String(), "start": "an hour ago"}
+			},
+			readAlert: true,
+			contains:  "start must be an RFC 3339 time",
+		},
+		"an unparseable end": {
+			input: func(f *signalMetricFixture) map[string]any {
+				return map[string]any{"signal": f.alertID.String(), "end": "2026-13-01"}
+			},
+			readAlert: true,
+			contains:  "end must be an RFC 3339 time",
+		},
+	} {
+		s.Run(name, func() {
+			f := s.newSignalMetricFixture()
+			if tc.readAlert {
+				f.expectAlert(f.reader)
+			}
+			var result map[string]any
+			s.runInvestigationToolResult(ctx, f.h, rezai.ReadSignalMetricTool.Name(), tc.input(f), &result)
+			s.requireErrorResult(result, tc.contains)
+			s.Empty(f.reader.queried(), "a malformed read never reaches the source")
+		})
+	}
+}
+
+func (s *AiRuntimeSuite) TestSignalMetricRanges() {
+	ctx := s.T().Context()
+	at := func(t time.Time) string { return t.Format(time.RFC3339) }
+
+	type expected struct {
+		start, end time.Time
+		limits     []string
+	}
+	for name, tc := range map[string]struct {
+		setup      func(*signalMetricFixture)
+		start, end func(*signalMetricFixture) string
+		expected   func(*signalMetricFixture) expected
+	}{
+		"neither endpoint": {
+			expected: func(f *signalMetricFixture) expected {
+				return expected{start: f.metric.StartedAt.Add(-time.Hour), end: f.h.clock.Now()}
+			},
+		},
+		"only start": {
+			start: func(f *signalMetricFixture) string { return at(f.openedAt.Add(-10 * time.Hour)) },
+			expected: func(f *signalMetricFixture) expected {
+				start := f.openedAt.Add(-10 * time.Hour)
+				return expected{start: start, end: start.Add(6 * time.Hour), limits: []string{"kept the 6 hours after start"}}
+			},
+		},
+		"only end": {
+			end: func(f *signalMetricFixture) string { return at(f.openedAt) },
+			expected: func(f *signalMetricFixture) expected {
+				return expected{start: f.metric.StartedAt.Add(-time.Hour), end: f.openedAt}
+			},
+		},
+		"a long episode keeps its last 6 hours": {
+			setup: func(f *signalMetricFixture) { f.metric.StartedAt = f.openedAt.Add(-20 * time.Hour) },
+			expected: func(f *signalMetricFixture) expected {
+				return expected{start: f.h.clock.Now().Add(-6 * time.Hour), end: f.h.clock.Now(), limits: []string{"kept the last 6 hours"}}
+			},
+		},
+		"a still-firing alert on a closed situation ends at the close": {
+			setup: func(f *signalMetricFixture) {
+				closedAt := f.openedAt.Add(time.Hour)
+				f.h.invocation.providerReadWindow.End = &closedAt
+			},
+			expected: func(f *signalMetricFixture) expected {
+				return expected{
+					start:  f.metric.StartedAt.Add(-time.Hour),
+					end:    f.openedAt.Add(time.Hour),
+					limits: []string{"the default end was moved to the end of the provider read window"},
+				}
+			},
+		},
+	} {
+		s.Run(name, func() {
+			f := s.newSignalMetricFixture()
+			if tc.setup != nil {
+				tc.setup(f)
+			}
+			f.expectAlert(f.reader)
+			f.h.providerReads.EXPECT().StartProviderRead(mock.Anything, mock.Anything).Return(&ent.AgentProviderRead{ID: uuid.New()}, 1, nil)
+			f.h.providerReads.EXPECT().FinishProviderRead(mock.Anything, mock.Anything).Return(nil)
+			args := f.args("", "")
+			if tc.start != nil {
+				args.Start = tc.start(f)
+			}
+			if tc.end != nil {
+				args.End = tc.end(f)
+			}
+
+			var result rezai.ReadSignalMetricToolResult
+			s.runInvestigationToolResult(ctx, f.h, rezai.ReadSignalMetricTool.Name(), args, &result)
+
+			want := tc.expected(f)
+			s.Require().Len(f.reader.queried(), 1)
+			query := f.reader.queried()[0]
+			s.True(want.start.Equal(query.Start), "start %s, want %s", query.Start, want.start)
+			s.True(want.end.Equal(query.End), "end %s, want %s", query.End, want.end)
+			s.Equal(want.limits, result.Limits)
+		})
+	}
+
+	for name, tc := range map[string]struct {
+		setup      func(*signalMetricFixture)
+		start, end func(*signalMetricFixture) string
+		contains   string
+	}{
+		"a supplied start outside the window": {
+			start:    func(f *signalMetricFixture) string { return at(f.openedAt.Add(-25 * time.Hour)) },
+			end:      func(f *signalMetricFixture) string { return at(f.openedAt.Add(-23 * time.Hour)) },
+			contains: "window",
+		},
+		"a supplied range over 6 hours": {
+			start:    func(f *signalMetricFixture) string { return at(f.openedAt.Add(-10 * time.Hour)) },
+			end:      func(f *signalMetricFixture) string { return at(f.openedAt) },
+			contains: "limit",
+		},
+		"an inverted supplied range": {
+			start:    func(f *signalMetricFixture) string { return at(f.openedAt) },
+			end:      func(f *signalMetricFixture) string { return at(f.openedAt.Add(-time.Hour)) },
+			contains: "end must be after start",
+		},
+	} {
+		s.Run(name, func() {
+			f := s.newSignalMetricFixture()
+			if tc.setup != nil {
+				tc.setup(f)
+			}
+			f.expectAlert(f.reader)
+			args := f.args("", "")
+			if tc.start != nil {
+				args.Start = tc.start(f)
+			}
+			if tc.end != nil {
+				args.End = tc.end(f)
+			}
+
+			var result map[string]any
+			s.runInvestigationToolResult(ctx, f.h, rezai.ReadSignalMetricTool.Name(), args, &result)
+			s.requireErrorResult(result, tc.contains)
+			s.Empty(f.reader.queried())
+			f.h.integrations.AssertNotCalled(s.T(), "ListAllInstalled", mock.Anything)
+		})
+	}
+
+	s.Run("a one-sided bound past the episode default does not block a retry", func() {
+		f := s.newSignalMetricFixture()
+		closedAt := f.openedAt.Add(30 * time.Minute)
+		f.metric.ClosedAt = &closedAt
+		f.h.alerts.EXPECT().GetAlertEpisodeMetric(mock.Anything, f.episodeID).Return(f.metric, nil).Times(2)
+		f.h.integrations.EXPECT().ListAllInstalled(mock.Anything).Return([]rez.InstalledIntegration{f.reader}, nil).Once()
+		f.h.providerReads.EXPECT().StartProviderRead(mock.Anything, mock.Anything).Return(&ent.AgentProviderRead{ID: uuid.New()}, 1, nil).Once()
+		f.h.providerReads.EXPECT().FinishProviderRead(mock.Anything, mock.Anything).Return(nil).Once()
+
+		var refused map[string]any
+		s.runInvestigationToolResult(ctx, f.h, rezai.ReadSignalMetricTool.Name(), f.args(at(f.openedAt.Add(time.Hour)), ""), &refused)
+		s.requireErrorResult(refused, "end must be after start")
+		s.Empty(f.reader.queried())
+
+		var retried rezai.ReadSignalMetricToolResult
+		s.runInvestigationToolResult(ctx, f.h, rezai.ReadSignalMetricTool.Name(), f.args(at(f.openedAt), at(f.openedAt.Add(time.Hour))), &retried)
+		s.Require().Len(f.reader.queried(), 1)
+	})
+}
+
+func (s *AiRuntimeSuite) TestSignalMetricRunsTheAlertExpression() {
+	ctx := s.T().Context()
+	f := s.newSignalMetricFixture()
+	start := f.metric.StartedAt.Add(-time.Hour)
+	f.reader.series = []integrations.MetricSeries{{
+		Labels: map[string]string{"service": "checkout-api"},
+		// A missing step stays missing, a 0 from a bool comparison is kept, and a ratio over a zero denominator is
+		// NaN or infinite.
+		Points: []integrations.MetricPoint{
+			{Time: start, Value: 0},
+			{Time: start.Add(2 * time.Minute), Value: 1},
+			{Time: start.Add(3 * time.Minute), Value: math.NaN()},
+			{Time: start.Add(4 * time.Minute), Value: math.Inf(1)},
+			{Time: start.Add(5 * time.Minute), Value: math.Inf(-1)},
+		},
+	}}
+	f.expectAlert(f.reader)
+	readID, finished := (&providerReadFixture{h: f.h}).expectRecorded(3)
+	f.h.providerReads.EXPECT().StartProviderRead(mock.Anything, mock.Anything).Unset()
+	f.h.providerReads.EXPECT().StartProviderRead(mock.Anything, mock.MatchedBy(func(params rez.StartAgentProviderReadParams) bool {
+		return params.ToolName == rezai.ReadSignalMetricTool.Name() &&
+			params.SubjectEntityID == f.alertID &&
+			params.IntegrationID == f.reader.Integration().ID
+	})).Return(&ent.AgentProviderRead{ID: readID}, 3, nil)
+
+	var result rezai.ReadSignalMetricToolResult
+	s.runInvestigationToolResult(ctx, f.h, rezai.ReadSignalMetricTool.Name(), f.args("", ""), &result)
+
+	s.Require().Len(f.reader.queried(), 1)
+	query := f.reader.queried()[0]
+	s.Equal(testAlertExpression, query.Query, "the expression is sent exactly as stated")
+	s.Equal(f.metric.FiringLabels, query.KeepFirst, "series matching a firing instance are kept first")
+	points := int(f.h.clock.Now().Sub(start) / query.Step)
+	s.True(points > rezai.SignalMetricPoints/2 && points <= rezai.SignalMetricPoints, "the step gives about %d points, not %d", rezai.SignalMetricPoints, points)
+
+	s.Equal(readID.String(), result.ProviderReadRef)
+	s.Equal(f.alertID.String(), result.SignalRef)
+	s.Require().Len(result.Series, 1)
+	s.Equal([]rezai.ProviderReadItem{
+		{Ref: "1.1", Time: start, Value: new(0.0)},
+		{Ref: "1.2", Time: start.Add(2 * time.Minute), Value: new(1.0)},
+		{Ref: "1.3", Time: start.Add(3 * time.Minute), Text: "NaN"},
+		{Ref: "1.4", Time: start.Add(4 * time.Minute), Text: "+Inf"},
+		{Ref: "1.5", Time: start.Add(5 * time.Minute), Text: "-Inf"},
+	}, result.Series[0].Items, "a value JSON cannot carry is given as Prometheus writes it")
+
+	s.Require().Len(*finished, 1)
+	var record rezai.ProviderReadRecord
+	s.Require().NoError(json.Unmarshal((*finished)[0].Read, &record))
+	s.Equal(testAlertExpression, record.Query)
+	s.Equal([]map[string]string{{"service": "checkout-api"}}, record.Series)
+
+	cited, citeErr := f.h.invocation.readItem(ctx, readID, "1.2")
+	s.Require().NoError(citeErr)
+	s.Equal(map[string]string{"service": "checkout-api"}, cited.Labels, "a cited point carries its series' labels")
+
+	s.Run("no series", func() {
+		empty := s.newSignalMetricFixture()
+		empty.expectAlert(empty.reader)
+		(&providerReadFixture{h: empty.h}).expectRecorded(1)
+		var emptyResult rezai.ReadSignalMetricToolResult
+		s.runInvestigationToolResult(ctx, empty.h, rezai.ReadSignalMetricTool.Name(), empty.args("", ""), &emptyResult)
+		s.Empty(emptyResult.Series)
+		s.Equal("No values for this expression in this range.", emptyResult.Note)
+	})
+}
+
+func (s *AiRuntimeSuite) TestSignalMetricFailuresAreRecordedReads() {
+	ctx := s.T().Context()
+	for name, readErr := range map[string]error{
+		"a response over 5 MB": fmt.Errorf("query metric range: %w", integrations.ErrResponseTooLarge),
+		"a timeout":            errors.New("query metric range: grafana did not respond within 10s"),
+	} {
+		s.Run(name, func() {
+			f := s.newSignalMetricFixture()
+			f.reader.readErr = readErr
+			f.expectAlert(f.reader)
+			_, finished := (&providerReadFixture{h: f.h}).expectRecorded(1)
+
+			for range 2 {
+				var result map[string]any
+				s.runInvestigationToolResult(ctx, f.h, rezai.ReadSignalMetricTool.Name(), f.args("", ""), &result)
+				s.requireErrorResult(result, readErr.Error())
+			}
+
+			s.Len(f.reader.queried(), 1, "a rejected alert is not read again in the turn")
+			f.h.providerReads.AssertNumberOfCalls(s.T(), "StartProviderRead", 1)
+			s.Require().Len(*finished, 1)
+			s.Equal(readErr.Error(), (*finished)[0].Error)
+			var record rezai.ProviderReadRecord
+			s.Require().NoError(json.Unmarshal((*finished)[0].Read, &record))
+			s.Equal(testAlertExpression, record.Query, "a failed read records the query and range it ran")
+			s.False(record.Start.IsZero())
+			s.Equal("prometheus", record.DataSource, "and the data source and link, like any other read")
+			s.Equal("https://example.com/explore", record.SourceURL)
+		})
+	}
 }

@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import {
 	type IntegrationSettingsDefinition,
-	readBoolean,
 	readSettingsObject,
 	readString,
 } from "$features/settings/lib/integrationSettingsForms.svelte";
@@ -16,7 +15,6 @@ const slackIncidentSettingsSchema = z.object({
 		.refine((pattern) => pattern.includes("{number}") || pattern.includes("{id}"), {
 			error: "Include {number} or {id}, so each incident gets its own channel.",
 		}),
-	AutoCreateVideoConference: z.boolean(),
 });
 
 export type SlackIncidentSettings = z.infer<typeof slackIncidentSettingsSchema>;
@@ -24,7 +22,6 @@ export type SlackIncidentSettings = z.infer<typeof slackIncidentSettingsSchema>;
 const defaultSettings: SlackIncidentSettings = {
 	AnnouncementChannelID: "",
 	ChannelNamePattern: "inc-{number}",
-	AutoCreateVideoConference: false,
 };
 
 export const slackIncidentSettings: IntegrationSettingsDefinition<SlackIncidentSettings> = {
@@ -41,10 +38,6 @@ export const slackIncidentSettings: IntegrationSettingsDefinition<SlackIncidentS
 				incidents.channel_name_pattern,
 				defaultSettings.ChannelNamePattern
 			),
-			AutoCreateVideoConference: readBoolean(
-				incidents.auto_create_video_conference,
-				defaultSettings.AutoCreateVideoConference
-			),
 		};
 	},
 
@@ -55,7 +48,6 @@ export const slackIncidentSettings: IntegrationSettingsDefinition<SlackIncidentS
 			incidents: {
 				announcement_channel_id: values.AnnouncementChannelID,
 				channel_name_pattern: values.ChannelNamePattern,
-				auto_create_video_conference: values.AutoCreateVideoConference,
 			},
 		};
 	},

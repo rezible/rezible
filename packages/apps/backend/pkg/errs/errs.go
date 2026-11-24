@@ -60,6 +60,18 @@ var (
 	ErrNotFound             = New(CodeNotFound, "")
 	ErrNotImplemented       = New(CodeNotImplemented, "")
 	ErrRateLimited          = New(CodeRateLimited, "")
+	// ErrAgentSessionBusy is a turn requested while another turn of the session is active. The same request can
+	// succeed when retried later.
+	ErrAgentSessionBusy = Wrap(fmt.Errorf("agent session is busy: %w", ErrConflict), CodeConflict, "")
+	// ErrAgentSessionPruned is a turn requested for a session whose transcript retention removed. Later turns
+	// replay earlier messages, so the session can never continue.
+	ErrAgentSessionPruned = Wrap(fmt.Errorf("agent session transcript was pruned: %w", ErrConflict), CodeConflict,
+		"This conversation's history was removed 90 days after its last update, so it can't continue.")
+	// ErrAgentTokenBudgetUsed is agent work refused because the organization's agent turns used its monthly
+	// token budget. Its public text names the budget as the product does, the investigation budget. It is a
+	// conflict so the frontend shows its text.
+	ErrAgentTokenBudgetUsed = Wrap(fmt.Errorf("agent token budget used: %w", ErrConflict), CodeConflict,
+		"This organization has used its investigation budget for this month. It resets on the 1st at 00:00 UTC.")
 	// ErrKnowledgeSubjectMerged is a knowledge entity or relationship whose aliases an entity merge moved while
 	// the caller waited for its locks: a re-read under the locks finds them on a subject it did not lock, or finds a
 	// subject it touched redirected. Work retried against the merged graph finds the survivor.

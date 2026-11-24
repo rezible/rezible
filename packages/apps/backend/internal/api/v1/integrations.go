@@ -10,7 +10,6 @@ import (
 	mapset "github.com/deckarep/golang-set/v2"
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
-	"github.com/rezible/rezible/ent/integration"
 	"github.com/rezible/rezible/pkg/integrations"
 	oapi "github.com/rezible/rezible/pkg/openapi/v1"
 )
@@ -66,13 +65,9 @@ func (h *integrationsHandler) ListIntegrationInstallations(ctx context.Context, 
 func (h *integrationsHandler) GetIntegrationInstallation(ctx context.Context, req *oapi.GetIntegrationInstallationRequest) (*oapi.GetIntegrationInstallationResponse, error) {
 	var resp oapi.GetIntegrationInstallationResponse
 
-	intg, lookupErr := h.integrations.LookupInstallation(ctx, integration.ID(req.Id))
-	if lookupErr != nil {
-		return nil, oapi.Error(ctx, "failed to get integration", lookupErr)
-	}
-	inst, instErr := h.integrations.AsInstalledIntegration(intg)
-	if instErr != nil {
-		return nil, oapi.Error(ctx, "failed to get integration", instErr)
+	inst, getErr := h.integrations.GetInstalledIntegration(ctx, req.Id)
+	if getErr != nil {
+		return nil, oapi.Error(ctx, "failed to get integration", getErr)
 	}
 	resp.Body.Data = oapi.IntegrationInstallationFromRez(inst)
 

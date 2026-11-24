@@ -2,22 +2,12 @@ import {
 	getUserSessionOptions,
 	getUserSessionPreferencesOptions,
 	type ApiError,
-	type UserSessionNotificationPreferences,
 	updateUserSessionPreferencesMutation,
 } from "$lib/api";
 import { browserTimeZone } from "$lib/time";
 import { useUserSessionState } from "$lib/user-session.svelte";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
 import { Context, watch } from "runed";
-
-type NotificationKey = keyof UserSessionNotificationPreferences;
-
-const defaultNotifications: UserSessionNotificationPreferences = {
-	incidentUpdates: true,
-	incidentRoleAssignments: true,
-	agentRunResults: true,
-	integrationSyncFailures: true,
-};
 
 export class UserSettingsController {
 	private session = useUserSessionState();
@@ -32,7 +22,6 @@ export class UserSettingsController {
 	name = $state("");
 	email = $state("");
 	timezone = $state("");
-	notifications = $state<UserSessionNotificationPreferences>({ ...defaultNotifications });
 
 	private updatePreferencesMut = createMutation(() => ({
 		...updateUserSessionPreferencesMutation(),
@@ -59,7 +48,6 @@ export class UserSettingsController {
 				this.email = preferences.profile.email;
 				this.timezone =
 					preferences.timezone || this.session.orgPreferences?.timezone || browserTimeZone();
-				this.notifications = { ...defaultNotifications, ...preferences.notifications };
 			}
 		);
 	}
@@ -68,16 +56,6 @@ export class UserSettingsController {
 		this.updatePreferencesMut.mutate({
 			body: { attributes: { name: this.name.trim(), timezone: this.timezone.trim() } },
 		});
-	}
-
-	saveNotifications() {
-		this.updatePreferencesMut.mutate({
-			body: { attributes: { ...this.notifications } },
-		});
-	}
-
-	setNotification(key: NotificationKey, value: boolean) {
-		this.notifications = { ...this.notifications, [key]: value };
 	}
 }
 

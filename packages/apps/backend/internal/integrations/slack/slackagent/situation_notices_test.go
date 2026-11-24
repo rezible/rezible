@@ -2,8 +2,6 @@ package slackagent
 
 import (
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"time"
 
@@ -12,11 +10,13 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/ent/agentturn"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	sit "github.com/rezible/rezible/ent/situation"
 	slackintegration "github.com/rezible/rezible/internal/integrations/slack"
 	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/projections"
+	"github.com/rezible/rezible/pkg/situations"
 )
 
 var noticeTestOpenedAt = time.Date(2026, 10, 16, 9, 30, 0, 0, time.UTC)
@@ -143,12 +143,30 @@ func (s *AppSuite) TestNoticeWording() {
 			stage: "Held until <!date^",
 		},
 		{
-			name: "closed",
+			name: "closed by a person",
+			setup: func(content *noticeContent) {
+				content.Situation.ClosedAt = new(noticeTestOpenedAt.Add(time.Hour))
+				content.Situation.CloseReason = new(sit.CloseReasonClosed)
+			},
+			stage: "Closed by a person",
+		},
+		{
+			name: "closed by a person while muted",
+			setup: func(content *noticeContent) {
+				content.Situation.MutedAt = new(noticeTestOpenedAt.Add(15 * time.Minute))
+				content.Situation.MuteReason = new(sit.MuteReasonExpected)
+				content.Situation.ClosedAt = new(noticeTestOpenedAt.Add(time.Hour))
+				content.Situation.CloseReason = new(sit.CloseReasonClosed)
+			},
+			stage: "Closed by a person",
+		},
+		{
+			name: "stabilized",
 			setup: func(content *noticeContent) {
 				content.Situation.ClosedAt = new(noticeTestOpenedAt.Add(time.Hour))
 				content.Situation.CloseReason = new(sit.CloseReasonStabilized)
 			},
-			stage: "Closed: observations stopped",
+			stage: "Closed: signals stopped",
 		},
 		{
 			name: "dismissed",
@@ -188,12 +206,127 @@ func (s *AppSuite) TestNoticeWording() {
 			}
 		})
 	}
+}
 
-	s.Run("without a report", func() {
+func (s *AppSuite) TestNoticeInterpretationWithoutAReport() {
+	finishedAt := noticeTestOpenedAt.Add(25 * time.Minute)
+	clock := slackintegration.SlackClock(finishedAt)
+	failed := situations.InvestigationProgress{
+		Started:    true,
+		LatestTurn: &situations.TurnOutcome{Status: agentturn.StatusFailed, FinishedAt: &finishedAt},
+	}
+	interpretation := func(progress situations.InvestigationProgress, closed bool) string {
 		content := s.noticeContent()
 		content.Report = nil
+		content.Investigation = progress
+		content.Investigation.Closed = closed
+		return content.interpretationText()
+	}
+	const startOffer = " A person can start one from the situation page."
 
-		s.Contains(s.renderedText(content), "*Rezible's interpretation:* Investigation in progress")
+	s.Run("a failed open investigation offers a retry", func() {
+		s.Equal("*Rezible's interpretation:* The investigation failed at "+clock+". Retry from the situation page.",
+			interpretation(failed, false))
+	})
+
+	s.Run("a closed situation leads with the close and offers nothing", func() {
+		s.Equal("*Rezible's interpretation:* Closed without a report. The investigation failed at "+clock+".",
+			interpretation(failed, true))
+		s.NotContains(interpretation(situations.InvestigationProgress{}, true), startOffer)
+	})
+
+	s.Run("an investigation in progress is not led by the close", func() {
+		running := situations.InvestigationProgress{
+			Started:    true,
+			Active:     true,
+			LatestTurn: &situations.TurnOutcome{Status: agentturn.StatusRunning},
+		}
+		s.Equal("*Rezible's interpretation:* In progress.", interpretation(running, true))
+	})
+
+	s.Run("an unknown finish time is left out", func() {
+		stopped := situations.InvestigationProgress{
+			Started:    true,
+			LatestTurn: &situations.TurnOutcome{Status: agentturn.StatusAborted},
+		}
+		s.Equal("*Rezible's interpretation:* The investigation was stopped.", interpretation(stopped, false))
+	})
+
+	s.Run("an investigation that did not start can be started unless the situation is muted", func() {
+		s.True(strings.HasSuffix(interpretation(situations.InvestigationProgress{}, false), startOffer))
+
+		limitReached := situations.InvestigationProgress{NotStartedReason: new(sit.InvestigationNotStartedReasonAutomaticLimit)}
+		s.True(strings.HasSuffix(interpretation(limitReached, false), startOffer))
+
+		limitReached.Muted = true
+		s.NotContains(interpretation(limitReached, false), startOffer)
+	})
+}
+
+func (s *AppSuite) TestNoticeInterpretationWithAReport() {
+	failedAt := noticeTestOpenedAt.Add(40 * time.Minute)
+	reportLine := "*Rezible's interpretation, as of " + slackintegration.SlackDate(noticeTestOpenedAt.Add(20*time.Minute)) +
+		":*\nErrors began when the payments dependency started timing out."
+	failedLine := "\nThe latest update failed at " + slackintegration.SlackClock(failedAt) + "."
+
+	s.Run("a failed latest turn adds the failure and the retry", func() {
+		content := s.noticeContent()
+		content.Investigation = situations.InvestigationProgress{
+			Started:    true,
+			LatestTurn: &situations.TurnOutcome{Status: agentturn.StatusFailed, FinishedAt: &failedAt},
+		}
+		s.Equal(reportLine+failedLine+" Retry from the situation page.", content.interpretationText())
+
+		content.Investigation.Closed = true
+		s.Equal(reportLine+failedLine, content.interpretationText(), "a closed situation offers nothing")
+	})
+}
+
+func (s *AppSuite) TestNoticeDigestFollowsWhatIsShown() {
+	content := s.noticeContent()
+	digest := content.digest()
+	s.NotEmpty(digest)
+
+	content.Now = content.Now.Add(time.Minute)
+	content.Situation.UpdatedAt = content.Now
+	s.Equal(digest, content.digest(), "a change that shows nothing new keeps the digest")
+
+	content.Investigation = situations.InvestigationProgress{
+		Started:    true,
+		LatestTurn: &situations.TurnOutcome{Status: agentturn.StatusFailed, FinishedAt: &content.Now},
+	}
+	s.NotEqual(digest, content.digest())
+}
+
+func (s *AppSuite) TestNoticeWordingOfEnvironments() {
+	s.Run("named", func() {
+		content := s.noticeContent()
+		content.Environments = []string{"Production", "staging"}
+
+		s.Contains(s.renderedText(content), "Environment\nProduction, staging", "shown as the alerts named them")
+	})
+
+	s.Run("markup and length", func() {
+		content := s.noticeContent()
+		content.Environments = []string{"_prod_ " + strings.Repeat("x", 200)}
+
+		var environment *noticeTextObject
+		for _, object := range s.textObjects(content) {
+			if strings.HasPrefix(object.text, "Environment\n") {
+				environment = &object
+			}
+		}
+		s.Require().NotNil(environment)
+		s.Equal(slack.PlainTextType, environment.kind, "plain text shows _prod_ as sent")
+		s.True(strings.HasPrefix(environment.text, "Environment\n_prod_ x"))
+		s.True(strings.HasSuffix(environment.text, "…"), "a long environment is cut visibly")
+		s.LessOrEqual(len([]rune(environment.text)), len("Environment\n")+maxNoticeEnvironmentRunes)
+	})
+
+	s.Run("none", func() {
+		content := s.noticeContent()
+
+		s.NotContains(s.renderedText(content), "Environment")
 	})
 }
 
@@ -307,17 +440,12 @@ func (s *AppSuite) TestValidateUserSettings() {
 }
 
 func (s *AppSuite) TestInstalledIntegrationListsChatChannels() {
-	handler := func(w http.ResponseWriter, r *http.Request) {
-		s.Equal("/conversations.list", r.URL.Path)
-		w.Header().Set("Content-Type", "application/json")
-		_, writeErr := w.Write([]byte(`{"ok": true, "channels": [{"id": "C456", "name": "incidents"}]}`))
-		s.NoError(writeErr)
-	}
-	server := httptest.NewServer(http.HandlerFunc(handler))
-	s.T().Cleanup(server.Close)
+	slackAPI := s.fakeSlackAPI(map[string]string{
+		"conversations.list": `{"ok": true, "channels": [{"id": "C456", "name": "incidents"}]}`,
+	})
 
 	cfg := s.Config()
-	cfg.Integrations.Slack.ApiUrl = server.URL + "/"
+	cfg.Integrations.Slack.ApiUrl = slackAPI.url
 	app := MakeApp(cfg, nil, nil, nil, nil, nil, nil, nil)
 	intg, intgErr := app.MakeIntegration(&slackintegration.AppServiceDependencies{})
 	s.Require().NoError(intgErr)

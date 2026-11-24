@@ -29,6 +29,8 @@ type IncidentDebriefsHandler interface {
 }
 
 func (o operations) RegisterIncidentDebriefs(api huma.API) {
+	api = unfinished(api)
+
 	huma.Register(api, GetIncidentUserDebrief, o.GetIncidentUserDebrief)
 	huma.Register(api, GetIncidentDebrief, o.GetIncidentDebrief)
 	huma.Register(api, UpdateIncidentDebrief, o.UpdateIncidentDebrief)

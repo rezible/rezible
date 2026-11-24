@@ -35,8 +35,8 @@ type webhookAlert struct {
 }
 
 // alertEventAttributes are the provider event attributes for one alert. Times are canonical UTC, and the
-// service is resolved from the installation's settings at receive time, so processing needs no installation
-// configuration.
+// service and environment are resolved from the installation's settings at receive time, so processing needs
+// no installation configuration.
 type alertEventAttributes struct {
 	Fingerprint  string            `json:"fingerprint"`
 	Status       string            `json:"status"`
@@ -48,6 +48,8 @@ type alertEventAttributes struct {
 	// ServiceName is the normalized service name, empty when no service was resolved.
 	ServiceName string                         `json:"service_name,omitempty"`
 	Service     *projections.EntityObservation `json:"service,omitempty"`
+	// Environment is the alert's environment as its labels name it, nil when none does.
+	Environment *projections.Environment `json:"environment,omitempty"`
 }
 
 type mappedDelivery struct {
@@ -76,9 +78,10 @@ func mapDelivery(integrationID uuid.UUID, settings *installationSettings, body [
 	}
 
 	m := alertMapper{
-		namespace:  integrationID.String(),
-		settings:   settings,
-		receivedAt: receivedAt.UTC(),
+		integrationID: integrationID,
+		namespace:     integrationID.String(),
+		settings:      settings,
+		receivedAt:    receivedAt.UTC(),
 	}
 	delivery := &mappedDelivery{truncatedAlerts: payload.TruncatedAlerts}
 	for _, rawAlert := range payload.Alerts {
@@ -106,9 +109,10 @@ func rawAlertFingerprint(raw json.RawMessage) string {
 }
 
 type alertMapper struct {
-	namespace  string
-	settings   *installationSettings
-	receivedAt time.Time
+	integrationID uuid.UUID
+	namespace     string
+	settings      *installationSettings
+	receivedAt    time.Time
 }
 
 func (m *alertMapper) mapAlert(raw json.RawMessage) (*rez.ProviderEvent, error) {
@@ -121,12 +125,14 @@ func (m *alertMapper) mapAlert(raw json.RawMessage) (*rez.ProviderEvent, error) 
 		return nil, validateErr
 	}
 	attrs.ServiceName, attrs.Service = m.resolveService(alert.Labels)
+	attrs.Environment = m.resolveEnvironment(alert.Labels)
 
 	encoded, encodeErr := json.Marshal(attrs)
 	if encodeErr != nil {
 		return nil, fmt.Errorf("encode alert attributes: %w", encodeErr)
 	}
 	event := &rez.ProviderEvent{
+		IntegrationID:       &m.integrationID,
 		Provider:            ProviderName,
 		ProviderNamespace:   m.namespace,
 		ProviderEventSource: sourceAlerts,
@@ -224,6 +230,16 @@ func (m *alertMapper) resolveService(labels map[string]string) (string, *project
 		return name, observation
 	}
 	return "", nil
+}
+
+// resolveEnvironment returns the environment the first configured label with a nameable value names.
+func (m *alertMapper) resolveEnvironment(labels map[string]string) *projections.Environment {
+	for _, label := range m.settings.environmentLabels {
+		if environment := projections.NewEnvironment(labels[label]); environment != nil {
+			return environment
+		}
+	}
+	return nil
 }
 
 // identityDigest is the SHA-256 hex digest of the JSON-encoded tuple.

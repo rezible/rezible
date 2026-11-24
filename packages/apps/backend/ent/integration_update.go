@@ -13,7 +13,9 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/dialect/sql/sqljson"
 	"entgo.io/ent/schema/field"
+	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/integration"
+	"github.com/rezible/rezible/ent/integrationactivity"
 	"github.com/rezible/rezible/ent/internal"
 	"github.com/rezible/rezible/ent/predicate"
 )
@@ -144,9 +146,34 @@ func (_u *IntegrationUpdate) ClearWebhookTokenHash() *IntegrationUpdate {
 	return _u
 }
 
+// SetActivityID sets the "activity" edge to the IntegrationActivity entity by ID.
+func (_u *IntegrationUpdate) SetActivityID(id uuid.UUID) *IntegrationUpdate {
+	_u.mutation.SetActivityID(id)
+	return _u
+}
+
+// SetNillableActivityID sets the "activity" edge to the IntegrationActivity entity by ID if the given value is not nil.
+func (_u *IntegrationUpdate) SetNillableActivityID(id *uuid.UUID) *IntegrationUpdate {
+	if id != nil {
+		_u = _u.SetActivityID(*id)
+	}
+	return _u
+}
+
+// SetActivity sets the "activity" edge to the IntegrationActivity entity.
+func (_u *IntegrationUpdate) SetActivity(v *IntegrationActivity) *IntegrationUpdate {
+	return _u.SetActivityID(v.ID)
+}
+
 // Mutation returns the IntegrationMutation object of the builder.
 func (_u *IntegrationUpdate) Mutation() *IntegrationMutation {
 	return _u.mutation
+}
+
+// ClearActivity clears the "activity" edge to the IntegrationActivity entity.
+func (_u *IntegrationUpdate) ClearActivity() *IntegrationUpdate {
+	_u.mutation.ClearActivity()
+	return _u
 }
 
 // Save executes the query and returns the number of nodes affected by the update operation.
@@ -273,6 +300,37 @@ func (_u *IntegrationUpdate) sqlSave(ctx context.Context) (_node int, err error)
 	}
 	if _u.mutation.WebhookTokenHashCleared() {
 		_spec.ClearField(integration.FieldWebhookTokenHash, field.TypeBytes)
+	}
+	if _u.mutation.ActivityCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   integration.ActivityTable,
+			Columns: []string{integration.ActivityColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(integrationactivity.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.IntegrationActivity
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ActivityIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   integration.ActivityTable,
+			Columns: []string{integration.ActivityColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(integrationactivity.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.IntegrationActivity
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
 	_spec.Node.Schema = _u.schemaConfig.Integration
 	ctx = internal.NewSchemaConfigContext(ctx, _u.schemaConfig)
@@ -410,9 +468,34 @@ func (_u *IntegrationUpdateOne) ClearWebhookTokenHash() *IntegrationUpdateOne {
 	return _u
 }
 
+// SetActivityID sets the "activity" edge to the IntegrationActivity entity by ID.
+func (_u *IntegrationUpdateOne) SetActivityID(id uuid.UUID) *IntegrationUpdateOne {
+	_u.mutation.SetActivityID(id)
+	return _u
+}
+
+// SetNillableActivityID sets the "activity" edge to the IntegrationActivity entity by ID if the given value is not nil.
+func (_u *IntegrationUpdateOne) SetNillableActivityID(id *uuid.UUID) *IntegrationUpdateOne {
+	if id != nil {
+		_u = _u.SetActivityID(*id)
+	}
+	return _u
+}
+
+// SetActivity sets the "activity" edge to the IntegrationActivity entity.
+func (_u *IntegrationUpdateOne) SetActivity(v *IntegrationActivity) *IntegrationUpdateOne {
+	return _u.SetActivityID(v.ID)
+}
+
 // Mutation returns the IntegrationMutation object of the builder.
 func (_u *IntegrationUpdateOne) Mutation() *IntegrationMutation {
 	return _u.mutation
+}
+
+// ClearActivity clears the "activity" edge to the IntegrationActivity entity.
+func (_u *IntegrationUpdateOne) ClearActivity() *IntegrationUpdateOne {
+	_u.mutation.ClearActivity()
+	return _u
 }
 
 // Where appends a list predicates to the IntegrationUpdate builder.
@@ -569,6 +652,37 @@ func (_u *IntegrationUpdateOne) sqlSave(ctx context.Context) (_node *Integration
 	}
 	if _u.mutation.WebhookTokenHashCleared() {
 		_spec.ClearField(integration.FieldWebhookTokenHash, field.TypeBytes)
+	}
+	if _u.mutation.ActivityCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   integration.ActivityTable,
+			Columns: []string{integration.ActivityColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(integrationactivity.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.IntegrationActivity
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ActivityIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   integration.ActivityTable,
+			Columns: []string{integration.ActivityColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(integrationactivity.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.IntegrationActivity
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
 	_spec.Node.Schema = _u.schemaConfig.Integration
 	ctx = internal.NewSchemaConfigContext(ctx, _u.schemaConfig)

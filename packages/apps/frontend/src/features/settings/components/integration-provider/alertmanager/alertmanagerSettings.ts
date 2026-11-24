@@ -8,16 +8,19 @@ import type {
 // The backend's labels when an installation has no service_labels setting.
 export const defaultServiceLabels = ["service", "service_name", "app", "app_kubernetes_io_name"];
 
+// The backend's labels when an installation has no environment_labels setting.
+export const defaultEnvironmentLabels = ["environment", "env"];
+
 const labelNamePattern = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
 // Labels are edited as text: names separated by commas, spaces or new lines.
-export const parseServiceLabels = (text: string): string[] => {
+export const parseLabelNames = (text: string): string[] => {
 	return text.split(/[\s,]+/).filter((label) => label !== "");
 };
 
-const serviceLabelsText = z.string().superRefine((text, ctx) => {
+const labelNamesText = z.string().superRefine((text, ctx) => {
 	const seen = new Set<string>();
-	for (const label of parseServiceLabels(text)) {
+	for (const label of parseLabelNames(text)) {
 		if (!labelNamePattern.test(label)) {
 			ctx.addIssue({ code: "custom", message: `"${label}" is not a valid label name.` });
 			return;
@@ -31,15 +34,15 @@ const serviceLabelsText = z.string().superRefine((text, ctx) => {
 });
 
 const alertmanagerSettingsSchema = z.object({
-	serviceLabels: serviceLabelsText,
+	serviceLabels: labelNamesText,
+	environmentLabels: labelNamesText,
 });
 
 export type AlertmanagerSettings = z.infer<typeof alertmanagerSettingsSchema>;
 
-const readServiceLabels = (userSettings: IntegrationUserSettings): string[] => {
-	const value = userSettings.service_labels;
+const readLabelNames = (value: unknown, defaults: string[]): string[] => {
 	if (!Array.isArray(value)) {
-		return defaultServiceLabels;
+		return defaults;
 	}
 	return value.filter((label): label is string => typeof label === "string");
 };
@@ -48,19 +51,24 @@ export const alertmanagerSettings: IntegrationSettingsDefinition<AlertmanagerSet
 	schema: alertmanagerSettingsSchema,
 
 	read: (userSettings) => ({
-		serviceLabels: readServiceLabels(userSettings).join(", "),
+		serviceLabels: readLabelNames(userSettings.service_labels, defaultServiceLabels).join(", "),
+		environmentLabels: readLabelNames(userSettings.environment_labels, defaultEnvironmentLabels).join(
+			", "
+		),
 	}),
 
-	// An empty list is saved explicitly: it turns service attachment off rather than restoring the defaults.
+	// An empty list is saved explicitly: it turns the lookup off rather than restoring the defaults.
 	write: (values, userSettings) => ({
 		...userSettings,
-		service_labels: parseServiceLabels(values.serviceLabels),
+		service_labels: parseLabelNames(values.serviceLabels),
+		environment_labels: parseLabelNames(values.environmentLabels),
 	}),
 };
 
 const webhookUrlPlaceholder = "<webhook url>";
 
-// The routing example wraps the existing routing tree so existing notifications keep their receivers.
+// The routing example wraps the existing routing tree so existing notifications keep their receivers, and sends
+// Rezible only production alerts.
 export const routingExample = (webhookUrl?: string): string => {
 	const url = webhookUrl ?? webhookUrlPlaceholder;
 	return `receivers:
@@ -74,7 +82,12 @@ route:
   # Copy the old root's group_by, group_wait, group_interval and repeat_interval
   # here, preserving any explicit values. Omitted values keep their defaults.
   routes:
+    # Only production alerts go to Rezible: staging alerts often share names with
+    # production ones, and each alert Rezible receives can raise a situation and a
+    # notice. Use the label and value your alerts carry for their environment.
     - receiver: rezible
+      matchers:
+        - environment="production"
       continue: true
       repeat_interval: 4h
     # Move the ENTIRE previous root route here, including its receiver,

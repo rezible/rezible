@@ -1,5 +1,7 @@
 <script lang="ts">
 	import * as Card from "$components/ui/card";
+	import InlineAlert from "$components/layout/error-alert/ErrorAlert.svelte";
+	import { Skeleton } from "$components/ui/skeleton";
 	import { resolve } from "$app/paths";
 	import { registerPageDescriptor } from "$lib/app-shell.svelte";
 	import { initOrganizationSettingsViewController } from "./organizationSettingsController.svelte";
@@ -23,6 +25,15 @@
 		<div class="grid gap-1">
 			<div class="text-sm font-medium text-muted-foreground">Name</div>
 			<div>{view.orgName || "Organization"}</div>
+		</div>
+		<div class="mt-4">
+			{#if view.budgetLoading}
+				<Skeleton class="h-10 w-full" />
+			{:else if view.budgetError}
+				<InlineAlert error={view.budgetError} dismissable={false} />
+			{:else if view.budgetUsage}
+				<p class="text-sm text-muted-foreground">{view.budgetUsage}</p>
+			{/if}
 		</div>
 	</Card.Content>
 </Card.Root>

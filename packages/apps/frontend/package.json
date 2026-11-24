@@ -10,7 +10,7 @@
 		"sync": "svelte-kit sync",
 		"user-journeys": "tsc --project scripts/user-journeys/tsconfig.json && bun scripts/user-journeys/run.ts",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --incremental --tsgo",
-		"test": "bun test --conditions svelte",
+		"test": "svelte-kit sync && bun test --conditions svelte",
 		"lint": "eslint --cache --cache-strategy content --cache-location .cache/eslint/",
 		"format": "prettier --list-different --write"
 	},

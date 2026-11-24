@@ -13,6 +13,7 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/integration"
+	"github.com/rezible/rezible/ent/integrationactivity"
 	"github.com/rezible/rezible/ent/tenant"
 )
 
@@ -51,9 +52,11 @@ type Integration struct {
 type IntegrationEdges struct {
 	// Tenant holds the value of the tenant edge.
 	Tenant *Tenant `json:"tenant,omitempty"`
+	// Activity holds the value of the activity edge.
+	Activity *IntegrationActivity `json:"activity,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [1]bool
+	loadedTypes [2]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -65,6 +68,17 @@ func (e IntegrationEdges) TenantOrErr() (*Tenant, error) {
 		return nil, &NotFoundError{label: tenant.Label}
 	}
 	return nil, &NotLoadedError{edge: "tenant"}
+}
+
+// ActivityOrErr returns the Activity value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e IntegrationEdges) ActivityOrErr() (*IntegrationActivity, error) {
+	if e.Activity != nil {
+		return e.Activity, nil
+	} else if e.loadedTypes[1] {
+		return nil, &NotFoundError{label: integrationactivity.Label}
+	}
+	return nil, &NotLoadedError{edge: "activity"}
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -183,6 +197,11 @@ func (_m *Integration) Value(name string) (ent.Value, error) {
 // QueryTenant queries the "tenant" edge of the Integration entity.
 func (_m *Integration) QueryTenant() *TenantQuery {
 	return NewIntegrationClient(_m.config).QueryTenant(_m)
+}
+
+// QueryActivity queries the "activity" edge of the Integration entity.
+func (_m *Integration) QueryActivity() *IntegrationActivityQuery {
+	return NewIntegrationClient(_m.config).QueryActivity(_m)
 }
 
 // Update returns a builder for updating this Integration.

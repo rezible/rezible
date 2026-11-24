@@ -23,6 +23,8 @@ type TeamsHandler interface {
 }
 
 func (o operations) RegisterTeams(api huma.API) {
+	api = unfinished(api)
+
 	huma.Register(api, ListTeams, o.ListTeams)
 	huma.Register(api, CreateTeam, o.CreateTeam)
 	huma.Register(api, GetTeam, o.GetTeam)

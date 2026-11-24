@@ -78,6 +78,11 @@ func GroupingKey(v string) predicate.AlertInstance {
 	return predicate.AlertInstance(sql.FieldEQ(FieldGroupingKey, v))
 }
 
+// Environment applies equality check predicate on the "environment" field. It's identical to EnvironmentEQ.
+func Environment(v string) predicate.AlertInstance {
+	return predicate.AlertInstance(sql.FieldEQ(FieldEnvironment, v))
+}
+
 // Summary applies equality check predicate on the "summary" field. It's identical to SummaryEQ.
 func Summary(v string) predicate.AlertInstance {
 	return predicate.AlertInstance(sql.FieldEQ(FieldSummary, v))
@@ -281,6 +286,81 @@ func LabelsIsNil() predicate.AlertInstance {
 // LabelsNotNil applies the NotNil predicate on the "labels" field.
 func LabelsNotNil() predicate.AlertInstance {
 	return predicate.AlertInstance(sql.FieldNotNull(FieldLabels))
+}
+
+// EnvironmentEQ applies the EQ predicate on the "environment" field.
+func EnvironmentEQ(v string) predicate.AlertInstance {
+	return predicate.AlertInstance(sql.FieldEQ(FieldEnvironment, v))
+}
+
+// EnvironmentNEQ applies the NEQ predicate on the "environment" field.
+func EnvironmentNEQ(v string) predicate.AlertInstance {
+	return predicate.AlertInstance(sql.FieldNEQ(FieldEnvironment, v))
+}
+
+// EnvironmentIn applies the In predicate on the "environment" field.
+func EnvironmentIn(vs ...string) predicate.AlertInstance {
+	return predicate.AlertInstance(sql.FieldIn(FieldEnvironment, vs...))
+}
+
+// EnvironmentNotIn applies the NotIn predicate on the "environment" field.
+func EnvironmentNotIn(vs ...string) predicate.AlertInstance {
+	return predicate.AlertInstance(sql.FieldNotIn(FieldEnvironment, vs...))
+}
+
+// EnvironmentGT applies the GT predicate on the "environment" field.
+func EnvironmentGT(v string) predicate.AlertInstance {
+	return predicate.AlertInstance(sql.FieldGT(FieldEnvironment, v))
+}
+
+// EnvironmentGTE applies the GTE predicate on the "environment" field.
+func EnvironmentGTE(v string) predicate.AlertInstance {
+	return predicate.AlertInstance(sql.FieldGTE(FieldEnvironment, v))
+}
+
+// EnvironmentLT applies the LT predicate on the "environment" field.
+func EnvironmentLT(v string) predicate.AlertInstance {
+	return predicate.AlertInstance(sql.FieldLT(FieldEnvironment, v))
+}
+
+// EnvironmentLTE applies the LTE predicate on the "environment" field.
+func EnvironmentLTE(v string) predicate.AlertInstance {
+	return predicate.AlertInstance(sql.FieldLTE(FieldEnvironment, v))
+}
+
+// EnvironmentContains applies the Contains predicate on the "environment" field.
+func EnvironmentContains(v string) predicate.AlertInstance {
+	return predicate.AlertInstance(sql.FieldContains(FieldEnvironment, v))
+}
+
+// EnvironmentHasPrefix applies the HasPrefix predicate on the "environment" field.
+func EnvironmentHasPrefix(v string) predicate.AlertInstance {
+	return predicate.AlertInstance(sql.FieldHasPrefix(FieldEnvironment, v))
+}
+
+// EnvironmentHasSuffix applies the HasSuffix predicate on the "environment" field.
+func EnvironmentHasSuffix(v string) predicate.AlertInstance {
+	return predicate.AlertInstance(sql.FieldHasSuffix(FieldEnvironment, v))
+}
+
+// EnvironmentIsNil applies the IsNil predicate on the "environment" field.
+func EnvironmentIsNil() predicate.AlertInstance {
+	return predicate.AlertInstance(sql.FieldIsNull(FieldEnvironment))
+}
+
+// EnvironmentNotNil applies the NotNil predicate on the "environment" field.
+func EnvironmentNotNil() predicate.AlertInstance {
+	return predicate.AlertInstance(sql.FieldNotNull(FieldEnvironment))
+}
+
+// EnvironmentEqualFold applies the EqualFold predicate on the "environment" field.
+func EnvironmentEqualFold(v string) predicate.AlertInstance {
+	return predicate.AlertInstance(sql.FieldEqualFold(FieldEnvironment, v))
+}
+
+// EnvironmentContainsFold applies the ContainsFold predicate on the "environment" field.
+func EnvironmentContainsFold(v string) predicate.AlertInstance {
+	return predicate.AlertInstance(sql.FieldContainsFold(FieldEnvironment, v))
 }
 
 // SummaryEQ applies the EQ predicate on the "summary" field.

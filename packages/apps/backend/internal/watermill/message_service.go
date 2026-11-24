@@ -168,7 +168,7 @@ func (ms *MessageQueue) makeForwarder(transportPub message.Publisher) error {
 		Router:              ms.router,
 		ForwarderTopic:      outboxTopic,
 		AckWhenCannotUnwrap: false,
-		Middlewares:         []message.HandlerMiddleware{ms.awaitRouterRunning},
+		Middlewares:         []message.HandlerMiddleware{ms.awaitRouterRunning, ms.dropDeletedTenantMessages},
 	}
 	_, fwdErr := forwarder.NewForwarder(outboxSub, transportPub, ms.logger, cfg)
 	return fwdErr

@@ -121,7 +121,7 @@ func (s *ServiceChangesSuite) deploy(ctx context.Context, tdb rez.Database, h *c
 				projections.LinkingAttributeServiceName: serviceName,
 			},
 		},
-		Environment: projections.DeploymentEnvironment{
+		Environment: projections.Environment{
 			Name:        environmentName,
 			DisplayName: d.environment,
 		},

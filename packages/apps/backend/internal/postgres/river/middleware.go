@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 	"go.opentelemetry.io/otel/trace"
@@ -16,16 +17,21 @@ import (
 	"github.com/rezible/rezible/pkg/jobs"
 )
 
-// metadataKeyExecutionContext holds the encoded identity a job's worker runs with. Other keys in a job's
-// metadata, such as the trace context, belong to River and its middleware.
-const metadataKeyExecutionContext = "ec"
+// metadataKeyExecutionContext holds the identity a job's worker runs with, as a JSON object so a query can match
+// its tenant with execution.TenantIDSQL(jobExecutionContextSQL). System jobs have no such key. Other keys in a
+// job's metadata, such as the trace context, belong to River and its middleware.
+const metadataKeyExecutionContext = execution.MetadataKey
+
+// jobExecutionContextSQL is a job row's encoded execution context, as jsonb.
+const jobExecutionContextSQL = "metadata->'" + metadataKeyExecutionContext + "'"
 
 type jobMetadata struct {
-	EncodedExecutionContext []byte `json:"ec"`
+	ExecutionContext json.RawMessage `json:"ec"`
 }
 
 type accessContextMiddleware struct {
 	river.MiddlewareDefaults
+	pool *pgxpool.Pool
 }
 
 func (m *accessContextMiddleware) InsertMany(ctx context.Context, params []*rivertype.JobInsertParams, doInner func(context.Context) ([]*rivertype.JobInsertResult, error)) ([]*rivertype.JobInsertResult, error) {
@@ -41,11 +47,11 @@ func (m *accessContextMiddleware) InsertMany(ctx context.Context, params []*rive
 				return nil, fmt.Errorf("failed to unmarshal job metadata: %w", jsonErr)
 			}
 		}
-		encodedValue, encodeValueErr := json.Marshal(encodedExec)
-		if encodeValueErr != nil {
-			return nil, fmt.Errorf("failed to marshal execution context: %w", encodeValueErr)
+		if encodedExec != nil {
+			meta[metadataKeyExecutionContext] = encodedExec
+		} else {
+			delete(meta, metadataKeyExecutionContext)
 		}
-		meta[metadataKeyExecutionContext] = encodedValue
 
 		var marshalErr error
 		p.Metadata, marshalErr = json.Marshal(meta)
@@ -93,6 +99,17 @@ func (m *accessContextMiddleware) Work(ctx context.Context, job *rivertype.JobRo
 		return restoreErr
 	}
 	trace.SpanFromContext(ctx).SetAttributes(execution.Attrs(ctx)...)
+	if tenantID, hasTenant := execution.GetContext(ctx).TenantID(); hasTenant {
+		// A job committed after its tenant was deleted is cancelled without acting for the tenant.
+		var tenantExists bool
+		queryErr := m.pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM tenants WHERE id = $1)", tenantID).Scan(&tenantExists)
+		if queryErr != nil {
+			return fmt.Errorf("check job tenant exists: %w", queryErr)
+		}
+		if !tenantExists {
+			return river.JobCancel(fmt.Errorf("tenant %d was deleted", tenantID))
+		}
+	}
 	return doInner(ctx)
 }
 
@@ -103,10 +120,10 @@ func restoreExecutionContext(ctx context.Context, job *rivertype.JobRow) (contex
 	if jsonErr := json.Unmarshal(job.Metadata, &meta); jsonErr != nil {
 		return ctx, fmt.Errorf("failed to unmarshal job metadata: %w", jsonErr)
 	}
-	if len(meta.EncodedExecutionContext) == 0 {
+	if len(meta.ExecutionContext) == 0 {
 		return ctx, nil
 	}
-	exec, decodeErr := execution.DecodeContext(meta.EncodedExecutionContext)
+	exec, decodeErr := execution.DecodeContext(meta.ExecutionContext)
 	if decodeErr != nil {
 		return ctx, fmt.Errorf("invalid execution context for job: %w", decodeErr)
 	}

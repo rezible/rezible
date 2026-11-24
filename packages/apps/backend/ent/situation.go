@@ -44,10 +44,12 @@ type Situation struct {
 	HoldUntil *time.Time `json:"hold_until,omitempty"`
 	// ClosedAt holds the value of the "closed_at" field.
 	ClosedAt *time.Time `json:"closed_at,omitempty"`
-	// CloseReason holds the value of the "close_reason" field.
+	// closed: a person closed it; stabilized, expired and dismissed: Rezible closed it; merged: a person merged it
 	CloseReason *situation.CloseReason `json:"close_reason,omitempty"`
 	// The investigation of its observations; several situations may share one
 	InvestigationID *uuid.UUID `json:"investigation_id,omitempty"`
+	// Why it was raised without an investigation; cleared when one starts
+	InvestigationNotStartedReason *situation.InvestigationNotStartedReason `json:"investigation_not_started_reason,omitempty"`
 	// The situation it was merged into, which is not itself merged
 	MergedIntoID *uuid.UUID `json:"merged_into_id,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
@@ -188,7 +190,7 @@ func (*Situation) scanValues(columns []string) ([]any, error) {
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case situation.FieldTenantID, situation.FieldNumber:
 			values[i] = new(sql.NullInt64)
-		case situation.FieldTitle, situation.FieldSummary, situation.FieldMuteReason, situation.FieldCloseReason:
+		case situation.FieldTitle, situation.FieldSummary, situation.FieldMuteReason, situation.FieldCloseReason, situation.FieldInvestigationNotStartedReason:
 			values[i] = new(sql.NullString)
 		case situation.FieldCreatedAt, situation.FieldUpdatedAt, situation.FieldOpenedAt, situation.FieldRaisedAt, situation.FieldMutedAt, situation.FieldHoldUntil, situation.FieldClosedAt:
 			values[i] = new(sql.NullTime)
@@ -305,6 +307,13 @@ func (_m *Situation) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.InvestigationID = new(uuid.UUID)
 				*_m.InvestigationID = *value.S.(*uuid.UUID)
+			}
+		case situation.FieldInvestigationNotStartedReason:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field investigation_not_started_reason", values[i])
+			} else if value.Valid {
+				_m.InvestigationNotStartedReason = new(situation.InvestigationNotStartedReason)
+				*_m.InvestigationNotStartedReason = situation.InvestigationNotStartedReason(value.String)
 			}
 		case situation.FieldMergedIntoID:
 			if value, ok := values[i].(*sql.NullScanner); !ok {
@@ -452,6 +461,11 @@ func (_m *Situation) String() string {
 	builder.WriteString(", ")
 	if v := _m.InvestigationID; v != nil {
 		builder.WriteString("investigation_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.InvestigationNotStartedReason; v != nil {
+		builder.WriteString("investigation_not_started_reason=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
 	builder.WriteString(", ")

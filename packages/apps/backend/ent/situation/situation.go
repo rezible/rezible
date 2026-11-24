@@ -45,6 +45,8 @@ const (
 	FieldCloseReason = "close_reason"
 	// FieldInvestigationID holds the string denoting the investigation_id field in the database.
 	FieldInvestigationID = "investigation_id"
+	// FieldInvestigationNotStartedReason holds the string denoting the investigation_not_started_reason field in the database.
+	FieldInvestigationNotStartedReason = "investigation_not_started_reason"
 	// FieldMergedIntoID holds the string denoting the merged_into_id field in the database.
 	FieldMergedIntoID = "merged_into_id"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
@@ -150,6 +152,7 @@ var Columns = []string{
 	FieldClosedAt,
 	FieldCloseReason,
 	FieldInvestigationID,
+	FieldInvestigationNotStartedReason,
 	FieldMergedIntoID,
 }
 
@@ -219,6 +222,7 @@ type CloseReason string
 
 // CloseReason values.
 const (
+	CloseReasonClosed     CloseReason = "closed"
 	CloseReasonStabilized CloseReason = "stabilized"
 	CloseReasonExpired    CloseReason = "expired"
 	CloseReasonMerged     CloseReason = "merged"
@@ -232,10 +236,33 @@ func (cr CloseReason) String() string {
 // CloseReasonValidator is a validator for the "close_reason" field enum values. It is called by the builders before save.
 func CloseReasonValidator(cr CloseReason) error {
 	switch cr {
-	case CloseReasonStabilized, CloseReasonExpired, CloseReasonMerged, CloseReasonDismissed:
+	case CloseReasonClosed, CloseReasonStabilized, CloseReasonExpired, CloseReasonMerged, CloseReasonDismissed:
 		return nil
 	default:
 		return fmt.Errorf("situation: invalid enum value for close_reason field: %q", cr)
+	}
+}
+
+// InvestigationNotStartedReason defines the type for the "investigation_not_started_reason" enum field.
+type InvestigationNotStartedReason string
+
+// InvestigationNotStartedReason values.
+const (
+	InvestigationNotStartedReasonAutomaticLimit InvestigationNotStartedReason = "automatic_limit"
+	InvestigationNotStartedReasonBudget         InvestigationNotStartedReason = "budget"
+)
+
+func (insr InvestigationNotStartedReason) String() string {
+	return string(insr)
+}
+
+// InvestigationNotStartedReasonValidator is a validator for the "investigation_not_started_reason" field enum values. It is called by the builders before save.
+func InvestigationNotStartedReasonValidator(insr InvestigationNotStartedReason) error {
+	switch insr {
+	case InvestigationNotStartedReasonAutomaticLimit, InvestigationNotStartedReasonBudget:
+		return nil
+	default:
+		return fmt.Errorf("situation: invalid enum value for investigation_not_started_reason field: %q", insr)
 	}
 }
 
@@ -315,6 +342,11 @@ func ByCloseReason(opts ...sql.OrderTermOption) OrderOption {
 // ByInvestigationID orders the results by the investigation_id field.
 func ByInvestigationID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldInvestigationID, opts...).ToFunc()
+}
+
+// ByInvestigationNotStartedReason orders the results by the investigation_not_started_reason field.
+func ByInvestigationNotStartedReason(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldInvestigationNotStartedReason, opts...).ToFunc()
 }
 
 // ByMergedIntoID orders the results by the merged_into_id field.
@@ -519,8 +551,15 @@ var MuteReasonValues = []string{
 
 // CloseReasonValues contains all permitted values. Treat this slice as read-only.
 var CloseReasonValues = []string{
+	"closed",
 	"stabilized",
 	"expired",
 	"merged",
 	"dismissed",
+}
+
+// InvestigationNotStartedReasonValues contains all permitted values. Treat this slice as read-only.
+var InvestigationNotStartedReasonValues = []string{
+	"automatic_limit",
+	"budget",
 }

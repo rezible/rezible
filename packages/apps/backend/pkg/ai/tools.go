@@ -10,6 +10,8 @@ import (
 type ToolDefinition[I any, O any] struct {
 	name        string
 	description string
+	// notStrict leaves the tool's input schema unenforced by the model provider; the tool validates its own input.
+	notStrict bool
 }
 
 func (d ToolDefinition[I, O]) Name() string {
@@ -18,6 +20,19 @@ func (d ToolDefinition[I, O]) Name() string {
 
 func (d ToolDefinition[I, O]) Description() string {
 	return d.description
+}
+
+// Strict reports whether the model provider enforces the tool's input schema.
+func (d ToolDefinition[I, O]) Strict() bool {
+	return !d.notStrict
+}
+
+// NotStrict returns the definition with its input schema unenforced by the model provider. An investigation's
+// strict tool schemas together sit at the Anthropic API's grammar size limit, so read_entity and
+// read_signal_metric are not strict, and a new investigation tool should not be strict either.
+func (d ToolDefinition[I, O]) NotStrict() ToolDefinition[I, O] {
+	d.notStrict = true
+	return d
 }
 
 func defineTool[D ToolDefinition[I, O], I any, O any](name, description string) D {
@@ -29,6 +44,21 @@ func defineTool[D ToolDefinition[I, O], I any, O any](name, description string) 
 // continues.
 var ErrToolRefused = errors.New("refused")
 
+// Refusal returns an ErrToolRefused whose text, as the agent reads it, is exactly the reason.
+func Refusal(reason string) error {
+	return toolRefusal(reason)
+}
+
+type toolRefusal string
+
+func (r toolRefusal) Error() string {
+	return string(r)
+}
+
+func (r toolRefusal) Is(target error) bool {
+	return target == ErrToolRefused
+}
+
 const (
 	// MaxProviderReadsPerTurn is how many provider reads one agent turn may make, across all its attempts.
 	MaxProviderReadsPerTurn = 12
@@ -36,6 +66,12 @@ const (
 	MaxProviderReadHighlight = 3
 	// MaxCountLogsPoints is the most points a count_logs result returns; the step is chosen for it.
 	MaxCountLogsPoints = 60
+	// SignalMetricPoints is about how many points each series of a read_signal_metric result has; the step is
+	// chosen for it.
+	SignalMetricPoints = 60
+	// SignalMetricLeadIn is how long before an alert episode first fired a read_signal_metric read starts by
+	// default.
+	SignalMetricLeadIn = time.Hour
 	// ProviderReadLeadIn is how long before a situation opened its investigation may read, for a baseline.
 	ProviderReadLeadIn = 24 * time.Hour
 
@@ -48,13 +84,17 @@ const (
 
 // ProviderReadRecord describes the read that ran: what the agent and a person see of it.
 type ProviderReadRecord struct {
-	Query  string    `json:"query"`
-	Start  time.Time `json:"start"`
-	End    time.Time `json:"end"`
-	Step   string    `json:"step,omitempty"`
-	Limits []string  `json:"limits"`
+	// DataSource is the provider's data source the read ran on, when it has one.
+	DataSource string    `json:"data_source,omitempty"`
+	Query      string    `json:"query"`
+	Start      time.Time `json:"start"`
+	End        time.Time `json:"end"`
+	Step       string    `json:"step,omitempty"`
+	Limits     []string  `json:"limits"`
 	// SourceURL opens the same query and range in the provider.
 	SourceURL string `json:"source_url,omitempty"`
+	// Series are the labels of the series a metric read returned.
+	Series []map[string]string `json:"series,omitempty"`
 }
 
 // ProviderReadItem is one citable item a provider read returned. It is also what a read's highlight stores.
@@ -79,7 +119,7 @@ type (
 var ReadEntityTool = defineTool[ToolDefinition[ReadEntityArgs, *TextToolResult]](
 	"read_entity",
 	"Read a knowledge entity: its state, linking attributes, aliases and one page of its relationships with their latest evidence, newest first. A service counts its deployments (deployments_7d) and a repository its merges into any branch (merged_changes_7d) in the last seven days; list_changes lists them with the evidence to cite.",
-)
+).NotStrict()
 
 type (
 	ListEntityEvidenceArgs struct {
@@ -112,7 +152,7 @@ type (
 		Text         string                   `json:"text"`
 		Summary      string                   `json:"summary" jsonschema:"description=One or two plain sentences stating the current conclusion and how certain it is; no Markdown; at most 400 characters"`
 		EvidenceRefs []string                 `json:"evidence_refs" jsonschema:"description=Knowledge-evidence and provider read refs cited by this report; may be empty"`
-		NextChecks   []InvestigationNextCheck `json:"next_checks,omitempty" jsonschema:"description=Up to 3 things a responder can look at next, most useful first; may be empty"`
+		NextChecks   []InvestigationNextCheck `json:"next_checks" jsonschema:"description=Up to 3 things a responder can look at next\\, most useful first: what Rezible could not read or did not settle. Empty only when nothing is left to check."`
 	}
 
 	InvestigationNextCheck struct {
@@ -219,7 +259,7 @@ var PublishInvestigationHypothesisTool = defineTool[ToolDefinition[PublishInvest
 
 type (
 	ReadInvestigationOutputToolInput struct {
-		VersionRef string `json:"version_ref" jsonschema:"description=Exact report, finding or hypothesis version ref"`
+		VersionRef string `json:"version_ref" jsonschema:"description=Exact report\\, finding or hypothesis version ref"`
 	}
 
 	// InvestigationOutputToolResult sets the output named by Kind: report, finding or hypothesis.
@@ -238,7 +278,7 @@ var ReadInvestigationOutputTool = defineTool[ToolDefinition[ReadInvestigationOut
 
 type (
 	ListServicesArgs struct {
-		Name     string `json:"name,omitempty" jsonschema:"description=Optional text the service name must contain, compared after normalizing case and separators, for example a name from a log line; empty lists every service"`
+		Name     string `json:"name,omitempty" jsonschema:"description=Optional text the service name must contain\\, compared after normalizing case and separators\\, for example a name from a log line; empty lists every service"`
 		Page     int    `json:"page" jsonschema:"description=One-based page number; zero uses the default"`
 		PageSize int    `json:"page_size" jsonschema:"description=Page size from 1 to 50; zero uses the default"`
 	}
@@ -318,3 +358,46 @@ var CountLogsTool = defineTool[ToolDefinition[CountLogsArgs, *CountLogsToolResul
 	"count_logs",
 	"Provider read: count a service's log lines over time, optionally only those containing some text; any service can be read, by ref or by name. The step is chosen for the range. Counts against the turn's provider read budget; cite its provider_read_ref, or up to three of its items as <provider_read_ref>#<item ref>.",
 )
+
+type (
+	ReadSignalMetricArgs struct {
+		Signal string `json:"signal" jsonschema:"description=The ref of one of the situation's alerts\\, as the introduction lists its observations"`
+		Start  string `json:"start,omitempty" jsonschema:"description=Optional RFC 3339 start; within the provider read window and at most 6 hours before end; omitted starts 1 hour before the alert first fired"`
+		End    string `json:"end,omitempty" jsonschema:"description=Optional RFC 3339 end; within the provider read window; omitted ends when the alert ended\\, or now"`
+	}
+
+	ReadSignalMetricToolResult struct {
+		ProviderReadRef string `json:"provider_read_ref"`
+		SignalRef       string `json:"signal_ref"`
+		// Expression is the alert's expression, run exactly as its source stated it.
+		Expression string `json:"expression"`
+		// DataSource is the data source it ran on, and ExpressionOrigin where the alert's source stated it.
+		DataSource       string    `json:"data_source"`
+		ExpressionOrigin string    `json:"expression_origin"`
+		Start            time.Time `json:"start"`
+		End              time.Time `json:"end"`
+		Step             string    `json:"step"`
+		// Series are the expression's series, those matching a firing instance of the alert first.
+		Series []SignalMetricSeries `json:"series"`
+		// Limits are the read's limits that applied, such as a cut range or dropped series.
+		Limits []string `json:"limits,omitempty"`
+		Note   string   `json:"note,omitempty"`
+		// Reading says how to read the values.
+		Reading         string `json:"reading"`
+		BudgetRemaining int    `json:"budget_remaining"`
+	}
+
+	SignalMetricSeries struct {
+		Labels map[string]string `json:"labels"`
+		// Items are the series' points, oldest first, each ref <series>.<point>.
+		Items []ProviderReadItem `json:"items"`
+	}
+)
+
+// SignalMetricReading is what every read_signal_metric result says about its values.
+const SignalMetricReading = "This is the alert's own expression. A missing point means it returned no value at that time: the condition was not met, or data was missing. The read cannot tell which. An expression that compares with `bool` returns 0 or 1 instead."
+
+var ReadSignalMetricTool = defineTool[ToolDefinition[ReadSignalMetricArgs, *ReadSignalMetricToolResult]](
+	"read_signal_metric",
+	"Provider read: run the expression of one of the situation's alerts over a range and return its values, to see whether the problem is getting worse, holding steady or recovering. It takes no query: it runs the alert's own expression, exactly as its source stated it. Counts against the turn's provider read budget; cite its provider_read_ref, or up to three of its points as <provider_read_ref>#<item ref>.",
+).NotStrict()

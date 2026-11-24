@@ -36,6 +36,8 @@ type AgentSessionBindingMutation struct {
 	clearedagent_session  bool
 	integration           *uuid.UUID
 	clearedintegration    bool
+	agent_turn            *uuid.UUID
+	clearedagent_turn     bool
 	done                  bool
 	oldValue              func(context.Context) (*AgentSessionBinding, error)
 	predicates            []predicate.AgentSessionBinding
@@ -446,6 +448,55 @@ func (m *AgentSessionBindingMutation) ResetIntegrationID() {
 	delete(m.clearedFields, agentsessionbinding.FieldIntegrationID)
 }
 
+// SetAgentTurnID sets the "agent_turn_id" field.
+func (m *AgentSessionBindingMutation) SetAgentTurnID(u uuid.UUID) {
+	m.agent_turn = &u
+}
+
+// AgentTurnID returns the value of the "agent_turn_id" field in the mutation.
+func (m *AgentSessionBindingMutation) AgentTurnID() (r uuid.UUID, exists bool) {
+	v := m.agent_turn
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAgentTurnID returns the old "agent_turn_id" field's value of the AgentSessionBinding entity.
+// If the AgentSessionBinding object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AgentSessionBindingMutation) OldAgentTurnID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAgentTurnID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAgentTurnID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAgentTurnID: %w", err)
+	}
+	return oldValue.AgentTurnID, nil
+}
+
+// ClearAgentTurnID clears the value of the "agent_turn_id" field.
+func (m *AgentSessionBindingMutation) ClearAgentTurnID() {
+	m.agent_turn = nil
+	m.clearedFields[agentsessionbinding.FieldAgentTurnID] = struct{}{}
+}
+
+// AgentTurnIDCleared returns if the "agent_turn_id" field was cleared in this mutation.
+func (m *AgentSessionBindingMutation) AgentTurnIDCleared() bool {
+	_, ok := m.clearedFields[agentsessionbinding.FieldAgentTurnID]
+	return ok
+}
+
+// ResetAgentTurnID resets all changes to the "agent_turn_id" field.
+func (m *AgentSessionBindingMutation) ResetAgentTurnID() {
+	m.agent_turn = nil
+	delete(m.clearedFields, agentsessionbinding.FieldAgentTurnID)
+}
+
 // SetClosedAt sets the "closed_at" field.
 func (m *AgentSessionBindingMutation) SetClosedAt(t time.Time) {
 	m.closed_at = &t
@@ -625,6 +676,33 @@ func (m *AgentSessionBindingMutation) ResetIntegration() {
 	m.clearedintegration = false
 }
 
+// ClearAgentTurn clears the "agent_turn" edge to the AgentTurn entity.
+func (m *AgentSessionBindingMutation) ClearAgentTurn() {
+	m.clearedagent_turn = true
+	m.clearedFields[agentsessionbinding.FieldAgentTurnID] = struct{}{}
+}
+
+// AgentTurnCleared reports if the "agent_turn" edge to the AgentTurn entity was cleared.
+func (m *AgentSessionBindingMutation) AgentTurnCleared() bool {
+	return m.AgentTurnIDCleared() || m.clearedagent_turn
+}
+
+// AgentTurnIDs returns the "agent_turn" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// AgentTurnID instead. It exists only for internal usage by the builders.
+func (m *AgentSessionBindingMutation) AgentTurnIDs() (ids []uuid.UUID) {
+	if id := m.agent_turn; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetAgentTurn resets all changes to the "agent_turn" edge.
+func (m *AgentSessionBindingMutation) ResetAgentTurn() {
+	m.agent_turn = nil
+	m.clearedagent_turn = false
+}
+
 // Where appends a list predicates to the AgentSessionBindingMutation builder.
 func (m *AgentSessionBindingMutation) Where(ps ...predicate.AgentSessionBinding) {
 	m.predicates = append(m.predicates, ps...)
@@ -659,7 +737,7 @@ func (m *AgentSessionBindingMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AgentSessionBindingMutation) Fields() []string {
-	fields := make([]string, 0, 10)
+	fields := make([]string, 0, 11)
 	if m.tenant != nil {
 		fields = append(fields, agentsessionbinding.FieldTenantID)
 	}
@@ -683,6 +761,9 @@ func (m *AgentSessionBindingMutation) Fields() []string {
 	}
 	if m.integration != nil {
 		fields = append(fields, agentsessionbinding.FieldIntegrationID)
+	}
+	if m.agent_turn != nil {
+		fields = append(fields, agentsessionbinding.FieldAgentTurnID)
 	}
 	if m.closed_at != nil {
 		fields = append(fields, agentsessionbinding.FieldClosedAt)
@@ -714,6 +795,8 @@ func (m *AgentSessionBindingMutation) Field(name string) (ent.Value, bool) {
 		return m.AgentSessionID()
 	case agentsessionbinding.FieldIntegrationID:
 		return m.IntegrationID()
+	case agentsessionbinding.FieldAgentTurnID:
+		return m.AgentTurnID()
 	case agentsessionbinding.FieldClosedAt:
 		return m.ClosedAt()
 	case agentsessionbinding.FieldMetadata:
@@ -743,6 +826,8 @@ func (m *AgentSessionBindingMutation) OldField(ctx context.Context, name string)
 		return m.OldAgentSessionID(ctx)
 	case agentsessionbinding.FieldIntegrationID:
 		return m.OldIntegrationID(ctx)
+	case agentsessionbinding.FieldAgentTurnID:
+		return m.OldAgentTurnID(ctx)
 	case agentsessionbinding.FieldClosedAt:
 		return m.OldClosedAt(ctx)
 	case agentsessionbinding.FieldMetadata:
@@ -812,6 +897,13 @@ func (m *AgentSessionBindingMutation) SetField(name string, value ent.Value) err
 		}
 		m.SetIntegrationID(v)
 		return nil
+	case agentsessionbinding.FieldAgentTurnID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAgentTurnID(v)
+		return nil
 	case agentsessionbinding.FieldClosedAt:
 		v, ok := value.(time.Time)
 		if !ok {
@@ -862,6 +954,9 @@ func (m *AgentSessionBindingMutation) ClearedFields() []string {
 	if m.FieldCleared(agentsessionbinding.FieldIntegrationID) {
 		fields = append(fields, agentsessionbinding.FieldIntegrationID)
 	}
+	if m.FieldCleared(agentsessionbinding.FieldAgentTurnID) {
+		fields = append(fields, agentsessionbinding.FieldAgentTurnID)
+	}
 	if m.FieldCleared(agentsessionbinding.FieldClosedAt) {
 		fields = append(fields, agentsessionbinding.FieldClosedAt)
 	}
@@ -884,6 +979,9 @@ func (m *AgentSessionBindingMutation) ClearField(name string) error {
 	switch name {
 	case agentsessionbinding.FieldIntegrationID:
 		m.ClearIntegrationID()
+		return nil
+	case agentsessionbinding.FieldAgentTurnID:
+		m.ClearAgentTurnID()
 		return nil
 	case agentsessionbinding.FieldClosedAt:
 		m.ClearClosedAt()
@@ -923,6 +1021,9 @@ func (m *AgentSessionBindingMutation) ResetField(name string) error {
 	case agentsessionbinding.FieldIntegrationID:
 		m.ResetIntegrationID()
 		return nil
+	case agentsessionbinding.FieldAgentTurnID:
+		m.ResetAgentTurnID()
+		return nil
 	case agentsessionbinding.FieldClosedAt:
 		m.ResetClosedAt()
 		return nil
@@ -935,7 +1036,7 @@ func (m *AgentSessionBindingMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *AgentSessionBindingMutation) AddedEdges() []string {
-	edges := make([]string, 0, 3)
+	edges := make([]string, 0, 4)
 	if m.tenant != nil {
 		edges = append(edges, agentsessionbinding.EdgeTenant)
 	}
@@ -944,6 +1045,9 @@ func (m *AgentSessionBindingMutation) AddedEdges() []string {
 	}
 	if m.integration != nil {
 		edges = append(edges, agentsessionbinding.EdgeIntegration)
+	}
+	if m.agent_turn != nil {
+		edges = append(edges, agentsessionbinding.EdgeAgentTurn)
 	}
 	return edges
 }
@@ -964,13 +1068,17 @@ func (m *AgentSessionBindingMutation) AddedIDs(name string) []ent.Value {
 		if id := m.integration; id != nil {
 			return []ent.Value{*id}
 		}
+	case agentsessionbinding.EdgeAgentTurn:
+		if id := m.agent_turn; id != nil {
+			return []ent.Value{*id}
+		}
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *AgentSessionBindingMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 3)
+	edges := make([]string, 0, 4)
 	return edges
 }
 
@@ -982,7 +1090,7 @@ func (m *AgentSessionBindingMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *AgentSessionBindingMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 3)
+	edges := make([]string, 0, 4)
 	if m.clearedtenant {
 		edges = append(edges, agentsessionbinding.EdgeTenant)
 	}
@@ -991,6 +1099,9 @@ func (m *AgentSessionBindingMutation) ClearedEdges() []string {
 	}
 	if m.clearedintegration {
 		edges = append(edges, agentsessionbinding.EdgeIntegration)
+	}
+	if m.clearedagent_turn {
+		edges = append(edges, agentsessionbinding.EdgeAgentTurn)
 	}
 	return edges
 }
@@ -1005,6 +1116,8 @@ func (m *AgentSessionBindingMutation) EdgeCleared(name string) bool {
 		return m.clearedagent_session
 	case agentsessionbinding.EdgeIntegration:
 		return m.clearedintegration
+	case agentsessionbinding.EdgeAgentTurn:
+		return m.clearedagent_turn
 	}
 	return false
 }
@@ -1022,6 +1135,9 @@ func (m *AgentSessionBindingMutation) ClearEdge(name string) error {
 	case agentsessionbinding.EdgeIntegration:
 		m.ClearIntegration()
 		return nil
+	case agentsessionbinding.EdgeAgentTurn:
+		m.ClearAgentTurn()
+		return nil
 	}
 	return fmt.Errorf("unknown AgentSessionBinding unique edge %s", name)
 }
@@ -1038,6 +1154,9 @@ func (m *AgentSessionBindingMutation) ResetEdge(name string) error {
 		return nil
 	case agentsessionbinding.EdgeIntegration:
 		m.ResetIntegration()
+		return nil
+	case agentsessionbinding.EdgeAgentTurn:
+		m.ResetAgentTurn()
 		return nil
 	}
 	return fmt.Errorf("unknown AgentSessionBinding edge %s", name)

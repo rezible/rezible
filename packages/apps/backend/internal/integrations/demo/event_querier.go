@@ -91,6 +91,7 @@ func pullPayloadEvents[P demoEventPayload](source string, items []P, cursor stri
 	}
 }
 
+// makeProviderEvent builds a demo event.
 func makeProviderEvent(source, providerEventRef string, receivedAt time.Time, payload demoEventPayload) (rez.ProviderEvent, error) {
 	enc, jsonErr := json.Marshal(payload)
 	if jsonErr != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"maps"
 	"strings"
 	"time"
@@ -12,6 +13,8 @@ import (
 	"entgo.io/ent/dialect/sql/sqljson"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/metric"
 
 	"github.com/firebase/genkit/go/ai"
 	aix "github.com/firebase/genkit/go/ai/exp"
@@ -34,15 +37,71 @@ type AiAgentSessionService struct {
 	db   rez.Database
 	jobs rez.JobService
 	msgs rez.MessageQueue
+
+	budgetRefusals metric.Int64Counter
 }
 
 func NewAiAgentSessionService(db rez.Database, jobSvc rez.JobService, msgs rez.MessageQueue) (*AiAgentSessionService, error) {
+	budgetRefusals, counterErr := otel.Meter("github.com/rezible/rezible").Int64Counter("rezible.backend.agent.budget.refusals",
+		metric.WithDescription("Agent work refused because the organization used its investigation budget"))
+	if counterErr != nil {
+		return nil, fmt.Errorf("budget refusals counter: %w", counterErr)
+	}
 	s := &AiAgentSessionService{
-		db:   db,
-		jobs: jobSvc,
-		msgs: msgs,
+		db:             db,
+		jobs:           jobSvc,
+		msgs:           msgs,
+		budgetRefusals: budgetRefusals,
 	}
 	return s, nil
+}
+
+// agentTokenBudget is every organization's model token budget per calendar month (UTC).
+const agentTokenBudget = 20_000_000
+
+// GetAgentTokenBudget sums the input and output tokens of the organization's turns whose latest attempt
+// started this month. A turn's tokens are added when its attempt ends. A turn with no attempt started has used
+// tokens only when a person's retry of it waits in the queue; its retry will count this month, so it does now.
+func (s *AiAgentSessionService) GetAgentTokenBudget(ctx context.Context) (*rez.AgentTokenBudget, error) {
+	now := time.Now().UTC()
+	periodStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	// Ent's sum is NULL over no rows and sums one column, so the expression is written as SQL.
+	sumTokens := s.db.Client(ctx).AgentTurn.Query().
+		Where(agtt.Or(
+			agtt.StartedAtGTE(periodStart),
+			agtt.And(agtt.StartedAtIsNil(), agtt.StatusEQ(agtt.StatusQueued)),
+		)).
+		Aggregate(func(sel *sql.Selector) string {
+			return fmt.Sprintf("COALESCE(SUM(%s + %s), 0)", sel.C(agtt.FieldInputTokens), sel.C(agtt.FieldOutputTokens))
+		})
+	used, sumErr := sumTokens.Int(ctx)
+	if sumErr != nil {
+		return nil, fmt.Errorf("sum agent turn tokens: %w", sumErr)
+	}
+	budget := &rez.AgentTokenBudget{
+		UsedTokens:   used,
+		BudgetTokens: agentTokenBudget,
+		PeriodStart:  periodStart,
+		ResetsAt:     periodStart.AddDate(0, 1, 0),
+	}
+	return budget, nil
+}
+
+// CheckAgentTokenBudget refuses agent work once the organization's usage reached its budget. It reads
+// committed usage and takes no lock, so concurrent starts can pass the budget by what they use.
+func (s *AiAgentSessionService) CheckAgentTokenBudget(ctx context.Context) error {
+	budget, budgetErr := s.GetAgentTokenBudget(ctx)
+	if budgetErr != nil {
+		return fmt.Errorf("read agent token budget: %w", budgetErr)
+	}
+	if !budget.Exhausted() {
+		return nil
+	}
+	s.budgetRefusals.Add(ctx, 1)
+	slog.InfoContext(ctx, "agent work refused: token budget used",
+		"used_tokens", budget.UsedTokens,
+		"budget_tokens", budget.BudgetTokens)
+	return errs.ErrAgentTokenBudgetUsed
 }
 
 func (s *AiAgentSessionService) GetAgentSession(ctx context.Context, id uuid.UUID) (*ent.AgentSession, error) {
@@ -102,12 +161,27 @@ func (s *AiAgentSessionService) CreateAgentSession(ctx context.Context, params r
 			return nil, fmt.Errorf("%w: binding %d: %v", errs.ErrInvalidInput, i, validateErr)
 		}
 	}
+	if params.InitialTurnBinding != nil {
+		if validateErr := params.InitialTurnBinding.ProviderResourceRef.Validate(); validateErr != nil {
+			return nil, fmt.Errorf("%w: initial turn binding: %v", errs.ErrInvalidInput, validateErr)
+		}
+	}
 
 	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*ent.AgentSession, error) {
 		for i, binding := range params.Bindings {
 			if validateErr := s.validateSessionBindingIntegration(ctx, binding.ProviderResourceRef, binding.IntegrationID); validateErr != nil {
 				return nil, fmt.Errorf("binding %d: %w", i, validateErr)
 			}
+		}
+		if params.InitialTurnBinding != nil {
+			initialBinding := params.InitialTurnBinding
+			if validateErr := s.validateSessionBindingIntegration(ctx, initialBinding.ProviderResourceRef, initialBinding.IntegrationID); validateErr != nil {
+				return nil, fmt.Errorf("initial turn binding: %w", validateErr)
+			}
+		}
+
+		if budgetErr := s.CheckAgentTokenBudget(ctx); budgetErr != nil {
+			return nil, budgetErr
 		}
 
 		createSession := tx.AgentSession.Create().
@@ -120,25 +194,78 @@ func (s *AiAgentSessionService) CreateAgentSession(ctx context.Context, params r
 			return nil, fmt.Errorf("create agent session: %w", createErr)
 		}
 
-		if len(params.Bindings) > 0 {
-			createBindings := tx.AgentSessionBinding.
-				MapCreateBulk(params.Bindings, func(c *ent.AgentSessionBindingCreate, i int) {
-					c.SetAgentSessionID(createdSession.ID)
-					s.setSessionBindingParams(c.Mutation(), params.Bindings[i])
-				})
-			if bindingsErr := createBindings.Exec(ctx); bindingsErr != nil {
-				return nil, fmt.Errorf("create agent session bindings: %w", bindingsErr)
-			}
+		if bindingsErr := s.createSessionBindings(ctx, tx, createdSession.ID, nil, params.Bindings); bindingsErr != nil {
+			return nil, fmt.Errorf("create agent session bindings: %w", bindingsErr)
 		}
 
-		startJobArgs := jobs.StartAgentSession{SessionID: createdSession.ID}
-		_, jobErr := s.jobs.Insert(ctx, startJobArgs, nil)
+		// The first turn has no input of its own: it takes the session's input when it is first claimed.
+		turnID := agtt.DefaultID()
+		jobID, jobErr := s.insertInvokeAgentTurnJob(ctx, createdSession.ID, turnID)
 		if jobErr != nil {
-			return nil, fmt.Errorf("insert start session job: %w", jobErr)
+			return nil, fmt.Errorf("enqueue first agent turn job: %w", jobErr)
+		}
+		createTurn := tx.AgentTurn.Create().
+			SetID(turnID).
+			SetSequence(1).
+			SetAgentSessionID(createdSession.ID).
+			SetRiverJobID(jobID).
+			SetStatus(agtt.StatusQueued)
+		if turnErr := createTurn.Exec(ctx); turnErr != nil {
+			return nil, fmt.Errorf("create first agent turn: %w", turnErr)
+		}
+
+		if params.InitialTurnBinding != nil {
+			initialBindings := []rez.AiAgentSessionBindingParams{*params.InitialTurnBinding}
+			if bindingErr := s.createSessionBindings(ctx, tx, createdSession.ID, &turnID, initialBindings); bindingErr != nil {
+				return nil, fmt.Errorf("create first turn binding: %w", bindingErr)
+			}
 		}
 
 		return createdSession, nil
 	})
+}
+
+// createSessionBindings binds the provider resources to the session, or to its turn when turnID is set. A resource
+// already bound is a conflict. Bound resources are skipped rather than failing the insert, so a caller's
+// transaction stays usable after the conflict.
+func (s *AiAgentSessionService) createSessionBindings(ctx context.Context, tx *ent.Client, sessionID uuid.UUID, turnID *uuid.UUID, bindings []rez.AiAgentSessionBindingParams) error {
+	if len(bindings) == 0 {
+		return nil
+	}
+	createBindings := tx.AgentSessionBinding.
+		MapCreateBulk(bindings, func(c *ent.AgentSessionBindingCreate, i int) {
+			c.SetAgentSessionID(sessionID).
+				SetNillableAgentTurnID(turnID)
+			s.setSessionBindingParams(c.Mutation(), bindings[i])
+		}).
+		OnConflictColumns(agtsb.FieldTenantID, agtsb.FieldProvider, agtsb.FieldProviderNamespace, agtsb.FieldProviderResourceRef).
+		DoNothing()
+	if createErr := createBindings.Exec(ctx); createErr != nil {
+		return fmt.Errorf("insert bindings: %w", createErr)
+	}
+
+	refPreds := make([]predicate.AgentSessionBinding, len(bindings))
+	for i, binding := range bindings {
+		refPreds[i] = agtsb.And(
+			agtsb.Provider(binding.Provider),
+			agtsb.ProviderNamespace(binding.ProviderNamespace),
+			agtsb.ProviderResourceRef(binding.ResourceRef),
+		)
+	}
+	turnPred := agtsb.AgentTurnIDIsNil()
+	if turnID != nil {
+		turnPred = agtsb.AgentTurnID(*turnID)
+	}
+	queryCreated := tx.AgentSessionBinding.Query().
+		Where(agtsb.AgentSessionID(sessionID), turnPred, agtsb.Or(refPreds...))
+	created, countErr := queryCreated.Count(ctx)
+	if countErr != nil {
+		return fmt.Errorf("count created bindings: %w", countErr)
+	}
+	if created != len(bindings) {
+		return fmt.Errorf("%w: provider resource is already bound", errs.ErrConflict)
+	}
+	return nil
 }
 
 func (s *AiAgentSessionService) setSessionBindingParams(m *ent.AgentSessionBindingMutation, params rez.AiAgentSessionBindingParams) {
@@ -182,61 +309,6 @@ func (s *AiAgentSessionService) LookupAgentSessionBinding(ctx context.Context, p
 		WithAgentSession().
 		WithIntegration()
 	return query.Only(ctx)
-}
-
-func (s *AiAgentSessionService) SetAgentSessionBinding(ctx context.Context, bindingId uuid.UUID, setFn func(*ent.AgentSessionBindingMutation)) (*ent.AgentSessionBinding, error) {
-	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*ent.AgentSessionBinding, error) {
-		var mutator ent.EntityMutator[*ent.AgentSessionBinding, *ent.AgentSessionBindingMutation]
-		var existing *ent.AgentSessionBinding
-		if bindingId == uuid.Nil {
-			mutator = tx.AgentSessionBinding.Create().SetID(agtsb.DefaultID())
-		} else {
-			var queryErr error
-			existing, queryErr = tx.AgentSessionBinding.Get(ctx, bindingId)
-			if queryErr != nil {
-				return nil, fmt.Errorf("load binding: %w", queryErr)
-			}
-			mutator = existing.Update()
-		}
-
-		setFn(mutator.Mutation())
-		mutation := mutator.Mutation()
-		ref := rez.ProviderResourceRef{}
-		var integrationID *uuid.UUID
-		if existing != nil {
-			ref.Provider = existing.Provider
-			ref.ProviderNamespace = existing.ProviderNamespace
-			ref.ResourceRef = existing.ProviderResourceRef
-			integrationID = existing.IntegrationID
-		}
-		if provider, ok := mutation.Provider(); ok {
-			ref.Provider = provider
-		}
-		if namespace, ok := mutation.ProviderNamespace(); ok {
-			ref.ProviderNamespace = namespace
-		}
-		if resourceRef, ok := mutation.ProviderResourceRef(); ok {
-			ref.ResourceRef = resourceRef
-		}
-		if id, ok := mutation.IntegrationID(); ok {
-			integrationID = &id
-		}
-		if mutation.IntegrationIDCleared() {
-			integrationID = nil
-		}
-		if validateErr := ref.Validate(); validateErr != nil {
-			return nil, fmt.Errorf("%w: binding: %v", errs.ErrInvalidInput, validateErr)
-		}
-		if validateErr := s.validateSessionBindingIntegration(ctx, ref, integrationID); validateErr != nil {
-			return nil, validateErr
-		}
-
-		saved, saveErr := mutator.Save(ctx)
-		if saveErr != nil {
-			return nil, fmt.Errorf("set binding: %w", saveErr)
-		}
-		return saved, nil
-	})
 }
 
 func (s *AiAgentSessionService) queryAgentTurns(ctx context.Context) *ent.AgentTurnQuery {
@@ -334,6 +406,12 @@ func (s *AiAgentSessionService) RequestAgentTurn(ctx context.Context, sessionID 
 	if inputErr != nil {
 		return nil, fmt.Errorf("%w: turn input: %w", errs.ErrInvalidInput, inputErr)
 	}
+	resourceRef := params.ProviderResourceRef
+	if resourceRef != nil {
+		if validateErr := resourceRef.Validate(); validateErr != nil {
+			return nil, fmt.Errorf("%w: turn provider resource: %v", errs.ErrInvalidInput, validateErr)
+		}
+	}
 
 	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*ent.AgentTurn, error) {
 		if lockErr := acquireAgentSessionTurnLock(ctx, s.db, sessionID); lockErr != nil {
@@ -343,6 +421,16 @@ func (s *AiAgentSessionService) RequestAgentTurn(ctx context.Context, sessionID 
 		sess, sessErr := tx.AgentSession.Get(ctx, sessionID)
 		if sessErr != nil {
 			return nil, fmt.Errorf("query agent session: %w", sessErr)
+		}
+		if sess.TranscriptPrunedAt != nil {
+			return nil, errs.ErrAgentSessionPruned
+		}
+
+		if resourceRef != nil {
+			boundTurn, boundErr := s.lookupBoundAgentTurn(ctx, tx, sessionID, *resourceRef)
+			if boundErr != nil || boundTurn != nil {
+				return boundTurn, boundErr
+			}
 		}
 
 		countTurns, countTurnsErr := sess.QueryTurns().Count(ctx)
@@ -361,7 +449,10 @@ func (s *AiAgentSessionService) RequestAgentTurn(ctx context.Context, sessionID 
 			return nil, fmt.Errorf("query active agent turn: %w", activeErr)
 		}
 		if activeExists {
-			return nil, fmt.Errorf("%w: agent session already has an active turn", errs.ErrConflict)
+			return nil, fmt.Errorf("%w: agent session already has an active turn", errs.ErrAgentSessionBusy)
+		}
+		if budgetErr := s.CheckAgentTokenBudget(ctx); budgetErr != nil {
+			return nil, budgetErr
 		}
 
 		turnID := agtt.DefaultID()
@@ -413,8 +504,49 @@ func (s *AiAgentSessionService) RequestAgentTurn(ctx context.Context, sessionID 
 			}
 		}
 
+		if resourceRef != nil {
+			// Another session may have bound the resource since the lookup above.
+			turnBindings := []rez.AiAgentSessionBindingParams{{ProviderResourceRef: *resourceRef}}
+			if bindingErr := s.createSessionBindings(ctx, tx, sessionID, &turnID, turnBindings); bindingErr != nil {
+				return nil, fmt.Errorf("bind turn provider resource: %w", bindingErr)
+			}
+		}
+
+		if eventErr := s.publishTurnUpdated(ctx, turn); eventErr != nil {
+			return nil, fmt.Errorf("publish requested turn update: %w", eventErr)
+		}
 		return turn, nil
 	})
+}
+
+// lookupBoundAgentTurn returns the session's turn already bound to the provider resource, or nil when the resource
+// is unbound. A resource bound to another session or to the session itself is a conflict. The caller holds the
+// session's turn lock, so a concurrent request for the same resource in the session has committed or not started.
+func (s *AiAgentSessionService) lookupBoundAgentTurn(ctx context.Context, tx *ent.Client, sessionID uuid.UUID, ref rez.ProviderResourceRef) (*ent.AgentTurn, error) {
+	queryBinding := tx.AgentSessionBinding.Query().
+		Where(
+			agtsb.Provider(ref.Provider),
+			agtsb.ProviderNamespace(ref.ProviderNamespace),
+			agtsb.ProviderResourceRef(ref.ResourceRef),
+		)
+	binding, queryErr := queryBinding.Only(ctx)
+	if queryErr != nil {
+		if ent.IsNotFound(queryErr) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("query provider resource binding: %w", queryErr)
+	}
+	if binding.AgentSessionID != sessionID {
+		return nil, fmt.Errorf("%w: provider resource is already bound", errs.ErrConflict)
+	}
+	if binding.AgentTurnID == nil {
+		return nil, fmt.Errorf("%w: provider resource is bound to the session", errs.ErrConflict)
+	}
+	boundTurn, turnErr := tx.AgentTurn.Get(ctx, *binding.AgentTurnID)
+	if turnErr != nil {
+		return nil, fmt.Errorf("query bound turn: %w", turnErr)
+	}
+	return boundTurn, nil
 }
 
 func (s *AiAgentSessionService) insertInvokeAgentTurnJob(ctx context.Context, sessId uuid.UUID, turnId uuid.UUID) (int64, error) {
@@ -488,6 +620,9 @@ func (s *AiAgentSessionService) RetryAgentTurn(ctx context.Context, turnID uuid.
 		if sessErr != nil {
 			return nil, fmt.Errorf("agent session: %w", sessErr)
 		}
+		if sess.TranscriptPrunedAt != nil {
+			return nil, errs.ErrAgentSessionPruned
+		}
 
 		turn, turnErr := tx.AgentTurn.Get(ctx, turnID)
 		if turnErr != nil {
@@ -503,7 +638,10 @@ func (s *AiAgentSessionService) RetryAgentTurn(ctx context.Context, turnID uuid.
 			return nil, fmt.Errorf("query active agent turn: %w", activeErr)
 		}
 		if activeExists {
-			return nil, fmt.Errorf("%w: agent session already has an active turn", errs.ErrConflict)
+			return nil, fmt.Errorf("%w: agent session already has an active turn", errs.ErrAgentSessionBusy)
+		}
+		if budgetErr := s.CheckAgentTokenBudget(ctx); budgetErr != nil {
+			return nil, budgetErr
 		}
 
 		jobID, jobErr := s.insertInvokeAgentTurnJob(ctx, sess.ID, turn.ID)

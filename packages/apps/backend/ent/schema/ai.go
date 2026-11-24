@@ -28,10 +28,16 @@ func (AgentSession) Fields() []ent.Field {
 	return []ent.Field{
 		field.String("agent_name").NotEmpty(),
 		field.Strings("scopes").Default([]string{}),
-		field.Bytes("input"),
+		// Input is the session's first prompt; it is removed with the transcript.
+		field.Bytes("input").Optional(),
 		field.JSON("metadata", map[string]any{}).
 			SchemaType(schemaTypeJsonB).
 			Optional(),
+		// TranscriptPrunedAt is when retention removed the session's messages, artifacts, first prompt and the
+		// items its provider reads cited. A pruned session cannot run another turn.
+		field.Time("transcript_pruned_at").
+			Optional().
+			Nillable(),
 	}
 }
 
@@ -72,6 +78,10 @@ func (AgentSessionBinding) Fields() []ent.Field {
 			Optional().
 			Nillable().
 			Immutable(),
+		// agent_turn_id names the turn a provider resource started. Bindings without one bind the session.
+		field.UUID("agent_turn_id", uuid.UUID{}).
+			Optional().
+			Nillable(),
 		field.Time("closed_at").
 			Optional().
 			Nillable(),
@@ -94,6 +104,10 @@ func (AgentSessionBinding) Edges() []ent.Edge {
 			Immutable().
 			Field("integration_id").
 			Annotations(entsql.OnDelete(entsql.SetNull)),
+		edge.From("agent_turn", AgentTurn.Type).
+			Ref("bindings").
+			Unique().
+			Field("agent_turn_id"),
 	}
 }
 
@@ -125,6 +139,8 @@ func (AgentTurn) Fields() []ent.Field {
 		field.JSON("input_tool_resume", &aix.ToolResume{}).
 			Optional().
 			SchemaType(schemaTypeJsonB),
+		// The session's first turn is created with the session and has neither an input message nor a tool resume
+		// until it is first claimed, when the input it takes from the session is saved as its input message.
 		field.UUID("input_message_id", uuid.UUID{}).
 			Optional().
 			Nillable(),
@@ -160,6 +176,7 @@ func (AgentTurn) Edges() []ent.Edge {
 		edge.To("messages", AgentMessage.Type),
 		edge.To("artifacts", AgentArtifact.Type),
 		edge.To("provider_reads", AgentProviderRead.Type),
+		edge.To("bindings", AgentSessionBinding.Type),
 	}
 }
 

@@ -10,12 +10,15 @@ import (
 	"github.com/rezible/rezible/ent"
 	inc "github.com/rezible/rezible/ent/incident"
 	im "github.com/rezible/rezible/ent/incidentmilestone"
+	inv "github.com/rezible/rezible/ent/investigation"
 	inver "github.com/rezible/rezible/ent/investigationevidencerevision"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	sit "github.com/rezible/rezible/ent/situation"
 	sitact "github.com/rezible/rezible/ent/situationaction"
 	sitjudg "github.com/rezible/rezible/ent/situationjudgment"
+	ssa "github.com/rezible/rezible/ent/situationsignalattention"
+	sae "github.com/rezible/rezible/ent/systemanalysisentry"
 	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/rezible/rezible/pkg/situations"
 )
@@ -76,11 +79,18 @@ func (s *SituationServiceSuite) TestEvaluationExpiresCandidates() {
 	_, muteErr := h.situations.SetSituationMute(ctx, mutedCandidate.ID, &rez.SituationMute{Reason: sit.MuteReasonExpected})
 	s.Require().NoError(muteErr)
 
+	h.clock.Advance(situations.CollectionWindow)
+	investigated, _ := s.evaluate(ctx, h, candidate.ID)
+	s.Require().NotNil(investigated.InvestigationID)
+
 	h.clock.Set(candidate.CreatedAt.Add(situations.CandidateMaxAge))
 	expired, _ := s.evaluate(ctx, h, candidate.ID)
 	s.Equal(sit.CloseReasonExpired, *expired.CloseReason, "a never-raised candidate expires with unfinished evidence")
+	s.Nil(s.lastAction(expired).UserID)
+	s.Equal(investigated.InvestigationID, expired.InvestigationID, "it keeps its investigation")
 	dismissed, _ := s.evaluate(ctx, h, mutedCandidate.ID)
 	s.Equal(sit.CloseReasonDismissed, *dismissed.CloseReason)
+	s.Nil(s.lastAction(dismissed).UserID)
 }
 
 func (s *SituationServiceSuite) TestEvaluationClosureWaitsForIncidentsHoldsAndAttachments() {
@@ -192,7 +202,7 @@ func (s *SituationServiceSuite) TestEvaluationLimitsAutomaticInvestigations() {
 	h := s.newFixture(tdb)
 	checkout := s.entityRef(kne.CategoryContainer, "checkout")
 
-	// An incident link made without a user raises with no user, but is not an automatic raise.
+	// An incident link made without a user raises with no user, but its investigation is not automatic.
 	_, _, declare := s.newIncidents(ctx, tdb, h)
 	episode := s.alertEpisode(ctx, tdb, h, "payment-errors", 25)
 	linked := s.create(ctx, h, map[string][]uuid.UUID{"Payments": {episode}})
@@ -201,23 +211,189 @@ func (s *SituationServiceSuite) TestEvaluationLimitsAutomaticInvestigations() {
 	s.Require().NoError(getErr)
 	s.Equal(sitact.ActionRaised, s.lastAction(linkRaised).Action)
 	s.Nil(s.lastAction(linkRaised).UserID)
-	var candidates []*ent.Situation
-	for _, name := range []string{"a", "b", "c", "d"} {
-		first := s.alertEpisode(ctx, tdb, h, name+"-errors", 25, checkout)
-		second := s.alertEpisode(ctx, tdb, h, name+"-latency", 25, checkout)
-		candidates = append(candidates, s.create(ctx, h, map[string][]uuid.UUID{name: {first, second}}))
+	s.NotNil(linkRaised.InvestigationID)
+	critical := func(definition string) *ent.Situation {
+		return s.create(ctx, h, map[string][]uuid.UUID{definition: {s.alertEpisode(ctx, tdb, h, definition, 25)}})
 	}
+	// Two warning alerts from different sources raise on breadth without starting early.
+	broad := func(name string) *ent.Situation {
+		first := s.alertEpisodeWithSeverity(ctx, tdb, h, name+"-errors", schematypes.SignalSeverityWarning, 25, checkout)
+		second := s.alertEpisodeWithSeverity(ctx, tdb, h, name+"-latency", schematypes.SignalSeverityWarning, 25, checkout)
+		return s.create(ctx, h, map[string][]uuid.UUID{name: {first, second}})
+	}
+	earlyStarts := []*ent.Situation{critical("search-errors"), critical("login-errors")}
+	raisedFirst := broad("cart")
+	waiting := critical("profile-errors")
+	raisedLater := broad("orders")
+
+	// Early starts and an automatic raise's start fill one limit.
+	h.clock.Advance(situations.CollectionWindow)
+	for _, candidate := range earlyStarts {
+		started, _ := s.evaluate(ctx, h, candidate.ID)
+		s.NotNil(started.InvestigationID)
+		s.Nil(started.RaisedAt)
+	}
+	raised, _ := s.evaluate(ctx, h, raisedFirst.ID)
+	s.NotNil(raised.RaisedAt)
+	s.NotNil(raised.InvestigationID, "an automatic raise starts the last investigation within the limit")
+
+	// Past it, neither path starts one.
+	held, _ := s.evaluate(ctx, h, waiting.ID)
+	s.Nil(held.InvestigationID, "past the limit a critical candidate waits")
+	s.Nil(held.RaisedAt)
+	limitedRaise, _ := s.evaluate(ctx, h, raisedLater.ID)
+	s.NotNil(limitedRaise.RaisedAt)
+	s.Nil(limitedRaise.InvestigationID, "past the limit an automatic raise starts none")
+	s.Equal(sit.InvestigationNotStartedReasonAutomaticLimit, *limitedRaise.InvestigationNotStartedReason)
+
+	started, startErr := h.situations.StartSituationInvestigation(ctx, waiting.ID)
+	s.Require().NoError(startErr)
+	s.NotNil(started.InvestigationID, "a person can still start one")
+	s.Nil(started.RaisedAt, "starting it leaves the situation a candidate")
+
+	queryAutomatic := tdb.Client(ctx).Investigation.Query().
+		Where(inv.StartedAutomaticallyAtNotNil())
+	automatic, countErr := queryAutomatic.Count(ctx)
+	s.Require().NoError(countErr)
+	s.Equal(situations.AutoInvestigationLimit, automatic, "people's starts and incident links are not automatic")
+
+	otherCtx, _ := s.SetupTestDatabase()
+	otherEpisode := s.alertEpisode(otherCtx, tdb, h, "search-errors", 25)
+	other := s.create(otherCtx, h, map[string][]uuid.UUID{"Search": {otherEpisode}})
+	h.clock.Advance(situations.CollectionWindow)
+	otherStarted, _ := s.evaluate(otherCtx, h, other.ID)
+	s.NotNil(otherStarted.InvestigationID, "another organization's limit is its own")
+}
+
+func (s *SituationServiceSuite) TestCriticalCandidatesAreInvestigatedBeforeRaising() {
+	_, tdb := s.SetupTestDatabase()
+	// Setting a signal's attention is a person's change.
+	ctx, _ := s.NewIdentity(tdb, "responder")
+	h := s.newFixture(tdb)
+	candidate := func(definition string, severity schematypes.SignalSeverity) *ent.Situation {
+		episode := s.alertEpisodeWithSeverity(ctx, tdb, h, definition, severity, 25)
+		return s.create(ctx, h, map[string][]uuid.UUID{definition: {episode}})
+	}
+	critical := candidate("checkout-errors", schematypes.SignalSeverityCritical)
+	warning := candidate("cart-errors", schematypes.SignalSeverityWarning)
+	unknown := candidate("search-errors", schematypes.SignalSeverityUnknown)
+	watched := candidate("payment-errors", schematypes.SignalSeverityCritical)
+	muted := candidate("login-errors", schematypes.SignalSeverityCritical)
+	resolved := candidate("orders-errors", schematypes.SignalSeverityCritical)
+	s.resolve(ctx, tdb, h, "orders-errors", 25, 30)
+	for episodeID := range s.members(watched) {
+		episode, episodeErr := tdb.Client(ctx).AlertEpisode.Get(ctx, episodeID)
+		s.Require().NoError(episodeErr)
+		_, watchErr := h.alerts.SetAlertSituationSignalAttention(ctx, episode.AlertDefinitionID, ssa.LevelWatchOnly)
+		s.Require().NoError(watchErr)
+	}
+	_, muteErr := h.situations.SetSituationMute(ctx, muted.ID, &rez.SituationMute{Reason: sit.MuteReasonExpected})
+	s.Require().NoError(muteErr)
+
+	collecting, _ := s.evaluate(ctx, h, critical.ID)
+	s.Nil(collecting.InvestigationID, "no investigation while collecting")
 
 	h.clock.Advance(situations.CollectionWindow)
-	for i, candidate := range candidates {
-		raised, _ := s.evaluate(ctx, h, candidate.ID)
-		s.NotNil(raised.RaisedAt)
-		if i < situations.AutoInvestigationLimit {
-			s.NotNil(raised.InvestigationID)
-		} else {
-			s.Nil(raised.InvestigationID, "past the limit it raises without an investigation")
-		}
+	investigated, _ := s.evaluate(ctx, h, critical.ID)
+	s.Require().NotNil(investigated.InvestigationID)
+	s.Nil(investigated.RaisedAt, "it is still a candidate")
+	investigation, investigationErr := h.investigations.GetInvestigation(ctx, *investigated.InvestigationID)
+	s.Require().NoError(investigationErr)
+	s.Require().NotNil(investigation.StartedAutomaticallyAt)
+	s.True(h.clock.Now().Equal(*investigation.StartedAutomaticallyAt))
+
+	for _, other := range []*ent.Situation{warning, unknown, watched, muted, resolved} {
+		evaluated, _ := s.evaluate(ctx, h, other.ID)
+		s.Nil(evaluated.InvestigationID, other.Title)
 	}
+}
+
+// investigatedCandidate creates a critical candidate and evaluates it once its collection window has passed,
+// which starts its investigation. It returns the candidate and a function that changes its alert's evidence.
+func (s *SituationServiceSuite) investigatedCandidate(ctx context.Context, tdb rez.Database, h *situationServiceFixture) (*ent.Situation, func()) {
+	episode := s.alertEpisode(ctx, tdb, h, "checkout-errors", 25)
+	created := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {episode}})
+	h.clock.Advance(situations.CollectionWindow)
+	investigated, _ := s.evaluate(ctx, h, created.ID)
+	s.Require().NotNil(investigated.InvestigationID)
+	return investigated, func() {
+		s.alertEpisode(ctx, tdb, h, "checkout-errors", 25)
+	}
+}
+
+// revisions counts the investigation's evidence revisions.
+func (s *SituationServiceSuite) revisions(ctx context.Context, tdb rez.Database, investigationID uuid.UUID) int {
+	queryRevisions := tdb.Client(ctx).InvestigationEvidenceRevision.Query().
+		Where(inver.InvestigationID(investigationID))
+	count, countErr := queryRevisions.Count(ctx)
+	s.Require().NoError(countErr)
+	return count
+}
+
+func (s *SituationServiceSuite) TestRaisingACandidateCatchesUpItsInvestigation() {
+	ctx, tdb := s.SetupTestDatabase()
+	h := s.newFixture(tdb)
+	candidate, changeEvidence := s.investigatedCandidate(ctx, tdb, h)
+	investigationID := *candidate.InvestigationID
+	investigation, investigationErr := h.investigations.GetInvestigation(ctx, investigationID)
+	s.Require().NoError(investigationErr)
+	analysisEntries := func() int {
+		queryEntries := tdb.Client(ctx).SystemAnalysisEntry.Query().
+			Where(sae.AnalysisID(investigation.SystemAnalysisID))
+		count, countErr := queryEntries.Count(ctx)
+		s.Require().NoError(countErr)
+		return count
+	}
+	entriesAtStart := analysisEntries()
+
+	changeEvidence()
+	s.evaluate(ctx, h, candidate.ID)
+	changeEvidence()
+	s.evaluate(ctx, h, candidate.ID)
+	s.Equal(0, s.revisions(ctx, tdb, investigationID), "a held candidate's evidence changes record no revision")
+	s.Equal(entriesAtStart+2, analysisEntries(), "its analysis is kept current")
+
+	raised, raiseErr := h.situations.RaiseSituation(ctx, candidate.ID, rez.RaiseSituationParams{StartInvestigation: true})
+	s.Require().NoError(raiseErr)
+	s.Equal(investigationID, *raised.InvestigationID, "raising creates no second investigation")
+	s.Contains(h.evaluations, jobs.EvaluateSituation{SituationID: candidate.ID}, "raising evaluates it at once")
+	s.evaluate(ctx, h, candidate.ID)
+	s.Equal(1, s.revisions(ctx, tdb, investigationID), "one revision covers everything that changed while held")
+
+	_, againErr := h.situations.RaiseSituation(ctx, candidate.ID, rez.RaiseSituationParams{StartInvestigation: true})
+	s.Require().NoError(againErr)
+	s.evaluate(ctx, h, candidate.ID)
+	s.Equal(1, s.revisions(ctx, tdb, investigationID), "raising again records none")
+
+	s.Run("over the budget the catch-up is still recorded", func() {
+		ctx, tdb := s.SetupTestDatabase()
+		h := s.newFixture(tdb)
+		candidate, changeEvidence := s.investigatedCandidate(ctx, tdb, h)
+		changeEvidence()
+		recordTurnUsage(ctx, s.Require(), tdb, time.Now(), agentTokenBudget, 0, 0)
+
+		raised, raiseErr := h.situations.RaiseSituation(ctx, candidate.ID, rez.RaiseSituationParams{StartInvestigation: true})
+		s.Require().NoError(raiseErr)
+		s.NotNil(raised.RaisedAt)
+		s.evaluate(ctx, h, candidate.ID)
+		s.Equal(1, s.revisions(ctx, tdb, *candidate.InvestigationID))
+	})
+}
+
+func (s *SituationServiceSuite) TestAutomaticRaiseOverBudgetStartsNoInvestigation() {
+	ctx, tdb := s.SetupTestDatabase()
+	h := s.newFixture(tdb)
+	checkout := s.entityRef(kne.CategoryContainer, "checkout")
+	first := s.alertEpisode(ctx, tdb, h, "checkout-errors", 25, checkout)
+	second := s.alertEpisode(ctx, tdb, h, "checkout-latency", 25, checkout)
+	automatic := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {first, second}})
+	recordTurnUsage(ctx, s.Require(), tdb, time.Now(), agentTokenBudget, 0, 0)
+
+	h.clock.Advance(situations.CollectionWindow)
+	raised, _ := s.evaluate(ctx, h, automatic.ID)
+	s.NotNil(raised.RaisedAt, "an automatic raise still raises")
+	s.Nil(raised.InvestigationID)
+	s.Equal(sit.InvestigationNotStartedReasonBudget, *raised.InvestigationNotStartedReason)
 }
 
 func (s *SituationServiceSuite) TestEvaluationRefreshesInvestigations() {
@@ -231,13 +407,7 @@ func (s *SituationServiceSuite) TestEvaluationRefreshesInvestigations() {
 	}
 	created, createErr := h.situations.CreateSituation(ctx, params)
 	s.Require().NoError(createErr)
-	revisions := func() int {
-		queryRevisions := tdb.Client(ctx).InvestigationEvidenceRevision.Query().
-			Where(inver.InvestigationID(*created.InvestigationID))
-		count, countErr := queryRevisions.Count(ctx)
-		s.Require().NoError(countErr)
-		return count
-	}
+	revisions := func() int { return s.revisions(ctx, tdb, *created.InvestigationID) }
 	remind := func() {
 		s.alertEpisode(ctx, tdb, h, "checkout-errors", 5)
 	}
@@ -321,13 +491,7 @@ func (s *SituationServiceSuite) TestEvaluationRefreshesTheTargetInvestigationAft
 	}
 	target, _ := investigated("checkout-errors")
 	source, moved := investigated("payment-errors")
-	revisions := func() int {
-		queryRevisions := tdb.Client(ctx).InvestigationEvidenceRevision.Query().
-			Where(inver.InvestigationID(*target.InvestigationID))
-		count, countErr := queryRevisions.Count(ctx)
-		s.Require().NoError(countErr)
-		return count
-	}
+	revisions := func() int { return s.revisions(ctx, tdb, *target.InvestigationID) }
 
 	mergeParams := rez.MergeSituationsParams{SourceID: source.ID, TargetID: target.ID, Explanation: "same outage"}
 	_, mergeErr := h.situations.MergeSituations(ctx, mergeParams)

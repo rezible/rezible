@@ -7,12 +7,17 @@ import (
 	"log/slog"
 	"time"
 
+	"entgo.io/ent/dialect/sql"
+	mapset "github.com/deckarep/golang-set/v2"
+	"github.com/google/uuid"
 	"github.com/riverqueue/river"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
 	rez "github.com/rezible/rezible"
+	"github.com/rezible/rezible/ent"
+	intgactivity "github.com/rezible/rezible/ent/integrationactivity"
 	"github.com/rezible/rezible/pkg/jobs"
 )
 
@@ -36,7 +41,11 @@ func NewProviderEventPipelineService(db rez.Database, jobSvc rez.JobService, ing
 func (s *ProviderEventPipelineService) Ingest(ctx context.Context, ev rez.ProviderEvent) error {
 	duplicate, ingestErr := s.queueIngest(ctx, ev)
 	s.telemetry.recordIngested(ctx, ev, duplicate, ingestErr)
-	return ingestErr
+	if ingestErr != nil {
+		return ingestErr
+	}
+	s.recordEventsReceived(ctx, []rez.ProviderEvent{ev})
+	return nil
 }
 
 func (s *ProviderEventPipelineService) queueIngest(ctx context.Context, ev rez.ProviderEvent) (bool, error) {
@@ -75,10 +84,11 @@ func (s *ProviderEventPipelineService) IngestMany(ctx context.Context, evs []rez
 	if insertErr != nil {
 		return fmt.Errorf("could not insert provider event jobs: %w", insertErr)
 	}
+	s.recordEventsReceived(ctx, evs)
 	return nil
 }
 
-func (s *ProviderEventPipelineService) SyncEvents(ctx context.Context, querier rez.ProviderEventQuerier, sourceCursors rez.ProviderEventSourceCursors) rez.ProviderEventSyncResult {
+func (s *ProviderEventPipelineService) SyncEvents(ctx context.Context, integrationID uuid.UUID, querier rez.ProviderEventQuerier, sourceCursors rez.ProviderEventSourceCursors) rez.ProviderEventSyncResult {
 	res := rez.ProviderEventSyncResult{
 		SourceCursorsAfter:  sourceCursors,
 		SourceSyncDurations: make(map[string]time.Duration),
@@ -105,11 +115,16 @@ func (s *ProviderEventPipelineService) SyncEvents(ctx context.Context, querier r
 			res.SyncErrors = append(res.SyncErrors, fmt.Errorf("inserting process provider event jobs: %w", insertErr))
 			return false
 		}
+		// A sync reads events again from the start of each source, so only new ones count as received.
+		var received []rez.ProviderEvent
 		for i, result := range results {
 			if result != nil && result.UniqueSkippedAsDuplicate {
 				res.NumDuplicates++
 			} else {
 				res.EventsIngested++
+				if i < len(batch) {
+					received = append(received, batch[i].Event)
+				}
 			}
 			if i < len(batch) {
 				batchItem := batch[i]
@@ -118,6 +133,7 @@ func (s *ProviderEventPipelineService) SyncEvents(ctx context.Context, querier r
 				}
 			}
 		}
+		s.recordEventsReceived(ctx, received)
 		return true
 	}
 
@@ -134,6 +150,7 @@ func (s *ProviderEventPipelineService) SyncEvents(ctx context.Context, querier r
 			break
 		}
 		res.EventsPulled++
+		result.Event.IntegrationID = &integrationID
 		batch = append(batch, *result)
 		if len(batch) >= batchSize {
 			if flushOk := flushBatch(); !flushOk {
@@ -146,7 +163,58 @@ func (s *ProviderEventPipelineService) SyncEvents(ctx context.Context, querier r
 		}
 	}
 	flushBatch()
+	if len(res.SyncErrors) == 0 {
+		s.recordSynced(ctx, integrationID)
+	}
 	return res
+}
+
+// recordSynced sets when the integration last synced. A failure is logged, not returned: the events are
+// already queued.
+func (s *ProviderEventPipelineService) recordSynced(ctx context.Context, integrationID uuid.UUID) {
+	upsertErr := s.db.Client(ctx).IntegrationActivity.Create().
+		SetIntegrationID(integrationID).
+		SetLastSyncedAt(time.Now().UTC()).
+		OnConflictColumns(intgactivity.FieldIntegrationID).
+		UpdateLastSyncedAt().
+		Exec(ctx)
+	if upsertErr != nil {
+		slog.ErrorContext(ctx, "failed to record integration synced", "integration_id", integrationID, "error", upsertErr)
+	}
+}
+
+// lastEventReceivedInterval is how stale an integration's last event time may get before it is written again.
+const lastEventReceivedInterval = time.Minute
+
+// recordEventsReceived sets when the events' integrations last handed in events. A failure is logged, not
+// returned: the events are already queued.
+func (s *ProviderEventPipelineService) recordEventsReceived(ctx context.Context, evs []rez.ProviderEvent) {
+	integrationIDs := mapset.NewSet[uuid.UUID]()
+	for _, ev := range evs {
+		if ev.IntegrationID != nil {
+			integrationIDs.Add(*ev.IntegrationID)
+		}
+	}
+	if integrationIDs.IsEmpty() {
+		return
+	}
+	now := time.Now().UTC()
+	client := s.db.Client(ctx)
+	creates := make([]*ent.IntegrationActivityCreate, 0, integrationIDs.Cardinality())
+	for _, integrationID := range integrationIDs.ToSlice() {
+		creates = append(creates, client.IntegrationActivity.Create().
+			SetIntegrationID(integrationID).
+			SetLastEventReceivedAt(now))
+	}
+	stored := sql.Table(intgactivity.Table).C(intgactivity.FieldLastEventReceivedAt)
+	stale := sql.Or(sql.IsNull(stored), sql.LT(stored, now.Add(-lastEventReceivedInterval)))
+	upsertErr := client.IntegrationActivity.CreateBulk(creates...).
+		OnConflict(sql.ConflictColumns(intgactivity.FieldIntegrationID), sql.UpdateWhere(stale)).
+		UpdateLastEventReceivedAt().
+		Exec(ctx)
+	if upsertErr != nil {
+		slog.ErrorContext(ctx, "failed to record integration events received", "integration_ids", integrationIDs.ToSlice(), "error", upsertErr)
+	}
 }
 
 func (s *ProviderEventPipelineService) validateProviderEvent(ev rez.ProviderEvent) error {

@@ -250,7 +250,7 @@ var (
 )
 
 func newSecuredAPI(t *testing.T, provider SecurityProvider) humatest.TestAPI {
-	return humatest.Wrap(t, MakeApi(securedHandler{security: provider}))
+	return humatest.Wrap(t, MakeApi(securedHandler{security: provider}, false))
 }
 
 func TestPrebuiltStatusErrorsLeakNothing(t *testing.T) {

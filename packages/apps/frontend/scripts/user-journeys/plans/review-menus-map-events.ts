@@ -50,7 +50,7 @@ export default {
 		},
 		{
 			action: "waitFor",
-			selector: 'section[aria-label="System map"] [role="status"]',
+			selector: 'section[aria-label="System map"] [role="status"][aria-live="polite"]',
 			state: "absent",
 			timeoutMs: 30000,
 		},

@@ -57,19 +57,28 @@ type installationSettings struct {
 	MetricServiceLabel   string `json:"metric_service_label" validate:"omitempty,labelname"`
 }
 
-func parseInstallationSettings(raw []byte) (*installationSettings, error) {
-	settings, decodeErr := integrations.DecodeUserSettings[installationSettings](raw)
+// parseInstallationSettings parses an installation's settings from their source.
+func parseInstallationSettings(raw []byte, source integrations.SettingsSource) (*installationSettings, error) {
+	settings, decodeErr := integrations.DecodeUserSettings[installationSettings](raw, source)
 	if decodeErr != nil {
 		return nil, decodeErr
 	}
+	if checkErr := settings.validateAndApplyDefaults(); checkErr != nil {
+		return nil, checkErr
+	}
+	return settings, nil
+}
+
+// validateAndApplyDefaults checks the settings and fills in the service labels left empty.
+func (settings *installationSettings) validateAndApplyDefaults() error {
 	if validateErr := settingsValidator.Struct(settings); validateErr != nil {
 		var fieldErrs validator.ValidationErrors
 		if errors.As(validateErr, &fieldErrs) && len(fieldErrs) > 0 {
 			fieldErr := fieldErrs[0]
-			return nil, fmt.Errorf("%w: %s %q is not %s", errs.ErrInvalidInput,
+			return fmt.Errorf("%w: %s %q is not %s", errs.ErrInvalidInput,
 				fieldErr.Field(), fieldErr.Value(), settingRuleDescriptions[fieldErr.Tag()])
 		}
-		return nil, fmt.Errorf("validate settings: %w", validateErr)
+		return fmt.Errorf("validate settings: %w", validateErr)
 	}
 	if settings.LogServiceLabel == "" {
 		settings.LogServiceLabel = defaultServiceLabel
@@ -77,7 +86,7 @@ func parseInstallationSettings(raw []byte) (*installationSettings, error) {
 	if settings.MetricServiceLabel == "" {
 		settings.MetricServiceLabel = defaultServiceLabel
 	}
-	return settings, nil
+	return nil
 }
 
 // logServiceName chooses the value a service's logs carry under the current log service label: the value in

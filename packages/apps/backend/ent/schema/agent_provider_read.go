@@ -33,7 +33,8 @@ func (AgentProviderRead) Fields() []ent.Field {
 		field.UUID("agent_session_id", uuid.UUID{}).Immutable(),
 		field.UUID("agent_turn_id", uuid.UUID{}).Immutable(),
 		field.String("tool_name").NotEmpty().Immutable(),
-		field.UUID("service_entity_id", uuid.UUID{}),
+		// SubjectEntityID is the entity the read is about: a service, or an alert.
+		field.UUID("subject_entity_id", uuid.UUID{}),
 		// IntegrationID is the installation that ran the read; nil once it is deleted.
 		field.UUID("integration_id", uuid.UUID{}).Optional().Nillable(),
 		// Input is the tool's input as the agent sent it.
@@ -51,6 +52,10 @@ func (AgentProviderRead) Fields() []ent.Field {
 		field.JSON("highlight", []schematypes.ProviderReadItem{}).
 			SchemaType(schemaTypeJsonB).
 			Optional(),
+		// HighlightPrunedAt is when retention removed the highlight with the session's transcript.
+		field.Time("highlight_pruned_at").
+			Optional().
+			Nillable(),
 		field.String("error").Optional().Nillable(),
 		field.Time("finished_at").Optional().Nillable(),
 	}
@@ -69,10 +74,10 @@ func (AgentProviderRead) Edges() []ent.Edge {
 			Unique().
 			Immutable().
 			Field("agent_turn_id"),
-		edge.To("service_entity", KnowledgeEntity.Type).
+		edge.To("subject_entity", KnowledgeEntity.Type).
 			Required().
 			Unique().
-			Field("service_entity_id").
+			Field("subject_entity_id").
 			Annotations(entsql.OnDelete(entsql.NoAction)),
 		edge.To("integration", Integration.Type).
 			Unique().

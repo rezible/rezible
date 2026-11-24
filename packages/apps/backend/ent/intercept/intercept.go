@@ -43,6 +43,7 @@ import (
 	"github.com/rezible/rezible/ent/incidenttag"
 	"github.com/rezible/rezible/ent/incidenttype"
 	"github.com/rezible/rezible/ent/integration"
+	"github.com/rezible/rezible/ent/integrationactivity"
 	"github.com/rezible/rezible/ent/integrationeventsynccursor"
 	"github.com/rezible/rezible/ent/integrationeventsyncrun"
 	"github.com/rezible/rezible/ent/integrationuserinstallstate"
@@ -1108,6 +1109,33 @@ func (f TraverseIntegration) Traverse(ctx context.Context, q ent.Query) error {
 		return f(ctx, q)
 	}
 	return fmt.Errorf("unexpected query type %T. expect *ent.IntegrationQuery", q)
+}
+
+// The IntegrationActivityFunc type is an adapter to allow the use of ordinary function as a Querier.
+type IntegrationActivityFunc func(context.Context, *ent.IntegrationActivityQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f IntegrationActivityFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.IntegrationActivityQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.IntegrationActivityQuery", q)
+}
+
+// The TraverseIntegrationActivity type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseIntegrationActivity func(context.Context, *ent.IntegrationActivityQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseIntegrationActivity) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseIntegrationActivity) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.IntegrationActivityQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.IntegrationActivityQuery", q)
 }
 
 // The IntegrationEventSyncCursorFunc type is an adapter to allow the use of ordinary function as a Querier.
@@ -2884,6 +2912,8 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.IncidentTypeQuery, predicate.IncidentType, incidenttype.OrderOption]{typ: ent.TypeIncidentType, tq: q}, nil
 	case *ent.IntegrationQuery:
 		return &query[*ent.IntegrationQuery, predicate.Integration, integration.OrderOption]{typ: ent.TypeIntegration, tq: q}, nil
+	case *ent.IntegrationActivityQuery:
+		return &query[*ent.IntegrationActivityQuery, predicate.IntegrationActivity, integrationactivity.OrderOption]{typ: ent.TypeIntegrationActivity, tq: q}, nil
 	case *ent.IntegrationEventSyncCursorQuery:
 		return &query[*ent.IntegrationEventSyncCursorQuery, predicate.IntegrationEventSyncCursor, integrationeventsynccursor.OrderOption]{typ: ent.TypeIntegrationEventSyncCursor, tq: q}, nil
 	case *ent.IntegrationEventSyncRunQuery:

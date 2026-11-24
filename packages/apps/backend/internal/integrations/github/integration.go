@@ -82,6 +82,9 @@ func (i *Integration) IsAvailable() (bool, error) {
 	return i.cfg.Enabled, nil
 }
 
+// DeliversProviderEvents marks the integration as sending events as they happen. GitHub posts push and pull request events to the app's webhook.
+func (i *Integration) DeliversProviderEvents() {}
+
 func (i *Integration) WebhookHandler() http.Handler {
 	return i.webhookHandler
 }

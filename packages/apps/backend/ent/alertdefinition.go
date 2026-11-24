@@ -32,6 +32,10 @@ type AlertDefinition struct {
 	Description string `json:"description,omitempty"`
 	// Definition holds the value of the "definition" field.
 	Definition string `json:"definition,omitempty"`
+	// The query the newest notification stated; empty when it stated none
+	Expression string `json:"expression,omitempty"`
+	// Scheme, host and port of the source that stated the expression
+	ExpressionOrigin string `json:"expression_origin,omitempty"`
 	// How long after its last firing notification a window is assumed ended; 0 never
 	ResolutionTimeoutSeconds int `json:"resolution_timeout_seconds,omitempty"`
 	// Label names that group instances
@@ -127,7 +131,7 @@ func (*AlertDefinition) scanValues(columns []string) ([]any, error) {
 			values[i] = new([]byte)
 		case alertdefinition.FieldTenantID, alertdefinition.FieldResolutionTimeoutSeconds:
 			values[i] = new(sql.NullInt64)
-		case alertdefinition.FieldTitle, alertdefinition.FieldDescription, alertdefinition.FieldDefinition, alertdefinition.FieldMetadataEventRef:
+		case alertdefinition.FieldTitle, alertdefinition.FieldDescription, alertdefinition.FieldDefinition, alertdefinition.FieldExpression, alertdefinition.FieldExpressionOrigin, alertdefinition.FieldMetadataEventRef:
 			values[i] = new(sql.NullString)
 		case alertdefinition.FieldMetadataObservedAt:
 			values[i] = new(sql.NullTime)
@@ -184,6 +188,18 @@ func (_m *AlertDefinition) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field definition", values[i])
 			} else if value.Valid {
 				_m.Definition = value.String
+			}
+		case alertdefinition.FieldExpression:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field expression", values[i])
+			} else if value.Valid {
+				_m.Expression = value.String
+			}
+		case alertdefinition.FieldExpressionOrigin:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field expression_origin", values[i])
+			} else if value.Valid {
+				_m.ExpressionOrigin = value.String
 			}
 		case alertdefinition.FieldResolutionTimeoutSeconds:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
@@ -295,6 +311,12 @@ func (_m *AlertDefinition) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("definition=")
 	builder.WriteString(_m.Definition)
+	builder.WriteString(", ")
+	builder.WriteString("expression=")
+	builder.WriteString(_m.Expression)
+	builder.WriteString(", ")
+	builder.WriteString("expression_origin=")
+	builder.WriteString(_m.ExpressionOrigin)
 	builder.WriteString(", ")
 	builder.WriteString("resolution_timeout_seconds=")
 	builder.WriteString(fmt.Sprintf("%v", _m.ResolutionTimeoutSeconds))

@@ -121,6 +121,7 @@ func (s *WebhookHandlerSuite) TestDeliveryQueuesValidAlertsInItsInstallationTena
 	s.Equal(http.StatusNoContent, status)
 	s.Require().Len(queued, 1)
 	s.Equal(intg.ID.String(), queued[0].ProviderNamespace)
+	s.Equal(&intg.ID, queued[0].IntegrationID)
 	s.Contains(h.logs.String(), "bad-alert", "the skipped alert is logged with its fingerprint")
 	s.Contains(h.logs.String(), intg.ID.String())
 	s.requireTokenNotLogged(h, token)

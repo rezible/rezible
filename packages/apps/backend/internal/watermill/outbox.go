@@ -12,6 +12,8 @@ import (
 
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/internal/postgres/migrations"
+	"github.com/rezible/rezible/pkg/errs"
+	"github.com/rezible/rezible/pkg/execution"
 )
 
 // The table is unqualified, so the connection's search path resolves its schema, as for the ent tables.
@@ -55,7 +57,7 @@ func (ms *MessageQueue) makeOutboxPublisher() (message.Publisher, error) {
 func (ms *MessageQueue) registerOutboxBacklogGauge() (metric.Registration, error) {
 	meter := otel.Meter("github.com/rezible/rezible")
 	backlog, backlogErr := meter.Int64ObservableGauge("backend.messages.outbox_backlog",
-		metric.WithDescription("Events written to the message outbox and not yet forwarded"))
+		metric.WithDescription("Events written to the message outbox and not yet handled"))
 	if backlogErr != nil {
 		return nil, fmt.Errorf("create gauge: %w", backlogErr)
 	}
@@ -108,4 +110,30 @@ func (e *outboxPublishExecutor) QueryContext(ctx context.Context, query string, 
 		return nil, execErr
 	}
 	return exec.QueryContext(ctx, query, args...)
+}
+
+// DeleteTenantMessages deletes the tenant's messages from the outbox, matched by the execution context in each
+// message's envelope. It runs in the transaction in ctx, which must be the system's.
+func (ms *MessageQueue) DeleteTenantMessages(ctx context.Context, tenantID int) (int, error) {
+	if !execution.GetContext(ctx).IsSystem() {
+		return 0, fmt.Errorf("%w: only the system can delete a tenant's messages", errs.ErrForbidden)
+	}
+	tx := ent.TxFromContext(ctx)
+	if tx == nil {
+		return 0, fmt.Errorf("deleting a tenant's messages needs a transaction")
+	}
+	pgxTx, txErr := ent.ExtractPgxTx(tx)
+	if txErr != nil {
+		return 0, fmt.Errorf("extract transaction: %w", txErr)
+	}
+	// Raw SQL: the outbox table is not an ent entity. The forwarder's envelope keeps the message's metadata,
+	// where the execution context is a JSON string.
+	encodedContext := "(payload->'metadata'->>'" + messageMetadataKeyExecutionContext + "')::jsonb"
+	deleteMessages := "DELETE FROM " + generateOutboxTableName("") +
+		" WHERE " + execution.TenantIDSQL(encodedContext) + " = $1"
+	deleted, execErr := pgxTx.Exec(ctx, deleteMessages, tenantID)
+	if execErr != nil {
+		return 0, fmt.Errorf("delete outbox messages: %w", execErr)
+	}
+	return int(deleted.RowsAffected()), nil
 }

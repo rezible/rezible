@@ -34,7 +34,7 @@ type AgentProviderReadQuery struct {
 	withTenant        *TenantQuery
 	withAgentSession  *AgentSessionQuery
 	withAgentTurn     *AgentTurnQuery
-	withServiceEntity *KnowledgeEntityQuery
+	withSubjectEntity *KnowledgeEntityQuery
 	withIntegration   *IntegrationQuery
 	modifiers         []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
@@ -148,8 +148,8 @@ func (_q *AgentProviderReadQuery) QueryAgentTurn() *AgentTurnQuery {
 	return query
 }
 
-// QueryServiceEntity chains the current query on the "service_entity" edge.
-func (_q *AgentProviderReadQuery) QueryServiceEntity() *KnowledgeEntityQuery {
+// QuerySubjectEntity chains the current query on the "subject_entity" edge.
+func (_q *AgentProviderReadQuery) QuerySubjectEntity() *KnowledgeEntityQuery {
 	query := (&KnowledgeEntityClient{config: _q.config}).Query()
 	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
 		if err := _q.prepareQuery(ctx); err != nil {
@@ -162,7 +162,7 @@ func (_q *AgentProviderReadQuery) QueryServiceEntity() *KnowledgeEntityQuery {
 		step := sqlgraph.NewStep(
 			sqlgraph.From(agentproviderread.Table, agentproviderread.FieldID, selector),
 			sqlgraph.To(knowledgeentity.Table, knowledgeentity.FieldID),
-			sqlgraph.Edge(sqlgraph.M2O, false, agentproviderread.ServiceEntityTable, agentproviderread.ServiceEntityColumn),
+			sqlgraph.Edge(sqlgraph.M2O, false, agentproviderread.SubjectEntityTable, agentproviderread.SubjectEntityColumn),
 		)
 		schemaConfig := _q.schemaConfig
 		step.To.Schema = schemaConfig.KnowledgeEntity
@@ -393,7 +393,7 @@ func (_q *AgentProviderReadQuery) Clone() *AgentProviderReadQuery {
 		withTenant:        _q.withTenant.Clone(),
 		withAgentSession:  _q.withAgentSession.Clone(),
 		withAgentTurn:     _q.withAgentTurn.Clone(),
-		withServiceEntity: _q.withServiceEntity.Clone(),
+		withSubjectEntity: _q.withSubjectEntity.Clone(),
 		withIntegration:   _q.withIntegration.Clone(),
 		// clone intermediate query.
 		sql:       _q.sql.Clone(),
@@ -435,14 +435,14 @@ func (_q *AgentProviderReadQuery) WithAgentTurn(opts ...func(*AgentTurnQuery)) *
 	return _q
 }
 
-// WithServiceEntity tells the query-builder to eager-load the nodes that are connected to
-// the "service_entity" edge. The optional arguments are used to configure the query builder of the edge.
-func (_q *AgentProviderReadQuery) WithServiceEntity(opts ...func(*KnowledgeEntityQuery)) *AgentProviderReadQuery {
+// WithSubjectEntity tells the query-builder to eager-load the nodes that are connected to
+// the "subject_entity" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *AgentProviderReadQuery) WithSubjectEntity(opts ...func(*KnowledgeEntityQuery)) *AgentProviderReadQuery {
 	query := (&KnowledgeEntityClient{config: _q.config}).Query()
 	for _, opt := range opts {
 		opt(query)
 	}
-	_q.withServiceEntity = query
+	_q.withSubjectEntity = query
 	return _q
 }
 
@@ -545,7 +545,7 @@ func (_q *AgentProviderReadQuery) sqlAll(ctx context.Context, hooks ...queryHook
 			_q.withTenant != nil,
 			_q.withAgentSession != nil,
 			_q.withAgentTurn != nil,
-			_q.withServiceEntity != nil,
+			_q.withSubjectEntity != nil,
 			_q.withIntegration != nil,
 		}
 	)
@@ -590,9 +590,9 @@ func (_q *AgentProviderReadQuery) sqlAll(ctx context.Context, hooks ...queryHook
 			return nil, err
 		}
 	}
-	if query := _q.withServiceEntity; query != nil {
-		if err := _q.loadServiceEntity(ctx, query, nodes, nil,
-			func(n *AgentProviderRead, e *KnowledgeEntity) { n.Edges.ServiceEntity = e }); err != nil {
+	if query := _q.withSubjectEntity; query != nil {
+		if err := _q.loadSubjectEntity(ctx, query, nodes, nil,
+			func(n *AgentProviderRead, e *KnowledgeEntity) { n.Edges.SubjectEntity = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -692,11 +692,11 @@ func (_q *AgentProviderReadQuery) loadAgentTurn(ctx context.Context, query *Agen
 	}
 	return nil
 }
-func (_q *AgentProviderReadQuery) loadServiceEntity(ctx context.Context, query *KnowledgeEntityQuery, nodes []*AgentProviderRead, init func(*AgentProviderRead), assign func(*AgentProviderRead, *KnowledgeEntity)) error {
+func (_q *AgentProviderReadQuery) loadSubjectEntity(ctx context.Context, query *KnowledgeEntityQuery, nodes []*AgentProviderRead, init func(*AgentProviderRead), assign func(*AgentProviderRead, *KnowledgeEntity)) error {
 	ids := make([]uuid.UUID, 0, len(nodes))
 	nodeids := make(map[uuid.UUID][]*AgentProviderRead)
 	for i := range nodes {
-		fk := nodes[i].ServiceEntityID
+		fk := nodes[i].SubjectEntityID
 		if _, ok := nodeids[fk]; !ok {
 			ids = append(ids, fk)
 		}
@@ -713,7 +713,7 @@ func (_q *AgentProviderReadQuery) loadServiceEntity(ctx context.Context, query *
 	for _, n := range neighbors {
 		nodes, ok := nodeids[n.ID]
 		if !ok {
-			return fmt.Errorf(`unexpected foreign-key "service_entity_id" returned %v`, n.ID)
+			return fmt.Errorf(`unexpected foreign-key "subject_entity_id" returned %v`, n.ID)
 		}
 		for i := range nodes {
 			assign(nodes[i], n)
@@ -793,8 +793,8 @@ func (_q *AgentProviderReadQuery) querySpec() *sqlgraph.QuerySpec {
 		if _q.withAgentTurn != nil {
 			_spec.Node.AddColumnOnce(agentproviderread.FieldAgentTurnID)
 		}
-		if _q.withServiceEntity != nil {
-			_spec.Node.AddColumnOnce(agentproviderread.FieldServiceEntityID)
+		if _q.withSubjectEntity != nil {
+			_spec.Node.AddColumnOnce(agentproviderread.FieldSubjectEntityID)
 		}
 		if _q.withIntegration != nil {
 			_spec.Node.AddColumnOnce(agentproviderread.FieldIntegrationID)

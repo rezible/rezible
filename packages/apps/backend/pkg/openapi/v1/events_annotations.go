@@ -18,6 +18,8 @@ type EventAnnotationsHandler interface {
 }
 
 func (o operations) RegisterEventAnnotations(api huma.API) {
+	api = unfinished(api)
+
 	huma.Register(api, ListEventAnnotations, o.ListEventAnnotations)
 	huma.Register(api, CreateEventAnnotation, o.CreateEventAnnotation)
 	huma.Register(api, UpdateEventAnnotation, o.UpdateEventAnnotation)

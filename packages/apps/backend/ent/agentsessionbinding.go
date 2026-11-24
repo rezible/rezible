@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/agentsession"
 	"github.com/rezible/rezible/ent/agentsessionbinding"
+	"github.com/rezible/rezible/ent/agentturn"
 	"github.com/rezible/rezible/ent/integration"
 	"github.com/rezible/rezible/ent/tenant"
 )
@@ -38,6 +39,8 @@ type AgentSessionBinding struct {
 	AgentSessionID uuid.UUID `json:"agent_session_id,omitempty"`
 	// IntegrationID holds the value of the "integration_id" field.
 	IntegrationID *uuid.UUID `json:"integration_id,omitempty"`
+	// AgentTurnID holds the value of the "agent_turn_id" field.
+	AgentTurnID *uuid.UUID `json:"agent_turn_id,omitempty"`
 	// ClosedAt holds the value of the "closed_at" field.
 	ClosedAt *time.Time `json:"closed_at,omitempty"`
 	// Metadata holds the value of the "metadata" field.
@@ -56,9 +59,11 @@ type AgentSessionBindingEdges struct {
 	AgentSession *AgentSession `json:"agent_session,omitempty"`
 	// Integration holds the value of the integration edge.
 	Integration *Integration `json:"integration,omitempty"`
+	// AgentTurn holds the value of the agent_turn edge.
+	AgentTurn *AgentTurn `json:"agent_turn,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [3]bool
+	loadedTypes [4]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -94,12 +99,23 @@ func (e AgentSessionBindingEdges) IntegrationOrErr() (*Integration, error) {
 	return nil, &NotLoadedError{edge: "integration"}
 }
 
+// AgentTurnOrErr returns the AgentTurn value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e AgentSessionBindingEdges) AgentTurnOrErr() (*AgentTurn, error) {
+	if e.AgentTurn != nil {
+		return e.AgentTurn, nil
+	} else if e.loadedTypes[3] {
+		return nil, &NotFoundError{label: agentturn.Label}
+	}
+	return nil, &NotLoadedError{edge: "agent_turn"}
+}
+
 // scanValues returns the types for scanning values from sql.Rows.
 func (*AgentSessionBinding) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case agentsessionbinding.FieldIntegrationID:
+		case agentsessionbinding.FieldIntegrationID, agentsessionbinding.FieldAgentTurnID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case agentsessionbinding.FieldMetadata:
 			values[i] = new([]byte)
@@ -181,6 +197,13 @@ func (_m *AgentSessionBinding) assignValues(columns []string, values []any) erro
 				_m.IntegrationID = new(uuid.UUID)
 				*_m.IntegrationID = *value.S.(*uuid.UUID)
 			}
+		case agentsessionbinding.FieldAgentTurnID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field agent_turn_id", values[i])
+			} else if value.Valid {
+				_m.AgentTurnID = new(uuid.UUID)
+				*_m.AgentTurnID = *value.S.(*uuid.UUID)
+			}
 		case agentsessionbinding.FieldClosedAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
 				return fmt.Errorf("unexpected type %T for field closed_at", values[i])
@@ -222,6 +245,11 @@ func (_m *AgentSessionBinding) QueryAgentSession() *AgentSessionQuery {
 // QueryIntegration queries the "integration" edge of the AgentSessionBinding entity.
 func (_m *AgentSessionBinding) QueryIntegration() *IntegrationQuery {
 	return NewAgentSessionBindingClient(_m.config).QueryIntegration(_m)
+}
+
+// QueryAgentTurn queries the "agent_turn" edge of the AgentSessionBinding entity.
+func (_m *AgentSessionBinding) QueryAgentTurn() *AgentTurnQuery {
+	return NewAgentSessionBindingClient(_m.config).QueryAgentTurn(_m)
 }
 
 // Update returns a builder for updating this AgentSessionBinding.
@@ -270,6 +298,11 @@ func (_m *AgentSessionBinding) String() string {
 	builder.WriteString(", ")
 	if v := _m.IntegrationID; v != nil {
 		builder.WriteString("integration_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.AgentTurnID; v != nil {
+		builder.WriteString("agent_turn_id=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
 	builder.WriteString(", ")

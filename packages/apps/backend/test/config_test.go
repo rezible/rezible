@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	rez "github.com/rezible/rezible"
 )
 
 func TestConfigIgnoresAmbientApplicationSettings(t *testing.T) {
@@ -100,14 +102,21 @@ func TestConfigRequiresHexEncryptionKey(t *testing.T) {
 	}
 }
 
-func TestConfigRequiresDebugModeForDevSkipMode(t *testing.T) {
-	_, skipErr := loadConfig(t.Context(), map[string]any{"http.auth.enable_dev_skip_mode": true})
-	require.ErrorContains(t, skipErr, "enable_dev_skip_mode")
+func TestConfigRequiresDebugModeForDebugOnlySettings(t *testing.T) {
+	for _, tc := range []struct {
+		key, setting string
+		enabled      func(rez.Config) bool
+	}{
+		{key: "http.auth.enable_dev_skip_mode", setting: "enable_dev_skip_mode", enabled: func(cfg rez.Config) bool { return cfg.HttpServer.Auth.EnableDevSkipMode }},
+		{key: "app.enable_unfinished_features", setting: "enable_unfinished_features", enabled: func(cfg rez.Config) bool { return cfg.App.EnableUnfinishedFeatures }},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			_, withoutDebugErr := loadConfig(t.Context(), map[string]any{tc.key: true})
+			require.ErrorContains(t, withoutDebugErr, tc.setting)
 
-	cfg, debugErr := loadConfig(t.Context(), map[string]any{
-		"http.auth.enable_dev_skip_mode": true,
-		"app.debug_mode":                 true,
-	})
-	require.NoError(t, debugErr)
-	require.True(t, cfg.HttpServer.Auth.EnableDevSkipMode)
+			cfg, debugErr := loadConfig(t.Context(), map[string]any{tc.key: true, "app.debug_mode": true})
+			require.NoError(t, debugErr)
+			require.True(t, tc.enabled(cfg))
+		})
+	}
 }

@@ -83,7 +83,7 @@ func (h *webhookHandler) receiveDelivery(w http.ResponseWriter, r *http.Request)
 		return outcome
 	}
 
-	settings, settingsErr := parseInstallationSettings(intg.UserSettings)
+	settings, settingsErr := parseInstallationSettings(intg.UserSettings, integrations.StoredSettings)
 	if settingsErr != nil {
 		outcome.status = http.StatusServiceUnavailable
 		outcome.err = settingsErr

@@ -2,6 +2,8 @@
 	import { registerPageDescriptor } from "$lib/app-shell.svelte";
 	import { Button } from "$components/ui/button";
 	import SearchInput from "$components/forms/search-input/SearchInput.svelte";
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
+	import IntegrationsLink from "$components/common/integrations-link/IntegrationsLink.svelte";
 	import FilterPage from "$components/layout/filter-page/FilterPage.svelte";
 	import LoadingQueryWrapper from "$components/layout/loading-query-wrapper/LoadingQueryWrapper.svelte";
 	import FilterOptions from "$components/forms/filter-options/FilterOptions.svelte";
@@ -42,18 +44,24 @@
 				<ListSkeleton label="Loading signals" />
 			{/snippet}
 			{#snippet empty()}
-				<div
-					class="flex flex-col items-start gap-2 rounded-lg border bg-card p-6 text-sm text-muted-foreground"
-				>
-					{#if controller.activeFilterCount > 0}
-						<p>No signals match these filters.</p>
-						<Button variant="link" size="inline" onclick={controller.resetFilters}>
-							Clear filters
-						</Button>
-					{:else}
-						<p>No signals yet.</p>
-					{/if}
-				</div>
+				{#if controller.activeFilterCount > 0}
+					<EmptyState message="No signals match these filters.">
+						{#snippet actions()}
+							<Button variant="link" size="inline" onclick={controller.resetFilters}>
+								Clear filters
+							</Button>
+						{/snippet}
+					</EmptyState>
+				{:else}
+					<EmptyState
+						message="No signals yet."
+						detail="Signals are the alerts that connected alert sources send."
+					>
+						{#snippet actions()}
+							<IntegrationsLink />
+						{/snippet}
+					</EmptyState>
+				{/if}
 			{/snippet}
 			{#snippet view(definitions)}
 				<ul class="divide-y overflow-hidden rounded-lg border bg-card">

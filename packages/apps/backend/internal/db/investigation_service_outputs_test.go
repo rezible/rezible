@@ -249,6 +249,13 @@ func (s *InvestigationServiceSuite) TestInvestigationReportPublicationSelectionA
 	secondTurnFailedErr := secondTurnFailed.Exec(ctx)
 	s.Require().NoError(secondTurnFailedErr)
 
+	failedVisible, failedVisibleErr := service.GetInvestigationReport(ctx, rez.GetInvestigationReportParams{InvestigationID: investigation.ID})
+	s.Require().NoError(failedVisibleErr)
+	s.Equal(reportB.ID, failedVisible.ID)
+	completedWhileFailed, completedWhileFailedErr := service.GetInvestigationReport(ctx, completedParams)
+	s.Require().NoError(completedWhileFailedErr)
+	s.Equal(reportA.ID, completedWhileFailed.ID)
+
 	retryJobs := mocks.NewMockJobService(s.T())
 	retryMessages := mocks.NewMockMessageQueue(s.T())
 	retryMessages.EXPECT().
@@ -266,11 +273,8 @@ func (s *InvestigationServiceSuite) TestInvestigationReportPublicationSelectionA
 			},
 		}, nil).
 		Once()
-	sessionService := &AiAgentSessionService{
-		db:   tdb,
-		jobs: retryJobs,
-		msgs: retryMessages,
-	}
+	sessionService, sessionServiceErr := NewAiAgentSessionService(tdb, retryJobs, retryMessages)
+	s.Require().NoError(sessionServiceErr)
 	retriedTurn, retryErr := sessionService.RetryAgentTurn(ctx, secondTurn.ID)
 	s.Require().NoError(retryErr)
 	s.Equal(agentturn.StatusQueued, retriedTurn.Status)
@@ -964,12 +968,12 @@ func (s *InvestigationServiceSuite) TestOutputsCiteProviderReads() {
 	evidenceID := graph.latestEvidenceID(ctx, checkout.ProviderResourceRef)
 
 	reads := NewAgentProviderReadService(tdb, test.NewClock(time.Now()))
-	integrationID := createTestLogIntegration(ctx, s.Require(), tdb)
+	integrationID := createTestIntegration(ctx, s.Require(), tdb, "installation-1").ID
 	startRead := func(turn *ent.AgentTurn) uuid.UUID {
 		params := rez.StartAgentProviderReadParams{
 			AgentTurnID:     turn.ID,
 			ToolName:        rezai.SearchLogsTool.Name(),
-			ServiceEntityID: graph.entityID(ctx, payments),
+			SubjectEntityID: graph.entityID(ctx, payments),
 			IntegrationID:   integrationID,
 			Input:           []byte(`{}`),
 		}
@@ -980,9 +984,11 @@ func (s *InvestigationServiceSuite) TestOutputsCiteProviderReads() {
 	readID := startRead(turn)
 	finishParams := rez.FinishAgentProviderReadParams{
 		ID:   readID,
-		Read: []byte(`{"query":"{service=\"payments-api\"}"}`),
+		Read: []byte(`{"query":"{service=\"payments-api\"}","source_url":"https://logs.example/explore"}`),
 	}
 	s.Require().NoError(reads.FinishProviderRead(ctx, finishParams))
+	readWithoutItemsID := startRead(turn)
+	s.Require().NoError(reads.FinishProviderRead(ctx, rez.FinishAgentProviderReadParams{ID: readWithoutItemsID, Read: finishParams.Read}))
 
 	item := func(ref string) schematypes.ProviderReadItem {
 		return schematypes.ProviderReadItem{Ref: ref, Time: time.Date(2026, 10, 15, 10, 0, 0, 0, time.UTC), Text: "line " + ref,
@@ -990,21 +996,21 @@ func (s *InvestigationServiceSuite) TestOutputsCiteProviderReads() {
 	}
 	params := rez.PublishInvestigationReportParams{
 		Text:        "Payments ran out of connections.",
-		EvidenceIDs: []uuid.UUID{readID, evidenceID},
+		EvidenceIDs: []uuid.UUID{readID, readWithoutItemsID, evidenceID},
 		CitedItems:  map[uuid.UUID][]schematypes.ProviderReadItem{readID: {item("2")}},
 	}
 	report, publishErr := service.PublishInvestigationReport(ctx, turnScope, params)
 	s.Require().NoError(publishErr)
 
 	references := ent.InvestigationOutputReferences(report.Edges.OutputReferences)
-	s.Require().Len(references, 2, "one reference of each kind")
+	s.Require().Len(references, 3, "one reference per cited read and evidence")
 	s.Equal([]uuid.UUID{evidenceID}, references.KnowledgeEvidenceIDs())
-	s.ElementsMatch([]uuid.UUID{evidenceID, readID}, references.CitedIDs())
+	s.ElementsMatch([]uuid.UUID{evidenceID, readID, readWithoutItemsID}, references.CitedIDs())
 	for _, reference := range references {
-		if reference.AgentProviderReadID != nil {
+		if reference.AgentProviderReadID != nil && *reference.AgentProviderReadID == readID {
 			s.Require().NotNil(reference.Edges.ProviderRead, "the cited read loads with the output")
 			cited := reference.Edges.ProviderRead
-			s.Equal(graph.entityID(ctx, payments), cited.Edges.ServiceEntity.ID)
+			s.Equal(graph.entityID(ctx, payments), cited.Edges.SubjectEntity.ID)
 			s.JSONEq(string(finishParams.Read), string(cited.Read), "the summary's record loads")
 			s.Equal(integrationID, cited.Edges.Integration.ID, "the integration loads")
 			s.Equal([]schematypes.ProviderReadItem{item("2")}, cited.Highlight, "the cited item is saved with the output")
@@ -1034,6 +1040,25 @@ func (s *InvestigationServiceSuite) TestOutputsCiteProviderReads() {
 	s.Require().NoError(mergedErr)
 	s.Equal([]schematypes.ProviderReadItem{item("9"), item("7"), item("5")}, merged.Highlight,
 		"later outputs' items go in front, without repeating a ref, keeping three")
+
+	// Once retention removes the excerpt, the cited read still loads its query and link, marked as removed.
+	pruneHighlight := tdb.Client(ctx).AgentProviderRead.UpdateOneID(readID).
+		ClearHighlight().
+		SetHighlightPrunedAt(time.Now())
+	s.Require().NoError(pruneHighlight.Exec(ctx))
+	prunedReport, prunedReportErr := service.GetInvestigationReport(ctx, rez.GetInvestigationReportParams{InvestigationID: investigation.ID})
+	s.Require().NoError(prunedReportErr)
+	for _, reference := range prunedReport.Edges.OutputReferences {
+		cited := reference.Edges.ProviderRead
+		if cited == nil {
+			continue
+		}
+		s.JSONEq(string(finishParams.Read), string(cited.Read), "the query and link stay")
+		s.Empty(cited.Highlight)
+		if cited.ID == readID {
+			s.NotNil(cited.HighlightPrunedAt, "the removed excerpt is marked")
+		}
+	}
 	var analysisEntityIDs []uuid.UUID
 	queryEntities := tdb.Client(ctx).SystemAnalysisEntity.Query().
 		Where(sae.AnalysisID(investigation.SystemAnalysisID)).

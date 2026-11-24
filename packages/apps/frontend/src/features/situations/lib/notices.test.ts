@@ -5,7 +5,7 @@ import { noticeLines } from "./notices";
 const notice = (attributes: Partial<SituationNotice>): SituationNotice => ({
 	channelId: "C0AAA1",
 	channelName: "incidents",
-	status: "pending",
+	status: "sending",
 	...attributes,
 });
 
@@ -23,10 +23,19 @@ test("a posted notice without a known link is not a link", () => {
 	expect(line.href).toBeUndefined();
 });
 
-test("a pending notice is being posted", () => {
-	const [line] = noticeLines([notice({ status: "pending" })]);
+test("a sending notice is being posted", () => {
+	const [line] = noticeLines([notice({ status: "sending" })]);
 
 	expect(line).toMatchObject({ kind: "posting", text: "Posting to #incidents…", retryable: false });
+});
+
+test("a posted notice being updated stays posted", () => {
+	const permalink = "https://example.slack.com/archives/C0AAA1/p1";
+
+	const [line] = noticeLines([notice({ status: "sending", permalink })]);
+
+	expect(line).toMatchObject({ kind: "posted", href: permalink, retryable: false });
+	expect(line.text).toBeUndefined();
 });
 
 test("a failed notice gives its error and can be retried", () => {

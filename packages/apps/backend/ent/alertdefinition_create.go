@@ -83,6 +83,34 @@ func (_c *AlertDefinitionCreate) SetNillableDefinition(v *string) *AlertDefiniti
 	return _c
 }
 
+// SetExpression sets the "expression" field.
+func (_c *AlertDefinitionCreate) SetExpression(v string) *AlertDefinitionCreate {
+	_c.mutation.SetExpression(v)
+	return _c
+}
+
+// SetNillableExpression sets the "expression" field if the given value is not nil.
+func (_c *AlertDefinitionCreate) SetNillableExpression(v *string) *AlertDefinitionCreate {
+	if v != nil {
+		_c.SetExpression(*v)
+	}
+	return _c
+}
+
+// SetExpressionOrigin sets the "expression_origin" field.
+func (_c *AlertDefinitionCreate) SetExpressionOrigin(v string) *AlertDefinitionCreate {
+	_c.mutation.SetExpressionOrigin(v)
+	return _c
+}
+
+// SetNillableExpressionOrigin sets the "expression_origin" field if the given value is not nil.
+func (_c *AlertDefinitionCreate) SetNillableExpressionOrigin(v *string) *AlertDefinitionCreate {
+	if v != nil {
+		_c.SetExpressionOrigin(*v)
+	}
+	return _c
+}
+
 // SetResolutionTimeoutSeconds sets the "resolution_timeout_seconds" field.
 func (_c *AlertDefinitionCreate) SetResolutionTimeoutSeconds(v int) *AlertDefinitionCreate {
 	_c.mutation.SetResolutionTimeoutSeconds(v)
@@ -300,6 +328,14 @@ func (_c *AlertDefinitionCreate) createSpec() (*AlertDefinition, *sqlgraph.Creat
 	if value, ok := _c.mutation.Definition(); ok {
 		_spec.SetField(alertdefinition.FieldDefinition, field.TypeString, value)
 		_node.Definition = value
+	}
+	if value, ok := _c.mutation.Expression(); ok {
+		_spec.SetField(alertdefinition.FieldExpression, field.TypeString, value)
+		_node.Expression = value
+	}
+	if value, ok := _c.mutation.ExpressionOrigin(); ok {
+		_spec.SetField(alertdefinition.FieldExpressionOrigin, field.TypeString, value)
+		_node.ExpressionOrigin = value
 	}
 	if value, ok := _c.mutation.ResolutionTimeoutSeconds(); ok {
 		_spec.SetField(alertdefinition.FieldResolutionTimeoutSeconds, field.TypeInt, value)
@@ -523,6 +559,42 @@ func (u *AlertDefinitionUpsert) ClearDefinition() *AlertDefinitionUpsert {
 	return u
 }
 
+// SetExpression sets the "expression" field.
+func (u *AlertDefinitionUpsert) SetExpression(v string) *AlertDefinitionUpsert {
+	u.Set(alertdefinition.FieldExpression, v)
+	return u
+}
+
+// UpdateExpression sets the "expression" field to the value that was provided on create.
+func (u *AlertDefinitionUpsert) UpdateExpression() *AlertDefinitionUpsert {
+	u.SetExcluded(alertdefinition.FieldExpression)
+	return u
+}
+
+// ClearExpression clears the value of the "expression" field.
+func (u *AlertDefinitionUpsert) ClearExpression() *AlertDefinitionUpsert {
+	u.SetNull(alertdefinition.FieldExpression)
+	return u
+}
+
+// SetExpressionOrigin sets the "expression_origin" field.
+func (u *AlertDefinitionUpsert) SetExpressionOrigin(v string) *AlertDefinitionUpsert {
+	u.Set(alertdefinition.FieldExpressionOrigin, v)
+	return u
+}
+
+// UpdateExpressionOrigin sets the "expression_origin" field to the value that was provided on create.
+func (u *AlertDefinitionUpsert) UpdateExpressionOrigin() *AlertDefinitionUpsert {
+	u.SetExcluded(alertdefinition.FieldExpressionOrigin)
+	return u
+}
+
+// ClearExpressionOrigin clears the value of the "expression_origin" field.
+func (u *AlertDefinitionUpsert) ClearExpressionOrigin() *AlertDefinitionUpsert {
+	u.SetNull(alertdefinition.FieldExpressionOrigin)
+	return u
+}
+
 // SetResolutionTimeoutSeconds sets the "resolution_timeout_seconds" field.
 func (u *AlertDefinitionUpsert) SetResolutionTimeoutSeconds(v int) *AlertDefinitionUpsert {
 	u.Set(alertdefinition.FieldResolutionTimeoutSeconds, v)
@@ -726,6 +798,48 @@ func (u *AlertDefinitionUpsertOne) UpdateDefinition() *AlertDefinitionUpsertOne 
 func (u *AlertDefinitionUpsertOne) ClearDefinition() *AlertDefinitionUpsertOne {
 	return u.Update(func(s *AlertDefinitionUpsert) {
 		s.ClearDefinition()
+	})
+}
+
+// SetExpression sets the "expression" field.
+func (u *AlertDefinitionUpsertOne) SetExpression(v string) *AlertDefinitionUpsertOne {
+	return u.Update(func(s *AlertDefinitionUpsert) {
+		s.SetExpression(v)
+	})
+}
+
+// UpdateExpression sets the "expression" field to the value that was provided on create.
+func (u *AlertDefinitionUpsertOne) UpdateExpression() *AlertDefinitionUpsertOne {
+	return u.Update(func(s *AlertDefinitionUpsert) {
+		s.UpdateExpression()
+	})
+}
+
+// ClearExpression clears the value of the "expression" field.
+func (u *AlertDefinitionUpsertOne) ClearExpression() *AlertDefinitionUpsertOne {
+	return u.Update(func(s *AlertDefinitionUpsert) {
+		s.ClearExpression()
+	})
+}
+
+// SetExpressionOrigin sets the "expression_origin" field.
+func (u *AlertDefinitionUpsertOne) SetExpressionOrigin(v string) *AlertDefinitionUpsertOne {
+	return u.Update(func(s *AlertDefinitionUpsert) {
+		s.SetExpressionOrigin(v)
+	})
+}
+
+// UpdateExpressionOrigin sets the "expression_origin" field to the value that was provided on create.
+func (u *AlertDefinitionUpsertOne) UpdateExpressionOrigin() *AlertDefinitionUpsertOne {
+	return u.Update(func(s *AlertDefinitionUpsert) {
+		s.UpdateExpressionOrigin()
+	})
+}
+
+// ClearExpressionOrigin clears the value of the "expression_origin" field.
+func (u *AlertDefinitionUpsertOne) ClearExpressionOrigin() *AlertDefinitionUpsertOne {
+	return u.Update(func(s *AlertDefinitionUpsert) {
+		s.ClearExpressionOrigin()
 	})
 }
 
@@ -1112,6 +1226,48 @@ func (u *AlertDefinitionUpsertBulk) UpdateDefinition() *AlertDefinitionUpsertBul
 func (u *AlertDefinitionUpsertBulk) ClearDefinition() *AlertDefinitionUpsertBulk {
 	return u.Update(func(s *AlertDefinitionUpsert) {
 		s.ClearDefinition()
+	})
+}
+
+// SetExpression sets the "expression" field.
+func (u *AlertDefinitionUpsertBulk) SetExpression(v string) *AlertDefinitionUpsertBulk {
+	return u.Update(func(s *AlertDefinitionUpsert) {
+		s.SetExpression(v)
+	})
+}
+
+// UpdateExpression sets the "expression" field to the value that was provided on create.
+func (u *AlertDefinitionUpsertBulk) UpdateExpression() *AlertDefinitionUpsertBulk {
+	return u.Update(func(s *AlertDefinitionUpsert) {
+		s.UpdateExpression()
+	})
+}
+
+// ClearExpression clears the value of the "expression" field.
+func (u *AlertDefinitionUpsertBulk) ClearExpression() *AlertDefinitionUpsertBulk {
+	return u.Update(func(s *AlertDefinitionUpsert) {
+		s.ClearExpression()
+	})
+}
+
+// SetExpressionOrigin sets the "expression_origin" field.
+func (u *AlertDefinitionUpsertBulk) SetExpressionOrigin(v string) *AlertDefinitionUpsertBulk {
+	return u.Update(func(s *AlertDefinitionUpsert) {
+		s.SetExpressionOrigin(v)
+	})
+}
+
+// UpdateExpressionOrigin sets the "expression_origin" field to the value that was provided on create.
+func (u *AlertDefinitionUpsertBulk) UpdateExpressionOrigin() *AlertDefinitionUpsertBulk {
+	return u.Update(func(s *AlertDefinitionUpsert) {
+		s.UpdateExpressionOrigin()
+	})
+}
+
+// ClearExpressionOrigin clears the value of the "expression_origin" field.
+func (u *AlertDefinitionUpsertBulk) ClearExpressionOrigin() *AlertDefinitionUpsertBulk {
+	return u.Update(func(s *AlertDefinitionUpsert) {
+		s.ClearExpressionOrigin()
 	})
 }
 

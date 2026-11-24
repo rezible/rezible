@@ -7,28 +7,39 @@ import { observationGroups, type ReportState, type SourceRecord } from "$feature
 import {
 	closeReasonLabel,
 	FIRST_OBSERVATION_LABEL,
+	investigationLine,
+	type InvestigationLine,
 	muteReasonLabel,
 	RAISED_LABEL,
 	WATCHING_SINCE_LABEL,
 } from "$features/situations/lib/status";
 import { SourceInspection } from "$features/situations/lib/sourceInspection.svelte";
 import { whyPanelState } from "$features/situations/lib/why";
-import { briefSections } from "$features/situations/lib/brief";
+import { briefSections, environmentLabel } from "$features/situations/lib/brief";
 import type { InvestigationOffer } from "../controller.svelte";
 import { SituationNoticesController } from "./situationNotices.svelte";
 
 export type UnderstandingState =
 	| { kind: "loading" }
-	| { kind: "none"; offer: InvestigationOffer }
+	| {
+			kind: "none";
+			offer: InvestigationOffer;
+			/** What the investigation did, or for an open candidate that one can start without raising it. */
+			line: InvestigationLine;
+			/** Set while the investigation budget is used and an investigation could otherwise start. */
+			budgetMessage?: string;
+	  }
 	| { kind: "unavailable" }
 	| { kind: "error" }
 	| {
 			kind: "investigation";
 			run: StatusPresentation;
-			/** The run notice shows the status itself, so the header shows it only without one. */
+			/** The run notice shows the status itself, so the header shows it only without its headline. */
 			showRunStatus: boolean;
+			/** Without a report, the line states what the investigation did instead of the run notice. */
+			showRunHeadline: boolean;
 			/** Shown when no report has been published. */
-			noReportMessage: string;
+			noReportLine: InvestigationLine;
 			pendingFollowUp: boolean;
 			report: ReportState;
 			refreshFailed: boolean;
@@ -48,6 +59,7 @@ export class SituationOverviewController {
 
 	situationAttributes = $derived(this.pageController.situation?.attributes);
 	headerFacts = $derived(this.getHeaderFacts());
+	environment = $derived(environmentLabel(this.pageController.briefLoad));
 	why = $derived(this.situationAttributes ? whyPanelState(this.situationAttributes) : undefined);
 
 	understanding = $derived(this.getUnderstanding());
@@ -89,8 +101,8 @@ export class SituationOverviewController {
 		return this.pageController.longRunning;
 	}
 
-	get raisePending() {
-		return this.pageController.raiseMutation.isPending;
+	get startPending() {
+		return this.pageController.startInvestigationMutation.isPending;
 	}
 
 	get actionPending() {
@@ -109,8 +121,8 @@ export class SituationOverviewController {
 		return this.pageController.briefLoad.kind === "loaded" && this.pageController.briefQuery.isError;
 	}
 
-	raise = () => {
-		this.pageController.raise();
+	startInvestigation = () => {
+		this.pageController.startInvestigation();
 	};
 
 	unmute = () => {
@@ -204,7 +216,16 @@ export class SituationOverviewController {
 			return { kind: "loading" };
 		}
 		if (page.investigationOffer) {
-			return { kind: "none", offer: page.investigationOffer };
+			let budgetMessage: string | undefined;
+			if (page.investigationOffer !== "none") {
+				budgetMessage = page.budgetMessage;
+			}
+			return {
+				kind: "none",
+				offer: page.investigationOffer,
+				line: investigationLine(this.situationAttributes, undefined),
+				budgetMessage,
+			};
 		}
 		if (page.investigationUnavailable) {
 			return { kind: "unavailable" };
@@ -216,24 +237,18 @@ export class SituationOverviewController {
 			return { kind: "loading" };
 		}
 
+		const showRunHeadline = page.reportState.kind !== "none";
 		return {
 			kind: "investigation",
 			run: page.runStatus,
-			showRunStatus: !page.updateNotice,
-			noReportMessage: this.getNoReportMessage(),
+			showRunStatus: !page.updateNotice || !showRunHeadline,
+			showRunHeadline,
+			noReportLine: investigationLine(this.situationAttributes, page.investigationAttributes),
 			pendingFollowUp: page.investigationAttributes.hasPendingWork,
 			report: page.reportState,
 			refreshFailed: page.investigationQuery.isError,
 			href: page.investigationHref,
 		};
-	}
-
-	/** The run notice already says why a failed or stopped investigation has no report. */
-	private getNoReportMessage() {
-		if (this.pageController.investigationAttributes?.activeTurn) {
-			return "The investigation is running. Its report will appear here.";
-		}
-		return "No report has been published yet.";
 	}
 
 	private getTimeline() {

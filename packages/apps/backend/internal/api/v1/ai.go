@@ -25,13 +25,15 @@ type aiHandler struct {
 	agents   rez.AiAgentCatalogue
 	sessions rez.AiAgentSessionService
 	msgs     rez.MessageQueue
+	shutdown rez.ShutdownSignal
 }
 
-func newAiHandler(agents rez.AiAgentCatalogue, sessions rez.AiAgentSessionService, msgs rez.MessageQueue) *aiHandler {
+func newAiHandler(agents rez.AiAgentCatalogue, sessions rez.AiAgentSessionService, msgs rez.MessageQueue, shutdown rez.ShutdownSignal) *aiHandler {
 	return &aiHandler{
 		agents:   agents,
 		sessions: sessions,
 		msgs:     msgs,
+		shutdown: shutdown,
 	}
 }
 
@@ -200,6 +202,10 @@ func (h *aiHandler) StreamAgentSessionEvents(ctx context.Context, req *oapi.Stre
 	// The sender can end the whole stream when the client connection stops accepting writes.
 	streamCtx, cancelStreamContext := context.WithCancel(ctx)
 	defer cancelStreamContext()
+
+	// The stream runs until its client leaves, so shutdown ends it rather than wait for it.
+	stopOnShutdown := context.AfterFunc(h.shutdown.Context(), cancelStreamContext)
+	defer stopOnShutdown()
 
 	// A subscription failure cancels the sender, while a sender failure closes the subscriptions.
 	g, subscriberCtx := errgroup.WithContext(streamCtx)

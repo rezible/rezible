@@ -34,6 +34,7 @@ type AgentProviderReadMutation struct {
 	appendread            jsontext.Value
 	highlight             *[]schematypes.ProviderReadItem
 	appendhighlight       []schematypes.ProviderReadItem
+	highlight_pruned_at   *time.Time
 	error                 *string
 	finished_at           *time.Time
 	clearedFields         map[string]struct{}
@@ -43,8 +44,8 @@ type AgentProviderReadMutation struct {
 	clearedagent_session  bool
 	agent_turn            *uuid.UUID
 	clearedagent_turn     bool
-	service_entity        *uuid.UUID
-	clearedservice_entity bool
+	subject_entity        *uuid.UUID
+	clearedsubject_entity bool
 	integration           *uuid.UUID
 	clearedintegration    bool
 	done                  bool
@@ -372,40 +373,40 @@ func (m *AgentProviderReadMutation) ResetToolName() {
 	m.tool_name = nil
 }
 
-// SetServiceEntityID sets the "service_entity_id" field.
-func (m *AgentProviderReadMutation) SetServiceEntityID(u uuid.UUID) {
-	m.service_entity = &u
+// SetSubjectEntityID sets the "subject_entity_id" field.
+func (m *AgentProviderReadMutation) SetSubjectEntityID(u uuid.UUID) {
+	m.subject_entity = &u
 }
 
-// ServiceEntityID returns the value of the "service_entity_id" field in the mutation.
-func (m *AgentProviderReadMutation) ServiceEntityID() (r uuid.UUID, exists bool) {
-	v := m.service_entity
+// SubjectEntityID returns the value of the "subject_entity_id" field in the mutation.
+func (m *AgentProviderReadMutation) SubjectEntityID() (r uuid.UUID, exists bool) {
+	v := m.subject_entity
 	if v == nil {
 		return
 	}
 	return *v, true
 }
 
-// OldServiceEntityID returns the old "service_entity_id" field's value of the AgentProviderRead entity.
+// OldSubjectEntityID returns the old "subject_entity_id" field's value of the AgentProviderRead entity.
 // If the AgentProviderRead object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *AgentProviderReadMutation) OldServiceEntityID(ctx context.Context) (v uuid.UUID, err error) {
+func (m *AgentProviderReadMutation) OldSubjectEntityID(ctx context.Context) (v uuid.UUID, err error) {
 	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldServiceEntityID is only allowed on UpdateOne operations")
+		return v, errors.New("OldSubjectEntityID is only allowed on UpdateOne operations")
 	}
 	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldServiceEntityID requires an ID field in the mutation")
+		return v, errors.New("OldSubjectEntityID requires an ID field in the mutation")
 	}
 	oldValue, err := m.oldValue(ctx)
 	if err != nil {
-		return v, fmt.Errorf("querying old value for OldServiceEntityID: %w", err)
+		return v, fmt.Errorf("querying old value for OldSubjectEntityID: %w", err)
 	}
-	return oldValue.ServiceEntityID, nil
+	return oldValue.SubjectEntityID, nil
 }
 
-// ResetServiceEntityID resets all changes to the "service_entity_id" field.
-func (m *AgentProviderReadMutation) ResetServiceEntityID() {
-	m.service_entity = nil
+// ResetSubjectEntityID resets all changes to the "subject_entity_id" field.
+func (m *AgentProviderReadMutation) ResetSubjectEntityID() {
+	m.subject_entity = nil
 }
 
 // SetIntegrationID sets the "integration_id" field.
@@ -674,6 +675,55 @@ func (m *AgentProviderReadMutation) ResetHighlight() {
 	delete(m.clearedFields, agentproviderread.FieldHighlight)
 }
 
+// SetHighlightPrunedAt sets the "highlight_pruned_at" field.
+func (m *AgentProviderReadMutation) SetHighlightPrunedAt(t time.Time) {
+	m.highlight_pruned_at = &t
+}
+
+// HighlightPrunedAt returns the value of the "highlight_pruned_at" field in the mutation.
+func (m *AgentProviderReadMutation) HighlightPrunedAt() (r time.Time, exists bool) {
+	v := m.highlight_pruned_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldHighlightPrunedAt returns the old "highlight_pruned_at" field's value of the AgentProviderRead entity.
+// If the AgentProviderRead object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AgentProviderReadMutation) OldHighlightPrunedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldHighlightPrunedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldHighlightPrunedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldHighlightPrunedAt: %w", err)
+	}
+	return oldValue.HighlightPrunedAt, nil
+}
+
+// ClearHighlightPrunedAt clears the value of the "highlight_pruned_at" field.
+func (m *AgentProviderReadMutation) ClearHighlightPrunedAt() {
+	m.highlight_pruned_at = nil
+	m.clearedFields[agentproviderread.FieldHighlightPrunedAt] = struct{}{}
+}
+
+// HighlightPrunedAtCleared returns if the "highlight_pruned_at" field was cleared in this mutation.
+func (m *AgentProviderReadMutation) HighlightPrunedAtCleared() bool {
+	_, ok := m.clearedFields[agentproviderread.FieldHighlightPrunedAt]
+	return ok
+}
+
+// ResetHighlightPrunedAt resets all changes to the "highlight_pruned_at" field.
+func (m *AgentProviderReadMutation) ResetHighlightPrunedAt() {
+	m.highlight_pruned_at = nil
+	delete(m.clearedFields, agentproviderread.FieldHighlightPrunedAt)
+}
+
 // SetError sets the "error" field.
 func (m *AgentProviderReadMutation) SetError(s string) {
 	m.error = &s
@@ -853,31 +903,31 @@ func (m *AgentProviderReadMutation) ResetAgentTurn() {
 	m.clearedagent_turn = false
 }
 
-// ClearServiceEntity clears the "service_entity" edge to the KnowledgeEntity entity.
-func (m *AgentProviderReadMutation) ClearServiceEntity() {
-	m.clearedservice_entity = true
-	m.clearedFields[agentproviderread.FieldServiceEntityID] = struct{}{}
+// ClearSubjectEntity clears the "subject_entity" edge to the KnowledgeEntity entity.
+func (m *AgentProviderReadMutation) ClearSubjectEntity() {
+	m.clearedsubject_entity = true
+	m.clearedFields[agentproviderread.FieldSubjectEntityID] = struct{}{}
 }
 
-// ServiceEntityCleared reports if the "service_entity" edge to the KnowledgeEntity entity was cleared.
-func (m *AgentProviderReadMutation) ServiceEntityCleared() bool {
-	return m.clearedservice_entity
+// SubjectEntityCleared reports if the "subject_entity" edge to the KnowledgeEntity entity was cleared.
+func (m *AgentProviderReadMutation) SubjectEntityCleared() bool {
+	return m.clearedsubject_entity
 }
 
-// ServiceEntityIDs returns the "service_entity" edge IDs in the mutation.
+// SubjectEntityIDs returns the "subject_entity" edge IDs in the mutation.
 // Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
-// ServiceEntityID instead. It exists only for internal usage by the builders.
-func (m *AgentProviderReadMutation) ServiceEntityIDs() (ids []uuid.UUID) {
-	if id := m.service_entity; id != nil {
+// SubjectEntityID instead. It exists only for internal usage by the builders.
+func (m *AgentProviderReadMutation) SubjectEntityIDs() (ids []uuid.UUID) {
+	if id := m.subject_entity; id != nil {
 		ids = append(ids, *id)
 	}
 	return
 }
 
-// ResetServiceEntity resets all changes to the "service_entity" edge.
-func (m *AgentProviderReadMutation) ResetServiceEntity() {
-	m.service_entity = nil
-	m.clearedservice_entity = false
+// ResetSubjectEntity resets all changes to the "subject_entity" edge.
+func (m *AgentProviderReadMutation) ResetSubjectEntity() {
+	m.subject_entity = nil
+	m.clearedsubject_entity = false
 }
 
 // ClearIntegration clears the "integration" edge to the Integration entity.
@@ -941,7 +991,7 @@ func (m *AgentProviderReadMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AgentProviderReadMutation) Fields() []string {
-	fields := make([]string, 0, 14)
+	fields := make([]string, 0, 15)
 	if m.tenant != nil {
 		fields = append(fields, agentproviderread.FieldTenantID)
 	}
@@ -960,8 +1010,8 @@ func (m *AgentProviderReadMutation) Fields() []string {
 	if m.tool_name != nil {
 		fields = append(fields, agentproviderread.FieldToolName)
 	}
-	if m.service_entity != nil {
-		fields = append(fields, agentproviderread.FieldServiceEntityID)
+	if m.subject_entity != nil {
+		fields = append(fields, agentproviderread.FieldSubjectEntityID)
 	}
 	if m.integration != nil {
 		fields = append(fields, agentproviderread.FieldIntegrationID)
@@ -977,6 +1027,9 @@ func (m *AgentProviderReadMutation) Fields() []string {
 	}
 	if m.highlight != nil {
 		fields = append(fields, agentproviderread.FieldHighlight)
+	}
+	if m.highlight_pruned_at != nil {
+		fields = append(fields, agentproviderread.FieldHighlightPrunedAt)
 	}
 	if m.error != nil {
 		fields = append(fields, agentproviderread.FieldError)
@@ -1004,8 +1057,8 @@ func (m *AgentProviderReadMutation) Field(name string) (ent.Value, bool) {
 		return m.AgentTurnID()
 	case agentproviderread.FieldToolName:
 		return m.ToolName()
-	case agentproviderread.FieldServiceEntityID:
-		return m.ServiceEntityID()
+	case agentproviderread.FieldSubjectEntityID:
+		return m.SubjectEntityID()
 	case agentproviderread.FieldIntegrationID:
 		return m.IntegrationID()
 	case agentproviderread.FieldInput:
@@ -1016,6 +1069,8 @@ func (m *AgentProviderReadMutation) Field(name string) (ent.Value, bool) {
 		return m.Read()
 	case agentproviderread.FieldHighlight:
 		return m.Highlight()
+	case agentproviderread.FieldHighlightPrunedAt:
+		return m.HighlightPrunedAt()
 	case agentproviderread.FieldError:
 		return m.Error()
 	case agentproviderread.FieldFinishedAt:
@@ -1041,8 +1096,8 @@ func (m *AgentProviderReadMutation) OldField(ctx context.Context, name string) (
 		return m.OldAgentTurnID(ctx)
 	case agentproviderread.FieldToolName:
 		return m.OldToolName(ctx)
-	case agentproviderread.FieldServiceEntityID:
-		return m.OldServiceEntityID(ctx)
+	case agentproviderread.FieldSubjectEntityID:
+		return m.OldSubjectEntityID(ctx)
 	case agentproviderread.FieldIntegrationID:
 		return m.OldIntegrationID(ctx)
 	case agentproviderread.FieldInput:
@@ -1053,6 +1108,8 @@ func (m *AgentProviderReadMutation) OldField(ctx context.Context, name string) (
 		return m.OldRead(ctx)
 	case agentproviderread.FieldHighlight:
 		return m.OldHighlight(ctx)
+	case agentproviderread.FieldHighlightPrunedAt:
+		return m.OldHighlightPrunedAt(ctx)
 	case agentproviderread.FieldError:
 		return m.OldError(ctx)
 	case agentproviderread.FieldFinishedAt:
@@ -1108,12 +1165,12 @@ func (m *AgentProviderReadMutation) SetField(name string, value ent.Value) error
 		}
 		m.SetToolName(v)
 		return nil
-	case agentproviderread.FieldServiceEntityID:
+	case agentproviderread.FieldSubjectEntityID:
 		v, ok := value.(uuid.UUID)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
-		m.SetServiceEntityID(v)
+		m.SetSubjectEntityID(v)
 		return nil
 	case agentproviderread.FieldIntegrationID:
 		v, ok := value.(uuid.UUID)
@@ -1149,6 +1206,13 @@ func (m *AgentProviderReadMutation) SetField(name string, value ent.Value) error
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetHighlight(v)
+		return nil
+	case agentproviderread.FieldHighlightPrunedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetHighlightPrunedAt(v)
 		return nil
 	case agentproviderread.FieldError:
 		v, ok := value.(string)
@@ -1206,6 +1270,9 @@ func (m *AgentProviderReadMutation) ClearedFields() []string {
 	if m.FieldCleared(agentproviderread.FieldHighlight) {
 		fields = append(fields, agentproviderread.FieldHighlight)
 	}
+	if m.FieldCleared(agentproviderread.FieldHighlightPrunedAt) {
+		fields = append(fields, agentproviderread.FieldHighlightPrunedAt)
+	}
 	if m.FieldCleared(agentproviderread.FieldError) {
 		fields = append(fields, agentproviderread.FieldError)
 	}
@@ -1234,6 +1301,9 @@ func (m *AgentProviderReadMutation) ClearField(name string) error {
 		return nil
 	case agentproviderread.FieldHighlight:
 		m.ClearHighlight()
+		return nil
+	case agentproviderread.FieldHighlightPrunedAt:
+		m.ClearHighlightPrunedAt()
 		return nil
 	case agentproviderread.FieldError:
 		m.ClearError()
@@ -1267,8 +1337,8 @@ func (m *AgentProviderReadMutation) ResetField(name string) error {
 	case agentproviderread.FieldToolName:
 		m.ResetToolName()
 		return nil
-	case agentproviderread.FieldServiceEntityID:
-		m.ResetServiceEntityID()
+	case agentproviderread.FieldSubjectEntityID:
+		m.ResetSubjectEntityID()
 		return nil
 	case agentproviderread.FieldIntegrationID:
 		m.ResetIntegrationID()
@@ -1284,6 +1354,9 @@ func (m *AgentProviderReadMutation) ResetField(name string) error {
 		return nil
 	case agentproviderread.FieldHighlight:
 		m.ResetHighlight()
+		return nil
+	case agentproviderread.FieldHighlightPrunedAt:
+		m.ResetHighlightPrunedAt()
 		return nil
 	case agentproviderread.FieldError:
 		m.ResetError()
@@ -1307,8 +1380,8 @@ func (m *AgentProviderReadMutation) AddedEdges() []string {
 	if m.agent_turn != nil {
 		edges = append(edges, agentproviderread.EdgeAgentTurn)
 	}
-	if m.service_entity != nil {
-		edges = append(edges, agentproviderread.EdgeServiceEntity)
+	if m.subject_entity != nil {
+		edges = append(edges, agentproviderread.EdgeSubjectEntity)
 	}
 	if m.integration != nil {
 		edges = append(edges, agentproviderread.EdgeIntegration)
@@ -1332,8 +1405,8 @@ func (m *AgentProviderReadMutation) AddedIDs(name string) []ent.Value {
 		if id := m.agent_turn; id != nil {
 			return []ent.Value{*id}
 		}
-	case agentproviderread.EdgeServiceEntity:
-		if id := m.service_entity; id != nil {
+	case agentproviderread.EdgeSubjectEntity:
+		if id := m.subject_entity; id != nil {
 			return []ent.Value{*id}
 		}
 	case agentproviderread.EdgeIntegration:
@@ -1368,8 +1441,8 @@ func (m *AgentProviderReadMutation) ClearedEdges() []string {
 	if m.clearedagent_turn {
 		edges = append(edges, agentproviderread.EdgeAgentTurn)
 	}
-	if m.clearedservice_entity {
-		edges = append(edges, agentproviderread.EdgeServiceEntity)
+	if m.clearedsubject_entity {
+		edges = append(edges, agentproviderread.EdgeSubjectEntity)
 	}
 	if m.clearedintegration {
 		edges = append(edges, agentproviderread.EdgeIntegration)
@@ -1387,8 +1460,8 @@ func (m *AgentProviderReadMutation) EdgeCleared(name string) bool {
 		return m.clearedagent_session
 	case agentproviderread.EdgeAgentTurn:
 		return m.clearedagent_turn
-	case agentproviderread.EdgeServiceEntity:
-		return m.clearedservice_entity
+	case agentproviderread.EdgeSubjectEntity:
+		return m.clearedsubject_entity
 	case agentproviderread.EdgeIntegration:
 		return m.clearedintegration
 	}
@@ -1408,8 +1481,8 @@ func (m *AgentProviderReadMutation) ClearEdge(name string) error {
 	case agentproviderread.EdgeAgentTurn:
 		m.ClearAgentTurn()
 		return nil
-	case agentproviderread.EdgeServiceEntity:
-		m.ClearServiceEntity()
+	case agentproviderread.EdgeSubjectEntity:
+		m.ClearSubjectEntity()
 		return nil
 	case agentproviderread.EdgeIntegration:
 		m.ClearIntegration()
@@ -1431,8 +1504,8 @@ func (m *AgentProviderReadMutation) ResetEdge(name string) error {
 	case agentproviderread.EdgeAgentTurn:
 		m.ResetAgentTurn()
 		return nil
-	case agentproviderread.EdgeServiceEntity:
-		m.ResetServiceEntity()
+	case agentproviderread.EdgeSubjectEntity:
+		m.ResetSubjectEntity()
 		return nil
 	case agentproviderread.EdgeIntegration:
 		m.ResetIntegration()

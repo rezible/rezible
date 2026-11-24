@@ -11,8 +11,6 @@ import (
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/test"
 	"github.com/stretchr/testify/suite"
-
-	"github.com/rezible/rezible/test/mocks"
 )
 
 type OrganizationsServiceSuite struct {
@@ -27,9 +25,8 @@ func (s *OrganizationsServiceSuite) TestSetPreferencesSetsTimestamp() {
 	tenantCtx, tdb := s.SetupTestDatabase()
 	organizationID, organizationErr := tdb.Client(tenantCtx).Organization.Query().OnlyID(tenantCtx)
 	s.Require().NoError(organizationErr)
-	jobs := mocks.NewMockJobService(s.T())
 
-	orgs, serviceErr := NewOrganizationService(tdb, jobs)
+	orgs, serviceErr := NewOrganizationService(tdb)
 	s.Require().NoError(serviceErr)
 	setupAt := time.Date(2026, 6, 4, 9, 30, 0, 0, time.UTC)
 
@@ -54,7 +51,7 @@ func (s *OrganizationsServiceSuite) TestTurningOffIncidentManagementNeedsNoUnres
 	client := tdb.Client(tenantCtx)
 	organizationID, organizationErr := client.Organization.Query().OnlyID(tenantCtx)
 	s.Require().NoError(organizationErr)
-	orgs, serviceErr := NewOrganizationService(tdb, mocks.NewMockJobService(s.T()))
+	orgs, serviceErr := NewOrganizationService(tdb)
 	s.Require().NoError(serviceErr)
 
 	_, enableErr := orgs.SetPreferences(tenantCtx, organizationID, func(m *ent.OrganizationPreferencesMutation) {

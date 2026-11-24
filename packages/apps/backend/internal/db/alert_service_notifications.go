@@ -140,6 +140,8 @@ func (s *AlertService) upsertAndLockAlertDefinition(ctx context.Context, n *aler
 		SetTitle(n.definition.Title).
 		SetDescription(n.definition.Description).
 		SetDefinition(n.definition.Definition).
+		SetExpression(n.definition.Expression).
+		SetExpressionOrigin(n.definition.ExpressionOrigin).
 		SetResolutionTimeoutSeconds(timeoutSeconds).
 		SetMetadataObservedAt(n.occurredAt).
 		SetMetadataEventRef(n.event.ProviderEventRef)
@@ -162,6 +164,8 @@ func (s *AlertService) applyAlertDefinitionMetadata(ctx context.Context, definit
 		SetTitle(n.definition.Title).
 		SetDescription(n.definition.Description).
 		SetDefinition(n.definition.Definition).
+		SetExpression(n.definition.Expression).
+		SetExpressionOrigin(n.definition.ExpressionOrigin).
 		SetMetadataObservedAt(n.occurredAt).
 		SetMetadataEventRef(n.event.ProviderEventRef)
 	if timeout := n.definition.ResolutionTimeoutSeconds; timeout != nil {
@@ -211,7 +215,9 @@ func (s *AlertService) recordAlertWindow(ctx context.Context, definition *ent.Al
 		return nil, fmt.Errorf("query newest alert window notification: %w", newestErr)
 	}
 	if newest == nil || n.isAtLeast(newest.OccurredAt, newest.ProviderEventRef) {
-		update.SetLabels(n.instance.Labels).SetSummary(n.instance.Summary)
+		update.SetLabels(n.instance.Labels).
+			SetEnvironment(n.instance.Environment).
+			SetSummary(n.instance.Summary)
 	}
 	updated, updateErr := update.Save(ctx)
 	if updateErr != nil {
@@ -261,6 +267,7 @@ func (s *AlertService) createAlertWindow(ctx context.Context, definition *ent.Al
 		SetInstanceKey(n.instanceKey).
 		SetGroupingKey(projections.AlertGroupingKey(episode.IdentityGroupLabels, n.instance.Labels, n.instanceKey)).
 		SetLabels(n.instance.Labels).
+		SetEnvironment(n.instance.Environment).
 		SetSummary(n.instance.Summary).
 		SetSeverity(n.instance.Severity).
 		SetFiredAt(n.start).

@@ -32,11 +32,11 @@ type KnowledgeReference struct {
 var KnowledgeEntityReferences = []KnowledgeReference{
 	{
 		Table:  "agent_provider_reads",
-		Column: "service_entity_id",
+		Column: "subject_entity_id",
 		Update: func(ctx context.Context, client *Client, where func(*sql.Selector), id uuid.UUID) error {
 			update := client.AgentProviderRead.Update().
 				Where(predicate.AgentProviderRead(where)).
-				SetServiceEntityID(id)
+				SetSubjectEntityID(id)
 			return update.Exec(ctx)
 		},
 	},
@@ -249,7 +249,7 @@ type KnowledgeReferenceField struct {
 // relationship, the knowledge graph's own included, by schema type.
 var KnowledgeReferenceFields = map[string][]KnowledgeReferenceField{
 	"AgentProviderRead": {
-		{Name: "service_entity_id"},
+		{Name: "subject_entity_id"},
 	},
 	"AlertDefinition": {
 		{Name: "knowledge_entity_id"},

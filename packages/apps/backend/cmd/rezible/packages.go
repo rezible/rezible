@@ -24,7 +24,6 @@ import (
 	"github.com/rezible/rezible/internal/integrations/alertmanager"
 	"github.com/rezible/rezible/internal/integrations/demo"
 	"github.com/rezible/rezible/internal/integrations/github"
-	"github.com/rezible/rezible/internal/integrations/google"
 	"github.com/rezible/rezible/internal/integrations/grafana"
 	"github.com/rezible/rezible/internal/integrations/slack"
 	"github.com/rezible/rezible/internal/integrations/slack/slackagent"
@@ -178,6 +177,7 @@ var pkgGenkit = do.Package(
 			do.MustInvoke[rez.InvestigationOutputService](i),
 			do.MustInvoke[rez.KnowledgeGraphQueryService](i),
 			do.MustInvoke[rez.SituationService](i),
+			do.MustInvoke[rez.AlertService](i),
 			do.MustInvoke[rez.ChangePointService](i),
 			do.MustInvoke[rez.IntegrationService](i),
 			do.MustInvoke[rez.AgentProviderReadService](i),
@@ -264,16 +264,6 @@ var pkgIntegrations = do.Package(
 		)
 	}),
 
-	do.Lazy(func(i do.Injector) (*google.Integration, error) {
-		return google.MakeIntegration(
-			do.MustInvoke[rez.Config](i),
-			do.MustInvoke[rez.UserService](i),
-			do.MustInvoke[rez.IntegrationInstallationLookup](i),
-			do.MustInvoke[rez.IncidentDetailsService](i),
-			do.MustInvoke[rez.EventsService](i),
-		)
-	}),
-
 	do.Lazy(func(i do.Injector) (*slackintegration.AppServiceDependencies, error) {
 		return &slackintegration.AppServiceDependencies{
 			MessageQueue:                 do.MustInvoke[rez.MessageQueue](i),
@@ -323,7 +313,6 @@ var pkgIntegrations = do.Package(
 		return []rez.IntegrationDefinition{
 			do.MustInvoke[*alertmanager.Integration](i),
 			do.MustInvoke[*demoprovider.Integration](i),
-			do.MustInvoke[*google.Integration](i),
 			do.MustInvoke[*github.Integration](i),
 			do.MustInvoke[*grafana.Integration](i),
 			do.MustInvoke[*slackagent.Integration](i),
@@ -421,10 +410,15 @@ var pkgDatabase = do.Package(
 	}),
 
 	do.Lazy(func(i do.Injector) (rez.OrganizationService, error) {
-		return db.NewOrganizationService(
+		return db.NewOrganizationService(do.MustInvoke[rez.Database](i))
+	}),
+
+	do.Lazy(func(i do.Injector) (rez.TenantService, error) {
+		return db.NewTenantService(
 			do.MustInvoke[rez.Database](i),
 			do.MustInvoke[rez.JobService](i),
-		)
+			do.MustInvoke[rez.MessageQueue](i),
+		), nil
 	}),
 
 	do.Lazy(func(i do.Injector) (rez.UserService, error) {
@@ -532,6 +526,7 @@ var pkgDatabase = do.Package(
 			do.MustInvoke[rez.ChangePointService](i),
 			do.MustInvoke[rez.KnowledgeProposalService](i),
 			do.MustInvoke[rez.IntegrationService](i),
+			do.MustInvoke[rez.AlertService](i),
 		)
 	}),
 
@@ -557,6 +552,10 @@ var pkgDatabase = do.Package(
 		)
 	}),
 	do.Bind[*db.RetrospectiveService, rez.RetrospectiveService](),
+
+	do.Lazy(func(i do.Injector) (rez.InboxService, error) {
+		return db.NewInboxService(do.MustInvoke[rez.Database](i))
+	}),
 
 	do.Lazy(func(i do.Injector) (rez.TaskService, error) {
 		return db.NewTaskService(do.MustInvoke[rez.Database](i))
@@ -597,28 +596,20 @@ var pkgDatabase = do.Package(
 		)
 	}),
 
-	do.Lazy(func(i do.Injector) (rez.AiAgentSessionService, error) {
+	do.Lazy(func(i do.Injector) (*db.AiAgentSessionService, error) {
 		return db.NewAiAgentSessionService(
 			do.MustInvoke[rez.Database](i),
 			do.MustInvoke[rez.JobService](i),
 			do.MustInvoke[rez.MessageQueue](i),
 		)
 	}),
+	do.Bind[*db.AiAgentSessionService, rez.AiAgentSessionService](),
 
 	do.Lazy(func(i do.Injector) (rez.AgentProviderReadService, error) {
 		return db.NewAgentProviderReadService(
 			do.MustInvoke[rez.Database](i),
 			do.MustInvoke[rez.Clock](i),
 		), nil
-	}),
-
-	do.Lazy(func(i do.Injector) (jobs.Worker[jobs.StartAgentSession], error) {
-		return db.NewStartAgentSessionWorker(
-			do.MustInvoke[rez.Config](i).AI,
-			do.MustInvoke[rez.Database](i),
-			do.MustInvoke[rez.AiAgentCatalogue](i),
-			do.MustInvoke[rez.AiAgentSessionService](i),
-		)
 	}),
 
 	do.Lazy(func(i do.Injector) (jobs.Worker[jobs.InvokeAgentTurn], error) {
@@ -643,6 +634,7 @@ var pkgDatabase = do.Package(
 			do.MustInvoke[rez.JobService](i),
 			do.MustInvoke[rez.MessageQueue](i),
 			do.MustInvoke[rez.InvestigationService](i),
+			do.MustInvoke[rez.AiAgentSessionService](i),
 			do.MustInvoke[rez.SystemAnalysisService](i),
 			do.MustInvoke[rez.KnowledgeGraphQueryService](i),
 			do.MustInvoke[rezai.JudgeSituationCandidateWorkflow](i),
@@ -667,9 +659,9 @@ var pkgDatabase = do.Package(
 			do.MustInvoke[rez.Config](i),
 			do.MustInvoke[rez.Clock](i),
 			do.MustInvoke[rez.JobService](i),
-			do.MustInvoke[rez.MessageQueue](i),
 			do.MustInvoke[rez.SituationBriefService](i),
 			do.MustInvoke[rez.InvestigationOutputService](i),
+			do.MustInvoke[rez.InvestigationService](i),
 			do.MustInvoke[rez.IntegrationService](i),
 			do.MustInvoke[rez.OrganizationService](i),
 		), nil
@@ -712,6 +704,7 @@ var pkgOpenApiV1 = do.Package(
 			do.MustInvoke[rez.AiAgentCatalogue](i),
 			do.MustInvoke[rez.AiAgentSessionService](i),
 			do.MustInvoke[rez.MessageQueue](i),
+			do.MustInvoke[rez.ShutdownSignal](i),
 			do.MustInvoke[rez.AlertService](i),
 			do.MustInvoke[rez.OrganizationService](i),
 			do.MustInvoke[rez.UserService](i),
@@ -737,11 +730,15 @@ var pkgOpenApiV1 = do.Package(
 			do.MustInvoke[rez.SituationService](i),
 			do.MustInvoke[rez.SituationBriefService](i),
 			do.MustInvoke[rez.SituationNoticeService](i),
+			do.MustInvoke[rez.InboxService](i),
 		), nil
 	}),
 
 	do.Lazy(func(i do.Injector) (oapiv1.API, error) {
-		return oapiv1.MakeApi(do.MustInvoke[oapiv1.Handler](i)), nil
+		return oapiv1.MakeApi(
+			do.MustInvoke[oapiv1.Handler](i),
+			do.MustInvoke[rez.Config](i).App.EnableUnfinishedFeatures,
+		), nil
 	}),
 
 	do.Lazy(func(i do.Injector) (openapi.Adapter, error) {
@@ -824,7 +821,6 @@ var pkgJobs = do.Package(
 		p := newJobDefinitionProvider(i)
 
 		p.addProvidedArgs[jobs.ReconcileInvestigation]()
-		p.addProvidedArgs[jobs.StartAgentSession]()
 		p.addProvidedArgs[jobs.InvokeAgentTurn]()
 		p.addProvidedArgs[jobs.SyncIntegrationSourceEvents]()
 
@@ -832,9 +828,6 @@ var pkgJobs = do.Package(
 		p.addInvokedProviderFunc(db.NewProcessProviderEventWorker)
 		p.addInvokedProviderFunc(db.NewProjectNormalizedEventWorker)
 		p.addInvokedProviderFunc(db.NewReobserveNormalizedEventWorker)
-		p.addInvokedProviderFunc(db.NewSendIncidentDebriefRequestsWorker)
-		p.addInvokedProviderFunc(db.NewGenerateIncidentDebriefResponseWorker)
-		p.addInvokedProviderFunc(db.NewGenerateIncidentDebriefSuggestionsWorker)
 		p.addInvokedProviderFunc(db.NewScanOncallShiftsWorker)
 		p.addInvokedProviderFunc(db.NewSettleAlertEpisodeWorker)
 		p.addInvokedProviderFunc(db.NewProcessSituationObservationWorker)
@@ -845,7 +838,9 @@ var pkgJobs = do.Package(
 		p.addInvokedProviderFunc(db.NewGenerateShiftMetricsWorker)
 		p.addInvokedProviderFunc(db.NewSyncScheduledIntegrationSourcesWorker)
 		p.addInvokedProviderFunc(db.NewSyncSituationNoticesWorker)
+		p.addInvokedProviderFunc(db.NewDeliverSituationNoticeWorker)
 		p.addInvokedProviderFunc(db.NewDeleteExpiredAuthSessionsWorker)
+		p.addInvokedProviderFunc(db.NewPruneAgentTranscriptsWorker)
 		p.add(db.NewSendReviewRequestMessageWorker(
 			do.MustInvoke[rez.Database](i),
 			do.MustInvoke[rez.Config](i),
@@ -861,8 +856,9 @@ var pkgJobs = do.Package(
 
 	do.Lazy(func(i do.Injector) ([]*jobs.PeriodicJob, error) {
 		periodicJobs := []*jobs.PeriodicJob{
-			jobs.MakePeriodicIntervalJob[jobs.SyncScheduledIntegrationSources](time.Hour, nil),
+			jobs.MakePeriodicIntervalJob[jobs.SyncScheduledIntegrationSources](time.Hour, &jobs.PeriodicJobOpts{RunOnStart: true}),
 			jobs.MakePeriodicIntervalJob[jobs.DeleteExpiredAuthSessions](24*time.Hour, &jobs.PeriodicJobOpts{RunOnStart: true}),
+			jobs.MakePeriodicIntervalJob[jobs.PruneAgentTranscripts](24*time.Hour, &jobs.PeriodicJobOpts{RunOnStart: true}),
 		}
 		return periodicJobs, nil
 	}),

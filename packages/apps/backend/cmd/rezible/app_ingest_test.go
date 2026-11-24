@@ -26,9 +26,9 @@ func (s *BackendSuite) TestIngestAndQuery() {
 	pipeline, pipelineErr := ah.app.invoke[rez.ProviderEventPipelineService]()
 	s.Require().NoError(pipelineErr, "resolve provider pipeline")
 
-	// Queue the delivery and wait for the real process and projection workers.
+	// Queue the delivery and settle the real process and projection workers.
 	s.Require().NoError(pipeline.Ingest(ctx, event), "ingest demo user delivery")
-	ah.AwaitProviderEvents(ctx)
+	ah.Settle(ctx)
 
 	queryUser := ah.Client(ctx).User.Query().Where(usr.Email(eventUser.Email))
 	projectedUser, userErr := queryUser.Only(ctx)

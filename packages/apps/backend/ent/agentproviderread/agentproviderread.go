@@ -29,8 +29,8 @@ const (
 	FieldAgentTurnID = "agent_turn_id"
 	// FieldToolName holds the string denoting the tool_name field in the database.
 	FieldToolName = "tool_name"
-	// FieldServiceEntityID holds the string denoting the service_entity_id field in the database.
-	FieldServiceEntityID = "service_entity_id"
+	// FieldSubjectEntityID holds the string denoting the subject_entity_id field in the database.
+	FieldSubjectEntityID = "subject_entity_id"
 	// FieldIntegrationID holds the string denoting the integration_id field in the database.
 	FieldIntegrationID = "integration_id"
 	// FieldInput holds the string denoting the input field in the database.
@@ -41,6 +41,8 @@ const (
 	FieldRead = "read"
 	// FieldHighlight holds the string denoting the highlight field in the database.
 	FieldHighlight = "highlight"
+	// FieldHighlightPrunedAt holds the string denoting the highlight_pruned_at field in the database.
+	FieldHighlightPrunedAt = "highlight_pruned_at"
 	// FieldError holds the string denoting the error field in the database.
 	FieldError = "error"
 	// FieldFinishedAt holds the string denoting the finished_at field in the database.
@@ -51,8 +53,8 @@ const (
 	EdgeAgentSession = "agent_session"
 	// EdgeAgentTurn holds the string denoting the agent_turn edge name in mutations.
 	EdgeAgentTurn = "agent_turn"
-	// EdgeServiceEntity holds the string denoting the service_entity edge name in mutations.
-	EdgeServiceEntity = "service_entity"
+	// EdgeSubjectEntity holds the string denoting the subject_entity edge name in mutations.
+	EdgeSubjectEntity = "subject_entity"
 	// EdgeIntegration holds the string denoting the integration edge name in mutations.
 	EdgeIntegration = "integration"
 	// Table holds the table name of the agentproviderread in the database.
@@ -78,13 +80,13 @@ const (
 	AgentTurnInverseTable = "agent_turns"
 	// AgentTurnColumn is the table column denoting the agent_turn relation/edge.
 	AgentTurnColumn = "agent_turn_id"
-	// ServiceEntityTable is the table that holds the service_entity relation/edge.
-	ServiceEntityTable = "agent_provider_reads"
-	// ServiceEntityInverseTable is the table name for the KnowledgeEntity entity.
+	// SubjectEntityTable is the table that holds the subject_entity relation/edge.
+	SubjectEntityTable = "agent_provider_reads"
+	// SubjectEntityInverseTable is the table name for the KnowledgeEntity entity.
 	// It exists in this package in order to avoid circular dependency with the "knowledgeentity" package.
-	ServiceEntityInverseTable = "knowledge_entities"
-	// ServiceEntityColumn is the table column denoting the service_entity relation/edge.
-	ServiceEntityColumn = "service_entity_id"
+	SubjectEntityInverseTable = "knowledge_entities"
+	// SubjectEntityColumn is the table column denoting the subject_entity relation/edge.
+	SubjectEntityColumn = "subject_entity_id"
 	// IntegrationTable is the table that holds the integration relation/edge.
 	IntegrationTable = "agent_provider_reads"
 	// IntegrationInverseTable is the table name for the Integration entity.
@@ -103,12 +105,13 @@ var Columns = []string{
 	FieldAgentSessionID,
 	FieldAgentTurnID,
 	FieldToolName,
-	FieldServiceEntityID,
+	FieldSubjectEntityID,
 	FieldIntegrationID,
 	FieldInput,
 	FieldStatus,
 	FieldRead,
 	FieldHighlight,
+	FieldHighlightPrunedAt,
 	FieldError,
 	FieldFinishedAt,
 }
@@ -208,9 +211,9 @@ func ByToolName(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldToolName, opts...).ToFunc()
 }
 
-// ByServiceEntityID orders the results by the service_entity_id field.
-func ByServiceEntityID(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldServiceEntityID, opts...).ToFunc()
+// BySubjectEntityID orders the results by the subject_entity_id field.
+func BySubjectEntityID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSubjectEntityID, opts...).ToFunc()
 }
 
 // ByIntegrationID orders the results by the integration_id field.
@@ -221,6 +224,11 @@ func ByIntegrationID(opts ...sql.OrderTermOption) OrderOption {
 // ByStatus orders the results by the status field.
 func ByStatus(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldStatus, opts...).ToFunc()
+}
+
+// ByHighlightPrunedAt orders the results by the highlight_pruned_at field.
+func ByHighlightPrunedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldHighlightPrunedAt, opts...).ToFunc()
 }
 
 // ByError orders the results by the error field.
@@ -254,10 +262,10 @@ func ByAgentTurnField(field string, opts ...sql.OrderTermOption) OrderOption {
 	}
 }
 
-// ByServiceEntityField orders the results by service_entity field.
-func ByServiceEntityField(field string, opts ...sql.OrderTermOption) OrderOption {
+// BySubjectEntityField orders the results by subject_entity field.
+func BySubjectEntityField(field string, opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
-		sqlgraph.OrderByNeighborTerms(s, newServiceEntityStep(), sql.OrderByField(field, opts...))
+		sqlgraph.OrderByNeighborTerms(s, newSubjectEntityStep(), sql.OrderByField(field, opts...))
 	}
 }
 
@@ -288,11 +296,11 @@ func newAgentTurnStep() *sqlgraph.Step {
 		sqlgraph.Edge(sqlgraph.M2O, true, AgentTurnTable, AgentTurnColumn),
 	)
 }
-func newServiceEntityStep() *sqlgraph.Step {
+func newSubjectEntityStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
-		sqlgraph.To(ServiceEntityInverseTable, FieldID),
-		sqlgraph.Edge(sqlgraph.M2O, false, ServiceEntityTable, ServiceEntityColumn),
+		sqlgraph.To(SubjectEntityInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.M2O, false, SubjectEntityTable, SubjectEntityColumn),
 	)
 }
 func newIntegrationStep() *sqlgraph.Step {

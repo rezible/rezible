@@ -74,6 +74,37 @@ func (s *IntegrationsSuite) TestLookupLogSourceChoosesOneInstallation() {
 	})
 }
 
+func (s *IntegrationsSuite) TestLookupAlertingRuleSourceRequiresOneMatchingRule() {
+	const expression = "errors > 0.05"
+	matching := newFakeMetricReader(nil, AlertingRule{Name: "HighErrors", Query: expression})
+	alsoMatching := newFakeMetricReader(nil, AlertingRule{Name: "HighErrors", Query: expression})
+	otherExpression := newFakeMetricReader(nil, AlertingRule{Name: "HighErrors", Query: "errors > 0.1"})
+	otherName := newFakeMetricReader(nil, AlertingRule{Name: "LowErrors", Query: expression})
+	unavailable := newFakeMetricReader(errors.New("no metrics data source configured"), AlertingRule{Name: "HighErrors", Query: expression})
+	lookup := func(installed ...rez.InstalledIntegration) (*MetricSource, error) {
+		getter := fakeInstallationGetter{all: installed}
+		return LookupAlertingRuleSource(s.T().Context(), getter, "HighErrors", expression)
+	}
+
+	source, lookupErr := lookup(otherExpression, matching, otherName, unavailable, &fakeInstallation{})
+	s.Require().NoError(lookupErr)
+	s.Same(matching.intg, source.Installation)
+
+	_, mismatchErr := lookup(otherExpression, otherName)
+	s.ErrorIs(mismatchErr, ErrNoAlertingRule)
+	_, severalErr := lookup(matching, alsoMatching)
+	s.ErrorIs(severalErr, ErrSeveralAlertingRuleSources)
+
+	var reason *UnavailableError
+	_, noneErr := lookup(&fakeInstallation{})
+	s.Require().ErrorAs(noneErr, &reason)
+	s.Equal("no metrics source is connected", reason.Reason)
+	_, unavailableErr := lookup(unavailable)
+	s.Require().ErrorAs(unavailableErr, &reason)
+	s.Equal("no metrics data source configured", reason.Reason)
+	s.Zero(unavailable.listed, "an unavailable source is not asked for rules")
+}
+
 type fakeInstallationGetter struct {
 	installed rez.InstalledIntegration
 	all       []rez.InstalledIntegration
@@ -167,4 +198,39 @@ func (s *IntegrationsSuite) TestDirectMessageSendersDescription() {
 		s.Equal(tc.description, description, name)
 		s.Equal(tc.known, known, name)
 	}
+}
+
+// fakeMetricReader is an installation that reports alerting rules, unless unavailable says why it cannot read
+// metrics.
+type fakeMetricReader struct {
+	fakeInstallation
+	intg        *ent.Integration
+	unavailable error
+	rules       []AlertingRule
+	listed      int
+}
+
+func newFakeMetricReader(unavailable error, rules ...AlertingRule) *fakeMetricReader {
+	return &fakeMetricReader{intg: &ent.Integration{ID: uuid.New(), Name: "fake"}, unavailable: unavailable, rules: rules}
+}
+
+func (r *fakeMetricReader) Integration() *ent.Integration {
+	return r.intg
+}
+
+func (r *fakeMetricReader) ListMetricNames(context.Context, MetricNamesParams) (*MetricNamesResult, error) {
+	return &MetricNamesResult{}, nil
+}
+
+func (r *fakeMetricReader) QueryMetricRange(context.Context, MetricRangeParams) (*MetricRangeResult, error) {
+	return &MetricRangeResult{}, nil
+}
+
+func (r *fakeMetricReader) ListAlertingRules(_ context.Context, alertName string) ([]AlertingRule, error) {
+	r.listed++
+	return slices.DeleteFunc(slices.Clone(r.rules), func(rule AlertingRule) bool { return rule.Name != alertName }), nil
+}
+
+func (r *fakeMetricReader) CheckMetricsAvailable() error {
+	return r.unavailable
 }

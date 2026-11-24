@@ -123,20 +123,5 @@ export default {
 			name: "07-signal-events",
 			caption: "Recent Activity view after switching from signal overview.",
 		},
-		{
-			action: "click",
-			selector: '[data-slot="feature-navigation-link"][href$="/incidents"]',
-		},
-		{
-			action: "waitFor",
-			selector: '[data-slot="feature-navigation-link"][href$="/incidents"][aria-current="page"]',
-			state: "visible",
-		},
-		{
-			action: "screenshot",
-			name: "08-signal-incidents",
-			caption:
-				"Known unfinished Incidents view for context; incompleteness alone is excluded from findings.",
-		},
 	],
 } satisfies JourneyPlan;

@@ -42,6 +42,7 @@ const deployment = (
 
 const brief = (overrides: Partial<SituationBrief> = {}): SituationBrief => ({
 	services: [service("checkout", "checkout-api")],
+	environments: [],
 	changes: {
 		available: true,
 		unavailableReason: "",
@@ -50,7 +51,12 @@ const brief = (overrides: Partial<SituationBrief> = {}): SituationBrief => ({
 		end: "2026-10-15T12:00:00Z",
 		services: [{ serviceId: "checkout", unavailableReason: "", deployments: [], limits: [] }],
 	},
-	unseen: [{ kind: "not_read", text: "Rezible does not read metrics or traces yet." }],
+	unseen: [
+		{
+			kind: "not_read",
+			text: "Rezible reads only each alert's own metric, not other metrics or traces.",
+		},
+	],
 	...overrides,
 });
 
@@ -226,7 +232,7 @@ test("checkedState lists the latest report's provider reads in citation order wi
 			toolName,
 			integrationProvider: "provider-a",
 			integrationDisplayName: "Logs",
-			serviceName: "checkout-api",
+			subjectName: "checkout-api",
 			start: "2026-10-15T09:00:00Z",
 			end: "2026-10-15T10:00:00Z",
 			query: '{service="checkout-api"}',
@@ -234,6 +240,7 @@ test("checkedState lists the latest report's provider reads in citation order wi
 			sourceUrl: "https://logs.example/explore",
 			status: "succeeded",
 			highlight,
+			highlightPrunedAt: null,
 		},
 	});
 	const search = read("search", "search_logs", [
@@ -261,7 +268,7 @@ test("checkedState lists the latest report's provider reads in citation order wi
 		kind: "none_cited",
 	});
 	const shared = {
-		serviceName: "checkout-api",
+		subjectName: "checkout-api",
 		integration: "Logs",
 		range: expect.any(String),
 		query: '{service="checkout-api"}',
@@ -269,6 +276,7 @@ test("checkedState lists the latest report's provider reads in citation order wi
 		sourceUrl: "https://logs.example/explore",
 		sourceLabel: "Open in Logs",
 		failed: false,
+		highlightRemoved: false,
 	};
 	const state = checkedState(withReads);
 	// The views carry nothing to expand: only what is shown.
@@ -308,7 +316,10 @@ test("unseenState lists every entry, and is unavailable when the brief is", () =
 	const value = brief({
 		unseen: [
 			{ kind: "source_unavailable", text: "Logs cannot be read: no logs integration installed." },
-			{ kind: "not_read", text: "Rezible does not read metrics or traces yet." },
+			{
+				kind: "not_read",
+				text: "Rezible reads only each alert's own metric, not other metrics or traces.",
+			},
 		],
 	});
 

@@ -1,5 +1,5 @@
 import { expect, mock, test } from "bun:test";
-import type { ActivityRecord, InboxItem } from "$lib/api";
+import type { InboxItem } from "$lib/api";
 
 // SvelteKit's $app modules are unavailable under bun; resolve route IDs literally.
 mock.module("$app/paths", () => ({
@@ -9,75 +9,45 @@ mock.module("$app/paths", () => ({
 			.replace(/\[(\w+)(=\w+)?\]/g, (_, name) => params[name] ?? ""),
 }));
 
-const { activityHref, activityRow, inboxItemHref, inboxRow } = await import("./model");
-
-const now = Date.parse("2026-05-14T12:00:00Z");
+const { inboxRow } = await import("./model");
 
 const inboxItem = (attributes: Partial<InboxItem["attributes"]>): InboxItem => ({
 	id: "item",
-	attributes: {
-		context: "",
-		kind: "task",
-		occurredAt: "2026-05-14T10:00:00Z",
-		reason: "Assigned to you",
-		state: "open",
-		targetKind: "task",
-		title: "Follow up",
-		...attributes,
-	},
+	attributes: { kind: "catalogue_match", occurredAt: "2026-05-14T10:00:00Z", ...attributes },
 });
 
-const activity = (attributes: Partial<ActivityRecord["attributes"]>): ActivityRecord => ({
-	id: "activity",
-	attributes: {
-		explanation: "",
-		occurredAt: "2026-05-14T11:00:00Z",
-		recordId: "record",
-		recordKind: "incident-update",
-		scope: "team",
-		title: "Update",
-		...attributes,
-	},
-});
+test("each inbox item links to where its decision is made", () => {
+	const href = (attributes: Partial<InboxItem["attributes"]>) => inboxRow(inboxItem(attributes))?.href;
 
-test("inboxItemHref maps each target kind", () => {
-	expect(inboxItemHref(inboxItem({ targetKind: "task", targetId: "t1" }))).toBeUndefined();
-	expect(inboxItemHref(inboxItem({ targetKind: "normalized-event", targetId: "e1" }))).toBe("/events/e1");
-	expect(inboxItemHref(inboxItem({ targetKind: "discussion-thread", incidentId: "i1" }))).toBe(
-		"/incidents/i1/report"
-	);
-	expect(inboxItemHref(inboxItem({ targetKind: "discussion-thread" }))).toBeUndefined();
-	expect(inboxItemHref(inboxItem({ targetKind: "maintenance-request", targetId: "m1" }))).toBeUndefined();
-});
-
-test("inbox rows only offer an action with a destination", () => {
 	expect(
-		inboxRow(inboxItem({ kind: "question", targetKind: "normalized-event", targetId: "e1" }), now)
-			.actionLabel
-	).toBe("Answer");
-	expect(inboxRow(inboxItem({ targetKind: "maintenance-request" }), now).actionLabel).toBeUndefined();
+		href({
+			kind: "incident_role",
+			incidentRole: { incidentReference: "INC-4", incidentTitle: "Outage", roleNames: ["Commander"] },
+		})
+	).toBe("/incidents/INC-4");
+	expect(
+		href({
+			kind: "review",
+			review: { incidentReference: "INC-4", incidentTitle: "Outage", requesterName: "Sam" },
+		})
+	).toBe("/incidents/INC-4/report");
+	expect(
+		href({ kind: "catalogue_match", catalogueMatch: { kind: "service", valueA: "a", valueB: "b" } })
+	).toBe("/system/catalogue?proposal=item");
 });
 
-test("activityHref maps each record kind", () => {
-	expect(activityHref(activity({ recordKind: "incident-update", incidentId: "i1" }))).toBe("/incidents/i1");
-	expect(activityHref(activity({ recordKind: "incident-update" }))).toBeUndefined();
-	expect(activityHref(activity({ recordKind: "situation-investigation", situationId: "s1" }))).toBe(
-		"/situations/s1/investigation"
+test("an incident role row names every role the member holds", () => {
+	const row = inboxRow(
+		inboxItem({
+			kind: "incident_role",
+			incidentRole: {
+				incidentReference: "INC-4",
+				incidentTitle: "Outage",
+				roleNames: ["Commander", "Comms", "Scribe"],
+			},
+		})
 	);
-	expect(activityHref(activity({ recordKind: "inbox-item" }))).toBeUndefined();
-});
-
-test("due status distinguishes overdue from upcoming", () => {
-	expect(inboxRow(inboxItem({ dueAt: "2026-05-14T11:00:00Z" }), now).due?.label).toBe("Overdue");
-	const upcoming = inboxRow(inboxItem({ dueAt: "2026-05-14T15:00:00Z" }), now).due;
-	expect(upcoming?.label).toContain("Due");
-	expect(upcoming?.tone).toBe("neutral");
-	expect(inboxRow(inboxItem({}), now).due).toBeUndefined();
-});
-
-test("activity rows group by local day", () => {
-	expect(activityRow(activity({ occurredAt: new Date(now - 60_000).toISOString() }), now).day).toBe(
-		"Today"
-	);
-	expect(activityRow(activity({ occurredAt: "2026-05-01T00:00:00Z" }), now).day).toBe("Earlier");
+	for (const role of ["Commander", "Comms", "Scribe"]) {
+		expect(row?.reason).toContain(role);
+	}
 });

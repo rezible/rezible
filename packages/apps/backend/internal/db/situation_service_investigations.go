@@ -48,8 +48,14 @@ func makeSetSituationEntrySubject(id uuid.UUID, kind string, role string) (strin
 const maxSituationEvidenceQueryPageSize = 100
 
 // createInvestigation starts the situation's investigation over a system analysis prepared from its
-// observations' events, and records that it saw each observation's current revision.
-func (s *SituationService) createInvestigation(ctx context.Context, situationID uuid.UUID) error {
+// observations' events, and records that it saw each observation's current revision. startedAutomaticallyAt
+// is set when Rezible starts it on its own. Over the investigation budget it returns the budget's error before
+// preparing anything.
+func (s *SituationService) createInvestigation(ctx context.Context, situation *ent.Situation, startedAutomaticallyAt *time.Time) error {
+	if budgetErr := s.agents.CheckAgentTokenBudget(ctx); budgetErr != nil {
+		return budgetErr
+	}
+	situationID := situation.ID
 	refs, refsErr := s.observedRefs(ctx, situationID)
 	if refsErr != nil {
 		return refsErr
@@ -70,17 +76,25 @@ func (s *SituationService) createInvestigation(ctx context.Context, situationID 
 		return fmt.Errorf("prepare situation investigation analysis: %w", prepareErr)
 	}
 	investigationParams := rez.CreateInvestigationParams{
-		AnalysisID: analysis.ID,
-		Query:      defaultSituationInvestigationQuestion,
+		AnalysisID:             analysis.ID,
+		Query:                  defaultSituationInvestigationQuestion,
+		StartedAutomaticallyAt: startedAutomaticallyAt,
 	}
 	investigation, investigationErr := s.investigations.CreateInvestigation(ctx, investigationParams)
 	if investigationErr != nil {
 		return fmt.Errorf("create situation investigation: %w", investigationErr)
 	}
 	setInvestigation := s.db.Client(ctx).Situation.UpdateOneID(situationID).
-		SetInvestigationID(investigation.ID)
+		SetInvestigationID(investigation.ID).
+		ClearInvestigationNotStartedReason()
 	if setErr := setInvestigation.Exec(ctx); setErr != nil {
 		return fmt.Errorf("set situation investigation: %w", setErr)
+	}
+	situation.InvestigationID = &investigation.ID
+	situation.InvestigationNotStartedReason = nil
+	// Starting one for an already raised situation records no action, so its notices are refreshed here.
+	if publishErr := s.msgs.Publish(ctx, rez.EventOnSituationUpdated{SituationID: situationID}); publishErr != nil {
+		return fmt.Errorf("publish situation updated: %w", publishErr)
 	}
 	return s.observeRevisions(ctx, situationID, slices.Collect(maps.Values(observations)))
 }

@@ -31,6 +31,8 @@ type Investigation struct {
 	AgentSessionID uuid.UUID `json:"agent_session_id,omitempty"`
 	// SystemAnalysisID holds the value of the "system_analysis_id" field.
 	SystemAnalysisID uuid.UUID `json:"system_analysis_id,omitempty"`
+	// StartedAutomaticallyAt holds the value of the "started_automatically_at" field.
+	StartedAutomaticallyAt *time.Time `json:"started_automatically_at,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the InvestigationQuery when eager-loading is set.
 	Edges        InvestigationEdges `json:"edges"`
@@ -156,7 +158,7 @@ func (*Investigation) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case investigation.FieldTenantID:
 			values[i] = new(sql.NullInt64)
-		case investigation.FieldCreatedAt, investigation.FieldUpdatedAt:
+		case investigation.FieldCreatedAt, investigation.FieldUpdatedAt, investigation.FieldStartedAutomaticallyAt:
 			values[i] = new(sql.NullTime)
 		case investigation.FieldID, investigation.FieldAgentSessionID, investigation.FieldSystemAnalysisID:
 			values[i] = new(uuid.UUID)
@@ -210,6 +212,13 @@ func (_m *Investigation) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field system_analysis_id", values[i])
 			} else if value != nil {
 				_m.SystemAnalysisID = *value
+			}
+		case investigation.FieldStartedAutomaticallyAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field started_automatically_at", values[i])
+			} else if value.Valid {
+				_m.StartedAutomaticallyAt = new(time.Time)
+				*_m.StartedAutomaticallyAt = value.Time
 			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
@@ -306,6 +315,11 @@ func (_m *Investigation) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("system_analysis_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.SystemAnalysisID))
+	builder.WriteString(", ")
+	if v := _m.StartedAutomaticallyAt; v != nil {
+		builder.WriteString("started_automatically_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
 	builder.WriteByte(')')
 	return builder.String()
 }

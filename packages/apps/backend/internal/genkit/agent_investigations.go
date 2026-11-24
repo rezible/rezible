@@ -26,6 +26,7 @@ type investigationDependencies struct {
 	outputs        rez.InvestigationOutputService
 	knowledge      rez.KnowledgeGraphQueryService
 	situations     rez.SituationService
+	alerts         rez.AlertService
 	changePoints   rez.ChangePointService
 	integrations   rez.InstalledIntegrationGetter
 	providerReads  rez.AgentProviderReadService
@@ -39,6 +40,7 @@ func NewInvestigationAgent(
 	outputs rez.InvestigationOutputService,
 	knowledge rez.KnowledgeGraphQueryService,
 	situations rez.SituationService,
+	alerts rez.AlertService,
 	changePoints rez.ChangePointService,
 	integrations rez.InstalledIntegrationGetter,
 	providerReads rez.AgentProviderReadService,
@@ -51,6 +53,7 @@ func NewInvestigationAgent(
 		outputs:        outputs,
 		knowledge:      knowledge,
 		situations:     situations,
+		alerts:         alerts,
 		changePoints:   changePoints,
 		integrations:   integrations,
 		providerReads:  providerReads,
@@ -123,6 +126,8 @@ func (m *investigationCapabilitiesMiddleware) New(ctx context.Context) (*ai.Hook
 		sessionID:                 invCtx.Session.ID,
 		turnID:                    invCtx.Turn.ID,
 		readItems:                 make(map[uuid.UUID]providerReadItems),
+		situationAlerts:           make(map[uuid.UUID]uuid.UUID),
+		signalMetricRefusals:      make(map[uuid.UUID]error),
 	}
 
 	return i.makeHooks(ctx, invCtx)

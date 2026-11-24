@@ -135,7 +135,7 @@ func (i SituationJudgeInput) JSONSchemaExtend(schema *jsonschema.Schema) {
 var JudgeSituationCandidateDefinition = AiPromptWorkflowDefinition[SituationJudgeInput, SituationJudgeOutput]{
 	Name:        "judge_situation_candidate",
 	Description: "Decide whether a candidate situation is raised for an engineering team's attention or held.",
-	SystemPrompt: `You assess whether a situation deserves an engineering team's attention. Rezible is not their pager: a held situation stays visible and a person can raise it at any time, while a needless raise costs attention and starts an investigation.
+	SystemPrompt: `You assess whether a situation deserves an engineering team's attention. Rezible is not their pager: a held situation stays visible and a person can raise it at any time, while a needless raise costs attention.
 
 You receive JSON facts about one candidate situation: its observations, the entities they touch and the relationships among them, linked incidents, and every raise reason with whether its deterministic precondition is met.
 

@@ -87,14 +87,19 @@ func ToolName(v string) predicate.AgentProviderRead {
 	return predicate.AgentProviderRead(sql.FieldEQ(FieldToolName, v))
 }
 
-// ServiceEntityID applies equality check predicate on the "service_entity_id" field. It's identical to ServiceEntityIDEQ.
-func ServiceEntityID(v uuid.UUID) predicate.AgentProviderRead {
-	return predicate.AgentProviderRead(sql.FieldEQ(FieldServiceEntityID, v))
+// SubjectEntityID applies equality check predicate on the "subject_entity_id" field. It's identical to SubjectEntityIDEQ.
+func SubjectEntityID(v uuid.UUID) predicate.AgentProviderRead {
+	return predicate.AgentProviderRead(sql.FieldEQ(FieldSubjectEntityID, v))
 }
 
 // IntegrationID applies equality check predicate on the "integration_id" field. It's identical to IntegrationIDEQ.
 func IntegrationID(v uuid.UUID) predicate.AgentProviderRead {
 	return predicate.AgentProviderRead(sql.FieldEQ(FieldIntegrationID, v))
+}
+
+// HighlightPrunedAt applies equality check predicate on the "highlight_pruned_at" field. It's identical to HighlightPrunedAtEQ.
+func HighlightPrunedAt(v time.Time) predicate.AgentProviderRead {
+	return predicate.AgentProviderRead(sql.FieldEQ(FieldHighlightPrunedAt, v))
 }
 
 // Error applies equality check predicate on the "error" field. It's identical to ErrorEQ.
@@ -312,24 +317,24 @@ func ToolNameContainsFold(v string) predicate.AgentProviderRead {
 	return predicate.AgentProviderRead(sql.FieldContainsFold(FieldToolName, v))
 }
 
-// ServiceEntityIDEQ applies the EQ predicate on the "service_entity_id" field.
-func ServiceEntityIDEQ(v uuid.UUID) predicate.AgentProviderRead {
-	return predicate.AgentProviderRead(sql.FieldEQ(FieldServiceEntityID, v))
+// SubjectEntityIDEQ applies the EQ predicate on the "subject_entity_id" field.
+func SubjectEntityIDEQ(v uuid.UUID) predicate.AgentProviderRead {
+	return predicate.AgentProviderRead(sql.FieldEQ(FieldSubjectEntityID, v))
 }
 
-// ServiceEntityIDNEQ applies the NEQ predicate on the "service_entity_id" field.
-func ServiceEntityIDNEQ(v uuid.UUID) predicate.AgentProviderRead {
-	return predicate.AgentProviderRead(sql.FieldNEQ(FieldServiceEntityID, v))
+// SubjectEntityIDNEQ applies the NEQ predicate on the "subject_entity_id" field.
+func SubjectEntityIDNEQ(v uuid.UUID) predicate.AgentProviderRead {
+	return predicate.AgentProviderRead(sql.FieldNEQ(FieldSubjectEntityID, v))
 }
 
-// ServiceEntityIDIn applies the In predicate on the "service_entity_id" field.
-func ServiceEntityIDIn(vs ...uuid.UUID) predicate.AgentProviderRead {
-	return predicate.AgentProviderRead(sql.FieldIn(FieldServiceEntityID, vs...))
+// SubjectEntityIDIn applies the In predicate on the "subject_entity_id" field.
+func SubjectEntityIDIn(vs ...uuid.UUID) predicate.AgentProviderRead {
+	return predicate.AgentProviderRead(sql.FieldIn(FieldSubjectEntityID, vs...))
 }
 
-// ServiceEntityIDNotIn applies the NotIn predicate on the "service_entity_id" field.
-func ServiceEntityIDNotIn(vs ...uuid.UUID) predicate.AgentProviderRead {
-	return predicate.AgentProviderRead(sql.FieldNotIn(FieldServiceEntityID, vs...))
+// SubjectEntityIDNotIn applies the NotIn predicate on the "subject_entity_id" field.
+func SubjectEntityIDNotIn(vs ...uuid.UUID) predicate.AgentProviderRead {
+	return predicate.AgentProviderRead(sql.FieldNotIn(FieldSubjectEntityID, vs...))
 }
 
 // IntegrationIDEQ applies the EQ predicate on the "integration_id" field.
@@ -400,6 +405,56 @@ func HighlightIsNil() predicate.AgentProviderRead {
 // HighlightNotNil applies the NotNil predicate on the "highlight" field.
 func HighlightNotNil() predicate.AgentProviderRead {
 	return predicate.AgentProviderRead(sql.FieldNotNull(FieldHighlight))
+}
+
+// HighlightPrunedAtEQ applies the EQ predicate on the "highlight_pruned_at" field.
+func HighlightPrunedAtEQ(v time.Time) predicate.AgentProviderRead {
+	return predicate.AgentProviderRead(sql.FieldEQ(FieldHighlightPrunedAt, v))
+}
+
+// HighlightPrunedAtNEQ applies the NEQ predicate on the "highlight_pruned_at" field.
+func HighlightPrunedAtNEQ(v time.Time) predicate.AgentProviderRead {
+	return predicate.AgentProviderRead(sql.FieldNEQ(FieldHighlightPrunedAt, v))
+}
+
+// HighlightPrunedAtIn applies the In predicate on the "highlight_pruned_at" field.
+func HighlightPrunedAtIn(vs ...time.Time) predicate.AgentProviderRead {
+	return predicate.AgentProviderRead(sql.FieldIn(FieldHighlightPrunedAt, vs...))
+}
+
+// HighlightPrunedAtNotIn applies the NotIn predicate on the "highlight_pruned_at" field.
+func HighlightPrunedAtNotIn(vs ...time.Time) predicate.AgentProviderRead {
+	return predicate.AgentProviderRead(sql.FieldNotIn(FieldHighlightPrunedAt, vs...))
+}
+
+// HighlightPrunedAtGT applies the GT predicate on the "highlight_pruned_at" field.
+func HighlightPrunedAtGT(v time.Time) predicate.AgentProviderRead {
+	return predicate.AgentProviderRead(sql.FieldGT(FieldHighlightPrunedAt, v))
+}
+
+// HighlightPrunedAtGTE applies the GTE predicate on the "highlight_pruned_at" field.
+func HighlightPrunedAtGTE(v time.Time) predicate.AgentProviderRead {
+	return predicate.AgentProviderRead(sql.FieldGTE(FieldHighlightPrunedAt, v))
+}
+
+// HighlightPrunedAtLT applies the LT predicate on the "highlight_pruned_at" field.
+func HighlightPrunedAtLT(v time.Time) predicate.AgentProviderRead {
+	return predicate.AgentProviderRead(sql.FieldLT(FieldHighlightPrunedAt, v))
+}
+
+// HighlightPrunedAtLTE applies the LTE predicate on the "highlight_pruned_at" field.
+func HighlightPrunedAtLTE(v time.Time) predicate.AgentProviderRead {
+	return predicate.AgentProviderRead(sql.FieldLTE(FieldHighlightPrunedAt, v))
+}
+
+// HighlightPrunedAtIsNil applies the IsNil predicate on the "highlight_pruned_at" field.
+func HighlightPrunedAtIsNil() predicate.AgentProviderRead {
+	return predicate.AgentProviderRead(sql.FieldIsNull(FieldHighlightPrunedAt))
+}
+
+// HighlightPrunedAtNotNil applies the NotNil predicate on the "highlight_pruned_at" field.
+func HighlightPrunedAtNotNil() predicate.AgentProviderRead {
+	return predicate.AgentProviderRead(sql.FieldNotNull(FieldHighlightPrunedAt))
 }
 
 // ErrorEQ applies the EQ predicate on the "error" field.
@@ -614,12 +669,12 @@ func HasAgentTurnWith(preds ...predicate.AgentTurn) predicate.AgentProviderRead 
 	})
 }
 
-// HasServiceEntity applies the HasEdge predicate on the "service_entity" edge.
-func HasServiceEntity() predicate.AgentProviderRead {
+// HasSubjectEntity applies the HasEdge predicate on the "subject_entity" edge.
+func HasSubjectEntity() predicate.AgentProviderRead {
 	return predicate.AgentProviderRead(func(s *sql.Selector) {
 		step := sqlgraph.NewStep(
 			sqlgraph.From(Table, FieldID),
-			sqlgraph.Edge(sqlgraph.M2O, false, ServiceEntityTable, ServiceEntityColumn),
+			sqlgraph.Edge(sqlgraph.M2O, false, SubjectEntityTable, SubjectEntityColumn),
 		)
 		schemaConfig := internal.SchemaConfigFromContext(s.Context())
 		step.To.Schema = schemaConfig.KnowledgeEntity
@@ -628,10 +683,10 @@ func HasServiceEntity() predicate.AgentProviderRead {
 	})
 }
 
-// HasServiceEntityWith applies the HasEdge predicate on the "service_entity" edge with a given conditions (other predicates).
-func HasServiceEntityWith(preds ...predicate.KnowledgeEntity) predicate.AgentProviderRead {
+// HasSubjectEntityWith applies the HasEdge predicate on the "subject_entity" edge with a given conditions (other predicates).
+func HasSubjectEntityWith(preds ...predicate.KnowledgeEntity) predicate.AgentProviderRead {
 	return predicate.AgentProviderRead(func(s *sql.Selector) {
-		step := newServiceEntityStep()
+		step := newSubjectEntityStep()
 		schemaConfig := internal.SchemaConfigFromContext(s.Context())
 		step.To.Schema = schemaConfig.KnowledgeEntity
 		step.Edge.Schema = schemaConfig.AgentProviderRead

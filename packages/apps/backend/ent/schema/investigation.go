@@ -29,6 +29,9 @@ func (Investigation) Fields() []ent.Field {
 	return []ent.Field{
 		field.UUID("agent_session_id", uuid.UUID{}).Immutable(),
 		field.UUID("system_analysis_id", uuid.UUID{}).Immutable(),
+		// started_automatically_at is when Rezible started the investigation on its own; the automatic limit
+		// counts it. A person's start and an incident link leave it unset.
+		field.Time("started_automatically_at").Optional().Nillable().Immutable(),
 	}
 }
 

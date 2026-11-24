@@ -11,7 +11,9 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
+	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/agentsessionbinding"
+	"github.com/rezible/rezible/ent/agentturn"
 	"github.com/rezible/rezible/ent/internal"
 	"github.com/rezible/rezible/ent/predicate"
 )
@@ -50,6 +52,26 @@ func (_u *AgentSessionBindingUpdate) SetUpdatedAt(v time.Time) *AgentSessionBind
 	return _u
 }
 
+// SetAgentTurnID sets the "agent_turn_id" field.
+func (_u *AgentSessionBindingUpdate) SetAgentTurnID(v uuid.UUID) *AgentSessionBindingUpdate {
+	_u.mutation.SetAgentTurnID(v)
+	return _u
+}
+
+// SetNillableAgentTurnID sets the "agent_turn_id" field if the given value is not nil.
+func (_u *AgentSessionBindingUpdate) SetNillableAgentTurnID(v *uuid.UUID) *AgentSessionBindingUpdate {
+	if v != nil {
+		_u.SetAgentTurnID(*v)
+	}
+	return _u
+}
+
+// ClearAgentTurnID clears the value of the "agent_turn_id" field.
+func (_u *AgentSessionBindingUpdate) ClearAgentTurnID() *AgentSessionBindingUpdate {
+	_u.mutation.ClearAgentTurnID()
+	return _u
+}
+
 // SetClosedAt sets the "closed_at" field.
 func (_u *AgentSessionBindingUpdate) SetClosedAt(v time.Time) *AgentSessionBindingUpdate {
 	_u.mutation.SetClosedAt(v)
@@ -82,9 +104,20 @@ func (_u *AgentSessionBindingUpdate) ClearMetadata() *AgentSessionBindingUpdate 
 	return _u
 }
 
+// SetAgentTurn sets the "agent_turn" edge to the AgentTurn entity.
+func (_u *AgentSessionBindingUpdate) SetAgentTurn(v *AgentTurn) *AgentSessionBindingUpdate {
+	return _u.SetAgentTurnID(v.ID)
+}
+
 // Mutation returns the AgentSessionBindingMutation object of the builder.
 func (_u *AgentSessionBindingUpdate) Mutation() *AgentSessionBindingMutation {
 	return _u.mutation
+}
+
+// ClearAgentTurn clears the "agent_turn" edge to the AgentTurn entity.
+func (_u *AgentSessionBindingUpdate) ClearAgentTurn() *AgentSessionBindingUpdate {
+	_u.mutation.ClearAgentTurn()
+	return _u
 }
 
 // Save executes the query and returns the number of nodes affected by the update operation.
@@ -176,6 +209,37 @@ func (_u *AgentSessionBindingUpdate) sqlSave(ctx context.Context) (_node int, er
 	if _u.mutation.MetadataCleared() {
 		_spec.ClearField(agentsessionbinding.FieldMetadata, field.TypeJSON)
 	}
+	if _u.mutation.AgentTurnCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   agentsessionbinding.AgentTurnTable,
+			Columns: []string{agentsessionbinding.AgentTurnColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(agentturn.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.AgentSessionBinding
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.AgentTurnIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   agentsessionbinding.AgentTurnTable,
+			Columns: []string{agentsessionbinding.AgentTurnColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(agentturn.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.AgentSessionBinding
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
 	_spec.Node.Schema = _u.schemaConfig.AgentSessionBinding
 	ctx = internal.NewSchemaConfigContext(ctx, _u.schemaConfig)
 	_spec.AddModifiers(_u.modifiers...)
@@ -220,6 +284,26 @@ func (_u *AgentSessionBindingUpdateOne) SetUpdatedAt(v time.Time) *AgentSessionB
 	return _u
 }
 
+// SetAgentTurnID sets the "agent_turn_id" field.
+func (_u *AgentSessionBindingUpdateOne) SetAgentTurnID(v uuid.UUID) *AgentSessionBindingUpdateOne {
+	_u.mutation.SetAgentTurnID(v)
+	return _u
+}
+
+// SetNillableAgentTurnID sets the "agent_turn_id" field if the given value is not nil.
+func (_u *AgentSessionBindingUpdateOne) SetNillableAgentTurnID(v *uuid.UUID) *AgentSessionBindingUpdateOne {
+	if v != nil {
+		_u.SetAgentTurnID(*v)
+	}
+	return _u
+}
+
+// ClearAgentTurnID clears the value of the "agent_turn_id" field.
+func (_u *AgentSessionBindingUpdateOne) ClearAgentTurnID() *AgentSessionBindingUpdateOne {
+	_u.mutation.ClearAgentTurnID()
+	return _u
+}
+
 // SetClosedAt sets the "closed_at" field.
 func (_u *AgentSessionBindingUpdateOne) SetClosedAt(v time.Time) *AgentSessionBindingUpdateOne {
 	_u.mutation.SetClosedAt(v)
@@ -252,9 +336,20 @@ func (_u *AgentSessionBindingUpdateOne) ClearMetadata() *AgentSessionBindingUpda
 	return _u
 }
 
+// SetAgentTurn sets the "agent_turn" edge to the AgentTurn entity.
+func (_u *AgentSessionBindingUpdateOne) SetAgentTurn(v *AgentTurn) *AgentSessionBindingUpdateOne {
+	return _u.SetAgentTurnID(v.ID)
+}
+
 // Mutation returns the AgentSessionBindingMutation object of the builder.
 func (_u *AgentSessionBindingUpdateOne) Mutation() *AgentSessionBindingMutation {
 	return _u.mutation
+}
+
+// ClearAgentTurn clears the "agent_turn" edge to the AgentTurn entity.
+func (_u *AgentSessionBindingUpdateOne) ClearAgentTurn() *AgentSessionBindingUpdateOne {
+	_u.mutation.ClearAgentTurn()
+	return _u
 }
 
 // Where appends a list predicates to the AgentSessionBindingUpdate builder.
@@ -375,6 +470,37 @@ func (_u *AgentSessionBindingUpdateOne) sqlSave(ctx context.Context) (_node *Age
 	}
 	if _u.mutation.MetadataCleared() {
 		_spec.ClearField(agentsessionbinding.FieldMetadata, field.TypeJSON)
+	}
+	if _u.mutation.AgentTurnCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   agentsessionbinding.AgentTurnTable,
+			Columns: []string{agentsessionbinding.AgentTurnColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(agentturn.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.AgentSessionBinding
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.AgentTurnIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   agentsessionbinding.AgentTurnTable,
+			Columns: []string{agentsessionbinding.AgentTurnColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(agentturn.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.AgentSessionBinding
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
 	_spec.Node.Schema = _u.schemaConfig.AgentSessionBinding
 	ctx = internal.NewSchemaConfigContext(ctx, _u.schemaConfig)

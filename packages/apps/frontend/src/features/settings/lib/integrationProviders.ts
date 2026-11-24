@@ -5,7 +5,6 @@ import type { InstallableIntegration } from "$lib/api";
 import RiAlarmWarningLine from "remixicon-svelte/icons/alarm-warning-line";
 import RiFlaskLine from "remixicon-svelte/icons/flask-line";
 import RiGithubFill from "remixicon-svelte/icons/github-fill";
-import RiGoogleFill from "remixicon-svelte/icons/google-fill";
 import RiLineChartLine from "remixicon-svelte/icons/line-chart-line";
 import RiPlugLine from "remixicon-svelte/icons/plug-line";
 import RiSlackFill from "remixicon-svelte/icons/slack-fill";
@@ -20,46 +19,58 @@ export type IntegrationProviderInfo = {
 	connectionNoun: string;
 };
 
+// The order to connect providers in. Providers not listed come after these, and Demo comes last.
+const connectOrder = ["alertmanager", "grafana", "webhook", "github", "slack"];
+
+const connectRank = (name: string) => {
+	if (name === "demo") {
+		return connectOrder.length + 1;
+	}
+	const position = connectOrder.indexOf(name);
+	if (position === -1) {
+		return connectOrder.length;
+	}
+	return position;
+};
+
+export const compareProviderOrder = (a: IntegrationProviderInfo, b: IntegrationProviderInfo) => {
+	return connectRank(a.name) - connectRank(b.name) || a.displayName.localeCompare(b.displayName);
+};
+
 const knownProviders: Record<string, Omit<IntegrationProviderInfo, "name">> = {
 	alertmanager: {
 		displayName: "Alertmanager",
-		description: "Receive Prometheus alerts from an Alertmanager webhook receiver.",
+		description: "Alerts become situations that Rezible investigates.",
 		icon: RiAlarmWarningLine,
 		connectionNoun: "installations",
 	},
 	github: {
 		displayName: "GitHub",
-		description: "Follow repositories, pushes, and pull requests from your GitHub accounts.",
+		description: "Shows which pull requests shipped before an alert.",
 		icon: RiGithubFill,
 		connectionNoun: "accounts",
 	},
 	slack: {
 		displayName: "Slack",
-		description: "Chat with the Rezible agent and run incidents in dedicated Slack channels.",
+		description: "Posts situation notices and runs incidents in Slack channels.",
 		icon: RiSlackFill,
 		connectionNoun: "workspaces",
 	},
 	grafana: {
 		displayName: "Grafana",
-		description: "Read logs from Loki and metrics from Prometheus through Grafana.",
+		description: "Logs and metrics that a situation's brief can cite.",
 		icon: RiLineChartLine,
 		connectionNoun: "installations",
 	},
 	webhook: {
-		displayName: "Webhook",
-		description: "Receive deployment reports from the pipelines that deploy your services.",
+		displayName: "Deployment webhook",
+		description: "Deployments your pipelines report, to show what changed before an alert.",
 		icon: RiWebhookLine,
 		connectionNoun: "webhooks",
 	},
-	google: {
-		displayName: "Google Workspace",
-		description: "Create Google Meet video conferences for incidents.",
-		icon: RiGoogleFill,
-		connectionNoun: "workspaces",
-	},
 	demo: {
 		displayName: "Demo",
-		description: "Sample data for exploring Rezible.",
+		description: "Sample data to explore Rezible without connecting anything.",
 		icon: RiFlaskLine,
 		connectionNoun: "connections",
 	},

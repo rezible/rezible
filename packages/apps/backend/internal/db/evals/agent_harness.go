@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	// readyBound is how long WaitForReady waits for the agent.
+	// readyBound is how long a wait for the agent lasts.
 	readyBound    = 10 * time.Minute
 	readyInterval = time.Second
 )
@@ -36,8 +36,12 @@ type AgentHarness interface {
 	Setup(ctx context.Context, setup json.RawMessage, observations map[string][]rez.SituationObservationRef) (uuid.UUID, error)
 	// Ask puts a person's question to the session. key is unique within the session.
 	Ask(ctx context.Context, sessionID uuid.UUID, text, key string) error
+	// Raise raises what the session works on, as a person does.
+	Raise(ctx context.Context, sessionID uuid.UUID) error
 	// WaitForReady blocks until the session has a turn after the given sequence and none queued or running.
 	WaitForReady(ctx context.Context, sessionID uuid.UUID, after int) error
+	// WaitForEvidence blocks until the session's agent can read the events, without a turn.
+	WaitForEvidence(ctx context.Context, sessionID uuid.UUID, eventIDs []uuid.UUID) error
 	// Records loads what the agent's checks read.
 	Records(ctx context.Context, sessionID uuid.UUID) (Records, error)
 	// Outputs is what the agent produced, for people to read in a result.
@@ -46,6 +50,7 @@ type AgentHarness interface {
 
 type agentHarnessDeps struct {
 	db             rez.Database
+	observations   rez.SituationObservationService
 	situations     rez.SituationService
 	investigations rez.InvestigationService
 }
@@ -64,17 +69,24 @@ type agentHarnessBase struct {
 }
 
 func (b agentHarnessBase) WaitForReady(ctx context.Context, sessionID uuid.UUID, after int) error {
+	return waitUntil(ctx, func() (string, error) {
+		return b.waitingFor(ctx, sessionID, after)
+	})
+}
+
+// waitUntil polls waitingFor, which says what is still awaited, until it says nothing or readyBound passes.
+func waitUntil(ctx context.Context, waitingFor func() (string, error)) error {
 	deadline := time.Now().Add(readyBound)
 	for {
-		waitingFor, checkErr := b.waitingFor(ctx, sessionID, after)
+		waiting, checkErr := waitingFor()
 		if checkErr != nil {
 			return checkErr
 		}
-		if waitingFor == "" {
+		if waiting == "" {
 			return nil
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("not ready after %s: %s", readyBound, waitingFor)
+			return fmt.Errorf("not ready after %s: %s", readyBound, waiting)
 		}
 		select {
 		case <-ctx.Done():
@@ -104,22 +116,43 @@ func (b agentHarnessBase) waitingFor(ctx context.Context, sessionID uuid.UUID, a
 	return "", nil
 }
 
-// loadReads reads the session's provider reads, by ID, with the read service's name.
+// countTurns counts the session's turns, and sums their input and output tokens.
+func (b agentHarnessBase) countTurns(ctx context.Context, sessionID uuid.UUID) (int, int, error) {
+	turns, queryErr := b.db.Client(ctx).AgentTurn.Query().
+		Where(at.AgentSessionID(sessionID)).
+		All(ctx)
+	if queryErr != nil {
+		return 0, 0, fmt.Errorf("query turns: %w", queryErr)
+	}
+	tokens := 0
+	for _, turn := range turns {
+		tokens += turn.InputTokens + turn.OutputTokens
+	}
+	return len(turns), tokens, nil
+}
+
+// loadReads reads the session's provider reads, by ID, with the read subject's name and the read's record.
 func (b agentHarnessBase) loadReads(ctx context.Context, sessionID uuid.UUID) (map[uuid.UUID]RecordedRead, error) {
 	queryReads := b.db.Client(ctx).AgentProviderRead.Query().
 		Where(apr.AgentSessionID(sessionID)).
-		WithServiceEntity()
+		WithSubjectEntity()
 	reads, readsErr := queryReads.All(ctx)
 	if readsErr != nil {
 		return nil, fmt.Errorf("query provider reads: %w", readsErr)
 	}
 	recorded := make(map[uuid.UUID]RecordedRead, len(reads))
 	for _, read := range reads {
-		service := ""
-		if entity := read.Edges.ServiceEntity; entity != nil {
-			service = entity.State.DisplayName
+		subject := ""
+		if entity := read.Edges.SubjectEntity; entity != nil {
+			subject = entity.State.DisplayName
 		}
-		recorded[read.ID] = RecordedRead{Tool: read.ToolName, Service: service, Outcome: read.Status.String()}
+		recordedRead := RecordedRead{Tool: read.ToolName, Subject: subject, Outcome: read.Status.String()}
+		if len(read.Read) > 0 {
+			if decodeErr := json.Unmarshal(read.Read, &recordedRead.Record); decodeErr != nil {
+				return nil, fmt.Errorf("decode provider read %s: %w", read.ID, decodeErr)
+			}
+		}
+		recorded[read.ID] = recordedRead
 	}
 	return recorded, nil
 }

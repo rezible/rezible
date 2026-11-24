@@ -22,6 +22,7 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -505,4 +506,17 @@ type scheduledSyncTestIntegration struct {
 
 func (p *scheduledSyncTestIntegration) ScheduledSyncSources() []string {
 	return p.sources
+}
+
+// createTestIntegration creates an installation of provider-a with the installation reference.
+func createTestIntegration(ctx context.Context, require *require.Assertions, tdb rez.Database, ref string) *ent.Integration {
+	createIntegration := tdb.Client(ctx).Integration.Create().
+		SetProvider("provider-a").
+		SetName("provider-a").
+		SetDisplayName("Provider A").
+		SetProviderInstallationRef(ref).
+		SetInstallationConfig([]byte(`{}`))
+	integration, integrationErr := createIntegration.Save(ctx)
+	require.NoError(integrationErr)
+	return integration
 }

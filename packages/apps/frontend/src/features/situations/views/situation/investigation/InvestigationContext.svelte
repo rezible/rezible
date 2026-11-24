@@ -10,16 +10,18 @@
 	const question = $derived(attributes?.query.trim() ?? "");
 </script>
 
-<section aria-labelledby="investigation-question-title" class="flex flex-col gap-2">
-	<SectionHeading id="investigation-question-title" title="Question" level={3} />
-	{#if question}
-		<p class="text-sm whitespace-pre-wrap wrap-anywhere">{question}</p>
-	{:else}
-		<p class="text-sm text-muted-foreground">
-			No question was provided. The investigation examines the situation's evidence.
-		</p>
-	{/if}
-</section>
+{#if !controller.transcriptPruned}
+	<section aria-labelledby="investigation-question-title" class="flex flex-col gap-2">
+		<SectionHeading id="investigation-question-title" title="Question" level={3} />
+		{#if question}
+			<p class="text-sm whitespace-pre-wrap wrap-anywhere">{question}</p>
+		{:else}
+			<p class="text-sm text-muted-foreground">
+				No question was provided. The investigation examines the situation's evidence.
+			</p>
+		{/if}
+	</section>
+{/if}
 
 <section aria-labelledby="investigation-run-title" class="flex flex-col gap-2">
 	<SectionHeading id="investigation-run-title" title="Run" level={3} />

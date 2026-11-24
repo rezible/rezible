@@ -5,12 +5,16 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/ThreeDotsLabs/watermill/message"
+	"github.com/ThreeDotsLabs/watermill/message/router/middleware"
 	"github.com/firebase/genkit/go/ai"
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
@@ -21,11 +25,12 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
-	at "github.com/rezible/rezible/ent/agentturn"
 	"github.com/rezible/rezible/internal/genkit"
 	"github.com/rezible/rezible/internal/http"
 	"github.com/rezible/rezible/internal/postgres"
-	"github.com/rezible/rezible/pkg/jobs"
+	"github.com/rezible/rezible/internal/postgres/migrations"
+	"github.com/rezible/rezible/internal/watermill"
+	"github.com/rezible/rezible/pkg/messages"
 	oapi "github.com/rezible/rezible/pkg/openapi"
 	oapiv1 "github.com/rezible/rezible/pkg/openapi/v1"
 	"github.com/rezible/rezible/test"
@@ -44,18 +49,61 @@ func TestBackendSuite(t *testing.T) {
 
 type appTestOptions struct {
 	ModelAction ai.ModelActionFunc[any]
+	// DebugMode runs the application in debug mode, which makes the demo integration available.
+	DebugMode bool
 }
 
 type appHarness struct {
 	suite *BackendSuite
 	app   *Application
 	// clock is the application's clock. It starts at real time and only moves forward, so jobs scheduled
-	// from it run when RunDueJobs makes them available rather than on their own.
-	clock    *test.Clock
-	database rez.Database
-	jobs     *river.Client[pgx.Tx]
-	api      *oapi.TestAPI
-	cookie   rez.AppAuthSessionCookie
+	// from it run when Settle makes them available rather than on their own.
+	clock     *test.Clock
+	database  rez.Database
+	pool      *postgres.ConnectionPool
+	jobs      *river.Client[pgx.Tx]
+	api       *oapi.TestAPI
+	cookie    rez.AppAuthSessionCookie
+	transport *poisonRecordingTransport
+}
+
+// poisonRecordingTransport records the messages sent to the poison topic, which a handler's message reaches when
+// it still fails after its retries. The poison queue publishes before the message is acked, so a poisoned
+// message is recorded before its event leaves the outbox.
+type poisonRecordingTransport struct {
+	messages.Transport
+	topic string
+
+	mu       sync.Mutex
+	poisoned []string
+}
+
+func (t *poisonRecordingTransport) Publisher() message.Publisher {
+	return poisonRecordingPublisher{Publisher: t.Transport.Publisher(), transport: t}
+}
+
+func (t *poisonRecordingTransport) Poisoned() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Clone(t.poisoned)
+}
+
+type poisonRecordingPublisher struct {
+	message.Publisher
+	transport *poisonRecordingTransport
+}
+
+func (p poisonRecordingPublisher) Publish(topic string, msgs ...*message.Message) error {
+	if publishErr := p.Publisher.Publish(topic, msgs...); publishErr != nil || topic != p.transport.topic {
+		return publishErr
+	}
+	p.transport.mu.Lock()
+	defer p.transport.mu.Unlock()
+	for _, msg := range msgs {
+		p.transport.poisoned = append(p.transport.poisoned, fmt.Sprintf("handler %s: %s",
+			msg.Metadata.Get(middleware.PoisonedHandlerKey), msg.Metadata.Get(middleware.ReasonForPoisonedKey)))
+	}
+	return nil
 }
 
 func (s *BackendSuite) newAppHarness(options appTestOptions) *appHarness {
@@ -75,7 +123,9 @@ func (s *BackendSuite) newAppHarness(options appTestOptions) *appHarness {
 	// The injector owns services and the database. The harness owns the lifecycle goroutine.
 	var app *Application
 	var lifecycleDone <-chan error
-	ctx, cancel := context.WithCancel(t.Context())
+	// The test's context is cancelled before its cleanups run. The application stops only when cleanup cancels
+	// this one, after the final settle.
+	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
 
 	t.Cleanup(func() {
 		cancel()
@@ -100,6 +150,10 @@ func (s *BackendSuite) newAppHarness(options appTestOptions) *appHarness {
 	const applicationTestModel = "test/application"
 
 	testClock := test.NewClock(time.Now())
+	transport := &poisonRecordingTransport{
+		Transport: watermill.NewGoChannelTransport(),
+		topic:     s.Config().MessageQueue.Namespace + ":poison",
+	}
 	testProfile := do.Package(
 		testDatabaseProfile,
 		override(func(do.Injector) (rez.Clock, error) {
@@ -108,6 +162,7 @@ func (s *BackendSuite) newAppHarness(options appTestOptions) *appHarness {
 		override(func(do.Injector) (rez.Config, error) {
 			cfg := s.Config()
 			cfg.AI.Models.Default = applicationTestModel
+			cfg.App.DebugMode = options.DebugMode
 			return cfg, nil
 		}),
 		override(func(i do.Injector) (*genkit.AiRuntime, error) {
@@ -122,6 +177,7 @@ func (s *BackendSuite) newAppHarness(options appTestOptions) *appHarness {
 			runtime := genkit.NewAiRuntime(do.MustInvoke[rez.Config](i), model)
 			return runtime, runtime.Init(ctx)
 		}),
+		overrideValue[messages.Transport](transport),
 		noPeriodicJobsProfile,
 	)
 	app = NewApplication(testProfile)
@@ -168,15 +224,24 @@ func (s *BackendSuite) newAppHarness(options appTestOptions) *appHarness {
 
 	httpBasePath := app.mustInvoke[rez.Config]().HttpServer.BasePath
 	testAPI := oapiv1.NewTestAPI(t, api).WithHandler(server.Handler(), httpBasePath+oapiv1.VersionPrefix)
-	return &appHarness{
-		suite:    s,
-		app:      app,
-		clock:    testClock,
-		database: database,
-		jobs:     jobReader,
-		cookie:   cookie,
-		api:      testAPI,
+	ah := &appHarness{
+		suite:     s,
+		app:       app,
+		clock:     testClock,
+		database:  database,
+		pool:      pool,
+		jobs:      jobReader,
+		cookie:    cookie,
+		api:       testAPI,
+		transport: transport,
 	}
+	// Registered last, so it runs before the lifecycle stops: work a passing test started finishes first.
+	t.Cleanup(func() {
+		if !t.Failed() {
+			ah.Settle(ctx)
+		}
+	})
+	return ah
 }
 
 func (ah *appHarness) Client(ctx context.Context) *ent.Client {
@@ -226,78 +291,113 @@ func (ah *appHarness) await(ctx context.Context, label string, probe func(contex
 	}
 }
 
-func (ah *appHarness) AwaitJob(ctx context.Context, id int64) {
+// Settle makes the scheduled jobs due by the application clock available, then waits until no job is
+// available, running, retryable or pending and every outbox event has been handled, with nothing new started
+// between two probes. A test reads state only once the work it started has settled. Any job attempt that
+// recorded an error, or any message poisoned after its handler's retries, fails the test.
+func (ah *appHarness) Settle(ctx context.Context) {
 	ah.suite.T().Helper()
-	ah.await(ctx, fmt.Sprintf("job %d", id), func(waitCtx context.Context) (bool, string, error) {
-		job, queryErr := ah.jobs.JobGet(waitCtx, id)
-		if queryErr != nil {
-			return false, "read job", queryErr
+	var previous settleProbe
+	ah.await(ctx, "settle", func(waitCtx context.Context) (bool, string, error) {
+		if promoteErr := ah.promoteDueJobs(waitCtx); promoteErr != nil {
+			return false, "promote due jobs", promoteErr
 		}
-		diagnostic := fmt.Sprintf("state=%s attempt=%d errors=%v", job.State, job.Attempt, job.Errors)
-		if job.State == rivertype.JobStateCancelled || job.State == rivertype.JobStateDiscarded {
-			return false, diagnostic, fmt.Errorf("job reached terminal failure state")
+		probe, probeErr := ah.probeSettled(waitCtx)
+		if probeErr != nil {
+			return false, "probe background work", probeErr
 		}
-		return job.State == rivertype.JobStateCompleted, diagnostic, nil
+		if poisoned := ah.transport.Poisoned(); len(poisoned) > 0 {
+			return false, strings.Join(poisoned, "; "), fmt.Errorf("a message handler failed after its retries")
+		}
+		if len(probe.failures) > 0 {
+			return false, strings.Join(probe.failures, "; "), fmt.Errorf("a job attempt failed")
+		}
+		settled := probe.active == 0 && probe.outbox == 0 && probe.equal(previous)
+		previous = probe
+		return settled, fmt.Sprintf("active jobs=%d outbox events=%d", probe.active, probe.outbox), nil
 	})
 }
 
-// RunDueJobs processes the jobs returned by one paginated listing: available or running jobs, plus
-// scheduled jobs due by at. Jobs enqueued after that listing (including same-kind follow-ups) are not
-// guaranteed to complete here; journeys must wait for their next stage explicitly.
-func (ah *appHarness) RunDueJobs(ctx context.Context, kind string, at time.Time) {
-	ah.suite.T().Helper()
-	rows, listErr := ah.jobsOfKind(ctx, kind)
-	ah.suite.Require().NoError(listErr, "list %s jobs", kind)
-	for _, job := range rows {
-		switch job.State {
-		case rivertype.JobStateAvailable, rivertype.JobStateRunning:
-		case rivertype.JobStateScheduled:
-			if job.ScheduledAt.After(at) {
-				continue
-			}
-			_, retryErr := ah.jobs.JobRetry(ctx, job.ID)
-			ah.suite.Require().NoError(retryErr, "make %s job %d available", kind, job.ID)
-		default:
-			continue
-		}
-		ah.AwaitJob(ctx, job.ID)
-	}
+// settleProbe is what one probe saw. Two equal probes with nothing active saw no work start or finish between them.
+type settleProbe struct {
+	active      int
+	outbox      int
+	lastJobID   int64
+	lastFinalAt time.Time
+	failures    []string
 }
 
-func (ah *appHarness) jobsOfKind(ctx context.Context, kind string) ([]*rivertype.JobRow, error) {
+func (p settleProbe) equal(other settleProbe) bool {
+	return p.active == other.active && p.outbox == other.outbox && p.lastJobID == other.lastJobID &&
+		p.lastFinalAt.Equal(other.lastFinalAt)
+}
+
+func (ah *appHarness) probeSettled(ctx context.Context) (settleProbe, error) {
+	var probe settleProbe
+	// The job query runs before the outbox count: a handler queues its jobs before its event leaves the outbox.
+	jobsQuery := `SELECT
+		count(*) FILTER (WHERE state IN ('available', 'running', 'retryable', 'pending')),
+		coalesce(max(id), 0),
+		coalesce(max(finalized_at), 'epoch'::timestamptz)
+		FROM river.river_job`
+	jobsRow := ah.pool.QueryRow(ctx, jobsQuery)
+	if scanErr := jobsRow.Scan(&probe.active, &probe.lastJobID, &probe.lastFinalAt); scanErr != nil {
+		return probe, fmt.Errorf("probe jobs: %w", scanErr)
+	}
+	failuresQuery := `SELECT id, kind, state, errors[cardinality(errors)]::text
+		FROM river.river_job WHERE cardinality(errors) > 0 ORDER BY id`
+	failureRows, failuresErr := ah.pool.Query(ctx, failuresQuery)
+	if failuresErr != nil {
+		return probe, fmt.Errorf("query failed jobs: %w", failuresErr)
+	}
+	defer failureRows.Close()
+	for failureRows.Next() {
+		var id int64
+		var kind, state, lastError string
+		if scanErr := failureRows.Scan(&id, &kind, &state, &lastError); scanErr != nil {
+			return probe, fmt.Errorf("scan failed job: %w", scanErr)
+		}
+		probe.failures = append(probe.failures, fmt.Sprintf("job %d %s %s: %s", id, kind, state, lastError))
+	}
+	if rowsErr := failureRows.Err(); rowsErr != nil {
+		return probe, fmt.Errorf("read failed jobs: %w", rowsErr)
+	}
+	outboxRow := ah.pool.QueryRow(ctx, "SELECT count(*) FROM "+migrations.OutboxTableName)
+	if scanErr := outboxRow.Scan(&probe.outbox); scanErr != nil {
+		return probe, fmt.Errorf("count outbox events: %w", scanErr)
+	}
+	return probe, nil
+}
+
+// promoteDueJobs makes available the scheduled jobs due by the application clock, which runs ahead of the
+// database's once a test advances it.
+func (ah *appHarness) promoteDueJobs(ctx context.Context) error {
 	params := river.NewJobListParams().
-		Kinds(kind).
+		States(rivertype.JobStateScheduled).
 		OrderBy(river.JobListOrderByID, river.SortOrderAsc).
 		First(100)
-	var rows []*rivertype.JobRow
+	now := ah.clock.Now()
 	for {
 		page, listErr := ah.jobs.JobList(ctx, params)
 		if listErr != nil {
-			return nil, fmt.Errorf("list %s jobs: %w", kind, listErr)
+			return fmt.Errorf("list scheduled jobs: %w", listErr)
 		}
-		rows = append(rows, page.Jobs...)
+		for _, job := range page.Jobs {
+			if job.ScheduledAt.After(now) {
+				continue
+			}
+			if _, retryErr := ah.jobs.JobRetry(ctx, job.ID); retryErr != nil {
+				return fmt.Errorf("make job %d available: %w", job.ID, retryErr)
+			}
+		}
 		if len(page.Jobs) < 100 {
-			return rows, nil
+			return nil
 		}
 		params = params.After(page.LastCursor)
 	}
 }
 
-// AwaitProviderEvents waits for every queued provider event to be processed, then for every projection
-// those queued.
-func (ah *appHarness) AwaitProviderEvents(ctx context.Context) {
-	ah.suite.T().Helper()
-	for _, kind := range []string{(&jobs.ProcessProviderEventArgs{}).Kind(), jobs.ProjectNormalizedEvent{}.Kind()} {
-		rows, listErr := ah.jobsOfKind(ctx, kind)
-		ah.suite.Require().NoError(listErr, "list %s jobs", kind)
-		for _, row := range rows {
-			ah.AwaitJob(ctx, row.ID)
-		}
-	}
-}
-
-// IngestNow processes and projects the provider event before returning, without queueing it. Work that
-// projection queues still runs on the workers.
+// IngestNow processes and projects the provider event, then settles the work that queued.
 func (ah *appHarness) IngestNow(ctx context.Context, event rez.ProviderEvent) {
 	ah.suite.T().Helper()
 	ingester, ingesterErr := ah.app.invoke[rez.ProviderEventIngester]()
@@ -311,37 +411,5 @@ func (ah *appHarness) IngestNow(ctx context.Context, event rez.ProviderEvent) {
 	for _, eventID := range eventIDs.NewEventIDs {
 		ah.suite.Require().NoError(ingester.ProjectNormalizedEvent(ctx, eventID, false), "project normalized event %s", eventID)
 	}
-}
-
-func (ah *appHarness) AwaitInvestigationTurn(ctx context.Context, sessionID uuid.UUID, sequence int) *ent.AgentTurn {
-	ah.suite.T().Helper()
-	var turn *ent.AgentTurn
-	ah.await(ctx, fmt.Sprintf("session %s turn %d", sessionID, sequence), func(waitCtx context.Context) (bool, string, error) {
-		query := ah.Client(waitCtx).AgentTurn.Query().
-			Where(
-				at.AgentSessionID(sessionID),
-				at.Sequence(sequence),
-			)
-		row, queryErr := query.Only(waitCtx)
-		if ent.IsNotFound(queryErr) {
-			return false, "turn not yet created", nil
-		}
-		if queryErr != nil {
-			return false, "query turn", queryErr
-		}
-		turn = row
-		turnError := ""
-		if row.Error != nil {
-			turnError = *row.Error
-		}
-		diagnostic := fmt.Sprintf("id=%s status=%s error=%s job=%d", row.ID, row.Status, turnError, row.RiverJobID)
-		if row.Status == at.StatusFailed {
-			return false, diagnostic, fmt.Errorf("investigation turn failed")
-		}
-		return row.Status == at.StatusCompleted, diagnostic, nil
-	})
-
-	ah.AwaitJob(ctx, turn.RiverJobID)
-
-	return turn
+	ah.Settle(ctx)
 }

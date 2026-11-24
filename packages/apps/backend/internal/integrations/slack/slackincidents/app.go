@@ -59,35 +59,21 @@ func (a *App) Config() rez.IntegrationsConfigSlackApp {
 	return a.cfg.Integrations.Slack.Incidents
 }
 
+// OAuthScopes are what the incidents app's features use; docs/integration-permissions.md names the feature
+// behind each.
 func (a *App) OAuthScopes() []string {
 	return []string{
-		"app_mentions:read",
-		"assistant:write",
-		"channels:history",
-		"channels:join",
+		"bookmarks:read",
+		"bookmarks:write",
+		"channels:manage",
 		"channels:read",
+		"channels:write.invites",
+		"channels:write.topic",
 		"chat:write",
-		"chat:write.customize",
 		"chat:write.public",
 		"commands",
-		"groups:history",
-		"groups:read",
-		"im:history",
-		"im:read",
-		"im:write",
-		"im:write.topic",
 		"incoming-webhook",
-		"metadata.message:read",
-		"mpim:history",
-		"pins:read",
-		"reactions:read",
-		"usergroups:read",
-		"users.profile:read",
-		"users:read",
-		"users:read.email",
-		"channels:write.topic",
-		"channels:manage",
-		"channels:write.invites",
+		"pins:write",
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"github.com/firebase/genkit/go/ai"
 	aix "github.com/firebase/genkit/go/ai/exp"
+	"github.com/google/uuid"
 	"github.com/riverqueue/river"
 
 	"go.opentelemetry.io/otel"
@@ -25,71 +26,11 @@ import (
 	apr "github.com/rezible/rezible/ent/agentproviderread"
 	agts "github.com/rezible/rezible/ent/agentsession"
 	agtt "github.com/rezible/rezible/ent/agentturn"
+	"github.com/rezible/rezible/ent/predicate"
 	rezai "github.com/rezible/rezible/pkg/ai"
 	"github.com/rezible/rezible/pkg/execution"
 	"github.com/rezible/rezible/pkg/jobs"
 )
-
-type StartAgentSessionWorker struct {
-	river.WorkerDefaults[jobs.StartAgentSession]
-
-	db       rez.Database
-	agents   rez.AiAgentCatalogue
-	sessions rez.AiAgentSessionService
-	timeout  time.Duration
-}
-
-func NewStartAgentSessionWorker(cfg rez.AiConfig, db rez.Database, agents rez.AiAgentCatalogue, sessions rez.AiAgentSessionService) (*StartAgentSessionWorker, error) {
-	w := &StartAgentSessionWorker{
-		db:       db,
-		agents:   agents,
-		sessions: sessions,
-		timeout:  cfg.Agents.WorkerTimeout,
-	}
-	return w, nil
-}
-
-func (w *StartAgentSessionWorker) Timeout(*river.Job[jobs.StartAgentSession]) time.Duration {
-	return w.timeout
-}
-
-func (w *StartAgentSessionWorker) Work(ctx context.Context, job *river.Job[jobs.StartAgentSession]) error {
-	return w.db.WithTx(ctx, func(ctx context.Context, tx *ent.Client) error {
-		if lockErr := acquireAgentSessionTurnLock(ctx, w.db, job.Args.SessionID); lockErr != nil {
-			return lockErr
-		}
-
-		sess, sessErr := tx.AgentSession.Get(ctx, job.Args.SessionID)
-		if sessErr != nil {
-			if ent.IsNotFound(sessErr) {
-				return river.JobCancel(fmt.Errorf("agent turn no longer exists"))
-			}
-			return fmt.Errorf("get session: %w", sessErr)
-		}
-		hasTurns, queryTurnsErr := sess.QueryTurns().Exist(ctx)
-		if queryTurnsErr != nil {
-			return fmt.Errorf("query existing turns: %w", queryTurnsErr)
-		} else if hasTurns {
-			return nil
-		}
-		slog.InfoContext(ctx, "making initial agent turn input", "agent_session_id", job.Args.SessionID)
-
-		initialInput, initErr := w.agents.MakeInitialTurnInput(ctx, sess)
-		if initErr != nil {
-			return fmt.Errorf("make initial agent turn input: %w", initErr)
-		} else if initialInput == nil {
-			return fmt.Errorf("prepare agent session: nil result")
-		}
-		slog.InfoContext(ctx, "requesting initial agent turn", "agent_session_id", job.Args.SessionID)
-
-		turn, turnErr := w.sessions.RequestAgentTurn(ctx, sess.ID, &rez.RequestAiAgentTurnParams{Input: initialInput})
-		if turnErr != nil {
-			return fmt.Errorf("request agent turn: %w", turnErr)
-		}
-		slog.InfoContext(ctx, "requested initial agent turn", "agent_session_id", job.Args.SessionID, "agent_turn_id", turn.ID)
-		return nil
-	})
-}
 
 type InvokeAgentTurnWorker struct {
 	river.WorkerDefaults[jobs.InvokeAgentTurn]
@@ -170,7 +111,7 @@ func (w *InvokeAgentTurnWorker) Work(ctx context.Context, job *river.Job[jobs.In
 		if errors.Is(claimErr, errAgentTurnAlreadyRunning) && job.Attempt < job.MaxAttempts {
 			return claimErr
 		}
-		if job.Attempt >= job.MaxAttempts {
+		if job.Attempt >= job.MaxAttempts || errors.Is(claimErr, errAgentTurnInputUnavailable) {
 			_, saveErr := w.saveInvocationResult(ctx, job, nil, nil, rezai.TurnUsage{}, claimErr)
 			return saveErr
 		}
@@ -291,6 +232,14 @@ func (c *agentTurnClaim) newOutputMessagesFromState(stateMessages []*ai.Message)
 
 var errAgentTurnAlreadyRunning = fmt.Errorf("agent turn already running")
 
+// maxRunningAgentTurns is how many agent turns of one organization run at once. A turn claimed beyond it
+// goes back to the queue.
+const maxRunningAgentTurns = 2
+
+// errAgentTurnInputUnavailable is a turn whose input cannot be made. Another attempt makes the same input, so the
+// turn fails at once instead of waiting out its attempts; a person's retry tries again.
+var errAgentTurnInputUnavailable = fmt.Errorf("agent turn input unavailable")
+
 func (w *InvokeAgentTurnWorker) claimAgentTurn(ctx context.Context, job *river.Job[jobs.InvokeAgentTurn]) (*agentTurnClaim, error) {
 	return ent.WithTxReturning(ctx, w.db, func(ctx context.Context, tx *ent.Client) (*agentTurnClaim, error) {
 		if lockErr := acquireAgentSessionTurnLock(ctx, w.db, job.Args.AgentSessionID); lockErr != nil {
@@ -339,6 +288,16 @@ func (w *InvokeAgentTurnWorker) claimAgentTurn(ctx context.Context, job *river.J
 		if queryOthersErr != nil {
 			return nil, fmt.Errorf("query running agent turn: %w", queryOthersErr)
 		} else if othersExist {
+			return nil, river.JobSnooze(time.Second * 5)
+		}
+
+		// Counted from stored turns without a lock, so turns claimed at the same moment can pass the limit.
+		queryRunning := tx.AgentTurn.Query().
+			Where(agtt.StatusEQ(agtt.StatusRunning))
+		running, countRunningErr := queryRunning.Count(ctx)
+		if countRunningErr != nil {
+			return nil, fmt.Errorf("count running agent turns: %w", countRunningErr)
+		} else if running >= maxRunningAgentTurns {
 			return nil, river.JobSnooze(time.Second * 5)
 		}
 
@@ -395,6 +354,16 @@ func (w *InvokeAgentTurnWorker) claimAgentTurn(ctx context.Context, job *river.J
 			}
 		}
 
+		if turn.InputMessageID == nil && turn.InputToolResume == nil {
+			if turn.Sequence != 1 {
+				return nil, fmt.Errorf("%w: turn %d has no input", errAgentTurnInputUnavailable, turn.Sequence)
+			}
+			turn, turnErr = w.saveSessionTurnInput(ctx, tx, sess, turn)
+			if turnErr != nil {
+				return nil, turnErr
+			}
+		}
+
 		queryTurnMessages := turn.QueryMessages().
 			Order(agtm.BySequence(sql.OrderAsc()))
 		turnMsgs, turnMsgsErr := queryTurnMessages.All(ctx)
@@ -443,6 +412,39 @@ func (w *InvokeAgentTurnWorker) claimAgentTurn(ctx context.Context, job *river.J
 			resumeMessages: resumeMessages,
 		}, nil
 	})
+}
+
+// saveSessionTurnInput saves the input the session's first turn takes from the session, so later attempts and
+// readers of the turn see it as the turn's input message.
+func (w *InvokeAgentTurnWorker) saveSessionTurnInput(ctx context.Context, tx *ent.Client, sess *ent.AgentSession, turn *ent.AgentTurn) (*ent.AgentTurn, error) {
+	input, inputErr := w.agents.MakeInitialTurnInput(ctx, sess)
+	if inputErr != nil {
+		return nil, fmt.Errorf("%w: make session turn input: %w", errAgentTurnInputUnavailable, inputErr)
+	}
+	if input == nil || input.Message == nil {
+		return nil, fmt.Errorf("%w: session turn input has no message", errAgentTurnInputUnavailable)
+	}
+
+	nextSequence, sequenceErr := getNextAgentSessionMessageSequence(ctx, sess.QueryMessages())
+	if sequenceErr != nil {
+		return nil, sequenceErr
+	}
+	createInputMsg := tx.AgentMessage.Create().
+		SetAgentSessionID(sess.ID).
+		SetAgentTurnID(turn.ID).
+		SetSequence(nextSequence).
+		SetRole(agtm.RoleUser).
+		SetMetadata(input.Message.Metadata).
+		SetContent(input.Message.Content)
+	inputMsg, inputMsgErr := createInputMsg.Save(ctx)
+	if inputMsgErr != nil {
+		return nil, fmt.Errorf("save session turn input message: %w", inputMsgErr)
+	}
+	updated, updateErr := turn.Update().SetInputMessage(inputMsg).Save(ctx)
+	if updateErr != nil {
+		return nil, fmt.Errorf("set session turn input message: %w", updateErr)
+	}
+	return updated, nil
 }
 
 func (w *InvokeAgentTurnWorker) publishTurnUpdated(ctx context.Context, turn *ent.AgentTurn) error {
@@ -503,7 +505,8 @@ func (w *InvokeAgentTurnWorker) saveInvocationResult(ctx context.Context, job *r
 			return nil, river.JobCancel(fmt.Errorf("stale agent turn job"))
 		}
 
-		isQueued := turn.Status == agtt.StatusQueued && claim == nil && invokeErr != nil && job.Attempt >= job.MaxAttempts
+		inputUnavailable := errors.Is(invokeErr, errAgentTurnInputUnavailable)
+		isQueued := turn.Status == agtt.StatusQueued && claim == nil && invokeErr != nil && (job.Attempt >= job.MaxAttempts || inputUnavailable)
 		if turn.Status != agtt.StatusRunning && !isQueued {
 			switch turn.Status {
 			case agtt.StatusAborted:
@@ -535,7 +538,7 @@ func (w *InvokeAgentTurnWorker) saveInvocationResult(ctx context.Context, job *r
 		}
 
 		if invokeErr != nil {
-			setErrorFn(invokeErr.Error(), true)
+			setErrorFn(invokeErr.Error(), !inputUnavailable)
 		} else if result == nil {
 			setErrorFn("agent returned no result", true)
 		} else if result.Error != nil {
@@ -681,5 +684,89 @@ func (w *InvokeAgentTurnWorker) replaceTurnOutputMessages(ctx context.Context, t
 			return fmt.Errorf("record agent messages: %w", msgsErr)
 		}
 		return nil
+	})
+}
+
+// agentTranscriptRetention is how long a session's transcript is kept after its last turn finished, or after the
+// session was created if it never ran a turn.
+const agentTranscriptRetention = 90 * 24 * time.Hour
+
+func NewPruneAgentTranscriptsWorker(service *AiAgentSessionService) jobs.WorkerDefinition {
+	return jobs.DefineWorkerFunc(service.pruneTranscripts)
+}
+
+// pruneTranscripts prunes every session past retention, each under its own tenant. It runs as the system, since
+// sessions span organizations.
+func (s *AiAgentSessionService) pruneTranscripts(ctx context.Context, _ jobs.PruneAgentTranscripts) error {
+	cutoff := time.Now().Add(-agentTranscriptRetention)
+	var due []struct {
+		ID       uuid.UUID `json:"id"`
+		TenantID int       `json:"tenant_id"`
+	}
+	queryDue := s.db.Client(ctx).AgentSession.Query().
+		Where(s.transcriptPruneDue(cutoff)).
+		Select(agts.FieldID, agts.FieldTenantID)
+	if scanErr := queryDue.Scan(ctx, &due); scanErr != nil {
+		return fmt.Errorf("query sessions due for pruning: %w", scanErr)
+	}
+	var pruneErrs []error
+	for _, sess := range due {
+		tenantCtx := execution.NewTenantContext(ctx, sess.TenantID)
+		if pruneErr := s.pruneTranscript(tenantCtx, sess.ID, cutoff); pruneErr != nil {
+			pruneErrs = append(pruneErrs, fmt.Errorf("prune agent session %s: %w", sess.ID, pruneErr))
+		}
+	}
+	return errors.Join(pruneErrs...)
+}
+
+// transcriptPruneDue matches unpruned sessions created before the cutoff with no turn queued, running or finished
+// since.
+func (s *AiAgentSessionService) transcriptPruneDue(cutoff time.Time) predicate.AgentSession {
+	return agts.And(
+		agts.TranscriptPrunedAtIsNil(),
+		agts.CreatedAtLT(cutoff),
+		agts.Not(agts.HasTurnsWith(agtt.Or(
+			agtt.StatusIn(agtt.StatusQueued, agtt.StatusRunning),
+			agtt.FinishedAtGTE(cutoff),
+		))),
+	)
+}
+
+// pruneTranscript removes the session's messages, artifacts and first prompt, and the items its provider reads
+// cited. Its turns and provider read records stay. The session's turn lock keeps a turn from being requested
+// while it is pruned.
+func (s *AiAgentSessionService) pruneTranscript(ctx context.Context, sessionID uuid.UUID, cutoff time.Time) error {
+	return s.db.WithTx(ctx, func(ctx context.Context, tx *ent.Client) error {
+		if lockErr := acquireAgentSessionTurnLock(ctx, s.db, sessionID); lockErr != nil {
+			return fmt.Errorf("acquire agent session lock: %w", lockErr)
+		}
+		queryDue := tx.AgentSession.Query().
+			Where(agts.ID(sessionID), s.transcriptPruneDue(cutoff))
+		stillDue, dueErr := queryDue.Exist(ctx)
+		if dueErr != nil {
+			return fmt.Errorf("recheck session: %w", dueErr)
+		}
+		if !stillDue {
+			return nil
+		}
+
+		if _, deleteErr := tx.AgentMessage.Delete().Where(agtm.AgentSessionID(sessionID)).Exec(ctx); deleteErr != nil {
+			return fmt.Errorf("delete messages: %w", deleteErr)
+		}
+		if _, deleteErr := tx.AgentArtifact.Delete().Where(agta.AgentSessionID(sessionID)).Exec(ctx); deleteErr != nil {
+			return fmt.Errorf("delete artifacts: %w", deleteErr)
+		}
+		prunedAt := time.Now().UTC()
+		clearHighlights := tx.AgentProviderRead.Update().
+			Where(apr.AgentSessionID(sessionID), apr.HighlightNotNil()).
+			ClearHighlight().
+			SetHighlightPrunedAt(prunedAt)
+		if clearErr := clearHighlights.Exec(ctx); clearErr != nil {
+			return fmt.Errorf("clear provider read highlights: %w", clearErr)
+		}
+		return tx.AgentSession.UpdateOneID(sessionID).
+			ClearInput().
+			SetTranscriptPrunedAt(prunedAt).
+			Exec(ctx)
 	})
 }

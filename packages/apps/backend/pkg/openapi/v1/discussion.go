@@ -24,6 +24,8 @@ type DiscussionHandler interface {
 }
 
 func (o operations) RegisterDiscussion(api huma.API) {
+	api = unfinished(api)
+
 	huma.Register(api, ListDiscussionThreads, o.ListDiscussionThreads)
 	huma.Register(api, GetDiscussionThread, o.GetDiscussionThread)
 	huma.Register(api, CreateDiscussionThread, o.CreateDiscussionThread)

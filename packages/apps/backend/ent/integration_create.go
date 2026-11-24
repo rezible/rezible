@@ -15,6 +15,7 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/integration"
+	"github.com/rezible/rezible/ent/integrationactivity"
 	"github.com/rezible/rezible/ent/tenant"
 )
 
@@ -119,6 +120,25 @@ func (_c *IntegrationCreate) SetNillableID(v *uuid.UUID) *IntegrationCreate {
 // SetTenant sets the "tenant" edge to the Tenant entity.
 func (_c *IntegrationCreate) SetTenant(v *Tenant) *IntegrationCreate {
 	return _c.SetTenantID(v.ID)
+}
+
+// SetActivityID sets the "activity" edge to the IntegrationActivity entity by ID.
+func (_c *IntegrationCreate) SetActivityID(id uuid.UUID) *IntegrationCreate {
+	_c.mutation.SetActivityID(id)
+	return _c
+}
+
+// SetNillableActivityID sets the "activity" edge to the IntegrationActivity entity by ID if the given value is not nil.
+func (_c *IntegrationCreate) SetNillableActivityID(id *uuid.UUID) *IntegrationCreate {
+	if id != nil {
+		_c = _c.SetActivityID(*id)
+	}
+	return _c
+}
+
+// SetActivity sets the "activity" edge to the IntegrationActivity entity.
+func (_c *IntegrationCreate) SetActivity(v *IntegrationActivity) *IntegrationCreate {
+	return _c.SetActivityID(v.ID)
 }
 
 // Mutation returns the IntegrationMutation object of the builder.
@@ -322,6 +342,23 @@ func (_c *IntegrationCreate) createSpec() (*Integration, *sqlgraph.CreateSpec, e
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
 		_node.TenantID = nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.ActivityIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   integration.ActivityTable,
+			Columns: []string{integration.ActivityColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(integrationactivity.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.IntegrationActivity
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	return _node, _spec, nil

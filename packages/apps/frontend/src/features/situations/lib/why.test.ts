@@ -117,8 +117,8 @@ test("a closed situation without a judgment shows its closure", () => {
 	expect(why).toMatchObject({ kind: "closed-unassessed", closure: { reasonLabel: "Dismissed" } });
 });
 
-test("an unavailable judge promises a retry only while watching", () => {
-	const unavailable = judgment({ judge: "unavailable" });
+test.each(["unavailable", "limited"])("an %s judge promises a retry only while watching", (judge) => {
+	const unavailable = judgment({ judge });
 
 	const watching = whyPanelState(situation({ latestJudgment: unavailable }));
 	if (watching.kind !== "assessed") {

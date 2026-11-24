@@ -82,6 +82,11 @@ func SystemAnalysisID(v uuid.UUID) predicate.Investigation {
 	return predicate.Investigation(sql.FieldEQ(FieldSystemAnalysisID, v))
 }
 
+// StartedAutomaticallyAt applies equality check predicate on the "started_automatically_at" field. It's identical to StartedAutomaticallyAtEQ.
+func StartedAutomaticallyAt(v time.Time) predicate.Investigation {
+	return predicate.Investigation(sql.FieldEQ(FieldStartedAutomaticallyAt, v))
+}
+
 // TenantIDEQ applies the EQ predicate on the "tenant_id" field.
 func TenantIDEQ(v int) predicate.Investigation {
 	return predicate.Investigation(sql.FieldEQ(FieldTenantID, v))
@@ -220,6 +225,56 @@ func SystemAnalysisIDIn(vs ...uuid.UUID) predicate.Investigation {
 // SystemAnalysisIDNotIn applies the NotIn predicate on the "system_analysis_id" field.
 func SystemAnalysisIDNotIn(vs ...uuid.UUID) predicate.Investigation {
 	return predicate.Investigation(sql.FieldNotIn(FieldSystemAnalysisID, vs...))
+}
+
+// StartedAutomaticallyAtEQ applies the EQ predicate on the "started_automatically_at" field.
+func StartedAutomaticallyAtEQ(v time.Time) predicate.Investigation {
+	return predicate.Investigation(sql.FieldEQ(FieldStartedAutomaticallyAt, v))
+}
+
+// StartedAutomaticallyAtNEQ applies the NEQ predicate on the "started_automatically_at" field.
+func StartedAutomaticallyAtNEQ(v time.Time) predicate.Investigation {
+	return predicate.Investigation(sql.FieldNEQ(FieldStartedAutomaticallyAt, v))
+}
+
+// StartedAutomaticallyAtIn applies the In predicate on the "started_automatically_at" field.
+func StartedAutomaticallyAtIn(vs ...time.Time) predicate.Investigation {
+	return predicate.Investigation(sql.FieldIn(FieldStartedAutomaticallyAt, vs...))
+}
+
+// StartedAutomaticallyAtNotIn applies the NotIn predicate on the "started_automatically_at" field.
+func StartedAutomaticallyAtNotIn(vs ...time.Time) predicate.Investigation {
+	return predicate.Investigation(sql.FieldNotIn(FieldStartedAutomaticallyAt, vs...))
+}
+
+// StartedAutomaticallyAtGT applies the GT predicate on the "started_automatically_at" field.
+func StartedAutomaticallyAtGT(v time.Time) predicate.Investigation {
+	return predicate.Investigation(sql.FieldGT(FieldStartedAutomaticallyAt, v))
+}
+
+// StartedAutomaticallyAtGTE applies the GTE predicate on the "started_automatically_at" field.
+func StartedAutomaticallyAtGTE(v time.Time) predicate.Investigation {
+	return predicate.Investigation(sql.FieldGTE(FieldStartedAutomaticallyAt, v))
+}
+
+// StartedAutomaticallyAtLT applies the LT predicate on the "started_automatically_at" field.
+func StartedAutomaticallyAtLT(v time.Time) predicate.Investigation {
+	return predicate.Investigation(sql.FieldLT(FieldStartedAutomaticallyAt, v))
+}
+
+// StartedAutomaticallyAtLTE applies the LTE predicate on the "started_automatically_at" field.
+func StartedAutomaticallyAtLTE(v time.Time) predicate.Investigation {
+	return predicate.Investigation(sql.FieldLTE(FieldStartedAutomaticallyAt, v))
+}
+
+// StartedAutomaticallyAtIsNil applies the IsNil predicate on the "started_automatically_at" field.
+func StartedAutomaticallyAtIsNil() predicate.Investigation {
+	return predicate.Investigation(sql.FieldIsNull(FieldStartedAutomaticallyAt))
+}
+
+// StartedAutomaticallyAtNotNil applies the NotNil predicate on the "started_automatically_at" field.
+func StartedAutomaticallyAtNotNil() predicate.Investigation {
+	return predicate.Investigation(sql.FieldNotNull(FieldStartedAutomaticallyAt))
 }
 
 // HasTenant applies the HasEdge predicate on the "tenant" edge.

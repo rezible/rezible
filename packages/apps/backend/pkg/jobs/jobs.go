@@ -185,25 +185,6 @@ func (GenerateShiftMetrics) Kind() string {
 
 const AgentTurnsQueue = "agent-turns"
 
-type StartAgentSession struct {
-	SessionID uuid.UUID `json:"agent_session_id" river:"unique"`
-}
-
-func (StartAgentSession) Kind() string {
-	return "start-agent-session"
-}
-
-func (StartAgentSession) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{
-		Queue:       AgentTurnsQueue,
-		MaxAttempts: 3,
-		UniqueOpts: river.UniqueOpts{
-			ByArgs:  true,
-			ByState: UniqueStateNonCompleted,
-		},
-	}
-}
-
 type InvokeAgentTurn struct {
 	AgentSessionID uuid.UUID `json:"agent_session_id"`
 	AgentTurnID    uuid.UUID `json:"agent_turn_id" river:"unique"`
@@ -222,6 +203,18 @@ func (InvokeAgentTurn) InsertOpts() river.InsertOpts {
 			ByState: UniqueStateNonCompleted,
 		},
 	}
+}
+
+// PruneAgentTranscripts removes the transcripts of agent sessions past retention in every organization.
+type PruneAgentTranscripts struct{}
+
+func (PruneAgentTranscripts) Kind() string {
+	return "prune-agent-transcripts"
+}
+
+// WorkerExecutionContext runs the job as the system, since sessions span organizations.
+func (PruneAgentTranscripts) WorkerExecutionContext() execution.ActorKind {
+	return execution.KindSystem
 }
 
 type ReconcileInvestigation struct {
@@ -303,7 +296,27 @@ func (a EvaluateSituation) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{Queue: SituationsQueue, UniqueOpts: river.UniqueOpts{ByArgs: true}}
 }
 
-// SyncSituationNotices posts or edits a situation's chat notices at DueAt. DueAt is a delay after the change,
+// DeliverSituationNotice posts a situation notice, or edits its message, to show the situation as it is when the
+// job runs. It is unique while queued or running, so one delivery of a notice runs at a time.
+type DeliverSituationNotice struct {
+	NoticeID uuid.UUID `json:"notice_id"`
+}
+
+func (DeliverSituationNotice) Kind() string {
+	return "deliver-situation-notice"
+}
+
+func (DeliverSituationNotice) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{
+		MaxAttempts: 5,
+		UniqueOpts: river.UniqueOpts{
+			ByArgs:  true,
+			ByState: UniqueStateNonCompleted,
+		},
+	}
+}
+
+// SyncSituationNotices queues the deliveries of a situation's chat notices at DueAt. DueAt is a delay after the change,
 // rounded up to the second, and the job is unique by args: changes within a second are one sync, and a
 // change while a sync runs schedules another rather than being dropped.
 type SyncSituationNotices struct {

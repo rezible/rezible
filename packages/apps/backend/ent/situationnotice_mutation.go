@@ -28,10 +28,10 @@ type SituationNoticeMutation struct {
 	channel_name       *string
 	message_ref        *string
 	permalink          *string
+	shown_digest       *string
 	status             *situationnotice.Status
 	error              *string
 	last_attempt_at    *time.Time
-	first_posted_at    *time.Time
 	clearedFields      map[string]struct{}
 	tenant             *int
 	clearedtenant      bool
@@ -511,6 +511,55 @@ func (m *SituationNoticeMutation) ResetPermalink() {
 	delete(m.clearedFields, situationnotice.FieldPermalink)
 }
 
+// SetShownDigest sets the "shown_digest" field.
+func (m *SituationNoticeMutation) SetShownDigest(s string) {
+	m.shown_digest = &s
+}
+
+// ShownDigest returns the value of the "shown_digest" field in the mutation.
+func (m *SituationNoticeMutation) ShownDigest() (r string, exists bool) {
+	v := m.shown_digest
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldShownDigest returns the old "shown_digest" field's value of the SituationNotice entity.
+// If the SituationNotice object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SituationNoticeMutation) OldShownDigest(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldShownDigest is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldShownDigest requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldShownDigest: %w", err)
+	}
+	return oldValue.ShownDigest, nil
+}
+
+// ClearShownDigest clears the value of the "shown_digest" field.
+func (m *SituationNoticeMutation) ClearShownDigest() {
+	m.shown_digest = nil
+	m.clearedFields[situationnotice.FieldShownDigest] = struct{}{}
+}
+
+// ShownDigestCleared returns if the "shown_digest" field was cleared in this mutation.
+func (m *SituationNoticeMutation) ShownDigestCleared() bool {
+	_, ok := m.clearedFields[situationnotice.FieldShownDigest]
+	return ok
+}
+
+// ResetShownDigest resets all changes to the "shown_digest" field.
+func (m *SituationNoticeMutation) ResetShownDigest() {
+	m.shown_digest = nil
+	delete(m.clearedFields, situationnotice.FieldShownDigest)
+}
+
 // SetStatus sets the "status" field.
 func (m *SituationNoticeMutation) SetStatus(s situationnotice.Status) {
 	m.status = &s
@@ -643,55 +692,6 @@ func (m *SituationNoticeMutation) LastAttemptAtCleared() bool {
 func (m *SituationNoticeMutation) ResetLastAttemptAt() {
 	m.last_attempt_at = nil
 	delete(m.clearedFields, situationnotice.FieldLastAttemptAt)
-}
-
-// SetFirstPostedAt sets the "first_posted_at" field.
-func (m *SituationNoticeMutation) SetFirstPostedAt(t time.Time) {
-	m.first_posted_at = &t
-}
-
-// FirstPostedAt returns the value of the "first_posted_at" field in the mutation.
-func (m *SituationNoticeMutation) FirstPostedAt() (r time.Time, exists bool) {
-	v := m.first_posted_at
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldFirstPostedAt returns the old "first_posted_at" field's value of the SituationNotice entity.
-// If the SituationNotice object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *SituationNoticeMutation) OldFirstPostedAt(ctx context.Context) (v *time.Time, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldFirstPostedAt is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldFirstPostedAt requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldFirstPostedAt: %w", err)
-	}
-	return oldValue.FirstPostedAt, nil
-}
-
-// ClearFirstPostedAt clears the value of the "first_posted_at" field.
-func (m *SituationNoticeMutation) ClearFirstPostedAt() {
-	m.first_posted_at = nil
-	m.clearedFields[situationnotice.FieldFirstPostedAt] = struct{}{}
-}
-
-// FirstPostedAtCleared returns if the "first_posted_at" field was cleared in this mutation.
-func (m *SituationNoticeMutation) FirstPostedAtCleared() bool {
-	_, ok := m.clearedFields[situationnotice.FieldFirstPostedAt]
-	return ok
-}
-
-// ResetFirstPostedAt resets all changes to the "first_posted_at" field.
-func (m *SituationNoticeMutation) ResetFirstPostedAt() {
-	m.first_posted_at = nil
-	delete(m.clearedFields, situationnotice.FieldFirstPostedAt)
 }
 
 // ClearTenant clears the "tenant" edge to the Tenant entity.
@@ -837,6 +837,9 @@ func (m *SituationNoticeMutation) Fields() []string {
 	if m.permalink != nil {
 		fields = append(fields, situationnotice.FieldPermalink)
 	}
+	if m.shown_digest != nil {
+		fields = append(fields, situationnotice.FieldShownDigest)
+	}
 	if m.status != nil {
 		fields = append(fields, situationnotice.FieldStatus)
 	}
@@ -845,9 +848,6 @@ func (m *SituationNoticeMutation) Fields() []string {
 	}
 	if m.last_attempt_at != nil {
 		fields = append(fields, situationnotice.FieldLastAttemptAt)
-	}
-	if m.first_posted_at != nil {
-		fields = append(fields, situationnotice.FieldFirstPostedAt)
 	}
 	return fields
 }
@@ -875,14 +875,14 @@ func (m *SituationNoticeMutation) Field(name string) (ent.Value, bool) {
 		return m.MessageRef()
 	case situationnotice.FieldPermalink:
 		return m.Permalink()
+	case situationnotice.FieldShownDigest:
+		return m.ShownDigest()
 	case situationnotice.FieldStatus:
 		return m.Status()
 	case situationnotice.FieldError:
 		return m.Error()
 	case situationnotice.FieldLastAttemptAt:
 		return m.LastAttemptAt()
-	case situationnotice.FieldFirstPostedAt:
-		return m.FirstPostedAt()
 	}
 	return nil, false
 }
@@ -910,14 +910,14 @@ func (m *SituationNoticeMutation) OldField(ctx context.Context, name string) (en
 		return m.OldMessageRef(ctx)
 	case situationnotice.FieldPermalink:
 		return m.OldPermalink(ctx)
+	case situationnotice.FieldShownDigest:
+		return m.OldShownDigest(ctx)
 	case situationnotice.FieldStatus:
 		return m.OldStatus(ctx)
 	case situationnotice.FieldError:
 		return m.OldError(ctx)
 	case situationnotice.FieldLastAttemptAt:
 		return m.OldLastAttemptAt(ctx)
-	case situationnotice.FieldFirstPostedAt:
-		return m.OldFirstPostedAt(ctx)
 	}
 	return nil, fmt.Errorf("unknown SituationNotice field %s", name)
 }
@@ -990,6 +990,13 @@ func (m *SituationNoticeMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetPermalink(v)
 		return nil
+	case situationnotice.FieldShownDigest:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetShownDigest(v)
+		return nil
 	case situationnotice.FieldStatus:
 		v, ok := value.(situationnotice.Status)
 		if !ok {
@@ -1010,13 +1017,6 @@ func (m *SituationNoticeMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetLastAttemptAt(v)
-		return nil
-	case situationnotice.FieldFirstPostedAt:
-		v, ok := value.(time.Time)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetFirstPostedAt(v)
 		return nil
 	}
 	return fmt.Errorf("unknown SituationNotice field %s", name)
@@ -1060,14 +1060,14 @@ func (m *SituationNoticeMutation) ClearedFields() []string {
 	if m.FieldCleared(situationnotice.FieldPermalink) {
 		fields = append(fields, situationnotice.FieldPermalink)
 	}
+	if m.FieldCleared(situationnotice.FieldShownDigest) {
+		fields = append(fields, situationnotice.FieldShownDigest)
+	}
 	if m.FieldCleared(situationnotice.FieldError) {
 		fields = append(fields, situationnotice.FieldError)
 	}
 	if m.FieldCleared(situationnotice.FieldLastAttemptAt) {
 		fields = append(fields, situationnotice.FieldLastAttemptAt)
-	}
-	if m.FieldCleared(situationnotice.FieldFirstPostedAt) {
-		fields = append(fields, situationnotice.FieldFirstPostedAt)
 	}
 	return fields
 }
@@ -1092,14 +1092,14 @@ func (m *SituationNoticeMutation) ClearField(name string) error {
 	case situationnotice.FieldPermalink:
 		m.ClearPermalink()
 		return nil
+	case situationnotice.FieldShownDigest:
+		m.ClearShownDigest()
+		return nil
 	case situationnotice.FieldError:
 		m.ClearError()
 		return nil
 	case situationnotice.FieldLastAttemptAt:
 		m.ClearLastAttemptAt()
-		return nil
-	case situationnotice.FieldFirstPostedAt:
-		m.ClearFirstPostedAt()
 		return nil
 	}
 	return fmt.Errorf("unknown SituationNotice nullable field %s", name)
@@ -1136,6 +1136,9 @@ func (m *SituationNoticeMutation) ResetField(name string) error {
 	case situationnotice.FieldPermalink:
 		m.ResetPermalink()
 		return nil
+	case situationnotice.FieldShownDigest:
+		m.ResetShownDigest()
+		return nil
 	case situationnotice.FieldStatus:
 		m.ResetStatus()
 		return nil
@@ -1144,9 +1147,6 @@ func (m *SituationNoticeMutation) ResetField(name string) error {
 		return nil
 	case situationnotice.FieldLastAttemptAt:
 		m.ResetLastAttemptAt()
-		return nil
-	case situationnotice.FieldFirstPostedAt:
-		m.ResetFirstPostedAt()
 		return nil
 	}
 	return fmt.Errorf("unknown SituationNotice field %s", name)

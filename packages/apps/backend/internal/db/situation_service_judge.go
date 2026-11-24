@@ -19,6 +19,27 @@ import (
 	"github.com/rezible/rezible/pkg/situations"
 )
 
+// judgeWithinLimit holds the candidate as limited, without calling the model, once the organization's model
+// judge calls within JudgeCallWindow reached JudgeCallLimit. Calls are counted from stored judgments without
+// a lock, so evaluations running at once can each pass the limit.
+func (s *SituationService) judgeWithinLimit(ctx context.Context, snapshot *candidateSnapshot) (situations.Judgment, error) {
+	countCalls := s.db.Client(ctx).SituationJudgment.Query().
+		Where(
+			sitjudg.JudgeIn(situations.ModelCallJudges...),
+			sitjudg.JudgedAtGT(s.clock.Now().Add(-situations.JudgeCallWindow)),
+		)
+	calls, countErr := countCalls.Count(ctx)
+	if countErr != nil {
+		return situations.Judgment{}, fmt.Errorf("count model judge calls: %w", countErr)
+	}
+	if calls < situations.JudgeCallLimit {
+		return s.judgeByModel(ctx, snapshot)
+	}
+	s.limitedJudgments.Add(ctx, 1)
+	slog.InfoContext(ctx, "situation judgment limited", "situation_id", snapshot.situationID, "model_calls", calls)
+	return situations.LimitedJudgment(), nil
+}
+
 // judgeByModel asks the model judge to decide the captured candidate, outside any transaction, within
 // JudgeCallTimeout of real time and on the facts cut to its limits. A malformed or invalid answer becomes a
 // rejected hold, and a failed or timed-out call an unavailable hold; only cancellation of the evaluation

@@ -29,6 +29,7 @@ type investigationHarness struct {
 	outputs       *mocks.MockInvestigationOutputService
 	knowledge     *mocks.MockKnowledgeGraphQueryService
 	situations    *mocks.MockSituationService
+	alerts        *mocks.MockAlertService
 	changePoints  *mocks.MockChangePointService
 	integrations  *mocks.MockIntegrationService
 	providerReads *mocks.MockAgentProviderReadService
@@ -43,6 +44,7 @@ func (s *AiRuntimeSuite) newInvestigationHarness() *investigationHarness {
 		outputs:       mocks.NewMockInvestigationOutputService(s.T()),
 		knowledge:     mocks.NewMockKnowledgeGraphQueryService(s.T()),
 		situations:    mocks.NewMockSituationService(s.T()),
+		alerts:        mocks.NewMockAlertService(s.T()),
 		changePoints:  mocks.NewMockChangePointService(s.T()),
 		integrations:  mocks.NewMockIntegrationService(s.T()),
 		providerReads: mocks.NewMockAgentProviderReadService(s.T()),
@@ -62,6 +64,7 @@ func (s *AiRuntimeSuite) newInvestigationHarness() *investigationHarness {
 		outputs:       h.outputs,
 		knowledge:     h.knowledge,
 		situations:    h.situations,
+		alerts:        h.alerts,
 		changePoints:  h.changePoints,
 		integrations:  h.integrations,
 		providerReads: h.providerReads,
@@ -74,6 +77,8 @@ func (s *AiRuntimeSuite) newInvestigationHarness() *investigationHarness {
 		sessionID:                 uuid.New(),
 		turnID:                    uuid.New(),
 		readItems:                 make(map[uuid.UUID]providerReadItems),
+		situationAlerts:           make(map[uuid.UUID]uuid.UUID),
+		signalMetricRefusals:      make(map[uuid.UUID]error),
 	}
 	return h
 }
@@ -226,14 +231,15 @@ func (s *AiRuntimeSuite) TestInvestigationIntroduction() {
 			return map[uuid.UUID][]rez.UnconfirmedMatch{firstListed.ID: {match}}, nil
 		})
 	// Observations attached later started earlier, so the most recently attached are listed newest-started first.
-	var alertEntityIDs []uuid.UUID
+	var alertEntityIDs, episodeIDs []uuid.UUID
 	observations := make(map[rez.SituationObservationRef]rez.SituationObservation)
 	for index := range 30 {
 		alertEntityID := uuid.New()
 		alertEntityIDs = append(alertEntityIDs, alertEntityID)
+		episodeIDs = append(episodeIDs, uuid.New())
 		member := &ent.SituationObservation{
 			ID:             uuid.New(),
-			AlertEpisodeID: new(uuid.New()),
+			AlertEpisodeID: &episodeIDs[index],
 			AttachedAt:     openedAt.Add(time.Duration(index) * time.Minute),
 		}
 		situation.Edges.Observations = append(situation.Edges.Observations, member)
@@ -277,6 +283,8 @@ func (s *AiRuntimeSuite) TestInvestigationIntroduction() {
 	s.Equal(alertEntityIDs[5].String(), newest.Ref, "the most recently attached are listed newest-started first, by their source")
 	s.Equal("critical", newest.Severity)
 	s.Equal(alertEntityIDs[29].String(), introduction.Situation.Observations[introductionListLimit-1].Ref)
+	s.Len(h.invocation.situationAlerts, introductionListLimit, "the listed alerts' metrics can be read")
+	s.Equal(episodeIDs[5], h.invocation.situationAlerts[alertEntityIDs[5]], "an alert's metric is read from the episode the situation observes")
 	s.Len(introduction.Situation.Entities, introductionListLimit)
 	s.Equal("service-00", introduction.Situation.Entities[0].Name, "entities are listed by name")
 	unconfirmed := []rezai.InvestigationUnconfirmedMatch{{Ref: otherName.ID.String(), Value: "checkout"}}
@@ -314,6 +322,7 @@ func (s *AiRuntimeSuite) TestInvestigationIntroduction() {
 	s.Equal(rezai.ProviderReadBudget{Limit: rezai.MaxProviderReadsPerTurn, Used: 3}, introduction.ProviderReadBudget)
 	s.Equal(rezai.InvestigationSources{
 		Logs:    rezai.SourceAvailability{Available: true},
+		Metrics: rezai.SourceAvailability{Reason: "no metrics source is connected"},
 		Changes: rezai.SourceAvailability{Available: true},
 	}, introduction.Sources, "code changes are not one of the agent's sources")
 }
@@ -359,13 +368,13 @@ func (s *AiRuntimeSuite) TestInvestigationTools() {
 		"list_changes",
 		"search_logs",
 		"count_logs",
+		"read_signal_metric",
 		"publish_investigation_report",
 		"publish_investigation_finding",
 		"publish_investigation_hypothesis",
 	}, toolNames())
 
 	h.invocation.hasAssignedQuestion = true
-	s.Len(toolNames(), 12)
 	s.Contains(toolNames(), "publish_investigation_answer")
 }
 

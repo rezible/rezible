@@ -102,6 +102,11 @@ func Permalink(v string) predicate.SituationNotice {
 	return predicate.SituationNotice(sql.FieldEQ(FieldPermalink, v))
 }
 
+// ShownDigest applies equality check predicate on the "shown_digest" field. It's identical to ShownDigestEQ.
+func ShownDigest(v string) predicate.SituationNotice {
+	return predicate.SituationNotice(sql.FieldEQ(FieldShownDigest, v))
+}
+
 // Error applies equality check predicate on the "error" field. It's identical to ErrorEQ.
 func Error(v string) predicate.SituationNotice {
 	return predicate.SituationNotice(sql.FieldEQ(FieldError, v))
@@ -110,11 +115,6 @@ func Error(v string) predicate.SituationNotice {
 // LastAttemptAt applies equality check predicate on the "last_attempt_at" field. It's identical to LastAttemptAtEQ.
 func LastAttemptAt(v time.Time) predicate.SituationNotice {
 	return predicate.SituationNotice(sql.FieldEQ(FieldLastAttemptAt, v))
-}
-
-// FirstPostedAt applies equality check predicate on the "first_posted_at" field. It's identical to FirstPostedAtEQ.
-func FirstPostedAt(v time.Time) predicate.SituationNotice {
-	return predicate.SituationNotice(sql.FieldEQ(FieldFirstPostedAt, v))
 }
 
 // TenantIDEQ applies the EQ predicate on the "tenant_id" field.
@@ -547,6 +547,81 @@ func PermalinkContainsFold(v string) predicate.SituationNotice {
 	return predicate.SituationNotice(sql.FieldContainsFold(FieldPermalink, v))
 }
 
+// ShownDigestEQ applies the EQ predicate on the "shown_digest" field.
+func ShownDigestEQ(v string) predicate.SituationNotice {
+	return predicate.SituationNotice(sql.FieldEQ(FieldShownDigest, v))
+}
+
+// ShownDigestNEQ applies the NEQ predicate on the "shown_digest" field.
+func ShownDigestNEQ(v string) predicate.SituationNotice {
+	return predicate.SituationNotice(sql.FieldNEQ(FieldShownDigest, v))
+}
+
+// ShownDigestIn applies the In predicate on the "shown_digest" field.
+func ShownDigestIn(vs ...string) predicate.SituationNotice {
+	return predicate.SituationNotice(sql.FieldIn(FieldShownDigest, vs...))
+}
+
+// ShownDigestNotIn applies the NotIn predicate on the "shown_digest" field.
+func ShownDigestNotIn(vs ...string) predicate.SituationNotice {
+	return predicate.SituationNotice(sql.FieldNotIn(FieldShownDigest, vs...))
+}
+
+// ShownDigestGT applies the GT predicate on the "shown_digest" field.
+func ShownDigestGT(v string) predicate.SituationNotice {
+	return predicate.SituationNotice(sql.FieldGT(FieldShownDigest, v))
+}
+
+// ShownDigestGTE applies the GTE predicate on the "shown_digest" field.
+func ShownDigestGTE(v string) predicate.SituationNotice {
+	return predicate.SituationNotice(sql.FieldGTE(FieldShownDigest, v))
+}
+
+// ShownDigestLT applies the LT predicate on the "shown_digest" field.
+func ShownDigestLT(v string) predicate.SituationNotice {
+	return predicate.SituationNotice(sql.FieldLT(FieldShownDigest, v))
+}
+
+// ShownDigestLTE applies the LTE predicate on the "shown_digest" field.
+func ShownDigestLTE(v string) predicate.SituationNotice {
+	return predicate.SituationNotice(sql.FieldLTE(FieldShownDigest, v))
+}
+
+// ShownDigestContains applies the Contains predicate on the "shown_digest" field.
+func ShownDigestContains(v string) predicate.SituationNotice {
+	return predicate.SituationNotice(sql.FieldContains(FieldShownDigest, v))
+}
+
+// ShownDigestHasPrefix applies the HasPrefix predicate on the "shown_digest" field.
+func ShownDigestHasPrefix(v string) predicate.SituationNotice {
+	return predicate.SituationNotice(sql.FieldHasPrefix(FieldShownDigest, v))
+}
+
+// ShownDigestHasSuffix applies the HasSuffix predicate on the "shown_digest" field.
+func ShownDigestHasSuffix(v string) predicate.SituationNotice {
+	return predicate.SituationNotice(sql.FieldHasSuffix(FieldShownDigest, v))
+}
+
+// ShownDigestIsNil applies the IsNil predicate on the "shown_digest" field.
+func ShownDigestIsNil() predicate.SituationNotice {
+	return predicate.SituationNotice(sql.FieldIsNull(FieldShownDigest))
+}
+
+// ShownDigestNotNil applies the NotNil predicate on the "shown_digest" field.
+func ShownDigestNotNil() predicate.SituationNotice {
+	return predicate.SituationNotice(sql.FieldNotNull(FieldShownDigest))
+}
+
+// ShownDigestEqualFold applies the EqualFold predicate on the "shown_digest" field.
+func ShownDigestEqualFold(v string) predicate.SituationNotice {
+	return predicate.SituationNotice(sql.FieldEqualFold(FieldShownDigest, v))
+}
+
+// ShownDigestContainsFold applies the ContainsFold predicate on the "shown_digest" field.
+func ShownDigestContainsFold(v string) predicate.SituationNotice {
+	return predicate.SituationNotice(sql.FieldContainsFold(FieldShownDigest, v))
+}
+
 // StatusEQ applies the EQ predicate on the "status" field.
 func StatusEQ(v Status) predicate.SituationNotice {
 	return predicate.SituationNotice(sql.FieldEQ(FieldStatus, v))
@@ -690,56 +765,6 @@ func LastAttemptAtIsNil() predicate.SituationNotice {
 // LastAttemptAtNotNil applies the NotNil predicate on the "last_attempt_at" field.
 func LastAttemptAtNotNil() predicate.SituationNotice {
 	return predicate.SituationNotice(sql.FieldNotNull(FieldLastAttemptAt))
-}
-
-// FirstPostedAtEQ applies the EQ predicate on the "first_posted_at" field.
-func FirstPostedAtEQ(v time.Time) predicate.SituationNotice {
-	return predicate.SituationNotice(sql.FieldEQ(FieldFirstPostedAt, v))
-}
-
-// FirstPostedAtNEQ applies the NEQ predicate on the "first_posted_at" field.
-func FirstPostedAtNEQ(v time.Time) predicate.SituationNotice {
-	return predicate.SituationNotice(sql.FieldNEQ(FieldFirstPostedAt, v))
-}
-
-// FirstPostedAtIn applies the In predicate on the "first_posted_at" field.
-func FirstPostedAtIn(vs ...time.Time) predicate.SituationNotice {
-	return predicate.SituationNotice(sql.FieldIn(FieldFirstPostedAt, vs...))
-}
-
-// FirstPostedAtNotIn applies the NotIn predicate on the "first_posted_at" field.
-func FirstPostedAtNotIn(vs ...time.Time) predicate.SituationNotice {
-	return predicate.SituationNotice(sql.FieldNotIn(FieldFirstPostedAt, vs...))
-}
-
-// FirstPostedAtGT applies the GT predicate on the "first_posted_at" field.
-func FirstPostedAtGT(v time.Time) predicate.SituationNotice {
-	return predicate.SituationNotice(sql.FieldGT(FieldFirstPostedAt, v))
-}
-
-// FirstPostedAtGTE applies the GTE predicate on the "first_posted_at" field.
-func FirstPostedAtGTE(v time.Time) predicate.SituationNotice {
-	return predicate.SituationNotice(sql.FieldGTE(FieldFirstPostedAt, v))
-}
-
-// FirstPostedAtLT applies the LT predicate on the "first_posted_at" field.
-func FirstPostedAtLT(v time.Time) predicate.SituationNotice {
-	return predicate.SituationNotice(sql.FieldLT(FieldFirstPostedAt, v))
-}
-
-// FirstPostedAtLTE applies the LTE predicate on the "first_posted_at" field.
-func FirstPostedAtLTE(v time.Time) predicate.SituationNotice {
-	return predicate.SituationNotice(sql.FieldLTE(FieldFirstPostedAt, v))
-}
-
-// FirstPostedAtIsNil applies the IsNil predicate on the "first_posted_at" field.
-func FirstPostedAtIsNil() predicate.SituationNotice {
-	return predicate.SituationNotice(sql.FieldIsNull(FieldFirstPostedAt))
-}
-
-// FirstPostedAtNotNil applies the NotNil predicate on the "first_posted_at" field.
-func FirstPostedAtNotNil() predicate.SituationNotice {
-	return predicate.SituationNotice(sql.FieldNotNull(FieldFirstPostedAt))
 }
 
 // HasTenant applies the HasEdge predicate on the "tenant" edge.

@@ -2,6 +2,7 @@ package slackagent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	asb "github.com/rezible/rezible/ent/agentsessionbinding"
 	slackintegration "github.com/rezible/rezible/internal/integrations/slack"
 	rezai "github.com/rezible/rezible/pkg/ai"
+	"github.com/rezible/rezible/pkg/errs"
 	"github.com/slack-go/slack"
 	"github.com/slack-go/slack/slackevents"
 )
@@ -29,6 +31,16 @@ type agentThreadBindingResource struct {
 
 func (r *agentThreadBindingResource) makeRef() string {
 	return "thread:" + r.ChannelId + ":" + r.ThreadTs
+}
+
+// makeTurnRef names a message in the thread. A message is bound to the turn it requested, so a repeated
+// delivery of the message finds that turn instead of requesting another.
+func (r *agentThreadBindingResource) makeTurnRef(providerNamespace, messageTs string) rez.ProviderResourceRef {
+	return rez.ProviderResourceRef{
+		Provider:          slackAgentBindingProvider,
+		ProviderNamespace: providerNamespace,
+		ResourceRef:       "message:" + r.ChannelId + ":" + messageTs,
+	}
 }
 
 func (a *App) getBoundThreadResource(binding *ent.AgentSessionBinding) (*agentThreadBindingResource, error) {
@@ -48,13 +60,13 @@ func (a *App) lookupSlackThreadBinding(ctx context.Context, integrationID uuid.U
 	)
 }
 
-func (a *App) onAgentMentionedByUser(ctx context.Context, userID uuid.UUID, intg *ent.Integration, data *slackevents.AppMentionEvent) error {
+func (a *App) onAgentMentionedByUser(ctx context.Context, userID uuid.UUID, cw *slackintegration.ClientWrapper, data *slackevents.AppMentionEvent) error {
 	res := &agentThreadBindingResource{ChannelId: data.Channel, ThreadTs: data.TimeStamp}
 	if data.ThreadTimeStamp != "" {
 		res.ThreadTs = data.ThreadTimeStamp
 	}
 
-	binding, bindingErr := a.lookupSlackThreadBinding(ctx, intg.ID, res)
+	binding, bindingErr := a.lookupSlackThreadBinding(ctx, cw.Integration().ID, res)
 	if bindingErr != nil && !ent.IsNotFound(bindingErr) {
 		return fmt.Errorf("failed to lookup agent session binding: %w", bindingErr)
 	}
@@ -62,23 +74,44 @@ func (a *App) onAgentMentionedByUser(ctx context.Context, userID uuid.UUID, intg
 	cleanedText := strings.TrimSpace(mentionRe.ReplaceAllString(data.Text, ""))
 
 	if binding == nil {
-		return a.startBoundAgentThread(ctx, intg, userID, res, cleanedText)
+		startErr := a.startBoundAgentThread(ctx, cw.Integration(), userID, res, data.TimeStamp, cleanedText)
+		return a.replyIfOverBudget(ctx, cw.Client(), res, startErr)
 	}
 
 	slog.Debug("continuing existing agent session in thread")
 	params := &rez.RequestAiAgentTurnParams{
-		Input: &rez.AiAgentTurnInput{Message: ai.NewUserTextMessage(cleanedText)},
+		Input:               &rez.AiAgentTurnInput{Message: ai.NewUserTextMessage(cleanedText)},
+		ProviderResourceRef: new(res.makeTurnRef(binding.ProviderNamespace, data.TimeStamp)),
 	}
 	_, requestErr := a.agents.RequestAgentTurn(ctx, binding.AgentSessionID, params)
+	if errors.Is(requestErr, errs.ErrAgentTokenBudgetUsed) {
+		return a.replyIfOverBudget(ctx, cw.Client(), res, requestErr)
+	}
 	if requestErr != nil {
 		slog.Error("failed to request chat agent turn", "error", requestErr)
 	}
 	return nil
 }
 
+// replyIfOverBudget answers in the thread with the budget's error when agent work was refused for it, and
+// returns any other error unchanged.
+func (a *App) replyIfOverBudget(ctx context.Context, client *slack.Client, res *agentThreadBindingResource, workErr error) error {
+	if !errors.Is(workErr, errs.ErrAgentTokenBudgetUsed) {
+		return workErr
+	}
+	reply := []slack.MsgOption{
+		slack.MsgOptionText(errs.PublicMessage(workErr), false),
+		slack.MsgOptionTS(res.ThreadTs),
+	}
+	if _, _, postErr := client.PostMessageContext(ctx, res.ChannelId, reply...); postErr != nil {
+		return fmt.Errorf("reply that the investigation budget is used: %w", postErr)
+	}
+	return nil
+}
+
 const agentSessionMetadataIntegrationKey = "source_integration"
 
-func (a *App) startBoundAgentThread(ctx context.Context, intg *ent.Integration, userId uuid.UUID, res *agentThreadBindingResource, msg string) error {
+func (a *App) startBoundAgentThread(ctx context.Context, intg *ent.Integration, userId uuid.UUID, res *agentThreadBindingResource, messageTs string, msg string) error {
 	credentials, credentialsErr := slackintegration.GetValidatedConfig(intg.InstallationConfig)
 	if credentialsErr != nil {
 		return fmt.Errorf("decode slack installation config: %w", credentialsErr)
@@ -98,15 +131,24 @@ func (a *App) startBoundAgentThread(ctx context.Context, intg *ent.Integration, 
 		ProviderResourceRef: bindingRef,
 		IntegrationID:       new(intg.ID),
 	}
+	firstTurnBinding := rez.AiAgentSessionBindingParams{
+		ProviderResourceRef: res.makeTurnRef(providerNamespace, messageTs),
+		IntegrationID:       new(intg.ID),
+	}
 	createSessionParams := rez.CreateAiAgentSessionParams{
-		AgentName: rezai.ChatAgent.Name,
-		Input:     rezai.ChatAgentInput{UserId: userId, Message: msg},
-		Bindings:  []rez.AiAgentSessionBindingParams{bindingParams},
+		AgentName:          rezai.ChatAgent.Name,
+		Input:              rezai.ChatAgentInput{UserId: userId, Message: msg},
+		Bindings:           []rez.AiAgentSessionBindingParams{bindingParams},
+		InitialTurnBinding: &firstTurnBinding,
 		Metadata: map[string]any{
 			agentSessionMetadataIntegrationKey: integrationName,
 		},
 	}
-	if _, sessionErr := a.agents.CreateAgentSession(ctx, createSessionParams); sessionErr != nil {
+	_, sessionErr := a.agents.CreateAgentSession(ctx, createSessionParams)
+	if errors.Is(sessionErr, errs.ErrAgentTokenBudgetUsed) {
+		return sessionErr
+	}
+	if sessionErr != nil {
 		slog.Error("failed to create chat agent session", "error", sessionErr)
 	}
 	return nil
@@ -118,19 +160,20 @@ func (a *App) onSlackAgentResponseEvent(ctx context.Context, ev *rezai.EventOnAg
 		return fmt.Errorf("session binding: %w", bindingErr)
 	}
 	if binding != nil {
-		return a.onBoundAgentThreadAgentResponse(ctx, binding, ev.Response)
+		return a.onBoundAgentThreadAgentResponse(ctx, binding, ev.AgentTurnId, ev.Response)
 	}
 	slog.Debug("slack agent response with no session binding", "event", ev)
 	return nil
 }
 
-func (a *App) onBoundAgentThreadAgentResponse(ctx context.Context, binding *ent.AgentSessionBinding, response *ai.Message) error {
+func (a *App) onBoundAgentThreadAgentResponse(ctx context.Context, binding *ent.AgentSessionBinding, turnID uuid.UUID, response *ai.Message) error {
 	tr, resErr := a.getBoundThreadResource(binding)
 	if resErr != nil {
 		return resErr
 	}
 
 	args := SendMessageJobArgs{
+		AgentTurnID:   turnID,
 		Message:       response.Text(),
 		IntegrationID: *binding.IntegrationID,
 		Channel:       tr.ChannelId,

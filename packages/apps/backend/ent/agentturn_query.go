@@ -19,6 +19,7 @@ import (
 	"github.com/rezible/rezible/ent/agentmessage"
 	"github.com/rezible/rezible/ent/agentproviderread"
 	"github.com/rezible/rezible/ent/agentsession"
+	"github.com/rezible/rezible/ent/agentsessionbinding"
 	"github.com/rezible/rezible/ent/agentturn"
 	"github.com/rezible/rezible/ent/internal"
 	"github.com/rezible/rezible/ent/predicate"
@@ -38,6 +39,7 @@ type AgentTurnQuery struct {
 	withMessages      *AgentMessageQuery
 	withArtifacts     *AgentArtifactQuery
 	withProviderReads *AgentProviderReadQuery
+	withBindings      *AgentSessionBindingQuery
 	modifiers         []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
@@ -219,6 +221,31 @@ func (_q *AgentTurnQuery) QueryProviderReads() *AgentProviderReadQuery {
 		schemaConfig := _q.schemaConfig
 		step.To.Schema = schemaConfig.AgentProviderRead
 		step.Edge.Schema = schemaConfig.AgentProviderRead
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryBindings chains the current query on the "bindings" edge.
+func (_q *AgentTurnQuery) QueryBindings() *AgentSessionBindingQuery {
+	query := (&AgentSessionBindingClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(agentturn.Table, agentturn.FieldID, selector),
+			sqlgraph.To(agentsessionbinding.Table, agentsessionbinding.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, agentturn.BindingsTable, agentturn.BindingsColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.AgentSessionBinding
+		step.Edge.Schema = schemaConfig.AgentSessionBinding
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
 	}
@@ -423,6 +450,7 @@ func (_q *AgentTurnQuery) Clone() *AgentTurnQuery {
 		withMessages:      _q.withMessages.Clone(),
 		withArtifacts:     _q.withArtifacts.Clone(),
 		withProviderReads: _q.withProviderReads.Clone(),
+		withBindings:      _q.withBindings.Clone(),
 		// clone intermediate query.
 		sql:       _q.sql.Clone(),
 		path:      _q.path,
@@ -493,6 +521,17 @@ func (_q *AgentTurnQuery) WithProviderReads(opts ...func(*AgentProviderReadQuery
 		opt(query)
 	}
 	_q.withProviderReads = query
+	return _q
+}
+
+// WithBindings tells the query-builder to eager-load the nodes that are connected to
+// the "bindings" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *AgentTurnQuery) WithBindings(opts ...func(*AgentSessionBindingQuery)) *AgentTurnQuery {
+	query := (&AgentSessionBindingClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withBindings = query
 	return _q
 }
 
@@ -580,13 +619,14 @@ func (_q *AgentTurnQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Ag
 	var (
 		nodes       = []*AgentTurn{}
 		_spec       = _q.querySpec()
-		loadedTypes = [6]bool{
+		loadedTypes = [7]bool{
 			_q.withTenant != nil,
 			_q.withAgentSession != nil,
 			_q.withInputMessage != nil,
 			_q.withMessages != nil,
 			_q.withArtifacts != nil,
 			_q.withProviderReads != nil,
+			_q.withBindings != nil,
 		}
 	)
 	_spec.ScanValues = func(columns []string) ([]any, error) {
@@ -648,6 +688,13 @@ func (_q *AgentTurnQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Ag
 		if err := _q.loadProviderReads(ctx, query, nodes,
 			func(n *AgentTurn) { n.Edges.ProviderReads = []*AgentProviderRead{} },
 			func(n *AgentTurn, e *AgentProviderRead) { n.Edges.ProviderReads = append(n.Edges.ProviderReads, e) }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withBindings; query != nil {
+		if err := _q.loadBindings(ctx, query, nodes,
+			func(n *AgentTurn) { n.Edges.Bindings = []*AgentSessionBinding{} },
+			func(n *AgentTurn, e *AgentSessionBinding) { n.Edges.Bindings = append(n.Edges.Bindings, e) }); err != nil {
 			return nil, err
 		}
 	}
@@ -832,6 +879,39 @@ func (_q *AgentTurnQuery) loadProviderReads(ctx context.Context, query *AgentPro
 		node, ok := nodeids[fk]
 		if !ok {
 			return fmt.Errorf(`unexpected referenced foreign-key "agent_turn_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *AgentTurnQuery) loadBindings(ctx context.Context, query *AgentSessionBindingQuery, nodes []*AgentTurn, init func(*AgentTurn), assign func(*AgentTurn, *AgentSessionBinding)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*AgentTurn)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(agentsessionbinding.FieldAgentTurnID)
+	}
+	query.Where(predicate.AgentSessionBinding(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(agentturn.BindingsColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.AgentTurnID
+		if fk == nil {
+			return fmt.Errorf(`foreign-key "agent_turn_id" is nil for node %v`, n.ID)
+		}
+		node, ok := nodeids[*fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "agent_turn_id" returned %v for node %v`, *fk, n.ID)
 		}
 		assign(node, n)
 	}

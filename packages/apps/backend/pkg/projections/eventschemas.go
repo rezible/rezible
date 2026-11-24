@@ -159,6 +159,31 @@ func NormalizeServiceName(value string) string {
 	return strings.Trim(b.String(), "-")
 }
 
+// Environment names where something runs, such as where a deployment went or an alert fired. It is not an
+// entity: in the knowledge graph an environment is a property of the infrastructure that belongs to it.
+type Environment struct {
+	// Name is normalized with NormalizeServiceName, so the names different sources give compare equal.
+	Name        string `json:"name" validate:"required"`
+	DisplayName string `json:"display_name" validate:"required"`
+}
+
+// NewEnvironment returns the environment a source named, or nil when the name has no letter or digit.
+func NewEnvironment(named string) *Environment {
+	name := NormalizeServiceName(named)
+	if name == "" {
+		return nil
+	}
+	return &Environment{Name: name, DisplayName: strings.TrimSpace(named)}
+}
+
+// GetName returns the environment's name, empty for no environment.
+func (e *Environment) GetName() string {
+	if e == nil {
+		return ""
+	}
+	return e.Name
+}
+
 // GenericServiceNameTerms are the terms a team may add to a service's name without naming a different
 // process. Terms such as `worker`, `web` or `app` name a different process of the same product, so they are
 // not here.
@@ -319,12 +344,18 @@ type (
 		Title       string `json:"title" validate:"required"`
 		Description string `json:"description"`
 		Definition  string `json:"definition"`
+		// Expression is the query this notification states the alert evaluates, empty when it states none.
+		Expression string `json:"expression,omitempty"`
+		// ExpressionOrigin is the scheme, host and port of the source that stated the expression.
+		ExpressionOrigin string `json:"expression_origin,omitempty"`
 		// RunbookURL is the definition's runbook link, an absolute http or https URL.
 		RunbookURL string `json:"runbook_url,omitempty"`
 		State      string `json:"state" validate:"required,oneof=firing resolved"`
 		// InstanceID is the provider's identity for the source instance (Alertmanager's fingerprint), when it has one.
 		InstanceID string            `json:"instance_id,omitempty"`
 		Labels     map[string]string `json:"labels,omitempty"`
+		// Environment is the instance's environment, nil when its source named none.
+		Environment *Environment `json:"environment,omitempty"`
 		// Summary is the rendered text for this instance.
 		Summary string `json:"summary,omitempty"`
 		// IdentityGroupLabels is the source's proposal for which labels group instances. It applies only to a
@@ -409,23 +440,16 @@ type (
 	// event's provider resource ref identifies the deployment.
 	DeploymentEventAttributes struct {
 		// ExternalID is the caller's ID for the deployment.
-		ExternalID  string                `json:"external_id" validate:"required"`
-		Status      string                `json:"status" validate:"required,oneof=started succeeded failed"`
-		Service     EntityObservation     `json:"service" validate:"required"`
-		Environment DeploymentEnvironment `json:"environment" validate:"required"`
-		Repository  *EntityObservation    `json:"repository,omitempty"`
-		Sha         string                `json:"sha,omitempty"`
-		Version     string                `json:"version,omitempty"`
-		URL         string                `json:"url,omitempty"`
-		StartedAt   *time.Time            `json:"started_at,omitempty"`
-		FinishedAt  *time.Time            `json:"finished_at,omitempty"`
-	}
-
-	// DeploymentEnvironment names where a deployment went. It is not an entity.
-	DeploymentEnvironment struct {
-		// Name is normalized with NormalizeServiceName.
-		Name        string `json:"name" validate:"required"`
-		DisplayName string `json:"display_name" validate:"required"`
+		ExternalID  string             `json:"external_id" validate:"required"`
+		Status      string             `json:"status" validate:"required,oneof=started succeeded failed"`
+		Service     EntityObservation  `json:"service" validate:"required"`
+		Environment Environment        `json:"environment" validate:"required"`
+		Repository  *EntityObservation `json:"repository,omitempty"`
+		Sha         string             `json:"sha,omitempty"`
+		Version     string             `json:"version,omitempty"`
+		URL         string             `json:"url,omitempty"`
+		StartedAt   *time.Time         `json:"started_at,omitempty"`
+		FinishedAt  *time.Time         `json:"finished_at,omitempty"`
 	}
 )
 

@@ -4,7 +4,6 @@
 	import InlineAlert from "$components/layout/error-alert/ErrorAlert.svelte";
 	import * as Field from "$components/ui/field";
 	import { Input } from "$components/ui/input";
-	import { Switch } from "$components/ui/switch";
 
 	import SettingsFormActions from "$features/settings/components/settings-form-actions/SettingsFormActions.svelte";
 	import type { IntegrationSettingsForms } from "$features/settings/lib/integrationSettingsForms.svelte";
@@ -65,16 +64,6 @@
 						added. Only public channels are listed.
 					</Field.Description>
 					<Field.Error>{errors.AnnouncementChannelID}</Field.Error>
-				</Field.Field>
-
-				<Field.Field orientation="horizontal">
-					<Field.Content>
-						<Field.Label for="{idPrefix}-video">Create a video conference</Field.Label>
-						<Field.Description>
-							Requires an installed video conferencing integration, such as Google Workspace.
-						</Field.Description>
-					</Field.Content>
-					<Switch id="{idPrefix}-video" bind:checked={values.AutoCreateVideoConference} />
 				</Field.Field>
 			</Field.Group>
 		</Field.Set>

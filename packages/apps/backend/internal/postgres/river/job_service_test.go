@@ -2,7 +2,6 @@ package river_test
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -12,6 +11,7 @@ import (
 
 	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/user"
@@ -93,6 +93,13 @@ func (failingWorker) Work(_ context.Context, job *river.Job[failingJobArgs]) err
 	return errors.New("worker failed")
 }
 
+// blockingJobArgs is worked by a worker that reports it started and runs until it is cancelled.
+type blockingJobArgs struct{}
+
+func (blockingJobArgs) Kind() string {
+	return "test-blocking-job"
+}
+
 type jobObservation struct {
 	ID      int64
 	Context execution.Context
@@ -104,6 +111,7 @@ type JobServiceSuite struct {
 	db           rez.Database
 	pool         *postgres.ConnectionPool
 	observations chan jobObservation
+	started      chan int64
 	spans        *tracetest.SpanRecorder
 	logs         *capturedLogs
 }
@@ -145,6 +153,7 @@ func (s *JobServiceSuite) SetupTest() {
 	s.Require().NoError(serviceErr)
 
 	s.observations = make(chan jobObservation, 4)
+	s.started = make(chan int64, 1)
 	definition := jobs.Definition{Workers: []jobs.WorkerDefinition{
 		jobs.DefineWorker(river.WorkFunc(func(ctx context.Context, job *river.Job[*tenantJobArgs]) error {
 			return s.observe(ctx, job.ID)
@@ -157,6 +166,11 @@ func (s *JobServiceSuite) SetupTest() {
 		})),
 		jobs.DefineWorkerFunc(func(context.Context, jobs.ScanOncallShifts) error { return nil }),
 		jobs.DefineWorker[failingJobArgs](failingWorker{}),
+		jobs.DefineWorker(river.WorkFunc(func(ctx context.Context, job *river.Job[blockingJobArgs]) error {
+			s.started <- job.ID
+			<-ctx.Done()
+			return ctx.Err()
+		})),
 	}}
 	s.Require().NoError(service.Register(definition))
 	s.service = service
@@ -335,7 +349,7 @@ func (s *JobServiceSuite) TestDomainAndJobsTransaction() {
 				s.Equal(identity.Session.TenantID, decoded.TenantID)
 
 				var meta struct {
-					Execution []byte `json:"ec"`
+					Execution json.RawMessage `json:"ec"`
 				}
 				s.Require().NoError(json.Unmarshal(metadata, &meta))
 				observed, decodeErr := execution.DecodeContext(meta.Execution)
@@ -495,17 +509,16 @@ func (s *JobServiceSuite) TestInsertKeepsOtherMetadata() {
 	metadata := s.readMetadata(ctx, inserted.Job.ID)
 	s.Equal("test", metadata["source"])
 	s.Contains(metadata["traceparent"], span.SpanContext().TraceID().String())
-	encodedExec, isText := metadata["ec"].(string)
-	s.Require().True(isText)
-	decodedExec, decodeErr := base64.StdEncoding.DecodeString(encodedExec)
-	s.Require().NoError(decodeErr)
-	exec, execErr := execution.DecodeContext(decodedExec)
+	encodedExec, encodeErr := json.Marshal(metadata["ec"])
+	s.Require().NoError(encodeErr)
+	exec, execErr := execution.DecodeContext(encodedExec)
 	s.Require().NoError(execErr)
 	s.Equal(execution.GetContext(ctx), exec)
 }
 
 func (s *JobServiceSuite) TestWorkSpanLinksToInsertingTrace() {
-	ctx := execution.NewTenantContext(s.T().Context(), 101)
+	_, identity := s.NewIdentity(s.db, "Alice")
+	ctx := execution.NewTenantContext(s.T().Context(), identity.Session.TenantID)
 	ctx, span := otel.Tracer("test").Start(ctx, "request")
 	inserted, insertErr := s.service.Insert(ctx, &tenantJobArgs{Payload: s.T().Name()}, nil)
 	s.Require().NoError(insertErr)
@@ -544,12 +557,13 @@ func (s *JobServiceSuite) TestWorkSpanLinksToInsertingTrace() {
 	s.Require().Len(work.Links(), 1)
 	s.Equal(insert.SpanContext().TraceID(), work.Links()[0].SpanContext.TraceID())
 	s.Equal(insert.SpanContext().SpanID(), work.Links()[0].SpanContext.SpanID())
-	s.Contains(work.Attributes(), attribute.Int("tenant_id", 101))
+	s.Contains(work.Attributes(), attribute.Int("tenant_id", identity.Session.TenantID))
 	s.Contains(work.Attributes(), attribute.String("actor", string(execution.KindTenant)))
 }
 
 func (s *JobServiceSuite) TestFinalFailuresAndPanicsAreLoggedOnceAtError() {
-	ctx := execution.NewTenantContext(s.T().Context(), 101)
+	_, identity := s.NewIdentity(s.db, "Alice")
+	ctx := execution.NewTenantContext(s.T().Context(), identity.Session.TenantID)
 	insert := func(args failingJobArgs, maxAttempts int) int64 {
 		inserted, insertErr := s.service.Insert(ctx, args, &river.InsertOpts{MaxAttempts: maxAttempts})
 		s.Require().NoError(insertErr)
@@ -612,4 +626,66 @@ func (c *capturedLogs) errorsByJobID() map[int64]string {
 		})
 	}
 	return messages
+}
+
+func (s *JobServiceSuite) jobState(ctx context.Context, jobID int64) string {
+	var state string
+	queryErr := s.pool.QueryRow(ctx, "SELECT state FROM river.river_job WHERE id = $1", jobID).Scan(&state)
+	if errors.Is(queryErr, pgx.ErrNoRows) {
+		return "deleted"
+	}
+	s.Require().NoError(queryErr)
+	return state
+}
+
+func (s *JobServiceSuite) TestDeleteTenantJobsCancelsRunningAndDeletesTheRest() {
+	goneCtx, gone := s.NewIdentity(s.db, "Gone")
+	keptCtx, _ := s.NewIdentity(s.db, "Kept")
+	systemCtx := execution.NewSystemContext(s.T().Context())
+	insert := func(ctx context.Context, args river.JobArgs, opts *river.InsertOpts) int64 {
+		inserted, insertErr := s.service.Insert(ctx, args, opts)
+		s.Require().NoError(insertErr)
+		return inserted.Job.ID
+	}
+	later := &river.InsertOpts{ScheduledAt: time.Now().Add(time.Hour)}
+
+	ctx := s.runWorkers()
+	running := insert(goneCtx, blockingJobArgs{}, nil)
+	select {
+	case started := <-s.started:
+		s.Require().Equal(running, started)
+	case <-ctx.Done():
+		s.FailNow("blocking job did not start")
+	}
+	waiting := insert(goneCtx, &tenantJobArgs{Payload: s.T().Name()}, later)
+	kept := insert(keptCtx, &tenantJobArgs{Payload: s.T().Name()}, later)
+	system := insert(systemCtx, systemJobArgs{Payload: s.T().Name()}, later)
+
+	_, _, forbiddenErr := s.service.DeleteTenantJobs(goneCtx, gone.Session.TenantID)
+	s.ErrorIs(forbiddenErr, errs.ErrForbidden)
+	deleteErr := s.db.WithTx(systemCtx, func(ctx context.Context, _ *ent.Client) error {
+		cancelled, deleted, deleteErr := s.service.DeleteTenantJobs(ctx, gone.Session.TenantID)
+		s.Equal(1, cancelled)
+		s.Equal(1, deleted)
+		return deleteErr
+	})
+	s.Require().NoError(deleteErr)
+
+	s.Eventually(func() bool { return s.jobState(ctx, running) == "cancelled" }, 5*time.Second, 10*time.Millisecond)
+	s.Equal("deleted", s.jobState(ctx, waiting))
+	s.Equal("scheduled", s.jobState(ctx, kept), "another tenant's job is kept")
+	s.Equal("scheduled", s.jobState(ctx, system), "a system job is kept")
+}
+
+func (s *JobServiceSuite) TestJobOfDeletedTenantIsCancelledWithoutWork() {
+	goneCtx, gone := s.NewIdentity(s.db, "Gone")
+	systemCtx := execution.NewSystemContext(s.T().Context())
+	s.Require().NoError(s.db.Client(systemCtx).Tenant.DeleteOneID(gone.Session.TenantID).Exec(systemCtx))
+
+	inserted, insertErr := s.service.Insert(goneCtx, &tenantJobArgs{Payload: s.T().Name()}, nil)
+	s.Require().NoError(insertErr)
+	ctx := s.runWorkers()
+
+	s.Eventually(func() bool { return s.jobState(ctx, inserted.Job.ID) == "cancelled" }, 5*time.Second, 10*time.Millisecond)
+	s.Empty(s.observations, "the worker did not run")
 }

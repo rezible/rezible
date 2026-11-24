@@ -246,6 +246,26 @@ func (_u *SituationUpdate) ClearInvestigationID() *SituationUpdate {
 	return _u
 }
 
+// SetInvestigationNotStartedReason sets the "investigation_not_started_reason" field.
+func (_u *SituationUpdate) SetInvestigationNotStartedReason(v situation.InvestigationNotStartedReason) *SituationUpdate {
+	_u.mutation.SetInvestigationNotStartedReason(v)
+	return _u
+}
+
+// SetNillableInvestigationNotStartedReason sets the "investigation_not_started_reason" field if the given value is not nil.
+func (_u *SituationUpdate) SetNillableInvestigationNotStartedReason(v *situation.InvestigationNotStartedReason) *SituationUpdate {
+	if v != nil {
+		_u.SetInvestigationNotStartedReason(*v)
+	}
+	return _u
+}
+
+// ClearInvestigationNotStartedReason clears the value of the "investigation_not_started_reason" field.
+func (_u *SituationUpdate) ClearInvestigationNotStartedReason() *SituationUpdate {
+	_u.mutation.ClearInvestigationNotStartedReason()
+	return _u
+}
+
 // SetMergedIntoID sets the "merged_into_id" field.
 func (_u *SituationUpdate) SetMergedIntoID(v uuid.UUID) *SituationUpdate {
 	_u.mutation.SetMergedIntoID(v)
@@ -604,6 +624,11 @@ func (_u *SituationUpdate) check() error {
 			return &ValidationError{Name: "close_reason", err: fmt.Errorf(`ent: validator failed for field "Situation.close_reason": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.InvestigationNotStartedReason(); ok {
+		if err := situation.InvestigationNotStartedReasonValidator(v); err != nil {
+			return &ValidationError{Name: "investigation_not_started_reason", err: fmt.Errorf(`ent: validator failed for field "Situation.investigation_not_started_reason": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "Situation.tenant"`)
 	}
@@ -681,6 +706,12 @@ func (_u *SituationUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.CloseReasonCleared() {
 		_spec.ClearField(situation.FieldCloseReason, field.TypeEnum)
+	}
+	if value, ok := _u.mutation.InvestigationNotStartedReason(); ok {
+		_spec.SetField(situation.FieldInvestigationNotStartedReason, field.TypeEnum, value)
+	}
+	if _u.mutation.InvestigationNotStartedReasonCleared() {
+		_spec.ClearField(situation.FieldInvestigationNotStartedReason, field.TypeEnum)
 	}
 	if _u.mutation.InvestigationCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -1312,6 +1343,26 @@ func (_u *SituationUpdateOne) ClearInvestigationID() *SituationUpdateOne {
 	return _u
 }
 
+// SetInvestigationNotStartedReason sets the "investigation_not_started_reason" field.
+func (_u *SituationUpdateOne) SetInvestigationNotStartedReason(v situation.InvestigationNotStartedReason) *SituationUpdateOne {
+	_u.mutation.SetInvestigationNotStartedReason(v)
+	return _u
+}
+
+// SetNillableInvestigationNotStartedReason sets the "investigation_not_started_reason" field if the given value is not nil.
+func (_u *SituationUpdateOne) SetNillableInvestigationNotStartedReason(v *situation.InvestigationNotStartedReason) *SituationUpdateOne {
+	if v != nil {
+		_u.SetInvestigationNotStartedReason(*v)
+	}
+	return _u
+}
+
+// ClearInvestigationNotStartedReason clears the value of the "investigation_not_started_reason" field.
+func (_u *SituationUpdateOne) ClearInvestigationNotStartedReason() *SituationUpdateOne {
+	_u.mutation.ClearInvestigationNotStartedReason()
+	return _u
+}
+
 // SetMergedIntoID sets the "merged_into_id" field.
 func (_u *SituationUpdateOne) SetMergedIntoID(v uuid.UUID) *SituationUpdateOne {
 	_u.mutation.SetMergedIntoID(v)
@@ -1683,6 +1734,11 @@ func (_u *SituationUpdateOne) check() error {
 			return &ValidationError{Name: "close_reason", err: fmt.Errorf(`ent: validator failed for field "Situation.close_reason": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.InvestigationNotStartedReason(); ok {
+		if err := situation.InvestigationNotStartedReasonValidator(v); err != nil {
+			return &ValidationError{Name: "investigation_not_started_reason", err: fmt.Errorf(`ent: validator failed for field "Situation.investigation_not_started_reason": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "Situation.tenant"`)
 	}
@@ -1777,6 +1833,12 @@ func (_u *SituationUpdateOne) sqlSave(ctx context.Context) (_node *Situation, er
 	}
 	if _u.mutation.CloseReasonCleared() {
 		_spec.ClearField(situation.FieldCloseReason, field.TypeEnum)
+	}
+	if value, ok := _u.mutation.InvestigationNotStartedReason(); ok {
+		_spec.SetField(situation.FieldInvestigationNotStartedReason, field.TypeEnum, value)
+	}
+	if _u.mutation.InvestigationNotStartedReasonCleared() {
+		_spec.ClearField(situation.FieldInvestigationNotStartedReason, field.TypeEnum)
 	}
 	if _u.mutation.InvestigationCleared() {
 		edge := &sqlgraph.EdgeSpec{

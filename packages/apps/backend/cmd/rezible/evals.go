@@ -39,6 +39,7 @@ var pkgEvals = do.Package(
 			do.MustInvoke[rez.IntegrationService](i),
 			do.MustInvoke[rez.ProviderEventIngester](i),
 			do.MustInvoke[rez.EventProjectionService](i),
+			do.MustInvoke[rez.SituationObservationService](i),
 			do.MustInvoke[rez.SituationService](i),
 			do.MustInvoke[rez.InvestigationService](i),
 		), nil

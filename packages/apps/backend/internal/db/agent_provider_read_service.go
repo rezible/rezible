@@ -55,14 +55,14 @@ func (s *AgentProviderReadService) StartProviderRead(ctx context.Context, params
 			return nil, countErr
 		}
 		if used >= rezai.MaxProviderReadsPerTurn {
-			return nil, fmt.Errorf("%w: this turn has used its budget of %d provider reads", rezai.ErrToolRefused, rezai.MaxProviderReadsPerTurn)
+			return nil, rezai.Refusal(fmt.Sprintf("This turn has used its budget of %d provider reads.", rezai.MaxProviderReadsPerTurn))
 		}
 
 		createRead := tx.AgentProviderRead.Create().
 			SetAgentSessionID(turn.AgentSessionID).
 			SetAgentTurnID(turn.ID).
 			SetToolName(params.ToolName).
-			SetServiceEntityID(params.ServiceEntityID).
+			SetSubjectEntityID(params.SubjectEntityID).
 			SetIntegrationID(params.IntegrationID).
 			SetInput(params.Input)
 		read, createErr := createRead.Save(ctx)

@@ -15,10 +15,10 @@ export default {
 		{ action: "navigate", path: "/incidents" },
 		{ action: "waitFor", selector: 'ul > li:first-child a[data-row-link][href^="/incidents/"]', state: "visible" },
 		{ action: "screenshot", name: "02-incidents", caption: "Incidents with the filter column." },
-		{ action: "click", selector: 'label:has(> input[value="resolved"])' },
-		{ action: "waitFor", selector: 'label:has(> input[value="resolved"]:checked)', state: "visible" },
+		{ action: "click", selector: 'label:has(> input[value="active"])' },
+		{ action: "waitFor", selector: 'label:has(> input[value="active"]:checked)', state: "visible" },
 		{ action: "waitFor", selector: 'ul > li:first-child a[data-row-link][href^="/incidents/"]', state: "absent" },
-		{ action: "screenshot", name: "03-incidents-resolved", caption: "Incidents filtered to resolved." },
+		{ action: "screenshot", name: "03-incidents-active", caption: "Incidents filtered to active; the demo seeds only resolved incidents." },
 
 		{ action: "navigate", path: "/situations" },
 		{ action: "waitFor", selector: 'label:has(> input[value="raised"]:checked)', state: "visible" },

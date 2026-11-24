@@ -2,6 +2,8 @@ package alertmanager
 
 import (
 	"encoding/json"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 	rez "github.com/rezible/rezible"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	"github.com/rezible/rezible/pkg/errs"
+	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/projections"
 	"github.com/rezible/rezible/test"
 )
@@ -19,7 +22,7 @@ import (
 var (
 	testInstallationID = uuid.MustParse("6f1c9a52-3a7e-4c8b-9a51-1d2e3f405162")
 	testReceivedAt     = time.Date(2026, 6, 1, 10, 4, 30, 0, time.UTC)
-	defaultSettings    = &installationSettings{serviceLabels: defaultServiceLabels}
+	defaultSettings    = &installationSettings{serviceLabels: defaultServiceLabels, environmentLabels: defaultEnvironmentLabels}
 )
 
 func testAlert(status string, labels map[string]string) map[string]any {
@@ -262,6 +265,28 @@ func (s *DeliverySuite) TestMapResolvesService() {
 	s.Require().Nil(serviceOf(disabled, map[string]string{"service": "checkout"}))
 }
 
+func (s *DeliverySuite) TestMapResolvesEnvironment() {
+	environmentOf := func(settings *installationSettings, labels map[string]string) string {
+		labels["alertname"] = "HighErrorRate"
+		delivery := s.mapTestDelivery(settings, testPayload(testAlert("firing", labels)), testReceivedAt)
+		_, _, attrs := s.normalize(delivery.events[0])
+		return attrs.Environment.GetName()
+	}
+
+	s.Require().Equal("prod-eu", environmentOf(defaultSettings, map[string]string{"environment": "Prod EU", "env": "staging"}),
+		"the first label wins, and its value is normalized as a deployment's environment is")
+	s.Require().Equal("staging", environmentOf(defaultSettings, map[string]string{"environment": " - ", "env": "staging"}),
+		"a value with no letter or digit falls back to the next label")
+	s.Require().Empty(environmentOf(defaultSettings, map[string]string{"deployment_environment": "production"}),
+		"an alert without a configured label has no environment")
+
+	custom := &installationSettings{environmentLabels: []string{"cluster"}}
+	s.Require().Equal("prod-eu", environmentOf(custom, map[string]string{"cluster": "prod-eu", "environment": "production"}))
+
+	disabled := &installationSettings{environmentLabels: []string{}}
+	s.Require().Empty(environmentOf(disabled, map[string]string{"environment": "production"}))
+}
+
 func (s *DeliverySuite) TestServiceAliasesShareOneDefinition() {
 	definitionOf := func(labels map[string]string) (string, rez.ProviderResourceRef) {
 		delivery := s.mapTestDelivery(defaultSettings, testPayload(testAlert("firing", labels)), testReceivedAt)
@@ -287,34 +312,54 @@ func (s *DeliverySuite) TestServiceAliasesShareOneDefinition() {
 }
 
 func (s *DeliverySuite) TestParseInstallationSettings() {
-	missing, missingErr := parseInstallationSettings(nil)
-	s.Require().NoError(missingErr)
-	s.Require().Equal(defaultServiceLabels, missing.serviceLabels)
-
-	_, otherErr := parseInstallationSettings([]byte(`{"other": true}`))
-	s.Require().ErrorIs(otherErr, errs.ErrInvalidInput)
-
-	empty, emptyErr := parseInstallationSettings([]byte(`{"service_labels": []}`))
-	s.Require().NoError(emptyErr)
-	s.Require().Empty(empty.serviceLabels)
-
-	custom, customErr := parseInstallationSettings([]byte(`{"service_labels": ["job", "service"]}`))
-	s.Require().NoError(customErr)
-	s.Require().Equal([]string{"job", "service"}, custom.serviceLabels)
-
-	invalid := []string{
-		`null`,
-		`"service"`,
-		`{"service": true}`,
-		`["service", 5]`,
-		`[""]`,
-		`["  "]`,
-		`["service", "service"]`,
+	sources := map[string]integrations.SettingsSource{
+		"submitted": integrations.SubmittedSettings,
+		"stored":    integrations.StoredSettings,
 	}
-	for _, value := range invalid {
-		_, parseErr := parseInstallationSettings([]byte(`{"service_labels": ` + value + `}`))
-		s.Require().ErrorIs(parseErr, errs.ErrInvalidInput, value)
+	for name, source := range sources {
+		parse := func(settings []byte) (*installationSettings, error) {
+			return parseInstallationSettings(settings, source)
+		}
+		missing, missingErr := parse(nil)
+		s.Require().NoError(missingErr, name)
+		s.Require().Equal(defaultServiceLabels, missing.serviceLabels, name)
+		s.Require().Equal([]string{"environment", "env"}, missing.environmentLabels, name)
+
+		environments, environmentsErr := parse([]byte(`{"environment_labels": ["cluster"]}`))
+		s.Require().NoError(environmentsErr, name)
+		s.Require().Equal([]string{"cluster"}, environments.environmentLabels, name)
+		s.Require().Equal(defaultServiceLabels, environments.serviceLabels, name, "each setting has its own default")
+
+		empty, emptyErr := parse([]byte(`{"service_labels": []}`))
+		s.Require().NoError(emptyErr, name)
+		s.Require().Empty(empty.serviceLabels, name)
+
+		custom, customErr := parse([]byte(`{"service_labels": ["job", "service"]}`))
+		s.Require().NoError(customErr, name)
+		s.Require().Equal([]string{"job", "service"}, custom.serviceLabels, name)
+
+		invalid := []string{
+			`null`,
+			`"service"`,
+			`{"service": true}`,
+			`["service", 5]`,
+			`[""]`,
+			`["  "]`,
+			`["service", "service"]`,
+		}
+		for _, value := range invalid {
+			_, parseErr := parse([]byte(`{"service_labels": ` + value + `}`))
+			s.Require().ErrorIs(parseErr, errs.ErrInvalidInput, name+" "+value)
+			_, environmentErr := parse([]byte(`{"environment_labels": ` + value + `}`))
+			s.Require().ErrorIs(environmentErr, errs.ErrInvalidInput, name+" environment "+value)
+		}
 	}
+
+	_, submittedErr := parseInstallationSettings([]byte(`{"service_labels": ["job"], "other": true}`), integrations.SubmittedSettings)
+	s.Require().ErrorIs(submittedErr, errs.ErrInvalidInput, "submitted settings with an unknown key are refused")
+	stored, storedErr := parseInstallationSettings([]byte(`{"service_labels": ["job"], "other": true}`), integrations.StoredSettings)
+	s.Require().NoError(storedErr, "stored settings with an unknown key are read")
+	s.Require().Equal([]string{"job"}, stored.serviceLabels)
 }
 
 func (s *DeliverySuite) TestInstallIgnoresClientConfig() {
@@ -351,5 +396,52 @@ func (s *DeliverySuite) TestRunbookURLIsKeptOnlyWhenAbsoluteHTTP() {
 		_, _, attrs := s.normalize(delivery.events[0])
 
 		s.Equal(expected, attrs.RunbookURL, "runbook_url %q", runbook)
+	}
+}
+
+func (s *DeliverySuite) TestGeneratorURLStatesTheExpression() {
+	longestExpression := strings.Repeat("é", 4000)
+	tooLongExpression := strings.Repeat("a", 4001)
+	cases := []struct {
+		name         string
+		generatorURL string
+		expression   string
+		origin       string
+	}{
+		{
+			name:         "prometheus rule",
+			generatorURL: "http://prometheus:9090/graph?g0.expr=sum%28rate%28http_requests_total%7Bcode%3D~%225..%22%7D%5B5m%5D%29%29+%3E+0.05&g0.tab=1",
+			expression:   `sum(rate(http_requests_total{code=~"5.."}[5m])) > 0.05`,
+			origin:       "http://prometheus:9090",
+		},
+		{
+			name:         "credentials are not kept in the origin",
+			generatorURL: "https://user:secret@prometheus.example.com/graph?g0.expr=up+%3D%3D+0",
+			expression:   "up == 0",
+			origin:       "https://prometheus.example.com",
+		},
+		{name: "grafana-managed alert", generatorURL: "https://grafana.example.com/alerting/grafana/cdz1x9/view?orgId=1"},
+		{name: "empty", generatorURL: ""},
+		{name: "unparseable", generatorURL: "http://[prometheus/graph?g0.expr=up"},
+		{name: "relative", generatorURL: "/graph?g0.expr=up"},
+		{
+			name:         "4,000 characters",
+			generatorURL: "http://prometheus:9090/graph?g0.expr=" + url.QueryEscape(longestExpression),
+			expression:   longestExpression,
+			origin:       "http://prometheus:9090",
+		},
+		{name: "over 4,000 characters", generatorURL: "http://prometheus:9090/graph?g0.expr=" + tooLongExpression},
+	}
+	for _, tc := range cases {
+		alert := testAlert("firing", map[string]string{"alertname": "HighErrorRate", "service": "checkout-api"})
+		alert["generatorURL"] = tc.generatorURL
+		delivery := s.mapTestDelivery(defaultSettings, testPayload(alert), testReceivedAt)
+		s.Require().Len(delivery.events, 1)
+
+		_, _, attrs := s.normalize(delivery.events[0])
+
+		s.Equal(tc.expression, attrs.Expression, tc.name)
+		s.Equal(tc.origin, attrs.ExpressionOrigin, tc.name)
+		s.Equal(tc.generatorURL, attrs.Definition, tc.name)
 	}
 }

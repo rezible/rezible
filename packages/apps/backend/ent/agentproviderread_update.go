@@ -56,16 +56,16 @@ func (_u *AgentProviderReadUpdate) SetUpdatedAt(v time.Time) *AgentProviderReadU
 	return _u
 }
 
-// SetServiceEntityID sets the "service_entity_id" field.
-func (_u *AgentProviderReadUpdate) SetServiceEntityID(v uuid.UUID) *AgentProviderReadUpdate {
-	_u.mutation.SetServiceEntityID(v)
+// SetSubjectEntityID sets the "subject_entity_id" field.
+func (_u *AgentProviderReadUpdate) SetSubjectEntityID(v uuid.UUID) *AgentProviderReadUpdate {
+	_u.mutation.SetSubjectEntityID(v)
 	return _u
 }
 
-// SetNillableServiceEntityID sets the "service_entity_id" field if the given value is not nil.
-func (_u *AgentProviderReadUpdate) SetNillableServiceEntityID(v *uuid.UUID) *AgentProviderReadUpdate {
+// SetNillableSubjectEntityID sets the "subject_entity_id" field if the given value is not nil.
+func (_u *AgentProviderReadUpdate) SetNillableSubjectEntityID(v *uuid.UUID) *AgentProviderReadUpdate {
 	if v != nil {
-		_u.SetServiceEntityID(*v)
+		_u.SetSubjectEntityID(*v)
 	}
 	return _u
 }
@@ -140,6 +140,26 @@ func (_u *AgentProviderReadUpdate) ClearHighlight() *AgentProviderReadUpdate {
 	return _u
 }
 
+// SetHighlightPrunedAt sets the "highlight_pruned_at" field.
+func (_u *AgentProviderReadUpdate) SetHighlightPrunedAt(v time.Time) *AgentProviderReadUpdate {
+	_u.mutation.SetHighlightPrunedAt(v)
+	return _u
+}
+
+// SetNillableHighlightPrunedAt sets the "highlight_pruned_at" field if the given value is not nil.
+func (_u *AgentProviderReadUpdate) SetNillableHighlightPrunedAt(v *time.Time) *AgentProviderReadUpdate {
+	if v != nil {
+		_u.SetHighlightPrunedAt(*v)
+	}
+	return _u
+}
+
+// ClearHighlightPrunedAt clears the value of the "highlight_pruned_at" field.
+func (_u *AgentProviderReadUpdate) ClearHighlightPrunedAt() *AgentProviderReadUpdate {
+	_u.mutation.ClearHighlightPrunedAt()
+	return _u
+}
+
 // SetError sets the "error" field.
 func (_u *AgentProviderReadUpdate) SetError(v string) *AgentProviderReadUpdate {
 	_u.mutation.SetError(v)
@@ -180,9 +200,9 @@ func (_u *AgentProviderReadUpdate) ClearFinishedAt() *AgentProviderReadUpdate {
 	return _u
 }
 
-// SetServiceEntity sets the "service_entity" edge to the KnowledgeEntity entity.
-func (_u *AgentProviderReadUpdate) SetServiceEntity(v *KnowledgeEntity) *AgentProviderReadUpdate {
-	return _u.SetServiceEntityID(v.ID)
+// SetSubjectEntity sets the "subject_entity" edge to the KnowledgeEntity entity.
+func (_u *AgentProviderReadUpdate) SetSubjectEntity(v *KnowledgeEntity) *AgentProviderReadUpdate {
+	return _u.SetSubjectEntityID(v.ID)
 }
 
 // SetIntegration sets the "integration" edge to the Integration entity.
@@ -195,9 +215,9 @@ func (_u *AgentProviderReadUpdate) Mutation() *AgentProviderReadMutation {
 	return _u.mutation
 }
 
-// ClearServiceEntity clears the "service_entity" edge to the KnowledgeEntity entity.
-func (_u *AgentProviderReadUpdate) ClearServiceEntity() *AgentProviderReadUpdate {
-	_u.mutation.ClearServiceEntity()
+// ClearSubjectEntity clears the "subject_entity" edge to the KnowledgeEntity entity.
+func (_u *AgentProviderReadUpdate) ClearSubjectEntity() *AgentProviderReadUpdate {
+	_u.mutation.ClearSubjectEntity()
 	return _u
 }
 
@@ -265,8 +285,8 @@ func (_u *AgentProviderReadUpdate) check() error {
 	if _u.mutation.AgentTurnCleared() && len(_u.mutation.AgentTurnIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "AgentProviderRead.agent_turn"`)
 	}
-	if _u.mutation.ServiceEntityCleared() && len(_u.mutation.ServiceEntityIDs()) > 0 {
-		return errors.New(`ent: clearing a required unique edge "AgentProviderRead.service_entity"`)
+	if _u.mutation.SubjectEntityCleared() && len(_u.mutation.SubjectEntityIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "AgentProviderRead.subject_entity"`)
 	}
 	return nil
 }
@@ -320,6 +340,12 @@ func (_u *AgentProviderReadUpdate) sqlSave(ctx context.Context) (_node int, err 
 	if _u.mutation.HighlightCleared() {
 		_spec.ClearField(agentproviderread.FieldHighlight, field.TypeJSON)
 	}
+	if value, ok := _u.mutation.HighlightPrunedAt(); ok {
+		_spec.SetField(agentproviderread.FieldHighlightPrunedAt, field.TypeTime, value)
+	}
+	if _u.mutation.HighlightPrunedAtCleared() {
+		_spec.ClearField(agentproviderread.FieldHighlightPrunedAt, field.TypeTime)
+	}
 	if value, ok := _u.mutation.Error(); ok {
 		_spec.SetField(agentproviderread.FieldError, field.TypeString, value)
 	}
@@ -332,12 +358,12 @@ func (_u *AgentProviderReadUpdate) sqlSave(ctx context.Context) (_node int, err 
 	if _u.mutation.FinishedAtCleared() {
 		_spec.ClearField(agentproviderread.FieldFinishedAt, field.TypeTime)
 	}
-	if _u.mutation.ServiceEntityCleared() {
+	if _u.mutation.SubjectEntityCleared() {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.M2O,
 			Inverse: false,
-			Table:   agentproviderread.ServiceEntityTable,
-			Columns: []string{agentproviderread.ServiceEntityColumn},
+			Table:   agentproviderread.SubjectEntityTable,
+			Columns: []string{agentproviderread.SubjectEntityColumn},
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(knowledgeentity.FieldID, field.TypeUUID),
@@ -346,12 +372,12 @@ func (_u *AgentProviderReadUpdate) sqlSave(ctx context.Context) (_node int, err 
 		edge.Schema = _u.schemaConfig.AgentProviderRead
 		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
 	}
-	if nodes := _u.mutation.ServiceEntityIDs(); len(nodes) > 0 {
+	if nodes := _u.mutation.SubjectEntityIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.M2O,
 			Inverse: false,
-			Table:   agentproviderread.ServiceEntityTable,
-			Columns: []string{agentproviderread.ServiceEntityColumn},
+			Table:   agentproviderread.SubjectEntityTable,
+			Columns: []string{agentproviderread.SubjectEntityColumn},
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(knowledgeentity.FieldID, field.TypeUUID),
@@ -438,16 +464,16 @@ func (_u *AgentProviderReadUpdateOne) SetUpdatedAt(v time.Time) *AgentProviderRe
 	return _u
 }
 
-// SetServiceEntityID sets the "service_entity_id" field.
-func (_u *AgentProviderReadUpdateOne) SetServiceEntityID(v uuid.UUID) *AgentProviderReadUpdateOne {
-	_u.mutation.SetServiceEntityID(v)
+// SetSubjectEntityID sets the "subject_entity_id" field.
+func (_u *AgentProviderReadUpdateOne) SetSubjectEntityID(v uuid.UUID) *AgentProviderReadUpdateOne {
+	_u.mutation.SetSubjectEntityID(v)
 	return _u
 }
 
-// SetNillableServiceEntityID sets the "service_entity_id" field if the given value is not nil.
-func (_u *AgentProviderReadUpdateOne) SetNillableServiceEntityID(v *uuid.UUID) *AgentProviderReadUpdateOne {
+// SetNillableSubjectEntityID sets the "subject_entity_id" field if the given value is not nil.
+func (_u *AgentProviderReadUpdateOne) SetNillableSubjectEntityID(v *uuid.UUID) *AgentProviderReadUpdateOne {
 	if v != nil {
-		_u.SetServiceEntityID(*v)
+		_u.SetSubjectEntityID(*v)
 	}
 	return _u
 }
@@ -522,6 +548,26 @@ func (_u *AgentProviderReadUpdateOne) ClearHighlight() *AgentProviderReadUpdateO
 	return _u
 }
 
+// SetHighlightPrunedAt sets the "highlight_pruned_at" field.
+func (_u *AgentProviderReadUpdateOne) SetHighlightPrunedAt(v time.Time) *AgentProviderReadUpdateOne {
+	_u.mutation.SetHighlightPrunedAt(v)
+	return _u
+}
+
+// SetNillableHighlightPrunedAt sets the "highlight_pruned_at" field if the given value is not nil.
+func (_u *AgentProviderReadUpdateOne) SetNillableHighlightPrunedAt(v *time.Time) *AgentProviderReadUpdateOne {
+	if v != nil {
+		_u.SetHighlightPrunedAt(*v)
+	}
+	return _u
+}
+
+// ClearHighlightPrunedAt clears the value of the "highlight_pruned_at" field.
+func (_u *AgentProviderReadUpdateOne) ClearHighlightPrunedAt() *AgentProviderReadUpdateOne {
+	_u.mutation.ClearHighlightPrunedAt()
+	return _u
+}
+
 // SetError sets the "error" field.
 func (_u *AgentProviderReadUpdateOne) SetError(v string) *AgentProviderReadUpdateOne {
 	_u.mutation.SetError(v)
@@ -562,9 +608,9 @@ func (_u *AgentProviderReadUpdateOne) ClearFinishedAt() *AgentProviderReadUpdate
 	return _u
 }
 
-// SetServiceEntity sets the "service_entity" edge to the KnowledgeEntity entity.
-func (_u *AgentProviderReadUpdateOne) SetServiceEntity(v *KnowledgeEntity) *AgentProviderReadUpdateOne {
-	return _u.SetServiceEntityID(v.ID)
+// SetSubjectEntity sets the "subject_entity" edge to the KnowledgeEntity entity.
+func (_u *AgentProviderReadUpdateOne) SetSubjectEntity(v *KnowledgeEntity) *AgentProviderReadUpdateOne {
+	return _u.SetSubjectEntityID(v.ID)
 }
 
 // SetIntegration sets the "integration" edge to the Integration entity.
@@ -577,9 +623,9 @@ func (_u *AgentProviderReadUpdateOne) Mutation() *AgentProviderReadMutation {
 	return _u.mutation
 }
 
-// ClearServiceEntity clears the "service_entity" edge to the KnowledgeEntity entity.
-func (_u *AgentProviderReadUpdateOne) ClearServiceEntity() *AgentProviderReadUpdateOne {
-	_u.mutation.ClearServiceEntity()
+// ClearSubjectEntity clears the "subject_entity" edge to the KnowledgeEntity entity.
+func (_u *AgentProviderReadUpdateOne) ClearSubjectEntity() *AgentProviderReadUpdateOne {
+	_u.mutation.ClearSubjectEntity()
 	return _u
 }
 
@@ -660,8 +706,8 @@ func (_u *AgentProviderReadUpdateOne) check() error {
 	if _u.mutation.AgentTurnCleared() && len(_u.mutation.AgentTurnIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "AgentProviderRead.agent_turn"`)
 	}
-	if _u.mutation.ServiceEntityCleared() && len(_u.mutation.ServiceEntityIDs()) > 0 {
-		return errors.New(`ent: clearing a required unique edge "AgentProviderRead.service_entity"`)
+	if _u.mutation.SubjectEntityCleared() && len(_u.mutation.SubjectEntityIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "AgentProviderRead.subject_entity"`)
 	}
 	return nil
 }
@@ -732,6 +778,12 @@ func (_u *AgentProviderReadUpdateOne) sqlSave(ctx context.Context) (_node *Agent
 	if _u.mutation.HighlightCleared() {
 		_spec.ClearField(agentproviderread.FieldHighlight, field.TypeJSON)
 	}
+	if value, ok := _u.mutation.HighlightPrunedAt(); ok {
+		_spec.SetField(agentproviderread.FieldHighlightPrunedAt, field.TypeTime, value)
+	}
+	if _u.mutation.HighlightPrunedAtCleared() {
+		_spec.ClearField(agentproviderread.FieldHighlightPrunedAt, field.TypeTime)
+	}
 	if value, ok := _u.mutation.Error(); ok {
 		_spec.SetField(agentproviderread.FieldError, field.TypeString, value)
 	}
@@ -744,12 +796,12 @@ func (_u *AgentProviderReadUpdateOne) sqlSave(ctx context.Context) (_node *Agent
 	if _u.mutation.FinishedAtCleared() {
 		_spec.ClearField(agentproviderread.FieldFinishedAt, field.TypeTime)
 	}
-	if _u.mutation.ServiceEntityCleared() {
+	if _u.mutation.SubjectEntityCleared() {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.M2O,
 			Inverse: false,
-			Table:   agentproviderread.ServiceEntityTable,
-			Columns: []string{agentproviderread.ServiceEntityColumn},
+			Table:   agentproviderread.SubjectEntityTable,
+			Columns: []string{agentproviderread.SubjectEntityColumn},
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(knowledgeentity.FieldID, field.TypeUUID),
@@ -758,12 +810,12 @@ func (_u *AgentProviderReadUpdateOne) sqlSave(ctx context.Context) (_node *Agent
 		edge.Schema = _u.schemaConfig.AgentProviderRead
 		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
 	}
-	if nodes := _u.mutation.ServiceEntityIDs(); len(nodes) > 0 {
+	if nodes := _u.mutation.SubjectEntityIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.M2O,
 			Inverse: false,
-			Table:   agentproviderread.ServiceEntityTable,
-			Columns: []string{agentproviderread.ServiceEntityColumn},
+			Table:   agentproviderread.SubjectEntityTable,
+			Columns: []string{agentproviderread.SubjectEntityColumn},
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(knowledgeentity.FieldID, field.TypeUUID),

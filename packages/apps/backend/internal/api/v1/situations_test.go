@@ -18,7 +18,6 @@ import (
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/internal/db"
 	"github.com/rezible/rezible/pkg/errs"
-	"github.com/rezible/rezible/pkg/execution"
 	oapi "github.com/rezible/rezible/pkg/openapi/v1"
 	"github.com/rezible/rezible/test"
 	"github.com/rezible/rezible/test/mocks"
@@ -43,13 +42,10 @@ func (s *SituationsHandlerSuite) TestGetSituationByReference() {
 			SetOpenedAt(time.Now())
 		createSituation.ExecX(ctx)
 	}
-	situations, situationsErr := db.NewSituationService(rez.SituationsConfig{}, tdb, test.NewClock(time.Now()), nil, nil, nil, nil, nil, noJudge{t: s.T()})
+	situations, situationsErr := db.NewSituationService(rez.SituationsConfig{}, tdb, test.NewClock(time.Now()), nil, nil, nil, nil, nil, nil, noJudge{t: s.T()})
 	s.Require().NoError(situationsErr)
 
-	_, api := humatest.New(s.T())
-	api.UseMiddleware(func(hctx huma.Context, next func(huma.Context)) {
-		next(huma.WithContext(hctx, execution.NewUserContext(hctx.Context(), identity.Session)))
-	})
+	api := newUserAPI(s.T(), identity.Session)
 	huma.Register(api, oapi.GetSituation, newSituationsHandler(nil, situations, nil, nil).GetSituation)
 
 	for _, key := range []string{"SIT-2", "sit-2", "2"} {

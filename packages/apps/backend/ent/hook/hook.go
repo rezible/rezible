@@ -417,6 +417,18 @@ func (f IntegrationFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value,
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.IntegrationMutation", m)
 }
 
+// The IntegrationActivityFunc type is an adapter to allow the use of ordinary
+// function as IntegrationActivity mutator.
+type IntegrationActivityFunc func(context.Context, *ent.IntegrationActivityMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f IntegrationActivityFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.IntegrationActivityMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.IntegrationActivityMutation", m)
+}
+
 // The IntegrationEventSyncCursorFunc type is an adapter to allow the use of ordinary
 // function as IntegrationEventSyncCursor mutator.
 type IntegrationEventSyncCursorFunc func(context.Context, *ent.IntegrationEventSyncCursorMutation) (ent.Value, error)

@@ -11,6 +11,7 @@ import (
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/agentturn"
 	"github.com/rezible/rezible/pkg/openapi"
+	"github.com/rezible/rezible/pkg/situations"
 )
 
 type InvestigationsHandler interface {
@@ -60,12 +61,16 @@ type (
 		LatestTurn     *AgentTurnStatusOverview `json:"latestTurn"`
 		ActiveTurn     *AgentTurnStatusOverview `json:"activeTurn"`
 		HasPendingWork bool                     `json:"hasPendingWork"`
+		State          string                   `json:"state" enum:"in_progress,failed,stopped,no_report" doc:"What the investigation's turns did: in progress while a turn is queued or running, otherwise its latest turn's outcome"`
 		CreatedAt      time.Time                `json:"createdAt"`
 		UpdatedAt      time.Time                `json:"updatedAt"`
 
 		PendingEvidenceRevisions int       `json:"pendingEvidenceRevisions"`
 		AutomaticUpdatesPaused   bool      `json:"automaticUpdatesPaused"`
 		EvidenceCurrentAsOf      time.Time `json:"evidenceCurrentAsOf"`
+		// TranscriptPrunedAt is when the conversation's history was removed; the investigation cannot continue
+		// after it.
+		TranscriptPrunedAt *time.Time `json:"transcriptPrunedAt" nullable:"true"`
 	}
 
 	InvestigationReport struct {
@@ -175,12 +180,14 @@ func InvestigationFromDetail(detail *rez.InvestigationDetail) Investigation {
 		LatestTurn:     AgentTurnStatusOverviewFromDetail(detail.LatestTurn),
 		ActiveTurn:     AgentTurnStatusOverviewFromDetail(detail.ActiveTurn),
 		HasPendingWork: detail.HasPendingWork,
+		State:          string(situations.TurnsState(situations.TurnOutcomeOf(detail.LatestTurn), detail.ActiveTurn != nil)),
 		CreatedAt:      inv.CreatedAt,
 		UpdatedAt:      inv.UpdatedAt,
 
 		PendingEvidenceRevisions: detail.PendingEvidenceRevisions,
 		AutomaticUpdatesPaused:   detail.AutomaticUpdatesPaused,
 		EvidenceCurrentAsOf:      detail.EvidenceCurrentAsOf,
+		TranscriptPrunedAt:       detail.TranscriptPrunedAt,
 	}
 	return Investigation{Id: inv.ID, Attributes: attrs}
 }
@@ -250,8 +257,10 @@ func investigationTurnStatus(turn *ent.AgentTurn) string {
 	return string(turn.Status)
 }
 
+// investigationTurnProvisional reports whether an output's turn did not complete: it is running, failed or was
+// stopped.
 func investigationTurnProvisional(turn *ent.AgentTurn) bool {
-	return turn != nil && turn.Status == agentturn.StatusRunning
+	return turn != nil && turn.Status != agentturn.StatusCompleted
 }
 
 func investigationReferencesFromEnt(refs ent.InvestigationOutputReferences) []InvestigationReference {
@@ -320,7 +329,7 @@ var UpdateInvestigation = openapi.Operation{
 	Path:        "/investigations/{id}/update",
 	Summary:     "Update Investigation",
 	Tags:        investigationsTags,
-	Errors:      ErrorCodes(),
+	Errors:      ErrorCodes(http.StatusConflict),
 }
 
 type UpdateInvestigationRequest IdRequest

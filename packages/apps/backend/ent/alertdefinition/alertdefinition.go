@@ -24,6 +24,10 @@ const (
 	FieldDescription = "description"
 	// FieldDefinition holds the string denoting the definition field in the database.
 	FieldDefinition = "definition"
+	// FieldExpression holds the string denoting the expression field in the database.
+	FieldExpression = "expression"
+	// FieldExpressionOrigin holds the string denoting the expression_origin field in the database.
+	FieldExpressionOrigin = "expression_origin"
 	// FieldResolutionTimeoutSeconds holds the string denoting the resolution_timeout_seconds field in the database.
 	FieldResolutionTimeoutSeconds = "resolution_timeout_seconds"
 	// FieldIdentityGroupLabels holds the string denoting the identity_group_labels field in the database.
@@ -89,6 +93,8 @@ var Columns = []string{
 	FieldTitle,
 	FieldDescription,
 	FieldDefinition,
+	FieldExpression,
+	FieldExpressionOrigin,
 	FieldResolutionTimeoutSeconds,
 	FieldIdentityGroupLabels,
 	FieldMetadataObservedAt,
@@ -157,6 +163,16 @@ func ByDescription(opts ...sql.OrderTermOption) OrderOption {
 // ByDefinition orders the results by the definition field.
 func ByDefinition(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldDefinition, opts...).ToFunc()
+}
+
+// ByExpression orders the results by the expression field.
+func ByExpression(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldExpression, opts...).ToFunc()
+}
+
+// ByExpressionOrigin orders the results by the expression_origin field.
+func ByExpressionOrigin(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldExpressionOrigin, opts...).ToFunc()
 }
 
 // ByResolutionTimeoutSeconds orders the results by the resolution_timeout_seconds field.

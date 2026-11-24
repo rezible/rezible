@@ -94,6 +94,18 @@ func (h *alertsHandler) ListSituationAlertEpisodes(ctx context.Context, req *oap
 	return &resp, nil
 }
 
+func (h *alertsHandler) GetAlertServiceMatches(ctx context.Context, req *oapi.GetAlertServiceMatchesRequest) (*oapi.GetAlertServiceMatchesResponse, error) {
+	var resp oapi.GetAlertServiceMatchesResponse
+
+	summary, summaryErr := h.alerts.SummarizeAlertServiceMatches(ctx, req.Id)
+	if summaryErr != nil {
+		return nil, oapi.Error(ctx, "summarize alert service matches", summaryErr)
+	}
+	resp.Body.Data = oapi.AlertServiceMatchesFromRez(summary)
+
+	return &resp, nil
+}
+
 func (h *alertsHandler) SetAlertIdentityGroupLabels(ctx context.Context, request *oapi.SetAlertIdentityGroupLabelsRequest) (*oapi.SetAlertIdentityGroupLabelsResponse, error) {
 	updated, setErr := h.alerts.SetAlertIdentityGroupLabels(ctx, request.Id, request.Body.Attributes.Labels)
 	if setErr != nil {

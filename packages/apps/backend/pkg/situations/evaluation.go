@@ -111,7 +111,7 @@ func (in *EvaluationInput) CloseReason() sit.CloseReason {
 }
 
 // JudgmentStands reports whether the latest judgment decides facts with this fingerprint: it judged the same
-// facts, and is not an unavailable judgment due to be retried.
+// facts, and is not an unavailable or limited judgment due to be retried.
 func (in *EvaluationInput) JudgmentStands(fingerprint string) bool {
 	if in.Latest == nil || in.Latest.Fingerprint != fingerprint {
 		return false
@@ -126,9 +126,9 @@ func (in *EvaluationInput) Record(judgment Judgment, fingerprint string) {
 	in.Latest = &LatestJudgment{JudgedAt: in.Now, Judge: judgment.Judge, Fingerprint: fingerprint}
 }
 
-// retryJudgeAt is when an unavailable latest judgment is due to be retried, or nil.
+// retryJudgeAt is when an unavailable or limited latest judgment is due to be retried, or nil.
 func (in *EvaluationInput) retryJudgeAt() *time.Time {
-	if in.Latest == nil || in.Latest.Judge != JudgeUnavailable {
+	if in.Latest == nil || (in.Latest.Judge != JudgeUnavailable && in.Latest.Judge != JudgeLimited) {
 		return nil
 	}
 	return new(in.Latest.JudgedAt.Add(JudgeRetryAfter))
@@ -139,13 +139,31 @@ func (in *EvaluationInput) Collecting() bool {
 	return in.Now.Before(in.CreatedAt.Add(CollectionWindow))
 }
 
+// StartsEarly reports whether an unmuted candidate past its collection window is investigated before it is
+// raised: one of its seeding observations is critical, has default attention and is still active.
+func (in *EvaluationInput) StartsEarly() bool {
+	if in.Raised || in.Muted || in.Collecting() {
+		return false
+	}
+	return slices.ContainsFunc(in.Members, func(member Member) bool {
+		observation := member.Observation
+		return Seeds(observation) &&
+			observation.Severity == schematypes.SignalSeverityCritical &&
+			observation.SignalAttention == ssa.LevelDefault &&
+			observation.Active
+	})
+}
+
 // NextDeadline is the earliest future time at which the evaluation could change on its own: closure, the end
-// of collection, an unmuted candidate's alert crossing its persistence or novelty active time, or the retry of
-// its unavailable judge. Nil when there is none.
+// of a raised situation's hold, which its notices show, the end of collection, an unmuted candidate's alert
+// crossing its persistence or novelty active time, or the retry of its unavailable or limited judge. Nil when there is none.
 func (in *EvaluationInput) NextDeadline() *time.Time {
 	var deadlines []time.Time
 	if closeableAt := in.CloseableAt(); closeableAt != nil {
 		deadlines = append(deadlines, *closeableAt)
+	}
+	if in.Raised && in.HoldUntil != nil {
+		deadlines = append(deadlines, *in.HoldUntil)
 	}
 	if !in.Raised {
 		deadlines = append(deadlines, in.CreatedAt.Add(CollectionWindow))

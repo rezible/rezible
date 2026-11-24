@@ -82,6 +82,16 @@ func Definition(v string) predicate.AlertDefinition {
 	return predicate.AlertDefinition(sql.FieldEQ(FieldDefinition, v))
 }
 
+// Expression applies equality check predicate on the "expression" field. It's identical to ExpressionEQ.
+func Expression(v string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldEQ(FieldExpression, v))
+}
+
+// ExpressionOrigin applies equality check predicate on the "expression_origin" field. It's identical to ExpressionOriginEQ.
+func ExpressionOrigin(v string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldEQ(FieldExpressionOrigin, v))
+}
+
 // ResolutionTimeoutSeconds applies equality check predicate on the "resolution_timeout_seconds" field. It's identical to ResolutionTimeoutSecondsEQ.
 func ResolutionTimeoutSeconds(v int) predicate.AlertDefinition {
 	return predicate.AlertDefinition(sql.FieldEQ(FieldResolutionTimeoutSeconds, v))
@@ -365,6 +375,156 @@ func DefinitionEqualFold(v string) predicate.AlertDefinition {
 // DefinitionContainsFold applies the ContainsFold predicate on the "definition" field.
 func DefinitionContainsFold(v string) predicate.AlertDefinition {
 	return predicate.AlertDefinition(sql.FieldContainsFold(FieldDefinition, v))
+}
+
+// ExpressionEQ applies the EQ predicate on the "expression" field.
+func ExpressionEQ(v string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldEQ(FieldExpression, v))
+}
+
+// ExpressionNEQ applies the NEQ predicate on the "expression" field.
+func ExpressionNEQ(v string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldNEQ(FieldExpression, v))
+}
+
+// ExpressionIn applies the In predicate on the "expression" field.
+func ExpressionIn(vs ...string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldIn(FieldExpression, vs...))
+}
+
+// ExpressionNotIn applies the NotIn predicate on the "expression" field.
+func ExpressionNotIn(vs ...string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldNotIn(FieldExpression, vs...))
+}
+
+// ExpressionGT applies the GT predicate on the "expression" field.
+func ExpressionGT(v string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldGT(FieldExpression, v))
+}
+
+// ExpressionGTE applies the GTE predicate on the "expression" field.
+func ExpressionGTE(v string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldGTE(FieldExpression, v))
+}
+
+// ExpressionLT applies the LT predicate on the "expression" field.
+func ExpressionLT(v string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldLT(FieldExpression, v))
+}
+
+// ExpressionLTE applies the LTE predicate on the "expression" field.
+func ExpressionLTE(v string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldLTE(FieldExpression, v))
+}
+
+// ExpressionContains applies the Contains predicate on the "expression" field.
+func ExpressionContains(v string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldContains(FieldExpression, v))
+}
+
+// ExpressionHasPrefix applies the HasPrefix predicate on the "expression" field.
+func ExpressionHasPrefix(v string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldHasPrefix(FieldExpression, v))
+}
+
+// ExpressionHasSuffix applies the HasSuffix predicate on the "expression" field.
+func ExpressionHasSuffix(v string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldHasSuffix(FieldExpression, v))
+}
+
+// ExpressionIsNil applies the IsNil predicate on the "expression" field.
+func ExpressionIsNil() predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldIsNull(FieldExpression))
+}
+
+// ExpressionNotNil applies the NotNil predicate on the "expression" field.
+func ExpressionNotNil() predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldNotNull(FieldExpression))
+}
+
+// ExpressionEqualFold applies the EqualFold predicate on the "expression" field.
+func ExpressionEqualFold(v string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldEqualFold(FieldExpression, v))
+}
+
+// ExpressionContainsFold applies the ContainsFold predicate on the "expression" field.
+func ExpressionContainsFold(v string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldContainsFold(FieldExpression, v))
+}
+
+// ExpressionOriginEQ applies the EQ predicate on the "expression_origin" field.
+func ExpressionOriginEQ(v string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldEQ(FieldExpressionOrigin, v))
+}
+
+// ExpressionOriginNEQ applies the NEQ predicate on the "expression_origin" field.
+func ExpressionOriginNEQ(v string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldNEQ(FieldExpressionOrigin, v))
+}
+
+// ExpressionOriginIn applies the In predicate on the "expression_origin" field.
+func ExpressionOriginIn(vs ...string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldIn(FieldExpressionOrigin, vs...))
+}
+
+// ExpressionOriginNotIn applies the NotIn predicate on the "expression_origin" field.
+func ExpressionOriginNotIn(vs ...string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldNotIn(FieldExpressionOrigin, vs...))
+}
+
+// ExpressionOriginGT applies the GT predicate on the "expression_origin" field.
+func ExpressionOriginGT(v string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldGT(FieldExpressionOrigin, v))
+}
+
+// ExpressionOriginGTE applies the GTE predicate on the "expression_origin" field.
+func ExpressionOriginGTE(v string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldGTE(FieldExpressionOrigin, v))
+}
+
+// ExpressionOriginLT applies the LT predicate on the "expression_origin" field.
+func ExpressionOriginLT(v string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldLT(FieldExpressionOrigin, v))
+}
+
+// ExpressionOriginLTE applies the LTE predicate on the "expression_origin" field.
+func ExpressionOriginLTE(v string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldLTE(FieldExpressionOrigin, v))
+}
+
+// ExpressionOriginContains applies the Contains predicate on the "expression_origin" field.
+func ExpressionOriginContains(v string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldContains(FieldExpressionOrigin, v))
+}
+
+// ExpressionOriginHasPrefix applies the HasPrefix predicate on the "expression_origin" field.
+func ExpressionOriginHasPrefix(v string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldHasPrefix(FieldExpressionOrigin, v))
+}
+
+// ExpressionOriginHasSuffix applies the HasSuffix predicate on the "expression_origin" field.
+func ExpressionOriginHasSuffix(v string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldHasSuffix(FieldExpressionOrigin, v))
+}
+
+// ExpressionOriginIsNil applies the IsNil predicate on the "expression_origin" field.
+func ExpressionOriginIsNil() predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldIsNull(FieldExpressionOrigin))
+}
+
+// ExpressionOriginNotNil applies the NotNil predicate on the "expression_origin" field.
+func ExpressionOriginNotNil() predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldNotNull(FieldExpressionOrigin))
+}
+
+// ExpressionOriginEqualFold applies the EqualFold predicate on the "expression_origin" field.
+func ExpressionOriginEqualFold(v string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldEqualFold(FieldExpressionOrigin, v))
+}
+
+// ExpressionOriginContainsFold applies the ContainsFold predicate on the "expression_origin" field.
+func ExpressionOriginContainsFold(v string) predicate.AlertDefinition {
+	return predicate.AlertDefinition(sql.FieldContainsFold(FieldExpressionOrigin, v))
 }
 
 // ResolutionTimeoutSecondsEQ applies the EQ predicate on the "resolution_timeout_seconds" field.

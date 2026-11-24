@@ -48,6 +48,72 @@ func (_m *MockMessageQueue) EXPECT() *MockMessageQueue_Expecter {
 	return &MockMessageQueue_Expecter{mock: &_m.Mock}
 }
 
+// DeleteTenantMessages provides a mock function for the type MockMessageQueue
+func (_mock *MockMessageQueue) DeleteTenantMessages(ctx context.Context, tenantID int) (int, error) {
+	ret := _mock.Called(ctx, tenantID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteTenantMessages")
+	}
+
+	var r0 int
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int) (int, error)); ok {
+		return returnFunc(ctx, tenantID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int) int); ok {
+		r0 = returnFunc(ctx, tenantID)
+	} else {
+		r0 = ret.Get(0).(int)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int) error); ok {
+		r1 = returnFunc(ctx, tenantID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockMessageQueue_DeleteTenantMessages_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteTenantMessages'
+type MockMessageQueue_DeleteTenantMessages_Call struct {
+	*mock.Call
+}
+
+// DeleteTenantMessages is a helper method to define mock.On call
+//   - ctx context.Context
+//   - tenantID int
+func (_e *MockMessageQueue_Expecter) DeleteTenantMessages(ctx interface{}, tenantID interface{}) *MockMessageQueue_DeleteTenantMessages_Call {
+	return &MockMessageQueue_DeleteTenantMessages_Call{Call: _e.mock.On("DeleteTenantMessages", ctx, tenantID)}
+}
+
+func (_c *MockMessageQueue_DeleteTenantMessages_Call) Run(run func(ctx context.Context, tenantID int)) *MockMessageQueue_DeleteTenantMessages_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int
+		if args[1] != nil {
+			arg1 = args[1].(int)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockMessageQueue_DeleteTenantMessages_Call) Return(n int, err error) *MockMessageQueue_DeleteTenantMessages_Call {
+	_c.Call.Return(n, err)
+	return _c
+}
+
+func (_c *MockMessageQueue_DeleteTenantMessages_Call) RunAndReturn(run func(ctx context.Context, tenantID int) (int, error)) *MockMessageQueue_DeleteTenantMessages_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Publish provides a mock function for the type MockMessageQueue
 func (_mock *MockMessageQueue) Publish(context1 context.Context, v any) error {
 	ret := _mock.Called(context1, v)
@@ -318,6 +384,78 @@ func (_c *MockJobService_Cancel_Call) Return(err error) *MockJobService_Cancel_C
 }
 
 func (_c *MockJobService_Cancel_Call) RunAndReturn(run func(context1 context.Context, n int64) error) *MockJobService_Cancel_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// DeleteTenantJobs provides a mock function for the type MockJobService
+func (_mock *MockJobService) DeleteTenantJobs(ctx context.Context, tenantID int) (int, int, error) {
+	ret := _mock.Called(ctx, tenantID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteTenantJobs")
+	}
+
+	var r0 int
+	var r1 int
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int) (int, int, error)); ok {
+		return returnFunc(ctx, tenantID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int) int); ok {
+		r0 = returnFunc(ctx, tenantID)
+	} else {
+		r0 = ret.Get(0).(int)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int) int); ok {
+		r1 = returnFunc(ctx, tenantID)
+	} else {
+		r1 = ret.Get(1).(int)
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, int) error); ok {
+		r2 = returnFunc(ctx, tenantID)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// MockJobService_DeleteTenantJobs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteTenantJobs'
+type MockJobService_DeleteTenantJobs_Call struct {
+	*mock.Call
+}
+
+// DeleteTenantJobs is a helper method to define mock.On call
+//   - ctx context.Context
+//   - tenantID int
+func (_e *MockJobService_Expecter) DeleteTenantJobs(ctx interface{}, tenantID interface{}) *MockJobService_DeleteTenantJobs_Call {
+	return &MockJobService_DeleteTenantJobs_Call{Call: _e.mock.On("DeleteTenantJobs", ctx, tenantID)}
+}
+
+func (_c *MockJobService_DeleteTenantJobs_Call) Run(run func(ctx context.Context, tenantID int)) *MockJobService_DeleteTenantJobs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int
+		if args[1] != nil {
+			arg1 = args[1].(int)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockJobService_DeleteTenantJobs_Call) Return(cancelled int, deleted int, deleteErr error) *MockJobService_DeleteTenantJobs_Call {
+	_c.Call.Return(cancelled, deleted, deleteErr)
+	return _c
+}
+
+func (_c *MockJobService_DeleteTenantJobs_Call) RunAndReturn(run func(ctx context.Context, tenantID int) (int, int, error)) *MockJobService_DeleteTenantJobs_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -3669,16 +3807,16 @@ func (_c *MockProviderEventPipelineService_IngestMany_Call) RunAndReturn(run fun
 }
 
 // SyncEvents provides a mock function for the type MockProviderEventPipelineService
-func (_mock *MockProviderEventPipelineService) SyncEvents(context1 context.Context, providerEventQuerier rez.ProviderEventQuerier, providerEventSourceCursors rez.ProviderEventSourceCursors) rez.ProviderEventSyncResult {
-	ret := _mock.Called(context1, providerEventQuerier, providerEventSourceCursors)
+func (_mock *MockProviderEventPipelineService) SyncEvents(ctx context.Context, integrationID uuid.UUID, querier rez.ProviderEventQuerier, cursors rez.ProviderEventSourceCursors) rez.ProviderEventSyncResult {
+	ret := _mock.Called(ctx, integrationID, querier, cursors)
 
 	if len(ret) == 0 {
 		panic("no return value specified for SyncEvents")
 	}
 
 	var r0 rez.ProviderEventSyncResult
-	if returnFunc, ok := ret.Get(0).(func(context.Context, rez.ProviderEventQuerier, rez.ProviderEventSourceCursors) rez.ProviderEventSyncResult); ok {
-		r0 = returnFunc(context1, providerEventQuerier, providerEventSourceCursors)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, rez.ProviderEventQuerier, rez.ProviderEventSourceCursors) rez.ProviderEventSyncResult); ok {
+		r0 = returnFunc(ctx, integrationID, querier, cursors)
 	} else {
 		r0 = ret.Get(0).(rez.ProviderEventSyncResult)
 	}
@@ -3691,31 +3829,37 @@ type MockProviderEventPipelineService_SyncEvents_Call struct {
 }
 
 // SyncEvents is a helper method to define mock.On call
-//   - context1 context.Context
-//   - providerEventQuerier rez.ProviderEventQuerier
-//   - providerEventSourceCursors rez.ProviderEventSourceCursors
-func (_e *MockProviderEventPipelineService_Expecter) SyncEvents(context1 interface{}, providerEventQuerier interface{}, providerEventSourceCursors interface{}) *MockProviderEventPipelineService_SyncEvents_Call {
-	return &MockProviderEventPipelineService_SyncEvents_Call{Call: _e.mock.On("SyncEvents", context1, providerEventQuerier, providerEventSourceCursors)}
+//   - ctx context.Context
+//   - integrationID uuid.UUID
+//   - querier rez.ProviderEventQuerier
+//   - cursors rez.ProviderEventSourceCursors
+func (_e *MockProviderEventPipelineService_Expecter) SyncEvents(ctx interface{}, integrationID interface{}, querier interface{}, cursors interface{}) *MockProviderEventPipelineService_SyncEvents_Call {
+	return &MockProviderEventPipelineService_SyncEvents_Call{Call: _e.mock.On("SyncEvents", ctx, integrationID, querier, cursors)}
 }
 
-func (_c *MockProviderEventPipelineService_SyncEvents_Call) Run(run func(context1 context.Context, providerEventQuerier rez.ProviderEventQuerier, providerEventSourceCursors rez.ProviderEventSourceCursors)) *MockProviderEventPipelineService_SyncEvents_Call {
+func (_c *MockProviderEventPipelineService_SyncEvents_Call) Run(run func(ctx context.Context, integrationID uuid.UUID, querier rez.ProviderEventQuerier, cursors rez.ProviderEventSourceCursors)) *MockProviderEventPipelineService_SyncEvents_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 rez.ProviderEventQuerier
+		var arg1 uuid.UUID
 		if args[1] != nil {
-			arg1 = args[1].(rez.ProviderEventQuerier)
+			arg1 = args[1].(uuid.UUID)
 		}
-		var arg2 rez.ProviderEventSourceCursors
+		var arg2 rez.ProviderEventQuerier
 		if args[2] != nil {
-			arg2 = args[2].(rez.ProviderEventSourceCursors)
+			arg2 = args[2].(rez.ProviderEventQuerier)
+		}
+		var arg3 rez.ProviderEventSourceCursors
+		if args[3] != nil {
+			arg3 = args[3].(rez.ProviderEventSourceCursors)
 		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -3726,7 +3870,7 @@ func (_c *MockProviderEventPipelineService_SyncEvents_Call) Return(providerEvent
 	return _c
 }
 
-func (_c *MockProviderEventPipelineService_SyncEvents_Call) RunAndReturn(run func(context1 context.Context, providerEventQuerier rez.ProviderEventQuerier, providerEventSourceCursors rez.ProviderEventSourceCursors) rez.ProviderEventSyncResult) *MockProviderEventPipelineService_SyncEvents_Call {
+func (_c *MockProviderEventPipelineService_SyncEvents_Call) RunAndReturn(run func(ctx context.Context, integrationID uuid.UUID, querier rez.ProviderEventQuerier, cursors rez.ProviderEventSourceCursors) rez.ProviderEventSyncResult) *MockProviderEventPipelineService_SyncEvents_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -5963,6 +6107,57 @@ func (_c *MockAiAgentSessionService_AbortAgentTurn_Call) RunAndReturn(run func(c
 	return _c
 }
 
+// CheckAgentTokenBudget provides a mock function for the type MockAiAgentSessionService
+func (_mock *MockAiAgentSessionService) CheckAgentTokenBudget(context1 context.Context) error {
+	ret := _mock.Called(context1)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CheckAgentTokenBudget")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) error); ok {
+		r0 = returnFunc(context1)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockAiAgentSessionService_CheckAgentTokenBudget_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CheckAgentTokenBudget'
+type MockAiAgentSessionService_CheckAgentTokenBudget_Call struct {
+	*mock.Call
+}
+
+// CheckAgentTokenBudget is a helper method to define mock.On call
+//   - context1 context.Context
+func (_e *MockAiAgentSessionService_Expecter) CheckAgentTokenBudget(context1 interface{}) *MockAiAgentSessionService_CheckAgentTokenBudget_Call {
+	return &MockAiAgentSessionService_CheckAgentTokenBudget_Call{Call: _e.mock.On("CheckAgentTokenBudget", context1)}
+}
+
+func (_c *MockAiAgentSessionService_CheckAgentTokenBudget_Call) Run(run func(context1 context.Context)) *MockAiAgentSessionService_CheckAgentTokenBudget_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockAiAgentSessionService_CheckAgentTokenBudget_Call) Return(err error) *MockAiAgentSessionService_CheckAgentTokenBudget_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockAiAgentSessionService_CheckAgentTokenBudget_Call) RunAndReturn(run func(context1 context.Context) error) *MockAiAgentSessionService_CheckAgentTokenBudget_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // CreateAgentSession provides a mock function for the type MockAiAgentSessionService
 func (_mock *MockAiAgentSessionService) CreateAgentSession(context1 context.Context, createAiAgentSessionParams rez.CreateAiAgentSessionParams) (*ent.AgentSession, error) {
 	ret := _mock.Called(context1, createAiAgentSessionParams)
@@ -6095,6 +6290,68 @@ func (_c *MockAiAgentSessionService_GetAgentSession_Call) Return(agentSession *e
 }
 
 func (_c *MockAiAgentSessionService_GetAgentSession_Call) RunAndReturn(run func(context1 context.Context, uUID uuid.UUID) (*ent.AgentSession, error)) *MockAiAgentSessionService_GetAgentSession_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetAgentTokenBudget provides a mock function for the type MockAiAgentSessionService
+func (_mock *MockAiAgentSessionService) GetAgentTokenBudget(context1 context.Context) (*rez.AgentTokenBudget, error) {
+	ret := _mock.Called(context1)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetAgentTokenBudget")
+	}
+
+	var r0 *rez.AgentTokenBudget
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) (*rez.AgentTokenBudget, error)); ok {
+		return returnFunc(context1)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) *rez.AgentTokenBudget); ok {
+		r0 = returnFunc(context1)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*rez.AgentTokenBudget)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(context1)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockAiAgentSessionService_GetAgentTokenBudget_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetAgentTokenBudget'
+type MockAiAgentSessionService_GetAgentTokenBudget_Call struct {
+	*mock.Call
+}
+
+// GetAgentTokenBudget is a helper method to define mock.On call
+//   - context1 context.Context
+func (_e *MockAiAgentSessionService_Expecter) GetAgentTokenBudget(context1 interface{}) *MockAiAgentSessionService_GetAgentTokenBudget_Call {
+	return &MockAiAgentSessionService_GetAgentTokenBudget_Call{Call: _e.mock.On("GetAgentTokenBudget", context1)}
+}
+
+func (_c *MockAiAgentSessionService_GetAgentTokenBudget_Call) Run(run func(context1 context.Context)) *MockAiAgentSessionService_GetAgentTokenBudget_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockAiAgentSessionService_GetAgentTokenBudget_Call) Return(agentTokenBudget *rez.AgentTokenBudget, err error) *MockAiAgentSessionService_GetAgentTokenBudget_Call {
+	_c.Call.Return(agentTokenBudget, err)
+	return _c
+}
+
+func (_c *MockAiAgentSessionService_GetAgentTokenBudget_Call) RunAndReturn(run func(context1 context.Context) (*rez.AgentTokenBudget, error)) *MockAiAgentSessionService_GetAgentTokenBudget_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -6730,80 +6987,6 @@ func (_c *MockAiAgentSessionService_RetryAgentTurn_Call) RunAndReturn(run func(c
 	return _c
 }
 
-// SetAgentSessionBinding provides a mock function for the type MockAiAgentSessionService
-func (_mock *MockAiAgentSessionService) SetAgentSessionBinding(context1 context.Context, uUID uuid.UUID, fn func(*ent.AgentSessionBindingMutation)) (*ent.AgentSessionBinding, error) {
-	ret := _mock.Called(context1, uUID, fn)
-
-	if len(ret) == 0 {
-		panic("no return value specified for SetAgentSessionBinding")
-	}
-
-	var r0 *ent.AgentSessionBinding
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, func(*ent.AgentSessionBindingMutation)) (*ent.AgentSessionBinding, error)); ok {
-		return returnFunc(context1, uUID, fn)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, func(*ent.AgentSessionBindingMutation)) *ent.AgentSessionBinding); ok {
-		r0 = returnFunc(context1, uUID, fn)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*ent.AgentSessionBinding)
-		}
-	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, func(*ent.AgentSessionBindingMutation)) error); ok {
-		r1 = returnFunc(context1, uUID, fn)
-	} else {
-		r1 = ret.Error(1)
-	}
-	return r0, r1
-}
-
-// MockAiAgentSessionService_SetAgentSessionBinding_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetAgentSessionBinding'
-type MockAiAgentSessionService_SetAgentSessionBinding_Call struct {
-	*mock.Call
-}
-
-// SetAgentSessionBinding is a helper method to define mock.On call
-//   - context1 context.Context
-//   - uUID uuid.UUID
-//   - fn func(*ent.AgentSessionBindingMutation)
-func (_e *MockAiAgentSessionService_Expecter) SetAgentSessionBinding(context1 interface{}, uUID interface{}, fn interface{}) *MockAiAgentSessionService_SetAgentSessionBinding_Call {
-	return &MockAiAgentSessionService_SetAgentSessionBinding_Call{Call: _e.mock.On("SetAgentSessionBinding", context1, uUID, fn)}
-}
-
-func (_c *MockAiAgentSessionService_SetAgentSessionBinding_Call) Run(run func(context1 context.Context, uUID uuid.UUID, fn func(*ent.AgentSessionBindingMutation))) *MockAiAgentSessionService_SetAgentSessionBinding_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 uuid.UUID
-		if args[1] != nil {
-			arg1 = args[1].(uuid.UUID)
-		}
-		var arg2 func(*ent.AgentSessionBindingMutation)
-		if args[2] != nil {
-			arg2 = args[2].(func(*ent.AgentSessionBindingMutation))
-		}
-		run(
-			arg0,
-			arg1,
-			arg2,
-		)
-	})
-	return _c
-}
-
-func (_c *MockAiAgentSessionService_SetAgentSessionBinding_Call) Return(agentSessionBinding *ent.AgentSessionBinding, err error) *MockAiAgentSessionService_SetAgentSessionBinding_Call {
-	_c.Call.Return(agentSessionBinding, err)
-	return _c
-}
-
-func (_c *MockAiAgentSessionService_SetAgentSessionBinding_Call) RunAndReturn(run func(context1 context.Context, uUID uuid.UUID, fn func(*ent.AgentSessionBindingMutation)) (*ent.AgentSessionBinding, error)) *MockAiAgentSessionService_SetAgentSessionBinding_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // NewMockAgentProviderReadService creates a new instance of MockAgentProviderReadService. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
 // The first argument is typically a *testing.T value.
 func NewMockAgentProviderReadService(t interface {
@@ -7119,6 +7302,74 @@ func (_c *MockAlertService_GetAlert_Call) Return(alertDefinition *ent.AlertDefin
 }
 
 func (_c *MockAlertService_GetAlert_Call) RunAndReturn(run func(context1 context.Context, uUID uuid.UUID) (*ent.AlertDefinition, error)) *MockAlertService_GetAlert_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetAlertEpisodeMetric provides a mock function for the type MockAlertService
+func (_mock *MockAlertService) GetAlertEpisodeMetric(ctx context.Context, episodeID uuid.UUID) (*rez.AlertEpisodeMetric, error) {
+	ret := _mock.Called(ctx, episodeID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetAlertEpisodeMetric")
+	}
+
+	var r0 *rez.AlertEpisodeMetric
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) (*rez.AlertEpisodeMetric, error)); ok {
+		return returnFunc(ctx, episodeID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) *rez.AlertEpisodeMetric); ok {
+		r0 = returnFunc(ctx, episodeID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*rez.AlertEpisodeMetric)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID) error); ok {
+		r1 = returnFunc(ctx, episodeID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockAlertService_GetAlertEpisodeMetric_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetAlertEpisodeMetric'
+type MockAlertService_GetAlertEpisodeMetric_Call struct {
+	*mock.Call
+}
+
+// GetAlertEpisodeMetric is a helper method to define mock.On call
+//   - ctx context.Context
+//   - episodeID uuid.UUID
+func (_e *MockAlertService_Expecter) GetAlertEpisodeMetric(ctx interface{}, episodeID interface{}) *MockAlertService_GetAlertEpisodeMetric_Call {
+	return &MockAlertService_GetAlertEpisodeMetric_Call{Call: _e.mock.On("GetAlertEpisodeMetric", ctx, episodeID)}
+}
+
+func (_c *MockAlertService_GetAlertEpisodeMetric_Call) Run(run func(ctx context.Context, episodeID uuid.UUID)) *MockAlertService_GetAlertEpisodeMetric_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockAlertService_GetAlertEpisodeMetric_Call) Return(alertEpisodeMetric *rez.AlertEpisodeMetric, err error) *MockAlertService_GetAlertEpisodeMetric_Call {
+	_c.Call.Return(alertEpisodeMetric, err)
+	return _c
+}
+
+func (_c *MockAlertService_GetAlertEpisodeMetric_Call) RunAndReturn(run func(ctx context.Context, episodeID uuid.UUID) (*rez.AlertEpisodeMetric, error)) *MockAlertService_GetAlertEpisodeMetric_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -7729,6 +7980,74 @@ func (_c *MockAlertService_SituationObservationKind_Call) RunAndReturn(run func(
 	return _c
 }
 
+// SummarizeAlertServiceMatches provides a mock function for the type MockAlertService
+func (_mock *MockAlertService) SummarizeAlertServiceMatches(ctx context.Context, integrationID uuid.UUID) (*rez.AlertServiceMatchSummary, error) {
+	ret := _mock.Called(ctx, integrationID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SummarizeAlertServiceMatches")
+	}
+
+	var r0 *rez.AlertServiceMatchSummary
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) (*rez.AlertServiceMatchSummary, error)); ok {
+		return returnFunc(ctx, integrationID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) *rez.AlertServiceMatchSummary); ok {
+		r0 = returnFunc(ctx, integrationID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*rez.AlertServiceMatchSummary)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID) error); ok {
+		r1 = returnFunc(ctx, integrationID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockAlertService_SummarizeAlertServiceMatches_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SummarizeAlertServiceMatches'
+type MockAlertService_SummarizeAlertServiceMatches_Call struct {
+	*mock.Call
+}
+
+// SummarizeAlertServiceMatches is a helper method to define mock.On call
+//   - ctx context.Context
+//   - integrationID uuid.UUID
+func (_e *MockAlertService_Expecter) SummarizeAlertServiceMatches(ctx interface{}, integrationID interface{}) *MockAlertService_SummarizeAlertServiceMatches_Call {
+	return &MockAlertService_SummarizeAlertServiceMatches_Call{Call: _e.mock.On("SummarizeAlertServiceMatches", ctx, integrationID)}
+}
+
+func (_c *MockAlertService_SummarizeAlertServiceMatches_Call) Run(run func(ctx context.Context, integrationID uuid.UUID)) *MockAlertService_SummarizeAlertServiceMatches_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockAlertService_SummarizeAlertServiceMatches_Call) Return(alertServiceMatchSummary *rez.AlertServiceMatchSummary, err error) *MockAlertService_SummarizeAlertServiceMatches_Call {
+	_c.Call.Return(alertServiceMatchSummary, err)
+	return _c
+}
+
+func (_c *MockAlertService_SummarizeAlertServiceMatches_Call) RunAndReturn(run func(ctx context.Context, integrationID uuid.UUID) (*rez.AlertServiceMatchSummary, error)) *MockAlertService_SummarizeAlertServiceMatches_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // NewMockSituationBriefService creates a new instance of MockSituationBriefService. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
 // The first argument is typically a *testing.T value.
 func NewMockSituationBriefService(t interface {
@@ -7888,6 +8207,74 @@ func (_c *MockSituationBriefService_LatestDeploymentBefore_Call) Return(situatio
 }
 
 func (_c *MockSituationBriefService_LatestDeploymentBefore_Call) RunAndReturn(run func(ctx context.Context, situationID uuid.UUID) (*rez.SituationLatestDeployment, error)) *MockSituationBriefService_LatestDeploymentBefore_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListBriefEnvironments provides a mock function for the type MockSituationBriefService
+func (_mock *MockSituationBriefService) ListBriefEnvironments(ctx context.Context, situationID uuid.UUID) ([]string, error) {
+	ret := _mock.Called(ctx, situationID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListBriefEnvironments")
+	}
+
+	var r0 []string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) ([]string, error)); ok {
+		return returnFunc(ctx, situationID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) []string); ok {
+		r0 = returnFunc(ctx, situationID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]string)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID) error); ok {
+		r1 = returnFunc(ctx, situationID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockSituationBriefService_ListBriefEnvironments_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListBriefEnvironments'
+type MockSituationBriefService_ListBriefEnvironments_Call struct {
+	*mock.Call
+}
+
+// ListBriefEnvironments is a helper method to define mock.On call
+//   - ctx context.Context
+//   - situationID uuid.UUID
+func (_e *MockSituationBriefService_Expecter) ListBriefEnvironments(ctx interface{}, situationID interface{}) *MockSituationBriefService_ListBriefEnvironments_Call {
+	return &MockSituationBriefService_ListBriefEnvironments_Call{Call: _e.mock.On("ListBriefEnvironments", ctx, situationID)}
+}
+
+func (_c *MockSituationBriefService_ListBriefEnvironments_Call) Run(run func(ctx context.Context, situationID uuid.UUID)) *MockSituationBriefService_ListBriefEnvironments_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockSituationBriefService_ListBriefEnvironments_Call) Return(strings []string, err error) *MockSituationBriefService_ListBriefEnvironments_Call {
+	_c.Call.Return(strings, err)
+	return _c
+}
+
+func (_c *MockSituationBriefService_ListBriefEnvironments_Call) RunAndReturn(run func(ctx context.Context, situationID uuid.UUID) ([]string, error)) *MockSituationBriefService_ListBriefEnvironments_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -9510,6 +9897,74 @@ func (_c *MockSituationService_SetSituationMute_Call) Return(situation *ent.Situ
 }
 
 func (_c *MockSituationService_SetSituationMute_Call) RunAndReturn(run func(context1 context.Context, uUID uuid.UUID, situationMute *rez.SituationMute) (*ent.Situation, error)) *MockSituationService_SetSituationMute_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// StartSituationInvestigation provides a mock function for the type MockSituationService
+func (_mock *MockSituationService) StartSituationInvestigation(context1 context.Context, uUID uuid.UUID) (*ent.Situation, error) {
+	ret := _mock.Called(context1, uUID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for StartSituationInvestigation")
+	}
+
+	var r0 *ent.Situation
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) (*ent.Situation, error)); ok {
+		return returnFunc(context1, uUID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) *ent.Situation); ok {
+		r0 = returnFunc(context1, uUID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*ent.Situation)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID) error); ok {
+		r1 = returnFunc(context1, uUID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockSituationService_StartSituationInvestigation_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'StartSituationInvestigation'
+type MockSituationService_StartSituationInvestigation_Call struct {
+	*mock.Call
+}
+
+// StartSituationInvestigation is a helper method to define mock.On call
+//   - context1 context.Context
+//   - uUID uuid.UUID
+func (_e *MockSituationService_Expecter) StartSituationInvestigation(context1 interface{}, uUID interface{}) *MockSituationService_StartSituationInvestigation_Call {
+	return &MockSituationService_StartSituationInvestigation_Call{Call: _e.mock.On("StartSituationInvestigation", context1, uUID)}
+}
+
+func (_c *MockSituationService_StartSituationInvestigation_Call) Run(run func(context1 context.Context, uUID uuid.UUID)) *MockSituationService_StartSituationInvestigation_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockSituationService_StartSituationInvestigation_Call) Return(situation *ent.Situation, err error) *MockSituationService_StartSituationInvestigation_Call {
+	_c.Call.Return(situation, err)
+	return _c
+}
+
+func (_c *MockSituationService_StartSituationInvestigation_Call) RunAndReturn(run func(context1 context.Context, uUID uuid.UUID) (*ent.Situation, error)) *MockSituationService_StartSituationInvestigation_Call {
 	_c.Call.Return(run)
 	return _c
 }

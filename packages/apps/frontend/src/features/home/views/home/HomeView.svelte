@@ -5,17 +5,12 @@
 	import NeedsYouSection from "./NeedsYouSection.svelte";
 	import IncidentsSection from "./IncidentsSection.svelte";
 	import SituationsSection from "./SituationsSection.svelte";
-	import ActivitySection from "./ActivitySection.svelte";
 
 	initHomeController();
 	registerPageDescriptor(() => ({ title: "Home" }));
 </script>
 
-{#snippet context()}
-	<ActivitySection />
-{/snippet}
-
-<PageCanvas {context} contextLabel="Recent activity">
+<PageCanvas>
 	<NeedsYouSection />
 	<IncidentsSection />
 	<SituationsSection />

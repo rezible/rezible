@@ -2,10 +2,12 @@ package v1
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
+	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/openapi"
 )
 
@@ -15,7 +17,6 @@ type (
 	Handler interface {
 		SecurityProvider
 
-		ActivityHandler
 		UserSessionsHandler
 		OrganizationsHandler
 		UsersHandler
@@ -74,13 +75,18 @@ func makeConfig() openapi.Config {
 	return cfg
 }
 
-func MakeApi(h Handler) API {
+// MakeApi builds the API. Operations of unfinished features answer 404 unless enableUnfinished is set.
+func MakeApi(h Handler, enableUnfinished bool) API {
 	o := operations{Handler: h}
 
 	api := humago.NewWithPrefix(http.NewServeMux(), VersionPrefix, makeConfig())
 	// Span naming runs before security, so a rejected request's span is named. Metrics run after it, so
 	// rejected requests are not counted.
 	api.UseMiddleware(nameOperationSpan)
+	if !enableUnfinished {
+		// Before security, so an unfinished operation is not found whoever asks.
+		api.UseMiddleware(makeUnfinishedOperationsMiddleware(api))
+	}
 	api.UseMiddleware(makeRequestMethodSecurityMiddleware(api, o, humago.Unwrap))
 	api.UseMiddleware(makeMetricsMiddleware())
 
@@ -91,7 +97,35 @@ func MakeApi(h Handler) API {
 }
 
 func makeUnhandledApi() API {
-	return MakeApi(operations{})
+	return MakeApi(operations{}, false)
+}
+
+const unfinishedOperationMetadataKey = "unfinished"
+
+// unfinished returns api for registering the operations of a feature that is not finished. They stay in
+// the contract, and answer 404 unless unfinished features are enabled.
+func unfinished(api huma.API) huma.API {
+	group := huma.NewGroup(api)
+	group.UseSimpleModifier(func(op *huma.Operation) {
+		if op.Metadata == nil {
+			op.Metadata = map[string]any{}
+		}
+		op.Metadata[unfinishedOperationMetadataKey] = true
+	})
+	return group
+}
+
+func makeUnfinishedOperationsMiddleware(api openapi.API) openapi.Middleware {
+	return func(c huma.Context, next func(huma.Context)) {
+		if c.Operation().Metadata[unfinishedOperationMetadataKey] != true {
+			next(c)
+			return
+		}
+		notFound := Error(c.Context(), "unfinished operation", errs.ErrNotFound)
+		if writeErr := huma.WriteErr(api, c, http.StatusNotFound, "", notFound); writeErr != nil {
+			slog.ErrorContext(c.Context(), "failed to write api error response", "error", writeErr)
+		}
+	}
 }
 
 type SpecFormat string

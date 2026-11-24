@@ -1,4 +1,6 @@
 <script lang="ts">
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
+	import IntegrationsLink from "$components/common/integrations-link/IntegrationsLink.svelte";
 	import LoadingQueryWrapper from "$components/layout/loading-query-wrapper/LoadingQueryWrapper.svelte";
 	import ListSkeleton from "$components/layout/list-skeleton/ListSkeleton.svelte";
 	import PaginatedQueryListBox from "$components/layout/paginated-query-listbox/PaginatedQueryListBox.svelte";
@@ -58,6 +60,11 @@
 				<Label for="show-rejected" class="text-xs">Show rejected</Label>
 			</div>
 		</div>
+		{#if !controller.canConfirm}
+			<p class="text-xs text-muted-foreground">
+				Only admins can confirm a match, because confirming merges them and can't be undone.
+			</p>
+		{/if}
 
 		<LoadingQueryWrapper query={controller.pendingQuery} isEmpty={(proposals) => proposals.length === 0}>
 			{#snippet empty()}
@@ -115,16 +122,24 @@
 					<ListSkeleton label="Loading the catalogue" />
 				{/snippet}
 				{#snippet empty()}
-					<div
-						class="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-4 py-3 text-sm text-muted-foreground"
-					>
-						<p>{controller.emptyEntitiesMessage}</p>
-						{#if controller.filtered}
-							<Button variant="outline" size="sm" onclick={controller.clearFilter}>
-								Clear filter
-							</Button>
-						{/if}
-					</div>
+					{#if controller.filtered}
+						<EmptyState message={controller.emptyEntitiesMessage}>
+							{#snippet actions()}
+								<Button variant="link" size="inline" onclick={controller.clearFilter}>
+									Clear filter
+								</Button>
+							{/snippet}
+						</EmptyState>
+					{:else}
+						<EmptyState
+							message={controller.emptyEntitiesMessage}
+							detail="Services and repositories come from connected integrations."
+						>
+							{#snippet actions()}
+								<IntegrationsLink />
+							{/snippet}
+						</EmptyState>
+					{/if}
 				{/snippet}
 				{#snippet view()}
 					<PaginatedQueryListBox {...controller.entities}>

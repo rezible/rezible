@@ -45,6 +45,11 @@ func (ii *InstalledIntegration) metricsDataSource() (dataSource, error) {
 	return dataSource{kind: "prometheus", uid: ii.settings.MetricsDataSourceUID}, nil
 }
 
+func (ii *InstalledIntegration) CheckMetricsAvailable() error {
+	_, dsErr := ii.metricsDataSource()
+	return dsErr
+}
+
 func (ii *InstalledIntegration) SearchLogs(ctx context.Context, params integrations.LogSearchParams) (*integrations.LogSearchResult, error) {
 	if validateErr := params.Validate(); validateErr != nil {
 		return nil, validateErr
@@ -259,11 +264,26 @@ func (ii *InstalledIntegration) QueryMetricRange(ctx context.Context, params int
 			return 0, fmt.Errorf("query metric range: %w", decodeErr)
 		}
 
+		keptFirst := func(s matrixSeries) bool {
+			return slices.ContainsFunc(params.KeepFirst, func(labels map[string]string) bool {
+				return integrations.SeriesMatches(s.Metric, labels)
+			})
+		}
 		slices.SortFunc(matrix, func(a, b matrixSeries) int {
+			if first := keptFirst(a); first != keptFirst(b) {
+				if first {
+					return -1
+				}
+				return 1
+			}
 			return strings.Compare(a.labelSet(), b.labelSet())
 		})
 		if len(matrix) > integrations.MaxMetricSeries {
-			read.Limits = append(read.Limits, fmt.Sprintf("kept the first %d of %d series, ordered by labels", integrations.MaxMetricSeries, len(matrix)))
+			order := "ordered by labels"
+			if len(params.KeepFirst) > 0 {
+				order = "matching series first, then ordered by labels"
+			}
+			read.Limits = append(read.Limits, fmt.Sprintf("kept the first %d of %d series, %s", integrations.MaxMetricSeries, len(matrix), order))
 			matrix = matrix[:integrations.MaxMetricSeries]
 		}
 		series = make([]integrations.MetricSeries, len(matrix))
@@ -275,9 +295,50 @@ func (ii *InstalledIntegration) QueryMetricRange(ctx context.Context, params int
 		return points, nil
 	})
 	if queryErr != nil {
-		return nil, queryErr
+		return &integrations.MetricRangeResult{Read: read}, queryErr
 	}
 	return &integrations.MetricRangeResult{Series: series, Read: read}, nil
+}
+
+// rulesData is the data of a Prometheus rules response.
+type rulesData struct {
+	Groups []struct {
+		Rules []struct {
+			Name  string `json:"name"`
+			Query string `json:"query"`
+			Type  string `json:"type"`
+		} `json:"rules"`
+	} `json:"groups"`
+}
+
+func (ii *InstalledIntegration) ListAlertingRules(ctx context.Context, alertName string) ([]integrations.AlertingRule, error) {
+	ds, dsErr := ii.metricsDataSource()
+	if dsErr != nil {
+		return nil, dsErr
+	}
+	values := url.Values{
+		"type":        {"alert"},
+		"rule_name[]": {alertName},
+	}
+	var rules []integrations.AlertingRule
+	listErr := integrations.MeasureRead(ctx, ProviderName, "list_alerting_rules", func(ctx context.Context) (int, error) {
+		var data rulesData
+		if getErr := ii.client.get(ctx, ds, "/api/v1/rules", values, &data); getErr != nil {
+			return 0, fmt.Errorf("list alerting rules: %w", getErr)
+		}
+		for _, group := range data.Groups {
+			for _, rule := range group.Rules {
+				if rule.Type == "alerting" {
+					rules = append(rules, integrations.AlertingRule{Name: rule.Name, Query: rule.Query})
+				}
+			}
+		}
+		return len(rules), nil
+	})
+	if listErr != nil {
+		return nil, listErr
+	}
+	return rules, nil
 }
 
 func formatTime(t time.Time) string {

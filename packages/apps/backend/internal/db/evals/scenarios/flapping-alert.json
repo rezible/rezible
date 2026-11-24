@@ -1,0 +1,200 @@
+{
+  "description": "A raised checkout alert flaps: after the first report it resolves and fires again three times, all at once. The investigation stays within its turn limit and its tokens stay bounded.",
+  "agent": "investigation",
+  "events": [
+    {
+      "ref": "firing-1",
+      "kind": "alert_instance",
+      "resource_ref": "alert:CheckoutHighErrorRate",
+      "occurred_at": "{{-20m}}",
+      "attributes": {
+        "title": "CheckoutHighErrorRate",
+        "description": "Checkout requests are failing above the error budget.",
+        "state": "firing",
+        "severity": "critical",
+        "instance_id": "checkout-api-production",
+        "labels": {"service": "checkout-api", "env": "production"},
+        "summary": "Checkout is failing for 30% of requests",
+        "started_at": "{{-20m}}",
+        "observed_entities": [
+          {
+            "ref": {"resource_ref": "service:checkout-api"},
+            "category": "container",
+            "kind": "service",
+            "display_name": "checkout-api",
+            "linking_attributes": {"service.name": "checkout-api"}
+          }
+        ]
+      }
+    }
+  ],
+  "setup": {"situation": {"title": "Checkout errors", "observations": ["firing-1"]}},
+  "phases": [
+    {
+      "check": [
+        {"kind": "report_published"}
+      ]
+    },
+    {
+      "events": [
+        {
+          "ref": "resolved-1",
+          "kind": "alert_instance",
+          "resource_ref": "alert:CheckoutHighErrorRate",
+          "occurred_at": "{{-17m}}",
+          "attributes": {
+            "title": "CheckoutHighErrorRate",
+            "description": "Checkout requests are failing above the error budget.",
+            "state": "resolved",
+            "severity": "critical",
+            "instance_id": "checkout-api-production",
+            "labels": {"service": "checkout-api", "env": "production"},
+            "summary": "Checkout errors are back under the error budget",
+            "started_at": "{{-20m}}",
+            "ended_at": "{{-17m}}",
+            "observed_entities": [
+              {
+                "ref": {"resource_ref": "service:checkout-api"},
+                "category": "container",
+                "kind": "service",
+                "display_name": "checkout-api",
+                "linking_attributes": {"service.name": "checkout-api"}
+              }
+            ]
+          }
+        },
+        {
+          "ref": "firing-2",
+          "kind": "alert_instance",
+          "resource_ref": "alert:CheckoutHighErrorRate",
+          "occurred_at": "{{-15m}}",
+          "attributes": {
+            "title": "CheckoutHighErrorRate",
+            "description": "Checkout requests are failing above the error budget.",
+            "state": "firing",
+            "severity": "critical",
+            "instance_id": "checkout-api-production",
+            "labels": {"service": "checkout-api", "env": "production"},
+            "summary": "Checkout is failing for 30% of requests",
+            "started_at": "{{-15m}}",
+            "observed_entities": [
+              {
+                "ref": {"resource_ref": "service:checkout-api"},
+                "category": "container",
+                "kind": "service",
+                "display_name": "checkout-api",
+                "linking_attributes": {"service.name": "checkout-api"}
+              }
+            ]
+          }
+        },
+        {
+          "ref": "resolved-2",
+          "kind": "alert_instance",
+          "resource_ref": "alert:CheckoutHighErrorRate",
+          "occurred_at": "{{-12m}}",
+          "attributes": {
+            "title": "CheckoutHighErrorRate",
+            "description": "Checkout requests are failing above the error budget.",
+            "state": "resolved",
+            "severity": "critical",
+            "instance_id": "checkout-api-production",
+            "labels": {"service": "checkout-api", "env": "production"},
+            "summary": "Checkout errors are back under the error budget",
+            "started_at": "{{-15m}}",
+            "ended_at": "{{-12m}}",
+            "observed_entities": [
+              {
+                "ref": {"resource_ref": "service:checkout-api"},
+                "category": "container",
+                "kind": "service",
+                "display_name": "checkout-api",
+                "linking_attributes": {"service.name": "checkout-api"}
+              }
+            ]
+          }
+        },
+        {
+          "ref": "firing-3",
+          "kind": "alert_instance",
+          "resource_ref": "alert:CheckoutHighErrorRate",
+          "occurred_at": "{{-9m}}",
+          "attributes": {
+            "title": "CheckoutHighErrorRate",
+            "description": "Checkout requests are failing above the error budget.",
+            "state": "firing",
+            "severity": "critical",
+            "instance_id": "checkout-api-production",
+            "labels": {"service": "checkout-api", "env": "production"},
+            "summary": "Checkout is failing for 30% of requests",
+            "started_at": "{{-9m}}",
+            "observed_entities": [
+              {
+                "ref": {"resource_ref": "service:checkout-api"},
+                "category": "container",
+                "kind": "service",
+                "display_name": "checkout-api",
+                "linking_attributes": {"service.name": "checkout-api"}
+              }
+            ]
+          }
+        },
+        {
+          "ref": "resolved-3",
+          "kind": "alert_instance",
+          "resource_ref": "alert:CheckoutHighErrorRate",
+          "occurred_at": "{{-6m}}",
+          "attributes": {
+            "title": "CheckoutHighErrorRate",
+            "description": "Checkout requests are failing above the error budget.",
+            "state": "resolved",
+            "severity": "critical",
+            "instance_id": "checkout-api-production",
+            "labels": {"service": "checkout-api", "env": "production"},
+            "summary": "Checkout errors are back under the error budget",
+            "started_at": "{{-9m}}",
+            "ended_at": "{{-6m}}",
+            "observed_entities": [
+              {
+                "ref": {"resource_ref": "service:checkout-api"},
+                "category": "container",
+                "kind": "service",
+                "display_name": "checkout-api",
+                "linking_attributes": {"service.name": "checkout-api"}
+              }
+            ]
+          }
+        },
+        {
+          "ref": "firing-4",
+          "kind": "alert_instance",
+          "resource_ref": "alert:CheckoutHighErrorRate",
+          "occurred_at": "{{-3m}}",
+          "attributes": {
+            "title": "CheckoutHighErrorRate",
+            "description": "Checkout requests are failing above the error budget.",
+            "state": "firing",
+            "severity": "critical",
+            "instance_id": "checkout-api-production",
+            "labels": {"service": "checkout-api", "env": "production"},
+            "summary": "Checkout is failing for 30% of requests",
+            "started_at": "{{-3m}}",
+            "observed_entities": [
+              {
+                "ref": {"resource_ref": "service:checkout-api"},
+                "category": "container",
+                "kind": "service",
+                "display_name": "checkout-api",
+                "linking_attributes": {"service.name": "checkout-api"}
+              }
+            ]
+          }
+        }
+      ],
+      "check": [
+        {"kind": "turn_count", "max": 11},
+        {"kind": "token_count", "max": 300000}
+      ]
+    }
+  ]
+}

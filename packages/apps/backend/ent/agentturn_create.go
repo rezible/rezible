@@ -18,6 +18,7 @@ import (
 	"github.com/rezible/rezible/ent/agentmessage"
 	"github.com/rezible/rezible/ent/agentproviderread"
 	"github.com/rezible/rezible/ent/agentsession"
+	"github.com/rezible/rezible/ent/agentsessionbinding"
 	"github.com/rezible/rezible/ent/agentturn"
 	"github.com/rezible/rezible/ent/tenant"
 )
@@ -320,6 +321,21 @@ func (_c *AgentTurnCreate) AddProviderReads(v ...*AgentProviderRead) *AgentTurnC
 		ids[i] = v[i].ID
 	}
 	return _c.AddProviderReadIDs(ids...)
+}
+
+// AddBindingIDs adds the "bindings" edge to the AgentSessionBinding entity by IDs.
+func (_c *AgentTurnCreate) AddBindingIDs(ids ...uuid.UUID) *AgentTurnCreate {
+	_c.mutation.AddBindingIDs(ids...)
+	return _c
+}
+
+// AddBindings adds the "bindings" edges to the AgentSessionBinding entity.
+func (_c *AgentTurnCreate) AddBindings(v ...*AgentSessionBinding) *AgentTurnCreate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddBindingIDs(ids...)
 }
 
 // Mutation returns the AgentTurnMutation object of the builder.
@@ -697,6 +713,23 @@ func (_c *AgentTurnCreate) createSpec() (*AgentTurn, *sqlgraph.CreateSpec) {
 			},
 		}
 		edge.Schema = _c.schemaConfig.AgentProviderRead
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.BindingsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   agentturn.BindingsTable,
+			Columns: []string{agentturn.BindingsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(agentsessionbinding.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.AgentSessionBinding
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}

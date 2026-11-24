@@ -21,7 +21,13 @@ const (
 	// JudgeUnavailable is the judge of holds recorded because the model failed or timed out. Nothing was
 	// decided on their facts, and the same facts are judged again after JudgeRetryAfter.
 	JudgeUnavailable = "unavailable"
+	// JudgeLimited is the judge of holds recorded without calling the model because the organization reached
+	// JudgeHourlyLimit. Like an unavailable judge, the same facts are judged again after JudgeRetryAfter.
+	JudgeLimited = "limited"
 )
+
+// ModelCallJudges are the judges of judgments recorded after a call to the model.
+var ModelCallJudges = []string{JudgeModel, JudgeModelRejected, JudgeUnavailable}
 
 // ErrMalformedAnswer describes a model answer that did not match the expected form.
 var ErrMalformedAnswer = errors.New("the answer did not match the expected form")
@@ -103,6 +109,16 @@ func UnavailableJudgment() Judgment {
 		Cited:       []schematypes.SituationRaiseReason{},
 		Explanation: "Held: the model judge was unavailable, so nothing was decided on these facts. They will be judged again.",
 		Judge:       JudgeUnavailable,
+	}
+}
+
+// LimitedJudgment holds because the organization reached its hourly limit of model judgments.
+func LimitedJudgment() Judgment {
+	return Judgment{
+		Decision:    sitjudg.DecisionHold,
+		Cited:       []schematypes.SituationRaiseReason{},
+		Explanation: "Held: this organization reached its hourly limit of model judgments, so nothing was decided on these facts. They will be judged again.",
+		Judge:       JudgeLimited,
 	}
 }
 

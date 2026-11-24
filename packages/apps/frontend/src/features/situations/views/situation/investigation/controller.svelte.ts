@@ -36,6 +36,7 @@ import {
 	type OutputRow,
 } from "$features/situations/lib/investigation-outputs";
 
+import { CANDIDATE_NOT_INVESTIGATED_MESSAGE } from "$features/situations/lib/status";
 import { useSituationController } from "../controller.svelte";
 import { SourceInspection } from "$features/situations/lib/sourceInspection.svelte";
 
@@ -203,6 +204,11 @@ export class SituationInvestigationController {
 		return this.pageController.investigationAttributes;
 	}
 
+	/** Set once the conversation's history was removed, with its original question; it cannot continue. */
+	get transcriptPruned() {
+		return !!this.investigationAttributes?.transcriptPrunedAt;
+	}
+
 	get investigationUnavailable() {
 		return this.pageController.investigationUnavailable;
 	}
@@ -212,7 +218,7 @@ export class SituationInvestigationController {
 	}
 
 	get startPending() {
-		return this.pageController.raiseMutation.isPending;
+		return this.pageController.startInvestigationMutation.isPending;
 	}
 
 	get actionPending() {
@@ -221,6 +227,20 @@ export class SituationInvestigationController {
 
 	get investigationOffer() {
 		return this.pageController.investigationOffer;
+	}
+
+	/** What the empty state says without an investigation; an open candidate can start one without raising. */
+	get emptyDescription() {
+		const page = this.pageController;
+		if (page.stage === "candidate" && page.investigationOffer === "start") {
+			return CANDIDATE_NOT_INVESTIGATED_MESSAGE;
+		}
+		return "Start an investigation to gather evidence, findings and hypotheses for this situation.";
+	}
+
+	/** Set while the investigation budget is used: starting and asking are disabled, and this says why. */
+	get budgetMessage() {
+		return this.pageController.budgetMessage;
 	}
 
 	get reportAttributes() {
@@ -236,7 +256,7 @@ export class SituationInvestigationController {
 	};
 
 	startInvestigation = () => {
-		this.pageController.raise();
+		this.pageController.startInvestigation();
 	};
 
 	toggleOutput = (id: string) => {

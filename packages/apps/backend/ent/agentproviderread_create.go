@@ -83,9 +83,9 @@ func (_c *AgentProviderReadCreate) SetToolName(v string) *AgentProviderReadCreat
 	return _c
 }
 
-// SetServiceEntityID sets the "service_entity_id" field.
-func (_c *AgentProviderReadCreate) SetServiceEntityID(v uuid.UUID) *AgentProviderReadCreate {
-	_c.mutation.SetServiceEntityID(v)
+// SetSubjectEntityID sets the "subject_entity_id" field.
+func (_c *AgentProviderReadCreate) SetSubjectEntityID(v uuid.UUID) *AgentProviderReadCreate {
+	_c.mutation.SetSubjectEntityID(v)
 	return _c
 }
 
@@ -132,6 +132,20 @@ func (_c *AgentProviderReadCreate) SetRead(v jsontext.Value) *AgentProviderReadC
 // SetHighlight sets the "highlight" field.
 func (_c *AgentProviderReadCreate) SetHighlight(v []schematypes.ProviderReadItem) *AgentProviderReadCreate {
 	_c.mutation.SetHighlight(v)
+	return _c
+}
+
+// SetHighlightPrunedAt sets the "highlight_pruned_at" field.
+func (_c *AgentProviderReadCreate) SetHighlightPrunedAt(v time.Time) *AgentProviderReadCreate {
+	_c.mutation.SetHighlightPrunedAt(v)
+	return _c
+}
+
+// SetNillableHighlightPrunedAt sets the "highlight_pruned_at" field if the given value is not nil.
+func (_c *AgentProviderReadCreate) SetNillableHighlightPrunedAt(v *time.Time) *AgentProviderReadCreate {
+	if v != nil {
+		_c.SetHighlightPrunedAt(*v)
+	}
 	return _c
 }
 
@@ -192,9 +206,9 @@ func (_c *AgentProviderReadCreate) SetAgentTurn(v *AgentTurn) *AgentProviderRead
 	return _c.SetAgentTurnID(v.ID)
 }
 
-// SetServiceEntity sets the "service_entity" edge to the KnowledgeEntity entity.
-func (_c *AgentProviderReadCreate) SetServiceEntity(v *KnowledgeEntity) *AgentProviderReadCreate {
-	return _c.SetServiceEntityID(v.ID)
+// SetSubjectEntity sets the "subject_entity" edge to the KnowledgeEntity entity.
+func (_c *AgentProviderReadCreate) SetSubjectEntity(v *KnowledgeEntity) *AgentProviderReadCreate {
+	return _c.SetSubjectEntityID(v.ID)
 }
 
 // SetIntegration sets the "integration" edge to the Integration entity.
@@ -292,8 +306,8 @@ func (_c *AgentProviderReadCreate) check() error {
 			return &ValidationError{Name: "tool_name", err: fmt.Errorf(`ent: validator failed for field "AgentProviderRead.tool_name": %w`, err)}
 		}
 	}
-	if _, ok := _c.mutation.ServiceEntityID(); !ok {
-		return &ValidationError{Name: "service_entity_id", err: errors.New(`ent: missing required field "AgentProviderRead.service_entity_id"`)}
+	if _, ok := _c.mutation.SubjectEntityID(); !ok {
+		return &ValidationError{Name: "subject_entity_id", err: errors.New(`ent: missing required field "AgentProviderRead.subject_entity_id"`)}
 	}
 	if _, ok := _c.mutation.Input(); !ok {
 		return &ValidationError{Name: "input", err: errors.New(`ent: missing required field "AgentProviderRead.input"`)}
@@ -315,8 +329,8 @@ func (_c *AgentProviderReadCreate) check() error {
 	if len(_c.mutation.AgentTurnIDs()) == 0 {
 		return &ValidationError{Name: "agent_turn", err: errors.New(`ent: missing required edge "AgentProviderRead.agent_turn"`)}
 	}
-	if len(_c.mutation.ServiceEntityIDs()) == 0 {
-		return &ValidationError{Name: "service_entity", err: errors.New(`ent: missing required edge "AgentProviderRead.service_entity"`)}
+	if len(_c.mutation.SubjectEntityIDs()) == 0 {
+		return &ValidationError{Name: "subject_entity", err: errors.New(`ent: missing required edge "AgentProviderRead.subject_entity"`)}
 	}
 	return nil
 }
@@ -383,6 +397,10 @@ func (_c *AgentProviderReadCreate) createSpec() (*AgentProviderRead, *sqlgraph.C
 		_spec.SetField(agentproviderread.FieldHighlight, field.TypeJSON, value)
 		_node.Highlight = value
 	}
+	if value, ok := _c.mutation.HighlightPrunedAt(); ok {
+		_spec.SetField(agentproviderread.FieldHighlightPrunedAt, field.TypeTime, value)
+		_node.HighlightPrunedAt = &value
+	}
 	if value, ok := _c.mutation.Error(); ok {
 		_spec.SetField(agentproviderread.FieldError, field.TypeString, value)
 		_node.Error = &value
@@ -445,12 +463,12 @@ func (_c *AgentProviderReadCreate) createSpec() (*AgentProviderRead, *sqlgraph.C
 		_node.AgentTurnID = nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
-	if nodes := _c.mutation.ServiceEntityIDs(); len(nodes) > 0 {
+	if nodes := _c.mutation.SubjectEntityIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.M2O,
 			Inverse: false,
-			Table:   agentproviderread.ServiceEntityTable,
-			Columns: []string{agentproviderread.ServiceEntityColumn},
+			Table:   agentproviderread.SubjectEntityTable,
+			Columns: []string{agentproviderread.SubjectEntityColumn},
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(knowledgeentity.FieldID, field.TypeUUID),
@@ -460,7 +478,7 @@ func (_c *AgentProviderReadCreate) createSpec() (*AgentProviderRead, *sqlgraph.C
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
-		_node.ServiceEntityID = nodes[0]
+		_node.SubjectEntityID = nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	if nodes := _c.mutation.IntegrationIDs(); len(nodes) > 0 {
@@ -557,15 +575,15 @@ func (u *AgentProviderReadUpsert) UpdateUpdatedAt() *AgentProviderReadUpsert {
 	return u
 }
 
-// SetServiceEntityID sets the "service_entity_id" field.
-func (u *AgentProviderReadUpsert) SetServiceEntityID(v uuid.UUID) *AgentProviderReadUpsert {
-	u.Set(agentproviderread.FieldServiceEntityID, v)
+// SetSubjectEntityID sets the "subject_entity_id" field.
+func (u *AgentProviderReadUpsert) SetSubjectEntityID(v uuid.UUID) *AgentProviderReadUpsert {
+	u.Set(agentproviderread.FieldSubjectEntityID, v)
 	return u
 }
 
-// UpdateServiceEntityID sets the "service_entity_id" field to the value that was provided on create.
-func (u *AgentProviderReadUpsert) UpdateServiceEntityID() *AgentProviderReadUpsert {
-	u.SetExcluded(agentproviderread.FieldServiceEntityID)
+// UpdateSubjectEntityID sets the "subject_entity_id" field to the value that was provided on create.
+func (u *AgentProviderReadUpsert) UpdateSubjectEntityID() *AgentProviderReadUpsert {
+	u.SetExcluded(agentproviderread.FieldSubjectEntityID)
 	return u
 }
 
@@ -632,6 +650,24 @@ func (u *AgentProviderReadUpsert) UpdateHighlight() *AgentProviderReadUpsert {
 // ClearHighlight clears the value of the "highlight" field.
 func (u *AgentProviderReadUpsert) ClearHighlight() *AgentProviderReadUpsert {
 	u.SetNull(agentproviderread.FieldHighlight)
+	return u
+}
+
+// SetHighlightPrunedAt sets the "highlight_pruned_at" field.
+func (u *AgentProviderReadUpsert) SetHighlightPrunedAt(v time.Time) *AgentProviderReadUpsert {
+	u.Set(agentproviderread.FieldHighlightPrunedAt, v)
+	return u
+}
+
+// UpdateHighlightPrunedAt sets the "highlight_pruned_at" field to the value that was provided on create.
+func (u *AgentProviderReadUpsert) UpdateHighlightPrunedAt() *AgentProviderReadUpsert {
+	u.SetExcluded(agentproviderread.FieldHighlightPrunedAt)
+	return u
+}
+
+// ClearHighlightPrunedAt clears the value of the "highlight_pruned_at" field.
+func (u *AgentProviderReadUpsert) ClearHighlightPrunedAt() *AgentProviderReadUpsert {
+	u.SetNull(agentproviderread.FieldHighlightPrunedAt)
 	return u
 }
 
@@ -762,17 +798,17 @@ func (u *AgentProviderReadUpsertOne) UpdateUpdatedAt() *AgentProviderReadUpsertO
 	})
 }
 
-// SetServiceEntityID sets the "service_entity_id" field.
-func (u *AgentProviderReadUpsertOne) SetServiceEntityID(v uuid.UUID) *AgentProviderReadUpsertOne {
+// SetSubjectEntityID sets the "subject_entity_id" field.
+func (u *AgentProviderReadUpsertOne) SetSubjectEntityID(v uuid.UUID) *AgentProviderReadUpsertOne {
 	return u.Update(func(s *AgentProviderReadUpsert) {
-		s.SetServiceEntityID(v)
+		s.SetSubjectEntityID(v)
 	})
 }
 
-// UpdateServiceEntityID sets the "service_entity_id" field to the value that was provided on create.
-func (u *AgentProviderReadUpsertOne) UpdateServiceEntityID() *AgentProviderReadUpsertOne {
+// UpdateSubjectEntityID sets the "subject_entity_id" field to the value that was provided on create.
+func (u *AgentProviderReadUpsertOne) UpdateSubjectEntityID() *AgentProviderReadUpsertOne {
 	return u.Update(func(s *AgentProviderReadUpsert) {
-		s.UpdateServiceEntityID()
+		s.UpdateSubjectEntityID()
 	})
 }
 
@@ -850,6 +886,27 @@ func (u *AgentProviderReadUpsertOne) UpdateHighlight() *AgentProviderReadUpsertO
 func (u *AgentProviderReadUpsertOne) ClearHighlight() *AgentProviderReadUpsertOne {
 	return u.Update(func(s *AgentProviderReadUpsert) {
 		s.ClearHighlight()
+	})
+}
+
+// SetHighlightPrunedAt sets the "highlight_pruned_at" field.
+func (u *AgentProviderReadUpsertOne) SetHighlightPrunedAt(v time.Time) *AgentProviderReadUpsertOne {
+	return u.Update(func(s *AgentProviderReadUpsert) {
+		s.SetHighlightPrunedAt(v)
+	})
+}
+
+// UpdateHighlightPrunedAt sets the "highlight_pruned_at" field to the value that was provided on create.
+func (u *AgentProviderReadUpsertOne) UpdateHighlightPrunedAt() *AgentProviderReadUpsertOne {
+	return u.Update(func(s *AgentProviderReadUpsert) {
+		s.UpdateHighlightPrunedAt()
+	})
+}
+
+// ClearHighlightPrunedAt clears the value of the "highlight_pruned_at" field.
+func (u *AgentProviderReadUpsertOne) ClearHighlightPrunedAt() *AgentProviderReadUpsertOne {
+	return u.Update(func(s *AgentProviderReadUpsert) {
+		s.ClearHighlightPrunedAt()
 	})
 }
 
@@ -1153,17 +1210,17 @@ func (u *AgentProviderReadUpsertBulk) UpdateUpdatedAt() *AgentProviderReadUpsert
 	})
 }
 
-// SetServiceEntityID sets the "service_entity_id" field.
-func (u *AgentProviderReadUpsertBulk) SetServiceEntityID(v uuid.UUID) *AgentProviderReadUpsertBulk {
+// SetSubjectEntityID sets the "subject_entity_id" field.
+func (u *AgentProviderReadUpsertBulk) SetSubjectEntityID(v uuid.UUID) *AgentProviderReadUpsertBulk {
 	return u.Update(func(s *AgentProviderReadUpsert) {
-		s.SetServiceEntityID(v)
+		s.SetSubjectEntityID(v)
 	})
 }
 
-// UpdateServiceEntityID sets the "service_entity_id" field to the value that was provided on create.
-func (u *AgentProviderReadUpsertBulk) UpdateServiceEntityID() *AgentProviderReadUpsertBulk {
+// UpdateSubjectEntityID sets the "subject_entity_id" field to the value that was provided on create.
+func (u *AgentProviderReadUpsertBulk) UpdateSubjectEntityID() *AgentProviderReadUpsertBulk {
 	return u.Update(func(s *AgentProviderReadUpsert) {
-		s.UpdateServiceEntityID()
+		s.UpdateSubjectEntityID()
 	})
 }
 
@@ -1241,6 +1298,27 @@ func (u *AgentProviderReadUpsertBulk) UpdateHighlight() *AgentProviderReadUpsert
 func (u *AgentProviderReadUpsertBulk) ClearHighlight() *AgentProviderReadUpsertBulk {
 	return u.Update(func(s *AgentProviderReadUpsert) {
 		s.ClearHighlight()
+	})
+}
+
+// SetHighlightPrunedAt sets the "highlight_pruned_at" field.
+func (u *AgentProviderReadUpsertBulk) SetHighlightPrunedAt(v time.Time) *AgentProviderReadUpsertBulk {
+	return u.Update(func(s *AgentProviderReadUpsert) {
+		s.SetHighlightPrunedAt(v)
+	})
+}
+
+// UpdateHighlightPrunedAt sets the "highlight_pruned_at" field to the value that was provided on create.
+func (u *AgentProviderReadUpsertBulk) UpdateHighlightPrunedAt() *AgentProviderReadUpsertBulk {
+	return u.Update(func(s *AgentProviderReadUpsert) {
+		s.UpdateHighlightPrunedAt()
+	})
+}
+
+// ClearHighlightPrunedAt clears the value of the "highlight_pruned_at" field.
+func (u *AgentProviderReadUpsertBulk) ClearHighlightPrunedAt() *AgentProviderReadUpsertBulk {
+	return u.Update(func(s *AgentProviderReadUpsert) {
+		s.ClearHighlightPrunedAt()
 	})
 }
 

@@ -13,6 +13,7 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/ent/agentturn"
 	ale "github.com/rezible/rezible/ent/alertepisode"
 	ali "github.com/rezible/rezible/ent/alertinstance"
 	aie "github.com/rezible/rezible/ent/alertinstanceevent"
@@ -23,11 +24,10 @@ import (
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	sit "github.com/rezible/rezible/ent/situation"
 	sitact "github.com/rezible/rezible/ent/situationaction"
-	sitnot "github.com/rezible/rezible/ent/situationnotice"
 	sae "github.com/rezible/rezible/ent/systemanalysisentry"
 	saes "github.com/rezible/rezible/ent/systemanalysisentrysubject"
+	rezai "github.com/rezible/rezible/pkg/ai"
 	"github.com/rezible/rezible/pkg/errs"
-	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/rezible/rezible/pkg/situations"
 	"github.com/rezible/rezible/test"
@@ -51,6 +51,9 @@ type situationServiceFixture struct {
 	knowledge  *KnowledgeGraphIngestionService
 	alerts     *AlertService
 	situations *SituationService
+	// investigations is the situations' investigation service, with its agent sessions.
+	investigations *InvestigationService
+	agents         *AiAgentSessionService
 	// notified are the observations captured from inserted process-situation-observation jobs, not yet processed.
 	notified []uuid.UUID
 	// scopeRefreshes counts the captured refresh-observation-scopes jobs.
@@ -59,6 +62,8 @@ type situationServiceFixture struct {
 	evaluations []jobs.EvaluateSituation
 	// situationUpdates are the published situation updates, not yet delivered.
 	situationUpdates []rez.EventOnSituationUpdated
+	// turnUpdates are the published agent turn updates, not yet delivered.
+	turnUpdates []rezai.AgentTurnUpdated
 }
 
 func (s *SituationServiceSuite) newFixture(tdb rez.Database) *situationServiceFixture {
@@ -82,10 +87,6 @@ func (s *SituationServiceSuite) newFixture(tdb rez.Database) *situationServiceFi
 			return &rivertype.JobInsertResult{Job: &rivertype.JobRow{}}, nil
 		}).
 		Maybe()
-	agentService := &AiAgentSessionService{
-		db:   tdb,
-		jobs: jobService,
-	}
 	knowledgeQuery, queryServiceErr := NewKnowledgeGraphQueryService(tdb)
 	s.Require().NoError(queryServiceErr)
 	knowledge, knowledgeErr := NewKnowledgeGraphIngestionService(tdb, NewSituationObservationService(h.clock, jobService))
@@ -100,17 +101,24 @@ func (s *SituationServiceSuite) newFixture(tdb rez.Database) *situationServiceFi
 	messageQueue.EXPECT().
 		Publish(mock.Anything, mock.Anything).
 		RunAndReturn(func(_ context.Context, msg any) error {
-			if update, isUpdate := msg.(rez.EventOnSituationUpdated); isUpdate {
+			switch update := msg.(type) {
+			case rez.EventOnSituationUpdated:
 				h.situationUpdates = append(h.situationUpdates, update)
+			case rezai.AgentTurnUpdated:
+				h.turnUpdates = append(h.turnUpdates, update)
 			}
 			return nil
 		}).
 		Maybe()
+	agentService, agentServiceErr := NewAiAgentSessionService(tdb, jobService, messageQueue)
+	s.Require().NoError(agentServiceErr)
 	investigations := NewInvestigationService(tdb, agentService, jobService, messageQueue, analysisService)
-	situationService, situationServiceErr := NewSituationService(rez.SituationsConfig{}, tdb, h.clock, jobService, messageQueue, investigations, analysisService, knowledgeQuery, offJudge{t: s.T()}, alerts)
+	h.agents = agentService
+	situationService, situationServiceErr := NewSituationService(rez.SituationsConfig{}, tdb, h.clock, jobService, messageQueue, investigations, agentService, analysisService, knowledgeQuery, offJudge{t: s.T()}, alerts)
 	s.Require().NoError(situationServiceErr)
 	h.alerts = alerts
 	h.situations = situationService
+	h.investigations = investigations
 	return h
 }
 
@@ -311,7 +319,8 @@ func (s *SituationServiceSuite) TestCreateAndAttach() {
 }
 
 func (s *SituationServiceSuite) TestMerge() {
-	ctx, tdb := s.SetupTestDatabase()
+	_, tdb := s.SetupTestDatabase()
+	ctx, identity := s.NewIdentity(tdb, "responder")
 	h := s.newFixture(tdb)
 	checkout := s.entityRef(kne.CategoryContainer, "checkout")
 	payments := s.entityRef(kne.CategoryContainer, "payments")
@@ -340,7 +349,8 @@ func (s *SituationServiceSuite) TestMerge() {
 	s.Equal(target.ID, closed.Edges.MergedInto.ID, "the source names its target")
 	s.Empty(situations.RuntimeEntities(closed.Edges.Observations))
 	s.Empty(closed.Edges.Observations)
-	s.Equal(sitact.ActionMerged, closed.Edges.Actions[len(closed.Edges.Actions)-1].Action)
+	s.Equal(sitact.ActionMerged, s.lastAction(closed).Action)
+	s.Equal(identity.Session.UserID, *s.lastAction(closed).UserID, "the merge records the person")
 
 	_, closedErr := h.situations.MergeSituations(ctx, params)
 	s.ErrorIs(closedErr, errs.ErrConflict)
@@ -392,19 +402,154 @@ func (s *SituationServiceSuite) TestLifecycleVerbs() {
 	s.True(raised.RaisedAt.Equal(*reraised.RaisedAt))
 	s.Equal(actionCount(raised), actionCount(reraised))
 
-	closed, closeErr := h.situations.CloseSituation(ctx, created.ID, rez.CloseSituationParams{Note: "recovered"})
+	_, closeErr := h.situations.CloseSituation(ctx, created.ID, rez.CloseSituationParams{Note: "recovered"})
 	s.Require().NoError(closeErr)
-	s.Equal(sit.CloseReasonStabilized, *closed.CloseReason)
-	_, repeatErr := h.situations.CloseSituation(ctx, created.ID, rez.CloseSituationParams{})
-	s.NoError(repeatErr)
 	_, closedMuteErr := h.situations.SetSituationMute(ctx, created.ID, nil)
 	s.ErrorIs(closedMuteErr, errs.ErrConflict)
+}
 
-	other := s.alertEpisode(ctx, tdb, h, "payment-errors", 5)
-	dismissed := s.create(ctx, h, map[string][]uuid.UUID{"Payments": {other}})
-	_, _ = h.situations.SetSituationMute(ctx, dismissed.ID, &rez.SituationMute{Reason: sit.MuteReasonExpected})
-	closedMuted, _ := h.situations.CloseSituation(ctx, dismissed.ID, rez.CloseSituationParams{})
-	s.Equal(sit.CloseReasonDismissed, *closedMuted.CloseReason)
+func (s *SituationServiceSuite) TestStartingAnInvestigationDoesNotRaise() {
+	ctx, tdb := s.SetupTestDatabase()
+	h := s.newFixture(tdb)
+	episode := s.alertEpisodeWithSeverity(ctx, tdb, h, "checkout-errors", schematypes.SignalSeverityWarning, 25)
+	candidate := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {episode}})
+
+	started, startErr := h.situations.StartSituationInvestigation(ctx, candidate.ID)
+	s.Require().NoError(startErr)
+	s.Require().NotNil(started.InvestigationID)
+	s.Nil(started.RaisedAt)
+	again, againErr := h.situations.StartSituationInvestigation(ctx, candidate.ID)
+	s.Require().NoError(againErr)
+	s.Equal(started.InvestigationID, again.InvestigationID, "starting again changes nothing")
+
+	muted := s.create(ctx, h, map[string][]uuid.UUID{"Cart": {s.alertEpisode(ctx, tdb, h, "cart-errors", 25)}})
+	_, muteErr := h.situations.SetSituationMute(ctx, muted.ID, &rez.SituationMute{Reason: sit.MuteReasonExpected})
+	s.Require().NoError(muteErr)
+	_, mutedErr := h.situations.StartSituationInvestigation(ctx, muted.ID)
+	s.ErrorIs(mutedErr, errs.ErrConflict)
+	s.NotEmpty(errs.PublicMessage(mutedErr), "a person is told why")
+
+	_, closeErr := h.situations.CloseSituation(ctx, muted.ID, rez.CloseSituationParams{})
+	s.Require().NoError(closeErr)
+	_, closedErr := h.situations.StartSituationInvestigation(ctx, muted.ID)
+	s.ErrorIs(closedErr, errs.ErrConflict)
+}
+
+func (s *SituationServiceSuite) TestInvestigationNotStartedReasonLastsUntilOneStarts() {
+	ctx, tdb := s.SetupTestDatabase()
+	h := s.newFixture(tdb)
+	situation := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {s.alertEpisode(ctx, tdb, h, "checkout-errors", 25)}})
+	_, raiseErr := h.situations.RaiseSituation(ctx, situation.ID, rez.RaiseSituationParams{})
+	s.Require().NoError(raiseErr)
+	// Evaluation records the reason when an automatic raise reaches the limit.
+	recordReason := tdb.Client(ctx).Situation.UpdateOneID(situation.ID).
+		SetInvestigationNotStartedReason(sit.InvestigationNotStartedReasonAutomaticLimit)
+	s.Require().NoError(recordReason.Exec(ctx))
+
+	_, muteErr := h.situations.SetSituationMute(ctx, situation.ID, &rez.SituationMute{Reason: sit.MuteReasonExpected})
+	s.Require().NoError(muteErr)
+	unmuted, unmuteErr := h.situations.SetSituationMute(ctx, situation.ID, nil)
+	s.Require().NoError(unmuteErr)
+	s.Equal(sit.InvestigationNotStartedReasonAutomaticLimit, *unmuted.InvestigationNotStartedReason, "muting keeps the reason")
+
+	started, startErr := h.situations.RaiseSituation(ctx, situation.ID, rez.RaiseSituationParams{StartInvestigation: true})
+	s.Require().NoError(startErr)
+	s.NotNil(started.InvestigationID)
+	s.Nil(started.InvestigationNotStartedReason, "starting an investigation clears the reason")
+}
+
+func (s *SituationServiceSuite) TestPersonsRaiseOverBudgetStartsNoInvestigation() {
+	ctx, tdb := s.SetupTestDatabase()
+	h := s.newFixture(tdb)
+	candidate := s.create(ctx, h, map[string][]uuid.UUID{"Payments": {s.alertEpisode(ctx, tdb, h, "payment-errors", 25)}})
+	alreadyRaised := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {s.alertEpisode(ctx, tdb, h, "checkout-errors", 25)}})
+	_, raiseErr := h.situations.RaiseSituation(ctx, alreadyRaised.ID, rez.RaiseSituationParams{})
+	s.Require().NoError(raiseErr)
+	recordTurnUsage(ctx, s.Require(), tdb, time.Now(), agentTokenBudget, 0, 0)
+
+	raised, raiseErr := h.situations.RaiseSituation(ctx, candidate.ID, rez.RaiseSituationParams{StartInvestigation: true})
+	s.Require().NoError(raiseErr)
+	s.NotNil(raised.RaisedAt, "a person's raise still applies")
+	s.Nil(raised.InvestigationID)
+	s.Equal(sit.InvestigationNotStartedReasonBudget, *raised.InvestigationNotStartedReason)
+
+	_, startErr := h.situations.RaiseSituation(ctx, alreadyRaised.ID, rez.RaiseSituationParams{StartInvestigation: true})
+	s.ErrorIs(startErr, errs.ErrAgentTokenBudgetUsed, "a raise that would only start the investigation is refused")
+}
+
+func (s *SituationServiceSuite) TestClosingRecordsAPersonsClose() {
+	_, tdb := s.SetupTestDatabase()
+	ctx, identity := s.NewIdentity(tdb, "responder")
+	h := s.newFixture(tdb)
+	_, _, declare := s.newIncidents(ctx, tdb, h)
+
+	firing := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {s.alertEpisode(ctx, tdb, h, "checkout-errors", 5)}})
+	_, raiseErr := h.situations.RaiseSituation(ctx, firing.ID, rez.RaiseSituationParams{})
+	s.Require().NoError(raiseErr)
+	muted := s.create(ctx, h, map[string][]uuid.UUID{"Payments": {s.alertEpisode(ctx, tdb, h, "payment-errors", 5)}})
+	_, muteErr := h.situations.SetSituationMute(ctx, muted.ID, &rez.SituationMute{Reason: sit.MuteReasonExpected})
+	s.Require().NoError(muteErr)
+	withIncident := s.create(ctx, h, map[string][]uuid.UUID{"Cart": {s.alertEpisode(ctx, tdb, h, "cart-errors", 5)}})
+	declare(withIncident.ID)
+
+	cases := map[string]uuid.UUID{
+		"a raised situation with a firing alert":  firing.ID,
+		"a muted situation":                       muted.ID,
+		"a situation with an unresolved incident": withIncident.ID,
+	}
+	for name, id := range cases {
+		closed, closeErr := h.situations.CloseSituation(ctx, id, rez.CloseSituationParams{Note: "handled"})
+		s.Require().NoError(closeErr, name)
+		s.Equal(sit.CloseReasonClosed, *closed.CloseReason, name)
+		s.Equal(identity.Session.UserID, *s.lastAction(closed).UserID, name)
+	}
+
+	s.Run("closing again keeps the original close", func() {
+		before, getErr := h.situations.GetSituation(ctx, sit.ID(firing.ID))
+		s.Require().NoError(getErr)
+		h.clock.Advance(time.Minute)
+		again, againErr := h.situations.CloseSituation(ctx, firing.ID, rez.CloseSituationParams{Note: "again"})
+		s.Require().NoError(againErr)
+		s.True(before.ClosedAt.Equal(*again.ClosedAt))
+		s.Equal("handled", s.lastAction(again).Reason)
+		s.Equal(len(before.Edges.Actions), len(again.Edges.Actions))
+	})
+
+	s.Run("closing a situation Rezible closed or a person merged is a conflict", func() {
+		stabilizing := s.alertEpisode(ctx, tdb, h, "search-errors", 5)
+		s.resolve(ctx, tdb, h, "search-errors", 5, 10)
+		stabilized := s.create(ctx, h, map[string][]uuid.UUID{"Search": {stabilizing}})
+		_, stabilizedRaiseErr := h.situations.RaiseSituation(ctx, stabilized.ID, rez.RaiseSituationParams{})
+		s.Require().NoError(stabilizedRaiseErr)
+		expired := s.create(ctx, h, map[string][]uuid.UUID{"Login": {s.alertEpisode(ctx, tdb, h, "login-errors", 5)}})
+		dismissed := s.create(ctx, h, map[string][]uuid.UUID{"Email": {s.alertEpisode(ctx, tdb, h, "email-errors", 5)}})
+		_, dismissedMuteErr := h.situations.SetSituationMute(ctx, dismissed.ID, &rez.SituationMute{Reason: sit.MuteReasonExpected})
+		s.Require().NoError(dismissedMuteErr)
+		mergeSource := s.create(ctx, h, map[string][]uuid.UUID{"Queue": {s.alertEpisode(ctx, tdb, h, "queue-errors", 5)}})
+		mergeTarget := s.create(ctx, h, map[string][]uuid.UUID{"Worker": {s.alertEpisode(ctx, tdb, h, "worker-errors", 5)}})
+		merge := rez.MergeSituationsParams{SourceID: mergeSource.ID, TargetID: mergeTarget.ID}
+		_, mergeErr := h.situations.MergeSituations(ctx, merge)
+		s.Require().NoError(mergeErr)
+
+		h.clock.Set(expired.CreatedAt.Add(situations.CandidateMaxAge))
+		for _, id := range []uuid.UUID{stabilized.ID, expired.ID, dismissed.ID} {
+			s.evaluate(ctx, h, id)
+		}
+		reasons := map[uuid.UUID]sit.CloseReason{
+			stabilized.ID:  sit.CloseReasonStabilized,
+			expired.ID:     sit.CloseReasonExpired,
+			dismissed.ID:   sit.CloseReasonDismissed,
+			mergeSource.ID: sit.CloseReasonMerged,
+		}
+		for id, reason := range reasons {
+			before, getErr := h.situations.GetSituation(ctx, sit.ID(id))
+			s.Require().NoError(getErr)
+			s.Require().Equal(reason, *before.CloseReason)
+			_, conflictErr := h.situations.CloseSituation(ctx, id, rez.CloseSituationParams{})
+			s.ErrorIs(conflictErr, errs.ErrConflict, string(reason))
+			s.Contains(errs.PublicMessage(conflictErr), string(reason), "the conflict tells the person the reason")
+		}
+	})
 }
 
 func (s *SituationServiceSuite) actions(situation *ent.Situation) []sitact.Action {
@@ -432,7 +577,7 @@ func (s *SituationServiceSuite) newIncidents(ctx context.Context, tdb rez.Databa
 	s.Require().NoError(retrospectivesErr)
 	details, detailsErr := NewIncidentDetailsService(tdb, msgs, h.situations)
 	s.Require().NoError(detailsErr)
-	orgs, orgsErr := NewOrganizationService(tdb, mocks.NewMockJobService(s.T()))
+	orgs, orgsErr := NewOrganizationService(tdb)
 	s.Require().NoError(orgsErr)
 	management, managementErr := NewIncidentManagementService(tdb, msgs, orgs, h.situations, retrospectives, details)
 	s.Require().NoError(managementErr)
@@ -501,6 +646,7 @@ func (s *SituationServiceSuite) TestLinkingAClosedSituationRecordsTheLinkOnly() 
 	s.Equal(before.CloseReason, after.CloseReason)
 	s.True(before.ClosedAt.Equal(*after.ClosedAt))
 	s.Nil(after.InvestigationID)
+	s.Nil(after.InvestigationNotStartedReason)
 	s.Equal(s.actions(before), s.actions(after))
 }
 
@@ -526,111 +672,125 @@ func (s *SituationServiceSuite) TestArchivingAnIncidentUnlinksItsSituations() {
 	s.Equal(kept.ID, listed.Data[0].ID)
 }
 
-func (s *SituationServiceSuite) TestIncidentChangesSyncSituationNotices() {
+func (s *SituationServiceSuite) TestIncidentChangesRefreshSituationNotices() {
 	ctx, tdb := s.SetupTestDatabase()
 	h := s.newFixture(tdb)
 	incidents, management, declare := s.newIncidents(ctx, tdb, h)
-
-	sender := &recordingNoticeSender{sent: map[uuid.UUID]*integrations.SituationNoticeContent{}}
-	installations := mocks.NewMockIntegrationService(s.T())
-	installations.EXPECT().ListInstallations(mock.Anything).Return(nil, nil).Maybe()
-	installations.EXPECT().ListAllInstalled(mock.Anything).Return(nil, nil).Maybe()
-	installations.EXPECT().AsInstalledIntegration(mock.Anything).Return(sender, nil).Maybe()
-	briefs := mocks.NewMockSituationBriefService(s.T())
-	briefs.EXPECT().ListBriefServices(mock.Anything, mock.Anything).Return(nil, nil).Maybe()
-	var syncs []jobs.SyncSituationNotices
-	noticeJobs := mocks.NewMockJobService(s.T())
-	noticeJobs.EXPECT().
-		Insert(mock.Anything, mock.Anything, mock.Anything).
-		RunAndReturn(func(_ context.Context, args river.JobArgs, _ *river.InsertOpts) (*rivertype.JobInsertResult, error) {
-			syncs = append(syncs, args.(jobs.SyncSituationNotices))
-			return &rivertype.JobInsertResult{Job: &rivertype.JobRow{}}, nil
-		}).
-		Maybe()
-	outputs := mocks.NewMockInvestigationOutputService(s.T())
-	outputs.EXPECT().GetInvestigationReport(mock.Anything, mock.Anything).Return(nil, nil).Maybe()
-	notices := NewSituationNoticeService(tdb, s.Config(), h.clock, noticeJobs, nil, briefs, outputs, installations, &OrganizationService{db: tdb})
-
-	// deliverUpdates delivers the published situation updates, as the message queue would, and runs the notice
-	// syncs they schedule.
-	deliverUpdates := func() {
-		for _, update := range h.situationUpdates {
-			s.Require().NoError(notices.onSituationUpdated(ctx, &update))
-		}
-		h.situationUpdates = nil
-		for _, sync := range syncs {
-			s.Require().NoError(notices.sync(ctx, sync.SituationID, false))
-		}
-		syncs = nil
-	}
-	noticed := func(name string) *ent.Situation {
-		episode := s.alertEpisode(ctx, tdb, h, name, 5)
-		situation := s.create(ctx, h, map[string][]uuid.UUID{name: {episode}})
-		raised, raiseErr := h.situations.RaiseSituation(ctx, situation.ID, rez.RaiseSituationParams{})
+	raised := func(name string) *ent.Situation {
+		situation := s.create(ctx, h, map[string][]uuid.UUID{name: {s.alertEpisode(ctx, tdb, h, name, 5)}})
+		_, raiseErr := h.situations.RaiseSituation(ctx, situation.ID, rez.RaiseSituationParams{})
 		s.Require().NoError(raiseErr)
-		client := tdb.Client(ctx)
-		createInstallation := client.Integration.Create().
-			SetProvider("chat").
-			SetName("chat").
-			SetDisplayName(name).
-			SetProviderInstallationRef(name).
-			SetInstallationConfig([]byte(`{}`))
-		installation, installationErr := createInstallation.Save(ctx)
-		s.Require().NoError(installationErr)
-		createNotice := client.SituationNotice.Create().
-			SetSituationID(situation.ID).
-			SetIntegrationID(installation.ID).
-			SetChannelID("channel-1").
-			SetChannelName("incidents").
-			SetStatus(sitnot.StatusPosted).
-			SetMessageRef("message-" + name).
-			SetPermalink("https://chat.test/" + name)
-		s.Require().NoError(createNotice.Exec(ctx))
-		return raised
+		return situation
 	}
 
-	s.Run("linking a raised situation offers its incident", func() {
-		situation := noticed("checkout-errors")
+	s.Run("linking a raised situation", func() {
+		situation := raised("checkout-errors")
 		incident := declare()
 		h.situationUpdates = nil
 
 		s.Require().NoError(incidents.LinkSituation(ctx, incident.ID, situation.ID))
-		deliverUpdates()
 
-		content := sender.sent[situation.ID]
-		s.Require().NotNil(content, "the notice was synced")
-		s.Contains(content.IncidentURL, incident.Reference())
-		s.Empty(content.DeclareIncidentURL)
+		s.Contains(h.situationUpdates, rez.EventOnSituationUpdated{SituationID: situation.ID})
 	})
 
-	s.Run("resolving an incident linked to a closed situation offers declaring again", func() {
-		situation := noticed("payment-errors")
+	s.Run("resolving an incident linked to a closed situation", func() {
+		situation := raised("payment-errors")
 		_, closeErr := h.situations.CloseSituation(ctx, situation.ID, rez.CloseSituationParams{})
 		s.Require().NoError(closeErr)
 		incident := declare(situation.ID)
-		deliverUpdates()
-		s.Require().NotEmpty(sender.sent[situation.ID].IncidentURL)
+		h.situationUpdates = nil
 
 		resolution := rez.AddIncidentMilestoneParams{IncidentID: incident.ID, Kind: im.KindResolution, Source: "web"}
 		_, resolveErr := management.AddMilestone(ctx, resolution)
 		s.Require().NoError(resolveErr)
-		deliverUpdates()
 
-		content := sender.sent[situation.ID]
-		s.Empty(content.IncidentURL)
-		s.Contains(content.DeclareIncidentURL, situation.Reference()+"?declare=incident")
+		s.Contains(h.situationUpdates, rez.EventOnSituationUpdated{SituationID: situation.ID})
 	})
 }
 
-// recordingNoticeSender keeps the content of each situation's latest notice edit.
-type recordingNoticeSender struct {
-	noticeSender
-	sent map[uuid.UUID]*integrations.SituationNoticeContent
+func (s *SituationServiceSuite) TestEvidenceChangesRefreshSituationNotices() {
+	ctx, tdb := s.SetupTestDatabase()
+	h := s.newFixture(tdb)
+	episode := s.alertEpisode(ctx, tdb, h, "checkout-errors", 5)
+	situation := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {episode}})
+	_, raiseErr := h.situations.RaiseSituation(ctx, situation.ID, rez.RaiseSituationParams{})
+	s.Require().NoError(raiseErr)
+	h.situationUpdates = nil
+
+	joined := s.alertEpisode(ctx, tdb, h, "checkout-latency", 6)
+	s.storeEntities(ctx, h, joined)
+	attach := AttachSituationObservationsParams{SituationID: situation.ID, Observations: episodeRefs(joined)}
+	s.Require().NoError(h.situations.AttachSituationObservations(ctx, attach))
+	s.Require().NoError(h.situations.EvaluateSituation(ctx, situation.ID))
+
+	s.Contains(h.situationUpdates, rez.EventOnSituationUpdated{SituationID: situation.ID}, "a signal joining a raised situation refreshes its notice")
 }
 
-func (r *recordingNoticeSender) UpdateSituationNotice(_ context.Context, _, _ string, content *integrations.SituationNoticeContent) error {
-	r.sent[content.Situation.ID] = content
-	return nil
+func (s *SituationServiceSuite) TestInvestigationChangesRefreshSituationNotices() {
+	ctx, tdb := s.SetupTestDatabase()
+	h := s.newFixture(tdb)
+	episode := s.alertEpisode(ctx, tdb, h, "checkout-errors", 5)
+	situation := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {episode}})
+	_, raiseErr := h.situations.RaiseSituation(ctx, situation.ID, rez.RaiseSituationParams{})
+	s.Require().NoError(raiseErr)
+	refreshed := rez.EventOnSituationUpdated{SituationID: situation.ID}
+
+	h.situationUpdates = nil
+	started, startErr := h.situations.RaiseSituation(ctx, situation.ID, rez.RaiseSituationParams{StartInvestigation: true})
+	s.Require().NoError(startErr)
+	s.Require().NotNil(started.InvestigationID)
+	s.Contains(h.situationUpdates, refreshed, "an investigation started on a raised situation refreshes its notice")
+	investigation, getErr := tdb.Client(ctx).Investigation.Get(ctx, *started.InvestigationID)
+	s.Require().NoError(getErr)
+	firstTurn, turnErr := tdb.Client(ctx).AgentTurn.Query().
+		Where(agentturn.AgentSessionID(investigation.AgentSessionID)).
+		Only(ctx)
+	s.Require().NoError(turnErr)
+
+	for _, status := range []agentturn.Status{agentturn.StatusFailed, agentturn.StatusAborted, agentturn.StatusQueued} {
+		h.situationUpdates = nil
+		event := &rezai.AgentTurnUpdated{AgentSessionId: investigation.AgentSessionID, AgentTurnId: firstTurn.ID, Status: status}
+		s.Require().NoError(h.investigations.onAgentTurnUpdated(ctx, event))
+		s.Contains(h.situationUpdates, refreshed, "a turn update to %s refreshes the notice", status)
+	}
+
+	// deliverTurnUpdates delivers the published turn updates to the investigation, as the message queue would.
+	deliverTurnUpdates := func() {
+		for _, update := range h.turnUpdates {
+			s.Require().NoError(h.investigations.onAgentTurnUpdated(ctx, &update))
+		}
+		h.turnUpdates = nil
+	}
+
+	s.Run("a requested turn refreshes the notice", func() {
+		s.Require().NoError(firstTurn.Update().SetStatus(agentturn.StatusCompleted).Exec(ctx))
+		revision := rez.RecordInvestigationEvidenceRevisionParams{
+			InvestigationID: investigation.ID,
+			Explanation:     "A new alert joined.",
+			CallerKey:       "refresh-test",
+		}
+		_, recordErr := h.investigations.RecordInvestigationEvidenceRevision(ctx, revision)
+		s.Require().NoError(recordErr)
+		h.situationUpdates = nil
+		h.turnUpdates = nil
+		s.Require().NoError(h.investigations.UpdateInvestigation(ctx, investigation.ID))
+		deliverTurnUpdates()
+		s.Contains(h.situationUpdates, refreshed)
+	})
+
+	s.Run("a person's retry refreshes the notice", func() {
+		queryLatest := tdb.Client(ctx).AgentTurn.Query().
+			Where(agentturn.AgentSessionID(investigation.AgentSessionID), agentturn.StatusEQ(agentturn.StatusQueued))
+		requested, latestErr := queryLatest.Only(ctx)
+		s.Require().NoError(latestErr)
+		s.Require().NoError(requested.Update().SetStatus(agentturn.StatusFailed).Exec(ctx))
+		h.situationUpdates = nil
+		h.turnUpdates = nil
+		_, retryErr := h.agents.RetryAgentTurn(ctx, requested.ID)
+		s.Require().NoError(retryErr)
+		deliverTurnUpdates()
+		s.Contains(h.situationUpdates, refreshed)
+	})
 }
 
 func (s *SituationServiceSuite) TestListAlertEpisodesOfASituation() {

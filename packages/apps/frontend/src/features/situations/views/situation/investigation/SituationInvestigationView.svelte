@@ -15,6 +15,7 @@
 
 	const controller = initSituationInvestigationController();
 	const investigationAttributes = $derived(controller.investigationAttributes);
+	const startDisabled = $derived(controller.actionPending || !!controller.budgetMessage);
 </script>
 
 {#snippet context()}
@@ -35,22 +36,21 @@
 		<Empty.Root>
 			<Empty.Header>
 				<Empty.Title>No investigation yet</Empty.Title>
-				<Empty.Description>
-					Start an investigation to gather evidence, findings and hypotheses for this situation.
-				</Empty.Description>
+				<Empty.Description>{controller.emptyDescription}</Empty.Description>
 			</Empty.Header>
-			{#if controller.investigationOffer === "raise" || controller.investigationOffer === "start"}
+			{#if controller.investigationOffer === "start"}
 				<Empty.Content>
-					<Button disabled={controller.actionPending} onclick={controller.startInvestigation}>
+					<Button disabled={startDisabled} onclick={controller.startInvestigation}>
 						{#if controller.startPending}
 							<Spinner data-icon="inline-start" />
 							Starting…
-						{:else if controller.investigationOffer === "raise"}
-							Raise and investigate
 						{:else}
 							Start investigation
 						{/if}
 					</Button>
+					{#if controller.budgetMessage}
+						<p class="text-sm text-muted-foreground">{controller.budgetMessage}</p>
+					{/if}
 				</Empty.Content>
 			{/if}
 		</Empty.Root>

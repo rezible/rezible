@@ -24,6 +24,7 @@ type InvestigationMutation struct {
 	id                        *uuid.UUID
 	created_at                *time.Time
 	updated_at                *time.Time
+	started_automatically_at  *time.Time
 	clearedFields             map[string]struct{}
 	tenant                    *int
 	clearedtenant             bool
@@ -336,6 +337,55 @@ func (m *InvestigationMutation) OldSystemAnalysisID(ctx context.Context) (v uuid
 // ResetSystemAnalysisID resets all changes to the "system_analysis_id" field.
 func (m *InvestigationMutation) ResetSystemAnalysisID() {
 	m.system_analysis = nil
+}
+
+// SetStartedAutomaticallyAt sets the "started_automatically_at" field.
+func (m *InvestigationMutation) SetStartedAutomaticallyAt(t time.Time) {
+	m.started_automatically_at = &t
+}
+
+// StartedAutomaticallyAt returns the value of the "started_automatically_at" field in the mutation.
+func (m *InvestigationMutation) StartedAutomaticallyAt() (r time.Time, exists bool) {
+	v := m.started_automatically_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStartedAutomaticallyAt returns the old "started_automatically_at" field's value of the Investigation entity.
+// If the Investigation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *InvestigationMutation) OldStartedAutomaticallyAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStartedAutomaticallyAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStartedAutomaticallyAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStartedAutomaticallyAt: %w", err)
+	}
+	return oldValue.StartedAutomaticallyAt, nil
+}
+
+// ClearStartedAutomaticallyAt clears the value of the "started_automatically_at" field.
+func (m *InvestigationMutation) ClearStartedAutomaticallyAt() {
+	m.started_automatically_at = nil
+	m.clearedFields[investigation.FieldStartedAutomaticallyAt] = struct{}{}
+}
+
+// StartedAutomaticallyAtCleared returns if the "started_automatically_at" field was cleared in this mutation.
+func (m *InvestigationMutation) StartedAutomaticallyAtCleared() bool {
+	_, ok := m.clearedFields[investigation.FieldStartedAutomaticallyAt]
+	return ok
+}
+
+// ResetStartedAutomaticallyAt resets all changes to the "started_automatically_at" field.
+func (m *InvestigationMutation) ResetStartedAutomaticallyAt() {
+	m.started_automatically_at = nil
+	delete(m.clearedFields, investigation.FieldStartedAutomaticallyAt)
 }
 
 // ClearTenant clears the "tenant" edge to the Tenant entity.
@@ -777,7 +827,7 @@ func (m *InvestigationMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *InvestigationMutation) Fields() []string {
-	fields := make([]string, 0, 5)
+	fields := make([]string, 0, 6)
 	if m.tenant != nil {
 		fields = append(fields, investigation.FieldTenantID)
 	}
@@ -792,6 +842,9 @@ func (m *InvestigationMutation) Fields() []string {
 	}
 	if m.system_analysis != nil {
 		fields = append(fields, investigation.FieldSystemAnalysisID)
+	}
+	if m.started_automatically_at != nil {
+		fields = append(fields, investigation.FieldStartedAutomaticallyAt)
 	}
 	return fields
 }
@@ -811,6 +864,8 @@ func (m *InvestigationMutation) Field(name string) (ent.Value, bool) {
 		return m.AgentSessionID()
 	case investigation.FieldSystemAnalysisID:
 		return m.SystemAnalysisID()
+	case investigation.FieldStartedAutomaticallyAt:
+		return m.StartedAutomaticallyAt()
 	}
 	return nil, false
 }
@@ -830,6 +885,8 @@ func (m *InvestigationMutation) OldField(ctx context.Context, name string) (ent.
 		return m.OldAgentSessionID(ctx)
 	case investigation.FieldSystemAnalysisID:
 		return m.OldSystemAnalysisID(ctx)
+	case investigation.FieldStartedAutomaticallyAt:
+		return m.OldStartedAutomaticallyAt(ctx)
 	}
 	return nil, fmt.Errorf("unknown Investigation field %s", name)
 }
@@ -874,6 +931,13 @@ func (m *InvestigationMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetSystemAnalysisID(v)
 		return nil
+	case investigation.FieldStartedAutomaticallyAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStartedAutomaticallyAt(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Investigation field %s", name)
 }
@@ -906,7 +970,11 @@ func (m *InvestigationMutation) AddField(name string, value ent.Value) error {
 // ClearedFields returns all nullable fields that were cleared during this
 // mutation.
 func (m *InvestigationMutation) ClearedFields() []string {
-	return nil
+	var fields []string
+	if m.FieldCleared(investigation.FieldStartedAutomaticallyAt) {
+		fields = append(fields, investigation.FieldStartedAutomaticallyAt)
+	}
+	return fields
 }
 
 // FieldCleared returns a boolean indicating if a field with the given name was
@@ -919,6 +987,11 @@ func (m *InvestigationMutation) FieldCleared(name string) bool {
 // ClearField clears the value of the field with the given name. It returns an
 // error if the field is not defined in the schema.
 func (m *InvestigationMutation) ClearField(name string) error {
+	switch name {
+	case investigation.FieldStartedAutomaticallyAt:
+		m.ClearStartedAutomaticallyAt()
+		return nil
+	}
 	return fmt.Errorf("unknown Investigation nullable field %s", name)
 }
 
@@ -940,6 +1013,9 @@ func (m *InvestigationMutation) ResetField(name string) error {
 		return nil
 	case investigation.FieldSystemAnalysisID:
 		m.ResetSystemAnalysisID()
+		return nil
+	case investigation.FieldStartedAutomaticallyAt:
+		m.ResetStartedAutomaticallyAt()
 		return nil
 	}
 	return fmt.Errorf("unknown Investigation field %s", name)

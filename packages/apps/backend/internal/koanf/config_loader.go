@@ -113,5 +113,9 @@ func (c *ConfigLoader) validateConfig(ctx context.Context, cfg rez.Config) error
 	if cfg.HttpServer.Auth.EnableDevSkipMode && !cfg.App.DebugMode {
 		validationErrs = append(validationErrs, errors.New("http.auth.enable_dev_skip_mode requires app.debug_mode"))
 	}
+	// Unfinished features are only allowed in debug mode.
+	if cfg.App.EnableUnfinishedFeatures && !cfg.App.DebugMode {
+		validationErrs = append(validationErrs, errors.New("app.enable_unfinished_features requires app.debug_mode"))
+	}
 	return errors.Join(validationErrs...)
 }

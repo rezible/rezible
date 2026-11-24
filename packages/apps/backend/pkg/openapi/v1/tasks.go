@@ -20,6 +20,8 @@ type TasksHandler interface {
 }
 
 func (o operations) RegisterTasks(api huma.API) {
+	api = unfinished(api)
+
 	huma.Register(api, ListTasks, o.ListTasks)
 	huma.Register(api, CreateTask, o.CreateTask)
 	huma.Register(api, GetTask, o.GetTask)

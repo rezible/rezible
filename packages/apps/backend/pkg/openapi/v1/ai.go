@@ -39,18 +39,18 @@ type AiHandler interface {
 func (o operations) RegisterAi(api huma.API) {
 	huma.Register(api, ListAiAgents, o.ListAiAgents)
 
-	huma.Register(api, CreateAgentSession, o.CreateAgentSession)
+	huma.Register(unfinished(api), CreateAgentSession, o.CreateAgentSession)
 	huma.Register(api, ListAgentSessions, o.ListAgentSessions)
 	huma.Register(api, GetAgentSession, o.GetAgentSession)
 	huma.Register(api, ListAgentMessages, o.ListAgentMessages)
 	huma.Register(api, ListAgentArtifacts, o.ListAgentArtifacts)
 
 	huma.Register(api, ListAgentTurns, o.ListAgentTurns)
-	huma.Register(api, RequestAgentTurn, o.RequestAgentTurn)
+	huma.Register(unfinished(api), RequestAgentTurn, o.RequestAgentTurn)
 	huma.Register(api, AbortAgentTurn, o.AbortAgentTurn)
 	huma.Register(api, RetryAgentTurn, o.RetryAgentTurn)
 
-	sse.Register(api, StreamAgentSessionEvents, StreamAgentSessionEventsTypes, o.StreamAgentSessionEvents)
+	sse.Register(unfinished(api), StreamAgentSessionEvents, StreamAgentSessionEventsTypes, o.StreamAgentSessionEvents)
 }
 
 type (
@@ -122,7 +122,7 @@ type (
 		// IntegrationProvider and IntegrationDisplayName are empty once the integration is deleted.
 		IntegrationProvider    string                  `json:"integrationProvider"`
 		IntegrationDisplayName string                  `json:"integrationDisplayName"`
-		ServiceName            string                  `json:"serviceName"`
+		SubjectName            string                  `json:"subjectName"`
 		Start                  time.Time               `json:"start"`
 		End                    time.Time               `json:"end"`
 		Query                  string                  `json:"query"`
@@ -130,6 +130,7 @@ type (
 		SourceUrl              string                  `json:"sourceUrl"`
 		Status                 string                  `json:"status" enum:"running,succeeded,failed"`
 		Highlight              []AgentProviderReadItem `json:"highlight" doc:"Items the agent cited, newest citation first"`
+		HighlightPrunedAt      *time.Time              `json:"highlightPrunedAt" nullable:"true" doc:"When retention removed the cited items"`
 	}
 
 	// AgentProviderReadItem is a log line with its text, or a counted point with its value.
@@ -363,17 +364,18 @@ func AgentArtifactFromEnt(artifact *ent.AgentArtifact) (*AgentArtifact, error) {
 	return &AgentArtifact{Id: artifact.ID, Attributes: attrs}, nil
 }
 
-// AgentProviderReadFromEnt takes the range from the read's input, which a read that failed also has, the query
-// and link from the read that ran, and the integration from its edge.
+// AgentProviderReadFromEnt takes the range from the read when it is recorded, else from the read's input, which a
+// read that failed also has; the query and link from the read; and the integration from its edge.
 func AgentProviderReadFromEnt(read *ent.AgentProviderRead) AgentProviderRead {
 	attrs := AgentProviderReadAttributes{
-		ToolName:  read.ToolName,
-		Limits:    []string{},
-		Status:    string(read.Status),
-		Highlight: make([]AgentProviderReadItem, len(read.Highlight)),
+		ToolName:          read.ToolName,
+		Limits:            []string{},
+		Status:            string(read.Status),
+		Highlight:         make([]AgentProviderReadItem, len(read.Highlight)),
+		HighlightPrunedAt: read.HighlightPrunedAt,
 	}
-	if service := read.Edges.ServiceEntity; service != nil {
-		attrs.ServiceName = service.State.DisplayName
+	if subject := read.Edges.SubjectEntity; subject != nil {
+		attrs.SubjectName = subject.State.DisplayName
 	}
 	if integration := read.Edges.Integration; integration != nil {
 		attrs.IntegrationProvider = integration.Provider
@@ -390,6 +392,9 @@ func AgentProviderReadFromEnt(read *ent.AgentProviderRead) AgentProviderRead {
 	if len(read.Read) > 0 && json.Unmarshal(read.Read, &record) == nil {
 		attrs.Query = record.Query
 		attrs.SourceUrl = record.SourceURL
+		if !record.Start.IsZero() {
+			attrs.Start, attrs.End = record.Start, record.End
+		}
 		if record.Limits != nil {
 			attrs.Limits = record.Limits
 		}

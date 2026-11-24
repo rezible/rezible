@@ -45,6 +45,12 @@ type (
 		Shutdown(context.Context) error
 	}
 
+	// ShutdownSignal reports that the application has started shutting down.
+	ShutdownSignal interface {
+		// Context is cancelled when shutdown starts, before any lifecycle service is stopped.
+		Context() context.Context
+	}
+
 	LifecycleServiceProvider interface {
 		LifecycleService() LifecycleService
 	}
@@ -89,6 +95,9 @@ type (
 		Publish(context.Context, any) error
 		PublishLive(context.Context, any) error
 		Subscribe(context.Context, *MessageEventSubscriptionOpts, ...MessageEventHandler) error
+		// DeleteTenantMessages deletes the tenant's messages from the outbox, in the transaction in ctx, and
+		// returns how many.
+		DeleteTenantMessages(ctx context.Context, tenantID int) (int, error)
 	}
 )
 
@@ -97,6 +106,8 @@ type (
 		Insert(context.Context, river.JobArgs, *river.InsertOpts) (*rivertype.JobInsertResult, error)
 		InsertMany(context.Context, []river.InsertManyParams) ([]*rivertype.JobInsertResult, error)
 		Cancel(context.Context, int64) error
+		// DeleteTenantJobs cancels the tenant's running jobs and deletes its others, in the transaction in ctx.
+		DeleteTenantJobs(ctx context.Context, tenantID int) (cancelled int, deleted int, deleteErr error)
 	}
 )
 
@@ -579,6 +590,9 @@ type (
 
 type (
 	ProviderEvent struct {
+		// IntegrationID is the installation the event came from. Events made outside an installation, such as
+		// evaluation fixtures, have none.
+		IntegrationID       *uuid.UUID
 		Provider            string
 		ProviderNamespace   string
 		ProviderEventSource string
@@ -629,7 +643,9 @@ type (
 	ProviderEventPipelineService interface {
 		Ingest(context.Context, ProviderEvent) error
 		IngestMany(context.Context, []ProviderEvent) error
-		SyncEvents(context.Context, ProviderEventQuerier, ProviderEventSourceCursors) ProviderEventSyncResult
+		// SyncEvents pulls the installation's events from its querier and ingests them as the installation's,
+		// and records when it last synced once a sync finishes without errors.
+		SyncEvents(ctx context.Context, integrationID uuid.UUID, querier ProviderEventQuerier, cursors ProviderEventSourceCursors) ProviderEventSyncResult
 	}
 
 	NormalizedEventReobservation struct {
@@ -824,6 +840,19 @@ type (
 		IsIncidentManagementEnabled(context.Context) (bool, error)
 		CompleteOrgSetup(context.Context, uuid.UUID, CompleteOrgSetupParams) (*ent.Organization, error)
 	}
+
+	TenantService interface {
+		// DeleteTenant deletes the tenant and all its data, its jobs and its outbox messages, in one
+		// transaction. Only the system can delete a tenant.
+		DeleteTenant(ctx context.Context, tenantID int) (*TenantDeletion, error)
+	}
+
+	// TenantDeletion is what deleting a tenant removed.
+	TenantDeletion struct {
+		CancelledJobs   int
+		DeletedJobs     int
+		DeletedMessages int
+	}
 )
 
 type (
@@ -837,6 +866,37 @@ type (
 		Set(context.Context, uuid.UUID, func(*ent.UserMutation)) (*ent.User, error)
 		List(context.Context, ListUsersParams) (*ent.ListResult[ent.User], error)
 	}
+)
+
+type (
+	// InboxItemKind is what an inbox item asks of the member.
+	InboxItemKind string
+
+	// InboxItem is one thing waiting for the member. Exactly one of its records is set, matching Kind.
+	InboxItem struct {
+		Kind       InboxItemKind
+		OccurredAt time.Time
+
+		// Incident is loaded with the member's role assignments and their roles.
+		Incident *ent.Incident
+		// Review is loaded with its requester and its retrospective's incident.
+		Review *ent.Review
+		// Proposal is a catalogue match waiting for a decision.
+		Proposal *ent.KnowledgeProposal
+	}
+
+	// InboxService lists what waits for the member in the context.
+	InboxService interface {
+		// ListItems lists at most limit items, in order: unresolved incidents where the member holds a role,
+		// reviews waiting for the member, and catalogue matches waiting for a decision, each group newest first.
+		ListItems(ctx context.Context, limit int) ([]*InboxItem, error)
+	}
+)
+
+const (
+	InboxItemKindIncidentRole   InboxItemKind = "incident_role"
+	InboxItemKindReview         InboxItemKind = "review"
+	InboxItemKindCatalogueMatch InboxItemKind = "catalogue_match"
 )
 
 type (
@@ -873,12 +933,6 @@ type (
 		SendMessage(ctx context.Context, id string, msg *ContentNode) (string, error)
 		SendReply(ctx context.Context, channelId string, threadId string, text string) (string, error)
 		SendTextMessage(ctx context.Context, id string, text string) (string, error)
-	}
-)
-
-type (
-	VideoConferenceService interface {
-		CreateIncidentVideoConference(context.Context, *ent.Incident) error
 	}
 )
 
@@ -991,6 +1045,9 @@ type (
 		Input            ValidatingInput
 		Metadata         map[string]any
 		Bindings         []AiAgentSessionBindingParams
+		// InitialTurnBinding, when set, binds a provider resource to the session's first turn, which is created
+		// with the session.
+		InitialTurnBinding *AiAgentSessionBindingParams
 	}
 
 	AiAgentSessionBindingParams struct {
@@ -1021,9 +1078,26 @@ type (
 
 	RequestAiAgentTurnParams struct {
 		Input *AiAgentTurnInput
+		// ProviderResourceRef, when set, is bound to the requested turn. A request naming a resource already
+		// bound to a turn of the session returns that turn instead of creating another.
+		ProviderResourceRef *ProviderResourceRef
+	}
+
+	// AgentTokenBudget is the organization's model token budget for the calendar month (UTC) and what its
+	// agent turns used of it.
+	AgentTokenBudget struct {
+		UsedTokens   int
+		BudgetTokens int
+		PeriodStart  time.Time
+		ResetsAt     time.Time
 	}
 
 	AiAgentSessionService interface {
+		// GetAgentTokenBudget reads the caller's organization's budget for the current month.
+		GetAgentTokenBudget(context.Context) (*AgentTokenBudget, error)
+		// CheckAgentTokenBudget returns errs.ErrAgentTokenBudgetUsed once the budget is used. Creating a
+		// session and requesting or retrying a turn check it; callers check it first only to refuse earlier.
+		CheckAgentTokenBudget(context.Context) error
 		ListAgentSessions(context.Context, ListAiAgentSessionsParams) (*ent.ListResult[ent.AgentSession], error)
 		CreateAgentSession(context.Context, CreateAiAgentSessionParams) (*ent.AgentSession, error)
 		GetAgentSession(context.Context, uuid.UUID) (*ent.AgentSession, error)
@@ -1040,13 +1114,13 @@ type (
 
 		ListAgentSessionBindings(context.Context, ListAiAgentSessionBindingsParams) (ent.AgentSessionBindings, error)
 		LookupAgentSessionBinding(context.Context, ...predicate.AgentSessionBinding) (*ent.AgentSessionBinding, error)
-		SetAgentSessionBinding(context.Context, uuid.UUID, func(*ent.AgentSessionBindingMutation)) (*ent.AgentSessionBinding, error)
 	}
 
 	StartAgentProviderReadParams struct {
 		AgentTurnID     uuid.UUID
 		ToolName        string
-		ServiceEntityID uuid.UUID
+		// SubjectEntityID is the entity the read is about: a service, or an alert.
+		SubjectEntityID uuid.UUID
 		// IntegrationID is the installation that runs the read.
 		IntegrationID uuid.UUID
 		// Input is the tool's input as the agent sent it.
@@ -1074,6 +1148,11 @@ type (
 		CountTurnProviderReads(ctx context.Context, turnID uuid.UUID) (int, error)
 	}
 )
+
+// Exhausted reports whether usage reached the budget, when no agent work may start.
+func (b AgentTokenBudget) Exhausted() bool {
+	return b.UsedTokens >= b.BudgetTokens
+}
 
 type (
 	ListAlertsParams struct {
@@ -1103,16 +1182,54 @@ type (
 		Definition               string
 		ResolutionTimeoutSeconds *int
 		IdentityGroupLabels      []string
+		// Expression is the query the notification states, with the scheme, host and port of the source that
+		// stated it. Both are empty when it states none.
+		Expression       string
+		ExpressionOrigin string
 	}
 
 	AlertInstanceValues struct {
 		InstanceID string
 		Labels     map[string]string
-		Summary    string
-		Severity   schematypes.SignalSeverity
-		Firing     bool
-		StartedAt  time.Time
-		EndedAt    *time.Time
+		// Environment is the normalized name of the environment the source named, empty when it named none.
+		Environment string
+		Summary     string
+		Severity    schematypes.SignalSeverity
+		Firing      bool
+		StartedAt   time.Time
+		EndedAt     *time.Time
+	}
+
+	// AlertServiceMatchSummary counts an installation's recent alerts by whether they named a service. An alert
+	// is one fingerprint, counted once however many notifications it sent, whatever became of them after
+	// receipt; its newest notification decides.
+	AlertServiceMatchSummary struct {
+		// Since is AlertServiceMatchWindow before now.
+		Since       time.Time
+		Alerts      int
+		WithService int
+		// UnmatchedLabels are the label names carried by alerts that named no service, with how many of them
+		// carried each, most first, then by name.
+		UnmatchedLabels []AlertLabelCount
+	}
+
+	AlertLabelCount struct {
+		Name   string
+		Alerts int
+	}
+
+	// AlertEpisodeMetric is what reading an alert episode's own metric needs.
+	AlertEpisodeMetric struct {
+		AlertName string
+		// Expression is the query the episode's newest notification stated, with the scheme, host and port of the
+		// source that stated it. Both are empty when it stated none.
+		Expression       string
+		ExpressionOrigin string
+		StartedAt        time.Time
+		// ClosedAt is nil while the episode is open.
+		ClosedAt *time.Time
+		// FiringLabels are the labels of the episode's firing windows.
+		FiringLabels []map[string]string
 	}
 
 	ListAlertEpisodesParams struct {
@@ -1128,13 +1245,21 @@ type (
 		ListAlertEpisodes(context.Context, ListAlertEpisodesParams) (*ent.ListResult[ent.AlertEpisode], error)
 		GetAlert(context.Context, uuid.UUID) (*ent.AlertDefinition, error)
 		GetAlertInstance(context.Context, uuid.UUID) (*ent.AlertInstance, error)
+		GetAlertEpisodeMetric(ctx context.Context, episodeID uuid.UUID) (*AlertEpisodeMetric, error)
 		GetAlertMetrics(context.Context, GetAlertMetricsParams) (*ent.AlertMetrics, error)
+
+		// SummarizeAlertServiceMatches reports which of the alerts an installation delivered in the last
+		// AlertServiceMatchWindow named a service.
+		SummarizeAlertServiceMatches(ctx context.Context, integrationID uuid.UUID) (*AlertServiceMatchSummary, error)
 
 		RecordAlertInstance(context.Context, RecordAlertInstanceParams) (*ent.AlertDefinition, error)
 		SetAlertIdentityGroupLabels(ctx context.Context, id uuid.UUID, labels []string) (*ent.AlertDefinition, error)
 		SetAlertSituationSignalAttention(ctx context.Context, id uuid.UUID, level situationsignalattention.Level) (*ent.AlertDefinition, error)
 	}
 )
+
+// AlertServiceMatchWindow is how far back SummarizeAlertServiceMatches reads.
+const AlertServiceMatchWindow = 24 * time.Hour
 
 // MaxServiceChangesWindow is the longest window ListServiceChanges accepts.
 const MaxServiceChangesWindow = 7 * 24 * time.Hour
@@ -1224,8 +1349,10 @@ type (
 	SituationBrief struct {
 		// Services are the situation's services, matching ones first, then by name, at most MaxBriefServices.
 		Services []BriefService
-		Changes  SituationBriefChanges
-		Unseen   []SituationBriefUnseen
+		// Environments are the normalized names of the environments the situation's alerts named, sorted.
+		Environments []string
+		Changes      SituationBriefChanges
+		Unseen       []SituationBriefUnseen
 	}
 
 	// BriefService is one of a situation's services in its brief.
@@ -1287,6 +1414,8 @@ type (
 		GetSituationBrief(ctx context.Context, situationID uuid.UUID) (*SituationBrief, error)
 		// ListBriefServices returns the services the situation's brief lists, in its order, without their changes.
 		ListBriefServices(ctx context.Context, situationID uuid.UUID) ([]*ent.KnowledgeEntity, error)
+		// ListBriefEnvironments returns the environments the brief shows.
+		ListBriefEnvironments(ctx context.Context, situationID uuid.UUID) ([]string, error)
 		// LatestDeploymentBefore returns the newest deployment of the brief's services from
 		// BriefChangesLeadIn before the situation opened until it opened, of any status, or nil.
 		LatestDeploymentBefore(ctx context.Context, situationID uuid.UUID) (*SituationLatestDeployment, error)
@@ -1306,6 +1435,8 @@ type (
 	CreateInvestigationParams struct {
 		AnalysisID uuid.UUID
 		Query      string
+		// StartedAutomaticallyAt is set when Rezible starts the investigation on its own.
+		StartedAutomaticallyAt *time.Time
 	}
 
 	SubmitInvestigationUserInputParams struct {
@@ -1344,6 +1475,9 @@ type (
 		// EvidenceCurrentAsOf is when the newest revision reflected by a completed turn was recorded, or the
 		// investigation's creation if none is.
 		EvidenceCurrentAsOf time.Time
+		// TranscriptPrunedAt is when retention removed the agent session's transcript, after which the
+		// investigation cannot continue.
+		TranscriptPrunedAt *time.Time
 	}
 
 	InvestigationService interface {
@@ -1562,6 +1696,8 @@ type (
 		CreateSituation(context.Context, CreateSituationParams) (*ent.Situation, error)
 
 		RaiseSituation(context.Context, uuid.UUID, RaiseSituationParams) (*ent.Situation, error)
+		// StartSituationInvestigation starts the investigation of an open, unmuted situation without raising it.
+		StartSituationInvestigation(context.Context, uuid.UUID) (*ent.Situation, error)
 		ListSituationJudgments(context.Context, ListSituationJudgmentsParams) (*ent.ListResult[ent.SituationJudgment], error)
 		MergeSituations(context.Context, MergeSituationsParams) (*ent.Situation, error)
 		CloseSituation(context.Context, uuid.UUID, CloseSituationParams) (*ent.Situation, error)
@@ -1595,8 +1731,8 @@ type (
 // SituationNoticeService posts a notice of each raised situation to the chat channel of every installation
 // that sends them, and edits it as the situation changes.
 type SituationNoticeService interface {
-	// RetrySituationNotices marks the situation's failed notices pending and asks for them to be delivered
-	// again.
+	// RetrySituationNotices marks the situation's failed notices sending and schedules a sync, which queues their
+	// delivery.
 	RetrySituationNotices(ctx context.Context, situationID uuid.UUID) error
 }
 

@@ -11,9 +11,8 @@ import (
 	"syscall"
 
 	rez "github.com/rezible/rezible"
-	"github.com/rezible/rezible/internal/db"
 	"github.com/rezible/rezible/internal/http"
-	demoprovider "github.com/rezible/rezible/internal/integrations/demo"
+	"github.com/rezible/rezible/internal/http/adminpanel"
 	"github.com/rezible/rezible/internal/postgres/migrations"
 	"github.com/rezible/rezible/pkg/execution"
 	oapiv1 "github.com/rezible/rezible/pkg/openapi/v1"
@@ -51,6 +50,7 @@ func makeApplicationCli() *cli.Command {
 			printSpecCommand,
 			setupDemoCommand,
 			migrationsCommands,
+			adminCommands,
 			aiCommands,
 		},
 	}
@@ -125,35 +125,54 @@ var setupDemoCommand = &cli.Command{
 				if sessErr != nil {
 					return fmt.Errorf("seed development identity: %w", sessErr)
 				}
-				ctx = execution.NewUserContext(ctx, sess)
-
-				var installation rez.InstalledIntegration
-				installErr := app.With(func(i rez.IntegrationService) error {
-					var installErr error
-					installation, installErr = i.InstallNew(ctx, "demo", []byte("{}"))
-					return installErr
-				})
-				if installErr != nil {
-					return fmt.Errorf("install demo integration: %w", installErr)
-				}
-
-				return demoprovider.SeedDemoData(
-					ctx,
-					app.mustInvoke[rez.Database](),
-					app.mustInvoke[rez.KnowledgeGraphQueryService](),
-					app.mustInvoke[rez.OrganizationService](),
-					app.mustInvoke[rez.IncidentDetailsService](),
-					app.mustInvoke[rez.IncidentManagementService](),
-					app.mustInvoke[rez.RetrospectiveService](),
-					app.mustInvoke[rez.SystemAnalysisService](),
-					app.mustInvoke[rez.EventsService](),
-					app.mustInvoke[rez.SituationService](),
-					app.mustInvoke[*db.SituationService](),
-					app.mustInvoke[rez.ProviderEventIngester](),
-					installation.Integration(),
-				)
+				return seedDemoData(execution.NewUserContext(ctx, sess), app)
 			})
 		})
+	},
+}
+
+var adminCommands = &cli.Command{
+	Name:  "admin",
+	Usage: "operator commands, run from the deploy environment",
+	Commands: []*cli.Command{
+		{
+			Name:  "panel",
+			Usage: "Run the admin panel on its private listener",
+			Action: func(ctx context.Context, cmd *cli.Command) error {
+				return runApplication(ctx, func(ctx context.Context, app *Application) error {
+					return app.With(func(cfg rez.Config) error {
+						return adminpanel.Run(ctx, cfg.AdminPanel, app.mustInvoke[rez.Database]())
+					})
+				})
+			},
+		},
+		{
+			Name:  "tenants",
+			Usage: "tenant control",
+			Commands: []*cli.Command{
+				{
+					Name:  "delete",
+					Usage: "Delete a tenant and all its data, jobs and messages",
+					Arguments: []cli.Argument{&cli.IntArg{
+						Name:      "tenant-id",
+						UsageText: "the tenant to delete",
+					}},
+					Flags: []cli.Flag{&cli.StringFlag{
+						Name:  "confirm",
+						Usage: "the organization's accounts id; without it, the tenant is described and nothing is deleted",
+					}},
+					Action: func(ctx context.Context, cmd *cli.Command) error {
+						return runApplication(ctx, func(ctx context.Context, app *Application) error {
+							// Registering the workers builds the job client that cancels the tenant's running jobs.
+							if prepareErr := app.prepare(); prepareErr != nil {
+								return prepareErr
+							}
+							return deleteTenant(ctx, app, cmd.Writer, cmd.IntArg("tenant-id"), cmd.String("confirm"))
+						})
+					},
+				},
+			},
+		},
 	},
 }
 

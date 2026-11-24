@@ -1,0 +1,29 @@
+name: Migrations
+
+# Separate from CI so that adding or removing the migration-fix label reruns only this check.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install devbox
+        uses: jetify-com/devbox-install-action@v0.13.0
+        with:
+          enable-cache: true
+
+      # The policy itself is set in devenv/ci.Justfile.
+      - name: Check migrations
+        run: >-
+          devbox run -- just ci check-migrations ${{ github.event.pull_request.base.sha }}
+          --allow-edits ${{ contains(github.event.pull_request.labels.*.name, 'migration-fix') }}

@@ -35,14 +35,14 @@ const (
 	FieldMessageRef = "message_ref"
 	// FieldPermalink holds the string denoting the permalink field in the database.
 	FieldPermalink = "permalink"
+	// FieldShownDigest holds the string denoting the shown_digest field in the database.
+	FieldShownDigest = "shown_digest"
 	// FieldStatus holds the string denoting the status field in the database.
 	FieldStatus = "status"
 	// FieldError holds the string denoting the error field in the database.
 	FieldError = "error"
 	// FieldLastAttemptAt holds the string denoting the last_attempt_at field in the database.
 	FieldLastAttemptAt = "last_attempt_at"
-	// FieldFirstPostedAt holds the string denoting the first_posted_at field in the database.
-	FieldFirstPostedAt = "first_posted_at"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeSituation holds the string denoting the situation edge name in mutations.
@@ -86,10 +86,10 @@ var Columns = []string{
 	FieldChannelName,
 	FieldMessageRef,
 	FieldPermalink,
+	FieldShownDigest,
 	FieldStatus,
 	FieldError,
 	FieldLastAttemptAt,
-	FieldFirstPostedAt,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -125,12 +125,12 @@ var (
 // Status defines the type for the "status" enum field.
 type Status string
 
-// StatusPending is the default value of the Status enum.
-const DefaultStatus = StatusPending
+// StatusSending is the default value of the Status enum.
+const DefaultStatus = StatusSending
 
 // Status values.
 const (
-	StatusPending Status = "pending"
+	StatusSending Status = "sending"
 	StatusPosted  Status = "posted"
 	StatusFailed  Status = "failed"
 	StatusSkipped Status = "skipped"
@@ -143,7 +143,7 @@ func (s Status) String() string {
 // StatusValidator is a validator for the "status" field enum values. It is called by the builders before save.
 func StatusValidator(s Status) error {
 	switch s {
-	case StatusPending, StatusPosted, StatusFailed, StatusSkipped:
+	case StatusSending, StatusPosted, StatusFailed, StatusSkipped:
 		return nil
 	default:
 		return fmt.Errorf("situationnotice: invalid enum value for status field: %q", s)
@@ -203,6 +203,11 @@ func ByPermalink(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldPermalink, opts...).ToFunc()
 }
 
+// ByShownDigest orders the results by the shown_digest field.
+func ByShownDigest(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldShownDigest, opts...).ToFunc()
+}
+
 // ByStatus orders the results by the status field.
 func ByStatus(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldStatus, opts...).ToFunc()
@@ -216,11 +221,6 @@ func ByError(opts ...sql.OrderTermOption) OrderOption {
 // ByLastAttemptAt orders the results by the last_attempt_at field.
 func ByLastAttemptAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldLastAttemptAt, opts...).ToFunc()
-}
-
-// ByFirstPostedAt orders the results by the first_posted_at field.
-func ByFirstPostedAt(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldFirstPostedAt, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.
@@ -267,7 +267,7 @@ func newIntegrationStep() *sqlgraph.Step {
 
 // StatusValues contains all permitted values. Treat this slice as read-only.
 var StatusValues = []string{
-	"pending",
+	"sending",
 	"posted",
 	"failed",
 	"skipped",

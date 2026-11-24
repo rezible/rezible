@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"entgo.io/ent"
+	"entgo.io/ent/dialect/entsql"
 	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
 	"entgo.io/ent/schema/index"
@@ -46,6 +47,14 @@ func (Integration) Fields() []ent.Field {
 			Optional().
 			Nillable().
 			Sensitive(),
+	}
+}
+
+func (Integration) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.To("activity", IntegrationActivity.Type).
+			Unique().
+			Annotations(entsql.OnDelete(entsql.Cascade)),
 	}
 }
 

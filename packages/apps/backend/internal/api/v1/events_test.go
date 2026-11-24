@@ -7,12 +7,10 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/danielgtaylor/huma/v2/humatest"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/rezible/rezible/internal/db"
-	"github.com/rezible/rezible/pkg/execution"
 	oapi "github.com/rezible/rezible/pkg/openapi/v1"
 	"github.com/rezible/rezible/test"
 	"github.com/rezible/rezible/test/mocks"
@@ -54,10 +52,7 @@ func (s *EventsHandlerSuite) TestEventsCarryTheirProjection() {
 
 	events, eventsErr := db.NewEventsService(tdb, mocks.NewMockSituationService(s.T()))
 	s.Require().NoError(eventsErr)
-	_, api := humatest.New(s.T())
-	api.UseMiddleware(func(hctx huma.Context, next func(huma.Context)) {
-		next(huma.WithContext(hctx, execution.NewUserContext(hctx.Context(), identity.Session)))
-	})
+	api := newUserAPI(s.T(), identity.Session)
 	handler := newEventsHandler(nil, events)
 	huma.Register(api, oapi.GetEvent, handler.GetEvent)
 	huma.Register(api, oapi.ListEvents, handler.ListEvents)

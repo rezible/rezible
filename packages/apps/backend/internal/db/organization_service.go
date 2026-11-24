@@ -17,12 +17,11 @@ import (
 )
 
 type OrganizationService struct {
-	db   rez.Database
-	jobs rez.JobService
+	db rez.Database
 }
 
-func NewOrganizationService(db rez.Database, jobs rez.JobService) (*OrganizationService, error) {
-	return &OrganizationService{db: db, jobs: jobs}, nil
+func NewOrganizationService(db rez.Database) (*OrganizationService, error) {
+	return &OrganizationService{db: db}, nil
 }
 
 func (s *OrganizationService) Get(ctx context.Context, p predicate.Organization) (*ent.Organization, error) {

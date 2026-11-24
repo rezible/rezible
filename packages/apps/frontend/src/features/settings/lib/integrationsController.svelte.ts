@@ -17,8 +17,12 @@ import { useUserSessionState } from "$lib/user-session.svelte";
 import { createMutation, createQuery } from "@tanstack/svelte-query";
 import { Context, watch } from "runed";
 
-import { capabilityPills, connectionStatus } from "./integrationCatalogue";
-import { getIntegrationProviderInfo, type IntegrationProviderInfo } from "./integrationProviders";
+import { capabilityPills, connectionStatus, lastDataLabel } from "./integrationCatalogue";
+import {
+	compareProviderOrder,
+	getIntegrationProviderInfo,
+	type IntegrationProviderInfo,
+} from "./integrationProviders";
 
 type UserSettings = Record<string, unknown>;
 
@@ -28,6 +32,8 @@ export type IntegrationProviderSummary = IntegrationProviderInfo & {
 	capabilityPills: string[];
 	// What is connected, or undefined when nothing is.
 	status?: string;
+	// When its installations last sent data, or undefined when that is not worth showing.
+	lastData?: string;
 };
 
 export class IntegrationsController {
@@ -61,12 +67,11 @@ export class IntegrationsController {
 				...catalogueInput,
 				capabilityPills: capabilityPills(catalogueInput),
 				status: connectionStatus(catalogueInput),
+				lastData: lastDataLabel(catalogueInput),
 			};
 		});
-		return summaries.toSorted((a, b) => a.displayName.localeCompare(b.displayName));
+		return summaries.toSorted(compareProviderOrder);
 	});
-	installedProviders = $derived(this.providers.filter((provider) => provider.installations.length > 0));
-	availableProviders = $derived(this.providers.filter((provider) => provider.installations.length === 0));
 
 	loading = $derived(this.installableQuery.isPending || this.installedQuery.isPending);
 	error = $derived((this.installableQuery.error ?? this.installedQuery.error) as ApiError | null);

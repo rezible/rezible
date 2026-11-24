@@ -21,6 +21,7 @@ import {
 	getSituationBriefOptions,
 	getSituationOptions,
 	getSituationQueryKey,
+	getInvestigationBudgetOptions,
 	getInvestigationOptions,
 	getInvestigationReportOptions,
 	listInvestigationUserInputsOptions,
@@ -35,6 +36,7 @@ import {
 	setSituationHoldMutation,
 	setSituationMuteMutation,
 	type Situation,
+	startSituationInvestigationMutation,
 	updateInvestigationMutation,
 } from "$lib/api";
 import { getNextPageParam } from "$lib/api/utils";
@@ -46,9 +48,12 @@ import {
 	type ReportState,
 } from "$features/situations/lib/model";
 import { situationHref } from "$features/situations/lib/routes";
+import { budgetUsedMessage } from "$features/situations/lib/budget";
+import { useUserSessionState } from "$lib/user-session.svelte";
 import { referenceUrl } from "$lib/reference-url";
 import {
 	activeHoldUntil,
+	type HeldInvestigation,
 	investigationRunStatus,
 	investigationUpdateNotice,
 	longRunningStatus,
@@ -83,14 +88,15 @@ export type SituationActions = {
 };
 
 /**
- * What the page offers while there is no investigation: raise a candidate, start one for a raised
- * situation, or nothing while muted or closed.
+ * What the page offers while there is no investigation: starting one, without raising a candidate, or nothing
+ * while it is closed or muted.
  */
-export type InvestigationOffer = "raise" | "start" | "muted" | "closed";
+export type InvestigationOffer = "start" | "none";
 
 export class SituationController {
 	private queryClient = useQueryClient();
 	private incidentDialog = useIncidentCreateDialog();
+	private session = useUserSessionState();
 
 	/** The URL value: the situation's reference, or another value the API resolves, such as its UUID. */
 	ref = $state("");
@@ -278,8 +284,23 @@ export class SituationController {
 	);
 	reportAccessLost = $derived([401, 403].includes(this.reportQuery.error?.status ?? 0));
 
+	budgetQuery = createQuery(() => ({
+		...getInvestigationBudgetOptions({ path: idPath(this.session.org?.id) }),
+		enabled: !!this.session.org,
+		refetchInterval: SITUATION_POLL_INTERVAL_MS,
+		refetchIntervalInBackground: false,
+	}));
+	/**
+	 * Set while the organization's investigation budget is used: the one line saying why starting, updating,
+	 * asking and retrying are disabled.
+	 */
+	budgetMessage = $derived(budgetUsedMessage(this.budgetQuery.data?.data));
+
 	runStatus = $derived(investigationRunStatus(this.investigationAttributes));
-	updateNotice = $derived(investigationUpdateNotice(this.investigationAttributes));
+	private held = $derived(this.getHeldInvestigation());
+	updateNotice = $derived(
+		investigationUpdateNotice(this.investigationAttributes, !!this.report, this.held, this.budgetMessage)
+	);
 	reportAttributes = $derived(this.report?.attributes);
 	reportState = $derived(this.getReportState());
 
@@ -303,11 +324,22 @@ export class SituationController {
 		...raiseSituationMutation(),
 		onSuccess: async (response, variables) => {
 			await this.applySituation(response.data);
-			if (this.situationId === variables.path.id) {
+			if (this.situationId === variables.path.id && response.data.attributes.investigationId) {
 				await goto(this.investigationHref);
 			}
 		},
 		onError: (error) => this.notifyError("Could not raise the situation", error),
+	}));
+
+	startInvestigationMutation = createMutation(() => ({
+		...startSituationInvestigationMutation(),
+		onSuccess: async (response, variables) => {
+			await this.applySituation(response.data);
+			if (this.situationId === variables.path.id) {
+				await goto(this.investigationHref);
+			}
+		},
+		onError: (error) => this.notifyError("Could not start the investigation", error),
 	}));
 
 	muteMutation = createMutation(() => ({
@@ -381,14 +413,26 @@ export class SituationController {
 	retryMessage = $state("");
 	retryError = $state("");
 
+	/**
+	 * A failed latest turn can be retried while the situation is open, with or without a report, unless the
+	 * conversation's history was removed.
+	 */
 	retryAvailable = $derived(
-		this.investigationAttributes?.latestTurn?.status === "failed" &&
-			!this.investigationAttributes.activeTurn
+		!this.situation?.attributes.closedAt &&
+			this.investigationAttributes?.latestTurn?.status === "failed" &&
+			!this.investigationAttributes.activeTurn &&
+			!this.investigationAttributes.transcriptPrunedAt
 	);
-	retryDisabled = $derived(this.retryMutation.isPending || this.retryReconciling || this.retryNeedsRefresh);
+	retryDisabled = $derived(
+		this.retryMutation.isPending ||
+			this.retryReconciling ||
+			this.retryNeedsRefresh ||
+			!!this.budgetMessage
+	);
 
 	private mutations = $derived([
 		this.raiseMutation,
+		this.startInvestigationMutation,
 		this.muteMutation,
 		this.unmuteMutation,
 		this.holdMutation,
@@ -404,13 +448,21 @@ export class SituationController {
 	mergeTargetId = $state<string>();
 	closeDialogOpen = $state(false);
 
-	/** Raises a candidate, or starts the missing investigation of a raised situation. */
 	raise = () => {
 		const id = this.situationId;
 		if (!id) {
 			return;
 		}
 		this.raiseMutation.mutate({ path: { id } });
+	};
+
+	/** Starts the missing investigation; a candidate stays a candidate. */
+	startInvestigation = () => {
+		const id = this.situationId;
+		if (!id) {
+			return;
+		}
+		this.startInvestigationMutation.mutate({ path: { id } });
 	};
 
 	openMuteDialog = () => {
@@ -658,30 +710,36 @@ export class SituationController {
 
 		return {
 			raise: active && !raised,
-			startInvestigation: active && raised && !this.investigationId,
+			startInvestigation: active && !this.investigationId,
 			mute: active,
 			merge: active,
 			keepOpen: active && raised && !this.holdUntil,
 			release: active && raised && !!this.holdUntil,
 			unmute: muted,
-			close: open && raised,
+			close: open,
 		};
+	}
+
+	/** A never-raised situation's investigation reflects evidence as of a time, whether watched or closed. */
+	private getHeldInvestigation(): HeldInvestigation | undefined {
+		const attributes = this.situation?.attributes;
+		if (!attributes || attributes.raisedAt) {
+			return undefined;
+		}
+		if (attributes.closedAt) {
+			return "closed";
+		}
+		return "watching";
 	}
 
 	private getInvestigationOffer(): InvestigationOffer | undefined {
 		if (!this.situation || this.investigationId) {
 			return undefined;
 		}
-		if (this.stage === "closed") {
-			return "closed";
+		if (this.stage === "closed" || this.situation.attributes.mutedAt) {
+			return "none";
 		}
-		if (this.situation.attributes.mutedAt) {
-			return "muted";
-		}
-		if (this.stage === "raised") {
-			return "start";
-		}
-		return "raise";
+		return "start";
 	}
 
 	private getEpisodesById() {

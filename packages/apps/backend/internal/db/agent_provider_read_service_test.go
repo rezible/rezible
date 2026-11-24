@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
 	rez "github.com/rezible/rezible"
@@ -48,27 +47,14 @@ func (s *AgentProviderReadServiceSuite) runningTurn(ctx context.Context, tdb rez
 		SetKind("service")
 	service, serviceErr := createService.Save(ctx)
 	s.Require().NoError(serviceErr)
-	return turn, service.ID, createTestLogIntegration(ctx, s.Require(), tdb)
-}
-
-// createTestLogIntegration creates an installation for provider reads to be made through.
-func createTestLogIntegration(ctx context.Context, require *require.Assertions, tdb rez.Database) uuid.UUID {
-	createIntegration := tdb.Client(ctx).Integration.Create().
-		SetProvider("provider-a").
-		SetName("provider-a").
-		SetDisplayName("Provider A").
-		SetProviderInstallationRef("installation-1").
-		SetInstallationConfig([]byte(`{}`))
-	integration, integrationErr := createIntegration.Save(ctx)
-	require.NoError(integrationErr)
-	return integration.ID
+	return turn, service.ID, createTestIntegration(ctx, s.Require(), tdb, "installation-1").ID
 }
 
 func (s *AgentProviderReadServiceSuite) startParams(turn *ent.AgentTurn, serviceID, integrationID uuid.UUID) rez.StartAgentProviderReadParams {
 	return rez.StartAgentProviderReadParams{
 		AgentTurnID:     turn.ID,
 		ToolName:        "search_logs",
-		ServiceEntityID: serviceID,
+		SubjectEntityID: serviceID,
 		IntegrationID:   integrationID,
 		Input:           json.RawMessage(`{"start":"2026-06-01T10:00:00Z","end":"2026-06-01T11:00:00Z"}`),
 	}

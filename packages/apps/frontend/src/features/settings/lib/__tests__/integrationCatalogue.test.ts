@@ -2,7 +2,12 @@ import { describe, expect, test } from "bun:test";
 
 import type { InstallableIntegration, IntegrationInstallation } from "$lib/api";
 
-import { capabilityPills, connectionStatus, type CatalogueProviderInput } from "../integrationCatalogue";
+import {
+	capabilityPills,
+	connectionStatus,
+	lastDataLabel,
+	type CatalogueProviderInput,
+} from "../integrationCatalogue";
 
 const definition = (name: string, displayName: string, capabilities: string[]): InstallableIntegration => ({
 	name,
@@ -12,6 +17,7 @@ const definition = (name: string, displayName: string, capabilities: string[]): 
 	oauthInstall: false,
 	capabilities,
 	links: [],
+	receivesEvents: false,
 });
 
 const installation = (name: string, displayName: string, capabilities: string[] = []) =>
@@ -40,14 +46,14 @@ describe("connectionStatus", () => {
 	});
 
 	test("hides connection names that repeat the app name", () => {
-		const google: CatalogueProviderInput = {
-			displayName: "Google Workspace",
-			connectionNoun: "workspaces",
-			installable: [definition("google", "Google Workspace", ["video_conferencing"])],
-			installations: [installation("google", "Google Workspace")],
+		const grafana: CatalogueProviderInput = {
+			displayName: "Grafana",
+			connectionNoun: "installations",
+			installable: [definition("grafana", "Grafana", ["logs"])],
+			installations: [installation("grafana", "Grafana")],
 		};
 
-		expect(connectionStatus(google)).toBe("Connected");
+		expect(connectionStatus(grafana)).toBe("Connected");
 	});
 
 	test("names one workspace and lists its apps", () => {
@@ -77,5 +83,61 @@ describe("capabilityPills", () => {
 		};
 
 		expect(capabilityPills(github)).toEqual(["Code changes", "Repositories"]);
+	});
+});
+
+describe("lastDataLabel", () => {
+	const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+	const active = (lastEventReceivedAt: string | null, lastSyncedAt: string | null) =>
+		({
+			...installation("github", "Acme"),
+			attributes: { ...installation("github", "Acme").attributes, lastEventReceivedAt, lastSyncedAt },
+		}) as IntegrationInstallation;
+	const github = (
+		installations: IntegrationInstallation[],
+		receivesEvents = true
+	): CatalogueProviderInput => ({
+		displayName: "GitHub",
+		connectionNoun: "accounts",
+		installable: [{ ...definition("github", "GitHub", []), receivesEvents }],
+		installations,
+	});
+
+	test("shows the more recent of the last event and the last sync", () => {
+		expect(lastDataLabel(github([active(minutesAgo(5), minutesAgo(30))]))).toBe(
+			"Last data 5 minutes ago"
+		);
+		expect(lastDataLabel(github([active(minutesAgo(90), minutesAgo(30))]))).toBe("Synced 30 minutes ago");
+	});
+
+	test("says no data has arrived for an installation that sends events", () => {
+		expect(lastDataLabel(github([active(null, null)]))).toBe("No data yet");
+	});
+
+	test("says nothing for an installation that sends no events", () => {
+		expect(lastDataLabel(github([active(null, null)], false))).toBeUndefined();
+	});
+
+	test("only checks installed apps on a multi-app provider", () => {
+		const slackProvider: CatalogueProviderInput = {
+			displayName: "Slack",
+			connectionNoun: "workspaces",
+			installable: [
+				{ ...definition("slack_agent", "Slack Agent", []), receivesEvents: true },
+				{ ...definition("slack_incidents", "Slack Incidents", []), receivesEvents: false },
+			],
+			installations: [
+				{
+					...installation("slack_incidents", "Acme"),
+					attributes: {
+						...installation("slack_incidents", "Acme").attributes,
+						lastEventReceivedAt: null,
+						lastSyncedAt: null,
+					},
+				} as IntegrationInstallation,
+			],
+		};
+
+		expect(lastDataLabel(slackProvider)).toBeUndefined();
 	});
 });

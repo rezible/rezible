@@ -174,9 +174,9 @@ export type ReportState =
 			refreshFailed: boolean;
 	  };
 
-/** A report is provisional while the turn that published it has not finished. */
+/** A report is provisional unless the turn that published it completed. */
 export function isProvisionalReport(report: InvestigationReportAttributes) {
-	return report.provisional || report.turnStatus === "running";
+	return report.provisional || report.turnStatus !== "completed";
 }
 
 export type SituationConclusion = { kind: "loading" } | { kind: "none" } | { kind: "text"; text: string };

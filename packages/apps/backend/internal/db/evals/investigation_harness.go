@@ -23,12 +23,15 @@ import (
 	kev "github.com/rezible/rezible/ent/knowledgeevidence"
 	knr "github.com/rezible/rezible/ent/knowledgerelationship"
 	ksa "github.com/rezible/rezible/ent/knowledgesubjectalias"
+	osc "github.com/rezible/rezible/ent/observationscope"
+	sae "github.com/rezible/rezible/ent/systemanalysisentry"
 )
 
-// investigationHarness evaluates the investigation agent. Its session starts when a situation is raised with
-// an investigation.
+// investigationHarness evaluates the investigation agent. Its session starts when a situation's investigation
+// starts: on raising it, or on a candidate without raising it.
 type investigationHarness struct {
 	agentHarnessBase
+	observations   rez.SituationObservationService
 	situations     rez.SituationService
 	investigations rez.InvestigationService
 }
@@ -36,6 +39,7 @@ type investigationHarness struct {
 func newInvestigationHarness(deps *agentHarnessDeps) *investigationHarness {
 	return &investigationHarness{
 		db:             deps.db,
+		observations:   deps.observations,
 		situations:     deps.situations,
 		investigations: deps.investigations,
 	}
@@ -46,11 +50,13 @@ func (h *investigationHarness) CheckKinds() []string {
 }
 
 // investigationSetup is the situation the investigation starts on: a title and the setup events whose
-// observations it holds.
+// observations it holds. A candidate stays unraised, with its investigation started as before raising a
+// critical candidate; otherwise the situation is raised.
 type investigationSetup struct {
 	Situation struct {
 		Title        string   `json:"title"`
 		Observations []string `json:"observations"`
+		Candidate    bool     `json:"candidate,omitempty"`
 	} `json:"situation"`
 }
 
@@ -78,7 +84,7 @@ func (h *investigationHarness) ValidateSetup(raw json.RawMessage, setupEventRefs
 	return decodeErr
 }
 
-// Setup creates the situation raised with an investigation, and returns the investigation's session.
+// Setup creates the situation with an investigation, and returns the investigation's session.
 func (h *investigationHarness) Setup(ctx context.Context, raw json.RawMessage, observations map[string][]rez.SituationObservationRef) (uuid.UUID, error) {
 	refs := mapset.NewSet[string]()
 	for ref := range observations {
@@ -98,11 +104,27 @@ func (h *investigationHarness) Setup(ctx context.Context, raw json.RawMessage, o
 	params := rez.CreateSituationParams{
 		Title:        setup.Situation.Title,
 		Observations: situationObservations,
-		Raise:        &rez.RaiseSituationParams{StartInvestigation: true, Reason: "Raised by an evaluation scenario"},
 	}
 	situation, createErr := h.situations.CreateSituation(ctx, params)
 	if createErr != nil {
 		return uuid.Nil, fmt.Errorf("create the situation: %w", createErr)
+	}
+	if scopesErr := h.storeScopes(ctx, situationObservations); scopesErr != nil {
+		return uuid.Nil, scopesErr
+	}
+	if setup.Situation.Candidate {
+		started, startErr := h.situations.StartSituationInvestigation(ctx, situation.ID)
+		if startErr != nil {
+			return uuid.Nil, fmt.Errorf("start the candidate's investigation: %w", startErr)
+		}
+		situation = started
+	} else {
+		raiseParams := rez.RaiseSituationParams{StartInvestigation: true, Reason: scenarioRaiseReason}
+		raised, raiseErr := h.situations.RaiseSituation(ctx, situation.ID, raiseParams)
+		if raiseErr != nil {
+			return uuid.Nil, fmt.Errorf("raise the situation: %w", raiseErr)
+		}
+		situation = raised
 	}
 	if situation.InvestigationID == nil {
 		return uuid.Nil, fmt.Errorf("the situation has no investigation")
@@ -114,6 +136,31 @@ func (h *investigationHarness) Setup(ctx context.Context, raw json.RawMessage, o
 	return investigation.AgentSessionID, nil
 }
 
+// storeScopes has the situation's setup observations processed as detection processes them, and waits until
+// each has a stored scope, so later events correlate with the situation. Processing an
+// observation a situation has refreshes that situation and places nothing.
+func (h *investigationHarness) storeScopes(ctx context.Context, refs []rez.SituationObservationRef) error {
+	episodeIDs := mapset.NewSet[uuid.UUID]()
+	for _, ref := range refs {
+		if notifyErr := h.observations.NotifyObservationChanged(ctx, ref); notifyErr != nil {
+			return fmt.Errorf("process setup observation: %w", notifyErr)
+		}
+		episodeIDs.Add(ref.AlertEpisodeID)
+	}
+	return waitUntil(ctx, func() (string, error) {
+		queryScopes := h.db.Client(ctx).ObservationScope.Query().
+			Where(osc.AlertEpisodeIDIn(episodeIDs.ToSlice()...))
+		stored, countErr := queryScopes.Count(ctx)
+		if countErr != nil {
+			return "", fmt.Errorf("count setup observation scopes: %w", countErr)
+		}
+		if stored < episodeIDs.Cardinality() {
+			return fmt.Sprintf("%d of %d setup observation scopes", stored, episodeIDs.Cardinality()), nil
+		}
+		return "", nil
+	})
+}
+
 func (h *investigationHarness) investigation(ctx context.Context, sessionID uuid.UUID) (*ent.Investigation, error) {
 	queryInvestigation := h.db.Client(ctx).Investigation.Query().
 		Where(inv.AgentSessionID(sessionID))
@@ -122,6 +169,49 @@ func (h *investigationHarness) investigation(ctx context.Context, sessionID uuid
 		return nil, fmt.Errorf("find the session's investigation: %w", queryErr)
 	}
 	return investigation, nil
+}
+
+// scenarioRaiseReason is the reason recorded when a scenario raises its situation.
+const scenarioRaiseReason = "Raised by an evaluation scenario"
+
+func (h *investigationHarness) Raise(ctx context.Context, sessionID uuid.UUID) error {
+	investigation, findErr := h.investigation(ctx, sessionID)
+	if findErr != nil {
+		return findErr
+	}
+	situation, situationErr := investigation.QuerySituations().Only(ctx)
+	if situationErr != nil {
+		return fmt.Errorf("find the investigation's situation: %w", situationErr)
+	}
+	params := rez.RaiseSituationParams{StartInvestigation: true, Reason: scenarioRaiseReason}
+	if _, raiseErr := h.situations.RaiseSituation(ctx, situation.ID, params); raiseErr != nil {
+		return fmt.Errorf("raise the situation: %w", raiseErr)
+	}
+	return nil
+}
+
+// WaitForEvidence waits until the investigation's analysis has an entry for each event.
+func (h *investigationHarness) WaitForEvidence(ctx context.Context, sessionID uuid.UUID, eventIDs []uuid.UUID) error {
+	investigation, findErr := h.investigation(ctx, sessionID)
+	if findErr != nil {
+		return findErr
+	}
+	references := make([]string, len(eventIDs))
+	for i, eventID := range eventIDs {
+		references[i] = "normalized_event:" + eventID.String()
+	}
+	return waitUntil(ctx, func() (string, error) {
+		queryEntries := h.db.Client(ctx).SystemAnalysisEntry.Query().
+			Where(sae.AnalysisID(investigation.SystemAnalysisID), sae.ReferenceIn(references...))
+		entries, countErr := queryEntries.Count(ctx)
+		if countErr != nil {
+			return "", fmt.Errorf("count analysis entries: %w", countErr)
+		}
+		if entries < len(references) {
+			return fmt.Sprintf("%d of %d events in the investigation's analysis", entries, len(references)), nil
+		}
+		return "", nil
+	})
 }
 
 func (h *investigationHarness) Ask(ctx context.Context, sessionID uuid.UUID, text, key string) error {
@@ -284,6 +374,17 @@ func (h *investigationHarness) Records(ctx context.Context, sessionID uuid.UUID)
 	if latestTurn != nil {
 		outputs.LatestCompletedTurnID = latestTurn.ID
 	}
+	situation, situationErr := investigation.QuerySituations().Only(ctx)
+	if situationErr != nil {
+		return records, fmt.Errorf("query the investigation's situation: %w", situationErr)
+	}
+	outputs.Candidate = situation.RaisedAt == nil && situation.ClosedAt == nil
+	turns, tokens, turnsErr := h.countTurns(ctx, sessionID)
+	if turnsErr != nil {
+		return records, turnsErr
+	}
+	records.Turns = turns
+	records.Tokens = tokens
 	return records, nil
 }
 

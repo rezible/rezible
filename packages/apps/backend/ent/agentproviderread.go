@@ -38,8 +38,8 @@ type AgentProviderRead struct {
 	AgentTurnID uuid.UUID `json:"agent_turn_id,omitempty"`
 	// ToolName holds the value of the "tool_name" field.
 	ToolName string `json:"tool_name,omitempty"`
-	// ServiceEntityID holds the value of the "service_entity_id" field.
-	ServiceEntityID uuid.UUID `json:"service_entity_id,omitempty"`
+	// SubjectEntityID holds the value of the "subject_entity_id" field.
+	SubjectEntityID uuid.UUID `json:"subject_entity_id,omitempty"`
 	// IntegrationID holds the value of the "integration_id" field.
 	IntegrationID *uuid.UUID `json:"integration_id,omitempty"`
 	// Input holds the value of the "input" field.
@@ -50,6 +50,8 @@ type AgentProviderRead struct {
 	Read jsontext.Value `json:"read,omitempty"`
 	// Highlight holds the value of the "highlight" field.
 	Highlight []schematypes.ProviderReadItem `json:"highlight,omitempty"`
+	// HighlightPrunedAt holds the value of the "highlight_pruned_at" field.
+	HighlightPrunedAt *time.Time `json:"highlight_pruned_at,omitempty"`
 	// Error holds the value of the "error" field.
 	Error *string `json:"error,omitempty"`
 	// FinishedAt holds the value of the "finished_at" field.
@@ -68,8 +70,8 @@ type AgentProviderReadEdges struct {
 	AgentSession *AgentSession `json:"agent_session,omitempty"`
 	// AgentTurn holds the value of the agent_turn edge.
 	AgentTurn *AgentTurn `json:"agent_turn,omitempty"`
-	// ServiceEntity holds the value of the service_entity edge.
-	ServiceEntity *KnowledgeEntity `json:"service_entity,omitempty"`
+	// SubjectEntity holds the value of the subject_entity edge.
+	SubjectEntity *KnowledgeEntity `json:"subject_entity,omitempty"`
 	// Integration holds the value of the integration edge.
 	Integration *Integration `json:"integration,omitempty"`
 	// loadedTypes holds the information for reporting if a
@@ -110,15 +112,15 @@ func (e AgentProviderReadEdges) AgentTurnOrErr() (*AgentTurn, error) {
 	return nil, &NotLoadedError{edge: "agent_turn"}
 }
 
-// ServiceEntityOrErr returns the ServiceEntity value or an error if the edge
+// SubjectEntityOrErr returns the SubjectEntity value or an error if the edge
 // was not loaded in eager-loading, or loaded but was not found.
-func (e AgentProviderReadEdges) ServiceEntityOrErr() (*KnowledgeEntity, error) {
-	if e.ServiceEntity != nil {
-		return e.ServiceEntity, nil
+func (e AgentProviderReadEdges) SubjectEntityOrErr() (*KnowledgeEntity, error) {
+	if e.SubjectEntity != nil {
+		return e.SubjectEntity, nil
 	} else if e.loadedTypes[3] {
 		return nil, &NotFoundError{label: knowledgeentity.Label}
 	}
-	return nil, &NotLoadedError{edge: "service_entity"}
+	return nil, &NotLoadedError{edge: "subject_entity"}
 }
 
 // IntegrationOrErr returns the Integration value or an error if the edge
@@ -145,9 +147,9 @@ func (*AgentProviderRead) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullInt64)
 		case agentproviderread.FieldToolName, agentproviderread.FieldStatus, agentproviderread.FieldError:
 			values[i] = new(sql.NullString)
-		case agentproviderread.FieldCreatedAt, agentproviderread.FieldUpdatedAt, agentproviderread.FieldFinishedAt:
+		case agentproviderread.FieldCreatedAt, agentproviderread.FieldUpdatedAt, agentproviderread.FieldHighlightPrunedAt, agentproviderread.FieldFinishedAt:
 			values[i] = new(sql.NullTime)
-		case agentproviderread.FieldID, agentproviderread.FieldAgentSessionID, agentproviderread.FieldAgentTurnID, agentproviderread.FieldServiceEntityID:
+		case agentproviderread.FieldID, agentproviderread.FieldAgentSessionID, agentproviderread.FieldAgentTurnID, agentproviderread.FieldSubjectEntityID:
 			values[i] = new(uuid.UUID)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -206,11 +208,11 @@ func (_m *AgentProviderRead) assignValues(columns []string, values []any) error 
 			} else if value.Valid {
 				_m.ToolName = value.String
 			}
-		case agentproviderread.FieldServiceEntityID:
+		case agentproviderread.FieldSubjectEntityID:
 			if value, ok := values[i].(*uuid.UUID); !ok {
-				return fmt.Errorf("unexpected type %T for field service_entity_id", values[i])
+				return fmt.Errorf("unexpected type %T for field subject_entity_id", values[i])
 			} else if value != nil {
-				_m.ServiceEntityID = *value
+				_m.SubjectEntityID = *value
 			}
 		case agentproviderread.FieldIntegrationID:
 			if value, ok := values[i].(*sql.NullScanner); !ok {
@@ -248,6 +250,13 @@ func (_m *AgentProviderRead) assignValues(columns []string, values []any) error 
 				if err := json.Unmarshal(*value, &_m.Highlight); err != nil {
 					return fmt.Errorf("unmarshal field highlight: %w", err)
 				}
+			}
+		case agentproviderread.FieldHighlightPrunedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field highlight_pruned_at", values[i])
+			} else if value.Valid {
+				_m.HighlightPrunedAt = new(time.Time)
+				*_m.HighlightPrunedAt = value.Time
 			}
 		case agentproviderread.FieldError:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -291,9 +300,9 @@ func (_m *AgentProviderRead) QueryAgentTurn() *AgentTurnQuery {
 	return NewAgentProviderReadClient(_m.config).QueryAgentTurn(_m)
 }
 
-// QueryServiceEntity queries the "service_entity" edge of the AgentProviderRead entity.
-func (_m *AgentProviderRead) QueryServiceEntity() *KnowledgeEntityQuery {
-	return NewAgentProviderReadClient(_m.config).QueryServiceEntity(_m)
+// QuerySubjectEntity queries the "subject_entity" edge of the AgentProviderRead entity.
+func (_m *AgentProviderRead) QuerySubjectEntity() *KnowledgeEntityQuery {
+	return NewAgentProviderReadClient(_m.config).QuerySubjectEntity(_m)
 }
 
 // QueryIntegration queries the "integration" edge of the AgentProviderRead entity.
@@ -342,8 +351,8 @@ func (_m *AgentProviderRead) String() string {
 	builder.WriteString("tool_name=")
 	builder.WriteString(_m.ToolName)
 	builder.WriteString(", ")
-	builder.WriteString("service_entity_id=")
-	builder.WriteString(fmt.Sprintf("%v", _m.ServiceEntityID))
+	builder.WriteString("subject_entity_id=")
+	builder.WriteString(fmt.Sprintf("%v", _m.SubjectEntityID))
 	builder.WriteString(", ")
 	if v := _m.IntegrationID; v != nil {
 		builder.WriteString("integration_id=")
@@ -361,6 +370,11 @@ func (_m *AgentProviderRead) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("highlight=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Highlight))
+	builder.WriteString(", ")
+	if v := _m.HighlightPrunedAt; v != nil {
+		builder.WriteString("highlight_pruned_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
 	builder.WriteString(", ")
 	if v := _m.Error; v != nil {
 		builder.WriteString("error=")

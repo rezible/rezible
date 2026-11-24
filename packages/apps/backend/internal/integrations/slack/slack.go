@@ -77,6 +77,12 @@ func SlackDate(at time.Time) string {
 	return fmt.Sprintf("<!date^%d^{date_short_pretty} at {time}|%s>", at.Unix(), fallback)
 }
 
+// SlackClock is a time-of-day token, which Slack shows in each reader's time zone.
+func SlackClock(at time.Time) string {
+	fallback := at.UTC().Format("15:04 UTC")
+	return fmt.Sprintf("<!date^%d^{time}|%s>", at.Unix(), fallback)
+}
+
 // TruncateRunes shortens text to at most limit runes, ending it with an ellipsis when cut.
 func TruncateRunes(text string, limit int) string {
 	runes := []rune(text)

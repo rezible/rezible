@@ -16,7 +16,6 @@ import (
 	"github.com/rezible/rezible/pkg/execution"
 	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/rezible/rezible/test"
-	"github.com/rezible/rezible/test/mocks"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -57,8 +56,7 @@ func (s *AuthSessionServiceSuite) TestLookupSessionMissingSessionIsNotFound() {
 
 func (s *AuthSessionServiceSuite) newServices() (*AuthSessionService, *UserService) {
 	_, database := s.SetupTestDatabase()
-	jobs := mocks.NewMockJobService(s.T())
-	organizations, _ := NewOrganizationService(database, jobs)
+	organizations, _ := NewOrganizationService(database)
 	users, _ := NewUserService(database, organizations)
 	sessions, _ := NewAuthSessionService(database, organizations, users)
 	return sessions, users

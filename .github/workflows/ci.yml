@@ -1,7 +1,10 @@
 name: CI
 
-# Disabled for now: runs only when started by hand.
 on:
+  pull_request:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -19,15 +22,10 @@ jobs:
         with:
           enable-cache: true
 
-      # Devbox loads .env and the generated workspace environment into every command, as it does locally.
-      # The tests need only the generated ports and roles, so the workspace is not provisioned.
+      # Writes .env and the generated workspace environment, which devbox loads into every later command, as it
+      # does locally. The tests need only the generated ports and roles, so the workspace is not provisioned.
       - name: Prepare environment
-        run: |
-          cp .env.example .env
-          devbox run -- bun --no-env-file devenv/scripts/workspace-env.ts
-
-      - name: Install dependencies
-        run: devbox run -- bash -c 'just backend::install && bun install --frozen-lockfile'
+        run: devbox run -- just ci prepare
 
       # Starts the devenv postgres-test instance for the backend tests.
       - name: Test

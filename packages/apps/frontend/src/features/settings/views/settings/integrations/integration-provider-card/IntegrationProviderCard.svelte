@@ -45,18 +45,28 @@
 	</Card.Content>
 
 	<Card.Footer class="mt-auto justify-between gap-3">
-		<!-- Connection health from data sync will share this status line. -->
-		{#if provider.status}
-			<span class="flex min-w-0 items-center gap-2 text-xs">
-				<span
-					class="size-2 shrink-0 rounded-full bg-status-success-foreground"
-					aria-hidden="true"
-				></span>
-				<span class="truncate">{provider.status}</span>
-			</span>
-		{:else}
-			<span></span>
-		{/if}
+		<div class="flex min-w-0 flex-col gap-1 text-xs">
+			{#if provider.status}
+				<span class="flex min-w-0 items-center gap-2">
+					<span
+						class="size-2 shrink-0 rounded-full bg-status-success-foreground"
+						aria-hidden="true"
+					></span>
+					<span class="truncate">{provider.status}</span>
+				</span>
+			{:else}
+				<span class="flex min-w-0 items-center gap-2 text-muted-foreground">
+					<span
+						class="size-2 shrink-0 rounded-full border border-muted-foreground"
+						aria-hidden="true"
+					></span>
+					Not connected
+				</span>
+			{/if}
+			{#if provider.lastData}
+				<span class="truncate pl-4 text-muted-foreground">{provider.lastData}</span>
+			{/if}
+		</div>
 		<Button
 			size="sm"
 			variant="outline"

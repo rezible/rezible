@@ -26,6 +26,8 @@ const (
 	FieldAgentSessionID = "agent_session_id"
 	// FieldSystemAnalysisID holds the string denoting the system_analysis_id field in the database.
 	FieldSystemAnalysisID = "system_analysis_id"
+	// FieldStartedAutomaticallyAt holds the string denoting the started_automatically_at field in the database.
+	FieldStartedAutomaticallyAt = "started_automatically_at"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeAgentSession holds the string denoting the agent_session edge name in mutations.
@@ -119,6 +121,7 @@ var Columns = []string{
 	FieldUpdatedAt,
 	FieldAgentSessionID,
 	FieldSystemAnalysisID,
+	FieldStartedAutomaticallyAt,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -180,6 +183,11 @@ func ByAgentSessionID(opts ...sql.OrderTermOption) OrderOption {
 // BySystemAnalysisID orders the results by the system_analysis_id field.
 func BySystemAnalysisID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldSystemAnalysisID, opts...).ToFunc()
+}
+
+// ByStartedAutomaticallyAt orders the results by the started_automatically_at field.
+func ByStartedAutomaticallyAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldStartedAutomaticallyAt, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.

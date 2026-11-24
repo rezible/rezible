@@ -81,13 +81,15 @@ func (TenantMixin) Indexes() []ent.Index {
 	}
 }
 
+// Edges cascades the deletion of a tenant to every row that names it, so deleting a tenant deletes its data.
 func (TenantMixin) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("tenant", Tenant.Type).
 			Field("tenant_id").
 			Unique().
 			Required().
-			Immutable(),
+			Immutable().
+			Annotations(entsql.OnDelete(entsql.Cascade)),
 	}
 }
 

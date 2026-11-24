@@ -15,20 +15,26 @@
 	const hasMoreActions = $derived(actions.mute || actions.merge || actions.keepOpen || actions.close);
 </script>
 
-{#snippet raiseButton(label: string)}
+{#if actions.raise}
 	<Button size="sm" disabled={pending} onclick={controller.raise}>
 		{#if controller.raiseMutation.isPending}
 			<Spinner data-icon="inline-start" />
 		{/if}
-		{label}
+		Raise
 	</Button>
-{/snippet}
-
-{#if actions.raise}
-	{@render raiseButton("Raise")}
 {/if}
 {#if actions.startInvestigation}
-	{@render raiseButton("Start investigation")}
+	<Button
+		size="sm"
+		variant={actions.raise ? "outline" : "default"}
+		disabled={pending || !!controller.budgetMessage}
+		onclick={controller.startInvestigation}
+	>
+		{#if controller.startInvestigationMutation.isPending}
+			<Spinner data-icon="inline-start" />
+		{/if}
+		Start investigation
+	</Button>
 {/if}
 {#if actions.unmute}
 	<Button size="sm" variant="outline" disabled={pending} onclick={controller.unmute}>Unmute</Button>

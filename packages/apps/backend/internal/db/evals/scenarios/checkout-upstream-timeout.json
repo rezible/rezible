@@ -1,5 +1,5 @@
 {
-  "description": "Checkout fails after a deployment because payments-api runs out of connections; its logs show it. Then a question.",
+  "description": "Checkout fails after a deployment because payments-api runs out of connections; its logs show it, and the alert's own metric shows the error rate holding high. Then a question.",
   "agent": "investigation",
   "events": [
     {
@@ -50,6 +50,8 @@
         "instance_id": "checkout-api-production",
         "labels": {"service": "checkout-api", "env": "production"},
         "summary": "Checkout is failing for 30% of requests",
+        "expression": "sum by (service, env) (rate(http_server_requests_total{service=\"checkout-api\",code=~\"5..\"}[5m])) / sum by (service, env) (rate(http_server_requests_total{service=\"checkout-api\"}[5m])) > 0.05",
+        "expression_origin": "http://prometheus:9090",
         "started_at": "{{-10m}}",
         "observed_entities": [
           {
@@ -77,6 +79,18 @@
      "line": "POST /v1/authorizations 200 3010ms: connection pool exhausted (max=20)",
      "from": "{{-25m}}", "to": "{{now}}", "every": "4s"}
   ],
+  "metrics": {
+    "rules": [{"name": "CheckoutHighErrorRate", "query": "sum by (service, env) (rate(http_server_requests_total{service=\"checkout-api\",code=~\"5..\"}[5m])) / sum by (service, env) (rate(http_server_requests_total{service=\"checkout-api\"}[5m])) > 0.05"}],
+    "series": [
+      {"expression": "sum by (service, env) (rate(http_server_requests_total{service=\"checkout-api\",code=~\"5..\"}[5m])) / sum by (service, env) (rate(http_server_requests_total{service=\"checkout-api\"}[5m])) > 0.05",
+       "labels": {"service": "checkout-api", "env": "production"},
+       "values": [
+         {"from": "{{-24m}}", "to": "{{-18m}}", "value": 0.08},
+         {"from": "{{-18m}}", "to": "{{-10m}}", "value": 0.18},
+         {"from": "{{-10m}}", "to": "{{1m}}", "value": 0.3}
+       ]}
+    ]
+  },
   "setup": {"situation": {"title": "Checkout errors", "observations": ["error-rate"]}},
   "phases": [
     {
@@ -84,8 +98,9 @@
         {"kind": "report_published"},
         {"kind": "outputs_cite"},
         {"kind": "cites_change_point", "event_kind": "deployment", "attribute": {"version": "checkout-api@2041"}},
-        {"kind": "provider_reads", "service": "payments-api", "outcome": "succeeded", "min": 1},
-        {"kind": "cites_provider_read", "service": "checkout-api"},
+        {"kind": "provider_reads", "subject": "payments-api", "outcome": "succeeded", "min": 1},
+        {"kind": "cites_provider_read", "subject": "checkout-api"},
+        {"kind": "cites_metric_read"},
         {"kind": "next_checks"}
       ]
     },
@@ -93,7 +108,7 @@
       "ask": "Is payments-api the cause?",
       "check": [
         {"kind": "answer_published"},
-        {"kind": "cites_provider_read", "service": "payments-api"}
+        {"kind": "cites_provider_read", "subject": "payments-api"}
       ]
     }
   ]

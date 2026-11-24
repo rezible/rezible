@@ -10,11 +10,16 @@ import (
 	"strings"
 	"time"
 
+	"entgo.io/ent/dialect/sql"
+	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/google/uuid"
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	ale "github.com/rezible/rezible/ent/alertepisode"
+	ali "github.com/rezible/rezible/ent/alertinstance"
 	sit "github.com/rezible/rezible/ent/situation"
+	sitobs "github.com/rezible/rezible/ent/situationobservation"
 	rezai "github.com/rezible/rezible/pkg/ai"
 	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/knowledgegraph"
@@ -31,6 +36,7 @@ type SituationBriefService struct {
 	changePoints rez.ChangePointService
 	proposals    rez.KnowledgeProposalService
 	integrations rez.InstalledIntegrationGetter
+	alerts       rez.AlertService
 }
 
 func NewSituationBriefService(
@@ -39,6 +45,7 @@ func NewSituationBriefService(
 	changePoints rez.ChangePointService,
 	proposals rez.KnowledgeProposalService,
 	integrations rez.InstalledIntegrationGetter,
+	alerts rez.AlertService,
 ) (*SituationBriefService, error) {
 	s := &SituationBriefService{
 		db:           db,
@@ -46,6 +53,7 @@ func NewSituationBriefService(
 		changePoints: changePoints,
 		proposals:    proposals,
 		integrations: integrations,
+		alerts:       alerts,
 	}
 	return s, nil
 }
@@ -102,6 +110,21 @@ func (s *SituationBriefService) ListBriefServices(ctx context.Context, situation
 	return loaded.services, nil
 }
 
+func (s *SituationBriefService) ListBriefEnvironments(ctx context.Context, situationID uuid.UUID) ([]string, error) {
+	queryEnvironments := s.db.Client(ctx).AlertInstance.Query().
+		Where(
+			ali.HasEpisodeWith(ale.HasSituationObservationsWith(sitobs.SituationID(situationID))),
+			ali.EnvironmentNEQ(""),
+		).
+		Unique(true).
+		Order(ali.ByEnvironment())
+	environments, queryErr := queryEnvironments.Select(ali.FieldEnvironment).Strings(ctx)
+	if queryErr != nil {
+		return nil, fmt.Errorf("query alert environments: %w", queryErr)
+	}
+	return environments, nil
+}
+
 func (s *SituationBriefService) GetSituationBrief(ctx context.Context, situationID uuid.UUID) (*rez.SituationBrief, error) {
 	loaded, loadErr := s.loadSituation(ctx, situationID)
 	if loadErr != nil {
@@ -118,9 +141,20 @@ func (s *SituationBriefService) GetSituationBrief(ctx context.Context, situation
 		return nil, fmt.Errorf("list unconfirmed matches: %w", matchesErr)
 	}
 
+	environments, environmentsErr := s.ListBriefEnvironments(ctx, situationID)
+	if environmentsErr != nil {
+		return nil, environmentsErr
+	}
+
+	alertsWithoutExpression, alertsErr := s.listAlertsWithoutExpression(ctx, situationID)
+	if alertsErr != nil {
+		return nil, alertsErr
+	}
+
 	brief := &rez.SituationBrief{
-		Services: make([]rez.BriefService, len(loaded.services)),
-		Unseen:   s.unseen(sources, loaded),
+		Services:     make([]rez.BriefService, len(loaded.services)),
+		Environments: environments,
+		Unseen:       s.unseen(sources, loaded, alertsWithoutExpression),
 	}
 	for index, service := range loaded.services {
 		brief.Services[index] = rez.BriefService{Entity: service, UnconfirmedMatches: matches[service.ID]}
@@ -243,12 +277,48 @@ func (s *SituationBriefService) briefDeployment(deployment rez.ServiceDeployment
 	return briefed
 }
 
-func (s *SituationBriefService) unseen(sources integrations.Sources, loaded *briefSituation) []rez.SituationBriefUnseen {
+// listAlertsWithoutExpression returns the titles of the situation's alerts whose newest observed episode's newest
+// notification stated no expression, as read_signal_metric reads them, by title.
+func (s *SituationBriefService) listAlertsWithoutExpression(ctx context.Context, situationID uuid.UUID) ([]string, error) {
+	queryEpisodes := s.db.Client(ctx).AlertEpisode.Query().
+		Where(ale.HasSituationObservationsWith(sitobs.SituationID(situationID))).
+		WithAlertDefinition().
+		Order(ale.ByStartedAt(sql.OrderDesc()), ale.ByID())
+	episodes, queryErr := queryEpisodes.All(ctx)
+	if queryErr != nil {
+		return nil, fmt.Errorf("query observed alert episodes: %w", queryErr)
+	}
+	read := mapset.NewSet[uuid.UUID]()
+	var titles []string
+	for _, episode := range episodes {
+		// Episodes are newest first, so each alert is judged by its newest observed episode.
+		if !read.Add(episode.AlertDefinitionID) {
+			continue
+		}
+		metric, metricErr := s.alerts.GetAlertEpisodeMetric(ctx, episode.ID)
+		if metricErr != nil {
+			return nil, fmt.Errorf("read alert episode metric: %w", metricErr)
+		}
+		if metric.Expression == "" {
+			titles = append(titles, episode.Edges.AlertDefinition.Title)
+		}
+	}
+	slices.Sort(titles)
+	return titles, nil
+}
+
+func (s *SituationBriefService) unseen(sources integrations.Sources, loaded *briefSituation, alertsWithoutExpression []string) []rez.SituationBriefUnseen {
 	var unseen []rez.SituationBriefUnseen
 	if !sources.Logs.Available {
 		unseen = append(unseen, rez.SituationBriefUnseen{
 			Kind: rez.SituationBriefUnseenSourceUnavailable,
 			Text: fmt.Sprintf("Logs cannot be read: %s.", sources.Logs.Reason),
+		})
+	}
+	if !sources.Metrics.Available {
+		unseen = append(unseen, rez.SituationBriefUnseen{
+			Kind: rez.SituationBriefUnseenSourceUnavailable,
+			Text: fmt.Sprintf("Metrics cannot be read: %s.", sources.Metrics.Reason),
 		})
 	}
 	if !sources.Changes.Available {
@@ -269,9 +339,19 @@ func (s *SituationBriefService) unseen(sources integrations.Sources, loaded *bri
 			Text: fmt.Sprintf("This situation involves %d services; the brief covers the first %d.", loaded.total, len(loaded.services)),
 		})
 	}
+	if len(alertsWithoutExpression) > 0 {
+		unseen = append(unseen, rez.SituationBriefUnseen{
+			Kind: rez.SituationBriefUnseenNotRead,
+			Text: "These alerts state no expression, so their metric cannot be read: " + strings.Join(alertsWithoutExpression, ", ") + ".",
+		})
+	}
+	notRead := "Rezible reads only each alert's own metric, not other metrics or traces."
+	if !sources.Metrics.Available {
+		notRead = "Rezible does not read traces."
+	}
 	unseen = append(unseen, rez.SituationBriefUnseen{
 		Kind: rez.SituationBriefUnseenNotRead,
-		Text: "Rezible does not read metrics or traces yet.",
+		Text: notRead,
 	})
 	return unseen
 }

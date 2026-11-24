@@ -1,0 +1,157 @@
+{
+  "description": "A critical checkout alert is investigated while its situation is still a candidate. A warning instance of the alert arrives while it is held and starts no turn; raising it brings the investigation up to date.",
+  "agent": "investigation",
+  "events": [
+    {
+      "ref": "deploy-2041",
+      "kind": "deployment",
+      "resource_ref": "deployment:checkout-api-2041",
+      "occurred_at": "{{-12m}}",
+      "attributes": {
+        "external_id": "checkout-api-2041",
+        "status": "succeeded",
+        "service": {
+          "ref": {
+            "resource_ref": "service:checkout-api"
+          },
+          "category": "container",
+          "kind": "service",
+          "display_name": "checkout-api",
+          "linking_attributes": {
+            "service.name": "checkout-api"
+          }
+        },
+        "environment": {
+          "name": "production",
+          "display_name": "Production"
+        },
+        "sha": "9f3c2a1",
+        "version": "checkout-api@2041",
+        "started_at": "{{-14m}}",
+        "finished_at": "{{-12m}}"
+      }
+    },
+    {
+      "ref": "error-rate",
+      "kind": "alert_instance",
+      "resource_ref": "alert:CheckoutHighErrorRate",
+      "occurred_at": "{{-2m}}",
+      "attributes": {
+        "title": "CheckoutHighErrorRate",
+        "description": "Customers cannot complete orders.",
+        "state": "firing",
+        "severity": "critical",
+        "instance_id": "checkout-api-production",
+        "labels": {
+          "service": "checkout-api",
+          "env": "production"
+        },
+        "summary": "Checkout is failing for 30% of requests",
+        "started_at": "{{-2m}}",
+        "observed_entities": [
+          {
+            "ref": {
+              "resource_ref": "service:checkout-api"
+            },
+            "category": "container",
+            "kind": "service",
+            "display_name": "checkout-api",
+            "linking_attributes": {
+              "service.name": "checkout-api"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "setup": {
+    "situation": {
+      "title": "Checkout errors",
+      "observations": [
+        "error-rate"
+      ],
+      "candidate": true
+    }
+  },
+  "phases": [
+    {
+      "check": [
+        {
+          "kind": "situation_candidate"
+        },
+        {
+          "kind": "report_published"
+        },
+        {
+          "kind": "cites_change_point",
+          "event_kind": "alert_instance",
+          "attribute": {
+            "severity": "critical"
+          },
+          "scope": "latest_report"
+        }
+      ]
+    },
+    {
+      "held": true,
+      "events": [
+        {
+          "ref": "error-rate-canary",
+          "kind": "alert_instance",
+          "resource_ref": "alert:CheckoutHighErrorRate",
+          "attributes": {
+            "title": "CheckoutHighErrorRate",
+            "description": "Customers cannot complete orders.",
+            "state": "firing",
+            "severity": "warning",
+            "instance_id": "checkout-api-canary",
+            "labels": {
+              "service": "checkout-api",
+              "env": "canary"
+            },
+            "summary": "Checkout is failing for 8% of canary requests",
+            "started_at": "{{now}}",
+            "observed_entities": [
+              {
+                "ref": {
+                  "resource_ref": "service:checkout-api"
+                },
+                "category": "container",
+                "kind": "service",
+                "display_name": "checkout-api",
+                "linking_attributes": {
+                  "service.name": "checkout-api"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "check": [
+        {
+          "kind": "situation_candidate"
+        },
+        {
+          "kind": "turn_count",
+          "max": 1
+        }
+      ]
+    },
+    {
+      "raise": true,
+      "check": [
+        {
+          "kind": "report_published"
+        },
+        {
+          "kind": "cites_change_point",
+          "event_kind": "alert_instance",
+          "attribute": {
+            "severity": "warning"
+          },
+          "scope": "latest_report"
+        }
+      ]
+    }
+  ]
+}
