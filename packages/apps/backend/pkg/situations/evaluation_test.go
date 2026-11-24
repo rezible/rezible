@@ -151,6 +151,15 @@ func TestNextDeadline(t *testing.T) {
 			want:  new(at(10)),
 		},
 		{
+			name: "a critical alert reaching persistence before sufficient history",
+			input: func() EvaluationInput {
+				critical := member(-10, nil, 2)
+				critical.Observation.Alert.Severity = schematypes.SignalSeverityCritical
+				return EvaluationInput{CreatedAt: at(-10), Members: []Member{critical}}
+			}(),
+			want: new(at(1)),
+		},
+		{
 			name:  "a muted candidate waits only for closure",
 			input: EvaluationInput{CreatedAt: at(-10), Muted: true, Members: []Member{member(-10, nil, 20)}},
 			want:  new(at(-10).Add(CandidateMaxAge)),

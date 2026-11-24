@@ -72,8 +72,8 @@ func (s *SituationServiceSuite) TestEvaluationClosesFinishedSituations() {
 func (s *SituationServiceSuite) TestEvaluationExpiresCandidates() {
 	ctx, tdb := s.SetupTestDatabase()
 	h := s.newFixture(tdb)
-	watched := s.alertEpisode(ctx, tdb, h, "checkout-errors", 5)
-	muted := s.alertEpisode(ctx, tdb, h, "payment-errors", 5)
+	watched := s.alertEpisode(ctx, tdb, h, "checkout-errors", 30)
+	muted := s.alertEpisode(ctx, tdb, h, "payment-errors", 30)
 	candidate := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {watched}})
 	mutedCandidate := s.create(ctx, h, map[string][]uuid.UUID{"Payments": {muted}})
 	_, muteErr := h.situations.SetSituationMute(ctx, mutedCandidate.ID, &rez.SituationMute{Reason: sit.MuteReasonExpected})
@@ -182,7 +182,7 @@ func (s *SituationServiceSuite) TestEvaluationRaisesCandidates() {
 	s.Equal(sitjudg.OutcomeRaise, hardRaised.Edges.Judgments[0].Outcome)
 
 	// Unchanged facts are judged once.
-	lone := s.alertEpisode(ctx, tdb, h, "search-errors", 30)
+	lone := s.alertEpisodeWithSeverity(ctx, tdb, h, "search-errors", schematypes.SignalSeverityWarning, 30)
 	held := s.create(ctx, h, map[string][]uuid.UUID{"Search": {lone}})
 	h.clock.Advance(situations.CollectionWindow)
 	judged, _ := s.evaluate(ctx, h, held.ID)
@@ -213,7 +213,7 @@ func (s *SituationServiceSuite) TestEvaluationLimitsAutomaticInvestigations() {
 	s.Nil(s.lastAction(linkRaised).UserID)
 	s.NotNil(linkRaised.InvestigationID)
 	critical := func(definition string) *ent.Situation {
-		return s.create(ctx, h, map[string][]uuid.UUID{definition: {s.alertEpisode(ctx, tdb, h, definition, 25)}})
+		return s.create(ctx, h, map[string][]uuid.UUID{definition: {s.alertEpisode(ctx, tdb, h, definition, 30)}})
 	}
 	// Two warning alerts from different sources raise on breadth without starting early.
 	broad := func(name string) *ent.Situation {
@@ -271,7 +271,7 @@ func (s *SituationServiceSuite) TestCriticalCandidatesAreInvestigatedBeforeRaisi
 	ctx, _ := s.NewIdentity(tdb, "responder")
 	h := s.newFixture(tdb)
 	candidate := func(definition string, severity schematypes.SignalSeverity) *ent.Situation {
-		episode := s.alertEpisodeWithSeverity(ctx, tdb, h, definition, severity, 25)
+		episode := s.alertEpisodeWithSeverity(ctx, tdb, h, definition, severity, 30)
 		return s.create(ctx, h, map[string][]uuid.UUID{definition: {episode}})
 	}
 	critical := candidate("checkout-errors", schematypes.SignalSeverityCritical)
@@ -279,7 +279,8 @@ func (s *SituationServiceSuite) TestCriticalCandidatesAreInvestigatedBeforeRaisi
 	unknown := candidate("search-errors", schematypes.SignalSeverityUnknown)
 	watched := candidate("payment-errors", schematypes.SignalSeverityCritical)
 	muted := candidate("login-errors", schematypes.SignalSeverityCritical)
-	resolved := candidate("orders-errors", schematypes.SignalSeverityCritical)
+	resolvedEpisode := s.alertEpisodeWithSeverity(ctx, tdb, h, "orders-errors", schematypes.SignalSeverityCritical, 25)
+	resolved := s.create(ctx, h, map[string][]uuid.UUID{"orders-errors": {resolvedEpisode}})
 	s.resolve(ctx, tdb, h, "orders-errors", 25, 30)
 	for episodeID := range s.members(watched) {
 		episode, episodeErr := tdb.Client(ctx).AlertEpisode.Get(ctx, episodeID)
@@ -311,13 +312,13 @@ func (s *SituationServiceSuite) TestCriticalCandidatesAreInvestigatedBeforeRaisi
 // investigatedCandidate creates a critical candidate and evaluates it once its collection window has passed,
 // which starts its investigation. It returns the candidate and a function that changes its alert's evidence.
 func (s *SituationServiceSuite) investigatedCandidate(ctx context.Context, tdb rez.Database, h *situationServiceFixture) (*ent.Situation, func()) {
-	episode := s.alertEpisode(ctx, tdb, h, "checkout-errors", 25)
+	episode := s.alertEpisode(ctx, tdb, h, "checkout-errors", 30)
 	created := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {episode}})
 	h.clock.Advance(situations.CollectionWindow)
 	investigated, _ := s.evaluate(ctx, h, created.ID)
 	s.Require().NotNil(investigated.InvestigationID)
 	return investigated, func() {
-		s.alertEpisode(ctx, tdb, h, "checkout-errors", 25)
+		s.alertEpisode(ctx, tdb, h, "checkout-errors", 30)
 	}
 }
 

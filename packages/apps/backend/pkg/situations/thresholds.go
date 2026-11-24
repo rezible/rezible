@@ -48,7 +48,7 @@ const (
 	// NoveltyMaxOccurrences is the most earlier episodes of a definition for its alert to be novel.
 	NoveltyMaxOccurrences = 1
 	// SufficientHistoryAge is how long the tenant's alert history must be for baselines to count.
-	SufficientHistoryAge = 14 * 24 * time.Hour
+	SufficientHistoryAge = 7 * 24 * time.Hour
 	// NoveltyMinActive is how long a novel alert must have been active.
 	NoveltyMinActive = 5 * time.Minute
 	// PersistenceFactor multiplies a definition's median firing duration into its persistence threshold.
@@ -57,6 +57,9 @@ const (
 	PersistenceMin = 10 * time.Minute
 	// PersistenceNoBaseline is the active time for persistence without a baseline.
 	PersistenceNoBaseline = 30 * time.Minute
+	// PersistenceNoBaselineCritical is the active time for a critical alert to persist before the organization
+	// has sufficient history.
+	PersistenceNoBaselineCritical = 3 * time.Minute
 	// PastIncidentLookback is how far back an incident-linked situation of a source counts.
 	PastIncidentLookback = 90 * 24 * time.Hour
 	// AutoInvestigationLimit is the most investigations Rezible starts on its own per tenant within

@@ -272,8 +272,12 @@ func compareIDs(a, b uuid.UUID) int {
 }
 
 // persistenceThreshold is the active time at which a seeding alert persists: a multiple of its definition's
-// median firing duration with a baseline, otherwise a fixed time.
+// median firing duration with a baseline, a shorter fixed time for critical alerts before the organization
+// has sufficient history, otherwise a fixed time.
 func persistenceThreshold(alert *schematypes.SituationAlertFacts) time.Duration {
+	if !alert.Baseline.HasSufficientHistory && alert.Severity == schematypes.SignalSeverityCritical {
+		return PersistenceNoBaselineCritical
+	}
 	median := alert.Baseline.MedianDurationSeconds
 	if !alert.Baseline.HasSufficientHistory || median == nil {
 		return PersistenceNoBaseline

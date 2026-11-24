@@ -72,6 +72,13 @@ func TestCheckReasons(t *testing.T) {
 	}
 	seenTwice := func(alert *schematypes.SituationAlertFacts) { alert.Baseline.Occurrences = 2 }
 	fiveMinuteMedian := func(alert *schematypes.SituationAlertFacts) { alert.Baseline.MedianDurationSeconds = new(int64(300)) }
+	insufficientHistory := func(severity schematypes.SignalSeverity) func(*schematypes.SituationAlertFacts) {
+		return func(alert *schematypes.SituationAlertFacts) {
+			alert.Severity = severity
+			alert.Baseline.HasSufficientHistory = false
+			alert.Baseline.ObservedHistoryAgeDays = 2
+		}
+	}
 	cases := []struct {
 		name         string
 		observations []schematypes.SituationObservationFacts
@@ -135,6 +142,33 @@ func TestCheckReasons(t *testing.T) {
 			name:         "persistence without a baseline at its fixed time",
 			observations: []schematypes.SituationObservationFacts{activeAlert("o1", PersistenceNoBaseline)},
 			expect:       map[schematypes.SituationRaiseReason]expectation{schematypes.SituationRaiseReasonPersistence: {met: true}},
+		},
+		{
+			name:         "critical alert persists sooner before sufficient history",
+			observations: []schematypes.SituationObservationFacts{withAlert(activeAlert("o1", PersistenceNoBaselineCritical), insufficientHistory(schematypes.SignalSeverityCritical))},
+			expect:       map[schematypes.SituationRaiseReason]expectation{schematypes.SituationRaiseReasonPersistence: {met: true}},
+		},
+		{
+			name:         "critical alert before sufficient history does not persist below its threshold",
+			observations: []schematypes.SituationObservationFacts{withAlert(activeAlert("o1", PersistenceNoBaselineCritical-time.Second), insufficientHistory(schematypes.SignalSeverityCritical))},
+			expect:       map[schematypes.SituationRaiseReason]expectation{schematypes.SituationRaiseReasonPersistence: {}},
+		},
+		{
+			name:         "warning alert before sufficient history waits for the standard no-baseline time",
+			observations: []schematypes.SituationObservationFacts{withAlert(activeAlert("o1", PersistenceNoBaselineCritical), insufficientHistory(schematypes.SignalSeverityWarning))},
+			expect:       map[schematypes.SituationRaiseReason]expectation{schematypes.SituationRaiseReasonPersistence: {}},
+		},
+		{
+			name: "critical alert with sufficient history and no median waits for the standard no-baseline time",
+			observations: []schematypes.SituationObservationFacts{withAlert(activeAlert("o1", PersistenceNoBaselineCritical), func(alert *schematypes.SituationAlertFacts) {
+				alert.Severity = schematypes.SignalSeverityCritical
+			})},
+			expect: map[schematypes.SituationRaiseReason]expectation{schematypes.SituationRaiseReasonPersistence: {}},
+		},
+		{
+			name:         "watch-only critical alert before sufficient history stays unmet",
+			observations: []schematypes.SituationObservationFacts{withAttention(withAlert(activeAlert("o1", PersistenceNoBaselineCritical), insufficientHistory(schematypes.SignalSeverityCritical)), ssa.LevelWatchOnly)},
+			expect:       map[schematypes.SituationRaiseReason]expectation{schematypes.SituationRaiseReasonPersistence: {}},
 		},
 		{
 			name:         "persistence with a baseline at a multiple of the median",
