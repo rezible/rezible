@@ -634,22 +634,33 @@ func (s *AiRuntimeSuite) TestListChanges() {
 	ctx := s.T().Context()
 	h := s.newInvestigationHarness()
 	deployedAt := time.Date(2026, 6, 1, 9, 30, 0, 0, time.UTC)
-	deployment := rez.ChangePoint{ChangePoint: &ent.ChangePoint{ID: uuid.New()}, Involvement: &ent.ChangePointInvolvement{EvidenceID: uuid.New()}}
+	production := &ent.Environment{ID: uuid.New(), DisplayName: "Production"}
+	deployment := rez.ChangePoint{
+		ChangePoint: &ent.ChangePoint{ID: uuid.New(), Edges: ent.ChangePointEdges{Environment: production}},
+		Involvement: &ent.ChangePointInvolvement{EvidenceID: uuid.New()},
+	}
+	staging := &ent.Environment{ID: uuid.New(), DisplayName: "Staging"}
+	stagingDeployment := rez.ChangePoint{
+		ChangePoint: &ent.ChangePoint{ID: uuid.New(), Edges: ent.ChangePointEdges{Environment: staging}},
+		Involvement: &ent.ChangePointInvolvement{EvidenceID: uuid.New()},
+	}
+	euID, stagingEUID := uuid.New(), uuid.New()
 	change := rez.ChangePoint{ChangePoint: &ent.ChangePoint{ID: uuid.New()}, Involvement: &ent.ChangePointInvolvement{EvidenceID: uuid.New()}}
 
 	serviceID := uuid.New()
 	service := &ent.KnowledgeEntity{ID: serviceID, Category: kne.CategoryContainer, Kind: "service"}
 	h.knowledge.EXPECT().GetEntity(mock.Anything, serviceID, rez.KnowledgeEntityExpand{}).Return(service, nil)
 	params := rez.ListServiceChangesParams{
-		ServiceEntityID: serviceID,
-		Start:           deployedAt.Add(-time.Hour),
-		End:             deployedAt.Add(time.Hour),
+		ServiceEntityID:  serviceID,
+		Start:            deployedAt.Add(-time.Hour),
+		End:              deployedAt.Add(time.Hour),
+		EnvironmentScope: &rez.EnvironmentScope{EnvironmentID: production.ID, SegmentIDs: []uuid.UUID{euID, uuid.Nil}},
 	}
 	repositoryID := uuid.New()
 	listed := &rez.ServiceChanges{Deployments: []rez.ServiceDeployment{{
 		Deployment:                deployment,
 		DeployedAt:                deployedAt,
-		Environment:               "production",
+		Relation:                  rez.EnvironmentScopeMayOverlap,
 		Status:                    "succeeded",
 		Sha:                       "abc123",
 		Version:                   "v42",
@@ -666,11 +677,19 @@ func (s *AiRuntimeSuite) TestListChanges() {
 			Link:     rez.MergedChangeLinkMergeCommit,
 		}},
 	}}}
+	listed.OtherEnvironments = []rez.ServiceDeployment{{
+		Deployment: stagingDeployment,
+		DeployedAt: deployedAt,
+		Segment:    &rez.EnvironmentScopeSegment{ID: stagingEUID, Path: []string{"EU", "Cell 3"}},
+		Relation:   rez.EnvironmentScopeDifferent,
+	}}
 	h.changePoints.EXPECT().ListServiceChanges(mock.Anything, params).Return(listed, nil)
 	input := rezai.ListChangesArgs{
-		Service: serviceID.String(),
-		Start:   params.Start.Format(time.RFC3339),
-		End:     params.End.Format(time.RFC3339),
+		Service:     serviceID.String(),
+		Start:       params.Start.Format(time.RFC3339),
+		End:         params.End.Format(time.RFC3339),
+		Environment: production.ID.String(),
+		Segments:    []string{euID.String(), ""},
 	}
 	var result rezai.TextToolResult
 	s.runInvestigationToolResult(ctx, h, rezai.ListChangesTool.Name(), input, &result)
@@ -678,7 +697,7 @@ func (s *AiRuntimeSuite) TestListChanges() {
 	for _, ref := range []uuid.UUID{deployment.Involvement.EvidenceID, change.Involvement.EvidenceID} {
 		s.Contains(result.Text, ref.String())
 	}
-	for _, field := range []string{"production", "succeeded", "abc123", "v42", "https://ci.example.com/42", "acme/checkout", "merge_commit", "7", "Shrink the payments pool", "alice"} {
+	for _, field := range []string{`environment_scope="Production · segment not stated" relation=may_overlap`, `environment_scope="Staging · EU / Cell 3" segment=` + stagingEUID.String() + ` relation=different`, "succeeded", "abc123", "v42", "https://ci.example.com/42", "acme/checkout", "merge_commit", "7", "Shrink the payments pool", "alice"} {
 		s.Contains(result.Text, field)
 	}
 	// Not a provider read: the provider read service mock expects no calls.
@@ -690,6 +709,14 @@ func (s *AiRuntimeSuite) TestListChanges() {
 		var invalid map[string]any
 		s.runInvestigationToolResult(ctx, h, rezai.ListChangesTool.Name(), input, &invalid)
 		s.requireErrorResult(invalid, "not a known service")
+	})
+
+	s.Run("segments without an environment", func() {
+		withoutEnvironment := input
+		withoutEnvironment.Environment = ""
+		var invalid map[string]any
+		s.runInvestigationToolResult(ctx, h, rezai.ListChangesTool.Name(), withoutEnvironment, &invalid)
+		s.requireErrorResult(invalid, "need an environment")
 	})
 }
 
@@ -812,7 +839,7 @@ type signalMetricFixture struct {
 	reader    *fakeMetricReader
 	alertID   uuid.UUID
 	episodeID uuid.UUID
-	metric    *rez.AlertEpisodeMetric
+	metric    *rez.ObservationMetric
 	openedAt  time.Time
 }
 
@@ -826,21 +853,21 @@ func (s *AiRuntimeSuite) newSignalMetricFixture() *signalMetricFixture {
 		alertID:   uuid.New(),
 		episodeID: uuid.New(),
 		openedAt:  openedAt,
-		metric: &rez.AlertEpisodeMetric{
-			AlertName:        "CheckoutHighErrorRate",
+		metric: &rez.ObservationMetric{
+			SourceName:       "CheckoutHighErrorRate",
 			Expression:       testAlertExpression,
 			ExpressionOrigin: "http://prometheus:9090",
 			StartedAt:        openedAt.Add(-10 * time.Minute),
-			FiringLabels:     []map[string]string{{"service": "checkout-api"}},
+			ActiveLabels:     []map[string]string{{"service": "checkout-api"}},
 		},
 	}
-	h.invocation.situationAlerts[f.alertID] = f.episodeID
+	h.invocation.metricSources[f.alertID] = rez.SituationObservationRef{AlertEpisodeID: f.episodeID}
 	return f
 }
 
 // expectAlert makes the alert's episode readable once, with the given installations.
 func (f *signalMetricFixture) expectAlert(installed ...rez.InstalledIntegration) {
-	f.h.alerts.EXPECT().GetAlertEpisodeMetric(mock.Anything, f.episodeID).Return(f.metric, nil).Once()
+	f.h.situations.EXPECT().ReadObservationMetric(mock.Anything, rez.SituationObservationRef{AlertEpisodeID: f.episodeID}).Return(f.metric, nil).Once()
 	f.h.integrations.EXPECT().ListAllInstalled(mock.Anything).Return(installed, nil).Maybe()
 }
 
@@ -873,7 +900,7 @@ func (s *AiRuntimeSuite) TestSignalMetricRefusalsDoNotCount() {
 		"nothing left after the cut": {
 			setup: func(f *signalMetricFixture) []rez.InstalledIntegration {
 				f.metric.StartedAt = f.openedAt.Add(-30 * time.Hour)
-				f.metric.ClosedAt = new(f.openedAt.Add(-26 * time.Hour))
+				f.metric.FinishedAt = new(f.openedAt.Add(-26 * time.Hour))
 				return []rez.InstalledIntegration{f.reader}
 			},
 			text: "The range has no time within this situation's read window.",
@@ -1071,8 +1098,8 @@ func (s *AiRuntimeSuite) TestSignalMetricRanges() {
 	s.Run("a one-sided bound past the episode default does not block a retry", func() {
 		f := s.newSignalMetricFixture()
 		closedAt := f.openedAt.Add(30 * time.Minute)
-		f.metric.ClosedAt = &closedAt
-		f.h.alerts.EXPECT().GetAlertEpisodeMetric(mock.Anything, f.episodeID).Return(f.metric, nil).Times(2)
+		f.metric.FinishedAt = &closedAt
+		f.h.situations.EXPECT().ReadObservationMetric(mock.Anything, rez.SituationObservationRef{AlertEpisodeID: f.episodeID}).Return(f.metric, nil).Times(2)
 		f.h.integrations.EXPECT().ListAllInstalled(mock.Anything).Return([]rez.InstalledIntegration{f.reader}, nil).Once()
 		f.h.providerReads.EXPECT().StartProviderRead(mock.Anything, mock.Anything).Return(&ent.AgentProviderRead{ID: uuid.New()}, 1, nil).Once()
 		f.h.providerReads.EXPECT().FinishProviderRead(mock.Anything, mock.Anything).Return(nil).Once()
@@ -1119,7 +1146,7 @@ func (s *AiRuntimeSuite) TestSignalMetricRunsTheAlertExpression() {
 	s.Require().Len(f.reader.queried(), 1)
 	query := f.reader.queried()[0]
 	s.Equal(testAlertExpression, query.Query, "the expression is sent exactly as stated")
-	s.Equal(f.metric.FiringLabels, query.KeepFirst, "series matching a firing instance are kept first")
+	s.Equal(f.metric.ActiveLabels, query.KeepFirst, "series matching a firing instance are kept first")
 	points := int(f.h.clock.Now().Sub(start) / query.Step)
 	s.True(points > rezai.SignalMetricPoints/2 && points <= rezai.SignalMetricPoints, "the step gives about %d points, not %d", rezai.SignalMetricPoints, points)
 
@@ -1171,6 +1198,7 @@ func (s *AiRuntimeSuite) introduceAlerts(ctx context.Context, f *signalMetricFix
 			Title:     fmt.Sprintf("Alert %02d", index),
 			Source:    &rez.SituationObservationEnvelopeSource{ID: uuid.New(), EntityID: new(alertID)},
 			StartedAt: f.metric.StartedAt,
+			HasMetric: true,
 		}
 	}
 	f.h.expectSituation(situation)
@@ -1186,7 +1214,7 @@ func (s *AiRuntimeSuite) TestSignalMetricReadsAnAlertLeftOutOfTheIntroduction() 
 	ctx := s.T().Context()
 	f := s.newSignalMetricFixture()
 	// The introduction decides which alerts can be read.
-	clear(f.h.invocation.situationAlerts)
+	clear(f.h.invocation.metricSources)
 	alerts := map[uuid.UUID]uuid.UUID{f.alertID: f.episodeID}
 	order := []uuid.UUID{f.alertID}
 	for range introductionListLimit {
@@ -1221,7 +1249,7 @@ func (s *AiRuntimeSuite) TestSignalMetricReadsAnAlertLeftOutOfTheIntroduction() 
 func (s *AiRuntimeSuite) TestSignalMetricNotOfferedWithoutReadableAlerts() {
 	ctx := s.T().Context()
 	f := s.newSignalMetricFixture()
-	clear(f.h.invocation.situationAlerts)
+	clear(f.h.invocation.metricSources)
 
 	introduction := s.introduceAlerts(ctx, f, nil, nil)
 

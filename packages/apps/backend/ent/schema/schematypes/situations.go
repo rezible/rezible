@@ -12,6 +12,11 @@ type SituationObservationKind string
 
 const SituationObservationKindAlertEpisode SituationObservationKind = "alert_episode"
 
+// ObservationSourceKind is what kind of producer owns an observation source.
+type ObservationSourceKind string
+
+const ObservationSourceKindAlertDefinition ObservationSourceKind = "alert_definition"
+
 // SituationObservationRef names what one observation is of, with one field per observation kind mirroring
 // the observation's reference columns. A valid reference sets exactly one field. It is comparable, so it keys
 // maps.

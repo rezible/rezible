@@ -23,7 +23,7 @@ var linkingTestTime = time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
 
 // alertServiceObservation is the service observation an alerting installation makes for a label value.
 func alertServiceObservation(installation string, label string) projections.EntityObservation {
-	name := projections.NormalizeServiceName(label)
+	name := projections.NormalizeString(label)
 	return projections.EntityObservation{
 		Ref: rez.ProviderResourceRef{
 			Provider:          "provider-a",
@@ -151,7 +151,7 @@ func (s *ProjectionServiceSuite) projectServiceComponent(ctx context.Context, td
 		Kind:        "service",
 		DisplayName: name,
 		LinkingAttributes: projections.LinkingAttributes{
-			projections.LinkingAttributeServiceName: projections.NormalizeServiceName(name),
+			projections.LinkingAttributeServiceName: projections.NormalizeString(name),
 		},
 	}
 	encoded, encodeErr := projections.EncodeAttributes(attrs)

@@ -18,15 +18,15 @@ const (
 	integrationName = "webhook"
 )
 
-var capabilities = []string{"deployments"}
+var capabilities = []string{integrations.CapabilityDeployments, integrations.CapabilityEnvironments}
 
 type Integration struct {
 	webhookHandler http.Handler
 }
 
-func MakeIntegration(clock rez.Clock, events rez.ProviderEventPipelineService, installations rez.IntegrationInstallationLookup) (*Integration, error) {
+func MakeIntegration(clock rez.Clock, events rez.ProviderEventPipelineService, installations rez.IntegrationInstallationLookup, environments rez.EnvironmentResolver) (*Integration, error) {
 	i := &Integration{
-		webhookHandler: newWebhookHandler(clock, events, installations),
+		webhookHandler: newWebhookHandler(clock, events, installations, environments),
 	}
 	return i, nil
 }

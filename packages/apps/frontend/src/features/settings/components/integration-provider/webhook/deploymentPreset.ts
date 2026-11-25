@@ -39,7 +39,11 @@ export const deploymentReportFields: DeploymentReportField[] = [
 	},
 	{
 		name: "environment",
-		rule: "Required, at most 200 characters, and must contain a letter or digit. Matched the same way as service.",
+		rule: "Required unless the installation has a default environment, at most 200 characters, and must contain a letter or digit. Normalized the same way as service, it must be an alias of one of the organization's environments.",
+	},
+	{
+		name: "segment",
+		rule: "Optional, at most 200 characters. Where in the environment the deployment landed, such as a region or cell, matched against the environment's segment aliases. A value that names no segment is recorded without one.",
 	},
 	{ name: "status", rule: "Required. One of started, succeeded or failed." },
 	{

@@ -7,14 +7,18 @@ import (
 	"entgo.io/ent/dialect/sql"
 	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/google/uuid"
+	"github.com/riverqueue/river"
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	osc "github.com/rezible/rezible/ent/observationscope"
+	obsrc "github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/predicate"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	sitobs "github.com/rezible/rezible/ent/situationobservation"
 	"github.com/rezible/rezible/pkg/errs"
+	"github.com/rezible/rezible/pkg/execution"
+	"github.com/rezible/rezible/pkg/jobs"
 )
 
 // The methods in this file, with ent.SituationObservation.Ref, are where an observation reference meets the
@@ -132,6 +136,25 @@ func (s *SituationService) refsByKind(refs []rez.SituationObservationRef) (map[s
 // LoadObservations describes the observations by reference, each from the source of its kind. An unknown
 // kind or observation is invalid input.
 func (s *SituationService) LoadObservations(ctx context.Context, refs []rez.SituationObservationRef, opts rez.LoadSituationObservationsOptions) (map[rez.SituationObservationRef]rez.SituationObservation, error) {
+	opts.EnvelopeOnly = false
+	return s.loadObservations(ctx, refs, opts)
+}
+
+// LoadObservationEnvelopes describes the observations for display by reference, each from the source of its
+// kind, without their evidence. An unknown kind or observation is invalid input.
+func (s *SituationService) LoadObservationEnvelopes(ctx context.Context, refs []rez.SituationObservationRef) (map[rez.SituationObservationRef]rez.SituationObservationEnvelope, error) {
+	observations, loadErr := s.loadObservations(ctx, refs, rez.LoadSituationObservationsOptions{EnvelopeOnly: true})
+	if loadErr != nil {
+		return nil, loadErr
+	}
+	envelopes := make(map[rez.SituationObservationRef]rez.SituationObservationEnvelope, len(observations))
+	for ref, observation := range observations {
+		envelopes[ref] = observation.SituationObservationEnvelope
+	}
+	return envelopes, nil
+}
+
+func (s *SituationService) loadObservations(ctx context.Context, refs []rez.SituationObservationRef, opts rez.LoadSituationObservationsOptions) (map[rez.SituationObservationRef]rez.SituationObservation, error) {
 	byKind, kindsErr := s.refsByKind(refs)
 	if kindsErr != nil {
 		return nil, kindsErr
@@ -152,27 +175,76 @@ func (s *SituationService) LoadObservations(ctx context.Context, refs []rez.Situ
 	return observations, nil
 }
 
-// LoadObservationEnvelopes describes the observations for display by reference, each from the source of its
-// kind. An unknown kind or observation is invalid input.
-func (s *SituationService) LoadObservationEnvelopes(ctx context.Context, refs []rez.SituationObservationRef) (map[rez.SituationObservationRef]rez.SituationObservationEnvelope, error) {
-	byKind, kindsErr := s.refsByKind(refs)
-	if kindsErr != nil {
-		return nil, kindsErr
+// ReadObservationMetric reads the metric of the observation's source through the source of its kind.
+func (s *SituationService) ReadObservationMetric(ctx context.Context, ref rez.SituationObservationRef) (*rez.ObservationMetric, error) {
+	metrics, hasMetrics := s.sources[ref.Kind()].(rez.SituationObservationMetricSource)
+	if !hasMetrics {
+		return nil, fmt.Errorf("%w: %q observations have no metric", errs.ErrInvalidInput, ref.Kind())
 	}
-	envelopes := make(map[rez.SituationObservationRef]rez.SituationObservationEnvelope, len(refs))
-	for kind, kindRefs := range byKind {
-		loaded, loadErr := s.sources[kind].LoadObservationEnvelopes(ctx, kindRefs)
-		if loadErr != nil {
-			return nil, fmt.Errorf("load %s observation envelopes: %w", kind, loadErr)
+	return metrics.ReadObservationMetric(ctx, ref)
+}
+
+// observationSourceOf returns the observation source adapter for the producer owning source.
+func (s *SituationService) observationSourceOf(source *ent.ObservationSource) (rez.SituationObservationSource, error) {
+	var kind schematypes.SituationObservationKind
+	switch source.Kind() {
+	case schematypes.ObservationSourceKindAlertDefinition:
+		kind = schematypes.SituationObservationKindAlertEpisode
+	default:
+		return nil, fmt.Errorf("no situation observation source for observation source kind %q", source.Kind())
+	}
+	observationSource, found := s.sources[kind]
+	if !found {
+		return nil, fmt.Errorf("no situation observation source for observation kind %q", kind)
+	}
+	return observationSource, nil
+}
+
+func (s *SituationService) SetObservationSourceAttention(ctx context.Context, id uuid.UUID, level obsrc.AttentionLevel) (*ent.ObservationSource, error) {
+	if levelErr := obsrc.AttentionLevelValidator(level); levelErr != nil {
+		return nil, fmt.Errorf("%w: %w", errs.ErrInvalidInput, levelErr)
+	}
+	userID, hasUser := execution.GetContext(ctx).UserID()
+	if !hasUser {
+		return nil, fmt.Errorf("%w: setting observation source attention requires a user", errs.ErrForbidden)
+	}
+	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*ent.ObservationSource, error) {
+		// The producer reference never changes, so reading it takes no lock and leaves the producer's lock first.
+		querySource := tx.ObservationSource.Query().
+			Where(obsrc.ID(id)).
+			Select(obsrc.FieldAlertDefinitionID)
+		source, sourceErr := querySource.Only(ctx)
+		if sourceErr != nil {
+			return nil, fmt.Errorf("query observation source: %w", sourceErr)
 		}
-		for _, envelope := range loaded {
-			envelopes[envelope.Ref] = envelope
+		observationSource, kindErr := s.observationSourceOf(source)
+		if kindErr != nil {
+			return nil, kindErr
 		}
-	}
-	if len(envelopes) != mapset.NewSet(refs...).Cardinality() {
-		return nil, fmt.Errorf("%w: observation not found", errs.ErrInvalidInput)
-	}
-	return envelopes, nil
+		unclosed, lockErr := observationSource.LockSourceObservations(ctx, id)
+		if lockErr != nil {
+			return nil, lockErr
+		}
+		updateAttention := tx.ObservationSource.Update().
+			Where(obsrc.ID(id), obsrc.AttentionLevelNEQ(level)).
+			SetAttentionLevel(level).
+			SetAttentionSetAt(s.clock.Now()).
+			SetAttentionSetByUserID(userID)
+		updated, updateErr := updateAttention.Save(ctx)
+		if updateErr != nil {
+			return nil, fmt.Errorf("update observation source attention: %w", updateErr)
+		}
+		if updated > 0 && len(unclosed) > 0 {
+			notifications := make([]river.InsertManyParams, len(unclosed))
+			for i, ref := range unclosed {
+				notifications[i] = river.InsertManyParams{Args: jobs.ProcessSituationObservation{Ref: ref}}
+			}
+			if _, insertErr := s.jobs.InsertMany(ctx, notifications); insertErr != nil {
+				return nil, fmt.Errorf("insert process situation observation jobs: %w", insertErr)
+			}
+		}
+		return tx.ObservationSource.Get(ctx, id)
+	})
 }
 
 // LoadObservationScopes returns the stored scopes of the observations by reference, with their entities and

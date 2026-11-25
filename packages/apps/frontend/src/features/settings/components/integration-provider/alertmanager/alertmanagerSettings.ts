@@ -11,6 +11,9 @@ export const defaultServiceLabels = ["service", "service_name", "app", "app_kube
 // The backend's labels when an installation has no environment_labels setting.
 export const defaultEnvironmentLabels = ["environment", "env"];
 
+// The backend reads no segment label when an installation has no segment_labels setting.
+const defaultSegmentLabels: string[] = [];
+
 const labelNamePattern = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
 // Labels are edited as text: names separated by commas, spaces or new lines.
@@ -36,6 +39,7 @@ const labelNamesText = z.string().superRefine((text, ctx) => {
 const alertmanagerSettingsSchema = z.object({
 	serviceLabels: labelNamesText,
 	environmentLabels: labelNamesText,
+	segmentLabels: labelNamesText,
 });
 
 export type AlertmanagerSettings = z.infer<typeof alertmanagerSettingsSchema>;
@@ -55,6 +59,7 @@ export const alertmanagerSettings: IntegrationSettingsDefinition<AlertmanagerSet
 		environmentLabels: readLabelNames(userSettings.environment_labels, defaultEnvironmentLabels).join(
 			", "
 		),
+		segmentLabels: readLabelNames(userSettings.segment_labels, defaultSegmentLabels).join(", "),
 	}),
 
 	// An empty list is saved explicitly: it turns the lookup off rather than restoring the defaults.
@@ -62,6 +67,7 @@ export const alertmanagerSettings: IntegrationSettingsDefinition<AlertmanagerSet
 		...userSettings,
 		service_labels: parseLabelNames(values.serviceLabels),
 		environment_labels: parseLabelNames(values.environmentLabels),
+		segment_labels: parseLabelNames(values.segmentLabels),
 	}),
 };
 

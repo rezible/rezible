@@ -59,20 +59,6 @@ func (_c *AlertInstanceCreate) SetLabels(v map[string]string) *AlertInstanceCrea
 	return _c
 }
 
-// SetEnvironment sets the "environment" field.
-func (_c *AlertInstanceCreate) SetEnvironment(v string) *AlertInstanceCreate {
-	_c.mutation.SetEnvironment(v)
-	return _c
-}
-
-// SetNillableEnvironment sets the "environment" field if the given value is not nil.
-func (_c *AlertInstanceCreate) SetNillableEnvironment(v *string) *AlertInstanceCreate {
-	if v != nil {
-		_c.SetEnvironment(*v)
-	}
-	return _c
-}
-
 // SetSummary sets the "summary" field.
 func (_c *AlertInstanceCreate) SetSummary(v string) *AlertInstanceCreate {
 	_c.mutation.SetSummary(v)
@@ -354,10 +340,6 @@ func (_c *AlertInstanceCreate) createSpec() (*AlertInstance, *sqlgraph.CreateSpe
 		_spec.SetField(alertinstance.FieldLabels, field.TypeJSON, value)
 		_node.Labels = value
 	}
-	if value, ok := _c.mutation.Environment(); ok {
-		_spec.SetField(alertinstance.FieldEnvironment, field.TypeString, value)
-		_node.Environment = value
-	}
 	if value, ok := _c.mutation.Summary(); ok {
 		_spec.SetField(alertinstance.FieldSummary, field.TypeString, value)
 		_node.Summary = value
@@ -523,24 +505,6 @@ func (u *AlertInstanceUpsert) UpdateLabels() *AlertInstanceUpsert {
 // ClearLabels clears the value of the "labels" field.
 func (u *AlertInstanceUpsert) ClearLabels() *AlertInstanceUpsert {
 	u.SetNull(alertinstance.FieldLabels)
-	return u
-}
-
-// SetEnvironment sets the "environment" field.
-func (u *AlertInstanceUpsert) SetEnvironment(v string) *AlertInstanceUpsert {
-	u.Set(alertinstance.FieldEnvironment, v)
-	return u
-}
-
-// UpdateEnvironment sets the "environment" field to the value that was provided on create.
-func (u *AlertInstanceUpsert) UpdateEnvironment() *AlertInstanceUpsert {
-	u.SetExcluded(alertinstance.FieldEnvironment)
-	return u
-}
-
-// ClearEnvironment clears the value of the "environment" field.
-func (u *AlertInstanceUpsert) ClearEnvironment() *AlertInstanceUpsert {
-	u.SetNull(alertinstance.FieldEnvironment)
 	return u
 }
 
@@ -721,27 +685,6 @@ func (u *AlertInstanceUpsertOne) UpdateLabels() *AlertInstanceUpsertOne {
 func (u *AlertInstanceUpsertOne) ClearLabels() *AlertInstanceUpsertOne {
 	return u.Update(func(s *AlertInstanceUpsert) {
 		s.ClearLabels()
-	})
-}
-
-// SetEnvironment sets the "environment" field.
-func (u *AlertInstanceUpsertOne) SetEnvironment(v string) *AlertInstanceUpsertOne {
-	return u.Update(func(s *AlertInstanceUpsert) {
-		s.SetEnvironment(v)
-	})
-}
-
-// UpdateEnvironment sets the "environment" field to the value that was provided on create.
-func (u *AlertInstanceUpsertOne) UpdateEnvironment() *AlertInstanceUpsertOne {
-	return u.Update(func(s *AlertInstanceUpsert) {
-		s.UpdateEnvironment()
-	})
-}
-
-// ClearEnvironment clears the value of the "environment" field.
-func (u *AlertInstanceUpsertOne) ClearEnvironment() *AlertInstanceUpsertOne {
-	return u.Update(func(s *AlertInstanceUpsert) {
-		s.ClearEnvironment()
 	})
 }
 
@@ -1105,27 +1048,6 @@ func (u *AlertInstanceUpsertBulk) UpdateLabels() *AlertInstanceUpsertBulk {
 func (u *AlertInstanceUpsertBulk) ClearLabels() *AlertInstanceUpsertBulk {
 	return u.Update(func(s *AlertInstanceUpsert) {
 		s.ClearLabels()
-	})
-}
-
-// SetEnvironment sets the "environment" field.
-func (u *AlertInstanceUpsertBulk) SetEnvironment(v string) *AlertInstanceUpsertBulk {
-	return u.Update(func(s *AlertInstanceUpsert) {
-		s.SetEnvironment(v)
-	})
-}
-
-// UpdateEnvironment sets the "environment" field to the value that was provided on create.
-func (u *AlertInstanceUpsertBulk) UpdateEnvironment() *AlertInstanceUpsertBulk {
-	return u.Update(func(s *AlertInstanceUpsert) {
-		s.UpdateEnvironment()
-	})
-}
-
-// ClearEnvironment clears the value of the "environment" field.
-func (u *AlertInstanceUpsertBulk) ClearEnvironment() *AlertInstanceUpsertBulk {
-	return u.Update(func(s *AlertInstanceUpsert) {
-		s.ClearEnvironment()
 	})
 }
 

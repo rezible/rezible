@@ -19,6 +19,7 @@ type (
 
 		UserSessionsHandler
 		OrganizationsHandler
+		EnvironmentsHandler
 		UsersHandler
 		TeamsHandler
 		IntegrationsHandler

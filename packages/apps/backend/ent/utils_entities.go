@@ -42,6 +42,14 @@ func (so *SituationObservation) Ref() schematypes.SituationObservationRef {
 	return ref
 }
 
+// Kind is the producer kind that owns the observation source, derived from its non-nil reference column.
+func (os *ObservationSource) Kind() schematypes.ObservationSourceKind {
+	if os.AlertDefinitionID != nil {
+		return schematypes.ObservationSourceKindAlertDefinition
+	}
+	return ""
+}
+
 func (vcs VideoConferences) GetPrimary() *VideoConference {
 	var active *VideoConference
 	var latest *VideoConference

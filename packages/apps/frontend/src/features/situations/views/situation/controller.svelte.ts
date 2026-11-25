@@ -169,6 +169,8 @@ export class SituationController {
 	situationUnavailable = $derived(isDefinitiveUnavailableError(this.situationQuery.error));
 	/** The loaded situation's UUID, which every other request uses. */
 	situationId = $derived(this.situation?.id);
+	/** A situation merges only into one in its environment. */
+	situationEnvironmentId = $derived(this.situation?.attributes.environment.id);
 	reference = $derived(this.situation?.attributes.reference);
 	/** The value links to this situation use: its reference once loaded, until then the URL value. */
 	linkRef = $derived(this.reference ?? this.ref);

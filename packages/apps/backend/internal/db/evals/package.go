@@ -27,6 +27,8 @@ var Package = do.Package(
 			do.MustInvoke[rez.Clock](i),
 			do.MustInvoke[rez.AuthSessionService](i),
 			do.MustInvoke[rez.IntegrationService](i),
+			do.MustInvoke[rez.EnvironmentService](i),
+			do.MustInvoke[rez.EnvironmentResolver](i),
 			do.MustInvoke[rez.ProviderEventIngester](i),
 			do.MustInvoke[rez.EventProjectionService](i),
 			do.MustInvoke[rez.SituationObservationService](i),

@@ -1,6 +1,7 @@
 package webhook
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -42,7 +43,7 @@ type deploymentReport struct {
 // Later reports replace all earlier fields and involvement, including omitted values.
 type deploymentPreset struct{}
 
-func (deploymentPreset) MapDelivery(integrationID uuid.UUID, body []byte, receivedAt time.Time) (*rez.ProviderEvent, error) {
+func (deploymentPreset) MapDelivery(ctx context.Context, environments rez.EnvironmentResolver, integrationID uuid.UUID, body []byte, receivedAt time.Time) (*rez.ProviderEvent, error) {
 	var fields reportFields
 	if decodeErr := json.Unmarshal(body, &fields); decodeErr != nil || fields == nil {
 		return nil, &fieldError{field: "body", reason: "must be a JSON object"}
@@ -56,6 +57,16 @@ func (deploymentPreset) MapDelivery(integrationID uuid.UUID, body []byte, receiv
 	report, mapErr := m.mapReport()
 	if mapErr != nil {
 		return nil, mapErr
+	}
+	// Every report is resolved, a finish too, so one sent after its alias was removed is rejected and can be
+	// sent again once the alias is restored.
+	resolved, resolveErr := environments.ResolveEnvironmentScopes(ctx, integrationID, []rez.ReportedEnvironmentScope{report.Deployment.EnvironmentScope.Reported})
+	if resolveErr != nil {
+		return nil, fmt.Errorf("resolve deployment environment scope: %w", resolveErr)
+	}
+	report.Deployment.EnvironmentScope = resolved[0]
+	if rejection := unresolvedEnvironmentScopeError(report.Deployment.EnvironmentScope); rejection != nil {
+		return nil, rejection
 	}
 	encoded, encodeErr := json.Marshal(report)
 	if encodeErr != nil {
@@ -153,9 +164,13 @@ func (m *reportMapper) mapReport() (*deploymentReport, error) {
 	if serviceErr != nil {
 		return nil, serviceErr
 	}
-	environmentValue, environmentName, environmentErr := m.name("environment")
+	environmentValue, environmentErr := m.boundedOptional("environment")
 	if environmentErr != nil {
 		return nil, environmentErr
+	}
+	segment, segmentErr := m.boundedOptional("segment")
+	if segmentErr != nil {
+		return nil, segmentErr
 	}
 	status, statusErr := m.status()
 	if statusErr != nil {
@@ -166,10 +181,15 @@ func (m *reportMapper) mapReport() (*deploymentReport, error) {
 		ExternalID: externalID,
 		Status:     status,
 		Service:    m.serviceObservation(serviceValue, serviceName),
-		Environment: projections.Environment{
-			Name:        environmentName,
-			DisplayName: environmentValue,
+		EnvironmentScope: rez.EventEnvironmentScope{
+			Reported: rez.ReportedEnvironmentScope{
+				Environment:      environmentValue,
+				EnvironmentField: "environment",
+			},
 		},
+	}
+	if segment != "" {
+		attrs.EnvironmentScope.Reported.Segments = []string{segment}
 	}
 	if repositoryErr := m.repository(&attrs); repositoryErr != nil {
 		return nil, repositoryErr
@@ -181,11 +201,35 @@ func (m *reportMapper) mapReport() (*deploymentReport, error) {
 		return nil, timesErr
 	}
 
+	environmentName := projections.NormalizeString(environmentValue)
 	report := &deploymentReport{
-		DeploymentRef: deploymentRef(serviceName, environmentName, externalID),
+		DeploymentRef: deploymentRef(serviceName, environmentName, externalID, projections.NormalizeString(segment)),
 		Deployment:    attrs,
 	}
 	return report, nil
+}
+
+// unresolvedEnvironmentScopeError rejects a report whose environment resolved to none, naming what it reported.
+func unresolvedEnvironmentScopeError(envScope rez.EventEnvironmentScope) *fieldError {
+	if envScope.Resolved != nil {
+		return nil
+	}
+	if envScope.Reported.Environment == "" {
+		return &fieldError{field: "environment", reason: "is required: the installation has no default environment"}
+	}
+	return &fieldError{field: "environment", reason: fmt.Sprintf("%q is not an alias of any of the organization's environments", envScope.Reported.Environment)}
+}
+
+// boundedOptional reads an optional name field, empty when it is absent.
+func (m *reportMapper) boundedOptional(field string) (string, error) {
+	value, valueErr := m.fields.optional(field)
+	if valueErr != nil {
+		return "", valueErr
+	}
+	if utf8.RuneCountInString(value) > maxNameLength {
+		return "", &fieldError{field: field, reason: fmt.Sprintf("must be at most %d characters", maxNameLength)}
+	}
+	return value, nil
 }
 
 // name reads a required name field, returning its value and normalized name.
@@ -197,7 +241,7 @@ func (m *reportMapper) name(field string) (string, string, error) {
 	if utf8.RuneCountInString(value) > maxNameLength {
 		return "", "", &fieldError{field: field, reason: fmt.Sprintf("must be at most %d characters", maxNameLength)}
 	}
-	normalized := projections.NormalizeServiceName(value)
+	normalized := projections.NormalizeString(value)
 	if normalized == "" {
 		return "", "", &fieldError{field: field, reason: "must contain a letter or digit"}
 	}
@@ -342,10 +386,11 @@ func (m *reportMapper) time(field string) (*time.Time, error) {
 	return &parsed, nil
 }
 
-// deploymentRef identifies a deployment by its normalized service and environment and the caller's ID:
-// `deployment:` and the SHA-256 hex digest of the JSON-encoded tuple.
-func deploymentRef(serviceName, environmentName, externalID string) string {
-	encoded, encodeErr := json.Marshal([]string{serviceName, environmentName, externalID})
+// deploymentRef identifies a deployment by its normalized service and reported environment, the caller's ID
+// and its normalized reported segment, empty when it states none: `deployment:` and the SHA-256 hex
+// digest of the JSON-encoded tuple.
+func deploymentRef(serviceName, environmentName, externalID, segment string) string {
+	encoded, encodeErr := json.Marshal([]string{serviceName, environmentName, externalID, segment})
 	if encodeErr != nil {
 		// Strings always encode.
 		panic(fmt.Sprintf("encode deployment identity: %v", encodeErr))

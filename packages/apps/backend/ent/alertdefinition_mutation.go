@@ -665,42 +665,6 @@ func (m *AlertDefinitionMutation) ResetMetadataEventRef() {
 	m.metadata_event_ref = nil
 }
 
-// SetObservationSourceID sets the "observation_source_id" field.
-func (m *AlertDefinitionMutation) SetObservationSourceID(u uuid.UUID) {
-	m.observation_source = &u
-}
-
-// ObservationSourceID returns the value of the "observation_source_id" field in the mutation.
-func (m *AlertDefinitionMutation) ObservationSourceID() (r uuid.UUID, exists bool) {
-	v := m.observation_source
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldObservationSourceID returns the old "observation_source_id" field's value of the AlertDefinition entity.
-// If the AlertDefinition object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *AlertDefinitionMutation) OldObservationSourceID(ctx context.Context) (v uuid.UUID, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldObservationSourceID is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldObservationSourceID requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldObservationSourceID: %w", err)
-	}
-	return oldValue.ObservationSourceID, nil
-}
-
-// ResetObservationSourceID resets all changes to the "observation_source_id" field.
-func (m *AlertDefinitionMutation) ResetObservationSourceID() {
-	m.observation_source = nil
-}
-
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *AlertDefinitionMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -863,15 +827,27 @@ func (m *AlertDefinitionMutation) ResetEpisodes() {
 	m.removedepisodes = nil
 }
 
+// SetObservationSourceID sets the "observation_source" edge to the ObservationSource entity by id.
+func (m *AlertDefinitionMutation) SetObservationSourceID(id uuid.UUID) {
+	m.observation_source = &id
+}
+
 // ClearObservationSource clears the "observation_source" edge to the ObservationSource entity.
 func (m *AlertDefinitionMutation) ClearObservationSource() {
 	m.clearedobservation_source = true
-	m.clearedFields[alertdefinition.FieldObservationSourceID] = struct{}{}
 }
 
 // ObservationSourceCleared reports if the "observation_source" edge to the ObservationSource entity was cleared.
 func (m *AlertDefinitionMutation) ObservationSourceCleared() bool {
 	return m.clearedobservation_source
+}
+
+// ObservationSourceID returns the "observation_source" edge ID in the mutation.
+func (m *AlertDefinitionMutation) ObservationSourceID() (id uuid.UUID, exists bool) {
+	if m.observation_source != nil {
+		return *m.observation_source, true
+	}
+	return
 }
 
 // ObservationSourceIDs returns the "observation_source" edge IDs in the mutation.
@@ -924,7 +900,7 @@ func (m *AlertDefinitionMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AlertDefinitionMutation) Fields() []string {
-	fields := make([]string, 0, 12)
+	fields := make([]string, 0, 11)
 	if m.tenant != nil {
 		fields = append(fields, alertdefinition.FieldTenantID)
 	}
@@ -958,9 +934,6 @@ func (m *AlertDefinitionMutation) Fields() []string {
 	if m.metadata_event_ref != nil {
 		fields = append(fields, alertdefinition.FieldMetadataEventRef)
 	}
-	if m.observation_source != nil {
-		fields = append(fields, alertdefinition.FieldObservationSourceID)
-	}
 	return fields
 }
 
@@ -991,8 +964,6 @@ func (m *AlertDefinitionMutation) Field(name string) (ent.Value, bool) {
 		return m.MetadataObservedAt()
 	case alertdefinition.FieldMetadataEventRef:
 		return m.MetadataEventRef()
-	case alertdefinition.FieldObservationSourceID:
-		return m.ObservationSourceID()
 	}
 	return nil, false
 }
@@ -1024,8 +995,6 @@ func (m *AlertDefinitionMutation) OldField(ctx context.Context, name string) (en
 		return m.OldMetadataObservedAt(ctx)
 	case alertdefinition.FieldMetadataEventRef:
 		return m.OldMetadataEventRef(ctx)
-	case alertdefinition.FieldObservationSourceID:
-		return m.OldObservationSourceID(ctx)
 	}
 	return nil, fmt.Errorf("unknown AlertDefinition field %s", name)
 }
@@ -1111,13 +1080,6 @@ func (m *AlertDefinitionMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetMetadataEventRef(v)
-		return nil
-	case alertdefinition.FieldObservationSourceID:
-		v, ok := value.(uuid.UUID)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetObservationSourceID(v)
 		return nil
 	}
 	return fmt.Errorf("unknown AlertDefinition field %s", name)
@@ -1254,9 +1216,6 @@ func (m *AlertDefinitionMutation) ResetField(name string) error {
 		return nil
 	case alertdefinition.FieldMetadataEventRef:
 		m.ResetMetadataEventRef()
-		return nil
-	case alertdefinition.FieldObservationSourceID:
-		m.ResetObservationSourceID()
 		return nil
 	}
 	return fmt.Errorf("unknown AlertDefinition field %s", name)

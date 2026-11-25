@@ -44,8 +44,6 @@ type AlertDefinition struct {
 	MetadataObservedAt time.Time `json:"metadata_observed_at,omitempty"`
 	// provider_event_ref of that notification, which breaks ties
 	MetadataEventRef string `json:"metadata_event_ref,omitempty"`
-	// The source its episodes are observed from; created with the definition
-	ObservationSourceID uuid.UUID `json:"observation_source_id,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the AlertDefinitionQuery when eager-loading is set.
 	Edges        AlertDefinitionEdges `json:"edges"`
@@ -135,7 +133,7 @@ func (*AlertDefinition) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullString)
 		case alertdefinition.FieldMetadataObservedAt:
 			values[i] = new(sql.NullTime)
-		case alertdefinition.FieldID, alertdefinition.FieldObservationSourceID:
+		case alertdefinition.FieldID:
 			values[i] = new(uuid.UUID)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -226,12 +224,6 @@ func (_m *AlertDefinition) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field metadata_event_ref", values[i])
 			} else if value.Valid {
 				_m.MetadataEventRef = value.String
-			}
-		case alertdefinition.FieldObservationSourceID:
-			if value, ok := values[i].(*uuid.UUID); !ok {
-				return fmt.Errorf("unexpected type %T for field observation_source_id", values[i])
-			} else if value != nil {
-				_m.ObservationSourceID = *value
 			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
@@ -328,9 +320,6 @@ func (_m *AlertDefinition) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("metadata_event_ref=")
 	builder.WriteString(_m.MetadataEventRef)
-	builder.WriteString(", ")
-	builder.WriteString("observation_source_id=")
-	builder.WriteString(fmt.Sprintf("%v", _m.ObservationSourceID))
 	builder.WriteByte(')')
 	return builder.String()
 }

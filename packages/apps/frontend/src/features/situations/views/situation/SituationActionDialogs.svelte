@@ -83,6 +83,7 @@
 		<SituationPicker
 			label="Merge into"
 			excludeId={controller.situationId}
+			environmentId={controller.situationEnvironmentId}
 			value={controller.mergeTargetId}
 			onchange={controller.setMergeTarget}
 		/>

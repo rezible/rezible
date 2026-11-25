@@ -284,12 +284,14 @@ func (s *SituationServiceSuite) TestCriticalCandidatesAreInvestigatedBeforeRaisi
 	resolved := s.create(ctx, h, map[string][]uuid.UUID{"orders-errors": {resolvedEpisode}})
 	s.resolve(ctx, tdb, h, "orders-errors", 25, 30)
 	for episodeID := range s.members(watched) {
-		episode, episodeErr := tdb.Client(ctx).AlertEpisode.Query().
+		queryEpisode := tdb.Client(ctx).AlertEpisode.Query().
 			Where(ale.ID(episodeID)).
-			WithAlertDefinition().
-			Only(ctx)
+			WithAlertDefinition(func(q *ent.AlertDefinitionQuery) {
+				q.WithObservationSource()
+			})
+		episode, episodeErr := queryEpisode.Only(ctx)
 		s.Require().NoError(episodeErr)
-		_, watchErr := h.sources.SetObservationSourceAttention(ctx, episode.Edges.AlertDefinition.ObservationSourceID, obsrc.AttentionLevelWatchOnly)
+		_, watchErr := h.situations.SetObservationSourceAttention(ctx, episode.Edges.AlertDefinition.Edges.ObservationSource.ID, obsrc.AttentionLevelWatchOnly)
 		s.Require().NoError(watchErr)
 	}
 	_, muteErr := h.situations.SetSituationMute(ctx, muted.ID, &rez.SituationMute{Reason: sit.MuteReasonExpected})
@@ -466,6 +468,14 @@ func (s *SituationServiceSuite) TestEvaluationCountsPriorOutcomesOfSources() {
 	_, muteErr := h.situations.SetSituationMute(ctx, muted.ID, &rez.SituationMute{Reason: sit.MuteReasonNotNoteworthy})
 	s.Require().NoError(muteErr)
 
+	// One in a raised situation in another environment, which is not counted.
+	h.environmentID = s.stagingEnvironment(ctx, tdb)
+	elsewhere := s.alertEpisode(ctx, tdb, h, "checkout-errors", 25)
+	staged := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {elsewhere}})
+	_, raiseStagedErr := h.situations.RaiseSituation(ctx, staged.ID, rez.RaiseSituationParams{})
+	s.Require().NoError(raiseStagedErr)
+	h.environmentID = uuid.Nil
+
 	latest := s.alertEpisode(ctx, tdb, h, "checkout-errors", 30)
 	candidate := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {latest}})
 	h.clock.Advance(situations.CollectionWindow)
@@ -504,10 +514,10 @@ func (s *SituationServiceSuite) TestEvaluationRefreshesTheTargetInvestigationAft
 	merged, _ := s.evaluate(ctx, h, target.ID)
 	s.Equal(1, revisions(), "the moved evidence reaches the target's investigation")
 
-	observations, loadErr := h.alerts.LoadObservations(ctx, episodeRefs(moved), rez.LoadSituationObservationsOptions{})
+	observations, loadErr := h.situations.LoadObservations(ctx, episodeRefs(moved), rez.LoadSituationObservationsOptions{})
 	s.Require().NoError(loadErr)
 	s.Require().Len(observations, 1)
-	s.Equal(observations[0].Revision, s.members(merged)[moved].ObservedRevision)
+	s.Equal(observations[episodeRefs(moved)[0]].Revision, s.members(merged)[moved].ObservedRevision)
 
 	s.evaluate(ctx, h, target.ID)
 	s.Equal(1, revisions(), "evaluating again records nothing more")

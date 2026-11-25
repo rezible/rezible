@@ -25,6 +25,9 @@ type SchemaConfig struct {
 	DiscussionThread                          string // DiscussionThread table.
 	Document                                  string // Document table.
 	DocumentAccess                            string // DocumentAccess table.
+	Environment                               string // Environment table.
+	EnvironmentAlias                          string // EnvironmentAlias table.
+	EnvironmentSegment                        string // EnvironmentSegment table.
 	EventAnnotation                           string // EventAnnotation table.
 	Incident                                  string // Incident table.
 	IncidentLinkedIncidents                   string // Incident-linked_incidents->Incident table.
@@ -117,6 +120,7 @@ type SchemaConfig struct {
 	TeamMembership                            string // TeamMembership table.
 	Tenant                                    string // Tenant table.
 	Ticket                                    string // Ticket table.
+	UnresolvedEnvironmentAlias                string // UnresolvedEnvironmentAlias table.
 	User                                      string // User table.
 	UserTeams                                 string // User-teams->Team table.
 	UserWatchedOncallRosters                  string // User-watched_oncall_rosters->OncallRoster table.

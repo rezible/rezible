@@ -166,6 +166,7 @@ func (p *eventProcessor) processAlert() (ent.NormalizedEvents, error) {
 		EndedAt:                  payload.EndedAt,
 		ResolutionTimeoutSeconds: payload.ResolutionTimeoutSeconds,
 		ObservedEntities:         payload.ObservedEntities,
+		EnvironmentScope:         payload.EnvironmentScope,
 	}
 	encodedAttrs, encodeErr := projections.EncodeAttributes(attrs)
 	if encodeErr != nil {

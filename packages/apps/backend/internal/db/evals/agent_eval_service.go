@@ -15,22 +15,28 @@ import (
 	"github.com/rezible/rezible/ent"
 	at "github.com/rezible/rezible/ent/agentturn"
 	"github.com/rezible/rezible/pkg/execution"
+	"github.com/rezible/rezible/pkg/projections"
 )
 
 // scenarioEventSource is the provider event source of every scenario event.
 const scenarioEventSource = "scenario"
 
+// scopedKinds are the event kinds that happen in an environment, which ingestion resolves.
+var scopedKinds = mapset.NewSet(projections.KindAlertInstance, projections.KindDeployment)
+
 // AgentEvalService is the base agent harness: it runs a scenario's repetitions against the running
 // application, each in a new tenant, with events through the real pipeline and turns on the real workers, and
 // hands what is particular to the agent to its harness.
 type AgentEvalService struct {
-	db           rez.Database
-	clock        rez.Clock
-	auth         rez.AuthSessionService
-	integrations rez.IntegrationService
-	ingester     rez.ProviderEventIngester
-	projection   rez.EventProjectionService
-	harnesses    map[string]AgentHarness
+	db                  rez.Database
+	clock               rez.Clock
+	auth                rez.AuthSessionService
+	integrations        rez.IntegrationService
+	environments        rez.EnvironmentService
+	environmentResolver rez.EnvironmentResolver
+	ingester            rez.ProviderEventIngester
+	projection          rez.EventProjectionService
+	harnesses           map[string]AgentHarness
 }
 
 func NewAgentEvalService(
@@ -38,6 +44,8 @@ func NewAgentEvalService(
 	clock rez.Clock,
 	auth rez.AuthSessionService,
 	integrations rez.IntegrationService,
+	environments rez.EnvironmentService,
+	environmentResolver rez.EnvironmentResolver,
 	ingester rez.ProviderEventIngester,
 	projection rez.EventProjectionService,
 	observations rez.SituationObservationService,
@@ -45,12 +53,14 @@ func NewAgentEvalService(
 	investigations rez.InvestigationService,
 ) *AgentEvalService {
 	return &AgentEvalService{
-		db:           db,
-		clock:        clock,
-		auth:         auth,
-		integrations: integrations,
-		ingester:     ingester,
-		projection:   projection,
+		db:                  db,
+		clock:               clock,
+		auth:                auth,
+		integrations:        integrations,
+		environments:        environments,
+		environmentResolver: environmentResolver,
+		ingester:            ingester,
+		projection:          projection,
 		harnesses: newAgentHarnesses(&agentHarnessDeps{
 			db:             db,
 			observations:   observations,
@@ -84,9 +94,10 @@ type agentRun struct {
 	repetition Repetition
 	harness    AgentHarness
 	// provider and namespace are the evaluation installation's, which every scenario event is ingested under.
-	provider  string
-	namespace string
-	sessionID uuid.UUID
+	provider       string
+	namespace      string
+	installationID uuid.UUID
+	sessionID      uuid.UUID
 	// lastSequence is the newest turn recorded; reportedTurns are the turns recorded as turn_completed checks.
 	lastSequence  int
 	reportedTurns mapset.Set[uuid.UUID]
@@ -187,7 +198,8 @@ func (r *agentRun) enterTenant(ctx context.Context) (context.Context, error) {
 	return execution.NewUserContext(ctx, sess), nil
 }
 
-// install installs the evaluation integration with the scenario's logs and metrics.
+// install installs the evaluation integration with the scenario's logs and metrics. Its default environment is
+// the organization's production environment, so every scenario event happens there.
 func (r *agentRun) install(ctx context.Context, scenario *Scenario) error {
 	config, encodeErr := json.Marshal(integrationConfig{Logs: scenario.Logs, Metrics: scenario.Metrics})
 	if encodeErr != nil {
@@ -199,7 +211,22 @@ func (r *agentRun) install(ctx context.Context, scenario *Scenario) error {
 	}
 	r.provider = installed.Integration().Provider
 	r.namespace = installed.Integration().ID.String()
-	return nil
+	r.installationID = installed.Integration().ID
+
+	environments, listErr := r.service.environments.ListEnvironments(ctx)
+	if listErr != nil {
+		return fmt.Errorf("list environments: %w", listErr)
+	}
+	for _, environment := range environments {
+		if !environment.IsProduction {
+			continue
+		}
+		if _, setErr := r.service.environments.SetIntegrationDefaultEnvironment(ctx, r.installationID, &environment.ID); setErr != nil {
+			return fmt.Errorf("set the evaluation integration's default environment: %w", setErr)
+		}
+		return nil
+	}
+	return fmt.Errorf("the evaluation tenant has no production environment")
 }
 
 // setup ingests the setup events, recording the observations each produces instead of letting detection place
@@ -274,6 +301,13 @@ func (r *agentRun) waitForAgent(ctx context.Context) error {
 func (r *agentRun) ingest(ctx context.Context, event ScenarioEvent) ([]uuid.UUID, error) {
 	if _, projected := r.service.projection.GetEventProjectorFunc(&ent.NormalizedEvent{Kind: event.Kind}); !projected {
 		return nil, fmt.Errorf("event %s: no projection for kind %q", event.Ref, event.Kind)
+	}
+	if scopedKinds.Contains(event.Kind) {
+		envScopes, resolveErr := r.service.environmentResolver.ResolveEnvironmentScopes(ctx, r.installationID, []rez.ReportedEnvironmentScope{{}})
+		if resolveErr != nil {
+			return nil, fmt.Errorf("resolve event %s environment scope: %w", event.Ref, resolveErr)
+		}
+		event.EnvironmentScope = &envScopes[0]
 	}
 	encoded, encodeErr := json.Marshal(event)
 	if encodeErr != nil {

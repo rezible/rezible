@@ -48,14 +48,47 @@ type alertEventAttributes struct {
 	// ServiceName is the normalized service name, empty when no service was resolved.
 	ServiceName string                         `json:"service_name,omitempty"`
 	Service     *projections.EntityObservation `json:"service,omitempty"`
-	// Environment is the alert's environment as its labels name it, nil when none does.
-	Environment *projections.Environment `json:"environment,omitempty"`
+	// EnvironmentScope is where the alert fired, resolved from its labels before it is queued.
+	EnvironmentScope rez.EventEnvironmentScope `json:"environment_scope"`
 }
 
 type mappedDelivery struct {
-	events          []rez.ProviderEvent
+	mapper *alertMapper
+	// alerts are the valid alerts, their environment scopes reported but not yet resolved.
+	alerts          []*alertEventAttributes
 	skipped         []skippedAlert
 	truncatedAlerts int
+}
+
+// reportedEnvironmentScopes are the environment scopes the alerts report, in order.
+func (d *mappedDelivery) reportedEnvironmentScopes() []rez.ReportedEnvironmentScope {
+	reported := make([]rez.ReportedEnvironmentScope, len(d.alerts))
+	for i, alert := range d.alerts {
+		reported[i] = alert.EnvironmentScope.Reported
+	}
+	return reported
+}
+
+// events returns one provider event per alert, in the environment scope resolved for it.
+func (d *mappedDelivery) events(envScopes []rez.EventEnvironmentScope) ([]rez.ProviderEvent, error) {
+	events := make([]rez.ProviderEvent, len(d.alerts))
+	for i, alert := range d.alerts {
+		alert.EnvironmentScope = envScopes[i]
+		encoded, encodeErr := json.Marshal(alert)
+		if encodeErr != nil {
+			return nil, fmt.Errorf("encode alert attributes: %w", encodeErr)
+		}
+		events[i] = rez.ProviderEvent{
+			IntegrationID:       &d.mapper.integrationID,
+			Provider:            ProviderName,
+			ProviderNamespace:   d.mapper.namespace,
+			ProviderEventSource: sourceAlerts,
+			ProviderEventRef:    d.mapper.eventRef(alert),
+			Attributes:          encoded,
+			ReceivedAt:          d.mapper.receivedAt,
+		}
+	}
+	return events, nil
 }
 
 type skippedAlert struct {
@@ -63,8 +96,8 @@ type skippedAlert struct {
 	reason      string
 }
 
-// mapDelivery maps one webhook delivery to provider events, one per valid alert. An error rejects the
-// whole payload; invalid alerts are skipped and reported instead.
+// mapDelivery maps one webhook delivery to its valid alerts. An error rejects the whole payload; invalid
+// alerts are skipped and reported instead.
 func mapDelivery(integrationID uuid.UUID, settings *installationSettings, body []byte, receivedAt time.Time) (*mappedDelivery, error) {
 	var payload webhookPayload
 	if decodeErr := json.Unmarshal(body, &payload); decodeErr != nil {
@@ -77,21 +110,21 @@ func mapDelivery(integrationID uuid.UUID, settings *installationSettings, body [
 		return nil, fmt.Errorf("payload has no alerts array")
 	}
 
-	m := alertMapper{
+	m := &alertMapper{
 		integrationID: integrationID,
 		namespace:     integrationID.String(),
 		settings:      settings,
 		receivedAt:    receivedAt.UTC(),
 	}
-	delivery := &mappedDelivery{truncatedAlerts: payload.TruncatedAlerts}
+	delivery := &mappedDelivery{mapper: m, truncatedAlerts: payload.TruncatedAlerts}
 	for _, rawAlert := range payload.Alerts {
-		event, mapErr := m.mapAlert(rawAlert)
+		alert, mapErr := m.mapAlert(rawAlert)
 		if mapErr != nil {
 			skipped := skippedAlert{fingerprint: rawAlertFingerprint(rawAlert), reason: mapErr.Error()}
 			delivery.skipped = append(delivery.skipped, skipped)
 			continue
 		}
-		delivery.events = append(delivery.events, *event)
+		delivery.alerts = append(delivery.alerts, alert)
 	}
 	return delivery, nil
 }
@@ -115,7 +148,7 @@ type alertMapper struct {
 	receivedAt    time.Time
 }
 
-func (m *alertMapper) mapAlert(raw json.RawMessage) (*rez.ProviderEvent, error) {
+func (m *alertMapper) mapAlert(raw json.RawMessage) (*alertEventAttributes, error) {
 	var alert webhookAlert
 	if decodeErr := json.Unmarshal(raw, &alert); decodeErr != nil {
 		return nil, fmt.Errorf("decode alert: %w", decodeErr)
@@ -125,22 +158,8 @@ func (m *alertMapper) mapAlert(raw json.RawMessage) (*rez.ProviderEvent, error) 
 		return nil, validateErr
 	}
 	attrs.ServiceName, attrs.Service = m.resolveService(alert.Labels)
-	attrs.Environment = m.resolveEnvironment(alert.Labels)
-
-	encoded, encodeErr := json.Marshal(attrs)
-	if encodeErr != nil {
-		return nil, fmt.Errorf("encode alert attributes: %w", encodeErr)
-	}
-	event := &rez.ProviderEvent{
-		IntegrationID:       &m.integrationID,
-		Provider:            ProviderName,
-		ProviderNamespace:   m.namespace,
-		ProviderEventSource: sourceAlerts,
-		ProviderEventRef:    m.eventRef(attrs),
-		Attributes:          encoded,
-		ReceivedAt:          m.receivedAt,
-	}
-	return event, nil
+	attrs.EnvironmentScope.Reported = m.reportedEnvironmentScope(alert.Labels)
+	return attrs, nil
 }
 
 func (m *alertMapper) validateAlert(alert webhookAlert) (*alertEventAttributes, error) {
@@ -210,7 +229,7 @@ func (m *alertMapper) resolveService(labels map[string]string) (string, *project
 		if !present {
 			continue
 		}
-		name := projections.NormalizeServiceName(value)
+		name := projections.NormalizeString(value)
 		if name == "" {
 			continue
 		}
@@ -232,14 +251,27 @@ func (m *alertMapper) resolveService(labels map[string]string) (string, *project
 	return "", nil
 }
 
-// resolveEnvironment returns the environment the first configured label with a nameable value names.
-func (m *alertMapper) resolveEnvironment(labels map[string]string) *projections.Environment {
-	for _, label := range m.settings.environmentLabels {
-		if environment := projections.NewEnvironment(labels[label]); environment != nil {
-			return environment
+// reportedEnvironmentScope reads the alert's environment from the first configured environment label with a
+// nonempty value, and its segment candidates from every segment label with one, in the configured order.
+func (m *alertMapper) reportedEnvironmentScope(labels map[string]string) rez.ReportedEnvironmentScope {
+	var reported rez.ReportedEnvironmentScope
+	reported.EnvironmentField, reported.Environment = firstLabelValue(labels, m.settings.environmentLabels)
+	for _, name := range m.settings.segmentLabels {
+		if value := strings.TrimSpace(labels[name]); value != "" {
+			reported.Segments = append(reported.Segments, value)
 		}
 	}
-	return nil
+	return reported
+}
+
+// firstLabelValue returns the first of the labels with a nonempty value, and its trimmed value.
+func firstLabelValue(labels map[string]string, names []string) (string, string) {
+	for _, name := range names {
+		if value := strings.TrimSpace(labels[name]); value != "" {
+			return name, value
+		}
+	}
+	return "", ""
 }
 
 // identityDigest is the SHA-256 hex digest of the JSON-encoded tuple.

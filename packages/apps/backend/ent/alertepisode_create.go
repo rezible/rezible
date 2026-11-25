@@ -16,6 +16,8 @@ import (
 	"github.com/rezible/rezible/ent/alertdefinition"
 	"github.com/rezible/rezible/ent/alertepisode"
 	"github.com/rezible/rezible/ent/alertinstance"
+	"github.com/rezible/rezible/ent/environment"
+	"github.com/rezible/rezible/ent/environmentsegment"
 	"github.com/rezible/rezible/ent/observationscope"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	"github.com/rezible/rezible/ent/situationobservation"
@@ -67,6 +69,26 @@ func (_c *AlertEpisodeCreate) SetNillableUpdatedAt(v *time.Time) *AlertEpisodeCr
 // SetAlertDefinitionID sets the "alert_definition_id" field.
 func (_c *AlertEpisodeCreate) SetAlertDefinitionID(v uuid.UUID) *AlertEpisodeCreate {
 	_c.mutation.SetAlertDefinitionID(v)
+	return _c
+}
+
+// SetEnvironmentID sets the "environment_id" field.
+func (_c *AlertEpisodeCreate) SetEnvironmentID(v uuid.UUID) *AlertEpisodeCreate {
+	_c.mutation.SetEnvironmentID(v)
+	return _c
+}
+
+// SetEnvironmentSegmentID sets the "environment_segment_id" field.
+func (_c *AlertEpisodeCreate) SetEnvironmentSegmentID(v uuid.UUID) *AlertEpisodeCreate {
+	_c.mutation.SetEnvironmentSegmentID(v)
+	return _c
+}
+
+// SetNillableEnvironmentSegmentID sets the "environment_segment_id" field if the given value is not nil.
+func (_c *AlertEpisodeCreate) SetNillableEnvironmentSegmentID(v *uuid.UUID) *AlertEpisodeCreate {
+	if v != nil {
+		_c.SetEnvironmentSegmentID(*v)
+	}
 	return _c
 }
 
@@ -132,6 +154,16 @@ func (_c *AlertEpisodeCreate) SetTenant(v *Tenant) *AlertEpisodeCreate {
 // SetAlertDefinition sets the "alert_definition" edge to the AlertDefinition entity.
 func (_c *AlertEpisodeCreate) SetAlertDefinition(v *AlertDefinition) *AlertEpisodeCreate {
 	return _c.SetAlertDefinitionID(v.ID)
+}
+
+// SetEnvironment sets the "environment" edge to the Environment entity.
+func (_c *AlertEpisodeCreate) SetEnvironment(v *Environment) *AlertEpisodeCreate {
+	return _c.SetEnvironmentID(v.ID)
+}
+
+// SetEnvironmentSegment sets the "environment_segment" edge to the EnvironmentSegment entity.
+func (_c *AlertEpisodeCreate) SetEnvironmentSegment(v *EnvironmentSegment) *AlertEpisodeCreate {
+	return _c.SetEnvironmentSegmentID(v.ID)
 }
 
 // AddInstanceIDs adds the "instances" edge to the AlertInstance entity by IDs.
@@ -262,6 +294,9 @@ func (_c *AlertEpisodeCreate) check() error {
 	if _, ok := _c.mutation.AlertDefinitionID(); !ok {
 		return &ValidationError{Name: "alert_definition_id", err: errors.New(`ent: missing required field "AlertEpisode.alert_definition_id"`)}
 	}
+	if _, ok := _c.mutation.EnvironmentID(); !ok {
+		return &ValidationError{Name: "environment_id", err: errors.New(`ent: missing required field "AlertEpisode.environment_id"`)}
+	}
 	if _, ok := _c.mutation.StartedAt(); !ok {
 		return &ValidationError{Name: "started_at", err: errors.New(`ent: missing required field "AlertEpisode.started_at"`)}
 	}
@@ -278,6 +313,9 @@ func (_c *AlertEpisodeCreate) check() error {
 	}
 	if len(_c.mutation.AlertDefinitionIDs()) == 0 {
 		return &ValidationError{Name: "alert_definition", err: errors.New(`ent: missing required edge "AlertEpisode.alert_definition"`)}
+	}
+	if len(_c.mutation.EnvironmentIDs()) == 0 {
+		return &ValidationError{Name: "environment", err: errors.New(`ent: missing required edge "AlertEpisode.environment"`)}
 	}
 	return nil
 }
@@ -374,6 +412,42 @@ func (_c *AlertEpisodeCreate) createSpec() (*AlertEpisode, *sqlgraph.CreateSpec)
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
 		_node.AlertDefinitionID = nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.EnvironmentIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   alertepisode.EnvironmentTable,
+			Columns: []string{alertepisode.EnvironmentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(environment.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.AlertEpisode
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.EnvironmentID = nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.EnvironmentSegmentIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   alertepisode.EnvironmentSegmentTable,
+			Columns: []string{alertepisode.EnvironmentSegmentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(environmentsegment.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.AlertEpisode
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.EnvironmentSegmentID = &nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	if nodes := _c.mutation.InstancesIDs(); len(nodes) > 0 {
@@ -567,6 +641,12 @@ func (u *AlertEpisodeUpsertOne) UpdateNewValues() *AlertEpisodeUpsertOne {
 		}
 		if _, exists := u.create.mutation.AlertDefinitionID(); exists {
 			s.SetIgnore(alertepisode.FieldAlertDefinitionID)
+		}
+		if _, exists := u.create.mutation.EnvironmentID(); exists {
+			s.SetIgnore(alertepisode.FieldEnvironmentID)
+		}
+		if _, exists := u.create.mutation.EnvironmentSegmentID(); exists {
+			s.SetIgnore(alertepisode.FieldEnvironmentSegmentID)
 		}
 		if _, exists := u.create.mutation.IdentityGroupLabels(); exists {
 			s.SetIgnore(alertepisode.FieldIdentityGroupLabels)
@@ -867,6 +947,12 @@ func (u *AlertEpisodeUpsertBulk) UpdateNewValues() *AlertEpisodeUpsertBulk {
 			}
 			if _, exists := b.mutation.AlertDefinitionID(); exists {
 				s.SetIgnore(alertepisode.FieldAlertDefinitionID)
+			}
+			if _, exists := b.mutation.EnvironmentID(); exists {
+				s.SetIgnore(alertepisode.FieldEnvironmentID)
+			}
+			if _, exists := b.mutation.EnvironmentSegmentID(); exists {
+				s.SetIgnore(alertepisode.FieldEnvironmentSegmentID)
 			}
 			if _, exists := b.mutation.IdentityGroupLabels(); exists {
 				s.SetIgnore(alertepisode.FieldIdentityGroupLabels)

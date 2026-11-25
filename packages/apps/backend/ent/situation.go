@@ -10,6 +10,7 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
+	"github.com/rezible/rezible/ent/environment"
 	"github.com/rezible/rezible/ent/investigation"
 	"github.com/rezible/rezible/ent/situation"
 	"github.com/rezible/rezible/ent/tenant"
@@ -28,6 +29,8 @@ type Situation struct {
 	UpdatedAt time.Time `json:"updated_at,omitempty"`
 	// Number holds the value of the "number" field.
 	Number int `json:"number,omitempty"`
+	// The environment of every one of its observations
+	EnvironmentID uuid.UUID `json:"environment_id,omitempty"`
 	// Title holds the value of the "title" field.
 	Title string `json:"title,omitempty"`
 	// Summary holds the value of the "summary" field.
@@ -62,6 +65,8 @@ type Situation struct {
 type SituationEdges struct {
 	// Tenant holds the value of the tenant edge.
 	Tenant *Tenant `json:"tenant,omitempty"`
+	// Environment holds the value of the environment edge.
+	Environment *Environment `json:"environment,omitempty"`
 	// Investigation holds the value of the investigation edge.
 	Investigation *Investigation `json:"investigation,omitempty"`
 	// ObservationGroups holds the value of the observation_groups edge.
@@ -82,7 +87,7 @@ type SituationEdges struct {
 	MergedSources []*Situation `json:"merged_sources,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [10]bool
+	loadedTypes [11]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -96,12 +101,23 @@ func (e SituationEdges) TenantOrErr() (*Tenant, error) {
 	return nil, &NotLoadedError{edge: "tenant"}
 }
 
+// EnvironmentOrErr returns the Environment value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e SituationEdges) EnvironmentOrErr() (*Environment, error) {
+	if e.Environment != nil {
+		return e.Environment, nil
+	} else if e.loadedTypes[1] {
+		return nil, &NotFoundError{label: environment.Label}
+	}
+	return nil, &NotLoadedError{edge: "environment"}
+}
+
 // InvestigationOrErr returns the Investigation value or an error if the edge
 // was not loaded in eager-loading, or loaded but was not found.
 func (e SituationEdges) InvestigationOrErr() (*Investigation, error) {
 	if e.Investigation != nil {
 		return e.Investigation, nil
-	} else if e.loadedTypes[1] {
+	} else if e.loadedTypes[2] {
 		return nil, &NotFoundError{label: investigation.Label}
 	}
 	return nil, &NotLoadedError{edge: "investigation"}
@@ -110,7 +126,7 @@ func (e SituationEdges) InvestigationOrErr() (*Investigation, error) {
 // ObservationGroupsOrErr returns the ObservationGroups value or an error if the edge
 // was not loaded in eager-loading.
 func (e SituationEdges) ObservationGroupsOrErr() ([]*SituationObservationGroup, error) {
-	if e.loadedTypes[2] {
+	if e.loadedTypes[3] {
 		return e.ObservationGroups, nil
 	}
 	return nil, &NotLoadedError{edge: "observation_groups"}
@@ -119,7 +135,7 @@ func (e SituationEdges) ObservationGroupsOrErr() ([]*SituationObservationGroup, 
 // IncidentsOrErr returns the Incidents value or an error if the edge
 // was not loaded in eager-loading.
 func (e SituationEdges) IncidentsOrErr() ([]*Incident, error) {
-	if e.loadedTypes[3] {
+	if e.loadedTypes[4] {
 		return e.Incidents, nil
 	}
 	return nil, &NotLoadedError{edge: "incidents"}
@@ -128,7 +144,7 @@ func (e SituationEdges) IncidentsOrErr() ([]*Incident, error) {
 // ObservationsOrErr returns the Observations value or an error if the edge
 // was not loaded in eager-loading.
 func (e SituationEdges) ObservationsOrErr() ([]*SituationObservation, error) {
-	if e.loadedTypes[4] {
+	if e.loadedTypes[5] {
 		return e.Observations, nil
 	}
 	return nil, &NotLoadedError{edge: "observations"}
@@ -137,7 +153,7 @@ func (e SituationEdges) ObservationsOrErr() ([]*SituationObservation, error) {
 // ActionsOrErr returns the Actions value or an error if the edge
 // was not loaded in eager-loading.
 func (e SituationEdges) ActionsOrErr() ([]*SituationAction, error) {
-	if e.loadedTypes[5] {
+	if e.loadedTypes[6] {
 		return e.Actions, nil
 	}
 	return nil, &NotLoadedError{edge: "actions"}
@@ -146,7 +162,7 @@ func (e SituationEdges) ActionsOrErr() ([]*SituationAction, error) {
 // JudgmentsOrErr returns the Judgments value or an error if the edge
 // was not loaded in eager-loading.
 func (e SituationEdges) JudgmentsOrErr() ([]*SituationJudgment, error) {
-	if e.loadedTypes[6] {
+	if e.loadedTypes[7] {
 		return e.Judgments, nil
 	}
 	return nil, &NotLoadedError{edge: "judgments"}
@@ -155,7 +171,7 @@ func (e SituationEdges) JudgmentsOrErr() ([]*SituationJudgment, error) {
 // NoticesOrErr returns the Notices value or an error if the edge
 // was not loaded in eager-loading.
 func (e SituationEdges) NoticesOrErr() ([]*SituationNotice, error) {
-	if e.loadedTypes[7] {
+	if e.loadedTypes[8] {
 		return e.Notices, nil
 	}
 	return nil, &NotLoadedError{edge: "notices"}
@@ -166,7 +182,7 @@ func (e SituationEdges) NoticesOrErr() ([]*SituationNotice, error) {
 func (e SituationEdges) MergedIntoOrErr() (*Situation, error) {
 	if e.MergedInto != nil {
 		return e.MergedInto, nil
-	} else if e.loadedTypes[8] {
+	} else if e.loadedTypes[9] {
 		return nil, &NotFoundError{label: situation.Label}
 	}
 	return nil, &NotLoadedError{edge: "merged_into"}
@@ -175,7 +191,7 @@ func (e SituationEdges) MergedIntoOrErr() (*Situation, error) {
 // MergedSourcesOrErr returns the MergedSources value or an error if the edge
 // was not loaded in eager-loading.
 func (e SituationEdges) MergedSourcesOrErr() ([]*Situation, error) {
-	if e.loadedTypes[9] {
+	if e.loadedTypes[10] {
 		return e.MergedSources, nil
 	}
 	return nil, &NotLoadedError{edge: "merged_sources"}
@@ -194,7 +210,7 @@ func (*Situation) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullString)
 		case situation.FieldCreatedAt, situation.FieldUpdatedAt, situation.FieldOpenedAt, situation.FieldRaisedAt, situation.FieldMutedAt, situation.FieldHoldUntil, situation.FieldClosedAt:
 			values[i] = new(sql.NullTime)
-		case situation.FieldID:
+		case situation.FieldID, situation.FieldEnvironmentID:
 			values[i] = new(uuid.UUID)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -240,6 +256,12 @@ func (_m *Situation) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field number", values[i])
 			} else if value.Valid {
 				_m.Number = int(value.Int64)
+			}
+		case situation.FieldEnvironmentID:
+			if value, ok := values[i].(*uuid.UUID); !ok {
+				return fmt.Errorf("unexpected type %T for field environment_id", values[i])
+			} else if value != nil {
+				_m.EnvironmentID = *value
 			}
 		case situation.FieldTitle:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -340,6 +362,11 @@ func (_m *Situation) QueryTenant() *TenantQuery {
 	return NewSituationClient(_m.config).QueryTenant(_m)
 }
 
+// QueryEnvironment queries the "environment" edge of the Situation entity.
+func (_m *Situation) QueryEnvironment() *EnvironmentQuery {
+	return NewSituationClient(_m.config).QueryEnvironment(_m)
+}
+
 // QueryInvestigation queries the "investigation" edge of the Situation entity.
 func (_m *Situation) QueryInvestigation() *InvestigationQuery {
 	return NewSituationClient(_m.config).QueryInvestigation(_m)
@@ -419,6 +446,9 @@ func (_m *Situation) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("number=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Number))
+	builder.WriteString(", ")
+	builder.WriteString("environment_id=")
+	builder.WriteString(fmt.Sprintf("%v", _m.EnvironmentID))
 	builder.WriteString(", ")
 	builder.WriteString("title=")
 	builder.WriteString(_m.Title)

@@ -7,6 +7,7 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/ent/environment"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	ke "github.com/rezible/rezible/ent/knowledgeevidence"
 	knr "github.com/rezible/rezible/ent/knowledgerelationship"
@@ -29,6 +30,35 @@ func (s *ProjectionService) handleAlertInstanceEvent(ctx context.Context, e *pro
 		ProviderNamespace: event.ProviderNamespace,
 		ResourceRef:       event.ProviderResourceRef,
 	}
+	instance := rez.AlertInstanceValues{
+		InstanceID: attrs.InstanceID,
+		Labels:     attrs.Labels,
+		Summary:    attrs.Summary,
+		Severity:   schematypes.SignalSeverity(attrs.Severity),
+		Firing:     attrs.State == projections.AlertStateFiring,
+		StartedAt:  attrs.StartedAt,
+		EndedAt:    attrs.EndedAt,
+	}
+	// A notification outside a watched environment writes no graph or definition records: a firing one is
+	// dropped, and a resolution only settles a window already open in its pinned environment and segment.
+	resolved := attrs.EnvironmentScope.Resolved
+	if resolved == nil || resolved.WatchMode != environment.WatchModeWatched {
+		if instance.Firing {
+			return nil, nil
+		}
+		settleParams := rez.SettleAlertWindowParams{
+			Event:         event,
+			DefinitionRef: alertResourceRef,
+			Instance:      instance,
+		}
+		if settleErr := s.alerts.SettleAlertWindow(ctx, settleParams); settleErr != nil {
+			return nil, fmt.Errorf("settle alert window: %w", settleErr)
+		}
+		return nil, nil
+	}
+	instance.EnvironmentID = resolved.EnvironmentID
+	instance.EnvironmentSegmentID = resolved.EnvironmentSegmentID
+
 	alertEntityRef := rez.KnowledgeEntityRef{
 		Category:            kne.CategorySignal,
 		Kind:                knowledgegraph.EntityKindAlert,
@@ -109,16 +139,7 @@ func (s *ProjectionService) handleAlertInstanceEvent(ctx context.Context, e *pro
 				ResolutionTimeoutSeconds: attrs.ResolutionTimeoutSeconds,
 				IdentityGroupLabels:      attrs.IdentityGroupLabels,
 			},
-			Instance: rez.AlertInstanceValues{
-				InstanceID:  attrs.InstanceID,
-				Labels:      attrs.Labels,
-				Environment: attrs.Environment.GetName(),
-				Summary:     attrs.Summary,
-				Severity:    schematypes.SignalSeverity(attrs.Severity),
-				Firing:      attrs.State == projections.AlertStateFiring,
-				StartedAt:   attrs.StartedAt,
-				EndedAt:     attrs.EndedAt,
-			},
+			Instance: instance,
 		}
 		definition, recordErr := s.alerts.RecordAlertInstance(ctx, recordParams)
 		if recordErr != nil {

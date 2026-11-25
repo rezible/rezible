@@ -28,6 +28,8 @@ type IntegrationActivity struct {
 	LastEventReceivedAt *time.Time `json:"last_event_received_at,omitempty"`
 	// LastSyncedAt holds the value of the "last_synced_at" field.
 	LastSyncedAt *time.Time `json:"last_synced_at,omitempty"`
+	// UnresolvedEnvironmentEvents holds the value of the "unresolved_environment_events" field.
+	UnresolvedEnvironmentEvents int `json:"unresolved_environment_events,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the IntegrationActivityQuery when eager-loading is set.
 	Edges        IntegrationActivityEdges `json:"edges"`
@@ -72,7 +74,7 @@ func (*IntegrationActivity) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case integrationactivity.FieldTenantID:
+		case integrationactivity.FieldTenantID, integrationactivity.FieldUnresolvedEnvironmentEvents:
 			values[i] = new(sql.NullInt64)
 		case integrationactivity.FieldLastEventReceivedAt, integrationactivity.FieldLastSyncedAt:
 			values[i] = new(sql.NullTime)
@@ -124,6 +126,12 @@ func (_m *IntegrationActivity) assignValues(columns []string, values []any) erro
 			} else if value.Valid {
 				_m.LastSyncedAt = new(time.Time)
 				*_m.LastSyncedAt = value.Time
+			}
+		case integrationactivity.FieldUnresolvedEnvironmentEvents:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field unresolved_environment_events", values[i])
+			} else if value.Valid {
+				_m.UnresolvedEnvironmentEvents = int(value.Int64)
 			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
@@ -186,6 +194,9 @@ func (_m *IntegrationActivity) String() string {
 		builder.WriteString("last_synced_at=")
 		builder.WriteString(v.Format(time.ANSIC))
 	}
+	builder.WriteString(", ")
+	builder.WriteString("unresolved_environment_events=")
+	builder.WriteString(fmt.Sprintf("%v", _m.UnresolvedEnvironmentEvents))
 	builder.WriteByte(')')
 	return builder.String()
 }

@@ -42,7 +42,6 @@ func Package(ctx context.Context) func(do.Injector) {
 				do.MustInvoke[rez.InvestigationOutputService](i),
 				do.MustInvoke[rez.KnowledgeGraphQueryService](i),
 				do.MustInvoke[rez.SituationService](i),
-				do.MustInvoke[rez.AlertService](i),
 				do.MustInvoke[rez.ChangePointService](i),
 				do.MustInvoke[rez.IntegrationService](i),
 				do.MustInvoke[rez.AgentProviderReadService](i),

@@ -55,7 +55,6 @@
           "display_name": "checkout-api",
           "linking_attributes": {"service.name": "checkout-api"}
         },
-        "environment": {"name": "production", "display_name": "Production"},
         "sha": "9f3c2a1",
         "version": "checkout-api@2041",
         "started_at": "{{-27m}}",
@@ -77,7 +76,6 @@
           "display_name": "search-api",
           "linking_attributes": {"service.name": "search-api"}
         },
-        "environment": {"name": "production", "display_name": "Production"},
         "sha": "4be71d0",
         "version": "search-api@518",
         "started_at": "{{-13m}}",

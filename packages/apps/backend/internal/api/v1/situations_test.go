@@ -35,9 +35,11 @@ func (s *SituationsHandlerSuite) TestGetSituationByReference() {
 	_, tdb := s.SetupTestDatabase()
 	ctx, identity := s.NewIdentity(tdb, "a")
 	client := tdb.Client(ctx)
+	productionID := s.ProductionEnvironmentID(ctx, tdb)
 	for number, title := range map[int]string{1: "First", 2: "Second"} {
 		createSituation := client.Situation.Create().
 			SetNumber(number).
+			SetEnvironmentID(productionID).
 			SetTitle(title).
 			SetOpenedAt(time.Now())
 		createSituation.ExecX(ctx)

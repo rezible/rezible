@@ -10,6 +10,7 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
+	"github.com/rezible/rezible/ent/alertdefinition"
 	"github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/tenant"
 	"github.com/rezible/rezible/ent/user"
@@ -22,8 +23,8 @@ type ObservationSource struct {
 	ID uuid.UUID `json:"id,omitempty"`
 	// TenantID holds the value of the "tenant_id" field.
 	TenantID int `json:"tenant_id,omitempty"`
-	// What kind of producer owns it
-	Kind observationsource.Kind `json:"kind,omitempty"`
+	// The alert definition that owns it
+	AlertDefinitionID *uuid.UUID `json:"alert_definition_id,omitempty"`
 	// How much the source may raise situations
 	AttentionLevel observationsource.AttentionLevel `json:"attention_level,omitempty"`
 	// Processing time the level last changed; unset until it first changes
@@ -42,9 +43,11 @@ type ObservationSourceEdges struct {
 	Tenant *Tenant `json:"tenant,omitempty"`
 	// AttentionSetByUser holds the value of the attention_set_by_user edge.
 	AttentionSetByUser *User `json:"attention_set_by_user,omitempty"`
+	// AlertDefinition holds the value of the alert_definition edge.
+	AlertDefinition *AlertDefinition `json:"alert_definition,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [2]bool
+	loadedTypes [3]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -69,16 +72,27 @@ func (e ObservationSourceEdges) AttentionSetByUserOrErr() (*User, error) {
 	return nil, &NotLoadedError{edge: "attention_set_by_user"}
 }
 
+// AlertDefinitionOrErr returns the AlertDefinition value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e ObservationSourceEdges) AlertDefinitionOrErr() (*AlertDefinition, error) {
+	if e.AlertDefinition != nil {
+		return e.AlertDefinition, nil
+	} else if e.loadedTypes[2] {
+		return nil, &NotFoundError{label: alertdefinition.Label}
+	}
+	return nil, &NotLoadedError{edge: "alert_definition"}
+}
+
 // scanValues returns the types for scanning values from sql.Rows.
 func (*ObservationSource) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case observationsource.FieldAttentionSetByUserID:
+		case observationsource.FieldAlertDefinitionID, observationsource.FieldAttentionSetByUserID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case observationsource.FieldTenantID:
 			values[i] = new(sql.NullInt64)
-		case observationsource.FieldKind, observationsource.FieldAttentionLevel:
+		case observationsource.FieldAttentionLevel:
 			values[i] = new(sql.NullString)
 		case observationsource.FieldAttentionSetAt:
 			values[i] = new(sql.NullTime)
@@ -111,11 +125,12 @@ func (_m *ObservationSource) assignValues(columns []string, values []any) error 
 			} else if value.Valid {
 				_m.TenantID = int(value.Int64)
 			}
-		case observationsource.FieldKind:
-			if value, ok := values[i].(*sql.NullString); !ok {
-				return fmt.Errorf("unexpected type %T for field kind", values[i])
+		case observationsource.FieldAlertDefinitionID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field alert_definition_id", values[i])
 			} else if value.Valid {
-				_m.Kind = observationsource.Kind(value.String)
+				_m.AlertDefinitionID = new(uuid.UUID)
+				*_m.AlertDefinitionID = *value.S.(*uuid.UUID)
 			}
 		case observationsource.FieldAttentionLevel:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -160,6 +175,11 @@ func (_m *ObservationSource) QueryAttentionSetByUser() *UserQuery {
 	return NewObservationSourceClient(_m.config).QueryAttentionSetByUser(_m)
 }
 
+// QueryAlertDefinition queries the "alert_definition" edge of the ObservationSource entity.
+func (_m *ObservationSource) QueryAlertDefinition() *AlertDefinitionQuery {
+	return NewObservationSourceClient(_m.config).QueryAlertDefinition(_m)
+}
+
 // Update returns a builder for updating this ObservationSource.
 // Note that you need to call ObservationSource.Unwrap() before calling this method if this ObservationSource
 // was returned from a transaction, and the transaction was committed or rolled back.
@@ -186,8 +206,10 @@ func (_m *ObservationSource) String() string {
 	builder.WriteString("tenant_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.TenantID))
 	builder.WriteString(", ")
-	builder.WriteString("kind=")
-	builder.WriteString(fmt.Sprintf("%v", _m.Kind))
+	if v := _m.AlertDefinitionID; v != nil {
+		builder.WriteString("alert_definition_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
 	builder.WriteString(", ")
 	builder.WriteString("attention_level=")
 	builder.WriteString(fmt.Sprintf("%v", _m.AttentionLevel))

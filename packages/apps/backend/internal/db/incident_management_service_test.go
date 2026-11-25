@@ -36,7 +36,7 @@ func (s *IncidentManagementServiceSuite) newService(tdb rez.Database) *IncidentM
 	s.Require().NoError(retrospectivesErr)
 	details, detailsErr := NewIncidentDetailsService(tdb, msgs, situations)
 	s.Require().NoError(detailsErr)
-	orgs, orgsErr := NewOrganizationService(tdb)
+	orgs, orgsErr := NewOrganizationService(tdb, nil)
 	s.Require().NoError(orgsErr)
 	svc, svcErr := NewIncidentManagementService(tdb, msgs, orgs, situations, retrospectives, details)
 	s.Require().NoError(svcErr)
@@ -46,7 +46,7 @@ func (s *IncidentManagementServiceSuite) newService(tdb rez.Database) *IncidentM
 func (s *IncidentManagementServiceSuite) enable(ctx context.Context, tdb rez.Database) {
 	organizationID, organizationErr := tdb.Client(ctx).Organization.Query().OnlyID(ctx)
 	s.Require().NoError(organizationErr)
-	orgs, orgsErr := NewOrganizationService(tdb)
+	orgs, orgsErr := NewOrganizationService(tdb, nil)
 	s.Require().NoError(orgsErr)
 	_, enableErr := orgs.SetPreferences(ctx, organizationID, func(m *ent.OrganizationPreferencesMutation) {
 		m.SetEnableIncidentManagement(true)

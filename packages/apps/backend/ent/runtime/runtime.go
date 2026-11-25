@@ -26,6 +26,9 @@ import (
 	"github.com/rezible/rezible/ent/discussionthread"
 	"github.com/rezible/rezible/ent/document"
 	"github.com/rezible/rezible/ent/documentaccess"
+	"github.com/rezible/rezible/ent/environment"
+	"github.com/rezible/rezible/ent/environmentalias"
+	"github.com/rezible/rezible/ent/environmentsegment"
 	"github.com/rezible/rezible/ent/eventannotation"
 	"github.com/rezible/rezible/ent/incident"
 	"github.com/rezible/rezible/ent/incidentdebrief"
@@ -106,6 +109,7 @@ import (
 	"github.com/rezible/rezible/ent/teammembership"
 	"github.com/rezible/rezible/ent/tenant"
 	"github.com/rezible/rezible/ent/ticket"
+	"github.com/rezible/rezible/ent/unresolvedenvironmentalias"
 	"github.com/rezible/rezible/ent/user"
 	"github.com/rezible/rezible/ent/userauthsession"
 	"github.com/rezible/rezible/ent/videoconference"
@@ -689,6 +693,122 @@ func init() {
 	documentaccessDescID := documentaccessMixinFields0[0].Descriptor()
 	// documentaccess.DefaultID holds the default value on creation for the id field.
 	documentaccess.DefaultID = documentaccessDescID.Default.(func() uuid.UUID)
+	environmentMixin := schema.Environment{}.Mixin()
+	environment.Policy = privacy.NewPolicies(environmentMixin[1], environmentMixin[2], schema.Environment{})
+	environment.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := environment.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	environmentMixinFields0 := environmentMixin[0].Fields()
+	_ = environmentMixinFields0
+	environmentMixinFields3 := environmentMixin[3].Fields()
+	_ = environmentMixinFields3
+	environmentFields := schema.Environment{}.Fields()
+	_ = environmentFields
+	// environmentDescCreatedAt is the schema descriptor for created_at field.
+	environmentDescCreatedAt := environmentMixinFields3[0].Descriptor()
+	// environment.DefaultCreatedAt holds the default value on creation for the created_at field.
+	environment.DefaultCreatedAt = environmentDescCreatedAt.Default.(func() time.Time)
+	// environmentDescUpdatedAt is the schema descriptor for updated_at field.
+	environmentDescUpdatedAt := environmentMixinFields3[1].Descriptor()
+	// environment.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	environment.DefaultUpdatedAt = environmentDescUpdatedAt.Default.(func() time.Time)
+	// environment.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	environment.UpdateDefaultUpdatedAt = environmentDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// environmentDescDisplayName is the schema descriptor for display_name field.
+	environmentDescDisplayName := environmentFields[0].Descriptor()
+	// environment.DisplayNameValidator is a validator for the "display_name" field. It is called by the builders before save.
+	environment.DisplayNameValidator = environmentDescDisplayName.Validators[0].(func(string) error)
+	// environmentDescID is the schema descriptor for id field.
+	environmentDescID := environmentMixinFields0[0].Descriptor()
+	// environment.DefaultID holds the default value on creation for the id field.
+	environment.DefaultID = environmentDescID.Default.(func() uuid.UUID)
+	environmentaliasMixin := schema.EnvironmentAlias{}.Mixin()
+	environmentalias.Policy = privacy.NewPolicies(environmentaliasMixin[1], environmentaliasMixin[2], schema.EnvironmentAlias{})
+	environmentalias.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := environmentalias.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	environmentaliasMixinFields0 := environmentaliasMixin[0].Fields()
+	_ = environmentaliasMixinFields0
+	environmentaliasMixinFields3 := environmentaliasMixin[3].Fields()
+	_ = environmentaliasMixinFields3
+	environmentaliasFields := schema.EnvironmentAlias{}.Fields()
+	_ = environmentaliasFields
+	// environmentaliasDescCreatedAt is the schema descriptor for created_at field.
+	environmentaliasDescCreatedAt := environmentaliasMixinFields3[0].Descriptor()
+	// environmentalias.DefaultCreatedAt holds the default value on creation for the created_at field.
+	environmentalias.DefaultCreatedAt = environmentaliasDescCreatedAt.Default.(func() time.Time)
+	// environmentaliasDescUpdatedAt is the schema descriptor for updated_at field.
+	environmentaliasDescUpdatedAt := environmentaliasMixinFields3[1].Descriptor()
+	// environmentalias.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	environmentalias.DefaultUpdatedAt = environmentaliasDescUpdatedAt.Default.(func() time.Time)
+	// environmentalias.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	environmentalias.UpdateDefaultUpdatedAt = environmentaliasDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// environmentaliasDescValue is the schema descriptor for value field.
+	environmentaliasDescValue := environmentaliasFields[2].Descriptor()
+	// environmentalias.ValueValidator is a validator for the "value" field. It is called by the builders before save.
+	environmentalias.ValueValidator = func() func(string) error {
+		validators := environmentaliasDescValue.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(value string) error {
+			for _, fn := range fns {
+				if err := fn(value); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// environmentaliasDescID is the schema descriptor for id field.
+	environmentaliasDescID := environmentaliasMixinFields0[0].Descriptor()
+	// environmentalias.DefaultID holds the default value on creation for the id field.
+	environmentalias.DefaultID = environmentaliasDescID.Default.(func() uuid.UUID)
+	environmentsegmentMixin := schema.EnvironmentSegment{}.Mixin()
+	environmentsegment.Policy = privacy.NewPolicies(environmentsegmentMixin[1], environmentsegmentMixin[2], schema.EnvironmentSegment{})
+	environmentsegment.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := environmentsegment.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	environmentsegmentMixinFields0 := environmentsegmentMixin[0].Fields()
+	_ = environmentsegmentMixinFields0
+	environmentsegmentMixinFields3 := environmentsegmentMixin[3].Fields()
+	_ = environmentsegmentMixinFields3
+	environmentsegmentFields := schema.EnvironmentSegment{}.Fields()
+	_ = environmentsegmentFields
+	// environmentsegmentDescCreatedAt is the schema descriptor for created_at field.
+	environmentsegmentDescCreatedAt := environmentsegmentMixinFields3[0].Descriptor()
+	// environmentsegment.DefaultCreatedAt holds the default value on creation for the created_at field.
+	environmentsegment.DefaultCreatedAt = environmentsegmentDescCreatedAt.Default.(func() time.Time)
+	// environmentsegmentDescUpdatedAt is the schema descriptor for updated_at field.
+	environmentsegmentDescUpdatedAt := environmentsegmentMixinFields3[1].Descriptor()
+	// environmentsegment.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	environmentsegment.DefaultUpdatedAt = environmentsegmentDescUpdatedAt.Default.(func() time.Time)
+	// environmentsegment.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	environmentsegment.UpdateDefaultUpdatedAt = environmentsegmentDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// environmentsegmentDescDisplayName is the schema descriptor for display_name field.
+	environmentsegmentDescDisplayName := environmentsegmentFields[2].Descriptor()
+	// environmentsegment.DisplayNameValidator is a validator for the "display_name" field. It is called by the builders before save.
+	environmentsegment.DisplayNameValidator = environmentsegmentDescDisplayName.Validators[0].(func(string) error)
+	// environmentsegmentDescID is the schema descriptor for id field.
+	environmentsegmentDescID := environmentsegmentMixinFields0[0].Descriptor()
+	// environmentsegment.DefaultID holds the default value on creation for the id field.
+	environmentsegment.DefaultID = environmentsegmentDescID.Default.(func() uuid.UUID)
 	eventannotationMixin := schema.EventAnnotation{}.Mixin()
 	eventannotation.Policy = privacy.NewPolicies(eventannotationMixin[1], eventannotationMixin[2], schema.EventAnnotation{})
 	eventannotation.Hooks[0] = func(next ent.Mutator) ent.Mutator {
@@ -1113,6 +1233,12 @@ func init() {
 	_ = integrationactivityMixinFields0
 	integrationactivityFields := schema.IntegrationActivity{}.Fields()
 	_ = integrationactivityFields
+	// integrationactivityDescUnresolvedEnvironmentEvents is the schema descriptor for unresolved_environment_events field.
+	integrationactivityDescUnresolvedEnvironmentEvents := integrationactivityFields[3].Descriptor()
+	// integrationactivity.DefaultUnresolvedEnvironmentEvents holds the default value on creation for the unresolved_environment_events field.
+	integrationactivity.DefaultUnresolvedEnvironmentEvents = integrationactivityDescUnresolvedEnvironmentEvents.Default.(int)
+	// integrationactivity.UnresolvedEnvironmentEventsValidator is a validator for the "unresolved_environment_events" field. It is called by the builders before save.
+	integrationactivity.UnresolvedEnvironmentEventsValidator = integrationactivityDescUnresolvedEnvironmentEvents.Validators[0].(func(int) error)
 	// integrationactivityDescID is the schema descriptor for id field.
 	integrationactivityDescID := integrationactivityMixinFields0[0].Descriptor()
 	// integrationactivity.DefaultID holds the default value on creation for the id field.
@@ -2350,7 +2476,7 @@ func init() {
 	// situation.NumberValidator is a validator for the "number" field. It is called by the builders before save.
 	situation.NumberValidator = situationDescNumber.Validators[0].(func(int) error)
 	// situationDescTitle is the schema descriptor for title field.
-	situationDescTitle := situationFields[1].Descriptor()
+	situationDescTitle := situationFields[2].Descriptor()
 	// situation.TitleValidator is a validator for the "title" field. It is called by the builders before save.
 	situation.TitleValidator = situationDescTitle.Validators[0].(func(string) error)
 	// situationDescID is the schema descriptor for id field.
@@ -2863,6 +2989,36 @@ func init() {
 	ticketDescID := ticketMixinFields0[0].Descriptor()
 	// ticket.DefaultID holds the default value on creation for the id field.
 	ticket.DefaultID = ticketDescID.Default.(func() uuid.UUID)
+	unresolvedenvironmentaliasMixin := schema.UnresolvedEnvironmentAlias{}.Mixin()
+	unresolvedenvironmentalias.Policy = privacy.NewPolicies(unresolvedenvironmentaliasMixin[1], unresolvedenvironmentaliasMixin[2], schema.UnresolvedEnvironmentAlias{})
+	unresolvedenvironmentalias.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := unresolvedenvironmentalias.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	unresolvedenvironmentaliasMixinFields0 := unresolvedenvironmentaliasMixin[0].Fields()
+	_ = unresolvedenvironmentaliasMixinFields0
+	unresolvedenvironmentaliasFields := schema.UnresolvedEnvironmentAlias{}.Fields()
+	_ = unresolvedenvironmentaliasFields
+	// unresolvedenvironmentaliasDescValue is the schema descriptor for value field.
+	unresolvedenvironmentaliasDescValue := unresolvedenvironmentaliasFields[2].Descriptor()
+	// unresolvedenvironmentalias.ValueValidator is a validator for the "value" field. It is called by the builders before save.
+	unresolvedenvironmentalias.ValueValidator = unresolvedenvironmentaliasDescValue.Validators[0].(func(string) error)
+	// unresolvedenvironmentaliasDescSample is the schema descriptor for sample field.
+	unresolvedenvironmentaliasDescSample := unresolvedenvironmentaliasFields[3].Descriptor()
+	// unresolvedenvironmentalias.SampleValidator is a validator for the "sample" field. It is called by the builders before save.
+	unresolvedenvironmentalias.SampleValidator = unresolvedenvironmentaliasDescSample.Validators[0].(func(string) error)
+	// unresolvedenvironmentaliasDescCount is the schema descriptor for count field.
+	unresolvedenvironmentaliasDescCount := unresolvedenvironmentaliasFields[4].Descriptor()
+	// unresolvedenvironmentalias.CountValidator is a validator for the "count" field. It is called by the builders before save.
+	unresolvedenvironmentalias.CountValidator = unresolvedenvironmentaliasDescCount.Validators[0].(func(int) error)
+	// unresolvedenvironmentaliasDescID is the schema descriptor for id field.
+	unresolvedenvironmentaliasDescID := unresolvedenvironmentaliasMixinFields0[0].Descriptor()
+	// unresolvedenvironmentalias.DefaultID holds the default value on creation for the id field.
+	unresolvedenvironmentalias.DefaultID = unresolvedenvironmentaliasDescID.Default.(func() uuid.UUID)
 	userMixin := schema.User{}.Mixin()
 	user.Policy = privacy.NewPolicies(userMixin[1], userMixin[2], schema.User{})
 	user.Hooks[0] = func(next ent.Mutator) ent.Mutator {

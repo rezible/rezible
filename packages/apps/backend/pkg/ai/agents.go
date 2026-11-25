@@ -77,8 +77,15 @@ type (
 		Summary      string                     `json:"summary"`
 		OpenedAt     time.Time                  `json:"opened_at"`
 		ClosedAt     *time.Time                 `json:"closed_at,omitempty"`
+		Environment  InvestigationEnvironment   `json:"environment"`
 		Observations []InvestigationObservation `json:"observations"`
 		Entities     []InvestigationEntity      `json:"entities"`
+	}
+
+	// InvestigationEnvironment is where the situation happened; its ref is list_changes' environment.
+	InvestigationEnvironment struct {
+		Ref  string `json:"ref"`
+		Name string `json:"name"`
 	}
 
 	InvestigationObservation struct {
@@ -102,7 +109,8 @@ type (
 		// entities past the introduction's read limit. ReadHasMore says the entity has more relationships.
 		Read        string `json:"read,omitempty"`
 		ReadHasMore bool   `json:"read_has_more,omitempty"`
-		// Changes is what list_changes returns for a service over the provider read window; only for services, and
+		// Changes is what list_changes returns for a service over the provider read window, compared with the
+		// situation's environment and the segments the service was observed in; only for services, and
 		// only when changes can be read.
 		Changes string `json:"changes,omitempty"`
 	}

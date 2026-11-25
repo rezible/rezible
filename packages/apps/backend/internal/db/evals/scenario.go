@@ -11,6 +11,8 @@ import (
 	"time"
 
 	mapset "github.com/deckarep/golang-set/v2"
+
+	rez "github.com/rezible/rezible"
 )
 
 // Scenarios are named after their file.
@@ -46,6 +48,9 @@ type ScenarioEvent struct {
 	// OccurredAt defaults to the repetition's reference time.
 	OccurredAt *time.Time      `json:"occurred_at,omitempty"`
 	Attributes json.RawMessage `json:"attributes"`
+	// EnvironmentScope is resolved when the event is ingested, for the kinds that happen in an environment, never
+	// read from the scenario: every such event happens in the installation's default environment.
+	EnvironmentScope *rez.EventEnvironmentScope `json:"environment_scope,omitempty"`
 }
 
 // ScenarioPhase optionally ingests events, asks a question and raises what the agent works on, then waits for

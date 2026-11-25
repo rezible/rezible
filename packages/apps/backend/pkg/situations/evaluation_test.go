@@ -25,11 +25,13 @@ func at(minutes int) time.Time {
 // given, and otherwise active for `activeMinutes`.
 func member(attached int, finished *int, activeMinutes int) Member {
 	observation := rez.SituationObservation{
-		Ref:             rez.SituationObservationRef{AlertEpisodeID: uuid.New()},
-		SourceID:        new(uuid.New()),
-		Severity:        schematypes.SignalSeverityCritical,
-		SignalAttention: obsrc.AttentionLevelDefault,
-		Alert:           &schematypes.SituationAlertFacts{},
+		SituationObservationEnvelope: rez.SituationObservationEnvelope{
+			Ref:       rez.SituationObservationRef{AlertEpisodeID: uuid.New()},
+			Source:    &rez.SituationObservationEnvelopeSource{ID: uuid.New()},
+			Severity:  schematypes.SignalSeverityCritical,
+			Attention: obsrc.AttentionLevelDefault,
+		},
+		Alert: &schematypes.SituationAlertFacts{},
 	}
 	if finished != nil {
 		observation.FinishedAt = new(at(*finished))
@@ -45,14 +47,13 @@ func TestFactsPriorOutcomes(t *testing.T) {
 	observed := member(-10, nil, 10)
 	unobserved := member(-9, nil, 10)
 	sourceless := member(-8, nil, 10)
-	sourceless.Observation.SourceID = nil
-	sourceless.Observation.SignalAttention = ""
+	sourceless.Observation.Source = nil
 	outcomes := schematypes.SituationPriorOutcomeFacts{Raised: 2}
 	input := EvaluationInput{
 		Now:     evaluationNow,
 		Members: []Member{observed, unobserved, sourceless},
 		PriorOutcomes: map[uuid.UUID]schematypes.SituationPriorOutcomeFacts{
-			*observed.Observation.SourceID: outcomes,
+			*observed.Observation.SourceID(): outcomes,
 		},
 	}
 
@@ -63,7 +64,6 @@ func TestFactsPriorOutcomes(t *testing.T) {
 	assert.Nil(t, facts.Observations[1].PriorOutcomes, "a source without counted outcomes has none")
 	assert.Nil(t, facts.Observations[2].PriorOutcomes, "an observation without a source has none")
 	assert.Nil(t, facts.Observations[2].SourceID)
-	assert.Equal(t, string(obsrc.AttentionLevelDefault), facts.Observations[2].Attention, "an observation without a source has the default attention")
 }
 
 func TestCloseableAt(t *testing.T) {
@@ -250,13 +250,13 @@ func TestStartsEarly(t *testing.T) {
 		{
 			name: "not for a watch-only source",
 			input: EvaluationInput{CreatedAt: collected, Members: withObservation(func(observation *rez.SituationObservation) {
-				observation.SignalAttention = obsrc.AttentionLevelWatchOnly
+				observation.Attention = obsrc.AttentionLevelWatchOnly
 			})},
 		},
 		{
 			name: "not for a join-only source",
 			input: EvaluationInput{CreatedAt: collected, Members: withObservation(func(observation *rez.SituationObservation) {
-				observation.SignalAttention = obsrc.AttentionLevelJoinOnly
+				observation.Attention = obsrc.AttentionLevelJoinOnly
 			})},
 		},
 		{

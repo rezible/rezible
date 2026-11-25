@@ -32,8 +32,6 @@ type AlertInstance struct {
 	GroupingKey string `json:"grouping_key,omitempty"`
 	// From the window's newest notification
 	Labels map[string]string `json:"labels,omitempty"`
-	// The normalized name of the environment the newest notification named; empty when it named none
-	Environment string `json:"environment,omitempty"`
 	// From the window's newest notification
 	Summary string `json:"summary,omitempty"`
 	// Peak severity of the window's notifications
@@ -118,7 +116,7 @@ func (*AlertInstance) scanValues(columns []string) ([]any, error) {
 			values[i] = new([]byte)
 		case alertinstance.FieldTenantID:
 			values[i] = new(sql.NullInt64)
-		case alertinstance.FieldInstanceKey, alertinstance.FieldGroupingKey, alertinstance.FieldEnvironment, alertinstance.FieldSummary, alertinstance.FieldSeverity, alertinstance.FieldEndReason:
+		case alertinstance.FieldInstanceKey, alertinstance.FieldGroupingKey, alertinstance.FieldSummary, alertinstance.FieldSeverity, alertinstance.FieldEndReason:
 			values[i] = new(sql.NullString)
 		case alertinstance.FieldFiredAt, alertinstance.FieldLastObservedAt, alertinstance.FieldResolvedAt, alertinstance.FieldEndedAt:
 			values[i] = new(sql.NullTime)
@@ -176,12 +174,6 @@ func (_m *AlertInstance) assignValues(columns []string, values []any) error {
 				if err := json.Unmarshal(*value, &_m.Labels); err != nil {
 					return fmt.Errorf("unmarshal field labels: %w", err)
 				}
-			}
-		case alertinstance.FieldEnvironment:
-			if value, ok := values[i].(*sql.NullString); !ok {
-				return fmt.Errorf("unexpected type %T for field environment", values[i])
-			} else if value.Valid {
-				_m.Environment = value.String
 			}
 		case alertinstance.FieldSummary:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -298,9 +290,6 @@ func (_m *AlertInstance) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("labels=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Labels))
-	builder.WriteString(", ")
-	builder.WriteString("environment=")
-	builder.WriteString(_m.Environment)
 	builder.WriteString(", ")
 	builder.WriteString("summary=")
 	builder.WriteString(_m.Summary)

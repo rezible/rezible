@@ -29,6 +29,7 @@ import (
 	kp "github.com/rezible/rezible/ent/knowledgeproposal"
 	"github.com/rezible/rezible/ent/predicate"
 	"github.com/rezible/rezible/ent/schema/schematypes"
+	sit "github.com/rezible/rezible/ent/situation"
 	sitjudg "github.com/rezible/rezible/ent/situationjudgment"
 	sitobs "github.com/rezible/rezible/ent/situationobservation"
 	"github.com/rezible/rezible/pkg/execution"
@@ -63,10 +64,10 @@ type briefFixture struct {
 	// deployments reports deployments and merges through the changes tests' helpers.
 	deployments  *ServiceChangesSuite
 	changesSetup *changesFixture
-	// alertEnvironment is the environment the alerts openSituation records name, and alertExpression the
-	// expression they state.
-	alertEnvironment string
-	alertExpression  string
+	// alertSegment is the segment of the alerts openSituation records, and alertExpression the expression
+	// they state.
+	alertSegment    *uuid.UUID
+	alertExpression string
 }
 
 // briefInstallations is the organization's installations, each with only its capabilities.
@@ -196,14 +197,14 @@ func (s *SituationBriefServiceSuite) newFixture(tdb rez.Database) *briefFixture 
 		Return(nil).
 		Maybe()
 	investigations := NewInvestigationService(tdb, agentSessions, jobService, messageQueue, analyses)
-	situations, situationsErr := NewSituationService(rez.SituationsConfig{}, tdb, h.clock, jobService, messageQueue, investigations, agentSessions, analyses, knowledgeQuery, offJudge{t: s.T()}, []rez.SituationObservationSource{alerts})
+	situations, situationsErr := NewSituationService(rez.SituationsConfig{}, tdb, h.clock, jobService, messageQueue, investigations, agentSessions, analyses, knowledgeQuery, offJudge{t: s.T()}, []rez.SituationObservationSource{NewAlertEpisodeObservationSource(tdb, h.clock)})
 	s.Require().NoError(situationsErr)
 	knowledgeAliases, aliasesErr := NewKnowledgeEntityAliasService(tdb, nil)
 	s.Require().NoError(aliasesErr)
 	proposals, proposalsErr := NewKnowledgeProposalService(tdb, knowledge, knowledgeAliases, nil)
 	s.Require().NoError(proposalsErr)
 
-	briefs, briefsErr := NewSituationBriefService(tdb, h.clock, h.lookups, proposals, h.installed, alerts, situations)
+	briefs, briefsErr := NewSituationBriefService(tdb, h.clock, h.lookups, proposals, h.installed, situations)
 	s.Require().NoError(briefsErr)
 
 	h.knowledge = knowledge
@@ -231,7 +232,7 @@ func (s *SituationBriefServiceSuite) containerRef(kind string, name string) rez.
 	}
 	if kind == projections.EntityKindService {
 		ref.LinkingAttributes = projections.LinkingAttributes{
-			projections.LinkingAttributeServiceName: projections.NormalizeServiceName(name),
+			projections.LinkingAttributeServiceName: projections.NormalizeString(name),
 		}
 	}
 	return ref
@@ -274,11 +275,12 @@ func (s *SituationBriefServiceSuite) openSituation(ctx context.Context, h *brief
 		Event:      event,
 		Definition: rez.AlertDefinitionValues{KnowledgeEntityID: *definitionAlias.EntityID, Title: definition, Expression: h.alertExpression},
 		Instance: rez.AlertInstanceValues{
-			InstanceID:  definition,
-			Environment: h.alertEnvironment,
-			Severity:    schematypes.SignalSeverityCritical,
-			Firing:      true,
-			StartedAt:   briefOpenedAt,
+			InstanceID:           definition,
+			EnvironmentID:        s.ProductionEnvironmentID(ctx, h.tdb),
+			EnvironmentSegmentID: h.alertSegment,
+			Severity:             schematypes.SignalSeverityCritical,
+			Firing:               true,
+			StartedAt:            briefOpenedAt,
 		},
 	}
 	_, recordErr := h.alerts.RecordAlertInstance(ctx, record)
@@ -326,11 +328,12 @@ func (s *SituationBriefServiceSuite) restateAlert(ctx context.Context, h *briefF
 			Event:      s.alertEvent(ctx, h, definition.Title, expression, firing, at, startedAt),
 			Definition: rez.AlertDefinitionValues{KnowledgeEntityID: *definition.KnowledgeEntityID, Title: definition.Title, Expression: expression},
 			Instance: rez.AlertInstanceValues{
-				InstanceID:  definition.Title,
-				Environment: h.alertEnvironment,
-				Severity:    schematypes.SignalSeverityCritical,
-				Firing:      firing,
-				StartedAt:   startedAt,
+				InstanceID:           definition.Title,
+				EnvironmentID:        s.ProductionEnvironmentID(ctx, h.tdb),
+				EnvironmentSegmentID: h.alertSegment,
+				Severity:             schematypes.SignalSeverityCritical,
+				Firing:               firing,
+				StartedAt:            startedAt,
 			},
 		}
 		_, recordErr := h.alerts.RecordAlertInstance(ctx, record)
@@ -552,6 +555,48 @@ func (s *SituationBriefServiceSuite) TestSituationBriefChanges() {
 	})
 }
 
+func (s *SituationBriefServiceSuite) TestSituationBriefRanksDeploymentsByPlace() {
+	ctx, tdb := s.SetupTestDatabase()
+	h := s.newFixture(tdb)
+	h.installed.install("provider-b", "deployments")
+	production := s.ProductionEnvironmentID(ctx, tdb)
+	eu := s.CreateEnvironmentSegment(ctx, tdb, production, nil, "EU")
+	euCell := s.CreateEnvironmentSegment(ctx, tdb, production, &eu, "Cell 3")
+	us := s.CreateEnvironmentSegment(ctx, tdb, production, nil, "US")
+	h.alertSegment = &euCell
+	situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
+
+	otherSegmentDeployment := checkoutDeployment("us", changesAt(10))
+	otherSegmentDeployment.segmentID = &us
+	otherSegment := s.deploy(ctx, h, otherSegmentDeployment)
+	ancestorDeployment := checkoutDeployment("eu", changesAt(-20))
+	ancestorDeployment.segmentID = &eu
+	ancestor := s.deploy(ctx, h, ancestorDeployment)
+	mayOverlap := s.deploy(ctx, h, checkoutDeployment("unsegmented", changesAt(-30)))
+	sameDeployment := checkoutDeployment("eu-cell-3", changesAt(-60))
+	sameDeployment.segmentID = &euCell
+	same := s.deploy(ctx, h, sameDeployment)
+	stagingDeployment := checkoutDeployment("staging", changesAt(-10))
+	stagingDeployment.environmentID = h.deployments.stagingEnvironment(ctx, tdb)
+	staging := s.deploy(ctx, h, stagingDeployment)
+
+	brief := s.brief(ctx, h, situation)
+
+	s.Equal([]uuid.UUID{same.ID, ancestor.ID, mayOverlap.ID, otherSegment.ID}, s.briefDeploymentIDs(brief), "same, then may overlap, then other segment")
+	listed := brief.Changes.Services[0]
+	relations := make([]rez.EnvironmentScopeRelation, len(listed.Deployments))
+	for i, deployment := range listed.Deployments {
+		relations[i] = deployment.Relation
+	}
+	s.Equal([]rez.EnvironmentScopeRelation{rez.EnvironmentScopeSame, rez.EnvironmentScopeMayOverlap, rez.EnvironmentScopeMayOverlap, rez.EnvironmentScopeOtherSegment}, relations,
+		"a deployment to the observed segment's ancestor may overlap it")
+	s.Equal(&rez.EnvironmentScopeSegment{ID: euCell, Path: []string{"EU", "Cell 3"}}, listed.Deployments[0].Segment, "shown by its path")
+	s.True(listed.Deployments[3].AfterOpened)
+	s.Require().Len(listed.OtherEnvironments, 1, "another environment's deployments are grouped apart")
+	s.Equal(staging.ID, listed.OtherEnvironments[0].Deployment.ChangePoint.ID)
+	s.Equal(rez.EnvironmentScopeDifferent, listed.OtherEnvironments[0].Relation)
+}
+
 func (s *SituationBriefServiceSuite) TestSituationBriefWithoutServices() {
 	ctx, tdb := s.SetupTestDatabase()
 	h := s.newFixture(tdb)
@@ -566,18 +611,43 @@ func (s *SituationBriefServiceSuite) TestSituationBriefWithoutServices() {
 	s.Empty(h.lookups.lookups)
 }
 
-func (s *SituationBriefServiceSuite) TestSituationBriefEnvironments() {
+func (s *SituationBriefServiceSuite) TestSituationBriefEnvironment() {
 	ctx, tdb := s.SetupTestDatabase()
 	h := s.newFixture(tdb)
-	h.alertEnvironment = "production"
-	production := s.openSituation(ctx, h)
-	h.alertEnvironment = "staging"
+	production := s.ProductionEnvironmentID(ctx, tdb)
+	eu := s.CreateEnvironmentSegment(ctx, tdb, production, nil, "EU")
+	us := s.CreateEnvironmentSegment(ctx, tdb, production, nil, "US")
+	h.alertSegment = &eu
+	segmented := s.openSituation(ctx, h)
+	h.alertSegment = &us
 	s.openSituation(ctx, h)
-	h.alertEnvironment = ""
-	unnamed := s.openSituation(ctx, h)
+	h.alertSegment = nil
+	unsegmented := s.openSituation(ctx, h)
 
-	s.Equal([]string{"production"}, s.brief(ctx, h, production).Environments, "only the situation's own alerts")
-	s.Empty(s.brief(ctx, h, unnamed).Environments, "an alert that named no environment shows none")
+	brief := s.brief(ctx, h, segmented)
+	s.Equal(production, brief.Environment.ID, "the situation's environment")
+	s.Equal([]rez.EnvironmentScopeSegment{{ID: eu, Path: []string{"EU"}}}, brief.Segments, "only the situation's own observations")
+	s.Empty(s.brief(ctx, h, unsegmented).Segments, "an observation that stated no segment shows none")
+}
+
+func (s *SituationBriefServiceSuite) TestArchivedEnvironmentStaysTheSituations() {
+	ctx, tdb := s.SetupTestDatabase()
+	h := s.newFixture(tdb)
+	situation := s.openSituation(ctx, h)
+	productionID := s.ProductionEnvironmentID(ctx, tdb)
+	archive := tdb.Client(ctx).Environment.UpdateOneID(productionID).SetArchivedAt(time.Now())
+	s.Require().NoError(archive.Exec(ctx), "archiving the environment keeps it on existing situations")
+
+	s.Equal("Production", s.brief(ctx, h, situation).Environment.DisplayName)
+	got, getErr := h.situations.GetSituation(ctx, sit.ID(situation.ID))
+	s.Require().NoError(getErr)
+	s.Require().NotNil(got.Edges.Environment)
+	s.Equal("Production", got.Edges.Environment.DisplayName)
+	listed, listErr := h.situations.ListSituations(ctx, rez.ListSituationsParams{})
+	s.Require().NoError(listErr)
+	s.Require().Len(listed.Data, 1)
+	s.Require().NotNil(listed.Data[0].Situation.Edges.Environment)
+	s.Equal("Production", listed.Data[0].Situation.Edges.Environment.DisplayName)
 }
 
 func (s *SituationBriefServiceSuite) TestLatestDeploymentBefore() {
@@ -604,8 +674,105 @@ func (s *SituationBriefServiceSuite) TestLatestDeploymentBefore() {
 	s.Equal("payments-api", latest.Service.State.DisplayName)
 	s.True(changesAt(-30).Equal(latest.DeployedAt))
 	s.Equal(projections.DeploymentStatusFailed, latest.Status, "a deployment of any status counts")
-	s.Equal("production", latest.Environment)
+	s.Equal("Production", latest.Environment.DisplayName)
+	s.Equal(rez.EnvironmentScopeSame, latest.Relation)
 	s.Equal("abc123", latest.Sha)
+}
+
+func (s *SituationBriefServiceSuite) TestLatestDeploymentBeforeByPlace() {
+	ctx, tdb := s.SetupTestDatabase()
+	h := s.newFixture(tdb)
+	production := s.ProductionEnvironmentID(ctx, tdb)
+	eu := s.CreateEnvironmentSegment(ctx, tdb, production, nil, "EU")
+	us := s.CreateEnvironmentSegment(ctx, tdb, production, nil, "US")
+	h.alertSegment = &eu
+	situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
+	latest := func() *rez.SituationLatestDeployment {
+		deployment, latestErr := h.briefs.LatestDeploymentBefore(ctx, situation.ID)
+		s.Require().NoError(latestErr)
+		return deployment
+	}
+
+	otherSegment := checkoutDeployment("us", changesAt(-5))
+	otherSegment.segmentID = &us
+	s.deploy(ctx, h, otherSegment)
+	staging := checkoutDeployment("staging", changesAt(-2))
+	staging.environmentID = h.deployments.stagingEnvironment(ctx, tdb)
+	s.deploy(ctx, h, staging)
+	s.Nil(latest(), "deployments to another segment or environment are left out")
+
+	s.deploy(ctx, h, checkoutDeployment("unsegmented", changesAt(-60)))
+	mayOverlap := latest()
+	s.Require().NotNil(mayOverlap)
+	s.True(changesAt(-60).Equal(mayOverlap.DeployedAt))
+	s.Equal(rez.EnvironmentScopeMayOverlap, mayOverlap.Relation)
+	s.Nil(mayOverlap.Segment)
+
+	same := checkoutDeployment("eu", changesAt(-120))
+	same.segmentID = &eu
+	s.deploy(ctx, h, same)
+	sameSegment := latest()
+	s.Require().NotNil(sameSegment)
+	s.True(changesAt(-120).Equal(sameSegment.DeployedAt), "the same segment is preferred over a newer one that may overlap")
+	s.Equal(rez.EnvironmentScopeSame, sameSegment.Relation)
+	s.Equal(&rez.EnvironmentScopeSegment{ID: eu, Path: []string{"EU"}}, sameSegment.Segment)
+
+	// Observed both without a segment and in EU, a deployment to US may overlap, so it is a candidate.
+	checkout, servicesErr := h.briefs.ListBriefServices(ctx, situation.ID)
+	s.Require().NoError(servicesErr)
+	envScope := rez.EnvironmentScope{EnvironmentID: production, SegmentIDs: []uuid.UUID{uuid.Nil, eu}}
+	window := changesWindow{start: changesAt(-10), openedAt: briefOpenedAt}
+	tree, treeErr := newSegmentTrees(tdb).get(ctx, production)
+	s.Require().NoError(treeErr)
+	fallback, fallbackErr := h.briefs.latestServiceDeploymentBefore(ctx, tree, checkout[0], envScope, window)
+	s.Require().NoError(fallbackErr)
+	s.Require().NotNil(fallback)
+	s.Equal(rez.EnvironmentScopeMayOverlap, fallback.deployment.Relation, "the deployment to US may overlap an observation that stated no segment")
+}
+
+func (s *SituationBriefServiceSuite) TestLatestDeploymentBeforeWhereNoSegmentWasObserved() {
+	ctx, tdb := s.SetupTestDatabase()
+	h := s.newFixture(tdb)
+	situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
+	latest := func() *rez.SituationLatestDeployment {
+		deployment, latestErr := h.briefs.LatestDeploymentBefore(ctx, situation.ID)
+		s.Require().NoError(latestErr)
+		s.Require().NotNil(deployment)
+		return deployment
+	}
+
+	eu := s.CreateEnvironmentSegment(ctx, tdb, s.ProductionEnvironmentID(ctx, tdb), nil, "EU")
+	segmented := checkoutDeployment("eu", changesAt(-5))
+	segmented.segmentID = &eu
+	s.deploy(ctx, h, segmented)
+	s.deploy(ctx, h, checkoutDeployment("older-unsegmented", changesAt(-60)))
+	newest := latest()
+	s.True(changesAt(-5).Equal(newest.DeployedAt), "the newest deployment, whatever its segment")
+	s.Equal(&rez.EnvironmentScopeSegment{ID: eu, Path: []string{"EU"}}, newest.Segment, "shown with its own segment")
+	s.Equal(rez.EnvironmentScopeMayOverlap, newest.Relation, "a deployment to a segment is not a confirmed match")
+
+	s.deploy(ctx, h, checkoutDeployment("unsegmented", changesAt(-2)))
+	unsegmented := latest()
+	s.True(changesAt(-2).Equal(unsegmented.DeployedAt))
+	s.Equal(rez.EnvironmentScopeSame, unsegmented.Relation, "a deployment that states no segment is the same environment scope")
+}
+
+func (s *SituationBriefServiceSuite) TestLatestDeploymentBeforeTiesByChangePoint() {
+	ctx, tdb := s.SetupTestDatabase()
+	h := s.newFixture(tdb)
+	situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"), s.serviceRef("payments-api"))
+	// Payments is created first, so its change point ID is lower, while checkout comes first in service order.
+	paymentsDeployment := checkoutDeployment("payments", changesAt(-30))
+	paymentsDeployment.service = "payments-api"
+	payments := s.deploy(ctx, h, paymentsDeployment)
+	checkout := s.deploy(ctx, h, checkoutDeployment("checkout", changesAt(-30)))
+	s.Require().Less(payments.ID.String(), checkout.ID.String())
+
+	latest, latestErr := h.briefs.LatestDeploymentBefore(ctx, situation.ID)
+
+	s.Require().NoError(latestErr)
+	s.Require().NotNil(latest)
+	s.Equal("payments-api", latest.Service.State.DisplayName, "the lower change point ID wins a tie, not service order")
 }
 
 func (s *SituationBriefServiceSuite) TestSituationBriefUnseen() {

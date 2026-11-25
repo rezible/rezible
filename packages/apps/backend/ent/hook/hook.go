@@ -213,6 +213,42 @@ func (f DocumentAccessFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Val
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.DocumentAccessMutation", m)
 }
 
+// The EnvironmentFunc type is an adapter to allow the use of ordinary
+// function as Environment mutator.
+type EnvironmentFunc func(context.Context, *ent.EnvironmentMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f EnvironmentFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.EnvironmentMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.EnvironmentMutation", m)
+}
+
+// The EnvironmentAliasFunc type is an adapter to allow the use of ordinary
+// function as EnvironmentAlias mutator.
+type EnvironmentAliasFunc func(context.Context, *ent.EnvironmentAliasMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f EnvironmentAliasFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.EnvironmentAliasMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.EnvironmentAliasMutation", m)
+}
+
+// The EnvironmentSegmentFunc type is an adapter to allow the use of ordinary
+// function as EnvironmentSegment mutator.
+type EnvironmentSegmentFunc func(context.Context, *ent.EnvironmentSegmentMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f EnvironmentSegmentFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.EnvironmentSegmentMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.EnvironmentSegmentMutation", m)
+}
+
 // The EventAnnotationFunc type is an adapter to allow the use of ordinary
 // function as EventAnnotation mutator.
 type EventAnnotationFunc func(context.Context, *ent.EventAnnotationMutation) (ent.Value, error)
@@ -1147,6 +1183,18 @@ func (f TicketFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, erro
 		return f(ctx, mv)
 	}
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.TicketMutation", m)
+}
+
+// The UnresolvedEnvironmentAliasFunc type is an adapter to allow the use of ordinary
+// function as UnresolvedEnvironmentAlias mutator.
+type UnresolvedEnvironmentAliasFunc func(context.Context, *ent.UnresolvedEnvironmentAliasMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f UnresolvedEnvironmentAliasFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.UnresolvedEnvironmentAliasMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.UnresolvedEnvironmentAliasMutation", m)
 }
 
 // The UserFunc type is an adapter to allow the use of ordinary

@@ -30,6 +30,9 @@ import (
 	"github.com/rezible/rezible/ent/discussionthread"
 	"github.com/rezible/rezible/ent/document"
 	"github.com/rezible/rezible/ent/documentaccess"
+	"github.com/rezible/rezible/ent/environment"
+	"github.com/rezible/rezible/ent/environmentalias"
+	"github.com/rezible/rezible/ent/environmentsegment"
 	"github.com/rezible/rezible/ent/eventannotation"
 	"github.com/rezible/rezible/ent/incident"
 	"github.com/rezible/rezible/ent/incidentdebrief"
@@ -108,6 +111,7 @@ import (
 	"github.com/rezible/rezible/ent/teammembership"
 	"github.com/rezible/rezible/ent/tenant"
 	"github.com/rezible/rezible/ent/ticket"
+	"github.com/rezible/rezible/ent/unresolvedenvironmentalias"
 	"github.com/rezible/rezible/ent/user"
 	"github.com/rezible/rezible/ent/userauthsession"
 	"github.com/rezible/rezible/ent/videoconference"
@@ -189,6 +193,9 @@ func checkColumn(t, c string) error {
 			discussionthread.Table:                discussionthread.ValidColumn,
 			document.Table:                        document.ValidColumn,
 			documentaccess.Table:                  documentaccess.ValidColumn,
+			environment.Table:                     environment.ValidColumn,
+			environmentalias.Table:                environmentalias.ValidColumn,
+			environmentsegment.Table:              environmentsegment.ValidColumn,
 			eventannotation.Table:                 eventannotation.ValidColumn,
 			incident.Table:                        incident.ValidColumn,
 			incidentdebrief.Table:                 incidentdebrief.ValidColumn,
@@ -267,6 +274,7 @@ func checkColumn(t, c string) error {
 			teammembership.Table:                  teammembership.ValidColumn,
 			tenant.Table:                          tenant.ValidColumn,
 			ticket.Table:                          ticket.ValidColumn,
+			unresolvedenvironmentalias.Table:      unresolvedenvironmentalias.ValidColumn,
 			user.Table:                            user.ValidColumn,
 			userauthsession.Table:                 userauthsession.ValidColumn,
 			videoconference.Table:                 videoconference.ValidColumn,

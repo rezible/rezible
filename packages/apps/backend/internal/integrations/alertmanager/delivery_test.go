@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	rez "github.com/rezible/rezible"
+	"github.com/rezible/rezible/ent/environment"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/integrations"
@@ -65,11 +66,32 @@ func TestDeliverySuite(t *testing.T) {
 	suite.Run(t, &DeliverySuite{Suite: test.NewSuite()})
 }
 
-func (s *DeliverySuite) mapTestDelivery(settings *installationSettings, payload map[string]any, receivedAt time.Time) *mappedDelivery {
+// testDelivery is a mapped delivery with its events, every alert placed in one watched environment.
+type testDelivery struct {
+	*mappedDelivery
+	events []rez.ProviderEvent
+}
+
+var testEnvironmentID = uuid.MustParse("0b7a3c1e-2d4f-4a6b-8c9d-0e1f2a3b4c5d")
+
+func (s *DeliverySuite) mapTestDelivery(settings *installationSettings, payload map[string]any, receivedAt time.Time) *testDelivery {
 	s.T().Helper()
 	delivery, mapErr := mapDelivery(testInstallationID, settings, encode(s.T(), payload), receivedAt)
 	s.Require().NoError(mapErr)
-	return delivery
+	reported := delivery.reportedEnvironmentScopes()
+	envScopes := make([]rez.EventEnvironmentScope, len(reported))
+	for i, reportedScope := range reported {
+		envScopes[i] = rez.EventEnvironmentScope{
+			Reported: reportedScope,
+			Resolved: &rez.ResolvedEnvironmentScope{
+				EnvironmentID: testEnvironmentID,
+				WatchMode:     environment.WatchModeWatched,
+			},
+		}
+	}
+	events, eventsErr := delivery.events(envScopes)
+	s.Require().NoError(eventsErr)
+	return &testDelivery{mappedDelivery: delivery, events: events}
 }
 
 // normalize maps a provider event to its normalized alert instance attributes.
@@ -195,7 +217,7 @@ func (s *DeliverySuite) TestMapRejectsInvalidPayloads() {
 
 	delivery, mapErr := mapDelivery(testInstallationID, defaultSettings, []byte(`{"version":"4","alerts":[],"extra":true}`), testReceivedAt)
 	s.Require().NoError(mapErr, "unknown fields are ignored")
-	s.Require().Empty(delivery.events)
+	s.Require().Empty(delivery.alerts)
 }
 
 func (s *DeliverySuite) TestMapTruncatedPayloadKeepsItsAlerts() {
@@ -265,26 +287,39 @@ func (s *DeliverySuite) TestMapResolvesService() {
 	s.Require().Nil(serviceOf(disabled, map[string]string{"service": "checkout"}))
 }
 
-func (s *DeliverySuite) TestMapResolvesEnvironment() {
-	environmentOf := func(settings *installationSettings, labels map[string]string) string {
+func (s *DeliverySuite) TestMapReportsTheEnvironmentScope() {
+	scopeOf := func(settings *installationSettings, labels map[string]string) rez.ReportedEnvironmentScope {
 		labels["alertname"] = "HighErrorRate"
 		delivery := s.mapTestDelivery(settings, testPayload(testAlert("firing", labels)), testReceivedAt)
 		_, _, attrs := s.normalize(delivery.events[0])
-		return attrs.Environment.GetName()
+		s.Require().NotNil(attrs.EnvironmentScope.Resolved, "the resolved environment scope is carried to the normalized event")
+		s.Require().Equal(environment.WatchModeWatched, attrs.EnvironmentScope.Resolved.WatchMode)
+		return attrs.EnvironmentScope.Reported
 	}
 
-	s.Require().Equal("prod-eu", environmentOf(defaultSettings, map[string]string{"environment": "Prod EU", "env": "staging"}),
-		"the first label wins, and its value is normalized as a deployment's environment is")
-	s.Require().Equal("staging", environmentOf(defaultSettings, map[string]string{"environment": " - ", "env": "staging"}),
-		"a value with no letter or digit falls back to the next label")
-	s.Require().Empty(environmentOf(defaultSettings, map[string]string{"deployment_environment": "production"}),
-		"an alert without a configured label has no environment")
+	s.Require().Equal(rez.ReportedEnvironmentScope{Environment: "Prod EU", EnvironmentField: "environment"},
+		scopeOf(defaultSettings, map[string]string{"environment": " Prod EU ", "env": "staging"}),
+		"the first configured label with a value wins")
+	s.Require().Equal(rez.ReportedEnvironmentScope{Environment: "-", EnvironmentField: "environment"},
+		scopeOf(defaultSettings, map[string]string{"environment": " - ", "env": "staging"}),
+		"a value with no letter or digit is reported, so it resolves as invalid instead of falling back")
+	s.Require().Equal(rez.ReportedEnvironmentScope{Environment: "staging", EnvironmentField: "env"},
+		scopeOf(defaultSettings, map[string]string{"environment": " ", "env": "staging"}),
+		"an empty value falls back to the next label")
+	s.Require().Equal(rez.ReportedEnvironmentScope{}, scopeOf(defaultSettings, map[string]string{"deployment_environment": "production"}),
+		"an alert without a configured label reports no environment")
 
 	custom := &installationSettings{environmentLabels: []string{"cluster"}}
-	s.Require().Equal("prod-eu", environmentOf(custom, map[string]string{"cluster": "prod-eu", "environment": "production"}))
+	s.Require().Equal("prod-eu", scopeOf(custom, map[string]string{"cluster": "prod-eu", "environment": "production"}).Environment)
 
 	disabled := &installationSettings{environmentLabels: []string{}}
-	s.Require().Empty(environmentOf(disabled, map[string]string{"environment": "production"}))
+	s.Require().Empty(scopeOf(disabled, map[string]string{"environment": "production"}).Environment)
+
+	s.Require().Empty(scopeOf(defaultSettings, map[string]string{"region": "eu", "cluster": "eu-1"}).Segments,
+		"segments are read only from labels the installation chooses")
+	segments := &installationSettings{environmentLabels: defaultEnvironmentLabels, segmentLabels: []string{"cell", "region", "cluster"}}
+	s.Require().Equal([]string{"c3", "us"}, scopeOf(segments, map[string]string{"cell": " c3 ", "region": "us", "cluster": ""}).Segments,
+		"every segment label with a value is a candidate, in the configured order")
 }
 
 func (s *DeliverySuite) TestServiceAliasesShareOneDefinition() {
@@ -324,6 +359,11 @@ func (s *DeliverySuite) TestParseInstallationSettings() {
 		s.Require().NoError(missingErr, name)
 		s.Require().Equal(defaultServiceLabels, missing.serviceLabels, name)
 		s.Require().Equal([]string{"environment", "env"}, missing.environmentLabels, name)
+		s.Require().Empty(missing.segmentLabels, name, "no label names a segment unless the installation chooses one")
+
+		segments, segmentsErr := parse([]byte(`{"segment_labels": ["region"]}`))
+		s.Require().NoError(segmentsErr, name)
+		s.Require().Equal([]string{"region"}, segments.segmentLabels, name)
 
 		environments, environmentsErr := parse([]byte(`{"environment_labels": ["cluster"]}`))
 		s.Require().NoError(environmentsErr, name)
@@ -352,6 +392,8 @@ func (s *DeliverySuite) TestParseInstallationSettings() {
 			s.Require().ErrorIs(parseErr, errs.ErrInvalidInput, name+" "+value)
 			_, environmentErr := parse([]byte(`{"environment_labels": ` + value + `}`))
 			s.Require().ErrorIs(environmentErr, errs.ErrInvalidInput, name+" environment "+value)
+			_, segmentErr := parse([]byte(`{"segment_labels": ` + value + `}`))
+			s.Require().ErrorIs(segmentErr, errs.ErrInvalidInput, name+" segment "+value)
 		}
 	}
 

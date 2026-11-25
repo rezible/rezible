@@ -36,8 +36,6 @@ const (
 	FieldMetadataObservedAt = "metadata_observed_at"
 	// FieldMetadataEventRef holds the string denoting the metadata_event_ref field in the database.
 	FieldMetadataEventRef = "metadata_event_ref"
-	// FieldObservationSourceID holds the string denoting the observation_source_id field in the database.
-	FieldObservationSourceID = "observation_source_id"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeKnowledgeEntity holds the string denoting the knowledge_entity edge name in mutations.
@@ -77,12 +75,12 @@ const (
 	// EpisodesColumn is the table column denoting the episodes relation/edge.
 	EpisodesColumn = "alert_definition_id"
 	// ObservationSourceTable is the table that holds the observation_source relation/edge.
-	ObservationSourceTable = "alert_definitions"
+	ObservationSourceTable = "observation_sources"
 	// ObservationSourceInverseTable is the table name for the ObservationSource entity.
 	// It exists in this package in order to avoid circular dependency with the "observationsource" package.
 	ObservationSourceInverseTable = "observation_sources"
 	// ObservationSourceColumn is the table column denoting the observation_source relation/edge.
-	ObservationSourceColumn = "observation_source_id"
+	ObservationSourceColumn = "alert_definition_id"
 )
 
 // Columns holds all SQL columns for alertdefinition fields.
@@ -99,7 +97,6 @@ var Columns = []string{
 	FieldIdentityGroupLabels,
 	FieldMetadataObservedAt,
 	FieldMetadataEventRef,
-	FieldObservationSourceID,
 }
 
 var (
@@ -190,11 +187,6 @@ func ByMetadataEventRef(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldMetadataEventRef, opts...).ToFunc()
 }
 
-// ByObservationSourceID orders the results by the observation_source_id field.
-func ByObservationSourceID(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldObservationSourceID, opts...).ToFunc()
-}
-
 // ByTenantField orders the results by tenant field.
 func ByTenantField(field string, opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
@@ -275,6 +267,6 @@ func newObservationSourceStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(ObservationSourceInverseTable, FieldID),
-		sqlgraph.Edge(sqlgraph.M2O, false, ObservationSourceTable, ObservationSourceColumn),
+		sqlgraph.Edge(sqlgraph.O2O, false, ObservationSourceTable, ObservationSourceColumn),
 	)
 }

@@ -3,9 +3,10 @@ package apiv1
 import (
 	"context"
 
+	"github.com/google/uuid"
+
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
-	"github.com/rezible/rezible/ent/predicate"
 	"github.com/rezible/rezible/ent/situation"
 	"github.com/rezible/rezible/pkg/errs"
 	oapi "github.com/rezible/rezible/pkg/openapi/v1"
@@ -22,20 +23,25 @@ func newSituationsHandler(bh *baseHandler, situations rez.SituationService, brie
 	return &situationsHandler{baseHandler: bh, situations: situations, briefs: briefs, notices: notices}
 }
 
-func situationIdPredicate(id oapi.FlexibleId) (predicate.Situation, error) {
+// situationID resolves a situation's UUID, or its number reference to the situation's UUID.
+func (h *situationsHandler) situationID(ctx context.Context, id oapi.FlexibleId) (uuid.UUID, error) {
 	if !id.IsKey {
-		return situation.ID(id.UUID), nil
+		return id.UUID, nil
 	}
 	number, isReference := ent.ParseSituationReference(id.Key)
 	if !isReference {
-		return nil, errs.ErrNotFound
+		return uuid.Nil, errs.ErrNotFound
 	}
-	return situation.Number(number), nil
+	referenced, getErr := h.situations.GetSituation(ctx, situation.Number(number))
+	if getErr != nil {
+		return uuid.Nil, getErr
+	}
+	return referenced.ID, nil
 }
 
-// describe converts a situation that GetSituation or a change returned, with its observations described.
-func (h *situationsHandler) describe(ctx context.Context, s *ent.Situation) (oapi.Situation, error) {
-	detail, describeErr := h.situations.DescribeSituation(ctx, s)
+// describe converts the situation, with its observations described.
+func (h *situationsHandler) describe(ctx context.Context, id uuid.UUID) (oapi.Situation, error) {
+	detail, describeErr := h.situations.DescribeSituation(ctx, id)
 	if describeErr != nil {
 		return oapi.Situation{}, oapi.Error(ctx, "describe situation", describeErr)
 	}
@@ -54,6 +60,9 @@ func (h *situationsHandler) ListSituations(ctx context.Context, request *oapi.Li
 	if !request.OpenedAfter.IsZero() {
 		params.OpenedAfter = &request.OpenedAfter
 	}
+	if request.Environment != uuid.Nil {
+		params.EnvironmentID = &request.Environment
+	}
 	result, listErr := h.situations.ListSituations(ctx, params)
 	if listErr != nil {
 		return nil, oapi.Error(ctx, "failed to list situations", listErr)
@@ -63,15 +72,11 @@ func (h *situationsHandler) ListSituations(ctx context.Context, request *oapi.Li
 
 func (h *situationsHandler) GetSituation(ctx context.Context, request *oapi.GetSituationRequest) (*oapi.GetSituationResponse, error) {
 	var response oapi.GetSituationResponse
-	pred, predErr := situationIdPredicate(request.Id)
-	if predErr != nil {
-		return nil, oapi.Error(ctx, "failed to get situation", predErr)
+	id, idErr := h.situationID(ctx, request.Id)
+	if idErr != nil {
+		return nil, oapi.Error(ctx, "failed to get situation", idErr)
 	}
-	s, getErr := h.situations.GetSituation(ctx, pred)
-	if getErr != nil {
-		return nil, oapi.Error(ctx, "failed to get situation", getErr)
-	}
-	described, describeErr := h.describe(ctx, s)
+	described, describeErr := h.describe(ctx, id)
 	if describeErr != nil {
 		return nil, describeErr
 	}
@@ -96,7 +101,7 @@ func (h *situationsHandler) RaiseSituation(ctx context.Context, request *oapi.Ra
 		return nil, oapi.Error(ctx, "failed to raise situation", raiseErr)
 	}
 	var response oapi.RaiseSituationResponse
-	described, describeErr := h.describe(ctx, raised)
+	described, describeErr := h.describe(ctx, raised.ID)
 	if describeErr != nil {
 		return nil, describeErr
 	}
@@ -110,7 +115,7 @@ func (h *situationsHandler) StartSituationInvestigation(ctx context.Context, req
 		return nil, oapi.Error(ctx, "failed to start situation investigation", startErr)
 	}
 	var response oapi.StartSituationInvestigationResponse
-	described, describeErr := h.describe(ctx, started)
+	described, describeErr := h.describe(ctx, started.ID)
 	if describeErr != nil {
 		return nil, describeErr
 	}
@@ -124,7 +129,7 @@ func (h *situationsHandler) SetSituationMute(ctx context.Context, request *oapi.
 		return nil, oapi.Error(ctx, "set situation mute", changeErr)
 	}
 	var response oapi.SetSituationMuteResponse
-	described, describeErr := h.describe(ctx, updated)
+	described, describeErr := h.describe(ctx, updated.ID)
 	if describeErr != nil {
 		return nil, describeErr
 	}
@@ -138,7 +143,7 @@ func (h *situationsHandler) ClearSituationMute(ctx context.Context, request *oap
 		return nil, oapi.Error(ctx, "clear situation mute", changeErr)
 	}
 	var response oapi.ClearSituationMuteResponse
-	described, describeErr := h.describe(ctx, updated)
+	described, describeErr := h.describe(ctx, updated.ID)
 	if describeErr != nil {
 		return nil, describeErr
 	}
@@ -152,7 +157,7 @@ func (h *situationsHandler) SetSituationHold(ctx context.Context, request *oapi.
 		return nil, oapi.Error(ctx, "set situation hold", changeErr)
 	}
 	var response oapi.SetSituationHoldResponse
-	described, describeErr := h.describe(ctx, updated)
+	described, describeErr := h.describe(ctx, updated.ID)
 	if describeErr != nil {
 		return nil, describeErr
 	}
@@ -166,7 +171,7 @@ func (h *situationsHandler) ClearSituationHold(ctx context.Context, request *oap
 		return nil, oapi.Error(ctx, "clear situation hold", changeErr)
 	}
 	var response oapi.ClearSituationHoldResponse
-	described, describeErr := h.describe(ctx, updated)
+	described, describeErr := h.describe(ctx, updated.ID)
 	if describeErr != nil {
 		return nil, describeErr
 	}
@@ -181,7 +186,7 @@ func (h *situationsHandler) CloseSituation(ctx context.Context, request *oapi.Cl
 		return nil, oapi.Error(ctx, "close situation", changeErr)
 	}
 	var response oapi.CloseSituationResponse
-	described, describeErr := h.describe(ctx, updated)
+	described, describeErr := h.describe(ctx, updated.ID)
 	if describeErr != nil {
 		return nil, describeErr
 	}
@@ -200,7 +205,7 @@ func (h *situationsHandler) MergeSituation(ctx context.Context, request *oapi.Me
 		return nil, oapi.Error(ctx, "merge situation", changeErr)
 	}
 	var response oapi.MergeSituationResponse
-	described, describeErr := h.describe(ctx, updated)
+	described, describeErr := h.describe(ctx, updated.ID)
 	if describeErr != nil {
 		return nil, describeErr
 	}
@@ -217,7 +222,7 @@ func (h *situationsHandler) RetrySituationNotice(ctx context.Context, request *o
 		return nil, oapi.Error(ctx, "get situation", getErr)
 	}
 	var response oapi.RetrySituationNoticeResponse
-	described, describeErr := h.describe(ctx, updated)
+	described, describeErr := h.describe(ctx, updated.ID)
 	if describeErr != nil {
 		return nil, describeErr
 	}

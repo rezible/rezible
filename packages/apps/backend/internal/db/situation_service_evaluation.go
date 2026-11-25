@@ -265,7 +265,7 @@ type candidateSnapshot struct {
 // snapshotCandidate builds the candidate's facts, reasons, outcome and fingerprint. Only when the model judge
 // is to decide, after collection, does it load the judge's context into the facts and their fingerprint.
 func (s *SituationService) snapshotCandidate(ctx context.Context, situation *ent.Situation, input situations.EvaluationInput) (*candidateSnapshot, error) {
-	outcomes, outcomesErr := s.priorOutcomes(ctx, situation.ID, input)
+	outcomes, outcomesErr := s.priorOutcomes(ctx, situation, input)
 	if outcomesErr != nil {
 		return nil, outcomesErr
 	}
@@ -318,14 +318,14 @@ func (s *SituationService) recordJudgment(ctx context.Context, situation *ent.Si
 	return s.raiseAutomatically(ctx, situation, judgment.Cited, now)
 }
 
-// priorOutcomes counts, for each source of the situation's observations, the other situations
-// opened within PastIncidentLookback with an observation from that source: raised, muted as not
+// priorOutcomes counts, for each source of the situation's observations, the other situations in its
+// environment opened within PastIncidentLookback with an observation from that source: raised, muted as not
 // noteworthy, and linked to an incident. Observations without a source have none.
-func (s *SituationService) priorOutcomes(ctx context.Context, situationID uuid.UUID, input situations.EvaluationInput) (map[uuid.UUID]schematypes.SituationPriorOutcomeFacts, error) {
+func (s *SituationService) priorOutcomes(ctx context.Context, current *ent.Situation, input situations.EvaluationInput) (map[uuid.UUID]schematypes.SituationPriorOutcomeFacts, error) {
 	// Every source starts at zero counts, so a source without prior situations still has outcomes.
 	outcomes := make(map[uuid.UUID]schematypes.SituationPriorOutcomeFacts)
 	for _, member := range input.Members {
-		if source := member.Observation.SourceID; source != nil {
+		if source := member.Observation.SourceID(); source != nil {
 			outcomes[*source] = schematypes.SituationPriorOutcomeFacts{}
 		}
 	}
@@ -357,7 +357,8 @@ func (s *SituationService) priorOutcomes(ctx context.Context, situationID uuid.U
 			})
 		}
 		sel.Where(sql.And(
-			sql.NEQ(situation, situationID),
+			sql.NEQ(situation, current.ID),
+			sql.EQ(situationsTable.C(sit.FieldEnvironmentID), current.EnvironmentID),
 			sql.GTE(situationsTable.C(sit.FieldOpenedAt), input.Now.Add(-situations.PastIncidentLookback)),
 		)).
 			GroupBy(source).

@@ -18,7 +18,7 @@ func TestEventProcessorSuite(t *testing.T) {
 
 func (s *EventProcessorSuite) TestRejectsEventSourcesThatNameNoPreset() {
 	// The attributes are a valid deployment report, so only the source can reject them.
-	event, mapErr := deploymentPreset{}.MapDelivery(testInstallationID, encodeReport(s.T(), testReport()), testReceivedAt)
+	event, mapErr := deploymentPreset{}.MapDelivery(s.T().Context(), testEnvironmentResolver{}, testInstallationID, encodeReport(s.T(), testReport()), testReceivedAt)
 	s.Require().NoError(mapErr)
 
 	for _, source := range []string{"", "incident", "deployments"} {

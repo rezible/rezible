@@ -135,12 +135,6 @@ func (_c *AlertDefinitionCreate) SetMetadataEventRef(v string) *AlertDefinitionC
 	return _c
 }
 
-// SetObservationSourceID sets the "observation_source_id" field.
-func (_c *AlertDefinitionCreate) SetObservationSourceID(v uuid.UUID) *AlertDefinitionCreate {
-	_c.mutation.SetObservationSourceID(v)
-	return _c
-}
-
 // SetID sets the "id" field.
 func (_c *AlertDefinitionCreate) SetID(v uuid.UUID) *AlertDefinitionCreate {
 	_c.mutation.SetID(v)
@@ -193,6 +187,20 @@ func (_c *AlertDefinitionCreate) AddEpisodes(v ...*AlertEpisode) *AlertDefinitio
 		ids[i] = v[i].ID
 	}
 	return _c.AddEpisodeIDs(ids...)
+}
+
+// SetObservationSourceID sets the "observation_source" edge to the ObservationSource entity by ID.
+func (_c *AlertDefinitionCreate) SetObservationSourceID(id uuid.UUID) *AlertDefinitionCreate {
+	_c.mutation.SetObservationSourceID(id)
+	return _c
+}
+
+// SetNillableObservationSourceID sets the "observation_source" edge to the ObservationSource entity by ID if the given value is not nil.
+func (_c *AlertDefinitionCreate) SetNillableObservationSourceID(id *uuid.UUID) *AlertDefinitionCreate {
+	if id != nil {
+		_c = _c.SetObservationSourceID(*id)
+	}
+	return _c
 }
 
 // SetObservationSource sets the "observation_source" edge to the ObservationSource entity.
@@ -269,14 +277,8 @@ func (_c *AlertDefinitionCreate) check() error {
 	if _, ok := _c.mutation.MetadataEventRef(); !ok {
 		return &ValidationError{Name: "metadata_event_ref", err: errors.New(`ent: missing required field "AlertDefinition.metadata_event_ref"`)}
 	}
-	if _, ok := _c.mutation.ObservationSourceID(); !ok {
-		return &ValidationError{Name: "observation_source_id", err: errors.New(`ent: missing required field "AlertDefinition.observation_source_id"`)}
-	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "AlertDefinition.tenant"`)}
-	}
-	if len(_c.mutation.ObservationSourceIDs()) == 0 {
-		return &ValidationError{Name: "observation_source", err: errors.New(`ent: missing required edge "AlertDefinition.observation_source"`)}
 	}
 	return nil
 }
@@ -423,7 +425,7 @@ func (_c *AlertDefinitionCreate) createSpec() (*AlertDefinition, *sqlgraph.Creat
 	}
 	if nodes := _c.mutation.ObservationSourceIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
-			Rel:     sqlgraph.M2O,
+			Rel:     sqlgraph.O2O,
 			Inverse: false,
 			Table:   alertdefinition.ObservationSourceTable,
 			Columns: []string{alertdefinition.ObservationSourceColumn},
@@ -432,11 +434,10 @@ func (_c *AlertDefinitionCreate) createSpec() (*AlertDefinition, *sqlgraph.Creat
 				IDSpec: sqlgraph.NewFieldSpec(observationsource.FieldID, field.TypeUUID),
 			},
 		}
-		edge.Schema = _c.schemaConfig.AlertDefinition
+		edge.Schema = _c.schemaConfig.ObservationSource
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
-		_node.ObservationSourceID = nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	return _node, _spec
@@ -672,9 +673,6 @@ func (u *AlertDefinitionUpsertOne) UpdateNewValues() *AlertDefinitionUpsertOne {
 		}
 		if _, exists := u.create.mutation.TenantID(); exists {
 			s.SetIgnore(alertdefinition.FieldTenantID)
-		}
-		if _, exists := u.create.mutation.ObservationSourceID(); exists {
-			s.SetIgnore(alertdefinition.FieldObservationSourceID)
 		}
 	}))
 	return u
@@ -1081,9 +1079,6 @@ func (u *AlertDefinitionUpsertBulk) UpdateNewValues() *AlertDefinitionUpsertBulk
 			}
 			if _, exists := b.mutation.TenantID(); exists {
 				s.SetIgnore(alertdefinition.FieldTenantID)
-			}
-			if _, exists := b.mutation.ObservationSourceID(); exists {
-				s.SetIgnore(alertdefinition.FieldObservationSourceID)
 			}
 		}
 	}))

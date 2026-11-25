@@ -19,19 +19,21 @@ import (
 // IntegrationActivityMutation represents an operation that mutates the IntegrationActivity nodes in the graph.
 type IntegrationActivityMutation struct {
 	config
-	op                     Op
-	typ                    string
-	id                     *uuid.UUID
-	last_event_received_at *time.Time
-	last_synced_at         *time.Time
-	clearedFields          map[string]struct{}
-	tenant                 *int
-	clearedtenant          bool
-	integration            *uuid.UUID
-	clearedintegration     bool
-	done                   bool
-	oldValue               func(context.Context) (*IntegrationActivity, error)
-	predicates             []predicate.IntegrationActivity
+	op                               Op
+	typ                              string
+	id                               *uuid.UUID
+	last_event_received_at           *time.Time
+	last_synced_at                   *time.Time
+	unresolved_environment_events    *int
+	addunresolved_environment_events *int
+	clearedFields                    map[string]struct{}
+	tenant                           *int
+	clearedtenant                    bool
+	integration                      *uuid.UUID
+	clearedintegration               bool
+	done                             bool
+	oldValue                         func(context.Context) (*IntegrationActivity, error)
+	predicates                       []predicate.IntegrationActivity
 }
 
 var _ ent.Mutation = (*IntegrationActivityMutation)(nil)
@@ -308,6 +310,62 @@ func (m *IntegrationActivityMutation) ResetLastSyncedAt() {
 	delete(m.clearedFields, integrationactivity.FieldLastSyncedAt)
 }
 
+// SetUnresolvedEnvironmentEvents sets the "unresolved_environment_events" field.
+func (m *IntegrationActivityMutation) SetUnresolvedEnvironmentEvents(i int) {
+	m.unresolved_environment_events = &i
+	m.addunresolved_environment_events = nil
+}
+
+// UnresolvedEnvironmentEvents returns the value of the "unresolved_environment_events" field in the mutation.
+func (m *IntegrationActivityMutation) UnresolvedEnvironmentEvents() (r int, exists bool) {
+	v := m.unresolved_environment_events
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUnresolvedEnvironmentEvents returns the old "unresolved_environment_events" field's value of the IntegrationActivity entity.
+// If the IntegrationActivity object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *IntegrationActivityMutation) OldUnresolvedEnvironmentEvents(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUnresolvedEnvironmentEvents is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUnresolvedEnvironmentEvents requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUnresolvedEnvironmentEvents: %w", err)
+	}
+	return oldValue.UnresolvedEnvironmentEvents, nil
+}
+
+// AddUnresolvedEnvironmentEvents adds i to the "unresolved_environment_events" field.
+func (m *IntegrationActivityMutation) AddUnresolvedEnvironmentEvents(i int) {
+	if m.addunresolved_environment_events != nil {
+		*m.addunresolved_environment_events += i
+	} else {
+		m.addunresolved_environment_events = &i
+	}
+}
+
+// AddedUnresolvedEnvironmentEvents returns the value that was added to the "unresolved_environment_events" field in this mutation.
+func (m *IntegrationActivityMutation) AddedUnresolvedEnvironmentEvents() (r int, exists bool) {
+	v := m.addunresolved_environment_events
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetUnresolvedEnvironmentEvents resets all changes to the "unresolved_environment_events" field.
+func (m *IntegrationActivityMutation) ResetUnresolvedEnvironmentEvents() {
+	m.unresolved_environment_events = nil
+	m.addunresolved_environment_events = nil
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *IntegrationActivityMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -396,7 +454,7 @@ func (m *IntegrationActivityMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *IntegrationActivityMutation) Fields() []string {
-	fields := make([]string, 0, 4)
+	fields := make([]string, 0, 5)
 	if m.tenant != nil {
 		fields = append(fields, integrationactivity.FieldTenantID)
 	}
@@ -408,6 +466,9 @@ func (m *IntegrationActivityMutation) Fields() []string {
 	}
 	if m.last_synced_at != nil {
 		fields = append(fields, integrationactivity.FieldLastSyncedAt)
+	}
+	if m.unresolved_environment_events != nil {
+		fields = append(fields, integrationactivity.FieldUnresolvedEnvironmentEvents)
 	}
 	return fields
 }
@@ -425,6 +486,8 @@ func (m *IntegrationActivityMutation) Field(name string) (ent.Value, bool) {
 		return m.LastEventReceivedAt()
 	case integrationactivity.FieldLastSyncedAt:
 		return m.LastSyncedAt()
+	case integrationactivity.FieldUnresolvedEnvironmentEvents:
+		return m.UnresolvedEnvironmentEvents()
 	}
 	return nil, false
 }
@@ -442,6 +505,8 @@ func (m *IntegrationActivityMutation) OldField(ctx context.Context, name string)
 		return m.OldLastEventReceivedAt(ctx)
 	case integrationactivity.FieldLastSyncedAt:
 		return m.OldLastSyncedAt(ctx)
+	case integrationactivity.FieldUnresolvedEnvironmentEvents:
+		return m.OldUnresolvedEnvironmentEvents(ctx)
 	}
 	return nil, fmt.Errorf("unknown IntegrationActivity field %s", name)
 }
@@ -479,6 +544,13 @@ func (m *IntegrationActivityMutation) SetField(name string, value ent.Value) err
 		}
 		m.SetLastSyncedAt(v)
 		return nil
+	case integrationactivity.FieldUnresolvedEnvironmentEvents:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUnresolvedEnvironmentEvents(v)
+		return nil
 	}
 	return fmt.Errorf("unknown IntegrationActivity field %s", name)
 }
@@ -487,6 +559,9 @@ func (m *IntegrationActivityMutation) SetField(name string, value ent.Value) err
 // this mutation.
 func (m *IntegrationActivityMutation) AddedFields() []string {
 	var fields []string
+	if m.addunresolved_environment_events != nil {
+		fields = append(fields, integrationactivity.FieldUnresolvedEnvironmentEvents)
+	}
 	return fields
 }
 
@@ -495,6 +570,8 @@ func (m *IntegrationActivityMutation) AddedFields() []string {
 // was not set, or was not defined in the schema.
 func (m *IntegrationActivityMutation) AddedField(name string) (ent.Value, bool) {
 	switch name {
+	case integrationactivity.FieldUnresolvedEnvironmentEvents:
+		return m.AddedUnresolvedEnvironmentEvents()
 	}
 	return nil, false
 }
@@ -504,6 +581,13 @@ func (m *IntegrationActivityMutation) AddedField(name string) (ent.Value, bool) 
 // type.
 func (m *IntegrationActivityMutation) AddField(name string, value ent.Value) error {
 	switch name {
+	case integrationactivity.FieldUnresolvedEnvironmentEvents:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddUnresolvedEnvironmentEvents(v)
+		return nil
 	}
 	return fmt.Errorf("unknown IntegrationActivity numeric field %s", name)
 }
@@ -557,6 +641,9 @@ func (m *IntegrationActivityMutation) ResetField(name string) error {
 		return nil
 	case integrationactivity.FieldLastSyncedAt:
 		m.ResetLastSyncedAt()
+		return nil
+	case integrationactivity.FieldUnresolvedEnvironmentEvents:
+		m.ResetUnresolvedEnvironmentEvents()
 		return nil
 	}
 	return fmt.Errorf("unknown IntegrationActivity field %s", name)

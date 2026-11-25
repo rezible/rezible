@@ -102,6 +102,16 @@ func LatestEventID(v uuid.UUID) predicate.ChangePoint {
 	return predicate.ChangePoint(sql.FieldEQ(FieldLatestEventID, v))
 }
 
+// EnvironmentID applies equality check predicate on the "environment_id" field. It's identical to EnvironmentIDEQ.
+func EnvironmentID(v uuid.UUID) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldEQ(FieldEnvironmentID, v))
+}
+
+// EnvironmentSegmentID applies equality check predicate on the "environment_segment_id" field. It's identical to EnvironmentSegmentIDEQ.
+func EnvironmentSegmentID(v uuid.UUID) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldEQ(FieldEnvironmentSegmentID, v))
+}
+
 // TenantIDEQ applies the EQ predicate on the "tenant_id" field.
 func TenantIDEQ(v int) predicate.ChangePoint {
 	return predicate.ChangePoint(sql.FieldEQ(FieldTenantID, v))
@@ -522,6 +532,66 @@ func LatestEventIDNotIn(vs ...uuid.UUID) predicate.ChangePoint {
 	return predicate.ChangePoint(sql.FieldNotIn(FieldLatestEventID, vs...))
 }
 
+// EnvironmentIDEQ applies the EQ predicate on the "environment_id" field.
+func EnvironmentIDEQ(v uuid.UUID) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldEQ(FieldEnvironmentID, v))
+}
+
+// EnvironmentIDNEQ applies the NEQ predicate on the "environment_id" field.
+func EnvironmentIDNEQ(v uuid.UUID) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldNEQ(FieldEnvironmentID, v))
+}
+
+// EnvironmentIDIn applies the In predicate on the "environment_id" field.
+func EnvironmentIDIn(vs ...uuid.UUID) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldIn(FieldEnvironmentID, vs...))
+}
+
+// EnvironmentIDNotIn applies the NotIn predicate on the "environment_id" field.
+func EnvironmentIDNotIn(vs ...uuid.UUID) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldNotIn(FieldEnvironmentID, vs...))
+}
+
+// EnvironmentIDIsNil applies the IsNil predicate on the "environment_id" field.
+func EnvironmentIDIsNil() predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldIsNull(FieldEnvironmentID))
+}
+
+// EnvironmentIDNotNil applies the NotNil predicate on the "environment_id" field.
+func EnvironmentIDNotNil() predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldNotNull(FieldEnvironmentID))
+}
+
+// EnvironmentSegmentIDEQ applies the EQ predicate on the "environment_segment_id" field.
+func EnvironmentSegmentIDEQ(v uuid.UUID) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldEQ(FieldEnvironmentSegmentID, v))
+}
+
+// EnvironmentSegmentIDNEQ applies the NEQ predicate on the "environment_segment_id" field.
+func EnvironmentSegmentIDNEQ(v uuid.UUID) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldNEQ(FieldEnvironmentSegmentID, v))
+}
+
+// EnvironmentSegmentIDIn applies the In predicate on the "environment_segment_id" field.
+func EnvironmentSegmentIDIn(vs ...uuid.UUID) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldIn(FieldEnvironmentSegmentID, vs...))
+}
+
+// EnvironmentSegmentIDNotIn applies the NotIn predicate on the "environment_segment_id" field.
+func EnvironmentSegmentIDNotIn(vs ...uuid.UUID) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldNotIn(FieldEnvironmentSegmentID, vs...))
+}
+
+// EnvironmentSegmentIDIsNil applies the IsNil predicate on the "environment_segment_id" field.
+func EnvironmentSegmentIDIsNil() predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldIsNull(FieldEnvironmentSegmentID))
+}
+
+// EnvironmentSegmentIDNotNil applies the NotNil predicate on the "environment_segment_id" field.
+func EnvironmentSegmentIDNotNil() predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldNotNull(FieldEnvironmentSegmentID))
+}
+
 // HasTenant applies the HasEdge predicate on the "tenant" edge.
 func HasTenant() predicate.ChangePoint {
 	return predicate.ChangePoint(func(s *sql.Selector) {
@@ -601,6 +671,64 @@ func HasInvolvementWith(preds ...predicate.ChangePointInvolvement) predicate.Cha
 		schemaConfig := internal.SchemaConfigFromContext(s.Context())
 		step.To.Schema = schemaConfig.ChangePointInvolvement
 		step.Edge.Schema = schemaConfig.ChangePointInvolvement
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasEnvironment applies the HasEdge predicate on the "environment" edge.
+func HasEnvironment() predicate.ChangePoint {
+	return predicate.ChangePoint(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, EnvironmentTable, EnvironmentColumn),
+		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.Environment
+		step.Edge.Schema = schemaConfig.ChangePoint
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasEnvironmentWith applies the HasEdge predicate on the "environment" edge with a given conditions (other predicates).
+func HasEnvironmentWith(preds ...predicate.Environment) predicate.ChangePoint {
+	return predicate.ChangePoint(func(s *sql.Selector) {
+		step := newEnvironmentStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.Environment
+		step.Edge.Schema = schemaConfig.ChangePoint
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasEnvironmentSegment applies the HasEdge predicate on the "environment_segment" edge.
+func HasEnvironmentSegment() predicate.ChangePoint {
+	return predicate.ChangePoint(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, EnvironmentSegmentTable, EnvironmentSegmentColumn),
+		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.EnvironmentSegment
+		step.Edge.Schema = schemaConfig.ChangePoint
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasEnvironmentSegmentWith applies the HasEdge predicate on the "environment_segment" edge with a given conditions (other predicates).
+func HasEnvironmentSegmentWith(preds ...predicate.EnvironmentSegment) predicate.ChangePoint {
+	return predicate.ChangePoint(func(s *sql.Selector) {
+		step := newEnvironmentSegmentStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.EnvironmentSegment
+		step.Edge.Schema = schemaConfig.ChangePoint
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
 				p(s)

@@ -55,8 +55,9 @@
 	<li class="flex flex-col gap-1.5 border-l-2 pl-3 text-sm">
 		<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
 			<span class="font-medium">{@render deploymentLink(deployment)}</span>
-			{#if deployment.environment}
-				<span class="text-muted-foreground">{deployment.environment}</span>
+			<span class="text-muted-foreground">{deployment.environmentScope}</span>
+			{#if deployment.relationLabel}
+				<Badge variant="outline">{deployment.relationLabel}</Badge>
 			{/if}
 			{#if deployment.status}
 				<Badge variant="outline">{deployment.status}</Badge>
@@ -133,16 +134,30 @@
 					<BriefServiceName {service} />
 					{#if service.unavailableReason}
 						<p class="text-xs text-muted-foreground">{service.unavailableReason}</p>
-					{:else if service.deployments.length === 0}
-						<p class="text-xs text-muted-foreground">No deployments in this window.</p>
 					{:else}
-						<ul class="flex flex-col gap-3">
-							{#each service.deployments as deployment (deployment.id)}
-								{@render deploymentItem(deployment)}
-							{/each}
-						</ul>
+						{#if service.deployments.length === 0}
+							<p class="text-xs text-muted-foreground">
+								No deployments in this situation's environment in this window.
+							</p>
+						{:else}
+							<ul class="flex flex-col gap-3">
+								{#each service.deployments as deployment (deployment.id)}
+									{@render deploymentItem(deployment)}
+								{/each}
+							</ul>
+						{/if}
+						{#if service.otherEnvironments.length > 0}
+							<div class="flex flex-col gap-2">
+								<h4 class="text-xs text-muted-foreground">In other environments</h4>
+								<ul class="flex flex-col gap-3">
+									{#each service.otherEnvironments as deployment (deployment.id)}
+										{@render deploymentItem(deployment)}
+									{/each}
+								</ul>
+							</div>
+						{/if}
 					{/if}
-					{#each service.limits as limit (limit)}
+					{#each service.limits as limit}
 						<p class="text-xs text-muted-foreground">{limit}</p>
 					{/each}
 				</li>

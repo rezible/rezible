@@ -333,6 +333,7 @@ func (s *SituationNoticeService) createNotice(ctx context.Context, tx *ent.Clien
 func (s *SituationNoticeService) readContent(ctx context.Context, situationID uuid.UUID) (*integrations.SituationNoticeContent, error) {
 	querySituation := s.db.Client(ctx).Situation.Query().
 		Where(sit.ID(situationID)).
+		WithEnvironment().
 		WithMergedInto()
 	situation, getErr := querySituation.Only(ctx)
 	if getErr != nil {
@@ -363,11 +364,11 @@ func (s *SituationNoticeService) readContent(ctx context.Context, situationID uu
 	}
 	content.Services = services
 
-	environments, environmentsErr := s.briefs.ListBriefEnvironments(ctx, situation.ID)
-	if environmentsErr != nil {
-		return nil, fmt.Errorf("list situation environments: %w", environmentsErr)
+	segments, segmentsErr := s.briefs.ListBriefSegments(ctx, situation.ID)
+	if segmentsErr != nil {
+		return nil, fmt.Errorf("list situation segments: %w", segmentsErr)
 	}
-	content.Environments = environments
+	content.Segments = segments
 
 	if integrations.CheckSources(ctx, s.integrations).Changes.Available {
 		deployment, deploymentErr := s.briefs.LatestDeploymentBefore(ctx, situation.ID)

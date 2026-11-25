@@ -3,6 +3,7 @@ package alertmanager
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/ent/environment"
 	"github.com/rezible/rezible/ent/predicate"
 	"github.com/rezible/rezible/pkg/execution"
 	"github.com/rezible/rezible/pkg/integrations"
@@ -44,6 +46,27 @@ func (l installationLookup) ListInstallations(ctx context.Context, preds ...pred
 	return l.db.Client(ctx).Integration.Query().Where(preds...).All(ctx)
 }
 
+// testEnvironmentResolver resolves `production` to a watched environment and any other value to none, as an
+// installation with no default or aliases would.
+type testEnvironmentResolver struct{}
+
+func (testEnvironmentResolver) ResolveEnvironmentScopes(ctx context.Context, _ uuid.UUID, reported []rez.ReportedEnvironmentScope) ([]rez.EventEnvironmentScope, error) {
+	if _, hasTenant := execution.GetContext(ctx).TenantID(); !hasTenant {
+		return nil, fmt.Errorf("environment scopes are resolved in the installation's tenant")
+	}
+	envScopes := make([]rez.EventEnvironmentScope, len(reported))
+	for i, reportedScope := range reported {
+		envScopes[i] = rez.EventEnvironmentScope{Reported: reportedScope}
+		if reportedScope.Environment == "production" {
+			envScopes[i].Resolved = &rez.ResolvedEnvironmentScope{
+				EnvironmentID: testEnvironmentID,
+				WatchMode:     environment.WatchModeWatched,
+			}
+		}
+	}
+	return envScopes, nil
+}
+
 type webhookHarness struct {
 	handler http.Handler
 	events  *mocks.MockProviderEventPipelineService
@@ -56,7 +79,7 @@ func (s *WebhookHandlerSuite) newHarness(tdb rez.Database) *webhookHarness {
 	slog.SetDefault(slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	s.T().Cleanup(func() { slog.SetDefault(previous) })
 	events := mocks.NewMockProviderEventPipelineService(s.T())
-	handler := newWebhookHandler(test.NewClock(testReceivedAt), events, installationLookup{db: tdb})
+	handler := newWebhookHandler(test.NewClock(testReceivedAt), events, installationLookup{db: tdb}, testEnvironmentResolver{})
 	return &webhookHarness{handler: handler, events: events, logs: logs}
 }
 
@@ -125,6 +148,37 @@ func (s *WebhookHandlerSuite) TestDeliveryQueuesValidAlertsInItsInstallationTena
 	s.Contains(h.logs.String(), "bad-alert", "the skipped alert is logged with its fingerprint")
 	s.Contains(h.logs.String(), intg.ID.String())
 	s.requireTokenNotLogged(h, token)
+}
+
+func (s *WebhookHandlerSuite) TestDeliveryQueuesAlertsInNoEnvironmentQuarantined() {
+	ctx, tdb := s.SetupTestDatabase()
+	_, token := s.install(ctx, tdb, integrationName)
+	h := s.newHarness(tdb)
+
+	var queued []rez.ProviderEvent
+	h.events.EXPECT().IngestMany(mock.Anything, mock.Anything).
+		RunAndReturn(func(_ context.Context, events []rez.ProviderEvent) error {
+			queued = events
+			return nil
+		}).
+		Once()
+
+	production := testAlert("resolved", map[string]string{"alertname": "HighErrorRate", "env": "production"})
+	unmapped := testAlert("resolved", map[string]string{"alertname": "HighErrorRate", "env": "prd"})
+	unmapped["fingerprint"] = "unmapped"
+	s.Equal(http.StatusNoContent, h.post(token, s.validDelivery(production, unmapped)))
+
+	s.Require().Len(queued, 2, "an alert in no environment is queued, so its resolution can settle an open window")
+	resolved := make([]*rez.ResolvedEnvironmentScope, len(queued))
+	for i, event := range queued {
+		var alert alertEventAttributes
+		s.Require().NoError(json.Unmarshal(event.Attributes, &alert))
+		resolved[i] = alert.EnvironmentScope.Resolved
+	}
+	s.Equal([]*rez.ResolvedEnvironmentScope{
+		{EnvironmentID: testEnvironmentID, WatchMode: environment.WatchModeWatched},
+		nil,
+	}, resolved)
 }
 
 func (s *WebhookHandlerSuite) TestDeliveryWithUnrecognizedTokenIsNotFound() {

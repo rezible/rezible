@@ -17,6 +17,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/changepoint"
 	"github.com/rezible/rezible/ent/changepointinvolvement"
+	"github.com/rezible/rezible/ent/environment"
+	"github.com/rezible/rezible/ent/environmentsegment"
 	"github.com/rezible/rezible/ent/internal"
 	"github.com/rezible/rezible/ent/normalizedevent"
 	"github.com/rezible/rezible/ent/predicate"
@@ -26,14 +28,16 @@ import (
 // ChangePointQuery is the builder for querying ChangePoint entities.
 type ChangePointQuery struct {
 	config
-	ctx             *QueryContext
-	order           []changepoint.OrderOption
-	inters          []Interceptor
-	predicates      []predicate.ChangePoint
-	withTenant      *TenantQuery
-	withLatestEvent *NormalizedEventQuery
-	withInvolvement *ChangePointInvolvementQuery
-	modifiers       []func(*sql.Selector)
+	ctx                    *QueryContext
+	order                  []changepoint.OrderOption
+	inters                 []Interceptor
+	predicates             []predicate.ChangePoint
+	withTenant             *TenantQuery
+	withLatestEvent        *NormalizedEventQuery
+	withInvolvement        *ChangePointInvolvementQuery
+	withEnvironment        *EnvironmentQuery
+	withEnvironmentSegment *EnvironmentSegmentQuery
+	modifiers              []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
 	path func(context.Context) (*sql.Selector, error)
@@ -139,6 +143,56 @@ func (_q *ChangePointQuery) QueryInvolvement() *ChangePointInvolvementQuery {
 		schemaConfig := _q.schemaConfig
 		step.To.Schema = schemaConfig.ChangePointInvolvement
 		step.Edge.Schema = schemaConfig.ChangePointInvolvement
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryEnvironment chains the current query on the "environment" edge.
+func (_q *ChangePointQuery) QueryEnvironment() *EnvironmentQuery {
+	query := (&EnvironmentClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(changepoint.Table, changepoint.FieldID, selector),
+			sqlgraph.To(environment.Table, environment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, changepoint.EnvironmentTable, changepoint.EnvironmentColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.Environment
+		step.Edge.Schema = schemaConfig.ChangePoint
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryEnvironmentSegment chains the current query on the "environment_segment" edge.
+func (_q *ChangePointQuery) QueryEnvironmentSegment() *EnvironmentSegmentQuery {
+	query := (&EnvironmentSegmentClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(changepoint.Table, changepoint.FieldID, selector),
+			sqlgraph.To(environmentsegment.Table, environmentsegment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, changepoint.EnvironmentSegmentTable, changepoint.EnvironmentSegmentColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.EnvironmentSegment
+		step.Edge.Schema = schemaConfig.ChangePoint
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
 	}
@@ -332,14 +386,16 @@ func (_q *ChangePointQuery) Clone() *ChangePointQuery {
 		return nil
 	}
 	return &ChangePointQuery{
-		config:          _q.config,
-		ctx:             _q.ctx.Clone(),
-		order:           append([]changepoint.OrderOption{}, _q.order...),
-		inters:          append([]Interceptor{}, _q.inters...),
-		predicates:      append([]predicate.ChangePoint{}, _q.predicates...),
-		withTenant:      _q.withTenant.Clone(),
-		withLatestEvent: _q.withLatestEvent.Clone(),
-		withInvolvement: _q.withInvolvement.Clone(),
+		config:                 _q.config,
+		ctx:                    _q.ctx.Clone(),
+		order:                  append([]changepoint.OrderOption{}, _q.order...),
+		inters:                 append([]Interceptor{}, _q.inters...),
+		predicates:             append([]predicate.ChangePoint{}, _q.predicates...),
+		withTenant:             _q.withTenant.Clone(),
+		withLatestEvent:        _q.withLatestEvent.Clone(),
+		withInvolvement:        _q.withInvolvement.Clone(),
+		withEnvironment:        _q.withEnvironment.Clone(),
+		withEnvironmentSegment: _q.withEnvironmentSegment.Clone(),
 		// clone intermediate query.
 		sql:       _q.sql.Clone(),
 		path:      _q.path,
@@ -377,6 +433,28 @@ func (_q *ChangePointQuery) WithInvolvement(opts ...func(*ChangePointInvolvement
 		opt(query)
 	}
 	_q.withInvolvement = query
+	return _q
+}
+
+// WithEnvironment tells the query-builder to eager-load the nodes that are connected to
+// the "environment" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *ChangePointQuery) WithEnvironment(opts ...func(*EnvironmentQuery)) *ChangePointQuery {
+	query := (&EnvironmentClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withEnvironment = query
+	return _q
+}
+
+// WithEnvironmentSegment tells the query-builder to eager-load the nodes that are connected to
+// the "environment_segment" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *ChangePointQuery) WithEnvironmentSegment(opts ...func(*EnvironmentSegmentQuery)) *ChangePointQuery {
+	query := (&EnvironmentSegmentClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withEnvironmentSegment = query
 	return _q
 }
 
@@ -464,10 +542,12 @@ func (_q *ChangePointQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*
 	var (
 		nodes       = []*ChangePoint{}
 		_spec       = _q.querySpec()
-		loadedTypes = [3]bool{
+		loadedTypes = [5]bool{
 			_q.withTenant != nil,
 			_q.withLatestEvent != nil,
 			_q.withInvolvement != nil,
+			_q.withEnvironment != nil,
+			_q.withEnvironmentSegment != nil,
 		}
 	)
 	_spec.ScanValues = func(columns []string) ([]any, error) {
@@ -509,6 +589,18 @@ func (_q *ChangePointQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*
 		if err := _q.loadInvolvement(ctx, query, nodes,
 			func(n *ChangePoint) { n.Edges.Involvement = []*ChangePointInvolvement{} },
 			func(n *ChangePoint, e *ChangePointInvolvement) { n.Edges.Involvement = append(n.Edges.Involvement, e) }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withEnvironment; query != nil {
+		if err := _q.loadEnvironment(ctx, query, nodes, nil,
+			func(n *ChangePoint, e *Environment) { n.Edges.Environment = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withEnvironmentSegment; query != nil {
+		if err := _q.loadEnvironmentSegment(ctx, query, nodes, nil,
+			func(n *ChangePoint, e *EnvironmentSegment) { n.Edges.EnvironmentSegment = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -603,6 +695,70 @@ func (_q *ChangePointQuery) loadInvolvement(ctx context.Context, query *ChangePo
 	}
 	return nil
 }
+func (_q *ChangePointQuery) loadEnvironment(ctx context.Context, query *EnvironmentQuery, nodes []*ChangePoint, init func(*ChangePoint), assign func(*ChangePoint, *Environment)) error {
+	ids := make([]uuid.UUID, 0, len(nodes))
+	nodeids := make(map[uuid.UUID][]*ChangePoint)
+	for i := range nodes {
+		if nodes[i].EnvironmentID == nil {
+			continue
+		}
+		fk := *nodes[i].EnvironmentID
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(environment.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "environment_id" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
+func (_q *ChangePointQuery) loadEnvironmentSegment(ctx context.Context, query *EnvironmentSegmentQuery, nodes []*ChangePoint, init func(*ChangePoint), assign func(*ChangePoint, *EnvironmentSegment)) error {
+	ids := make([]uuid.UUID, 0, len(nodes))
+	nodeids := make(map[uuid.UUID][]*ChangePoint)
+	for i := range nodes {
+		if nodes[i].EnvironmentSegmentID == nil {
+			continue
+		}
+		fk := *nodes[i].EnvironmentSegmentID
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(environmentsegment.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "environment_segment_id" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
 
 func (_q *ChangePointQuery) sqlCount(ctx context.Context) (int, error) {
 	_spec := _q.querySpec()
@@ -639,6 +795,12 @@ func (_q *ChangePointQuery) querySpec() *sqlgraph.QuerySpec {
 		}
 		if _q.withLatestEvent != nil {
 			_spec.Node.AddColumnOnce(changepoint.FieldLatestEventID)
+		}
+		if _q.withEnvironment != nil {
+			_spec.Node.AddColumnOnce(changepoint.FieldEnvironmentID)
+		}
+		if _q.withEnvironmentSegment != nil {
+			_spec.Node.AddColumnOnce(changepoint.FieldEnvironmentSegmentID)
 		}
 	}
 	if ps := _q.predicates; len(ps) > 0 {

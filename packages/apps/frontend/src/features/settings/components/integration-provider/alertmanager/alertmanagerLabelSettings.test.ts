@@ -73,6 +73,7 @@ describe("alertmanager label settings form", () => {
 			other: true,
 			service_labels: ["job", "service"],
 			environment_labels: ["environment", "env"],
+			segment_labels: [],
 		});
 		expect(forms.saveError(installation.id)).toBeUndefined();
 		expect(forms.draftFor(installation.id)!.dirty).toBe(false);

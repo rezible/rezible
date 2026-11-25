@@ -21,10 +21,6 @@
             "service.name": "checkout-api"
           }
         },
-        "environment": {
-          "name": "production",
-          "display_name": "Production"
-        },
         "sha": "9f3c2a1",
         "version": "checkout-api@2041",
         "started_at": "{{-14m}}",

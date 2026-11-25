@@ -56,7 +56,7 @@ func (s *AuthSessionServiceSuite) TestLookupSessionMissingSessionIsNotFound() {
 
 func (s *AuthSessionServiceSuite) newServices() (*AuthSessionService, *UserService) {
 	_, database := s.SetupTestDatabase()
-	organizations, _ := NewOrganizationService(database)
+	organizations, _ := NewOrganizationService(database, nil)
 	users, _ := NewUserService(database, organizations)
 	sessions, _ := NewAuthSessionService(database, organizations, users)
 	return sessions, users

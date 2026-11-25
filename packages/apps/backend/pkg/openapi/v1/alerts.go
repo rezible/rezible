@@ -63,7 +63,6 @@ type (
 		InstanceKey    string                 `json:"instanceKey"`
 		GroupingKey    string                 `json:"groupingKey"`
 		Labels         map[string]string      `json:"labels"`
-		Environment    string                 `json:"environment" doc:"The normalized name of the environment the alert named; empty when it named none"`
 		Summary        string                 `json:"summary"`
 		Severity       string                 `json:"severity" enum:"unknown,info,warning,critical"`
 		FiredAt        time.Time              `json:"firedAt"`
@@ -143,12 +142,12 @@ func AlertDefinitionFromEnt(a *ent.AlertDefinition) AlertDefinition {
 		KnowledgeEntityId:        a.KnowledgeEntityID,
 		ResolutionTimeoutSeconds: a.ResolutionTimeoutSeconds,
 		IdentityGroupLabels:      a.IdentityGroupLabels,
-		ObservationSourceId:      a.ObservationSourceID,
 	}
 	if attrs.IdentityGroupLabels == nil {
 		attrs.IdentityGroupLabels = []string{}
 	}
 	if source := a.Edges.ObservationSource; source != nil {
+		attrs.ObservationSourceId = source.ID
 		attrs.Attention = ObservationSourceAttentionFromEnt(source)
 	}
 
@@ -160,7 +159,6 @@ func AlertInstanceFromEnt(instance *ent.AlertInstance) AlertInstance {
 		InstanceKey:    instance.InstanceKey,
 		GroupingKey:    instance.GroupingKey,
 		Labels:         instance.Labels,
-		Environment:    instance.Environment,
 		Summary:        instance.Summary,
 		Severity:       string(instance.Severity),
 		FiredAt:        instance.FiredAt,

@@ -60,6 +60,15 @@ type Document func(*sql.Selector)
 // DocumentAccess is the predicate function for documentaccess builders.
 type DocumentAccess func(*sql.Selector)
 
+// Environment is the predicate function for environment builders.
+type Environment func(*sql.Selector)
+
+// EnvironmentAlias is the predicate function for environmentalias builders.
+type EnvironmentAlias func(*sql.Selector)
+
+// EnvironmentSegment is the predicate function for environmentsegment builders.
+type EnvironmentSegment func(*sql.Selector)
+
 // EventAnnotation is the predicate function for eventannotation builders.
 type EventAnnotation func(*sql.Selector)
 
@@ -315,6 +324,9 @@ type Tenant func(*sql.Selector)
 
 // Ticket is the predicate function for ticket builders.
 type Ticket func(*sql.Selector)
+
+// UnresolvedEnvironmentAlias is the predicate function for unresolvedenvironmentalias builders.
+type UnresolvedEnvironmentAlias func(*sql.Selector)
 
 // User is the predicate function for user builders.
 type User func(*sql.Selector)

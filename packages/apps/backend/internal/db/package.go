@@ -20,18 +20,9 @@ var Package = do.Package(
 
 	do.Lazy(func(i do.Injector) ([]rez.SituationObservationSource, error) {
 		return []rez.SituationObservationSource{
-			do.MustInvoke[rez.AlertService](i),
+			NewAlertEpisodeObservationSource(do.MustInvoke[rez.Database](i), do.MustInvoke[rez.Clock](i)),
 		}, nil
 	}),
-
-	do.Lazy(func(i do.Injector) (*ObservationSourceService, error) {
-		return NewObservationSourceService(
-			do.MustInvoke[rez.Database](i),
-			do.MustInvoke[rez.Clock](i),
-			do.MustInvoke[rez.AlertService](i),
-		), nil
-	}),
-	do.Bind[*ObservationSourceService, rez.ObservationSourceService](),
 
 	do.Lazy(func(i do.Injector) (*AiWorkflowRunner, error) {
 		return NewAiWorkflowRunner(), nil
@@ -78,10 +69,36 @@ var Package = do.Package(
 	}),
 	do.Bind[*ChangePointService, rez.ChangePointService](),
 
+	do.Lazy(func(i do.Injector) ([]rez.OrganizationSeeder, error) {
+		return []rez.OrganizationSeeder{
+			NewEnvironmentOrganizationSeeder(do.MustInvoke[rez.Database](i)),
+		}, nil
+	}),
+
 	do.Lazy(func(i do.Injector) (*OrganizationService, error) {
-		return NewOrganizationService(do.MustInvoke[rez.Database](i))
+		return NewOrganizationService(
+			do.MustInvoke[rez.Database](i),
+			do.MustInvoke[[]rez.OrganizationSeeder](i),
+		)
 	}),
 	do.Bind[*OrganizationService, rez.OrganizationService](),
+
+	do.Lazy(func(i do.Injector) (*EnvironmentService, error) {
+		return NewEnvironmentService(
+			do.MustInvoke[rez.Database](i),
+			do.MustInvoke[rez.Clock](i),
+			do.MustInvoke[rez.IntegrationService](i),
+		), nil
+	}),
+	do.Bind[*EnvironmentService, rez.EnvironmentService](),
+
+	do.Lazy(func(i do.Injector) (*EnvironmentResolutionService, error) {
+		return NewEnvironmentResolutionService(
+			do.MustInvoke[rez.Database](i),
+			do.MustInvoke[rez.Clock](i),
+		), nil
+	}),
+	do.Bind[*EnvironmentResolutionService, rez.EnvironmentResolver](),
 
 	do.Lazy(func(i do.Injector) (*TenantService, error) {
 		return NewTenantService(
@@ -205,7 +222,6 @@ var Package = do.Package(
 			do.MustInvoke[rez.ChangePointService](i),
 			do.MustInvoke[rez.KnowledgeProposalService](i),
 			do.MustInvoke[rez.IntegrationService](i),
-			do.MustInvoke[rez.AlertService](i),
 			do.MustInvoke[rez.SituationService](i),
 		)
 	}),

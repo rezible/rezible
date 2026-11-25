@@ -22,9 +22,11 @@
 	const fieldErrors = $derived(forms.fieldErrors(installation.id));
 	const serviceLabelsError = $derived(fieldErrors.serviceLabels);
 	const environmentLabelsError = $derived(fieldErrors.environmentLabels);
+	const segmentLabelsError = $derived(fieldErrors.segmentLabels);
 
 	const serviceInputId = $derived(`alertmanager-service-labels-${installation.id}`);
 	const environmentInputId = $derived(`alertmanager-environment-labels-${installation.id}`);
+	const segmentInputId = $derived(`alertmanager-segment-labels-${installation.id}`);
 </script>
 
 {#if draft}
@@ -58,11 +60,30 @@
 				aria-invalid={!!environmentLabelsError}
 			/>
 			<Field.Description>
-				Labels that name an alert's environment, tried in order; the first with a value is shown on
-				the situation and its notice. Leave empty to show no environment.
+				Labels that name an alert's environment, tried in order; the first with a value places the
+				alert. Alerts without one are placed in the default environment. Leave empty to place every
+				alert in the default.
 			</Field.Description>
 			{#if environmentLabelsError}
 				<Field.Error>{environmentLabelsError}</Field.Error>
+			{/if}
+		</Field.Field>
+
+		<Field.Field data-invalid={!!segmentLabelsError}>
+			<Field.Label for={segmentInputId}>Segment labels</Field.Label>
+			<Input
+				id={segmentInputId}
+				class="font-mono text-xs"
+				bind:value={draft.value.values.segmentLabels}
+				aria-invalid={!!segmentLabelsError}
+			/>
+			<Field.Description>
+				Labels that name where in its environment an alert fires, such as a cell, region or cluster,
+				finest first. The first value that is an alias of one of the environment's segments places the
+				alert. Leave empty to read no segment.
+			</Field.Description>
+			{#if segmentLabelsError}
+				<Field.Error>{segmentLabelsError}</Field.Error>
 			{/if}
 		</Field.Field>
 
@@ -73,7 +94,7 @@
 		<SettingsFormActions
 			dirty={draft.dirty}
 			pending={saving}
-			saveDisabled={!!serviceLabelsError || !!environmentLabelsError}
+			saveDisabled={!!serviceLabelsError || !!environmentLabelsError || !!segmentLabelsError}
 			onSave={() => forms.save(installation)}
 			onCancel={() => forms.cancel(installation.id)}
 		/>

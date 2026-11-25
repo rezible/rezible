@@ -46,26 +46,6 @@ func (_u *AlertInstanceUpdate) ClearLabels() *AlertInstanceUpdate {
 	return _u
 }
 
-// SetEnvironment sets the "environment" field.
-func (_u *AlertInstanceUpdate) SetEnvironment(v string) *AlertInstanceUpdate {
-	_u.mutation.SetEnvironment(v)
-	return _u
-}
-
-// SetNillableEnvironment sets the "environment" field if the given value is not nil.
-func (_u *AlertInstanceUpdate) SetNillableEnvironment(v *string) *AlertInstanceUpdate {
-	if v != nil {
-		_u.SetEnvironment(*v)
-	}
-	return _u
-}
-
-// ClearEnvironment clears the value of the "environment" field.
-func (_u *AlertInstanceUpdate) ClearEnvironment() *AlertInstanceUpdate {
-	_u.mutation.ClearEnvironment()
-	return _u
-}
-
 // SetSummary sets the "summary" field.
 func (_u *AlertInstanceUpdate) SetSummary(v string) *AlertInstanceUpdate {
 	_u.mutation.SetSummary(v)
@@ -323,12 +303,6 @@ func (_u *AlertInstanceUpdate) sqlSave(ctx context.Context) (_node int, err erro
 	if _u.mutation.LabelsCleared() {
 		_spec.ClearField(alertinstance.FieldLabels, field.TypeJSON)
 	}
-	if value, ok := _u.mutation.Environment(); ok {
-		_spec.SetField(alertinstance.FieldEnvironment, field.TypeString, value)
-	}
-	if _u.mutation.EnvironmentCleared() {
-		_spec.ClearField(alertinstance.FieldEnvironment, field.TypeString)
-	}
 	if value, ok := _u.mutation.Summary(); ok {
 		_spec.SetField(alertinstance.FieldSummary, field.TypeString, value)
 	}
@@ -488,26 +462,6 @@ func (_u *AlertInstanceUpdateOne) SetLabels(v map[string]string) *AlertInstanceU
 // ClearLabels clears the value of the "labels" field.
 func (_u *AlertInstanceUpdateOne) ClearLabels() *AlertInstanceUpdateOne {
 	_u.mutation.ClearLabels()
-	return _u
-}
-
-// SetEnvironment sets the "environment" field.
-func (_u *AlertInstanceUpdateOne) SetEnvironment(v string) *AlertInstanceUpdateOne {
-	_u.mutation.SetEnvironment(v)
-	return _u
-}
-
-// SetNillableEnvironment sets the "environment" field if the given value is not nil.
-func (_u *AlertInstanceUpdateOne) SetNillableEnvironment(v *string) *AlertInstanceUpdateOne {
-	if v != nil {
-		_u.SetEnvironment(*v)
-	}
-	return _u
-}
-
-// ClearEnvironment clears the value of the "environment" field.
-func (_u *AlertInstanceUpdateOne) ClearEnvironment() *AlertInstanceUpdateOne {
-	_u.mutation.ClearEnvironment()
 	return _u
 }
 
@@ -797,12 +751,6 @@ func (_u *AlertInstanceUpdateOne) sqlSave(ctx context.Context) (_node *AlertInst
 	}
 	if _u.mutation.LabelsCleared() {
 		_spec.ClearField(alertinstance.FieldLabels, field.TypeJSON)
-	}
-	if value, ok := _u.mutation.Environment(); ok {
-		_spec.SetField(alertinstance.FieldEnvironment, field.TypeString, value)
-	}
-	if _u.mutation.EnvironmentCleared() {
-		_spec.ClearField(alertinstance.FieldEnvironment, field.TypeString)
 	}
 	if value, ok := _u.mutation.Summary(); ok {
 		_spec.SetField(alertinstance.FieldSummary, field.TypeString, value)

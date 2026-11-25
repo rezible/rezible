@@ -16,8 +16,8 @@ Setup starts shared PostgreSQL and Dex, provisions the worktree database and
 Dex client, applies migrations, and registers the shared authentication alias.
 Repeating setup refreshes defaults and computed configuration while preserving
 the workspace identity, database name, and Dex credentials. Use
-`just dev setup-workspace --force` to recreate this worktree's database, or
-`just dev setup-workspace --no-migrate` to provision without applying migrations.
+`just dev setup-database --force` to recreate this worktree's database and apply migrations, or
+`just dev setup-database --no-migrate` to ensure the database exists without applying migrations.
 
 Teardown deletes only this worktree's database, Dex client, aliases, and generated
 environment file. Stop its application services first. Shared containers and

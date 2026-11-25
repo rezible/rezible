@@ -12,6 +12,7 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
+	"github.com/rezible/rezible/ent/environment"
 	"github.com/rezible/rezible/ent/integration"
 	"github.com/rezible/rezible/ent/integrationactivity"
 	"github.com/rezible/rezible/ent/tenant"
@@ -42,6 +43,8 @@ type Integration struct {
 	UserSettings jsontext.Value `json:"user_settings,omitempty"`
 	// WebhookTokenHash holds the value of the "webhook_token_hash" field.
 	WebhookTokenHash *[]byte `json:"-"`
+	// DefaultEnvironmentID holds the value of the "default_environment_id" field.
+	DefaultEnvironmentID *uuid.UUID `json:"default_environment_id,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the IntegrationQuery when eager-loading is set.
 	Edges        IntegrationEdges `json:"edges"`
@@ -54,9 +57,11 @@ type IntegrationEdges struct {
 	Tenant *Tenant `json:"tenant,omitempty"`
 	// Activity holds the value of the activity edge.
 	Activity *IntegrationActivity `json:"activity,omitempty"`
+	// DefaultEnvironment holds the value of the default_environment edge.
+	DefaultEnvironment *Environment `json:"default_environment,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [2]bool
+	loadedTypes [3]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -81,11 +86,24 @@ func (e IntegrationEdges) ActivityOrErr() (*IntegrationActivity, error) {
 	return nil, &NotLoadedError{edge: "activity"}
 }
 
+// DefaultEnvironmentOrErr returns the DefaultEnvironment value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e IntegrationEdges) DefaultEnvironmentOrErr() (*Environment, error) {
+	if e.DefaultEnvironment != nil {
+		return e.DefaultEnvironment, nil
+	} else if e.loadedTypes[2] {
+		return nil, &NotFoundError{label: environment.Label}
+	}
+	return nil, &NotLoadedError{edge: "default_environment"}
+}
+
 // scanValues returns the types for scanning values from sql.Rows.
 func (*Integration) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
+		case integration.FieldDefaultEnvironmentID:
+			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case integration.FieldUserSettings, integration.FieldWebhookTokenHash:
 			values[i] = new([]byte)
 		case integration.FieldTenantID:
@@ -181,6 +199,13 @@ func (_m *Integration) assignValues(columns []string, values []any) error {
 			} else if value != nil {
 				_m.WebhookTokenHash = value
 			}
+		case integration.FieldDefaultEnvironmentID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field default_environment_id", values[i])
+			} else if value.Valid {
+				_m.DefaultEnvironmentID = new(uuid.UUID)
+				*_m.DefaultEnvironmentID = *value.S.(*uuid.UUID)
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -202,6 +227,11 @@ func (_m *Integration) QueryTenant() *TenantQuery {
 // QueryActivity queries the "activity" edge of the Integration entity.
 func (_m *Integration) QueryActivity() *IntegrationActivityQuery {
 	return NewIntegrationClient(_m.config).QueryActivity(_m)
+}
+
+// QueryDefaultEnvironment queries the "default_environment" edge of the Integration entity.
+func (_m *Integration) QueryDefaultEnvironment() *EnvironmentQuery {
+	return NewIntegrationClient(_m.config).QueryDefaultEnvironment(_m)
 }
 
 // Update returns a builder for updating this Integration.
@@ -254,6 +284,11 @@ func (_m *Integration) String() string {
 	builder.WriteString(fmt.Sprintf("%v", _m.UserSettings))
 	builder.WriteString(", ")
 	builder.WriteString("webhook_token_hash=<sensitive>")
+	builder.WriteString(", ")
+	if v := _m.DefaultEnvironmentID; v != nil {
+		builder.WriteString("default_environment_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
 	builder.WriteByte(')')
 	return builder.String()
 }

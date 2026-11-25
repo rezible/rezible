@@ -24,11 +24,15 @@ export type SituationPickerScope = {
 
 const raisedAndWatching: SituationPickerScope = { stages: ["raised", "candidate"], muted: false };
 
-/** Situations in the scope matching a search, other than the excluded one. By default, raised and watching ones. */
+/**
+ * Situations in the scope matching a search, other than the excluded one, in the environment when one is given.
+ * By default, raised and watching ones.
+ */
 export class SituationPickerController {
 	search = $state("");
 	private debouncedSearch = new Debounced(() => this.search, SEARCH_DEBOUNCE_MS);
 	private getExcludedId: Getter<string | undefined>;
+	private getEnvironmentId: Getter<string | undefined>;
 	private scope = $state(raisedAndWatching);
 
 	private preview = createPaginatedQuery({
@@ -41,6 +45,7 @@ export class SituationPickerController {
 					stage: this.scope.stages,
 					muted: this.scope.muted,
 					search: situationSearchFilter(this.debouncedSearch.current),
+					environment: this.getEnvironmentId(),
 				},
 			}),
 	});
@@ -51,9 +56,15 @@ export class SituationPickerController {
 	isError = $derived(this.query.isError && !this.query.data);
 	options = $derived(this.getOptions());
 
-	constructor(getExcludedId: Getter<string | undefined>, scope = raisedAndWatching) {
+	/** Without an environment, situations in every environment are offered. */
+	constructor(
+		getExcludedId: Getter<string | undefined>,
+		scope = raisedAndWatching,
+		getEnvironmentId: Getter<string | undefined> = () => undefined
+	) {
 		this.getExcludedId = getExcludedId;
 		this.scope = scope;
+		this.getEnvironmentId = getEnvironmentId;
 	}
 
 	setSearch = (value: string) => {

@@ -79,7 +79,8 @@ func (s *ProjectionService) handleCodeChangeEvent(ctx context.Context, event *pr
 		return nil, fmt.Errorf("ingest code change involvement: %w", ingestErr)
 	}
 	if attributes.Merge != nil {
-		if recordErr := s.changePoints.RecordChangePoint(ctx, event.Event, attributes.Merge.MergedAt); recordErr != nil {
+		recordParams := rez.RecordChangePointParams{Event: event.Event, OccurredAt: attributes.Merge.MergedAt}
+		if recordErr := s.changePoints.RecordChangePoint(ctx, recordParams); recordErr != nil {
 			return nil, fmt.Errorf("record merged change: %w", recordErr)
 		}
 	}

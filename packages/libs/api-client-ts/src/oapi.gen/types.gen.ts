@@ -4,6 +4,42 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}/v1` | (string & {});
 };
 
+export type AddEnvironmentAliasRequestAttributes = {
+    value: string;
+};
+
+export type AddEnvironmentAliasRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: AddEnvironmentAliasRequestAttributes;
+};
+
+export type AddEnvironmentAliasResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: Environment;
+};
+
+export type AddEnvironmentSegmentAliasRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: AddEnvironmentAliasRequestAttributes;
+};
+
+export type AddEnvironmentSegmentAliasResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: EnvironmentSegment;
+};
+
 export type AddIncidentDebriefUserMessageAttributes = {
     messageContent: string;
 };
@@ -343,10 +379,6 @@ export type AlertInstance = {
 export type AlertInstanceAttributes = {
     endReason?: 'resolved' | 'superseded' | 'timeout';
     endedAt?: string;
-    /**
-     * The normalized name of the environment the alert named; empty when it named none
-     */
-    environment: string;
     feedback?: AlertInstanceFeedback;
     firedAt: string;
     groupingKey: string;
@@ -487,6 +519,14 @@ export type CollectionResponseBodyAlertIncidentLink = {
      */
     readonly $schema?: string;
     data: Array<AlertIncidentLink>;
+};
+
+export type CollectionResponseBodyEnvironment = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: Array<Environment>;
 };
 
 export type CollectionResponseBodyIncidentDebriefQuestion = {
@@ -708,6 +748,60 @@ export type CreateDiscussionThreadResponseBody = {
      */
     readonly $schema?: string;
     data: DiscussionThread;
+};
+
+export type CreateEnvironmentRequestAttributes = {
+    /**
+     * Normalized when the environment is created
+     */
+    aliases: Array<string>;
+    displayName: string;
+    isProduction: boolean;
+    watchMode: 'watched' | 'passive';
+};
+
+export type CreateEnvironmentRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: CreateEnvironmentRequestAttributes;
+};
+
+export type CreateEnvironmentResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: Environment;
+};
+
+export type CreateEnvironmentSegmentRequestAttributes = {
+    /**
+     * Normalized when the segment is created
+     */
+    aliases: Array<string>;
+    displayName: string;
+    /**
+     * The segment, in the same environment, the new one is part of
+     */
+    parentId?: string;
+};
+
+export type CreateEnvironmentSegmentRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: CreateEnvironmentSegmentRequestAttributes;
+};
+
+export type CreateEnvironmentSegmentResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: EnvironmentSegment;
 };
 
 export type CreateEventAnnotationRequestAttributes = {
@@ -1226,6 +1320,54 @@ export type DocumentSessionAuth = {
     token: string;
 };
 
+export type Environment = {
+    attributes: EnvironmentAttributes;
+    id: string;
+};
+
+export type EnvironmentAlias = {
+    id: string;
+    /**
+     * The normalized value
+     */
+    value: string;
+};
+
+export type EnvironmentAttributes = {
+    /**
+     * The values tools report that name the environment, sorted
+     */
+    aliases: Array<EnvironmentAlias>;
+    displayName: string;
+    isProduction: boolean;
+    /**
+     * The environment's active segments, oldest first
+     */
+    segments: Array<EnvironmentSegment>;
+    /**
+     * watched environments open situations, run investigations and send notices; passive ones only settle what is already open
+     */
+    watchMode: 'watched' | 'passive';
+};
+
+export type EnvironmentSegment = {
+    attributes: EnvironmentSegmentAttributes;
+    id: string;
+};
+
+export type EnvironmentSegmentAttributes = {
+    /**
+     * The values tools report that name the segment, sorted
+     */
+    aliases: Array<EnvironmentAlias>;
+    displayName: string;
+    environmentId: string;
+    /**
+     * The segment this one is part of; null for a top-level segment
+     */
+    parentId: string | null;
+};
+
 export type ErrorDetail = {
     /**
      * Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id'
@@ -1571,6 +1713,14 @@ export type GetIncidentUserDebriefResponseBody = {
      */
     readonly $schema?: string;
     data: IncidentDebrief;
+};
+
+export type GetIntegrationEnvironmentSettingsResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: IntegrationEnvironmentSettings;
 };
 
 export type GetIntegrationInstallationResponseBody = {
@@ -2181,6 +2331,21 @@ export type InstallableIntegrationLink = {
     kind: string;
     label: string;
     url: string;
+};
+
+export type IntegrationEnvironmentSettings = {
+    /**
+     * Where events that report no environment are; null when they resolve nowhere
+     */
+    defaultEnvironmentId: string | null;
+    /**
+     * Values that most recently named no environment, newest first
+     */
+    unresolved: Array<UnresolvedEnvironmentAlias>;
+    /**
+     * Every event that resolved to no environment, including those whose values are no longer listed
+     */
+    unresolvedEvents: number;
 };
 
 export type IntegrationEventSyncRun = {
@@ -3305,6 +3470,26 @@ export type RemoveRetrospectiveReviewerResponseBody = {
     data: Retrospective;
 };
 
+export type RenameEnvironmentSegmentRequestAttributes = {
+    displayName: string;
+};
+
+export type RenameEnvironmentSegmentRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: RenameEnvironmentSegmentRequestAttributes;
+};
+
+export type RenameEnvironmentSegmentResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: EnvironmentSegment;
+};
+
 export type RequestAgentTurnRequestAttributes = {
     message?: string;
     resume?: AgentTurnResume;
@@ -3480,6 +3665,29 @@ export type SetAlertIdentityGroupLabelsResponseBody = {
     data: AlertDefinition;
 };
 
+export type SetIntegrationDefaultEnvironmentRequestAttributes = {
+    /**
+     * Null removes the default
+     */
+    environmentId: string | null;
+};
+
+export type SetIntegrationDefaultEnvironmentRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: SetIntegrationDefaultEnvironmentRequestAttributes;
+};
+
+export type SetIntegrationDefaultEnvironmentResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: IntegrationEnvironmentSettings;
+};
+
 export type SetObservationSourceAttentionAttributes = {
     level: 'default' | 'watch_only' | 'join_only';
 };
@@ -3629,6 +3837,10 @@ export type SituationAttributes = {
      * When watching began
      */
     createdAt: string;
+    /**
+     * The environment of every one of its observations
+     */
+    environment: SituationEnvironment;
     holdUntil?: string;
     investigationId?: string;
     /**
@@ -3670,9 +3882,13 @@ export type SituationBaselineFacts = {
 export type SituationBrief = {
     changes: SituationBriefChanges;
     /**
-     * The normalized names of the environments the situation's alerts named
+     * The situation's environment
      */
-    environments: Array<string>;
+    environment: SituationEnvironment;
+    /**
+     * The distinct segments the situation's observations stated, sorted by path
+     */
+    segments: Array<SituationSegment>;
     /**
      * Matching services first, then by name, at most 10
      */
@@ -3695,7 +3911,11 @@ export type SituationBriefChanges = {
 export type SituationBriefDeployment = {
     afterOpened: boolean;
     deployedAt: string;
-    environment: string;
+    environment: SituationEnvironment;
+    /**
+     * How its environment and segment relate to the situation's environment and the segments the service was observed in; only same is the same running copy
+     */
+    environmentScopeRelation: 'same' | 'may_overlap' | 'other_segment' | 'different';
     /**
      * The deployment's change point
      */
@@ -3708,6 +3928,10 @@ export type SituationBriefDeployment = {
     mergedChangesCut: boolean;
     mergedChangesUnlinked: '' | 'no_repository' | 'repository_not_from_code_forge';
     repositoryName: string;
+    /**
+     * Where in its environment it landed; absent when none was stated
+     */
+    segment?: SituationSegment;
     sha: string;
     status: string;
     url: string;
@@ -3735,10 +3959,14 @@ export type SituationBriefService = {
 
 export type SituationBriefServiceChanges = {
     /**
-     * After the situation opened, then before it, each newest first
+     * In the situation's environment: same segment first, then may overlap, then other segment; within each, after the situation opened, then before it, each newest first
      */
     deployments: Array<SituationBriefDeployment>;
     limits: Array<string>;
+    /**
+     * In other environments: after the situation opened, then before it, each newest first
+     */
+    otherEnvironments: Array<SituationBriefDeployment>;
     serviceId: string;
     /**
      * Why the service's changes could not be looked up; empty when they were
@@ -3760,6 +3988,11 @@ export type SituationEntityFacts = {
     properties?: {
         [key: string]: unknown;
     };
+};
+
+export type SituationEnvironment = {
+    displayName: string;
+    id: string;
 };
 
 export type SituationFacts = {
@@ -3831,9 +4064,9 @@ export type SituationObservation = {
     active: boolean;
     attachedAt: string;
     /**
-     * The normalized names of the environments it was seen in
+     * The environment it happened in, which is its situation's
      */
-    environments: Array<string>;
+    environmentId: string;
     finishedAt?: string;
     id: string;
     kind: 'alert_episode';
@@ -3847,6 +4080,10 @@ export type SituationObservation = {
      * The ID of what the observation is of, within its kind
      */
     refId: string;
+    /**
+     * The segment of its environment it happened in; null when none was stated
+     */
+    segmentId: string | null;
     severity: 'unknown' | 'info' | 'warning' | 'critical';
     /**
      * The observation source that produced it; absent for a one-off observation
@@ -3921,6 +4158,14 @@ export type SituationRelationshipFacts = {
     target_id: string;
 };
 
+export type SituationSegment = {
+    id: string;
+    /**
+     * The display names from the top segment down to this one
+     */
+    path: Array<string>;
+};
+
 export type SituationSummary = {
     attributes: SituationSummaryAttributes;
     id: string;
@@ -3933,6 +4178,10 @@ export type SituationSummaryAttributes = {
      * When watching began
      */
     createdAt: string;
+    /**
+     * The environment of every one of its observations
+     */
+    environment: SituationEnvironment;
     holdUntil?: string;
     investigationId?: string;
     /**
@@ -4165,6 +4414,24 @@ export type ToolResponse = {
     ref?: string;
 };
 
+export type UnresolvedEnvironmentAlias = {
+    count: number;
+    /**
+     * The environment a segment value was reported in; null for an environment value
+     */
+    environmentId: string | null;
+    id: string;
+    lastSeenAt: string;
+    /**
+     * The latest value as reported
+     */
+    sample: string;
+    /**
+     * The normalized value; empty when the events reported no environment, or none usable as an alias
+     */
+    value: string;
+};
+
 export type UpdateDiscussionCommentAttributes = {
     content: string;
 };
@@ -4203,6 +4470,28 @@ export type UpdateDiscussionThreadResponseBody = {
      */
     readonly $schema?: string;
     data: DiscussionThread;
+};
+
+export type UpdateEnvironmentRequestAttributes = {
+    displayName?: string;
+    isProduction?: boolean;
+    watchMode?: 'watched' | 'passive';
+};
+
+export type UpdateEnvironmentRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: UpdateEnvironmentRequestAttributes;
+};
+
+export type UpdateEnvironmentResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: Environment;
 };
 
 export type UpdateEventAnnotationRequestAttributes = {
@@ -6435,6 +6724,472 @@ export type RequestDocumentSessionAuthResponses = {
 };
 
 export type RequestDocumentSessionAuthResponse = RequestDocumentSessionAuthResponses[keyof RequestDocumentSessionAuthResponses];
+
+export type ListEnvironmentsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/environments';
+};
+
+export type ListEnvironmentsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type ListEnvironmentsError = ListEnvironmentsErrors[keyof ListEnvironmentsErrors];
+
+export type ListEnvironmentsResponses = {
+    /**
+     * OK
+     */
+    200: CollectionResponseBodyEnvironment;
+};
+
+export type ListEnvironmentsResponse = ListEnvironmentsResponses[keyof ListEnvironmentsResponses];
+
+export type CreateEnvironmentData = {
+    body: CreateEnvironmentRequestBody;
+    path?: never;
+    query?: never;
+    url: '/environments';
+};
+
+export type CreateEnvironmentErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type CreateEnvironmentError = CreateEnvironmentErrors[keyof CreateEnvironmentErrors];
+
+export type CreateEnvironmentResponses = {
+    /**
+     * OK
+     */
+    200: CreateEnvironmentResponseBody;
+};
+
+export type CreateEnvironmentResponse = CreateEnvironmentResponses[keyof CreateEnvironmentResponses];
+
+export type RemoveEnvironmentAliasData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/environments/aliases/{id}';
+};
+
+export type RemoveEnvironmentAliasErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type RemoveEnvironmentAliasError = RemoveEnvironmentAliasErrors[keyof RemoveEnvironmentAliasErrors];
+
+export type RemoveEnvironmentAliasResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type RemoveEnvironmentAliasResponse = RemoveEnvironmentAliasResponses[keyof RemoveEnvironmentAliasResponses];
+
+export type ArchiveEnvironmentSegmentData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/environments/segments/{id}';
+};
+
+export type ArchiveEnvironmentSegmentErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type ArchiveEnvironmentSegmentError = ArchiveEnvironmentSegmentErrors[keyof ArchiveEnvironmentSegmentErrors];
+
+export type ArchiveEnvironmentSegmentResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type ArchiveEnvironmentSegmentResponse = ArchiveEnvironmentSegmentResponses[keyof ArchiveEnvironmentSegmentResponses];
+
+export type RenameEnvironmentSegmentData = {
+    body: RenameEnvironmentSegmentRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/environments/segments/{id}';
+};
+
+export type RenameEnvironmentSegmentErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type RenameEnvironmentSegmentError = RenameEnvironmentSegmentErrors[keyof RenameEnvironmentSegmentErrors];
+
+export type RenameEnvironmentSegmentResponses = {
+    /**
+     * OK
+     */
+    200: RenameEnvironmentSegmentResponseBody;
+};
+
+export type RenameEnvironmentSegmentResponse = RenameEnvironmentSegmentResponses[keyof RenameEnvironmentSegmentResponses];
+
+export type AddEnvironmentSegmentAliasData = {
+    body: AddEnvironmentSegmentAliasRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/environments/segments/{id}/aliases';
+};
+
+export type AddEnvironmentSegmentAliasErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type AddEnvironmentSegmentAliasError = AddEnvironmentSegmentAliasErrors[keyof AddEnvironmentSegmentAliasErrors];
+
+export type AddEnvironmentSegmentAliasResponses = {
+    /**
+     * OK
+     */
+    200: AddEnvironmentSegmentAliasResponseBody;
+};
+
+export type AddEnvironmentSegmentAliasResponse = AddEnvironmentSegmentAliasResponses[keyof AddEnvironmentSegmentAliasResponses];
+
+export type ArchiveEnvironmentData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/environments/{id}';
+};
+
+export type ArchiveEnvironmentErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type ArchiveEnvironmentError = ArchiveEnvironmentErrors[keyof ArchiveEnvironmentErrors];
+
+export type ArchiveEnvironmentResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type ArchiveEnvironmentResponse = ArchiveEnvironmentResponses[keyof ArchiveEnvironmentResponses];
+
+export type UpdateEnvironmentData = {
+    body: UpdateEnvironmentRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/environments/{id}';
+};
+
+export type UpdateEnvironmentErrors = {
+    /**
+     * Error
+     */
+    default: ErrorModel;
+};
+
+export type UpdateEnvironmentError = UpdateEnvironmentErrors[keyof UpdateEnvironmentErrors];
+
+export type UpdateEnvironmentResponses = {
+    /**
+     * OK
+     */
+    200: UpdateEnvironmentResponseBody;
+};
+
+export type UpdateEnvironmentResponse = UpdateEnvironmentResponses[keyof UpdateEnvironmentResponses];
+
+export type AddEnvironmentAliasData = {
+    body: AddEnvironmentAliasRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/environments/{id}/aliases';
+};
+
+export type AddEnvironmentAliasErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type AddEnvironmentAliasError = AddEnvironmentAliasErrors[keyof AddEnvironmentAliasErrors];
+
+export type AddEnvironmentAliasResponses = {
+    /**
+     * OK
+     */
+    200: AddEnvironmentAliasResponseBody;
+};
+
+export type AddEnvironmentAliasResponse = AddEnvironmentAliasResponses[keyof AddEnvironmentAliasResponses];
+
+export type CreateEnvironmentSegmentData = {
+    body: CreateEnvironmentSegmentRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/environments/{id}/segments';
+};
+
+export type CreateEnvironmentSegmentErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type CreateEnvironmentSegmentError = CreateEnvironmentSegmentErrors[keyof CreateEnvironmentSegmentErrors];
+
+export type CreateEnvironmentSegmentResponses = {
+    /**
+     * OK
+     */
+    200: CreateEnvironmentSegmentResponseBody;
+};
+
+export type CreateEnvironmentSegmentResponse = CreateEnvironmentSegmentResponses[keyof CreateEnvironmentSegmentResponses];
 
 export type ListEventAnnotationsData = {
     body?: never;
@@ -9516,6 +10271,100 @@ export type ListIntegrationChatChannelsResponses = {
 };
 
 export type ListIntegrationChatChannelsResponse = ListIntegrationChatChannelsResponses[keyof ListIntegrationChatChannelsResponses];
+
+export type GetIntegrationEnvironmentSettingsData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/integrations/installations/{id}/environments';
+};
+
+export type GetIntegrationEnvironmentSettingsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type GetIntegrationEnvironmentSettingsError = GetIntegrationEnvironmentSettingsErrors[keyof GetIntegrationEnvironmentSettingsErrors];
+
+export type GetIntegrationEnvironmentSettingsResponses = {
+    /**
+     * OK
+     */
+    200: GetIntegrationEnvironmentSettingsResponseBody;
+};
+
+export type GetIntegrationEnvironmentSettingsResponse = GetIntegrationEnvironmentSettingsResponses[keyof GetIntegrationEnvironmentSettingsResponses];
+
+export type SetIntegrationDefaultEnvironmentData = {
+    body: SetIntegrationDefaultEnvironmentRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/integrations/installations/{id}/environments/default';
+};
+
+export type SetIntegrationDefaultEnvironmentErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type SetIntegrationDefaultEnvironmentError = SetIntegrationDefaultEnvironmentErrors[keyof SetIntegrationDefaultEnvironmentErrors];
+
+export type SetIntegrationDefaultEnvironmentResponses = {
+    /**
+     * OK
+     */
+    200: SetIntegrationDefaultEnvironmentResponseBody;
+};
+
+export type SetIntegrationDefaultEnvironmentResponse = SetIntegrationDefaultEnvironmentResponses[keyof SetIntegrationDefaultEnvironmentResponses];
 
 export type CheckIntegrationHealthData = {
     body?: never;
@@ -13282,6 +14131,10 @@ export type ListSituationsData = {
         stage?: Array<'candidate' | 'raised' | 'closed'>;
         muted?: boolean;
         openedAfter?: string;
+        /**
+         * Only situations in this environment
+         */
+        environment?: string;
     };
     url: '/situations';
 };

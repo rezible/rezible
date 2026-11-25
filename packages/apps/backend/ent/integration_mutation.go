@@ -20,27 +20,29 @@ import (
 // IntegrationMutation represents an operation that mutates the Integration nodes in the graph.
 type IntegrationMutation struct {
 	config
-	op                        Op
-	typ                       string
-	id                        *uuid.UUID
-	created_at                *time.Time
-	updated_at                *time.Time
-	provider                  *string
-	name                      *string
-	display_name              *string
-	provider_installation_ref *string
-	installation_config       *jsontext.Value
-	user_settings             *jsontext.Value
-	appenduser_settings       jsontext.Value
-	webhook_token_hash        *[]byte
-	clearedFields             map[string]struct{}
-	tenant                    *int
-	clearedtenant             bool
-	activity                  *uuid.UUID
-	clearedactivity           bool
-	done                      bool
-	oldValue                  func(context.Context) (*Integration, error)
-	predicates                []predicate.Integration
+	op                         Op
+	typ                        string
+	id                         *uuid.UUID
+	created_at                 *time.Time
+	updated_at                 *time.Time
+	provider                   *string
+	name                       *string
+	display_name               *string
+	provider_installation_ref  *string
+	installation_config        *jsontext.Value
+	user_settings              *jsontext.Value
+	appenduser_settings        jsontext.Value
+	webhook_token_hash         *[]byte
+	clearedFields              map[string]struct{}
+	tenant                     *int
+	clearedtenant              bool
+	activity                   *uuid.UUID
+	clearedactivity            bool
+	default_environment        *uuid.UUID
+	cleareddefault_environment bool
+	done                       bool
+	oldValue                   func(context.Context) (*Integration, error)
+	predicates                 []predicate.Integration
 }
 
 var _ ent.Mutation = (*IntegrationMutation)(nil)
@@ -549,6 +551,55 @@ func (m *IntegrationMutation) ResetWebhookTokenHash() {
 	delete(m.clearedFields, integration.FieldWebhookTokenHash)
 }
 
+// SetDefaultEnvironmentID sets the "default_environment_id" field.
+func (m *IntegrationMutation) SetDefaultEnvironmentID(u uuid.UUID) {
+	m.default_environment = &u
+}
+
+// DefaultEnvironmentID returns the value of the "default_environment_id" field in the mutation.
+func (m *IntegrationMutation) DefaultEnvironmentID() (r uuid.UUID, exists bool) {
+	v := m.default_environment
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDefaultEnvironmentID returns the old "default_environment_id" field's value of the Integration entity.
+// If the Integration object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *IntegrationMutation) OldDefaultEnvironmentID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDefaultEnvironmentID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDefaultEnvironmentID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDefaultEnvironmentID: %w", err)
+	}
+	return oldValue.DefaultEnvironmentID, nil
+}
+
+// ClearDefaultEnvironmentID clears the value of the "default_environment_id" field.
+func (m *IntegrationMutation) ClearDefaultEnvironmentID() {
+	m.default_environment = nil
+	m.clearedFields[integration.FieldDefaultEnvironmentID] = struct{}{}
+}
+
+// DefaultEnvironmentIDCleared returns if the "default_environment_id" field was cleared in this mutation.
+func (m *IntegrationMutation) DefaultEnvironmentIDCleared() bool {
+	_, ok := m.clearedFields[integration.FieldDefaultEnvironmentID]
+	return ok
+}
+
+// ResetDefaultEnvironmentID resets all changes to the "default_environment_id" field.
+func (m *IntegrationMutation) ResetDefaultEnvironmentID() {
+	m.default_environment = nil
+	delete(m.clearedFields, integration.FieldDefaultEnvironmentID)
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *IntegrationMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -615,6 +666,33 @@ func (m *IntegrationMutation) ResetActivity() {
 	m.clearedactivity = false
 }
 
+// ClearDefaultEnvironment clears the "default_environment" edge to the Environment entity.
+func (m *IntegrationMutation) ClearDefaultEnvironment() {
+	m.cleareddefault_environment = true
+	m.clearedFields[integration.FieldDefaultEnvironmentID] = struct{}{}
+}
+
+// DefaultEnvironmentCleared reports if the "default_environment" edge to the Environment entity was cleared.
+func (m *IntegrationMutation) DefaultEnvironmentCleared() bool {
+	return m.DefaultEnvironmentIDCleared() || m.cleareddefault_environment
+}
+
+// DefaultEnvironmentIDs returns the "default_environment" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// DefaultEnvironmentID instead. It exists only for internal usage by the builders.
+func (m *IntegrationMutation) DefaultEnvironmentIDs() (ids []uuid.UUID) {
+	if id := m.default_environment; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetDefaultEnvironment resets all changes to the "default_environment" edge.
+func (m *IntegrationMutation) ResetDefaultEnvironment() {
+	m.default_environment = nil
+	m.cleareddefault_environment = false
+}
+
 // Where appends a list predicates to the IntegrationMutation builder.
 func (m *IntegrationMutation) Where(ps ...predicate.Integration) {
 	m.predicates = append(m.predicates, ps...)
@@ -649,7 +727,7 @@ func (m *IntegrationMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *IntegrationMutation) Fields() []string {
-	fields := make([]string, 0, 10)
+	fields := make([]string, 0, 11)
 	if m.tenant != nil {
 		fields = append(fields, integration.FieldTenantID)
 	}
@@ -680,6 +758,9 @@ func (m *IntegrationMutation) Fields() []string {
 	if m.webhook_token_hash != nil {
 		fields = append(fields, integration.FieldWebhookTokenHash)
 	}
+	if m.default_environment != nil {
+		fields = append(fields, integration.FieldDefaultEnvironmentID)
+	}
 	return fields
 }
 
@@ -708,6 +789,8 @@ func (m *IntegrationMutation) Field(name string) (ent.Value, bool) {
 		return m.UserSettings()
 	case integration.FieldWebhookTokenHash:
 		return m.WebhookTokenHash()
+	case integration.FieldDefaultEnvironmentID:
+		return m.DefaultEnvironmentID()
 	}
 	return nil, false
 }
@@ -737,6 +820,8 @@ func (m *IntegrationMutation) OldField(ctx context.Context, name string) (ent.Va
 		return m.OldUserSettings(ctx)
 	case integration.FieldWebhookTokenHash:
 		return m.OldWebhookTokenHash(ctx)
+	case integration.FieldDefaultEnvironmentID:
+		return m.OldDefaultEnvironmentID(ctx)
 	}
 	return nil, fmt.Errorf("unknown Integration field %s", name)
 }
@@ -816,6 +901,13 @@ func (m *IntegrationMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetWebhookTokenHash(v)
 		return nil
+	case integration.FieldDefaultEnvironmentID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDefaultEnvironmentID(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Integration field %s", name)
 }
@@ -855,6 +947,9 @@ func (m *IntegrationMutation) ClearedFields() []string {
 	if m.FieldCleared(integration.FieldWebhookTokenHash) {
 		fields = append(fields, integration.FieldWebhookTokenHash)
 	}
+	if m.FieldCleared(integration.FieldDefaultEnvironmentID) {
+		fields = append(fields, integration.FieldDefaultEnvironmentID)
+	}
 	return fields
 }
 
@@ -874,6 +969,9 @@ func (m *IntegrationMutation) ClearField(name string) error {
 		return nil
 	case integration.FieldWebhookTokenHash:
 		m.ClearWebhookTokenHash()
+		return nil
+	case integration.FieldDefaultEnvironmentID:
+		m.ClearDefaultEnvironmentID()
 		return nil
 	}
 	return fmt.Errorf("unknown Integration nullable field %s", name)
@@ -913,18 +1011,24 @@ func (m *IntegrationMutation) ResetField(name string) error {
 	case integration.FieldWebhookTokenHash:
 		m.ResetWebhookTokenHash()
 		return nil
+	case integration.FieldDefaultEnvironmentID:
+		m.ResetDefaultEnvironmentID()
+		return nil
 	}
 	return fmt.Errorf("unknown Integration field %s", name)
 }
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *IntegrationMutation) AddedEdges() []string {
-	edges := make([]string, 0, 2)
+	edges := make([]string, 0, 3)
 	if m.tenant != nil {
 		edges = append(edges, integration.EdgeTenant)
 	}
 	if m.activity != nil {
 		edges = append(edges, integration.EdgeActivity)
+	}
+	if m.default_environment != nil {
+		edges = append(edges, integration.EdgeDefaultEnvironment)
 	}
 	return edges
 }
@@ -941,13 +1045,17 @@ func (m *IntegrationMutation) AddedIDs(name string) []ent.Value {
 		if id := m.activity; id != nil {
 			return []ent.Value{*id}
 		}
+	case integration.EdgeDefaultEnvironment:
+		if id := m.default_environment; id != nil {
+			return []ent.Value{*id}
+		}
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *IntegrationMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 2)
+	edges := make([]string, 0, 3)
 	return edges
 }
 
@@ -959,12 +1067,15 @@ func (m *IntegrationMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *IntegrationMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 2)
+	edges := make([]string, 0, 3)
 	if m.clearedtenant {
 		edges = append(edges, integration.EdgeTenant)
 	}
 	if m.clearedactivity {
 		edges = append(edges, integration.EdgeActivity)
+	}
+	if m.cleareddefault_environment {
+		edges = append(edges, integration.EdgeDefaultEnvironment)
 	}
 	return edges
 }
@@ -977,6 +1088,8 @@ func (m *IntegrationMutation) EdgeCleared(name string) bool {
 		return m.clearedtenant
 	case integration.EdgeActivity:
 		return m.clearedactivity
+	case integration.EdgeDefaultEnvironment:
+		return m.cleareddefault_environment
 	}
 	return false
 }
@@ -991,6 +1104,9 @@ func (m *IntegrationMutation) ClearEdge(name string) error {
 	case integration.EdgeActivity:
 		m.ClearActivity()
 		return nil
+	case integration.EdgeDefaultEnvironment:
+		m.ClearDefaultEnvironment()
+		return nil
 	}
 	return fmt.Errorf("unknown Integration unique edge %s", name)
 }
@@ -1004,6 +1120,9 @@ func (m *IntegrationMutation) ResetEdge(name string) error {
 		return nil
 	case integration.EdgeActivity:
 		m.ResetActivity()
+		return nil
+	case integration.EdgeDefaultEnvironment:
+		m.ResetDefaultEnvironment()
 		return nil
 	}
 	return fmt.Errorf("unknown Integration edge %s", name)

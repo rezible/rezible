@@ -1,8 +1,12 @@
 package webhook
 
 import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +15,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	rez "github.com/rezible/rezible"
+	"github.com/rezible/rezible/ent/environment"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	"github.com/rezible/rezible/pkg/projections"
 	"github.com/rezible/rezible/test"
@@ -67,8 +72,48 @@ func encodeReport(t *testing.T, report map[string]any) []byte {
 	return encoded
 }
 
+var (
+	testWatchedEnvironmentID = uuid.MustParse("6c1f0e2a-3b4d-4e5f-8a9b-0c1d2e3f4a5b")
+	testPassiveEnvironmentID = uuid.MustParse("7d2a1f3b-4c5e-4f6a-9b0c-1d2e3f4a5b6c")
+	testSegmentID            = uuid.MustParse("8e3b2a4c-5d6f-4a7b-8c1d-2e3f4a5b6c7d")
+)
+
+// testEnvironmentResolver resolves environment scopes as an installation with no default would: `staging` to a
+// passive environment, `unknown` to nothing, and any other value with a letter or digit to a watched
+// environment. A segment value `eu-west` resolves to a segment of the environment.
+type testEnvironmentResolver struct{}
+
+func (testEnvironmentResolver) ResolveEnvironmentScopes(_ context.Context, _ uuid.UUID, reported []rez.ReportedEnvironmentScope) ([]rez.EventEnvironmentScope, error) {
+	envScopes := make([]rez.EventEnvironmentScope, len(reported))
+	for i, reportedScope := range reported {
+		envScope := rez.EventEnvironmentScope{Reported: reportedScope}
+		var segmentID *uuid.UUID
+		if slices.ContainsFunc(reportedScope.Segments, func(value string) bool { return projections.NormalizeString(value) == "eu-west" }) {
+			segmentID = &testSegmentID
+		}
+		value := projections.NormalizeString(reportedScope.Environment)
+		switch {
+		case value == "" || value == "unknown":
+		case value == "staging":
+			envScope.Resolved = &rez.ResolvedEnvironmentScope{
+				EnvironmentID:        testPassiveEnvironmentID,
+				EnvironmentSegmentID: segmentID,
+				WatchMode:            environment.WatchModePassive,
+			}
+		default:
+			envScope.Resolved = &rez.ResolvedEnvironmentScope{
+				EnvironmentID:        testWatchedEnvironmentID,
+				EnvironmentSegmentID: segmentID,
+				WatchMode:            environment.WatchModeWatched,
+			}
+		}
+		envScopes[i] = envScope
+	}
+	return envScopes, nil
+}
+
 func (s *DeploymentPresetSuite) mapDelivery(body []byte) (*rez.ProviderEvent, error) {
-	return deploymentPreset{}.MapDelivery(testInstallationID, body, testReceivedAt)
+	return deploymentPreset{}.MapDelivery(s.T().Context(), testEnvironmentResolver{}, testInstallationID, body, testReceivedAt)
 }
 
 // mapAndProcess maps a report and normalizes its provider event through the event processor.
@@ -128,11 +173,14 @@ func (s *DeploymentPresetSuite) TestMapsAReport() {
 		},
 	}
 	s.Equal(expectedService, attrs.Service)
-	expectedEnvironment := projections.Environment{
-		Name:        "production",
-		DisplayName: "Production",
+	expectedScope := rez.EventEnvironmentScope{
+		Reported: rez.ReportedEnvironmentScope{Environment: "Production", EnvironmentField: "environment"},
+		Resolved: &rez.ResolvedEnvironmentScope{
+			EnvironmentID: testWatchedEnvironmentID,
+			WatchMode:     environment.WatchModeWatched,
+		},
 	}
-	s.Equal(expectedEnvironment, attrs.Environment)
+	s.Equal(expectedScope, attrs.EnvironmentScope, "the resolved environment scope is carried to the normalized event")
 	expectedRepository := &projections.EntityObservation{
 		Ref: rez.ProviderResourceRef{
 			Provider:          ProviderName,
@@ -163,6 +211,8 @@ func (s *DeploymentPresetSuite) TestAcceptsFieldRules() {
 		"id of 200 characters":         {"id": maxName},
 		"service of 200 characters":    {"service": maxName},
 		"environment of 200":           {"environment": maxName},
+		"segment of 200":               {"segment": maxName},
+		"passive environment":          {"environment": "staging"},
 		"version of 200 characters":    {"version": maxName},
 		"repository punctuation":       {"repository": "acme.io/check_out-api.v2"},
 		"repository of 100 per part":   {"repository": strings.Repeat("o", 100) + "/" + strings.Repeat("n", 100)},
@@ -201,7 +251,10 @@ func (s *DeploymentPresetSuite) TestRejectsFieldRules() {
 		"service too long":            {map[string]any{"service": tooLong}, "service"},
 		"missing environment":         {map[string]any{"environment": nil}, "environment"},
 		"environment without a name":  {map[string]any{"environment": "__"}, "environment"},
+		"unmapped environment":        {map[string]any{"environment": "unknown"}, "environment"},
 		"environment too long":        {map[string]any{"environment": tooLong}, "environment"},
+		"segment too long":            {map[string]any{"segment": tooLong}, "segment"},
+		"numeric segment":             {map[string]any{"segment": 1}, "segment"},
 		"missing status":              {map[string]any{"status": nil}, "status"},
 		"unknown status":              {map[string]any{"status": "success"}, "status"},
 		"repository without owner":    {map[string]any{"repository": "checkout"}, "repository"},
@@ -301,7 +354,8 @@ func (s *DeploymentPresetSuite) TestDeploymentAndReportIdentity() {
 	}
 
 	deployment, succeededReport := refs(nil)
-	s.Equal(deploymentRef("checkout-api", "production", "8812345678-1"), deployment)
+	s.Equal("deployment:"+sha256Hex(`["checkout-api","production","8812345678-1",""]`), deployment,
+		"a deployment that states no target has an empty target in its identity")
 	s.True(strings.HasPrefix(deployment, "deployment:"))
 	s.Equal(deployment+":succeeded", succeededReport)
 
@@ -317,6 +371,13 @@ func (s *DeploymentPresetSuite) TestDeploymentAndReportIdentity() {
 	s.Equal(deployment, started, "reports of one deployment share its ref")
 	s.Equal(deployment+":started", startedReport)
 
+	blankSegment, _ := refs(map[string]any{"segment": " - "})
+	s.Equal(deployment, blankSegment, "a segment with no letter or digit states none")
+	segment, _ := refs(map[string]any{"segment": "EU West"})
+	sameSegment, _ := refs(map[string]any{"segment": "eu-west"})
+	s.Equal(segment, sameSegment, "segments are compared normalized")
+	s.NotEqual(deployment, segment, "rollouts to two segments are two deployments")
+
 	otherEnvironment, _ := refs(map[string]any{"environment": "staging"})
 	otherID, _ := refs(map[string]any{"id": "8812345678-2"})
 	upperCaseID, _ := refs(map[string]any{"id": "RUN-1"})
@@ -324,4 +385,21 @@ func (s *DeploymentPresetSuite) TestDeploymentAndReportIdentity() {
 	s.NotEqual(deployment, otherEnvironment)
 	s.NotEqual(deployment, otherID)
 	s.NotEqual(upperCaseID, lowerCaseID, "the caller's ID is used as sent")
+}
+
+func sha256Hex(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:])
+}
+
+func (s *DeploymentPresetSuite) TestRejectionNamesTheUnresolvedEnvironment() {
+	_, mapErr := s.mapDelivery(encodeReport(s.T(), withFields(map[string]any{"environment": "Unknown"})))
+	s.Require().ErrorContains(mapErr, `"Unknown"`)
+}
+
+func (s *DeploymentPresetSuite) TestReadsTheSegment() {
+	_, decoded := s.mapAndProcess(withFields(map[string]any{"segment": " EU West "}))
+	s.Equal([]string{"EU West"}, decoded.Attributes.EnvironmentScope.Reported.Segments)
+	s.Require().NotNil(decoded.Attributes.EnvironmentScope.Resolved)
+	s.Equal(&testSegmentID, decoded.Attributes.EnvironmentScope.Resolved.EnvironmentSegmentID)
 }

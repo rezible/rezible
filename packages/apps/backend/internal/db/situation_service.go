@@ -143,6 +143,7 @@ func (s *SituationService) latestJudgment(ctx context.Context, situationID uuid.
 
 func (s *SituationService) ListSituations(ctx context.Context, params rez.ListSituationsParams) (*ent.ListResult[rez.ListedSituation], error) {
 	query := s.db.Client(ctx).Situation.Query().
+		WithEnvironment().
 		WithMergedInto().
 		WithIncidents(func(q *ent.IncidentQuery) {
 			q.Select(inc.FieldID)
@@ -183,6 +184,9 @@ func (s *SituationService) ListSituations(ctx context.Context, params rez.ListSi
 	}
 	if params.OpenedAfter != nil {
 		query.Where(sit.OpenedAtGTE(*params.OpenedAfter))
+	}
+	if params.EnvironmentID != nil {
+		query.Where(sit.EnvironmentID(*params.EnvironmentID))
 	}
 	page, listErr := ent.DoListQuery[ent.Situation, *ent.SituationQuery](ctx, query, params.ListParams)
 	if listErr != nil {
@@ -229,6 +233,7 @@ func (s *SituationService) countObservations(ctx context.Context, situationIDs [
 func (s *SituationService) GetSituation(ctx context.Context, pred predicate.Situation) (*ent.Situation, error) {
 	query := s.db.Client(ctx).Situation.Query().
 		Where(pred).
+		WithEnvironment().
 		WithMergedInto().
 		WithObservationGroups(func(q *ent.SituationObservationGroupQuery) {
 			q.Order(sitog.ByCreatedAt(), sitog.ByID())
@@ -257,8 +262,12 @@ func (s *SituationService) GetSituation(ctx context.Context, pred predicate.Situ
 	return situation, nil
 }
 
-// DescribeSituation pairs each loaded observation, in its loaded order, with its envelope.
-func (s *SituationService) DescribeSituation(ctx context.Context, situation *ent.Situation) (*rez.SituationDetail, error) {
+// DescribeSituation pairs each of the situation's observations, oldest attached first, with its envelope.
+func (s *SituationService) DescribeSituation(ctx context.Context, id uuid.UUID) (*rez.SituationDetail, error) {
+	situation, getErr := s.GetSituation(ctx, sit.ID(id))
+	if getErr != nil {
+		return nil, getErr
+	}
 	observations := situation.Edges.Observations
 	refs := make([]rez.SituationObservationRef, len(observations))
 	for i, observation := range observations {
@@ -284,10 +293,12 @@ func (s *SituationService) DescribeSituation(ctx context.Context, situation *ent
 func (s *SituationService) GetInvestigationSituation(ctx context.Context, investigationID uuid.UUID) (*ent.Situation, error) {
 	return s.db.Client(ctx).Situation.Query().
 		Where(sit.InvestigationID(investigationID)).
+		WithEnvironment().
 		WithObservations(func(q *ent.SituationObservationQuery) {
 			q.Order(sitobs.ByAttachedAt(), sitobs.ByID())
 		}).
 		Order(sit.ByOpenedAt(sql.OrderDesc()), sit.ByID(sql.OrderDesc())).
+		// A situation keeps its environment after the environment is archived.
 		First(ctx)
 }
 
@@ -318,12 +329,17 @@ func (s *SituationService) CreateSituation(ctx context.Context, params rez.Creat
 		if loadErr != nil {
 			return nil, loadErr
 		}
+		environmentID, environmentErr := s.observationsEnvironment(observations)
+		if environmentErr != nil {
+			return nil, environmentErr
+		}
 		number, numberErr := tx.SequenceCounter.Next(ctx, sequencecounter.KindSituation)
 		if numberErr != nil {
 			return nil, fmt.Errorf("allocate situation number: %w", numberErr)
 		}
 		createSituation := tx.Situation.Create().
 			SetNumber(number).
+			SetEnvironmentID(environmentID).
 			SetTitle(title).
 			SetOpenedAt(s.earliestStart(observations)).
 			SetCreatedAt(now).
@@ -391,6 +407,20 @@ func (s *SituationService) normalizeObservations(params rez.CreateSituationParam
 		}
 	}
 	return ungrouped, groups, all, nil
+}
+
+// observationsEnvironment is the one environment of the observations. Observations of several environments
+// cannot form one situation.
+func (s *SituationService) observationsEnvironment(observations map[rez.SituationObservationRef]rez.SituationObservation) (uuid.UUID, error) {
+	environments := mapset.NewThreadUnsafeSet[uuid.UUID]()
+	for _, observation := range observations {
+		environments.Add(observation.EnvironmentID)
+	}
+	if environments.Cardinality() != 1 {
+		return uuid.Nil, fmt.Errorf("%w: a situation's observations must be in one environment", errs.ErrInvalidInput)
+	}
+	environmentID, _ := environments.Pop()
+	return environmentID, nil
 }
 
 func (s *SituationService) earliestStart(observations map[rez.SituationObservationRef]rez.SituationObservation) time.Time {

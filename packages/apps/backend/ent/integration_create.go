@@ -14,6 +14,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
+	"github.com/rezible/rezible/ent/environment"
 	"github.com/rezible/rezible/ent/integration"
 	"github.com/rezible/rezible/ent/integrationactivity"
 	"github.com/rezible/rezible/ent/tenant"
@@ -103,6 +104,20 @@ func (_c *IntegrationCreate) SetWebhookTokenHash(v []byte) *IntegrationCreate {
 	return _c
 }
 
+// SetDefaultEnvironmentID sets the "default_environment_id" field.
+func (_c *IntegrationCreate) SetDefaultEnvironmentID(v uuid.UUID) *IntegrationCreate {
+	_c.mutation.SetDefaultEnvironmentID(v)
+	return _c
+}
+
+// SetNillableDefaultEnvironmentID sets the "default_environment_id" field if the given value is not nil.
+func (_c *IntegrationCreate) SetNillableDefaultEnvironmentID(v *uuid.UUID) *IntegrationCreate {
+	if v != nil {
+		_c.SetDefaultEnvironmentID(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *IntegrationCreate) SetID(v uuid.UUID) *IntegrationCreate {
 	_c.mutation.SetID(v)
@@ -139,6 +154,11 @@ func (_c *IntegrationCreate) SetNillableActivityID(id *uuid.UUID) *IntegrationCr
 // SetActivity sets the "activity" edge to the IntegrationActivity entity.
 func (_c *IntegrationCreate) SetActivity(v *IntegrationActivity) *IntegrationCreate {
 	return _c.SetActivityID(v.ID)
+}
+
+// SetDefaultEnvironment sets the "default_environment" edge to the Environment entity.
+func (_c *IntegrationCreate) SetDefaultEnvironment(v *Environment) *IntegrationCreate {
+	return _c.SetDefaultEnvironmentID(v.ID)
 }
 
 // Mutation returns the IntegrationMutation object of the builder.
@@ -361,6 +381,24 @@ func (_c *IntegrationCreate) createSpec() (*Integration, *sqlgraph.CreateSpec, e
 		}
 		_spec.Edges = append(_spec.Edges, edge)
 	}
+	if nodes := _c.mutation.DefaultEnvironmentIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   integration.DefaultEnvironmentTable,
+			Columns: []string{integration.DefaultEnvironmentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(environment.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.Integration
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.DefaultEnvironmentID = &nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
 	return _node, _spec, nil
 }
 
@@ -530,6 +568,24 @@ func (u *IntegrationUpsert) UpdateWebhookTokenHash() *IntegrationUpsert {
 // ClearWebhookTokenHash clears the value of the "webhook_token_hash" field.
 func (u *IntegrationUpsert) ClearWebhookTokenHash() *IntegrationUpsert {
 	u.SetNull(integration.FieldWebhookTokenHash)
+	return u
+}
+
+// SetDefaultEnvironmentID sets the "default_environment_id" field.
+func (u *IntegrationUpsert) SetDefaultEnvironmentID(v uuid.UUID) *IntegrationUpsert {
+	u.Set(integration.FieldDefaultEnvironmentID, v)
+	return u
+}
+
+// UpdateDefaultEnvironmentID sets the "default_environment_id" field to the value that was provided on create.
+func (u *IntegrationUpsert) UpdateDefaultEnvironmentID() *IntegrationUpsert {
+	u.SetExcluded(integration.FieldDefaultEnvironmentID)
+	return u
+}
+
+// ClearDefaultEnvironmentID clears the value of the "default_environment_id" field.
+func (u *IntegrationUpsert) ClearDefaultEnvironmentID() *IntegrationUpsert {
+	u.SetNull(integration.FieldDefaultEnvironmentID)
 	return u
 }
 
@@ -721,6 +777,27 @@ func (u *IntegrationUpsertOne) UpdateWebhookTokenHash() *IntegrationUpsertOne {
 func (u *IntegrationUpsertOne) ClearWebhookTokenHash() *IntegrationUpsertOne {
 	return u.Update(func(s *IntegrationUpsert) {
 		s.ClearWebhookTokenHash()
+	})
+}
+
+// SetDefaultEnvironmentID sets the "default_environment_id" field.
+func (u *IntegrationUpsertOne) SetDefaultEnvironmentID(v uuid.UUID) *IntegrationUpsertOne {
+	return u.Update(func(s *IntegrationUpsert) {
+		s.SetDefaultEnvironmentID(v)
+	})
+}
+
+// UpdateDefaultEnvironmentID sets the "default_environment_id" field to the value that was provided on create.
+func (u *IntegrationUpsertOne) UpdateDefaultEnvironmentID() *IntegrationUpsertOne {
+	return u.Update(func(s *IntegrationUpsert) {
+		s.UpdateDefaultEnvironmentID()
+	})
+}
+
+// ClearDefaultEnvironmentID clears the value of the "default_environment_id" field.
+func (u *IntegrationUpsertOne) ClearDefaultEnvironmentID() *IntegrationUpsertOne {
+	return u.Update(func(s *IntegrationUpsert) {
+		s.ClearDefaultEnvironmentID()
 	})
 }
 
@@ -1082,6 +1159,27 @@ func (u *IntegrationUpsertBulk) UpdateWebhookTokenHash() *IntegrationUpsertBulk 
 func (u *IntegrationUpsertBulk) ClearWebhookTokenHash() *IntegrationUpsertBulk {
 	return u.Update(func(s *IntegrationUpsert) {
 		s.ClearWebhookTokenHash()
+	})
+}
+
+// SetDefaultEnvironmentID sets the "default_environment_id" field.
+func (u *IntegrationUpsertBulk) SetDefaultEnvironmentID(v uuid.UUID) *IntegrationUpsertBulk {
+	return u.Update(func(s *IntegrationUpsert) {
+		s.SetDefaultEnvironmentID(v)
+	})
+}
+
+// UpdateDefaultEnvironmentID sets the "default_environment_id" field to the value that was provided on create.
+func (u *IntegrationUpsertBulk) UpdateDefaultEnvironmentID() *IntegrationUpsertBulk {
+	return u.Update(func(s *IntegrationUpsert) {
+		s.UpdateDefaultEnvironmentID()
+	})
+}
+
+// ClearDefaultEnvironmentID clears the value of the "default_environment_id" field.
+func (u *IntegrationUpsertBulk) ClearDefaultEnvironmentID() *IntegrationUpsertBulk {
+	return u.Update(func(s *IntegrationUpsert) {
+		s.ClearDefaultEnvironmentID()
 	})
 }
 

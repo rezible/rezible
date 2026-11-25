@@ -11,6 +11,8 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/changepoint"
+	"github.com/rezible/rezible/ent/environment"
+	"github.com/rezible/rezible/ent/environmentsegment"
 	"github.com/rezible/rezible/ent/normalizedevent"
 	"github.com/rezible/rezible/ent/tenant"
 )
@@ -38,6 +40,10 @@ type ChangePoint struct {
 	OccurredAt time.Time `json:"occurred_at,omitempty"`
 	// LatestEventID holds the value of the "latest_event_id" field.
 	LatestEventID uuid.UUID `json:"latest_event_id,omitempty"`
+	// A deployment's environment, pinned by the event that created it; nil for other kinds.
+	EnvironmentID *uuid.UUID `json:"environment_id,omitempty"`
+	// A deployment's segment, in its environment, pinned with it; nil when none was stated.
+	EnvironmentSegmentID *uuid.UUID `json:"environment_segment_id,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the ChangePointQuery when eager-loading is set.
 	Edges        ChangePointEdges `json:"edges"`
@@ -52,9 +58,13 @@ type ChangePointEdges struct {
 	LatestEvent *NormalizedEvent `json:"latest_event,omitempty"`
 	// Involvement holds the value of the involvement edge.
 	Involvement []*ChangePointInvolvement `json:"involvement,omitempty"`
+	// Environment holds the value of the environment edge.
+	Environment *Environment `json:"environment,omitempty"`
+	// EnvironmentSegment holds the value of the environment_segment edge.
+	EnvironmentSegment *EnvironmentSegment `json:"environment_segment,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [3]bool
+	loadedTypes [5]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -88,11 +98,35 @@ func (e ChangePointEdges) InvolvementOrErr() ([]*ChangePointInvolvement, error) 
 	return nil, &NotLoadedError{edge: "involvement"}
 }
 
+// EnvironmentOrErr returns the Environment value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e ChangePointEdges) EnvironmentOrErr() (*Environment, error) {
+	if e.Environment != nil {
+		return e.Environment, nil
+	} else if e.loadedTypes[3] {
+		return nil, &NotFoundError{label: environment.Label}
+	}
+	return nil, &NotLoadedError{edge: "environment"}
+}
+
+// EnvironmentSegmentOrErr returns the EnvironmentSegment value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e ChangePointEdges) EnvironmentSegmentOrErr() (*EnvironmentSegment, error) {
+	if e.EnvironmentSegment != nil {
+		return e.EnvironmentSegment, nil
+	} else if e.loadedTypes[4] {
+		return nil, &NotFoundError{label: environmentsegment.Label}
+	}
+	return nil, &NotLoadedError{edge: "environment_segment"}
+}
+
 // scanValues returns the types for scanning values from sql.Rows.
 func (*ChangePoint) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
+		case changepoint.FieldEnvironmentID, changepoint.FieldEnvironmentSegmentID:
+			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case changepoint.FieldTenantID:
 			values[i] = new(sql.NullInt64)
 		case changepoint.FieldProvider, changepoint.FieldProviderNamespace, changepoint.FieldProviderResourceRef, changepoint.FieldKind:
@@ -176,6 +210,20 @@ func (_m *ChangePoint) assignValues(columns []string, values []any) error {
 			} else if value != nil {
 				_m.LatestEventID = *value
 			}
+		case changepoint.FieldEnvironmentID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field environment_id", values[i])
+			} else if value.Valid {
+				_m.EnvironmentID = new(uuid.UUID)
+				*_m.EnvironmentID = *value.S.(*uuid.UUID)
+			}
+		case changepoint.FieldEnvironmentSegmentID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field environment_segment_id", values[i])
+			} else if value.Valid {
+				_m.EnvironmentSegmentID = new(uuid.UUID)
+				*_m.EnvironmentSegmentID = *value.S.(*uuid.UUID)
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -202,6 +250,16 @@ func (_m *ChangePoint) QueryLatestEvent() *NormalizedEventQuery {
 // QueryInvolvement queries the "involvement" edge of the ChangePoint entity.
 func (_m *ChangePoint) QueryInvolvement() *ChangePointInvolvementQuery {
 	return NewChangePointClient(_m.config).QueryInvolvement(_m)
+}
+
+// QueryEnvironment queries the "environment" edge of the ChangePoint entity.
+func (_m *ChangePoint) QueryEnvironment() *EnvironmentQuery {
+	return NewChangePointClient(_m.config).QueryEnvironment(_m)
+}
+
+// QueryEnvironmentSegment queries the "environment_segment" edge of the ChangePoint entity.
+func (_m *ChangePoint) QueryEnvironmentSegment() *EnvironmentSegmentQuery {
+	return NewChangePointClient(_m.config).QueryEnvironmentSegment(_m)
 }
 
 // Update returns a builder for updating this ChangePoint.
@@ -253,6 +311,16 @@ func (_m *ChangePoint) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("latest_event_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.LatestEventID))
+	builder.WriteString(", ")
+	if v := _m.EnvironmentID; v != nil {
+		builder.WriteString("environment_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.EnvironmentSegmentID; v != nil {
+		builder.WriteString("environment_segment_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
 	builder.WriteByte(')')
 	return builder.String()
 }

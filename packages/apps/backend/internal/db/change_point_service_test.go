@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -23,6 +24,12 @@ type ChangePointServiceSuite struct {
 
 func TestChangePointServiceSuite(t *testing.T) {
 	suite.Run(t, &ChangePointServiceSuite{Suite: test.NewSuite()})
+}
+
+// deploymentParams records a deployment event at its time, in the production environment.
+func (s *ChangePointServiceSuite) deploymentParams(ctx context.Context, tdb rez.Database, event *ent.NormalizedEvent) rez.RecordChangePointParams {
+	productionID := s.ProductionEnvironmentID(ctx, tdb)
+	return rez.RecordChangePointParams{Event: event, OccurredAt: event.OccurredAt, EnvironmentID: &productionID}
 }
 
 func (s *ChangePointServiceSuite) TestRecordChangePoint() {
@@ -72,7 +79,7 @@ func (s *ChangePointServiceSuite) TestRecordChangePoint() {
 				slices.Reverse(events)
 			}
 			for _, event := range events {
-				s.Require().NoError(service.RecordChangePoint(ctx, event, event.OccurredAt))
+				s.Require().NoError(service.RecordChangePoint(ctx, s.deploymentParams(ctx, tdb, event)))
 			}
 
 			point, queryErr := tdb.Client(ctx).ChangePoint.Query().Only(ctx)
@@ -89,7 +96,7 @@ func (s *ChangePointServiceSuite) TestRecordChangePoint() {
 			}
 
 			for _, event := range []*ent.NormalizedEvent{started, succeeded} {
-				s.Require().NoError(service.RecordChangePoint(ctx, event, event.OccurredAt))
+				s.Require().NoError(service.RecordChangePoint(ctx, s.deploymentParams(ctx, tdb, event)))
 				after, getErr := tdb.Client(ctx).ChangePoint.Get(ctx, point.ID)
 				s.Require().NoError(getErr)
 				s.Equal(point.LatestEventID, after.LatestEventID, "an older event and reprocessing change nothing")
@@ -98,7 +105,7 @@ func (s *ChangePointServiceSuite) TestRecordChangePoint() {
 			}
 
 			withoutRepository := deployment(2*time.Minute, `{"status":"failed"}`, false)
-			s.Require().NoError(service.RecordChangePoint(ctx, withoutRepository, withoutRepository.OccurredAt))
+			s.Require().NoError(service.RecordChangePoint(ctx, s.deploymentParams(ctx, tdb, withoutRepository)))
 			replaced := rows()
 			s.Require().Len(replaced, 1, "a later event naming no repository leaves no repository row")
 			s.Contains(replaced, projections.AssertionDeploymentService)
@@ -125,7 +132,7 @@ func (s *ChangePointServiceSuite) TestListChangePoints() {
 	}
 	record := func(ref string, offset time.Duration, attributes string, evidence ...rez.KnowledgeEvidenceRef) *ent.ChangePoint {
 		event := graph.changePointEvent(ctx, ref, projections.KindDeployment, at.Add(offset), attributes, evidence...)
-		s.Require().NoError(service.RecordChangePoint(ctx, event, event.OccurredAt))
+		s.Require().NoError(service.RecordChangePoint(ctx, s.deploymentParams(ctx, tdb, event)))
 		points, pointsErr := tdb.Client(ctx).ChangePoint.Query().All(ctx)
 		s.Require().NoError(pointsErr)
 		for _, point := range points {
@@ -209,7 +216,6 @@ func (s *ChangePointServiceSuite) TestListChangePoints() {
 	params.Roles = nil
 	for _, filter := range []rez.ChangePointAttribute{
 		{Path: projections.DeploymentStatus, Value: "succeeded"},
-		{Path: projections.DeploymentEnvironmentName, Value: "production"},
 		{Path: projections.DeploymentRepositoryFullName, Value: "acme/checkout"},
 		{Path: projections.CodeChangeIntoDefaultBranch, Value: "true"},
 		{Path: projections.CodeChangeMergeCommitSha, Value: "abc"},

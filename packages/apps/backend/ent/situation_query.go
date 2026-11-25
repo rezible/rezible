@@ -15,6 +15,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
+	"github.com/rezible/rezible/ent/environment"
 	"github.com/rezible/rezible/ent/incident"
 	"github.com/rezible/rezible/ent/internal"
 	"github.com/rezible/rezible/ent/investigation"
@@ -36,6 +37,7 @@ type SituationQuery struct {
 	inters                []Interceptor
 	predicates            []predicate.Situation
 	withTenant            *TenantQuery
+	withEnvironment       *EnvironmentQuery
 	withInvestigation     *InvestigationQuery
 	withObservationGroups *SituationObservationGroupQuery
 	withIncidents         *IncidentQuery
@@ -100,6 +102,31 @@ func (_q *SituationQuery) QueryTenant() *TenantQuery {
 		)
 		schemaConfig := _q.schemaConfig
 		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.Situation
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryEnvironment chains the current query on the "environment" edge.
+func (_q *SituationQuery) QueryEnvironment() *EnvironmentQuery {
+	query := (&EnvironmentClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(situation.Table, situation.FieldID, selector),
+			sqlgraph.To(environment.Table, environment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, situation.EnvironmentTable, situation.EnvironmentColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.Environment
 		step.Edge.Schema = schemaConfig.Situation
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -525,6 +552,7 @@ func (_q *SituationQuery) Clone() *SituationQuery {
 		inters:                append([]Interceptor{}, _q.inters...),
 		predicates:            append([]predicate.Situation{}, _q.predicates...),
 		withTenant:            _q.withTenant.Clone(),
+		withEnvironment:       _q.withEnvironment.Clone(),
 		withInvestigation:     _q.withInvestigation.Clone(),
 		withObservationGroups: _q.withObservationGroups.Clone(),
 		withIncidents:         _q.withIncidents.Clone(),
@@ -549,6 +577,17 @@ func (_q *SituationQuery) WithTenant(opts ...func(*TenantQuery)) *SituationQuery
 		opt(query)
 	}
 	_q.withTenant = query
+	return _q
+}
+
+// WithEnvironment tells the query-builder to eager-load the nodes that are connected to
+// the "environment" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *SituationQuery) WithEnvironment(opts ...func(*EnvironmentQuery)) *SituationQuery {
+	query := (&EnvironmentClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withEnvironment = query
 	return _q
 }
 
@@ -735,8 +774,9 @@ func (_q *SituationQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Si
 	var (
 		nodes       = []*Situation{}
 		_spec       = _q.querySpec()
-		loadedTypes = [10]bool{
+		loadedTypes = [11]bool{
 			_q.withTenant != nil,
+			_q.withEnvironment != nil,
 			_q.withInvestigation != nil,
 			_q.withObservationGroups != nil,
 			_q.withIncidents != nil,
@@ -774,6 +814,12 @@ func (_q *SituationQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Si
 	if query := _q.withTenant; query != nil {
 		if err := _q.loadTenant(ctx, query, nodes, nil,
 			func(n *Situation, e *Tenant) { n.Edges.Tenant = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withEnvironment; query != nil {
+		if err := _q.loadEnvironment(ctx, query, nodes, nil,
+			func(n *Situation, e *Environment) { n.Edges.Environment = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -865,6 +911,35 @@ func (_q *SituationQuery) loadTenant(ctx context.Context, query *TenantQuery, no
 		nodes, ok := nodeids[n.ID]
 		if !ok {
 			return fmt.Errorf(`unexpected foreign-key "tenant_id" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
+func (_q *SituationQuery) loadEnvironment(ctx context.Context, query *EnvironmentQuery, nodes []*Situation, init func(*Situation), assign func(*Situation, *Environment)) error {
+	ids := make([]uuid.UUID, 0, len(nodes))
+	nodeids := make(map[uuid.UUID][]*Situation)
+	for i := range nodes {
+		fk := nodes[i].EnvironmentID
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(environment.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "environment_id" returned %v`, n.ID)
 		}
 		for i := range nodes {
 			assign(nodes[i], n)
@@ -1214,6 +1289,9 @@ func (_q *SituationQuery) querySpec() *sqlgraph.QuerySpec {
 		}
 		if _q.withTenant != nil {
 			_spec.Node.AddColumnOnce(situation.FieldTenantID)
+		}
+		if _q.withEnvironment != nil {
+			_spec.Node.AddColumnOnce(situation.FieldEnvironmentID)
 		}
 		if _q.withInvestigation != nil {
 			_spec.Node.AddColumnOnce(situation.FieldInvestigationID)

@@ -26,6 +26,9 @@ import (
 	"github.com/rezible/rezible/ent/discussionthread"
 	"github.com/rezible/rezible/ent/document"
 	"github.com/rezible/rezible/ent/documentaccess"
+	"github.com/rezible/rezible/ent/environment"
+	"github.com/rezible/rezible/ent/environmentalias"
+	"github.com/rezible/rezible/ent/environmentsegment"
 	"github.com/rezible/rezible/ent/eventannotation"
 	"github.com/rezible/rezible/ent/incident"
 	"github.com/rezible/rezible/ent/incidentdebrief"
@@ -105,6 +108,7 @@ import (
 	"github.com/rezible/rezible/ent/teammembership"
 	"github.com/rezible/rezible/ent/tenant"
 	"github.com/rezible/rezible/ent/ticket"
+	"github.com/rezible/rezible/ent/unresolvedenvironmentalias"
 	"github.com/rezible/rezible/ent/user"
 	"github.com/rezible/rezible/ent/userauthsession"
 	"github.com/rezible/rezible/ent/videoconference"
@@ -650,6 +654,87 @@ func (f TraverseDocumentAccess) Traverse(ctx context.Context, q ent.Query) error
 		return f(ctx, q)
 	}
 	return fmt.Errorf("unexpected query type %T. expect *ent.DocumentAccessQuery", q)
+}
+
+// The EnvironmentFunc type is an adapter to allow the use of ordinary function as a Querier.
+type EnvironmentFunc func(context.Context, *ent.EnvironmentQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f EnvironmentFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.EnvironmentQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.EnvironmentQuery", q)
+}
+
+// The TraverseEnvironment type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseEnvironment func(context.Context, *ent.EnvironmentQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseEnvironment) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseEnvironment) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.EnvironmentQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.EnvironmentQuery", q)
+}
+
+// The EnvironmentAliasFunc type is an adapter to allow the use of ordinary function as a Querier.
+type EnvironmentAliasFunc func(context.Context, *ent.EnvironmentAliasQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f EnvironmentAliasFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.EnvironmentAliasQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.EnvironmentAliasQuery", q)
+}
+
+// The TraverseEnvironmentAlias type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseEnvironmentAlias func(context.Context, *ent.EnvironmentAliasQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseEnvironmentAlias) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseEnvironmentAlias) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.EnvironmentAliasQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.EnvironmentAliasQuery", q)
+}
+
+// The EnvironmentSegmentFunc type is an adapter to allow the use of ordinary function as a Querier.
+type EnvironmentSegmentFunc func(context.Context, *ent.EnvironmentSegmentQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f EnvironmentSegmentFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.EnvironmentSegmentQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.EnvironmentSegmentQuery", q)
+}
+
+// The TraverseEnvironmentSegment type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseEnvironmentSegment func(context.Context, *ent.EnvironmentSegmentQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseEnvironmentSegment) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseEnvironmentSegment) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.EnvironmentSegmentQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.EnvironmentSegmentQuery", q)
 }
 
 // The EventAnnotationFunc type is an adapter to allow the use of ordinary function as a Querier.
@@ -2758,6 +2843,33 @@ func (f TraverseTicket) Traverse(ctx context.Context, q ent.Query) error {
 	return fmt.Errorf("unexpected query type %T. expect *ent.TicketQuery", q)
 }
 
+// The UnresolvedEnvironmentAliasFunc type is an adapter to allow the use of ordinary function as a Querier.
+type UnresolvedEnvironmentAliasFunc func(context.Context, *ent.UnresolvedEnvironmentAliasQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f UnresolvedEnvironmentAliasFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.UnresolvedEnvironmentAliasQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.UnresolvedEnvironmentAliasQuery", q)
+}
+
+// The TraverseUnresolvedEnvironmentAlias type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseUnresolvedEnvironmentAlias func(context.Context, *ent.UnresolvedEnvironmentAliasQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseUnresolvedEnvironmentAlias) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseUnresolvedEnvironmentAlias) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.UnresolvedEnvironmentAliasQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.UnresolvedEnvironmentAliasQuery", q)
+}
+
 // The UserFunc type is an adapter to allow the use of ordinary function as a Querier.
 type UserFunc func(context.Context, *ent.UserQuery) (ent.Value, error)
 
@@ -2878,6 +2990,12 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.DocumentQuery, predicate.Document, document.OrderOption]{typ: ent.TypeDocument, tq: q}, nil
 	case *ent.DocumentAccessQuery:
 		return &query[*ent.DocumentAccessQuery, predicate.DocumentAccess, documentaccess.OrderOption]{typ: ent.TypeDocumentAccess, tq: q}, nil
+	case *ent.EnvironmentQuery:
+		return &query[*ent.EnvironmentQuery, predicate.Environment, environment.OrderOption]{typ: ent.TypeEnvironment, tq: q}, nil
+	case *ent.EnvironmentAliasQuery:
+		return &query[*ent.EnvironmentAliasQuery, predicate.EnvironmentAlias, environmentalias.OrderOption]{typ: ent.TypeEnvironmentAlias, tq: q}, nil
+	case *ent.EnvironmentSegmentQuery:
+		return &query[*ent.EnvironmentSegmentQuery, predicate.EnvironmentSegment, environmentsegment.OrderOption]{typ: ent.TypeEnvironmentSegment, tq: q}, nil
 	case *ent.EventAnnotationQuery:
 		return &query[*ent.EventAnnotationQuery, predicate.EventAnnotation, eventannotation.OrderOption]{typ: ent.TypeEventAnnotation, tq: q}, nil
 	case *ent.IncidentQuery:
@@ -3034,6 +3152,8 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.TenantQuery, predicate.Tenant, tenant.OrderOption]{typ: ent.TypeTenant, tq: q}, nil
 	case *ent.TicketQuery:
 		return &query[*ent.TicketQuery, predicate.Ticket, ticket.OrderOption]{typ: ent.TypeTicket, tq: q}, nil
+	case *ent.UnresolvedEnvironmentAliasQuery:
+		return &query[*ent.UnresolvedEnvironmentAliasQuery, predicate.UnresolvedEnvironmentAlias, unresolvedenvironmentalias.OrderOption]{typ: ent.TypeUnresolvedEnvironmentAlias, tq: q}, nil
 	case *ent.UserQuery:
 		return &query[*ent.UserQuery, predicate.User, user.OrderOption]{typ: ent.TypeUser, tq: q}, nil
 	case *ent.UserAuthSessionQuery:

@@ -9,6 +9,7 @@ import (
 	"github.com/firebase/genkit/go/ai"
 
 	rez "github.com/rezible/rezible"
+	"github.com/rezible/rezible/ent/environment"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	oapiv1 "github.com/rezible/rezible/pkg/openapi/v1"
 	"github.com/rezible/rezible/pkg/projections"
@@ -30,7 +31,7 @@ func (s *BackendSuite) TestSituationDetection() {
 	// deliver ingests a notification of the definition's alert about the checkout service and settles the work
 	// it triggers.
 	deliver := func(definition string, resolved bool) {
-		ah.IngestNow(ctx, s.demoAlertEvent(definition, firedAt, ah.clock.Now(), resolved))
+		ah.IngestNow(ctx, s.demoAlertEvent(ctx, ah, definition, firedAt, ah.clock.Now(), resolved))
 	}
 
 	// A firing alert about a service starts a candidate.
@@ -74,14 +75,21 @@ func (s *BackendSuite) TestSituationDetection() {
 	s.Equal("stabilized", *closed.Attributes.CloseReason)
 }
 
-// demoAlertEvent is a demo provider notification of the definition's alert about the checkout service. The
-// alert fired at firedAt; a resolved notification ends it when delivered.
-func (s *BackendSuite) demoAlertEvent(definition string, firedAt, deliveredAt time.Time, resolved bool) rez.ProviderEvent {
-	return s.demoServiceAlertEvent("Checkout", definition, firedAt, deliveredAt, resolved)
+// demoAlertEvent is a demo provider notification of the definition's alert about the checkout service, in the
+// tenant's production environment. The alert fired at firedAt; a resolved notification ends it when delivered.
+func (s *BackendSuite) demoAlertEvent(ctx context.Context, ah *appHarness, definition string, firedAt, deliveredAt time.Time, resolved bool) rez.ProviderEvent {
+	productionID := s.ProductionEnvironmentID(ctx, ah.database)
+	envScope := rez.EventEnvironmentScope{
+		Resolved: &rez.ResolvedEnvironmentScope{
+			EnvironmentID: productionID,
+			WatchMode:     environment.WatchModeWatched,
+		},
+	}
+	return s.demoServiceAlertEvent("Checkout", definition, envScope, firedAt, deliveredAt, resolved)
 }
 
 // demoServiceAlertEvent is a demo provider notification of the definition's alert about the named service.
-func (s *BackendSuite) demoServiceAlertEvent(service, definition string, firedAt, deliveredAt time.Time, resolved bool) rez.ProviderEvent {
+func (s *BackendSuite) demoServiceAlertEvent(service, definition string, envScope rez.EventEnvironmentScope, firedAt, deliveredAt time.Time, resolved bool) rez.ProviderEvent {
 	serviceKey := strings.ToLower(service)
 	observed := projections.EntityObservation{
 		Ref: rez.ProviderResourceRef{
@@ -108,6 +116,7 @@ func (s *BackendSuite) demoServiceAlertEvent(service, definition string, firedAt
 		"occurred_at":       deliveredAt,
 		"notification_ref":  ref,
 		"observed_entities": []projections.EntityObservation{observed},
+		"environment_scope": envScope,
 	}
 	if resolved {
 		payload["ended_at"] = deliveredAt

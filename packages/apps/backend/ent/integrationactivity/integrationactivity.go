@@ -22,6 +22,8 @@ const (
 	FieldLastEventReceivedAt = "last_event_received_at"
 	// FieldLastSyncedAt holds the string denoting the last_synced_at field in the database.
 	FieldLastSyncedAt = "last_synced_at"
+	// FieldUnresolvedEnvironmentEvents holds the string denoting the unresolved_environment_events field in the database.
+	FieldUnresolvedEnvironmentEvents = "unresolved_environment_events"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeIntegration holds the string denoting the integration edge name in mutations.
@@ -51,6 +53,7 @@ var Columns = []string{
 	FieldIntegrationID,
 	FieldLastEventReceivedAt,
 	FieldLastSyncedAt,
+	FieldUnresolvedEnvironmentEvents,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -71,6 +74,10 @@ func ValidColumn(column string) bool {
 var (
 	Hooks  [1]ent.Hook
 	Policy ent.Policy
+	// DefaultUnresolvedEnvironmentEvents holds the default value on creation for the "unresolved_environment_events" field.
+	DefaultUnresolvedEnvironmentEvents int
+	// UnresolvedEnvironmentEventsValidator is a validator for the "unresolved_environment_events" field. It is called by the builders before save.
+	UnresolvedEnvironmentEventsValidator func(int) error
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
@@ -101,6 +108,11 @@ func ByLastEventReceivedAt(opts ...sql.OrderTermOption) OrderOption {
 // ByLastSyncedAt orders the results by the last_synced_at field.
 func ByLastSyncedAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldLastSyncedAt, opts...).ToFunc()
+}
+
+// ByUnresolvedEnvironmentEvents orders the results by the unresolved_environment_events field.
+func ByUnresolvedEnvironmentEvents(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldUnresolvedEnvironmentEvents, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.

@@ -62,6 +62,11 @@ func TenantID(v int) predicate.ObservationSource {
 	return predicate.ObservationSource(sql.FieldEQ(FieldTenantID, v))
 }
 
+// AlertDefinitionID applies equality check predicate on the "alert_definition_id" field. It's identical to AlertDefinitionIDEQ.
+func AlertDefinitionID(v uuid.UUID) predicate.ObservationSource {
+	return predicate.ObservationSource(sql.FieldEQ(FieldAlertDefinitionID, v))
+}
+
 // AttentionSetAt applies equality check predicate on the "attention_set_at" field. It's identical to AttentionSetAtEQ.
 func AttentionSetAt(v time.Time) predicate.ObservationSource {
 	return predicate.ObservationSource(sql.FieldEQ(FieldAttentionSetAt, v))
@@ -92,24 +97,34 @@ func TenantIDNotIn(vs ...int) predicate.ObservationSource {
 	return predicate.ObservationSource(sql.FieldNotIn(FieldTenantID, vs...))
 }
 
-// KindEQ applies the EQ predicate on the "kind" field.
-func KindEQ(v Kind) predicate.ObservationSource {
-	return predicate.ObservationSource(sql.FieldEQ(FieldKind, v))
+// AlertDefinitionIDEQ applies the EQ predicate on the "alert_definition_id" field.
+func AlertDefinitionIDEQ(v uuid.UUID) predicate.ObservationSource {
+	return predicate.ObservationSource(sql.FieldEQ(FieldAlertDefinitionID, v))
 }
 
-// KindNEQ applies the NEQ predicate on the "kind" field.
-func KindNEQ(v Kind) predicate.ObservationSource {
-	return predicate.ObservationSource(sql.FieldNEQ(FieldKind, v))
+// AlertDefinitionIDNEQ applies the NEQ predicate on the "alert_definition_id" field.
+func AlertDefinitionIDNEQ(v uuid.UUID) predicate.ObservationSource {
+	return predicate.ObservationSource(sql.FieldNEQ(FieldAlertDefinitionID, v))
 }
 
-// KindIn applies the In predicate on the "kind" field.
-func KindIn(vs ...Kind) predicate.ObservationSource {
-	return predicate.ObservationSource(sql.FieldIn(FieldKind, vs...))
+// AlertDefinitionIDIn applies the In predicate on the "alert_definition_id" field.
+func AlertDefinitionIDIn(vs ...uuid.UUID) predicate.ObservationSource {
+	return predicate.ObservationSource(sql.FieldIn(FieldAlertDefinitionID, vs...))
 }
 
-// KindNotIn applies the NotIn predicate on the "kind" field.
-func KindNotIn(vs ...Kind) predicate.ObservationSource {
-	return predicate.ObservationSource(sql.FieldNotIn(FieldKind, vs...))
+// AlertDefinitionIDNotIn applies the NotIn predicate on the "alert_definition_id" field.
+func AlertDefinitionIDNotIn(vs ...uuid.UUID) predicate.ObservationSource {
+	return predicate.ObservationSource(sql.FieldNotIn(FieldAlertDefinitionID, vs...))
+}
+
+// AlertDefinitionIDIsNil applies the IsNil predicate on the "alert_definition_id" field.
+func AlertDefinitionIDIsNil() predicate.ObservationSource {
+	return predicate.ObservationSource(sql.FieldIsNull(FieldAlertDefinitionID))
+}
+
+// AlertDefinitionIDNotNil applies the NotNil predicate on the "alert_definition_id" field.
+func AlertDefinitionIDNotNil() predicate.ObservationSource {
+	return predicate.ObservationSource(sql.FieldNotNull(FieldAlertDefinitionID))
 }
 
 // AttentionLevelEQ applies the EQ predicate on the "attention_level" field.
@@ -261,6 +276,35 @@ func HasAttentionSetByUserWith(preds ...predicate.User) predicate.ObservationSou
 		step := newAttentionSetByUserStep()
 		schemaConfig := internal.SchemaConfigFromContext(s.Context())
 		step.To.Schema = schemaConfig.User
+		step.Edge.Schema = schemaConfig.ObservationSource
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasAlertDefinition applies the HasEdge predicate on the "alert_definition" edge.
+func HasAlertDefinition() predicate.ObservationSource {
+	return predicate.ObservationSource(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, true, AlertDefinitionTable, AlertDefinitionColumn),
+		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.AlertDefinition
+		step.Edge.Schema = schemaConfig.ObservationSource
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasAlertDefinitionWith applies the HasEdge predicate on the "alert_definition" edge with a given conditions (other predicates).
+func HasAlertDefinitionWith(preds ...predicate.AlertDefinition) predicate.ObservationSource {
+	return predicate.ObservationSource(func(s *sql.Selector) {
+		step := newAlertDefinitionStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.AlertDefinition
 		step.Edge.Schema = schemaConfig.ObservationSource
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {

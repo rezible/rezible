@@ -86,6 +86,27 @@ func (_u *IntegrationActivityUpdate) ClearLastSyncedAt() *IntegrationActivityUpd
 	return _u
 }
 
+// SetUnresolvedEnvironmentEvents sets the "unresolved_environment_events" field.
+func (_u *IntegrationActivityUpdate) SetUnresolvedEnvironmentEvents(v int) *IntegrationActivityUpdate {
+	_u.mutation.ResetUnresolvedEnvironmentEvents()
+	_u.mutation.SetUnresolvedEnvironmentEvents(v)
+	return _u
+}
+
+// SetNillableUnresolvedEnvironmentEvents sets the "unresolved_environment_events" field if the given value is not nil.
+func (_u *IntegrationActivityUpdate) SetNillableUnresolvedEnvironmentEvents(v *int) *IntegrationActivityUpdate {
+	if v != nil {
+		_u.SetUnresolvedEnvironmentEvents(*v)
+	}
+	return _u
+}
+
+// AddUnresolvedEnvironmentEvents adds value to the "unresolved_environment_events" field.
+func (_u *IntegrationActivityUpdate) AddUnresolvedEnvironmentEvents(v int) *IntegrationActivityUpdate {
+	_u.mutation.AddUnresolvedEnvironmentEvents(v)
+	return _u
+}
+
 // SetIntegration sets the "integration" edge to the Integration entity.
 func (_u *IntegrationActivityUpdate) SetIntegration(v *Integration) *IntegrationActivityUpdate {
 	return _u.SetIntegrationID(v.ID)
@@ -131,6 +152,11 @@ func (_u *IntegrationActivityUpdate) ExecX(ctx context.Context) {
 
 // check runs all checks and user-defined validators on the builder.
 func (_u *IntegrationActivityUpdate) check() error {
+	if v, ok := _u.mutation.UnresolvedEnvironmentEvents(); ok {
+		if err := integrationactivity.UnresolvedEnvironmentEventsValidator(v); err != nil {
+			return &ValidationError{Name: "unresolved_environment_events", err: fmt.Errorf(`ent: validator failed for field "IntegrationActivity.unresolved_environment_events": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "IntegrationActivity.tenant"`)
 	}
@@ -169,6 +195,12 @@ func (_u *IntegrationActivityUpdate) sqlSave(ctx context.Context) (_node int, er
 	}
 	if _u.mutation.LastSyncedAtCleared() {
 		_spec.ClearField(integrationactivity.FieldLastSyncedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.UnresolvedEnvironmentEvents(); ok {
+		_spec.SetField(integrationactivity.FieldUnresolvedEnvironmentEvents, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedUnresolvedEnvironmentEvents(); ok {
+		_spec.AddField(integrationactivity.FieldUnresolvedEnvironmentEvents, field.TypeInt, value)
 	}
 	if _u.mutation.IntegrationCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -279,6 +311,27 @@ func (_u *IntegrationActivityUpdateOne) ClearLastSyncedAt() *IntegrationActivity
 	return _u
 }
 
+// SetUnresolvedEnvironmentEvents sets the "unresolved_environment_events" field.
+func (_u *IntegrationActivityUpdateOne) SetUnresolvedEnvironmentEvents(v int) *IntegrationActivityUpdateOne {
+	_u.mutation.ResetUnresolvedEnvironmentEvents()
+	_u.mutation.SetUnresolvedEnvironmentEvents(v)
+	return _u
+}
+
+// SetNillableUnresolvedEnvironmentEvents sets the "unresolved_environment_events" field if the given value is not nil.
+func (_u *IntegrationActivityUpdateOne) SetNillableUnresolvedEnvironmentEvents(v *int) *IntegrationActivityUpdateOne {
+	if v != nil {
+		_u.SetUnresolvedEnvironmentEvents(*v)
+	}
+	return _u
+}
+
+// AddUnresolvedEnvironmentEvents adds value to the "unresolved_environment_events" field.
+func (_u *IntegrationActivityUpdateOne) AddUnresolvedEnvironmentEvents(v int) *IntegrationActivityUpdateOne {
+	_u.mutation.AddUnresolvedEnvironmentEvents(v)
+	return _u
+}
+
 // SetIntegration sets the "integration" edge to the Integration entity.
 func (_u *IntegrationActivityUpdateOne) SetIntegration(v *Integration) *IntegrationActivityUpdateOne {
 	return _u.SetIntegrationID(v.ID)
@@ -337,6 +390,11 @@ func (_u *IntegrationActivityUpdateOne) ExecX(ctx context.Context) {
 
 // check runs all checks and user-defined validators on the builder.
 func (_u *IntegrationActivityUpdateOne) check() error {
+	if v, ok := _u.mutation.UnresolvedEnvironmentEvents(); ok {
+		if err := integrationactivity.UnresolvedEnvironmentEventsValidator(v); err != nil {
+			return &ValidationError{Name: "unresolved_environment_events", err: fmt.Errorf(`ent: validator failed for field "IntegrationActivity.unresolved_environment_events": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "IntegrationActivity.tenant"`)
 	}
@@ -392,6 +450,12 @@ func (_u *IntegrationActivityUpdateOne) sqlSave(ctx context.Context) (_node *Int
 	}
 	if _u.mutation.LastSyncedAtCleared() {
 		_spec.ClearField(integrationactivity.FieldLastSyncedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.UnresolvedEnvironmentEvents(); ok {
+		_spec.SetField(integrationactivity.FieldUnresolvedEnvironmentEvents, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedUnresolvedEnvironmentEvents(); ok {
+		_spec.AddField(integrationactivity.FieldUnresolvedEnvironmentEvents, field.TypeInt, value)
 	}
 	if _u.mutation.IntegrationCleared() {
 		edge := &sqlgraph.EdgeSpec{

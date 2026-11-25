@@ -42,7 +42,7 @@ func (s *BackendSuite) TestInvestigation() {
 	requestCtx := s.T().Context()
 
 	// The firing alert starts a candidate about the Checkout service.
-	ah.IngestNow(ctx, s.demoAlertEvent("checkout-errors", ah.clock.Now(), ah.clock.Now(), false))
+	ah.IngestNow(ctx, s.demoAlertEvent(ctx, ah, "checkout-errors", ah.clock.Now(), ah.clock.Now(), false))
 	listSituations := api.Operation[oapiv1.ListSituationsRequest, oapiv1.ListSituationsResponse](oapiv1.ListSituations)
 	candidates := listSituations.Call(requestCtx, oapiv1.ListSituationsRequest{}).Body.Data
 	s.Require().Len(candidates, 1)

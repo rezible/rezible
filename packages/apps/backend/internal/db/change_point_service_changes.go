@@ -10,6 +10,7 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/ent/environment"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	ke "github.com/rezible/rezible/ent/knowledgeevidence"
 	ksa "github.com/rezible/rezible/ent/knowledgesubjectalias"
@@ -31,13 +32,6 @@ func (s *ChangePointService) ListServiceChanges(ctx context.Context, params rez.
 	}
 	if params.End.Sub(params.Start) > rez.MaxServiceChangesWindow {
 		return nil, fmt.Errorf("%w: the window is longer than the 7 day limit", errs.ErrInvalidInput)
-	}
-	environment := ""
-	if params.Environment != "" {
-		environment = projections.NormalizeServiceName(params.Environment)
-		if environment == "" {
-			return nil, fmt.Errorf("%w: environment %q has no name once normalized", errs.ErrInvalidInput, params.Environment)
-		}
 	}
 
 	client := s.db.Client(ctx)
@@ -65,27 +59,104 @@ func (s *ChangePointService) ListServiceChanges(ctx context.Context, params rez.
 		ToInclusive:   true,
 		Limit:         changesMaxDeployments,
 	}
-	if environment != "" {
-		listDeployments.AttributeEquals = []rez.ChangePointAttribute{{Path: projections.DeploymentEnvironmentName, Value: environment}}
+	result := &rez.ServiceChanges{}
+	trees := newSegmentTrees(s.db)
+	if params.EnvironmentScope == nil {
+		deployments, listErr := s.listServiceDeployments(ctx, trees, listDeployments, nil)
+		if listErr != nil {
+			return nil, listErr
+		}
+		if deployments.Cut {
+			result.Limits = append(result.Limits, fmt.Sprintf("more than %d deployments in the window; listing the %d most recent", changesMaxDeployments, changesMaxDeployments))
+		}
+		result.Deployments = deployments.Deployments
+		return result, nil
 	}
-	deployments, deploymentsErr := s.ListChangePoints(ctx, listDeployments)
+
+	envScope := *params.EnvironmentScope
+	// An archived environment still holds its deployments.
+	queryEnvironment := client.Environment.Query().Where(environment.ID(envScope.EnvironmentID))
+	environmentExists, environmentErr := queryEnvironment.Exist(ctx)
+	if environmentErr != nil {
+		return nil, fmt.Errorf("query environment: %w", environmentErr)
+	}
+	if !environmentExists {
+		return nil, fmt.Errorf("%w: %s is not a known environment", errs.ErrInvalidInput, envScope.EnvironmentID)
+	}
+
+	tree, treeErr := trees.get(ctx, envScope.EnvironmentID)
+	if treeErr != nil {
+		return nil, treeErr
+	}
+	for _, segmentID := range envScope.SegmentIDs {
+		if segmentID != uuid.Nil && !tree.Contains(segmentID) {
+			return nil, fmt.Errorf("%w: %s is not a segment of environment %s", errs.ErrInvalidInput, segmentID, envScope.EnvironmentID)
+		}
+	}
+
+	filters := tree.Filters(envScope)
+	ranked := make([]rez.SegmentSelection, len(filters))
+	for i, filter := range filters {
+		ranked[i] = filter.Segments
+	}
+	inEnvironment := listDeployments
+	inEnvironment.EnvironmentID = &envScope.EnvironmentID
+	inEnvironment.RankedSegments = ranked
+	inEnvDeployments, listErr := s.listServiceDeployments(ctx, trees, inEnvironment, &envScope)
+	if listErr != nil {
+		return nil, listErr
+	}
+	if inEnvDeployments.Cut {
+		result.Limits = append(result.Limits, fmt.Sprintf("more than %d deployments in the environment in the window; listing the %d closest to its segments, then most recent", changesMaxDeployments, changesMaxDeployments))
+	}
+	result.Deployments = inEnvDeployments.Deployments
+
+	otherEnvironments := listDeployments
+	otherEnvironments.EnvironmentID = &envScope.EnvironmentID
+	otherEnvironments.OutsideEnvironment = true
+	others, othersErr := s.listServiceDeployments(ctx, trees, otherEnvironments, &envScope)
+	if othersErr != nil {
+		return nil, othersErr
+	}
+	if others.Cut {
+		result.Limits = append(result.Limits, fmt.Sprintf("more than %d deployments in other environments in the window; listing the %d most recent", changesMaxDeployments, changesMaxDeployments))
+	}
+	result.OtherEnvironments = others.Deployments
+	return result, nil
+}
+
+// serviceDeployments are listed deployments of a service, and whether the limit cut them.
+type serviceDeployments struct {
+	Deployments []rez.ServiceDeployment
+	Cut         bool
+}
+
+// listServiceDeployments lists the service's deployments the params select, each with its merged changes, its
+// segment and, given an environment scope, its relation to it.
+func (s *ChangePointService) listServiceDeployments(ctx context.Context, trees *segmentTrees, params rez.ListChangePointsParams, envScope *rez.EnvironmentScope) (*serviceDeployments, error) {
+	deployments, deploymentsErr := s.ListChangePoints(ctx, params)
 	if deploymentsErr != nil {
 		return nil, fmt.Errorf("list deployments: %w", deploymentsErr)
 	}
-
-	result := &rez.ServiceChanges{}
-	if deployments.Cut {
-		limit := fmt.Sprintf("more than %d deployments in the window; listing the %d most recent", changesMaxDeployments, changesMaxDeployments)
-		result.Limits = append(result.Limits, limit)
-	}
+	listed := &serviceDeployments{Cut: deployments.Cut}
 	for _, d := range deployments.ChangePoints {
-		listed, listErr := s.listDeploymentChanges(ctx, serviceID, d)
+		deployment, listErr := s.listDeploymentChanges(ctx, params.EntityID, d)
 		if listErr != nil {
 			return nil, fmt.Errorf("deployment %s: %w", d.ChangePoint.ID, listErr)
 		}
-		result.Deployments = append(result.Deployments, *listed)
+		if d.ChangePoint.EnvironmentID != nil {
+			tree, treeErr := trees.get(ctx, *d.ChangePoint.EnvironmentID)
+			if treeErr != nil {
+				return nil, treeErr
+			}
+			deployment.Segment = tree.Segment(d.ChangePoint.EnvironmentSegmentID)
+			if envScope != nil {
+				deployment.Relation = tree.Relate(*envScope, *d.ChangePoint.EnvironmentID, d.ChangePoint.EnvironmentSegmentID)
+			}
+		}
+		listed.Deployments = append(listed.Deployments, *deployment)
 	}
-	return result, nil
+	return listed, nil
 }
 
 func (s *ChangePointService) listDeploymentChanges(ctx context.Context, serviceEntityID uuid.UUID, d rez.ChangePoint) (*rez.ServiceDeployment, error) {
@@ -95,33 +166,34 @@ func (s *ChangePointService) listDeploymentChanges(ctx context.Context, serviceE
 	}
 	attributes := decoded.Attributes
 	listed := &rez.ServiceDeployment{
-		Deployment:  d,
-		DeployedAt:  d.ChangePoint.OccurredAt,
-		Environment: attributes.Environment.Name,
-		Status:      attributes.Status,
-		Sha:         attributes.Sha,
-		Version:     attributes.Version,
-		URL:         attributes.URL,
+		Deployment: d,
+		DeployedAt: d.ChangePoint.OccurredAt,
+		Status:     attributes.Status,
+		Sha:        attributes.Sha,
+		Version:    attributes.Version,
+		URL:        attributes.URL,
 	}
 	repositoryFullName := ""
 	if attributes.Repository != nil {
 		repositoryFullName = attributes.Repository.LinkingAttributes[projections.LinkingAttributeRepositoryFullName]
 	}
+	// The previous deployment is the one to the same place, which the change point pinned when it was created.
 	listPrevious := rez.ListChangePointsParams{
-		EntityID: serviceEntityID,
-		Roles:    []string{projections.AssertionDeploymentService},
-		Kind:     projections.KindDeployment,
-		To:       listed.DeployedAt,
+		EntityID:      serviceEntityID,
+		Roles:         []string{projections.AssertionDeploymentService},
+		Kind:          projections.KindDeployment,
+		To:            listed.DeployedAt,
+		EnvironmentID: d.ChangePoint.EnvironmentID,
+		Segments:      s.sameSegment(d.ChangePoint.EnvironmentSegmentID),
 		AttributeEquals: []rez.ChangePointAttribute{
 			{Path: projections.DeploymentStatus, Value: projections.DeploymentStatusSucceeded},
-			{Path: projections.DeploymentEnvironmentName, Value: listed.Environment},
 		},
 		Limit: 1,
 	}
 	if repositoryFullName != "" {
 		listPrevious.AttributeEquals = append(listPrevious.AttributeEquals, rez.ChangePointAttribute{Path: projections.DeploymentRepositoryFullName, Value: repositoryFullName})
 	} else {
-		listPrevious.AttributeAbsent = []projections.AttributePath{projections.DeploymentRepositoryFullName}
+		listPrevious.AttributeAbsent = append(listPrevious.AttributeAbsent, projections.DeploymentRepositoryFullName)
 	}
 	previous, previousErr := s.ListChangePoints(ctx, listPrevious)
 	if previousErr != nil {
@@ -267,4 +339,12 @@ func (s *ChangePointService) linkedMergedChange(change rez.ChangePoint, link rez
 		Author:            merge.AuthorLogin,
 		Link:              link,
 	}, nil
+}
+
+// sameSegment selects the segment, where no segment selects only no segment.
+func (s *ChangePointService) sameSegment(segmentID *uuid.UUID) *rez.SegmentSelection {
+	if segmentID == nil {
+		return &rez.SegmentSelection{NoSegment: true}
+	}
+	return &rez.SegmentSelection{IDs: []uuid.UUID{*segmentID}}
 }

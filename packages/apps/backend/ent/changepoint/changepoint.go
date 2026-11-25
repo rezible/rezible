@@ -34,12 +34,20 @@ const (
 	FieldOccurredAt = "occurred_at"
 	// FieldLatestEventID holds the string denoting the latest_event_id field in the database.
 	FieldLatestEventID = "latest_event_id"
+	// FieldEnvironmentID holds the string denoting the environment_id field in the database.
+	FieldEnvironmentID = "environment_id"
+	// FieldEnvironmentSegmentID holds the string denoting the environment_segment_id field in the database.
+	FieldEnvironmentSegmentID = "environment_segment_id"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeLatestEvent holds the string denoting the latest_event edge name in mutations.
 	EdgeLatestEvent = "latest_event"
 	// EdgeInvolvement holds the string denoting the involvement edge name in mutations.
 	EdgeInvolvement = "involvement"
+	// EdgeEnvironment holds the string denoting the environment edge name in mutations.
+	EdgeEnvironment = "environment"
+	// EdgeEnvironmentSegment holds the string denoting the environment_segment edge name in mutations.
+	EdgeEnvironmentSegment = "environment_segment"
 	// Table holds the table name of the changepoint in the database.
 	Table = "change_points"
 	// TenantTable is the table that holds the tenant relation/edge.
@@ -63,6 +71,20 @@ const (
 	InvolvementInverseTable = "change_point_involvements"
 	// InvolvementColumn is the table column denoting the involvement relation/edge.
 	InvolvementColumn = "change_point_id"
+	// EnvironmentTable is the table that holds the environment relation/edge.
+	EnvironmentTable = "change_points"
+	// EnvironmentInverseTable is the table name for the Environment entity.
+	// It exists in this package in order to avoid circular dependency with the "environment" package.
+	EnvironmentInverseTable = "environments"
+	// EnvironmentColumn is the table column denoting the environment relation/edge.
+	EnvironmentColumn = "environment_id"
+	// EnvironmentSegmentTable is the table that holds the environment_segment relation/edge.
+	EnvironmentSegmentTable = "change_points"
+	// EnvironmentSegmentInverseTable is the table name for the EnvironmentSegment entity.
+	// It exists in this package in order to avoid circular dependency with the "environmentsegment" package.
+	EnvironmentSegmentInverseTable = "environment_segments"
+	// EnvironmentSegmentColumn is the table column denoting the environment_segment relation/edge.
+	EnvironmentSegmentColumn = "environment_segment_id"
 )
 
 // Columns holds all SQL columns for changepoint fields.
@@ -77,6 +99,8 @@ var Columns = []string{
 	FieldKind,
 	FieldOccurredAt,
 	FieldLatestEventID,
+	FieldEnvironmentID,
+	FieldEnvironmentSegmentID,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -166,6 +190,16 @@ func ByLatestEventID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldLatestEventID, opts...).ToFunc()
 }
 
+// ByEnvironmentID orders the results by the environment_id field.
+func ByEnvironmentID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldEnvironmentID, opts...).ToFunc()
+}
+
+// ByEnvironmentSegmentID orders the results by the environment_segment_id field.
+func ByEnvironmentSegmentID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldEnvironmentSegmentID, opts...).ToFunc()
+}
+
 // ByTenantField orders the results by tenant field.
 func ByTenantField(field string, opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
@@ -193,6 +227,20 @@ func ByInvolvement(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
 		sqlgraph.OrderByNeighborTerms(s, newInvolvementStep(), append([]sql.OrderTerm{term}, terms...)...)
 	}
 }
+
+// ByEnvironmentField orders the results by environment field.
+func ByEnvironmentField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newEnvironmentStep(), sql.OrderByField(field, opts...))
+	}
+}
+
+// ByEnvironmentSegmentField orders the results by environment_segment field.
+func ByEnvironmentSegmentField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newEnvironmentSegmentStep(), sql.OrderByField(field, opts...))
+	}
+}
 func newTenantStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
@@ -212,5 +260,19 @@ func newInvolvementStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(InvolvementInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, true, InvolvementTable, InvolvementColumn),
+	)
+}
+func newEnvironmentStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(EnvironmentInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.M2O, false, EnvironmentTable, EnvironmentColumn),
+	)
+}
+func newEnvironmentSegmentStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(EnvironmentSegmentInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.M2O, false, EnvironmentSegmentTable, EnvironmentSegmentColumn),
 	)
 }

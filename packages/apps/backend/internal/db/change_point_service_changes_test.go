@@ -15,6 +15,7 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	cp "github.com/rezible/rezible/ent/changepoint"
+	"github.com/rezible/rezible/ent/environment"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	ksa "github.com/rezible/rezible/ent/knowledgesubjectalias"
 	"github.com/rezible/rezible/internal/db/eventprojection"
@@ -90,21 +91,48 @@ func (s *ServiceChangesSuite) project(ctx context.Context, tdb rez.Database, h *
 	s.Require().NoError(projectErr)
 }
 
-// testDeployment is a deployment as the webhook integration's deployment preset reports it.
+// testDeployment is a deployment as the webhook integration's deployment preset reports it, resolved to the
+// environment, production unless set, and the segment.
 type testDeployment struct {
-	id          string
-	service     string
-	environment string
-	status      string
-	repository  string
-	sha         string
-	at          time.Time
+	id            string
+	service       string
+	environment   string
+	environmentID uuid.UUID
+	segmentID     *uuid.UUID
+	status        string
+	repository    string
+	sha           string
+	at            time.Time
+}
+
+// envScope is where the deployment resolved to.
+func (s *ServiceChangesSuite) envScope(ctx context.Context, tdb rez.Database, d testDeployment) rez.EventEnvironmentScope {
+	environmentID := d.environmentID
+	if environmentID == uuid.Nil {
+		environmentID = s.ProductionEnvironmentID(ctx, tdb)
+	}
+	return rez.EventEnvironmentScope{
+		Resolved: &rez.ResolvedEnvironmentScope{
+			EnvironmentID:        environmentID,
+			EnvironmentSegmentID: d.segmentID,
+			WatchMode:            environment.WatchModeWatched,
+		},
+	}
+}
+
+// stagingEnvironment creates a staging environment.
+func (s *ServiceChangesSuite) stagingEnvironment(ctx context.Context, tdb rez.Database) uuid.UUID {
+	createStaging := tdb.Client(ctx).Environment.Create().
+		SetDisplayName("Staging").
+		SetIsProduction(false).
+		SetWatchMode(environment.WatchModeWatched)
+	return createStaging.SaveX(ctx).ID
 }
 
 // deploy reports the deployment and returns its change point.
 func (s *ServiceChangesSuite) deploy(ctx context.Context, tdb rez.Database, h *changesFixture, d testDeployment) *ent.ChangePoint {
-	serviceName := projections.NormalizeServiceName(d.service)
-	environmentName := projections.NormalizeServiceName(d.environment)
+	serviceName := projections.NormalizeString(d.service)
+	environmentName := projections.NormalizeString(d.environment)
 	attrs := projections.DeploymentEventAttributes{
 		ExternalID: d.id,
 		Status:     d.status,
@@ -121,11 +149,8 @@ func (s *ServiceChangesSuite) deploy(ctx context.Context, tdb rez.Database, h *c
 				projections.LinkingAttributeServiceName: serviceName,
 			},
 		},
-		Environment: projections.Environment{
-			Name:        environmentName,
-			DisplayName: d.environment,
-		},
-		Sha: d.sha,
+		EnvironmentScope: s.envScope(ctx, tdb, d),
+		Sha:              d.sha,
 	}
 	if d.repository != "" {
 		attrs.Repository = &projections.EntityObservation{
@@ -145,10 +170,14 @@ func (s *ServiceChangesSuite) deploy(ctx context.Context, tdb rez.Database, h *c
 	} else {
 		attrs.StartedAt = &d.at
 	}
+	segment := ""
+	if d.segmentID != nil {
+		segment = d.segmentID.String()
+	}
 	event := &ent.NormalizedEvent{
 		Provider:            "webhook",
 		ProviderNamespace:   "webhook-installation",
-		ProviderResourceRef: fmt.Sprintf("deployment:%s:%s:%s", serviceName, environmentName, d.id),
+		ProviderResourceRef: fmt.Sprintf("deployment:%s:%s:%s:%s", serviceName, environmentName, segment, d.id),
 		ProviderEventSource: "deployments",
 		Kind:                projections.KindDeployment,
 		OccurredAt:          d.at,
@@ -243,7 +272,7 @@ func (s *ServiceChangesSuite) serviceEntityID(ctx context.Context, tdb rez.Datab
 	queryAlias := tdb.Client(ctx).KnowledgeSubjectAlias.Query().
 		Where(
 			ksa.Provider("webhook"),
-			ksa.ProviderResourceRef("service:"+projections.NormalizeServiceName(service)),
+			ksa.ProviderResourceRef("service:"+projections.NormalizeString(service)),
 		)
 	alias, queryErr := queryAlias.Only(ctx)
 	s.Require().NoError(queryErr)
@@ -281,8 +310,10 @@ func (s *ServiceChangesSuite) TestWindowServiceAndEnvironment() {
 	failedDeployment := checkoutDeployment("production", changesAt(10))
 	failedDeployment.status = projections.DeploymentStatusFailed
 	production := s.deploy(ctx, tdb, h, failedDeployment)
+	stagingID := s.stagingEnvironment(ctx, tdb)
 	stagingDeployment := checkoutDeployment("staging", changesAt(20))
 	stagingDeployment.environment = "staging"
+	stagingDeployment.environmentID = stagingID
 	stagingDeployment.status = projections.DeploymentStatusStarted
 	staging := s.deploy(ctx, tdb, h, stagingDeployment)
 	atEnd := s.deploy(ctx, tdb, h, checkoutDeployment("at-end", changesAt(60)))
@@ -301,9 +332,13 @@ func (s *ServiceChangesSuite) TestWindowServiceAndEnvironment() {
 	s.Equal([]uuid.UUID{atEnd.ID, staging.ID, production.ID, atStart.ID}, deploymentIDs(everyEnvironment), "deployments of any status are listed")
 	s.Empty(everyEnvironment.Limits)
 
-	params.Environment = "Production"
+	params.EnvironmentScope = &rez.EnvironmentScope{EnvironmentID: s.ProductionEnvironmentID(ctx, tdb)}
 	productionOnly := s.list(ctx, h, params)
 	s.Equal([]uuid.UUID{atEnd.ID, production.ID, atStart.ID}, deploymentIDs(productionOnly))
+	s.Require().Len(productionOnly.OtherEnvironments, 1, "another environment's deployments are listed apart")
+	s.Equal(staging.ID, productionOnly.OtherEnvironments[0].Deployment.ChangePoint.ID)
+	s.Equal(rez.EnvironmentScopeDifferent, productionOnly.OtherEnvironments[0].Relation)
+	s.Equal("Staging", productionOnly.OtherEnvironments[0].Deployment.ChangePoint.Edges.Environment.DisplayName)
 
 	createMerged := tdb.Client(ctx).KnowledgeEntity.Create().
 		SetCategory(kne.CategoryContainer).
@@ -389,13 +424,19 @@ func (s *ServiceChangesSuite) TestMergedSincePreviousDeployment() {
 	h := s.newFixture(tdb)
 
 	s.deploy(ctx, tdb, h, checkoutDeployment("older", changesAt(-30)))
-	s.deploy(ctx, tdb, h, checkoutDeployment("previous", changesAt(0)))
 	paymentsDeployment := checkoutDeployment("payments", changesAt(50))
 	paymentsDeployment.service = "payments-api"
 	s.deploy(ctx, tdb, h, paymentsDeployment)
 	stagingDeployment := checkoutDeployment("staging", changesAt(15))
-	stagingDeployment.environment = "staging"
+	stagingDeployment.environmentID = s.stagingEnvironment(ctx, tdb)
 	s.deploy(ctx, tdb, h, stagingDeployment)
+	otherSegmentDeployment := checkoutDeployment("other-segment", changesAt(17))
+	otherSegmentDeployment.segmentID = new(s.CreateEnvironmentSegment(ctx, tdb, s.ProductionEnvironmentID(ctx, tdb), nil, "EU"))
+	s.deploy(ctx, tdb, h, otherSegmentDeployment)
+	// A deployment reported under another name for the same environment is to the same place.
+	renamedDeployment := checkoutDeployment("previous", changesAt(0))
+	renamedDeployment.environment = "prod"
+	s.deploy(ctx, tdb, h, renamedDeployment)
 	otherRepositoryDeployment := checkoutDeployment("other-repository", changesAt(16))
 	otherRepositoryDeployment.repository = "acme/checkout-worker"
 	s.deploy(ctx, tdb, h, otherRepositoryDeployment)
@@ -413,17 +454,17 @@ func (s *ServiceChangesSuite) TestMergedSincePreviousDeployment() {
 	s.merge(ctx, tdb, h, testMerge{number: 6, baseRef: "release-1", mergedAt: changesAt(30)})
 
 	params := rez.ListServiceChangesParams{
-		ServiceEntityID: s.serviceEntityID(ctx, tdb, "checkout-api"),
-		Start:           changesAt(30),
-		End:             changesAt(90),
-		Environment:     "production",
+		ServiceEntityID:  s.serviceEntityID(ctx, tdb, "checkout-api"),
+		Start:            changesAt(30),
+		End:              changesAt(90),
+		EnvironmentScope: &rez.EnvironmentScope{EnvironmentID: s.ProductionEnvironmentID(ctx, tdb)},
 	}
 	changes := s.list(ctx, h, params)
 
 	s.Require().Len(changes.Deployments, 1)
 	listed := changes.Deployments[0]
 	s.Require().NotNil(listed.PreviousDeployedAt)
-	s.True(changesAt(0).Equal(*listed.PreviousDeployedAt), "the latest earlier success is previous; a failed deployment, or one of another service, environment or repository, is not")
+	s.True(changesAt(0).Equal(*listed.PreviousDeployedAt), "the latest earlier success to the same place is previous; a failed deployment, or one of another service, environment, segment or repository, is not")
 	expected := []string{
 		"#4 merged_since_previous_deployment",
 		"#3 merged_since_previous_deployment",
@@ -577,11 +618,11 @@ func (s *ServiceChangesSuite) TestInvalidRequests() {
 			Start:           changesAt(10),
 			End:             changesAt(0),
 		},
-		"an environment normalizing to nothing": {
-			ServiceEntityID: serviceID,
-			Start:           changesAt(0),
-			End:             changesAt(60),
-			Environment:     " -- ",
+		"an unknown environment": {
+			ServiceEntityID:  serviceID,
+			Start:            changesAt(0),
+			End:              changesAt(60),
+			EnvironmentScope: &rez.EnvironmentScope{EnvironmentID: uuid.New()},
 		},
 		"an unknown entity": {
 			ServiceEntityID: uuid.New(),
@@ -624,6 +665,50 @@ func (s *ServiceChangesSuite) TestDeploymentLimit() {
 	s.True(changesAt(20).Equal(changes.Deployments[0].DeployedAt), "the most recent are kept")
 	s.True(changesAt(1).Equal(changes.Deployments[19].DeployedAt))
 	s.Len(changes.Limits, 1)
+}
+
+func (s *ServiceChangesSuite) TestEnvironmentScopeRanksBeforeTheLimit() {
+	ctx, tdb := s.SetupTestDatabase()
+	h := s.newFixture(tdb)
+
+	production := s.ProductionEnvironmentID(ctx, tdb)
+	eu := s.CreateEnvironmentSegment(ctx, tdb, production, nil, "EU")
+	us := s.CreateEnvironmentSegment(ctx, tdb, production, nil, "US")
+	unsegmented := checkoutDeployment("unsegmented", changesAt(0))
+	mayOverlap := s.deploy(ctx, tdb, h, unsegmented)
+	for i := range 20 {
+		otherSegment := checkoutDeployment("us-"+strconv.Itoa(i), changesAt(10+i))
+		otherSegment.segmentID = &us
+		s.deploy(ctx, tdb, h, otherSegment)
+	}
+	euDeployment := checkoutDeployment("eu", changesAt(5))
+	euDeployment.segmentID = &eu
+	same := s.deploy(ctx, tdb, h, euDeployment)
+
+	params := rez.ListServiceChangesParams{
+		ServiceEntityID:  s.serviceEntityID(ctx, tdb, "checkout-api"),
+		Start:            changesAt(0),
+		End:              changesAt(60),
+		EnvironmentScope: &rez.EnvironmentScope{EnvironmentID: production, SegmentIDs: []uuid.UUID{eu}},
+	}
+	changes := s.list(ctx, h, params)
+
+	s.Require().Len(changes.Deployments, 20)
+	s.Equal(same.ID, changes.Deployments[0].Deployment.ChangePoint.ID)
+	s.Equal(rez.EnvironmentScopeSame, changes.Deployments[0].Relation)
+	s.Equal(mayOverlap.ID, changes.Deployments[1].Deployment.ChangePoint.ID, "an older deployment that may overlap is kept over newer ones to another segment")
+	s.Equal(rez.EnvironmentScopeMayOverlap, changes.Deployments[1].Relation)
+	s.Equal(rez.EnvironmentScopeOtherSegment, changes.Deployments[19].Relation)
+	s.Equal(&rez.EnvironmentScopeSegment{ID: us, Path: []string{"US"}}, changes.Deployments[19].Segment, "shown by its path")
+	s.True(changesAt(29).Equal(changes.Deployments[2].DeployedAt), "other segments follow, most recent first")
+	s.Len(changes.Limits, 1)
+
+	onlyUS := params
+	onlyUS.EnvironmentScope = &rez.EnvironmentScope{EnvironmentID: params.EnvironmentScope.EnvironmentID, SegmentIDs: []uuid.UUID{us}}
+	onlyUS.Start = changesAt(10)
+	exactly := s.list(ctx, h, onlyUS)
+	s.Len(exactly.Deployments, 20)
+	s.Empty(exactly.Limits, "exactly 20 deployments of the same segment, with no others, are not cut")
 }
 
 func (s *ServiceChangesSuite) TestMergedChangeLimitKeepsMergeCommitMatches() {
@@ -757,6 +842,7 @@ func (s *ServiceChangesSuite) TestReportedDeploymentSharesAlertedService() {
 		Severity:         "critical",
 		StartedAt:        changesAt(30),
 		ObservedEntities: []projections.EntityObservation{alertedService},
+		EnvironmentScope: s.envScope(ctx, tdb, testDeployment{}),
 	}
 	alertEvent := &ent.NormalizedEvent{
 		Provider:            "alertmanager",

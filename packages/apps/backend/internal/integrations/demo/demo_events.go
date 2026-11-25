@@ -256,7 +256,17 @@ type alertObservedPayload struct {
 	OccurredAt               time.Time                       `json:"occurred_at"`
 	NotificationRef          string                          `json:"notification_ref"`
 	ObservedEntities         []projections.EntityObservation `json:"observed_entities,omitempty"`
+	// EnvironmentScope is resolved from the env label when the notification is pulled.
+	EnvironmentScope rez.EventEnvironmentScope `json:"environment_scope"`
 }
+
+// reportedEnvironmentScope is where the notification says it fired: its env label.
+func (p alertObservedPayload) reportedEnvironmentScope() rez.ReportedEnvironmentScope {
+	return rez.ReportedEnvironmentScope{Environment: p.Labels[demoEnvironmentLabel], EnvironmentField: demoEnvironmentLabel}
+}
+
+// demoEnvironmentLabel is the label demo alerts name their environment with.
+const demoEnvironmentLabel = "env"
 
 // resourceRef identifies the definition, so all of a definition's notifications share it.
 func (p alertObservedPayload) resourceRef() string {

@@ -10,8 +10,14 @@ import RiBuilding2Line from "remixicon-svelte/icons/building-2-line";
 import RiUserSettingsLine from "remixicon-svelte/icons/user-settings-line";
 import RiTeamLine from "remixicon-svelte/icons/team-line";
 import RiAlarmWarningLine from "remixicon-svelte/icons/alarm-warning-line";
+import RiStackLine from "remixicon-svelte/icons/stack-line";
 
-const orgPaths = ["/settings/organization", "/settings/integrations", "/settings/incidents"];
+const orgPaths = [
+	"/settings/organization",
+	"/settings/environments",
+	"/settings/integrations",
+	"/settings/incidents",
+];
 const isOrgPath = (currPath: string) => orgPaths.some((p) => currPath.startsWith(p));
 
 const makeSettingsSidebar = (isAdmin: boolean): AppSidebarModel => {
@@ -25,6 +31,7 @@ const makeSettingsSidebar = (isAdmin: boolean): AppSidebarModel => {
 		const organizationItems: AppSidebarItem[] = [
 			{ label: "Preferences", href: "/settings/organization", icon: RiBuilding2Line },
 			{ label: "Members", href: "/settings/organization/members", icon: RiTeamLine },
+			{ label: "Environments", href: "/settings/environments", icon: RiStackLine },
 			{ label: "Integrations", href: "/settings/integrations", icon: RiPlugLine },
 			{ label: "Incident management", href: "/settings/incidents", icon: RiAlarmWarningLine },
 		];

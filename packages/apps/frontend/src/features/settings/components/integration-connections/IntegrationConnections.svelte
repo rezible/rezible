@@ -7,6 +7,7 @@
 	import { Button } from "$components/ui/button";
 
 	import IntegrationConnection from "../integration-connection/IntegrationConnection.svelte";
+	import IntegrationEnvironments from "../integration-environments/IntegrationEnvironments.svelte";
 	import { useIntegrationProviderController } from "../integration-provider/controller.svelte";
 
 	type Props = {
@@ -25,7 +26,21 @@
 
 	const installations = $derived(ctrl.integrations.installationsFor(name));
 	const onlyInstallation = $derived(installations.length === 1 ? installations[0] : undefined);
+
+	const reportsEnvironments = (installation: IntegrationInstallation) =>
+		installation.attributes.capabilities.includes("environments");
+	const hasSettings = (installation: IntegrationInstallation) =>
+		!!settings || reportsEnvironments(installation);
 </script>
+
+{#snippet connectionSettings(installation: IntegrationInstallation)}
+	{#if settings}
+		{@render settings(installation)}
+	{/if}
+	{#if reportsEnvironments(installation)}
+		<IntegrationEnvironments {installation} />
+	{/if}
+{/snippet}
 
 {#if installations.length === 0}
 	{@render empty?.()}
@@ -35,9 +50,7 @@
 			{@render connectionActions?.(onlyInstallation)}
 		{/snippet}
 
-		{#if settings}
-			{@render settings(onlyInstallation)}
-		{/if}
+		{@render connectionSettings(onlyInstallation)}
 	</IntegrationConnection>
 {:else}
 	<div class="flex flex-col gap-2">
@@ -46,7 +59,7 @@
 			<IntegrationConnection {installation} {referenceLabel}>
 				{#snippet actions()}
 					{@render connectionActions?.(installation)}
-					{#if settings}
+					{#if hasSettings(installation)}
 						<Button
 							variant="ghost"
 							size="sm"
@@ -63,8 +76,8 @@
 					{/if}
 				{/snippet}
 
-				{#if settings && open}
-					{@render settings(installation)}
+				{#if open}
+					{@render connectionSettings(installation)}
 				{/if}
 			</IntegrationConnection>
 		{/each}

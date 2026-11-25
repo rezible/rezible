@@ -52,9 +52,9 @@ type testRelationship struct {
 }
 
 func TestDecideCorrelation(t *testing.T) {
-	seeding := rez.SituationObservation{Severity: schematypes.SignalSeverityCritical, SignalAttention: obsrc.AttentionLevelDefault}
-	info := rez.SituationObservation{Severity: schematypes.SignalSeverityInfo, SignalAttention: obsrc.AttentionLevelDefault}
-	joinOnly := rez.SituationObservation{Severity: schematypes.SignalSeverityCritical, SignalAttention: obsrc.AttentionLevelJoinOnly}
+	seeding := rez.SituationObservation{SituationObservationEnvelope: rez.SituationObservationEnvelope{Severity: schematypes.SignalSeverityCritical, Attention: obsrc.AttentionLevelDefault}}
+	info := rez.SituationObservation{SituationObservationEnvelope: rez.SituationObservationEnvelope{Severity: schematypes.SignalSeverityInfo, Attention: obsrc.AttentionLevelDefault}}
+	joinOnly := rez.SituationObservation{SituationObservationEnvelope: rez.SituationObservationEnvelope{Severity: schematypes.SignalSeverityCritical, Attention: obsrc.AttentionLevelJoinOnly}}
 	broadEntities := []string{"checkout", "payments", "search", "cart", "fleet"}
 
 	cases := []struct {

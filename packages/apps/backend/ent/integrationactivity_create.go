@@ -66,6 +66,20 @@ func (_c *IntegrationActivityCreate) SetNillableLastSyncedAt(v *time.Time) *Inte
 	return _c
 }
 
+// SetUnresolvedEnvironmentEvents sets the "unresolved_environment_events" field.
+func (_c *IntegrationActivityCreate) SetUnresolvedEnvironmentEvents(v int) *IntegrationActivityCreate {
+	_c.mutation.SetUnresolvedEnvironmentEvents(v)
+	return _c
+}
+
+// SetNillableUnresolvedEnvironmentEvents sets the "unresolved_environment_events" field if the given value is not nil.
+func (_c *IntegrationActivityCreate) SetNillableUnresolvedEnvironmentEvents(v *int) *IntegrationActivityCreate {
+	if v != nil {
+		_c.SetUnresolvedEnvironmentEvents(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *IntegrationActivityCreate) SetID(v uuid.UUID) *IntegrationActivityCreate {
 	_c.mutation.SetID(v)
@@ -127,6 +141,10 @@ func (_c *IntegrationActivityCreate) ExecX(ctx context.Context) {
 
 // defaults sets the default values of the builder before save.
 func (_c *IntegrationActivityCreate) defaults() error {
+	if _, ok := _c.mutation.UnresolvedEnvironmentEvents(); !ok {
+		v := integrationactivity.DefaultUnresolvedEnvironmentEvents
+		_c.mutation.SetUnresolvedEnvironmentEvents(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if integrationactivity.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized integrationactivity.DefaultID (forgotten import ent/runtime?)")
@@ -144,6 +162,14 @@ func (_c *IntegrationActivityCreate) check() error {
 	}
 	if _, ok := _c.mutation.IntegrationID(); !ok {
 		return &ValidationError{Name: "integration_id", err: errors.New(`ent: missing required field "IntegrationActivity.integration_id"`)}
+	}
+	if _, ok := _c.mutation.UnresolvedEnvironmentEvents(); !ok {
+		return &ValidationError{Name: "unresolved_environment_events", err: errors.New(`ent: missing required field "IntegrationActivity.unresolved_environment_events"`)}
+	}
+	if v, ok := _c.mutation.UnresolvedEnvironmentEvents(); ok {
+		if err := integrationactivity.UnresolvedEnvironmentEventsValidator(v); err != nil {
+			return &ValidationError{Name: "unresolved_environment_events", err: fmt.Errorf(`ent: validator failed for field "IntegrationActivity.unresolved_environment_events": %w`, err)}
+		}
 	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "IntegrationActivity.tenant"`)}
@@ -195,6 +221,10 @@ func (_c *IntegrationActivityCreate) createSpec() (*IntegrationActivity, *sqlgra
 	if value, ok := _c.mutation.LastSyncedAt(); ok {
 		_spec.SetField(integrationactivity.FieldLastSyncedAt, field.TypeTime, value)
 		_node.LastSyncedAt = &value
+	}
+	if value, ok := _c.mutation.UnresolvedEnvironmentEvents(); ok {
+		_spec.SetField(integrationactivity.FieldUnresolvedEnvironmentEvents, field.TypeInt, value)
+		_node.UnresolvedEnvironmentEvents = value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -332,6 +362,24 @@ func (u *IntegrationActivityUpsert) ClearLastSyncedAt() *IntegrationActivityUpse
 	return u
 }
 
+// SetUnresolvedEnvironmentEvents sets the "unresolved_environment_events" field.
+func (u *IntegrationActivityUpsert) SetUnresolvedEnvironmentEvents(v int) *IntegrationActivityUpsert {
+	u.Set(integrationactivity.FieldUnresolvedEnvironmentEvents, v)
+	return u
+}
+
+// UpdateUnresolvedEnvironmentEvents sets the "unresolved_environment_events" field to the value that was provided on create.
+func (u *IntegrationActivityUpsert) UpdateUnresolvedEnvironmentEvents() *IntegrationActivityUpsert {
+	u.SetExcluded(integrationactivity.FieldUnresolvedEnvironmentEvents)
+	return u
+}
+
+// AddUnresolvedEnvironmentEvents adds v to the "unresolved_environment_events" field.
+func (u *IntegrationActivityUpsert) AddUnresolvedEnvironmentEvents(v int) *IntegrationActivityUpsert {
+	u.Add(integrationactivity.FieldUnresolvedEnvironmentEvents, v)
+	return u
+}
+
 // UpdateNewValues updates the mutable fields using the new values that were set on create except the ID field.
 // Using this option is equivalent to using:
 //
@@ -436,6 +484,27 @@ func (u *IntegrationActivityUpsertOne) UpdateLastSyncedAt() *IntegrationActivity
 func (u *IntegrationActivityUpsertOne) ClearLastSyncedAt() *IntegrationActivityUpsertOne {
 	return u.Update(func(s *IntegrationActivityUpsert) {
 		s.ClearLastSyncedAt()
+	})
+}
+
+// SetUnresolvedEnvironmentEvents sets the "unresolved_environment_events" field.
+func (u *IntegrationActivityUpsertOne) SetUnresolvedEnvironmentEvents(v int) *IntegrationActivityUpsertOne {
+	return u.Update(func(s *IntegrationActivityUpsert) {
+		s.SetUnresolvedEnvironmentEvents(v)
+	})
+}
+
+// AddUnresolvedEnvironmentEvents adds v to the "unresolved_environment_events" field.
+func (u *IntegrationActivityUpsertOne) AddUnresolvedEnvironmentEvents(v int) *IntegrationActivityUpsertOne {
+	return u.Update(func(s *IntegrationActivityUpsert) {
+		s.AddUnresolvedEnvironmentEvents(v)
+	})
+}
+
+// UpdateUnresolvedEnvironmentEvents sets the "unresolved_environment_events" field to the value that was provided on create.
+func (u *IntegrationActivityUpsertOne) UpdateUnresolvedEnvironmentEvents() *IntegrationActivityUpsertOne {
+	return u.Update(func(s *IntegrationActivityUpsert) {
+		s.UpdateUnresolvedEnvironmentEvents()
 	})
 }
 
@@ -710,6 +779,27 @@ func (u *IntegrationActivityUpsertBulk) UpdateLastSyncedAt() *IntegrationActivit
 func (u *IntegrationActivityUpsertBulk) ClearLastSyncedAt() *IntegrationActivityUpsertBulk {
 	return u.Update(func(s *IntegrationActivityUpsert) {
 		s.ClearLastSyncedAt()
+	})
+}
+
+// SetUnresolvedEnvironmentEvents sets the "unresolved_environment_events" field.
+func (u *IntegrationActivityUpsertBulk) SetUnresolvedEnvironmentEvents(v int) *IntegrationActivityUpsertBulk {
+	return u.Update(func(s *IntegrationActivityUpsert) {
+		s.SetUnresolvedEnvironmentEvents(v)
+	})
+}
+
+// AddUnresolvedEnvironmentEvents adds v to the "unresolved_environment_events" field.
+func (u *IntegrationActivityUpsertBulk) AddUnresolvedEnvironmentEvents(v int) *IntegrationActivityUpsertBulk {
+	return u.Update(func(s *IntegrationActivityUpsert) {
+		s.AddUnresolvedEnvironmentEvents(v)
+	})
+}
+
+// UpdateUnresolvedEnvironmentEvents sets the "unresolved_environment_events" field to the value that was provided on create.
+func (u *IntegrationActivityUpsertBulk) UpdateUnresolvedEnvironmentEvents() *IntegrationActivityUpsertBulk {
+	return u.Update(func(s *IntegrationActivityUpsert) {
+		s.UpdateUnresolvedEnvironmentEvents()
 	})
 }
 

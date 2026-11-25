@@ -33,6 +33,9 @@ import (
 	"github.com/rezible/rezible/ent/discussionthread"
 	"github.com/rezible/rezible/ent/document"
 	"github.com/rezible/rezible/ent/documentaccess"
+	"github.com/rezible/rezible/ent/environment"
+	"github.com/rezible/rezible/ent/environmentalias"
+	"github.com/rezible/rezible/ent/environmentsegment"
 	"github.com/rezible/rezible/ent/eventannotation"
 	"github.com/rezible/rezible/ent/incident"
 	"github.com/rezible/rezible/ent/incidentdebrief"
@@ -111,6 +114,7 @@ import (
 	"github.com/rezible/rezible/ent/teammembership"
 	"github.com/rezible/rezible/ent/tenant"
 	"github.com/rezible/rezible/ent/ticket"
+	"github.com/rezible/rezible/ent/unresolvedenvironmentalias"
 	"github.com/rezible/rezible/ent/user"
 	"github.com/rezible/rezible/ent/userauthsession"
 	"github.com/rezible/rezible/ent/videoconference"
@@ -159,6 +163,12 @@ type Client struct {
 	Document *DocumentClient
 	// DocumentAccess is the client for interacting with the DocumentAccess builders.
 	DocumentAccess *DocumentAccessClient
+	// Environment is the client for interacting with the Environment builders.
+	Environment *EnvironmentClient
+	// EnvironmentAlias is the client for interacting with the EnvironmentAlias builders.
+	EnvironmentAlias *EnvironmentAliasClient
+	// EnvironmentSegment is the client for interacting with the EnvironmentSegment builders.
+	EnvironmentSegment *EnvironmentSegmentClient
 	// EventAnnotation is the client for interacting with the EventAnnotation builders.
 	EventAnnotation *EventAnnotationClient
 	// Incident is the client for interacting with the Incident builders.
@@ -315,6 +325,8 @@ type Client struct {
 	Tenant *TenantClient
 	// Ticket is the client for interacting with the Ticket builders.
 	Ticket *TicketClient
+	// UnresolvedEnvironmentAlias is the client for interacting with the UnresolvedEnvironmentAlias builders.
+	UnresolvedEnvironmentAlias *UnresolvedEnvironmentAliasClient
 	// User is the client for interacting with the User builders.
 	User *UserClient
 	// UserAuthSession is the client for interacting with the UserAuthSession builders.
@@ -350,6 +362,9 @@ func (c *Client) init() {
 	c.DiscussionThread = NewDiscussionThreadClient(c.config)
 	c.Document = NewDocumentClient(c.config)
 	c.DocumentAccess = NewDocumentAccessClient(c.config)
+	c.Environment = NewEnvironmentClient(c.config)
+	c.EnvironmentAlias = NewEnvironmentAliasClient(c.config)
+	c.EnvironmentSegment = NewEnvironmentSegmentClient(c.config)
 	c.EventAnnotation = NewEventAnnotationClient(c.config)
 	c.Incident = NewIncidentClient(c.config)
 	c.IncidentDebrief = NewIncidentDebriefClient(c.config)
@@ -428,6 +443,7 @@ func (c *Client) init() {
 	c.TeamMembership = NewTeamMembershipClient(c.config)
 	c.Tenant = NewTenantClient(c.config)
 	c.Ticket = NewTicketClient(c.config)
+	c.UnresolvedEnvironmentAlias = NewUnresolvedEnvironmentAliasClient(c.config)
 	c.User = NewUserClient(c.config)
 	c.UserAuthSession = NewUserAuthSessionClient(c.config)
 	c.VideoConference = NewVideoConferenceClient(c.config)
@@ -544,6 +560,9 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		DiscussionThread:                NewDiscussionThreadClient(cfg),
 		Document:                        NewDocumentClient(cfg),
 		DocumentAccess:                  NewDocumentAccessClient(cfg),
+		Environment:                     NewEnvironmentClient(cfg),
+		EnvironmentAlias:                NewEnvironmentAliasClient(cfg),
+		EnvironmentSegment:              NewEnvironmentSegmentClient(cfg),
 		EventAnnotation:                 NewEventAnnotationClient(cfg),
 		Incident:                        NewIncidentClient(cfg),
 		IncidentDebrief:                 NewIncidentDebriefClient(cfg),
@@ -622,6 +641,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		TeamMembership:                  NewTeamMembershipClient(cfg),
 		Tenant:                          NewTenantClient(cfg),
 		Ticket:                          NewTicketClient(cfg),
+		UnresolvedEnvironmentAlias:      NewUnresolvedEnvironmentAliasClient(cfg),
 		User:                            NewUserClient(cfg),
 		UserAuthSession:                 NewUserAuthSessionClient(cfg),
 		VideoConference:                 NewVideoConferenceClient(cfg),
@@ -662,6 +682,9 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		DiscussionThread:                NewDiscussionThreadClient(cfg),
 		Document:                        NewDocumentClient(cfg),
 		DocumentAccess:                  NewDocumentAccessClient(cfg),
+		Environment:                     NewEnvironmentClient(cfg),
+		EnvironmentAlias:                NewEnvironmentAliasClient(cfg),
+		EnvironmentSegment:              NewEnvironmentSegmentClient(cfg),
 		EventAnnotation:                 NewEventAnnotationClient(cfg),
 		Incident:                        NewIncidentClient(cfg),
 		IncidentDebrief:                 NewIncidentDebriefClient(cfg),
@@ -740,6 +763,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		TeamMembership:                  NewTeamMembershipClient(cfg),
 		Tenant:                          NewTenantClient(cfg),
 		Ticket:                          NewTicketClient(cfg),
+		UnresolvedEnvironmentAlias:      NewUnresolvedEnvironmentAliasClient(cfg),
 		User:                            NewUserClient(cfg),
 		UserAuthSession:                 NewUserAuthSessionClient(cfg),
 		VideoConference:                 NewVideoConferenceClient(cfg),
@@ -776,48 +800,8 @@ func (c *Client) Use(hooks ...Hook) {
 		c.AgentSessionBinding, c.AgentTurn, c.AlertDefinition, c.AlertEpisode,
 		c.AlertFeedback, c.AlertInstance, c.AlertInstanceEvent, c.ChangePoint,
 		c.ChangePointInvolvement, c.DiscussionComment, c.DiscussionThread, c.Document,
-		c.DocumentAccess, c.EventAnnotation, c.Incident, c.IncidentDebrief,
-		c.IncidentDebriefMessage, c.IncidentDebriefQuestion,
-		c.IncidentDebriefSuggestion, c.IncidentField, c.IncidentFieldOption,
-		c.IncidentImpact, c.IncidentLink, c.IncidentMilestone, c.IncidentRole,
-		c.IncidentRoleAssignment, c.IncidentSeverity, c.IncidentTag, c.IncidentType,
-		c.Integration, c.IntegrationActivity, c.IntegrationEventSyncCursor,
-		c.IntegrationEventSyncRun, c.IntegrationUserInstallState, c.Investigation,
-		c.InvestigationEvidenceRevision, c.InvestigationFinding,
-		c.InvestigationFindingVersion, c.InvestigationFindingVersionLink,
-		c.InvestigationHypothesis, c.InvestigationHypothesisVersion,
-		c.InvestigationOutputReference, c.InvestigationReport,
-		c.InvestigationUserInput, c.KnowledgeEntity, c.KnowledgeEntityLinkingAttribute,
-		c.KnowledgeEvidence, c.KnowledgeProposal, c.KnowledgeProposalDecision,
-		c.KnowledgeRelationship, c.KnowledgeSubjectAlias, c.MeetingSchedule,
-		c.MeetingSession, c.NormalizedEvent, c.NormalizedEventProjection,
-		c.NormalizedEventProjectionEntity, c.ObservationScope,
-		c.ObservationScopeEntity, c.ObservationSource, c.OncallHandoverTemplate,
-		c.OncallRoster, c.OncallRosterMetrics, c.OncallSchedule,
-		c.OncallScheduleParticipant, c.OncallShift, c.OncallShiftHandover,
-		c.OncallShiftMetrics, c.Organization, c.OrganizationPreferences, c.Playbook,
-		c.Retrospective, c.Review, c.SequenceCounter, c.Situation, c.SituationAction,
-		c.SituationJudgment, c.SituationNotice, c.SituationObservation,
-		c.SituationObservationGroup, c.SystemAnalysis, c.SystemAnalysisEntity,
-		c.SystemAnalysisEntry, c.SystemAnalysisEntrySubject,
-		c.SystemAnalysisRelationship, c.SystemHazard, c.SystemHazardRiskAssessment,
-		c.Task, c.Team, c.TeamMembership, c.Tenant, c.Ticket, c.User,
-		c.UserAuthSession, c.VideoConference,
-	} {
-		n.Use(hooks...)
-	}
-}
-
-// Intercept adds the query interceptors to all the entity clients.
-// In order to add interceptors to a specific client, call: `client.Node.Intercept(...)`.
-func (c *Client) Intercept(interceptors ...Interceptor) {
-	for _, n := range []interface{ Intercept(...Interceptor) }{
-		c.AgentArtifact, c.AgentMessage, c.AgentProviderRead, c.AgentSession,
-		c.AgentSessionBinding, c.AgentTurn, c.AlertDefinition, c.AlertEpisode,
-		c.AlertFeedback, c.AlertInstance, c.AlertInstanceEvent, c.AlertMetrics,
-		c.ChangePoint, c.ChangePointInvolvement, c.DiscussionComment,
-		c.DiscussionThread, c.Document, c.DocumentAccess, c.EventAnnotation,
-		c.Incident, c.IncidentDebrief, c.IncidentDebriefMessage,
+		c.DocumentAccess, c.Environment, c.EnvironmentAlias, c.EnvironmentSegment,
+		c.EventAnnotation, c.Incident, c.IncidentDebrief, c.IncidentDebriefMessage,
 		c.IncidentDebriefQuestion, c.IncidentDebriefSuggestion, c.IncidentField,
 		c.IncidentFieldOption, c.IncidentImpact, c.IncidentLink, c.IncidentMilestone,
 		c.IncidentRole, c.IncidentRoleAssignment, c.IncidentSeverity, c.IncidentTag,
@@ -842,8 +826,49 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.SituationObservationGroup, c.SystemAnalysis, c.SystemAnalysisEntity,
 		c.SystemAnalysisEntry, c.SystemAnalysisEntrySubject,
 		c.SystemAnalysisRelationship, c.SystemHazard, c.SystemHazardRiskAssessment,
-		c.Task, c.Team, c.TeamMembership, c.Tenant, c.Ticket, c.User,
-		c.UserAuthSession, c.VideoConference,
+		c.Task, c.Team, c.TeamMembership, c.Tenant, c.Ticket,
+		c.UnresolvedEnvironmentAlias, c.User, c.UserAuthSession, c.VideoConference,
+	} {
+		n.Use(hooks...)
+	}
+}
+
+// Intercept adds the query interceptors to all the entity clients.
+// In order to add interceptors to a specific client, call: `client.Node.Intercept(...)`.
+func (c *Client) Intercept(interceptors ...Interceptor) {
+	for _, n := range []interface{ Intercept(...Interceptor) }{
+		c.AgentArtifact, c.AgentMessage, c.AgentProviderRead, c.AgentSession,
+		c.AgentSessionBinding, c.AgentTurn, c.AlertDefinition, c.AlertEpisode,
+		c.AlertFeedback, c.AlertInstance, c.AlertInstanceEvent, c.AlertMetrics,
+		c.ChangePoint, c.ChangePointInvolvement, c.DiscussionComment,
+		c.DiscussionThread, c.Document, c.DocumentAccess, c.Environment,
+		c.EnvironmentAlias, c.EnvironmentSegment, c.EventAnnotation, c.Incident,
+		c.IncidentDebrief, c.IncidentDebriefMessage, c.IncidentDebriefQuestion,
+		c.IncidentDebriefSuggestion, c.IncidentField, c.IncidentFieldOption,
+		c.IncidentImpact, c.IncidentLink, c.IncidentMilestone, c.IncidentRole,
+		c.IncidentRoleAssignment, c.IncidentSeverity, c.IncidentTag, c.IncidentType,
+		c.Integration, c.IntegrationActivity, c.IntegrationEventSyncCursor,
+		c.IntegrationEventSyncRun, c.IntegrationUserInstallState, c.Investigation,
+		c.InvestigationEvidenceRevision, c.InvestigationFinding,
+		c.InvestigationFindingVersion, c.InvestigationFindingVersionLink,
+		c.InvestigationHypothesis, c.InvestigationHypothesisVersion,
+		c.InvestigationOutputReference, c.InvestigationReport,
+		c.InvestigationUserInput, c.KnowledgeEntity, c.KnowledgeEntityLinkingAttribute,
+		c.KnowledgeEvidence, c.KnowledgeProposal, c.KnowledgeProposalDecision,
+		c.KnowledgeRelationship, c.KnowledgeSubjectAlias, c.MeetingSchedule,
+		c.MeetingSession, c.NormalizedEvent, c.NormalizedEventProjection,
+		c.NormalizedEventProjectionEntity, c.ObservationScope,
+		c.ObservationScopeEntity, c.ObservationSource, c.OncallHandoverTemplate,
+		c.OncallRoster, c.OncallRosterMetrics, c.OncallSchedule,
+		c.OncallScheduleParticipant, c.OncallShift, c.OncallShiftHandover,
+		c.OncallShiftMetrics, c.Organization, c.OrganizationPreferences, c.Playbook,
+		c.Retrospective, c.Review, c.SequenceCounter, c.Situation, c.SituationAction,
+		c.SituationJudgment, c.SituationNotice, c.SituationObservation,
+		c.SituationObservationGroup, c.SystemAnalysis, c.SystemAnalysisEntity,
+		c.SystemAnalysisEntry, c.SystemAnalysisEntrySubject,
+		c.SystemAnalysisRelationship, c.SystemHazard, c.SystemHazardRiskAssessment,
+		c.Task, c.Team, c.TeamMembership, c.Tenant, c.Ticket,
+		c.UnresolvedEnvironmentAlias, c.User, c.UserAuthSession, c.VideoConference,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -886,6 +911,12 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.Document.mutate(ctx, m)
 	case *DocumentAccessMutation:
 		return c.DocumentAccess.mutate(ctx, m)
+	case *EnvironmentMutation:
+		return c.Environment.mutate(ctx, m)
+	case *EnvironmentAliasMutation:
+		return c.EnvironmentAlias.mutate(ctx, m)
+	case *EnvironmentSegmentMutation:
+		return c.EnvironmentSegment.mutate(ctx, m)
 	case *EventAnnotationMutation:
 		return c.EventAnnotation.mutate(ctx, m)
 	case *IncidentMutation:
@@ -1042,6 +1073,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.Tenant.mutate(ctx, m)
 	case *TicketMutation:
 		return c.Ticket.mutate(ctx, m)
+	case *UnresolvedEnvironmentAliasMutation:
+		return c.UnresolvedEnvironmentAlias.mutate(ctx, m)
 	case *UserMutation:
 		return c.User.mutate(ctx, m)
 	case *UserAuthSessionMutation:
@@ -2581,11 +2614,11 @@ func (c *AlertDefinitionClient) QueryObservationSource(_m *AlertDefinition) *Obs
 		step := sqlgraph.NewStep(
 			sqlgraph.From(alertdefinition.Table, alertdefinition.FieldID, id),
 			sqlgraph.To(observationsource.Table, observationsource.FieldID),
-			sqlgraph.Edge(sqlgraph.M2O, false, alertdefinition.ObservationSourceTable, alertdefinition.ObservationSourceColumn),
+			sqlgraph.Edge(sqlgraph.O2O, false, alertdefinition.ObservationSourceTable, alertdefinition.ObservationSourceColumn),
 		)
 		schemaConfig := _m.schemaConfig
 		step.To.Schema = schemaConfig.ObservationSource
-		step.Edge.Schema = schemaConfig.AlertDefinition
+		step.Edge.Schema = schemaConfig.ObservationSource
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
 	}
@@ -2757,6 +2790,44 @@ func (c *AlertEpisodeClient) QueryAlertDefinition(_m *AlertEpisode) *AlertDefini
 		)
 		schemaConfig := _m.schemaConfig
 		step.To.Schema = schemaConfig.AlertDefinition
+		step.Edge.Schema = schemaConfig.AlertEpisode
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryEnvironment queries the environment edge of a AlertEpisode.
+func (c *AlertEpisodeClient) QueryEnvironment(_m *AlertEpisode) *EnvironmentQuery {
+	query := (&EnvironmentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(alertepisode.Table, alertepisode.FieldID, id),
+			sqlgraph.To(environment.Table, environment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, alertepisode.EnvironmentTable, alertepisode.EnvironmentColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Environment
+		step.Edge.Schema = schemaConfig.AlertEpisode
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryEnvironmentSegment queries the environment_segment edge of a AlertEpisode.
+func (c *AlertEpisodeClient) QueryEnvironmentSegment(_m *AlertEpisode) *EnvironmentSegmentQuery {
+	query := (&EnvironmentSegmentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(alertepisode.Table, alertepisode.FieldID, id),
+			sqlgraph.To(environmentsegment.Table, environmentsegment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, alertepisode.EnvironmentSegmentTable, alertepisode.EnvironmentSegmentColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.EnvironmentSegment
 		step.Edge.Schema = schemaConfig.AlertEpisode
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
@@ -3609,6 +3680,44 @@ func (c *ChangePointClient) QueryInvolvement(_m *ChangePoint) *ChangePointInvolv
 		schemaConfig := _m.schemaConfig
 		step.To.Schema = schemaConfig.ChangePointInvolvement
 		step.Edge.Schema = schemaConfig.ChangePointInvolvement
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryEnvironment queries the environment edge of a ChangePoint.
+func (c *ChangePointClient) QueryEnvironment(_m *ChangePoint) *EnvironmentQuery {
+	query := (&EnvironmentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(changepoint.Table, changepoint.FieldID, id),
+			sqlgraph.To(environment.Table, environment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, changepoint.EnvironmentTable, changepoint.EnvironmentColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Environment
+		step.Edge.Schema = schemaConfig.ChangePoint
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryEnvironmentSegment queries the environment_segment edge of a ChangePoint.
+func (c *ChangePointClient) QueryEnvironmentSegment(_m *ChangePoint) *EnvironmentSegmentQuery {
+	query := (&EnvironmentSegmentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(changepoint.Table, changepoint.FieldID, id),
+			sqlgraph.To(environmentsegment.Table, environmentsegment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, changepoint.EnvironmentSegmentTable, changepoint.EnvironmentSegmentColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.EnvironmentSegment
+		step.Edge.Schema = schemaConfig.ChangePoint
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
 	}
@@ -4821,6 +4930,617 @@ func (c *DocumentAccessClient) mutate(ctx context.Context, m *DocumentAccessMuta
 		return (&DocumentAccessDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown DocumentAccess mutation op: %q", m.Op())
+	}
+}
+
+// EnvironmentClient is a client for the Environment schema.
+type EnvironmentClient struct {
+	config
+}
+
+// NewEnvironmentClient returns a client for the Environment from the given config.
+func NewEnvironmentClient(c config) *EnvironmentClient {
+	return &EnvironmentClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `environment.Hooks(f(g(h())))`.
+func (c *EnvironmentClient) Use(hooks ...Hook) {
+	c.hooks.Environment = append(c.hooks.Environment, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `environment.Intercept(f(g(h())))`.
+func (c *EnvironmentClient) Intercept(interceptors ...Interceptor) {
+	c.inters.Environment = append(c.inters.Environment, interceptors...)
+}
+
+// Create returns a builder for creating a Environment entity.
+func (c *EnvironmentClient) Create() *EnvironmentCreate {
+	mutation := newEnvironmentMutation(c.config, OpCreate)
+	return &EnvironmentCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of Environment entities.
+func (c *EnvironmentClient) CreateBulk(builders ...*EnvironmentCreate) *EnvironmentCreateBulk {
+	return &EnvironmentCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *EnvironmentClient) MapCreateBulk(slice any, setFunc func(*EnvironmentCreate, int)) *EnvironmentCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &EnvironmentCreateBulk{err: fmt.Errorf("calling to EnvironmentClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*EnvironmentCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &EnvironmentCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for Environment.
+func (c *EnvironmentClient) Update() *EnvironmentUpdate {
+	mutation := newEnvironmentMutation(c.config, OpUpdate)
+	return &EnvironmentUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *EnvironmentClient) UpdateOne(_m *Environment) *EnvironmentUpdateOne {
+	mutation := newEnvironmentMutation(c.config, OpUpdateOne, withEnvironment(_m))
+	return &EnvironmentUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *EnvironmentClient) UpdateOneID(id uuid.UUID) *EnvironmentUpdateOne {
+	mutation := newEnvironmentMutation(c.config, OpUpdateOne, withEnvironmentID(id))
+	return &EnvironmentUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for Environment.
+func (c *EnvironmentClient) Delete() *EnvironmentDelete {
+	mutation := newEnvironmentMutation(c.config, OpDelete)
+	return &EnvironmentDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *EnvironmentClient) DeleteOne(_m *Environment) *EnvironmentDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *EnvironmentClient) DeleteOneID(id uuid.UUID) *EnvironmentDeleteOne {
+	builder := c.Delete().Where(environment.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &EnvironmentDeleteOne{builder}
+}
+
+// Query returns a query builder for Environment.
+func (c *EnvironmentClient) Query() *EnvironmentQuery {
+	return &EnvironmentQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeEnvironment},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a Environment entity by its id.
+func (c *EnvironmentClient) Get(ctx context.Context, id uuid.UUID) (*Environment, error) {
+	return c.Query().Where(environment.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *EnvironmentClient) GetX(ctx context.Context, id uuid.UUID) *Environment {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a Environment.
+func (c *EnvironmentClient) QueryTenant(_m *Environment) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(environment.Table, environment.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, environment.TenantTable, environment.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.Environment
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryAliases queries the aliases edge of a Environment.
+func (c *EnvironmentClient) QueryAliases(_m *Environment) *EnvironmentAliasQuery {
+	query := (&EnvironmentAliasClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(environment.Table, environment.FieldID, id),
+			sqlgraph.To(environmentalias.Table, environmentalias.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, environment.AliasesTable, environment.AliasesColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.EnvironmentAlias
+		step.Edge.Schema = schemaConfig.EnvironmentAlias
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QuerySegments queries the segments edge of a Environment.
+func (c *EnvironmentClient) QuerySegments(_m *Environment) *EnvironmentSegmentQuery {
+	query := (&EnvironmentSegmentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(environment.Table, environment.FieldID, id),
+			sqlgraph.To(environmentsegment.Table, environmentsegment.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, environment.SegmentsTable, environment.SegmentsColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.EnvironmentSegment
+		step.Edge.Schema = schemaConfig.EnvironmentSegment
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *EnvironmentClient) Hooks() []Hook {
+	hooks := c.hooks.Environment
+	return append(hooks[:len(hooks):len(hooks)], environment.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *EnvironmentClient) Interceptors() []Interceptor {
+	return c.inters.Environment
+}
+
+func (c *EnvironmentClient) mutate(ctx context.Context, m *EnvironmentMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&EnvironmentCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&EnvironmentUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&EnvironmentUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&EnvironmentDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown Environment mutation op: %q", m.Op())
+	}
+}
+
+// EnvironmentAliasClient is a client for the EnvironmentAlias schema.
+type EnvironmentAliasClient struct {
+	config
+}
+
+// NewEnvironmentAliasClient returns a client for the EnvironmentAlias from the given config.
+func NewEnvironmentAliasClient(c config) *EnvironmentAliasClient {
+	return &EnvironmentAliasClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `environmentalias.Hooks(f(g(h())))`.
+func (c *EnvironmentAliasClient) Use(hooks ...Hook) {
+	c.hooks.EnvironmentAlias = append(c.hooks.EnvironmentAlias, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `environmentalias.Intercept(f(g(h())))`.
+func (c *EnvironmentAliasClient) Intercept(interceptors ...Interceptor) {
+	c.inters.EnvironmentAlias = append(c.inters.EnvironmentAlias, interceptors...)
+}
+
+// Create returns a builder for creating a EnvironmentAlias entity.
+func (c *EnvironmentAliasClient) Create() *EnvironmentAliasCreate {
+	mutation := newEnvironmentAliasMutation(c.config, OpCreate)
+	return &EnvironmentAliasCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of EnvironmentAlias entities.
+func (c *EnvironmentAliasClient) CreateBulk(builders ...*EnvironmentAliasCreate) *EnvironmentAliasCreateBulk {
+	return &EnvironmentAliasCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *EnvironmentAliasClient) MapCreateBulk(slice any, setFunc func(*EnvironmentAliasCreate, int)) *EnvironmentAliasCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &EnvironmentAliasCreateBulk{err: fmt.Errorf("calling to EnvironmentAliasClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*EnvironmentAliasCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &EnvironmentAliasCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for EnvironmentAlias.
+func (c *EnvironmentAliasClient) Update() *EnvironmentAliasUpdate {
+	mutation := newEnvironmentAliasMutation(c.config, OpUpdate)
+	return &EnvironmentAliasUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *EnvironmentAliasClient) UpdateOne(_m *EnvironmentAlias) *EnvironmentAliasUpdateOne {
+	mutation := newEnvironmentAliasMutation(c.config, OpUpdateOne, withEnvironmentAlias(_m))
+	return &EnvironmentAliasUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *EnvironmentAliasClient) UpdateOneID(id uuid.UUID) *EnvironmentAliasUpdateOne {
+	mutation := newEnvironmentAliasMutation(c.config, OpUpdateOne, withEnvironmentAliasID(id))
+	return &EnvironmentAliasUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for EnvironmentAlias.
+func (c *EnvironmentAliasClient) Delete() *EnvironmentAliasDelete {
+	mutation := newEnvironmentAliasMutation(c.config, OpDelete)
+	return &EnvironmentAliasDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *EnvironmentAliasClient) DeleteOne(_m *EnvironmentAlias) *EnvironmentAliasDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *EnvironmentAliasClient) DeleteOneID(id uuid.UUID) *EnvironmentAliasDeleteOne {
+	builder := c.Delete().Where(environmentalias.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &EnvironmentAliasDeleteOne{builder}
+}
+
+// Query returns a query builder for EnvironmentAlias.
+func (c *EnvironmentAliasClient) Query() *EnvironmentAliasQuery {
+	return &EnvironmentAliasQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeEnvironmentAlias},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a EnvironmentAlias entity by its id.
+func (c *EnvironmentAliasClient) Get(ctx context.Context, id uuid.UUID) (*EnvironmentAlias, error) {
+	return c.Query().Where(environmentalias.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *EnvironmentAliasClient) GetX(ctx context.Context, id uuid.UUID) *EnvironmentAlias {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a EnvironmentAlias.
+func (c *EnvironmentAliasClient) QueryTenant(_m *EnvironmentAlias) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(environmentalias.Table, environmentalias.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, environmentalias.TenantTable, environmentalias.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.EnvironmentAlias
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryEnvironment queries the environment edge of a EnvironmentAlias.
+func (c *EnvironmentAliasClient) QueryEnvironment(_m *EnvironmentAlias) *EnvironmentQuery {
+	query := (&EnvironmentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(environmentalias.Table, environmentalias.FieldID, id),
+			sqlgraph.To(environment.Table, environment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, environmentalias.EnvironmentTable, environmentalias.EnvironmentColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Environment
+		step.Edge.Schema = schemaConfig.EnvironmentAlias
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QuerySegment queries the segment edge of a EnvironmentAlias.
+func (c *EnvironmentAliasClient) QuerySegment(_m *EnvironmentAlias) *EnvironmentSegmentQuery {
+	query := (&EnvironmentSegmentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(environmentalias.Table, environmentalias.FieldID, id),
+			sqlgraph.To(environmentsegment.Table, environmentsegment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, environmentalias.SegmentTable, environmentalias.SegmentColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.EnvironmentSegment
+		step.Edge.Schema = schemaConfig.EnvironmentAlias
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *EnvironmentAliasClient) Hooks() []Hook {
+	hooks := c.hooks.EnvironmentAlias
+	return append(hooks[:len(hooks):len(hooks)], environmentalias.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *EnvironmentAliasClient) Interceptors() []Interceptor {
+	return c.inters.EnvironmentAlias
+}
+
+func (c *EnvironmentAliasClient) mutate(ctx context.Context, m *EnvironmentAliasMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&EnvironmentAliasCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&EnvironmentAliasUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&EnvironmentAliasUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&EnvironmentAliasDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown EnvironmentAlias mutation op: %q", m.Op())
+	}
+}
+
+// EnvironmentSegmentClient is a client for the EnvironmentSegment schema.
+type EnvironmentSegmentClient struct {
+	config
+}
+
+// NewEnvironmentSegmentClient returns a client for the EnvironmentSegment from the given config.
+func NewEnvironmentSegmentClient(c config) *EnvironmentSegmentClient {
+	return &EnvironmentSegmentClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `environmentsegment.Hooks(f(g(h())))`.
+func (c *EnvironmentSegmentClient) Use(hooks ...Hook) {
+	c.hooks.EnvironmentSegment = append(c.hooks.EnvironmentSegment, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `environmentsegment.Intercept(f(g(h())))`.
+func (c *EnvironmentSegmentClient) Intercept(interceptors ...Interceptor) {
+	c.inters.EnvironmentSegment = append(c.inters.EnvironmentSegment, interceptors...)
+}
+
+// Create returns a builder for creating a EnvironmentSegment entity.
+func (c *EnvironmentSegmentClient) Create() *EnvironmentSegmentCreate {
+	mutation := newEnvironmentSegmentMutation(c.config, OpCreate)
+	return &EnvironmentSegmentCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of EnvironmentSegment entities.
+func (c *EnvironmentSegmentClient) CreateBulk(builders ...*EnvironmentSegmentCreate) *EnvironmentSegmentCreateBulk {
+	return &EnvironmentSegmentCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *EnvironmentSegmentClient) MapCreateBulk(slice any, setFunc func(*EnvironmentSegmentCreate, int)) *EnvironmentSegmentCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &EnvironmentSegmentCreateBulk{err: fmt.Errorf("calling to EnvironmentSegmentClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*EnvironmentSegmentCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &EnvironmentSegmentCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for EnvironmentSegment.
+func (c *EnvironmentSegmentClient) Update() *EnvironmentSegmentUpdate {
+	mutation := newEnvironmentSegmentMutation(c.config, OpUpdate)
+	return &EnvironmentSegmentUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *EnvironmentSegmentClient) UpdateOne(_m *EnvironmentSegment) *EnvironmentSegmentUpdateOne {
+	mutation := newEnvironmentSegmentMutation(c.config, OpUpdateOne, withEnvironmentSegment(_m))
+	return &EnvironmentSegmentUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *EnvironmentSegmentClient) UpdateOneID(id uuid.UUID) *EnvironmentSegmentUpdateOne {
+	mutation := newEnvironmentSegmentMutation(c.config, OpUpdateOne, withEnvironmentSegmentID(id))
+	return &EnvironmentSegmentUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for EnvironmentSegment.
+func (c *EnvironmentSegmentClient) Delete() *EnvironmentSegmentDelete {
+	mutation := newEnvironmentSegmentMutation(c.config, OpDelete)
+	return &EnvironmentSegmentDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *EnvironmentSegmentClient) DeleteOne(_m *EnvironmentSegment) *EnvironmentSegmentDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *EnvironmentSegmentClient) DeleteOneID(id uuid.UUID) *EnvironmentSegmentDeleteOne {
+	builder := c.Delete().Where(environmentsegment.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &EnvironmentSegmentDeleteOne{builder}
+}
+
+// Query returns a query builder for EnvironmentSegment.
+func (c *EnvironmentSegmentClient) Query() *EnvironmentSegmentQuery {
+	return &EnvironmentSegmentQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeEnvironmentSegment},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a EnvironmentSegment entity by its id.
+func (c *EnvironmentSegmentClient) Get(ctx context.Context, id uuid.UUID) (*EnvironmentSegment, error) {
+	return c.Query().Where(environmentsegment.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *EnvironmentSegmentClient) GetX(ctx context.Context, id uuid.UUID) *EnvironmentSegment {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a EnvironmentSegment.
+func (c *EnvironmentSegmentClient) QueryTenant(_m *EnvironmentSegment) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(environmentsegment.Table, environmentsegment.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, environmentsegment.TenantTable, environmentsegment.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.EnvironmentSegment
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryEnvironment queries the environment edge of a EnvironmentSegment.
+func (c *EnvironmentSegmentClient) QueryEnvironment(_m *EnvironmentSegment) *EnvironmentQuery {
+	query := (&EnvironmentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(environmentsegment.Table, environmentsegment.FieldID, id),
+			sqlgraph.To(environment.Table, environment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, environmentsegment.EnvironmentTable, environmentsegment.EnvironmentColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Environment
+		step.Edge.Schema = schemaConfig.EnvironmentSegment
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryParent queries the parent edge of a EnvironmentSegment.
+func (c *EnvironmentSegmentClient) QueryParent(_m *EnvironmentSegment) *EnvironmentSegmentQuery {
+	query := (&EnvironmentSegmentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(environmentsegment.Table, environmentsegment.FieldID, id),
+			sqlgraph.To(environmentsegment.Table, environmentsegment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, environmentsegment.ParentTable, environmentsegment.ParentColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.EnvironmentSegment
+		step.Edge.Schema = schemaConfig.EnvironmentSegment
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryChildren queries the children edge of a EnvironmentSegment.
+func (c *EnvironmentSegmentClient) QueryChildren(_m *EnvironmentSegment) *EnvironmentSegmentQuery {
+	query := (&EnvironmentSegmentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(environmentsegment.Table, environmentsegment.FieldID, id),
+			sqlgraph.To(environmentsegment.Table, environmentsegment.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, environmentsegment.ChildrenTable, environmentsegment.ChildrenColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.EnvironmentSegment
+		step.Edge.Schema = schemaConfig.EnvironmentSegment
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryAliases queries the aliases edge of a EnvironmentSegment.
+func (c *EnvironmentSegmentClient) QueryAliases(_m *EnvironmentSegment) *EnvironmentAliasQuery {
+	query := (&EnvironmentAliasClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(environmentsegment.Table, environmentsegment.FieldID, id),
+			sqlgraph.To(environmentalias.Table, environmentalias.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, environmentsegment.AliasesTable, environmentsegment.AliasesColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.EnvironmentAlias
+		step.Edge.Schema = schemaConfig.EnvironmentAlias
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *EnvironmentSegmentClient) Hooks() []Hook {
+	hooks := c.hooks.EnvironmentSegment
+	return append(hooks[:len(hooks):len(hooks)], environmentsegment.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *EnvironmentSegmentClient) Interceptors() []Interceptor {
+	return c.inters.EnvironmentSegment
+}
+
+func (c *EnvironmentSegmentClient) mutate(ctx context.Context, m *EnvironmentSegmentMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&EnvironmentSegmentCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&EnvironmentSegmentUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&EnvironmentSegmentUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&EnvironmentSegmentDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown EnvironmentSegment mutation op: %q", m.Op())
 	}
 }
 
@@ -8388,6 +9108,25 @@ func (c *IntegrationClient) QueryActivity(_m *Integration) *IntegrationActivityQ
 		schemaConfig := _m.schemaConfig
 		step.To.Schema = schemaConfig.IntegrationActivity
 		step.Edge.Schema = schemaConfig.IntegrationActivity
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryDefaultEnvironment queries the default_environment edge of a Integration.
+func (c *IntegrationClient) QueryDefaultEnvironment(_m *Integration) *EnvironmentQuery {
+	query := (&EnvironmentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(integration.Table, integration.FieldID, id),
+			sqlgraph.To(environment.Table, environment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, integration.DefaultEnvironmentTable, integration.DefaultEnvironmentColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Environment
+		step.Edge.Schema = schemaConfig.Integration
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
 	}
@@ -14297,6 +15036,25 @@ func (c *ObservationSourceClient) QueryAttentionSetByUser(_m *ObservationSource)
 	return query
 }
 
+// QueryAlertDefinition queries the alert_definition edge of a ObservationSource.
+func (c *ObservationSourceClient) QueryAlertDefinition(_m *ObservationSource) *AlertDefinitionQuery {
+	query := (&AlertDefinitionClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(observationsource.Table, observationsource.FieldID, id),
+			sqlgraph.To(alertdefinition.Table, alertdefinition.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, true, observationsource.AlertDefinitionTable, observationsource.AlertDefinitionColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.AlertDefinition
+		step.Edge.Schema = schemaConfig.ObservationSource
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // Hooks returns the client hooks.
 func (c *ObservationSourceClient) Hooks() []Hook {
 	hooks := c.hooks.ObservationSource
@@ -17252,6 +18010,25 @@ func (c *SituationClient) QueryTenant(_m *Situation) *TenantQuery {
 		)
 		schemaConfig := _m.schemaConfig
 		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.Situation
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryEnvironment queries the environment edge of a Situation.
+func (c *SituationClient) QueryEnvironment(_m *Situation) *EnvironmentQuery {
+	query := (&EnvironmentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(situation.Table, situation.FieldID, id),
+			sqlgraph.To(environment.Table, environment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, situation.EnvironmentTable, situation.EnvironmentColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Environment
 		step.Edge.Schema = schemaConfig.Situation
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
@@ -20971,6 +21748,197 @@ func (c *TicketClient) mutate(ctx context.Context, m *TicketMutation) (Value, er
 	}
 }
 
+// UnresolvedEnvironmentAliasClient is a client for the UnresolvedEnvironmentAlias schema.
+type UnresolvedEnvironmentAliasClient struct {
+	config
+}
+
+// NewUnresolvedEnvironmentAliasClient returns a client for the UnresolvedEnvironmentAlias from the given config.
+func NewUnresolvedEnvironmentAliasClient(c config) *UnresolvedEnvironmentAliasClient {
+	return &UnresolvedEnvironmentAliasClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `unresolvedenvironmentalias.Hooks(f(g(h())))`.
+func (c *UnresolvedEnvironmentAliasClient) Use(hooks ...Hook) {
+	c.hooks.UnresolvedEnvironmentAlias = append(c.hooks.UnresolvedEnvironmentAlias, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `unresolvedenvironmentalias.Intercept(f(g(h())))`.
+func (c *UnresolvedEnvironmentAliasClient) Intercept(interceptors ...Interceptor) {
+	c.inters.UnresolvedEnvironmentAlias = append(c.inters.UnresolvedEnvironmentAlias, interceptors...)
+}
+
+// Create returns a builder for creating a UnresolvedEnvironmentAlias entity.
+func (c *UnresolvedEnvironmentAliasClient) Create() *UnresolvedEnvironmentAliasCreate {
+	mutation := newUnresolvedEnvironmentAliasMutation(c.config, OpCreate)
+	return &UnresolvedEnvironmentAliasCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of UnresolvedEnvironmentAlias entities.
+func (c *UnresolvedEnvironmentAliasClient) CreateBulk(builders ...*UnresolvedEnvironmentAliasCreate) *UnresolvedEnvironmentAliasCreateBulk {
+	return &UnresolvedEnvironmentAliasCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *UnresolvedEnvironmentAliasClient) MapCreateBulk(slice any, setFunc func(*UnresolvedEnvironmentAliasCreate, int)) *UnresolvedEnvironmentAliasCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &UnresolvedEnvironmentAliasCreateBulk{err: fmt.Errorf("calling to UnresolvedEnvironmentAliasClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*UnresolvedEnvironmentAliasCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &UnresolvedEnvironmentAliasCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for UnresolvedEnvironmentAlias.
+func (c *UnresolvedEnvironmentAliasClient) Update() *UnresolvedEnvironmentAliasUpdate {
+	mutation := newUnresolvedEnvironmentAliasMutation(c.config, OpUpdate)
+	return &UnresolvedEnvironmentAliasUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *UnresolvedEnvironmentAliasClient) UpdateOne(_m *UnresolvedEnvironmentAlias) *UnresolvedEnvironmentAliasUpdateOne {
+	mutation := newUnresolvedEnvironmentAliasMutation(c.config, OpUpdateOne, withUnresolvedEnvironmentAlias(_m))
+	return &UnresolvedEnvironmentAliasUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *UnresolvedEnvironmentAliasClient) UpdateOneID(id uuid.UUID) *UnresolvedEnvironmentAliasUpdateOne {
+	mutation := newUnresolvedEnvironmentAliasMutation(c.config, OpUpdateOne, withUnresolvedEnvironmentAliasID(id))
+	return &UnresolvedEnvironmentAliasUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for UnresolvedEnvironmentAlias.
+func (c *UnresolvedEnvironmentAliasClient) Delete() *UnresolvedEnvironmentAliasDelete {
+	mutation := newUnresolvedEnvironmentAliasMutation(c.config, OpDelete)
+	return &UnresolvedEnvironmentAliasDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *UnresolvedEnvironmentAliasClient) DeleteOne(_m *UnresolvedEnvironmentAlias) *UnresolvedEnvironmentAliasDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *UnresolvedEnvironmentAliasClient) DeleteOneID(id uuid.UUID) *UnresolvedEnvironmentAliasDeleteOne {
+	builder := c.Delete().Where(unresolvedenvironmentalias.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &UnresolvedEnvironmentAliasDeleteOne{builder}
+}
+
+// Query returns a query builder for UnresolvedEnvironmentAlias.
+func (c *UnresolvedEnvironmentAliasClient) Query() *UnresolvedEnvironmentAliasQuery {
+	return &UnresolvedEnvironmentAliasQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeUnresolvedEnvironmentAlias},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a UnresolvedEnvironmentAlias entity by its id.
+func (c *UnresolvedEnvironmentAliasClient) Get(ctx context.Context, id uuid.UUID) (*UnresolvedEnvironmentAlias, error) {
+	return c.Query().Where(unresolvedenvironmentalias.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *UnresolvedEnvironmentAliasClient) GetX(ctx context.Context, id uuid.UUID) *UnresolvedEnvironmentAlias {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a UnresolvedEnvironmentAlias.
+func (c *UnresolvedEnvironmentAliasClient) QueryTenant(_m *UnresolvedEnvironmentAlias) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(unresolvedenvironmentalias.Table, unresolvedenvironmentalias.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, unresolvedenvironmentalias.TenantTable, unresolvedenvironmentalias.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.UnresolvedEnvironmentAlias
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryIntegration queries the integration edge of a UnresolvedEnvironmentAlias.
+func (c *UnresolvedEnvironmentAliasClient) QueryIntegration(_m *UnresolvedEnvironmentAlias) *IntegrationQuery {
+	query := (&IntegrationClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(unresolvedenvironmentalias.Table, unresolvedenvironmentalias.FieldID, id),
+			sqlgraph.To(integration.Table, integration.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, unresolvedenvironmentalias.IntegrationTable, unresolvedenvironmentalias.IntegrationColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Integration
+		step.Edge.Schema = schemaConfig.UnresolvedEnvironmentAlias
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryEnvironment queries the environment edge of a UnresolvedEnvironmentAlias.
+func (c *UnresolvedEnvironmentAliasClient) QueryEnvironment(_m *UnresolvedEnvironmentAlias) *EnvironmentQuery {
+	query := (&EnvironmentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(unresolvedenvironmentalias.Table, unresolvedenvironmentalias.FieldID, id),
+			sqlgraph.To(environment.Table, environment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, unresolvedenvironmentalias.EnvironmentTable, unresolvedenvironmentalias.EnvironmentColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Environment
+		step.Edge.Schema = schemaConfig.UnresolvedEnvironmentAlias
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *UnresolvedEnvironmentAliasClient) Hooks() []Hook {
+	hooks := c.hooks.UnresolvedEnvironmentAlias
+	return append(hooks[:len(hooks):len(hooks)], unresolvedenvironmentalias.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *UnresolvedEnvironmentAliasClient) Interceptors() []Interceptor {
+	return c.inters.UnresolvedEnvironmentAlias
+}
+
+func (c *UnresolvedEnvironmentAliasClient) mutate(ctx context.Context, m *UnresolvedEnvironmentAliasMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&UnresolvedEnvironmentAliasCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&UnresolvedEnvironmentAliasUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&UnresolvedEnvironmentAliasUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&UnresolvedEnvironmentAliasDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown UnresolvedEnvironmentAlias mutation op: %q", m.Op())
+	}
+}
+
 // UserClient is a client for the User schema.
 type UserClient struct {
 	config
@@ -21797,8 +22765,9 @@ type (
 		AgentArtifact, AgentMessage, AgentProviderRead, AgentSession,
 		AgentSessionBinding, AgentTurn, AlertDefinition, AlertEpisode, AlertFeedback,
 		AlertInstance, AlertInstanceEvent, ChangePoint, ChangePointInvolvement,
-		DiscussionComment, DiscussionThread, Document, DocumentAccess, EventAnnotation,
-		Incident, IncidentDebrief, IncidentDebriefMessage, IncidentDebriefQuestion,
+		DiscussionComment, DiscussionThread, Document, DocumentAccess, Environment,
+		EnvironmentAlias, EnvironmentSegment, EventAnnotation, Incident,
+		IncidentDebrief, IncidentDebriefMessage, IncidentDebriefQuestion,
 		IncidentDebriefSuggestion, IncidentField, IncidentFieldOption, IncidentImpact,
 		IncidentLink, IncidentMilestone, IncidentRole, IncidentRoleAssignment,
 		IncidentSeverity, IncidentTag, IncidentType, Integration, IntegrationActivity,
@@ -21820,37 +22789,39 @@ type (
 		SituationObservationGroup, SystemAnalysis, SystemAnalysisEntity,
 		SystemAnalysisEntry, SystemAnalysisEntrySubject, SystemAnalysisRelationship,
 		SystemHazard, SystemHazardRiskAssessment, Task, Team, TeamMembership, Tenant,
-		Ticket, User, UserAuthSession, VideoConference []ent.Hook
+		Ticket, UnresolvedEnvironmentAlias, User, UserAuthSession,
+		VideoConference []ent.Hook
 	}
 	inters struct {
 		AgentArtifact, AgentMessage, AgentProviderRead, AgentSession,
 		AgentSessionBinding, AgentTurn, AlertDefinition, AlertEpisode, AlertFeedback,
 		AlertInstance, AlertInstanceEvent, AlertMetrics, ChangePoint,
 		ChangePointInvolvement, DiscussionComment, DiscussionThread, Document,
-		DocumentAccess, EventAnnotation, Incident, IncidentDebrief,
-		IncidentDebriefMessage, IncidentDebriefQuestion, IncidentDebriefSuggestion,
-		IncidentField, IncidentFieldOption, IncidentImpact, IncidentLink,
-		IncidentMilestone, IncidentRole, IncidentRoleAssignment, IncidentSeverity,
-		IncidentTag, IncidentType, Integration, IntegrationActivity,
-		IntegrationEventSyncCursor, IntegrationEventSyncRun,
-		IntegrationUserInstallState, Investigation, InvestigationEvidenceRevision,
-		InvestigationFinding, InvestigationFindingVersion,
-		InvestigationFindingVersionLink, InvestigationHypothesis,
-		InvestigationHypothesisVersion, InvestigationOutputReference,
-		InvestigationReport, InvestigationUserInput, KnowledgeEntity,
-		KnowledgeEntityLinkingAttribute, KnowledgeEvidence, KnowledgeProposal,
-		KnowledgeProposalDecision, KnowledgeRelationship, KnowledgeSubjectAlias,
-		MeetingSchedule, MeetingSession, NormalizedEvent, NormalizedEventProjection,
-		NormalizedEventProjectionEntity, ObservationScope, ObservationScopeEntity,
-		ObservationSource, OncallHandoverTemplate, OncallRoster, OncallRosterMetrics,
-		OncallSchedule, OncallScheduleParticipant, OncallShift, OncallShiftHandover,
-		OncallShiftMetrics, Organization, OrganizationPreferences, Playbook,
-		Retrospective, Review, SequenceCounter, Situation, SituationAction,
-		SituationJudgment, SituationNotice, SituationObservation,
-		SituationObservationGroup, SystemAnalysis, SystemAnalysisEntity,
-		SystemAnalysisEntry, SystemAnalysisEntrySubject, SystemAnalysisRelationship,
-		SystemHazard, SystemHazardRiskAssessment, Task, Team, TeamMembership, Tenant,
-		Ticket, User, UserAuthSession, VideoConference []ent.Interceptor
+		DocumentAccess, Environment, EnvironmentAlias, EnvironmentSegment,
+		EventAnnotation, Incident, IncidentDebrief, IncidentDebriefMessage,
+		IncidentDebriefQuestion, IncidentDebriefSuggestion, IncidentField,
+		IncidentFieldOption, IncidentImpact, IncidentLink, IncidentMilestone,
+		IncidentRole, IncidentRoleAssignment, IncidentSeverity, IncidentTag,
+		IncidentType, Integration, IntegrationActivity, IntegrationEventSyncCursor,
+		IntegrationEventSyncRun, IntegrationUserInstallState, Investigation,
+		InvestigationEvidenceRevision, InvestigationFinding,
+		InvestigationFindingVersion, InvestigationFindingVersionLink,
+		InvestigationHypothesis, InvestigationHypothesisVersion,
+		InvestigationOutputReference, InvestigationReport, InvestigationUserInput,
+		KnowledgeEntity, KnowledgeEntityLinkingAttribute, KnowledgeEvidence,
+		KnowledgeProposal, KnowledgeProposalDecision, KnowledgeRelationship,
+		KnowledgeSubjectAlias, MeetingSchedule, MeetingSession, NormalizedEvent,
+		NormalizedEventProjection, NormalizedEventProjectionEntity, ObservationScope,
+		ObservationScopeEntity, ObservationSource, OncallHandoverTemplate,
+		OncallRoster, OncallRosterMetrics, OncallSchedule, OncallScheduleParticipant,
+		OncallShift, OncallShiftHandover, OncallShiftMetrics, Organization,
+		OrganizationPreferences, Playbook, Retrospective, Review, SequenceCounter,
+		Situation, SituationAction, SituationJudgment, SituationNotice,
+		SituationObservation, SituationObservationGroup, SystemAnalysis,
+		SystemAnalysisEntity, SystemAnalysisEntry, SystemAnalysisEntrySubject,
+		SystemAnalysisRelationship, SystemHazard, SystemHazardRiskAssessment, Task,
+		Team, TeamMembership, Tenant, Ticket, UnresolvedEnvironmentAlias, User,
+		UserAuthSession, VideoConference []ent.Interceptor
 	}
 )
 
@@ -21875,6 +22846,9 @@ var (
 		DiscussionThread:                      tableSchemas[0],
 		Document:                              tableSchemas[0],
 		DocumentAccess:                        tableSchemas[0],
+		Environment:                           tableSchemas[0],
+		EnvironmentAlias:                      tableSchemas[0],
+		EnvironmentSegment:                    tableSchemas[0],
 		EventAnnotation:                       tableSchemas[0],
 		Incident:                              tableSchemas[0],
 		IncidentSituations:                    tableSchemas[0],
@@ -21966,6 +22940,7 @@ var (
 		TeamMembership:                            tableSchemas[0],
 		Tenant:                                    tableSchemas[0],
 		Ticket:                                    tableSchemas[0],
+		UnresolvedEnvironmentAlias:                tableSchemas[0],
 		User:                                      tableSchemas[0],
 		UserWatchedOncallRosters:                  tableSchemas[0],
 		UserAuthSession:                           tableSchemas[0],

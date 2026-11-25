@@ -35,7 +35,7 @@ func (p EventProcessor) ProcessProviderEvent(ctx context.Context, prov rez.Provi
 	}
 	events := make(ent.NormalizedEvents, 0, len(listing.Values))
 	for _, value := range listing.Values {
-		name := projections.NormalizeServiceName(value)
+		name := projections.NormalizeString(value)
 		if name == "" || strings.HasPrefix(value, unnamedServicePrefix) {
 			continue
 		}

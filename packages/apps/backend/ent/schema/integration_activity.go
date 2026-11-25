@@ -33,6 +33,11 @@ func (IntegrationActivity) Fields() []ent.Field {
 		field.Time("last_synced_at").
 			Optional().
 			Nillable(),
+		// UnresolvedEnvironmentEvents counts the installation's events that resolved to no environment, including
+		// those whose values are no longer among its bounded unresolved environment values.
+		field.Int("unresolved_environment_events").
+			Default(0).
+			NonNegative(),
 	}
 }
 

@@ -27,13 +27,15 @@ type webhookHandler struct {
 	clock         rez.Clock
 	events        rez.ProviderEventPipelineService
 	installations rez.IntegrationInstallationLookup
+	environments  rez.EnvironmentResolver
 }
 
-func newWebhookHandler(clock rez.Clock, events rez.ProviderEventPipelineService, installations rez.IntegrationInstallationLookup) http.Handler {
+func newWebhookHandler(clock rez.Clock, events rez.ProviderEventPipelineService, installations rez.IntegrationInstallationLookup, environments rez.EnvironmentResolver) http.Handler {
 	h := &webhookHandler{
 		clock:         clock,
 		events:        events,
 		installations: installations,
+		environments:  environments,
 	}
 	r := chi.NewRouter()
 	r.Post("/{token}", h.handleDelivery)
@@ -97,7 +99,7 @@ func (h *webhookHandler) receiveDelivery(w http.ResponseWriter, r *http.Request)
 		outcome.err = configErr
 		return outcome
 	}
-	event, mapErr := presets[config.Preset].MapDelivery(intg.ID, body, h.clock.Now())
+	event, mapErr := presets[config.Preset].MapDelivery(ctx, h.environments, intg.ID, body, h.clock.Now())
 	if mapErr != nil {
 		var rejection *fieldError
 		if errors.As(mapErr, &rejection) {

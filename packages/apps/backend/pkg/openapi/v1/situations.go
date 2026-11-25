@@ -75,6 +75,7 @@ type (
 		Reference                     string                `json:"reference"`
 		Title                         string                `json:"title"`
 		Summary                       string                `json:"summary"`
+		Environment                   SituationEnvironment  `json:"environment" doc:"The environment of every one of its observations"`
 		Stage                         string                `json:"stage" enum:"candidate,raised,closed"`
 		OpenedAt                      time.Time             `json:"openedAt"`
 		CreatedAt                     time.Time             `json:"createdAt" doc:"When watching began"`
@@ -91,6 +92,11 @@ type (
 		InvestigationId               *uuid.UUID            `json:"investigationId,omitempty"`
 		InvestigationNotStartedReason *string               `json:"investigationNotStartedReason,omitempty" enum:"automatic_limit,budget" doc:"Why it was raised without an investigation; set only while it has none"`
 		ObservationCount              int                   `json:"observationCount"`
+	}
+
+	SituationEnvironment struct {
+		Id          uuid.UUID `json:"id"`
+		DisplayName string    `json:"displayName"`
 	}
 
 	// SituationMergeTarget is the situation a merged situation was merged into.
@@ -166,7 +172,8 @@ type (
 		Active             bool                        `json:"active"`
 		StartedAt          time.Time                   `json:"startedAt"`
 		FinishedAt         *time.Time                  `json:"finishedAt,omitempty"`
-		Environments       []string                    `json:"environments" doc:"The normalized names of the environments it was seen in"`
+		EnvironmentId      uuid.UUID                   `json:"environmentId" doc:"The environment it happened in, which is its situation's"`
+		SegmentId          *uuid.UUID                  `json:"segmentId" nullable:"true" doc:"The segment of its environment it happened in; null when none was stated"`
 		Summary            string                      `json:"summary" doc:"One line describing its latest state"`
 		Link               *SituationObservationLink   `json:"link,omitempty" doc:"The page describing its kind-specific detail"`
 	}
@@ -217,16 +224,14 @@ func SituationObservationFromRez(described rez.SituationDetailObservation) Situa
 		Active:             envelope.Active,
 		StartedAt:          envelope.StartedAt,
 		FinishedAt:         envelope.FinishedAt,
-		Environments:       envelope.Environments,
+		EnvironmentId:      envelope.EnvironmentID,
+		SegmentId:          envelope.EnvironmentSegmentID,
 		Summary:            envelope.Summary,
-	}
-	if observation.Environments == nil {
-		observation.Environments = []string{}
 	}
 	if source := envelope.Source; source != nil {
 		observation.Source = &SituationObservationSource{
 			Id:        source.ID,
-			Attention: ObservationSourceAttention{Level: source.Attention.String(), SetAt: source.AttentionSetAt},
+			Attention: ObservationSourceAttention{Level: envelope.Attention.String(), SetAt: envelope.AttentionSetAt},
 		}
 	}
 	if link := envelope.Link; link != nil {
@@ -259,6 +264,7 @@ func situationSummaryAttributesFromEnt(s *ent.Situation, observationCount int) S
 		Reference:         s.Reference(),
 		Title:             s.Title,
 		Summary:           s.Summary,
+		Environment:       SituationEnvironment{Id: s.EnvironmentID},
 		Stage:             situationStage(s),
 		OpenedAt:          s.OpenedAt,
 		CreatedAt:         s.CreatedAt,
@@ -282,6 +288,9 @@ func situationSummaryAttributesFromEnt(s *ent.Situation, observationCount int) S
 	}
 	if s.InvestigationNotStartedReason != nil && s.InvestigationID == nil {
 		attrs.InvestigationNotStartedReason = new(s.InvestigationNotStartedReason.String())
+	}
+	if environment := s.Edges.Environment; environment != nil {
+		attrs.Environment.DisplayName = environment.DisplayName
 	}
 	if target := s.Edges.MergedInto; target != nil {
 		attrs.MergedInto = &SituationMergeTarget{Id: target.ID, Reference: target.Reference(), Title: target.Title}
@@ -357,6 +366,7 @@ type ListSituationsRequest struct {
 	Stage       []string            `query:"stage" required:"false" enum:"candidate,raised,closed"`
 	Muted       OptionalParam[bool] `query:"muted" required:"false"`
 	OpenedAfter time.Time           `query:"openedAfter" required:"false" format:"date-time"`
+	Environment uuid.UUID           `query:"environment" required:"false" doc:"Only situations in this environment"`
 }
 
 type ListSituationsResponse PaginatedResponse[SituationSummary]
@@ -389,10 +399,11 @@ type GetSituationBriefResponse ItemResponse[SituationBrief]
 
 type (
 	SituationBrief struct {
-		Services     []SituationBriefService `json:"services" doc:"Matching services first, then by name, at most 10"`
-		Environments []string                `json:"environments" doc:"The normalized names of the environments the situation's alerts named"`
-		Changes      SituationBriefChanges   `json:"changes"`
-		Unseen       []SituationBriefUnseen  `json:"unseen"`
+		Services    []SituationBriefService `json:"services" doc:"Matching services first, then by name, at most 10"`
+		Environment SituationEnvironment    `json:"environment" doc:"The situation's environment"`
+		Segments    []SituationSegment      `json:"segments" doc:"The distinct segments the situation's observations stated, sorted by path"`
+		Changes     SituationBriefChanges   `json:"changes"`
+		Unseen      []SituationBriefUnseen  `json:"unseen"`
 	}
 
 	SituationBriefService struct {
@@ -423,21 +434,24 @@ type (
 	SituationBriefServiceChanges struct {
 		ServiceId         uuid.UUID                  `json:"serviceId"`
 		UnavailableReason string                     `json:"unavailableReason" doc:"Why the service's changes could not be looked up; empty when they were"`
-		Deployments       []SituationBriefDeployment `json:"deployments" doc:"After the situation opened, then before it, each newest first"`
+		Deployments       []SituationBriefDeployment `json:"deployments" doc:"In the situation's environment: same segment first, then may overlap, then other segment; within each, after the situation opened, then before it, each newest first"`
+		OtherEnvironments []SituationBriefDeployment `json:"otherEnvironments" doc:"In other environments: after the situation opened, then before it, each newest first"`
 		Limits            []string                   `json:"limits"`
 	}
 
 	SituationBriefDeployment struct {
-		Id               uuid.UUID `json:"id" doc:"The deployment's change point"`
-		DeployedAt       time.Time `json:"deployedAt"`
-		AfterOpened      bool      `json:"afterOpened"`
-		Environment      string    `json:"environment"`
-		Status           string    `json:"status"`
-		Sha              string    `json:"sha"`
-		Version          string    `json:"version"`
-		Url              string    `json:"url"`
-		LatestEvidenceId uuid.UUID `json:"latestEvidenceId" doc:"The deployment's involvement evidence on the service, to cite"`
-		RepositoryName   string    `json:"repositoryName"`
+		Id                       uuid.UUID            `json:"id" doc:"The deployment's change point"`
+		DeployedAt               time.Time            `json:"deployedAt"`
+		AfterOpened              bool                 `json:"afterOpened"`
+		Environment              SituationEnvironment `json:"environment"`
+		Segment                  *SituationSegment    `json:"segment,omitempty" doc:"Where in its environment it landed; absent when none was stated"`
+		EnvironmentScopeRelation string               `json:"environmentScopeRelation" enum:"same,may_overlap,other_segment,different" doc:"How its environment and segment relate to the situation's environment and the segments the service was observed in; only same is the same running copy"`
+		Status                   string               `json:"status"`
+		Sha                      string               `json:"sha"`
+		Version                  string               `json:"version"`
+		Url                      string               `json:"url"`
+		LatestEvidenceId         uuid.UUID            `json:"latestEvidenceId" doc:"The deployment's involvement evidence on the service, to cite"`
+		RepositoryName           string               `json:"repositoryName"`
 		// MergedChangesUnlinked says why merged changes cannot be linked; empty when they can.
 		MergedChangesUnlinked string                       `json:"mergedChangesUnlinked" enum:",no_repository,repository_not_from_code_forge"`
 		MergedChanges         []SituationBriefMergedChange `json:"mergedChanges"`
@@ -460,10 +474,29 @@ type (
 	}
 )
 
+// SituationSegment is a segment as facts show it.
+type SituationSegment struct {
+	Id   uuid.UUID `json:"id"`
+	Path []string  `json:"path" doc:"The display names from the top segment down to this one"`
+}
+
+func SituationSegmentFromRez(segment rez.EnvironmentScopeSegment) SituationSegment {
+	return SituationSegment{Id: segment.ID, Path: append([]string{}, segment.Path...)}
+}
+
+func situationSegmentFromRez(segment *rez.EnvironmentScopeSegment) *SituationSegment {
+	if segment == nil {
+		return nil
+	}
+	converted := SituationSegmentFromRez(*segment)
+	return &converted
+}
+
 func SituationBriefFromRez(brief *rez.SituationBrief) SituationBrief {
 	converted := SituationBrief{
-		Services:     make([]SituationBriefService, len(brief.Services)),
-		Environments: append([]string{}, brief.Environments...),
+		Services:    make([]SituationBriefService, len(brief.Services)),
+		Environment: SituationEnvironment{Id: brief.Environment.ID, DisplayName: brief.Environment.DisplayName},
+		Segments:    ConvertSlice(brief.Segments, SituationSegmentFromRez),
 		Changes: SituationBriefChanges{
 			Available:         brief.Changes.Available,
 			UnavailableReason: brief.Changes.UnavailableReason,
@@ -508,33 +541,43 @@ func situationBriefServiceChangesFromRez(changes rez.SituationBriefServiceChange
 	converted := SituationBriefServiceChanges{
 		ServiceId:         changes.ServiceEntityID,
 		UnavailableReason: changes.UnavailableReason,
-		Deployments:       make([]SituationBriefDeployment, len(changes.Deployments)),
+		Deployments:       situationBriefDeploymentsFromRez(changes.Deployments),
+		OtherEnvironments: situationBriefDeploymentsFromRez(changes.OtherEnvironments),
 		Limits:            changes.Limits,
 	}
 	if converted.Limits == nil {
 		converted.Limits = []string{}
 	}
-	for index, deployment := range changes.Deployments {
-		converted.Deployments[index] = situationBriefDeploymentFromRez(deployment)
+	return converted
+}
+
+func situationBriefDeploymentsFromRez(deployments []rez.SituationBriefDeployment) []SituationBriefDeployment {
+	converted := make([]SituationBriefDeployment, len(deployments))
+	for index, deployment := range deployments {
+		converted[index] = situationBriefDeploymentFromRez(deployment)
 	}
 	return converted
 }
 
 func situationBriefDeploymentFromRez(deployment rez.SituationBriefDeployment) SituationBriefDeployment {
 	converted := SituationBriefDeployment{
-		Id:                    deployment.Deployment.ChangePoint.ID,
-		DeployedAt:            deployment.DeployedAt,
-		AfterOpened:           deployment.AfterOpened,
-		Environment:           deployment.Environment,
-		Status:                deployment.Status,
-		Sha:                   deployment.Sha,
-		Version:               deployment.Version,
-		Url:                   deployment.URL,
-		LatestEvidenceId:      deployment.Deployment.Involvement.EvidenceID,
-		RepositoryName:        deployment.RepositoryName,
-		MergedChangesUnlinked: string(deployment.MergedChangesUnlinked),
-		MergedChanges:         make([]SituationBriefMergedChange, len(deployment.MergedChanges)),
-		MergedChangesCut:      deployment.MergedChangesCut,
+		Id:                       deployment.Deployment.ChangePoint.ID,
+		DeployedAt:               deployment.DeployedAt,
+		AfterOpened:              deployment.AfterOpened,
+		Segment:                  situationSegmentFromRez(deployment.Segment),
+		EnvironmentScopeRelation: string(deployment.Relation),
+		Status:                   deployment.Status,
+		Sha:                      deployment.Sha,
+		Version:                  deployment.Version,
+		Url:                      deployment.URL,
+		LatestEvidenceId:         deployment.Deployment.Involvement.EvidenceID,
+		RepositoryName:           deployment.RepositoryName,
+		MergedChangesUnlinked:    string(deployment.MergedChangesUnlinked),
+		MergedChanges:            make([]SituationBriefMergedChange, len(deployment.MergedChanges)),
+		MergedChangesCut:         deployment.MergedChangesCut,
+	}
+	if environment := deployment.Deployment.ChangePoint.Edges.Environment; environment != nil {
+		converted.Environment = SituationEnvironment{Id: environment.ID, DisplayName: environment.DisplayName}
 	}
 	for index, change := range deployment.MergedChanges {
 		converted.MergedChanges[index] = SituationBriefMergedChange{

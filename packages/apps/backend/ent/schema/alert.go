@@ -44,9 +44,6 @@ func (AlertDefinition) Fields() []ent.Field {
 			Comment("occurred_at of the notification whose metadata is stored"),
 		field.String("metadata_event_ref").
 			Comment("provider_event_ref of that notification, which breaks ties"),
-		field.UUID("observation_source_id", uuid.UUID{}).
-			Immutable().
-			Comment("The source its episodes are observed from; created with the definition"),
 	}
 }
 
@@ -54,17 +51,11 @@ func (AlertDefinition) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.From("playbooks", Playbook.Type).Ref("alert_definitions"),
 		edge.To("episodes", AlertEpisode.Type),
+		// The source its episodes are observed from, created with the definition. Deleting the definition deletes
+		// its source, unless observations still reference the source.
 		edge.To("observation_source", ObservationSource.Type).
-			Required().
 			Unique().
-			Immutable().
-			Field("observation_source_id"),
-	}
-}
-
-func (AlertDefinition) Indexes() []ent.Index {
-	return []ent.Index{
-		index.Fields("observation_source_id").Unique(),
+			Annotations(entsql.OnDelete(entsql.Cascade)),
 	}
 }
 
@@ -92,9 +83,6 @@ func (AlertInstance) Fields() []ent.Field {
 		field.JSON("labels", map[string]string{}).
 			Optional().
 			Comment("From the window's newest notification"),
-		field.String("environment").
-			Optional().
-			Comment("The normalized name of the environment the newest notification named; empty when it named none"),
 		field.String("summary").
 			Optional().
 			Comment("From the window's newest notification"),
@@ -200,6 +188,14 @@ func (AlertEpisode) Mixin() []ent.Mixin {
 func (AlertEpisode) Fields() []ent.Field {
 	return []ent.Field{
 		field.UUID("alert_definition_id", uuid.UUID{}).Immutable(),
+		field.UUID("environment_id", uuid.UUID{}).
+			Immutable().
+			Comment("The environment of every window in the episode"),
+		field.UUID("environment_segment_id", uuid.UUID{}).
+			Optional().
+			Nillable().
+			Immutable().
+			Comment("The segment of every window in the episode, in its environment; nil when none was stated"),
 		field.Time("started_at").
 			Comment("Earliest window start"),
 		field.Time("closed_at").
@@ -225,6 +221,17 @@ func (AlertEpisode) Edges() []ent.Edge {
 			Unique().
 			Immutable().
 			Field("alert_definition_id"),
+		edge.To("environment", Environment.Type).
+			Field("environment_id").
+			Unique().
+			Required().
+			Immutable().
+			Annotations(entsql.OnDelete(entsql.NoAction)),
+		edge.To("environment_segment", EnvironmentSegment.Type).
+			Field("environment_segment_id").
+			Unique().
+			Immutable().
+			Annotations(entsql.OnDelete(entsql.NoAction)),
 		edge.To("instances", AlertInstance.Type),
 		edge.To("situation_observations", SituationObservation.Type).
 			Annotations(entsql.OnDelete(entsql.Cascade)),
@@ -236,7 +243,8 @@ func (AlertEpisode) Edges() []ent.Edge {
 
 func (AlertEpisode) Indexes() []ent.Index {
 	return []ent.Index{
-		index.Fields("tenant_id", "alert_definition_id", "started_at"),
+		index.Fields("tenant_id", "alert_definition_id", "environment_id", "environment_segment_id", "started_at").
+			StorageKey("alertepisode_tenant_id_alert_definition_id_scope_started_at"),
 	}
 }
 

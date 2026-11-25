@@ -30,6 +30,7 @@ var Package = do.Package(
 			do.MustInvoke[rez.ShutdownSignal](i),
 			do.MustInvoke[rez.AlertService](i),
 			do.MustInvoke[rez.OrganizationService](i),
+			do.MustInvoke[rez.EnvironmentService](i),
 			do.MustInvoke[rez.UserService](i),
 			do.MustInvoke[rez.DocumentsService](i),
 			do.MustInvoke[rez.DebriefService](i),
@@ -54,7 +55,6 @@ var Package = do.Package(
 			do.MustInvoke[rez.SituationBriefService](i),
 			do.MustInvoke[rez.SituationNoticeService](i),
 			do.MustInvoke[rez.InboxService](i),
-			do.MustInvoke[rez.ObservationSourceService](i),
 		), nil
 	}),
 	do.Bind[*Handler, oapiv1.Handler](),

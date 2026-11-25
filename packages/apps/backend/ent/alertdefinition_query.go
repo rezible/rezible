@@ -188,11 +188,11 @@ func (_q *AlertDefinitionQuery) QueryObservationSource() *ObservationSourceQuery
 		step := sqlgraph.NewStep(
 			sqlgraph.From(alertdefinition.Table, alertdefinition.FieldID, selector),
 			sqlgraph.To(observationsource.Table, observationsource.FieldID),
-			sqlgraph.Edge(sqlgraph.M2O, false, alertdefinition.ObservationSourceTable, alertdefinition.ObservationSourceColumn),
+			sqlgraph.Edge(sqlgraph.O2O, false, alertdefinition.ObservationSourceTable, alertdefinition.ObservationSourceColumn),
 		)
 		schemaConfig := _q.schemaConfig
 		step.To.Schema = schemaConfig.ObservationSource
-		step.Edge.Schema = schemaConfig.AlertDefinition
+		step.Edge.Schema = schemaConfig.ObservationSource
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
 	}
@@ -762,31 +762,32 @@ func (_q *AlertDefinitionQuery) loadEpisodes(ctx context.Context, query *AlertEp
 	return nil
 }
 func (_q *AlertDefinitionQuery) loadObservationSource(ctx context.Context, query *ObservationSourceQuery, nodes []*AlertDefinition, init func(*AlertDefinition), assign func(*AlertDefinition, *ObservationSource)) error {
-	ids := make([]uuid.UUID, 0, len(nodes))
-	nodeids := make(map[uuid.UUID][]*AlertDefinition)
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*AlertDefinition)
 	for i := range nodes {
-		fk := nodes[i].ObservationSourceID
-		if _, ok := nodeids[fk]; !ok {
-			ids = append(ids, fk)
-		}
-		nodeids[fk] = append(nodeids[fk], nodes[i])
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
 	}
-	if len(ids) == 0 {
-		return nil
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(observationsource.FieldAlertDefinitionID)
 	}
-	query.Where(observationsource.IDIn(ids...))
+	query.Where(predicate.ObservationSource(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(alertdefinition.ObservationSourceColumn), fks...))
+	}))
 	neighbors, err := query.All(ctx)
 	if err != nil {
 		return err
 	}
 	for _, n := range neighbors {
-		nodes, ok := nodeids[n.ID]
+		fk := n.AlertDefinitionID
+		if fk == nil {
+			return fmt.Errorf(`foreign-key "alert_definition_id" is nil for node %v`, n.ID)
+		}
+		node, ok := nodeids[*fk]
 		if !ok {
-			return fmt.Errorf(`unexpected foreign-key "observation_source_id" returned %v`, n.ID)
+			return fmt.Errorf(`unexpected referenced foreign-key "alert_definition_id" returned %v for node %v`, *fk, n.ID)
 		}
-		for i := range nodes {
-			assign(nodes[i], n)
-		}
+		assign(node, n)
 	}
 	return nil
 }
@@ -826,9 +827,6 @@ func (_q *AlertDefinitionQuery) querySpec() *sqlgraph.QuerySpec {
 		}
 		if _q.withKnowledgeEntity != nil {
 			_spec.Node.AddColumnOnce(alertdefinition.FieldKnowledgeEntityID)
-		}
-		if _q.withObservationSource != nil {
-			_spec.Node.AddColumnOnce(alertdefinition.FieldObservationSourceID)
 		}
 	}
 	if ps := _q.predicates; len(ps) > 0 {

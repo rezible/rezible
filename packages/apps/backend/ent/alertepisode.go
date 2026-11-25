@@ -13,6 +13,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/alertdefinition"
 	"github.com/rezible/rezible/ent/alertepisode"
+	"github.com/rezible/rezible/ent/environment"
+	"github.com/rezible/rezible/ent/environmentsegment"
 	"github.com/rezible/rezible/ent/observationscope"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	"github.com/rezible/rezible/ent/tenant"
@@ -31,6 +33,10 @@ type AlertEpisode struct {
 	UpdatedAt time.Time `json:"updated_at,omitempty"`
 	// AlertDefinitionID holds the value of the "alert_definition_id" field.
 	AlertDefinitionID uuid.UUID `json:"alert_definition_id,omitempty"`
+	// The environment of every window in the episode
+	EnvironmentID uuid.UUID `json:"environment_id,omitempty"`
+	// The segment of every window in the episode, in its environment; nil when none was stated
+	EnvironmentSegmentID *uuid.UUID `json:"environment_segment_id,omitempty"`
 	// Earliest window start
 	StartedAt time.Time `json:"started_at,omitempty"`
 	// Effective closure; nil while open
@@ -51,6 +57,10 @@ type AlertEpisodeEdges struct {
 	Tenant *Tenant `json:"tenant,omitempty"`
 	// AlertDefinition holds the value of the alert_definition edge.
 	AlertDefinition *AlertDefinition `json:"alert_definition,omitempty"`
+	// Environment holds the value of the environment edge.
+	Environment *Environment `json:"environment,omitempty"`
+	// EnvironmentSegment holds the value of the environment_segment edge.
+	EnvironmentSegment *EnvironmentSegment `json:"environment_segment,omitempty"`
 	// Instances holds the value of the instances edge.
 	Instances []*AlertInstance `json:"instances,omitempty"`
 	// SituationObservations holds the value of the situation_observations edge.
@@ -59,7 +69,7 @@ type AlertEpisodeEdges struct {
 	ObservationScope *ObservationScope `json:"observation_scope,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [5]bool
+	loadedTypes [7]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -84,10 +94,32 @@ func (e AlertEpisodeEdges) AlertDefinitionOrErr() (*AlertDefinition, error) {
 	return nil, &NotLoadedError{edge: "alert_definition"}
 }
 
+// EnvironmentOrErr returns the Environment value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e AlertEpisodeEdges) EnvironmentOrErr() (*Environment, error) {
+	if e.Environment != nil {
+		return e.Environment, nil
+	} else if e.loadedTypes[2] {
+		return nil, &NotFoundError{label: environment.Label}
+	}
+	return nil, &NotLoadedError{edge: "environment"}
+}
+
+// EnvironmentSegmentOrErr returns the EnvironmentSegment value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e AlertEpisodeEdges) EnvironmentSegmentOrErr() (*EnvironmentSegment, error) {
+	if e.EnvironmentSegment != nil {
+		return e.EnvironmentSegment, nil
+	} else if e.loadedTypes[3] {
+		return nil, &NotFoundError{label: environmentsegment.Label}
+	}
+	return nil, &NotLoadedError{edge: "environment_segment"}
+}
+
 // InstancesOrErr returns the Instances value or an error if the edge
 // was not loaded in eager-loading.
 func (e AlertEpisodeEdges) InstancesOrErr() ([]*AlertInstance, error) {
-	if e.loadedTypes[2] {
+	if e.loadedTypes[4] {
 		return e.Instances, nil
 	}
 	return nil, &NotLoadedError{edge: "instances"}
@@ -96,7 +128,7 @@ func (e AlertEpisodeEdges) InstancesOrErr() ([]*AlertInstance, error) {
 // SituationObservationsOrErr returns the SituationObservations value or an error if the edge
 // was not loaded in eager-loading.
 func (e AlertEpisodeEdges) SituationObservationsOrErr() ([]*SituationObservation, error) {
-	if e.loadedTypes[3] {
+	if e.loadedTypes[5] {
 		return e.SituationObservations, nil
 	}
 	return nil, &NotLoadedError{edge: "situation_observations"}
@@ -107,7 +139,7 @@ func (e AlertEpisodeEdges) SituationObservationsOrErr() ([]*SituationObservation
 func (e AlertEpisodeEdges) ObservationScopeOrErr() (*ObservationScope, error) {
 	if e.ObservationScope != nil {
 		return e.ObservationScope, nil
-	} else if e.loadedTypes[4] {
+	} else if e.loadedTypes[6] {
 		return nil, &NotFoundError{label: observationscope.Label}
 	}
 	return nil, &NotLoadedError{edge: "observation_scope"}
@@ -118,6 +150,8 @@ func (*AlertEpisode) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
+		case alertepisode.FieldEnvironmentSegmentID:
+			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case alertepisode.FieldIdentityGroupLabels:
 			values[i] = new([]byte)
 		case alertepisode.FieldTenantID:
@@ -126,7 +160,7 @@ func (*AlertEpisode) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullString)
 		case alertepisode.FieldCreatedAt, alertepisode.FieldUpdatedAt, alertepisode.FieldStartedAt, alertepisode.FieldClosedAt:
 			values[i] = new(sql.NullTime)
-		case alertepisode.FieldID, alertepisode.FieldAlertDefinitionID:
+		case alertepisode.FieldID, alertepisode.FieldAlertDefinitionID, alertepisode.FieldEnvironmentID:
 			values[i] = new(uuid.UUID)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -172,6 +206,19 @@ func (_m *AlertEpisode) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field alert_definition_id", values[i])
 			} else if value != nil {
 				_m.AlertDefinitionID = *value
+			}
+		case alertepisode.FieldEnvironmentID:
+			if value, ok := values[i].(*uuid.UUID); !ok {
+				return fmt.Errorf("unexpected type %T for field environment_id", values[i])
+			} else if value != nil {
+				_m.EnvironmentID = *value
+			}
+		case alertepisode.FieldEnvironmentSegmentID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field environment_segment_id", values[i])
+			} else if value.Valid {
+				_m.EnvironmentSegmentID = new(uuid.UUID)
+				*_m.EnvironmentSegmentID = *value.S.(*uuid.UUID)
 			}
 		case alertepisode.FieldStartedAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -223,6 +270,16 @@ func (_m *AlertEpisode) QueryAlertDefinition() *AlertDefinitionQuery {
 	return NewAlertEpisodeClient(_m.config).QueryAlertDefinition(_m)
 }
 
+// QueryEnvironment queries the "environment" edge of the AlertEpisode entity.
+func (_m *AlertEpisode) QueryEnvironment() *EnvironmentQuery {
+	return NewAlertEpisodeClient(_m.config).QueryEnvironment(_m)
+}
+
+// QueryEnvironmentSegment queries the "environment_segment" edge of the AlertEpisode entity.
+func (_m *AlertEpisode) QueryEnvironmentSegment() *EnvironmentSegmentQuery {
+	return NewAlertEpisodeClient(_m.config).QueryEnvironmentSegment(_m)
+}
+
 // QueryInstances queries the "instances" edge of the AlertEpisode entity.
 func (_m *AlertEpisode) QueryInstances() *AlertInstanceQuery {
 	return NewAlertEpisodeClient(_m.config).QueryInstances(_m)
@@ -272,6 +329,14 @@ func (_m *AlertEpisode) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("alert_definition_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.AlertDefinitionID))
+	builder.WriteString(", ")
+	builder.WriteString("environment_id=")
+	builder.WriteString(fmt.Sprintf("%v", _m.EnvironmentID))
+	builder.WriteString(", ")
+	if v := _m.EnvironmentSegmentID; v != nil {
+		builder.WriteString("environment_segment_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
 	builder.WriteString(", ")
 	builder.WriteString("started_at=")
 	builder.WriteString(_m.StartedAt.Format(time.ANSIC))

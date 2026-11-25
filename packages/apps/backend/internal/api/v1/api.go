@@ -18,6 +18,7 @@ type Handler struct {
 	*alertsHandler
 	*discussionHandler
 	*documentsHandler
+	*environmentsHandler
 	*tasksHandler
 	*incidentsHandler
 	*incidentMetadataHandler
@@ -52,6 +53,7 @@ func NewHandler(
 	shutdown rez.ShutdownSignal,
 	alerts rez.AlertService,
 	orgs rez.OrganizationService,
+	environments rez.EnvironmentService,
 	users rez.UserService,
 	documents rez.DocumentsService,
 	debriefs rez.DebriefService,
@@ -76,7 +78,6 @@ func NewHandler(
 	situationBriefs rez.SituationBriefService,
 	situationNotices rez.SituationNoticeService,
 	inbox rez.InboxService,
-	observationSources rez.ObservationSourceService,
 ) *Handler {
 	bh := &baseHandler{users: users}
 
@@ -87,6 +88,7 @@ func NewHandler(
 		aiHandler:                 newAiHandler(agents, agentSessions, messages, shutdown),
 		userSessionsHandler:       newUserSessionsHandler(bh, orgs, inbox),
 		documentsHandler:          newDocumentsHandler(bh, documents),
+		environmentsHandler:       newEnvironmentsHandler(environments),
 		incidentDebriefsHandler:   newIncidentDebriefsHandler(bh, db, debriefs),
 		incidentMetadataHandler:   newIncidentMetadataHandler(db, incidents),
 		tasksHandler:              newTasksHandler(bh, tasks),
@@ -94,7 +96,7 @@ func NewHandler(
 		integrationsHandler:       newIntegrationsHandler(integrations),
 		investigationsHandler:     newInvestigationsHandler(investigations, investigationOutputs),
 		meetingsHandler:           newMeetingsHandler(),
-		observationSourcesHandler: newObservationSourcesHandler(observationSources),
+		observationSourcesHandler: newObservationSourcesHandler(situations),
 		eventsHandler:             newEventsHandler(bh, events),
 		oncallRostersHandler:      newOncallRostersHandler(bh, incidents, rosters, shifts),
 		oncallShiftsHandler:       newOncallShiftsHandler(users, incidents, shifts),

@@ -57,7 +57,7 @@ func (s *WebhookHandlerSuite) newHarness(tdb rez.Database) *webhookHarness {
 	slog.SetDefault(slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	s.T().Cleanup(func() { slog.SetDefault(previous) })
 	events := mocks.NewMockProviderEventPipelineService(s.T())
-	handler := newWebhookHandler(test.NewClock(testReceivedAt), events, installationLookup{db: tdb})
+	handler := newWebhookHandler(test.NewClock(testReceivedAt), events, installationLookup{db: tdb}, testEnvironmentResolver{})
 	return &webhookHarness{handler: handler, events: events, logs: logs}
 }
 

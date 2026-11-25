@@ -35,6 +35,10 @@ type AlertEpisodeMutation struct {
 	clearedtenant                 bool
 	alert_definition              *uuid.UUID
 	clearedalert_definition       bool
+	environment                   *uuid.UUID
+	clearedenvironment            bool
+	environment_segment           *uuid.UUID
+	clearedenvironment_segment    bool
 	instances                     map[uuid.UUID]struct{}
 	removedinstances              map[uuid.UUID]struct{}
 	clearedinstances              bool
@@ -296,6 +300,91 @@ func (m *AlertEpisodeMutation) ResetAlertDefinitionID() {
 	m.alert_definition = nil
 }
 
+// SetEnvironmentID sets the "environment_id" field.
+func (m *AlertEpisodeMutation) SetEnvironmentID(u uuid.UUID) {
+	m.environment = &u
+}
+
+// EnvironmentID returns the value of the "environment_id" field in the mutation.
+func (m *AlertEpisodeMutation) EnvironmentID() (r uuid.UUID, exists bool) {
+	v := m.environment
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEnvironmentID returns the old "environment_id" field's value of the AlertEpisode entity.
+// If the AlertEpisode object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlertEpisodeMutation) OldEnvironmentID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEnvironmentID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEnvironmentID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEnvironmentID: %w", err)
+	}
+	return oldValue.EnvironmentID, nil
+}
+
+// ResetEnvironmentID resets all changes to the "environment_id" field.
+func (m *AlertEpisodeMutation) ResetEnvironmentID() {
+	m.environment = nil
+}
+
+// SetEnvironmentSegmentID sets the "environment_segment_id" field.
+func (m *AlertEpisodeMutation) SetEnvironmentSegmentID(u uuid.UUID) {
+	m.environment_segment = &u
+}
+
+// EnvironmentSegmentID returns the value of the "environment_segment_id" field in the mutation.
+func (m *AlertEpisodeMutation) EnvironmentSegmentID() (r uuid.UUID, exists bool) {
+	v := m.environment_segment
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEnvironmentSegmentID returns the old "environment_segment_id" field's value of the AlertEpisode entity.
+// If the AlertEpisode object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlertEpisodeMutation) OldEnvironmentSegmentID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEnvironmentSegmentID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEnvironmentSegmentID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEnvironmentSegmentID: %w", err)
+	}
+	return oldValue.EnvironmentSegmentID, nil
+}
+
+// ClearEnvironmentSegmentID clears the value of the "environment_segment_id" field.
+func (m *AlertEpisodeMutation) ClearEnvironmentSegmentID() {
+	m.environment_segment = nil
+	m.clearedFields[alertepisode.FieldEnvironmentSegmentID] = struct{}{}
+}
+
+// EnvironmentSegmentIDCleared returns if the "environment_segment_id" field was cleared in this mutation.
+func (m *AlertEpisodeMutation) EnvironmentSegmentIDCleared() bool {
+	_, ok := m.clearedFields[alertepisode.FieldEnvironmentSegmentID]
+	return ok
+}
+
+// ResetEnvironmentSegmentID resets all changes to the "environment_segment_id" field.
+func (m *AlertEpisodeMutation) ResetEnvironmentSegmentID() {
+	m.environment_segment = nil
+	delete(m.clearedFields, alertepisode.FieldEnvironmentSegmentID)
+}
+
 // SetStartedAt sets the "started_at" field.
 func (m *AlertEpisodeMutation) SetStartedAt(t time.Time) {
 	m.started_at = &t
@@ -536,6 +625,60 @@ func (m *AlertEpisodeMutation) ResetAlertDefinition() {
 	m.clearedalert_definition = false
 }
 
+// ClearEnvironment clears the "environment" edge to the Environment entity.
+func (m *AlertEpisodeMutation) ClearEnvironment() {
+	m.clearedenvironment = true
+	m.clearedFields[alertepisode.FieldEnvironmentID] = struct{}{}
+}
+
+// EnvironmentCleared reports if the "environment" edge to the Environment entity was cleared.
+func (m *AlertEpisodeMutation) EnvironmentCleared() bool {
+	return m.clearedenvironment
+}
+
+// EnvironmentIDs returns the "environment" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// EnvironmentID instead. It exists only for internal usage by the builders.
+func (m *AlertEpisodeMutation) EnvironmentIDs() (ids []uuid.UUID) {
+	if id := m.environment; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetEnvironment resets all changes to the "environment" edge.
+func (m *AlertEpisodeMutation) ResetEnvironment() {
+	m.environment = nil
+	m.clearedenvironment = false
+}
+
+// ClearEnvironmentSegment clears the "environment_segment" edge to the EnvironmentSegment entity.
+func (m *AlertEpisodeMutation) ClearEnvironmentSegment() {
+	m.clearedenvironment_segment = true
+	m.clearedFields[alertepisode.FieldEnvironmentSegmentID] = struct{}{}
+}
+
+// EnvironmentSegmentCleared reports if the "environment_segment" edge to the EnvironmentSegment entity was cleared.
+func (m *AlertEpisodeMutation) EnvironmentSegmentCleared() bool {
+	return m.EnvironmentSegmentIDCleared() || m.clearedenvironment_segment
+}
+
+// EnvironmentSegmentIDs returns the "environment_segment" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// EnvironmentSegmentID instead. It exists only for internal usage by the builders.
+func (m *AlertEpisodeMutation) EnvironmentSegmentIDs() (ids []uuid.UUID) {
+	if id := m.environment_segment; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetEnvironmentSegment resets all changes to the "environment_segment" edge.
+func (m *AlertEpisodeMutation) ResetEnvironmentSegment() {
+	m.environment_segment = nil
+	m.clearedenvironment_segment = false
+}
+
 // AddInstanceIDs adds the "instances" edge to the AlertInstance entity by ids.
 func (m *AlertEpisodeMutation) AddInstanceIDs(ids ...uuid.UUID) {
 	if m.instances == nil {
@@ -717,7 +860,7 @@ func (m *AlertEpisodeMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AlertEpisodeMutation) Fields() []string {
-	fields := make([]string, 0, 8)
+	fields := make([]string, 0, 10)
 	if m.tenant != nil {
 		fields = append(fields, alertepisode.FieldTenantID)
 	}
@@ -729,6 +872,12 @@ func (m *AlertEpisodeMutation) Fields() []string {
 	}
 	if m.alert_definition != nil {
 		fields = append(fields, alertepisode.FieldAlertDefinitionID)
+	}
+	if m.environment != nil {
+		fields = append(fields, alertepisode.FieldEnvironmentID)
+	}
+	if m.environment_segment != nil {
+		fields = append(fields, alertepisode.FieldEnvironmentSegmentID)
 	}
 	if m.started_at != nil {
 		fields = append(fields, alertepisode.FieldStartedAt)
@@ -758,6 +907,10 @@ func (m *AlertEpisodeMutation) Field(name string) (ent.Value, bool) {
 		return m.UpdatedAt()
 	case alertepisode.FieldAlertDefinitionID:
 		return m.AlertDefinitionID()
+	case alertepisode.FieldEnvironmentID:
+		return m.EnvironmentID()
+	case alertepisode.FieldEnvironmentSegmentID:
+		return m.EnvironmentSegmentID()
 	case alertepisode.FieldStartedAt:
 		return m.StartedAt()
 	case alertepisode.FieldClosedAt:
@@ -783,6 +936,10 @@ func (m *AlertEpisodeMutation) OldField(ctx context.Context, name string) (ent.V
 		return m.OldUpdatedAt(ctx)
 	case alertepisode.FieldAlertDefinitionID:
 		return m.OldAlertDefinitionID(ctx)
+	case alertepisode.FieldEnvironmentID:
+		return m.OldEnvironmentID(ctx)
+	case alertepisode.FieldEnvironmentSegmentID:
+		return m.OldEnvironmentSegmentID(ctx)
 	case alertepisode.FieldStartedAt:
 		return m.OldStartedAt(ctx)
 	case alertepisode.FieldClosedAt:
@@ -827,6 +984,20 @@ func (m *AlertEpisodeMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetAlertDefinitionID(v)
+		return nil
+	case alertepisode.FieldEnvironmentID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEnvironmentID(v)
+		return nil
+	case alertepisode.FieldEnvironmentSegmentID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEnvironmentSegmentID(v)
 		return nil
 	case alertepisode.FieldStartedAt:
 		v, ok := value.(time.Time)
@@ -889,6 +1060,9 @@ func (m *AlertEpisodeMutation) AddField(name string, value ent.Value) error {
 // mutation.
 func (m *AlertEpisodeMutation) ClearedFields() []string {
 	var fields []string
+	if m.FieldCleared(alertepisode.FieldEnvironmentSegmentID) {
+		fields = append(fields, alertepisode.FieldEnvironmentSegmentID)
+	}
 	if m.FieldCleared(alertepisode.FieldClosedAt) {
 		fields = append(fields, alertepisode.FieldClosedAt)
 	}
@@ -909,6 +1083,9 @@ func (m *AlertEpisodeMutation) FieldCleared(name string) bool {
 // error if the field is not defined in the schema.
 func (m *AlertEpisodeMutation) ClearField(name string) error {
 	switch name {
+	case alertepisode.FieldEnvironmentSegmentID:
+		m.ClearEnvironmentSegmentID()
+		return nil
 	case alertepisode.FieldClosedAt:
 		m.ClearClosedAt()
 		return nil
@@ -935,6 +1112,12 @@ func (m *AlertEpisodeMutation) ResetField(name string) error {
 	case alertepisode.FieldAlertDefinitionID:
 		m.ResetAlertDefinitionID()
 		return nil
+	case alertepisode.FieldEnvironmentID:
+		m.ResetEnvironmentID()
+		return nil
+	case alertepisode.FieldEnvironmentSegmentID:
+		m.ResetEnvironmentSegmentID()
+		return nil
 	case alertepisode.FieldStartedAt:
 		m.ResetStartedAt()
 		return nil
@@ -953,12 +1136,18 @@ func (m *AlertEpisodeMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *AlertEpisodeMutation) AddedEdges() []string {
-	edges := make([]string, 0, 5)
+	edges := make([]string, 0, 7)
 	if m.tenant != nil {
 		edges = append(edges, alertepisode.EdgeTenant)
 	}
 	if m.alert_definition != nil {
 		edges = append(edges, alertepisode.EdgeAlertDefinition)
+	}
+	if m.environment != nil {
+		edges = append(edges, alertepisode.EdgeEnvironment)
+	}
+	if m.environment_segment != nil {
+		edges = append(edges, alertepisode.EdgeEnvironmentSegment)
 	}
 	if m.instances != nil {
 		edges = append(edges, alertepisode.EdgeInstances)
@@ -984,6 +1173,14 @@ func (m *AlertEpisodeMutation) AddedIDs(name string) []ent.Value {
 		if id := m.alert_definition; id != nil {
 			return []ent.Value{*id}
 		}
+	case alertepisode.EdgeEnvironment:
+		if id := m.environment; id != nil {
+			return []ent.Value{*id}
+		}
+	case alertepisode.EdgeEnvironmentSegment:
+		if id := m.environment_segment; id != nil {
+			return []ent.Value{*id}
+		}
 	case alertepisode.EdgeInstances:
 		ids := make([]ent.Value, 0, len(m.instances))
 		for id := range m.instances {
@@ -1006,7 +1203,7 @@ func (m *AlertEpisodeMutation) AddedIDs(name string) []ent.Value {
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *AlertEpisodeMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 5)
+	edges := make([]string, 0, 7)
 	if m.removedinstances != nil {
 		edges = append(edges, alertepisode.EdgeInstances)
 	}
@@ -1038,12 +1235,18 @@ func (m *AlertEpisodeMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *AlertEpisodeMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 5)
+	edges := make([]string, 0, 7)
 	if m.clearedtenant {
 		edges = append(edges, alertepisode.EdgeTenant)
 	}
 	if m.clearedalert_definition {
 		edges = append(edges, alertepisode.EdgeAlertDefinition)
+	}
+	if m.clearedenvironment {
+		edges = append(edges, alertepisode.EdgeEnvironment)
+	}
+	if m.clearedenvironment_segment {
+		edges = append(edges, alertepisode.EdgeEnvironmentSegment)
 	}
 	if m.clearedinstances {
 		edges = append(edges, alertepisode.EdgeInstances)
@@ -1065,6 +1268,10 @@ func (m *AlertEpisodeMutation) EdgeCleared(name string) bool {
 		return m.clearedtenant
 	case alertepisode.EdgeAlertDefinition:
 		return m.clearedalert_definition
+	case alertepisode.EdgeEnvironment:
+		return m.clearedenvironment
+	case alertepisode.EdgeEnvironmentSegment:
+		return m.clearedenvironment_segment
 	case alertepisode.EdgeInstances:
 		return m.clearedinstances
 	case alertepisode.EdgeSituationObservations:
@@ -1085,6 +1292,12 @@ func (m *AlertEpisodeMutation) ClearEdge(name string) error {
 	case alertepisode.EdgeAlertDefinition:
 		m.ClearAlertDefinition()
 		return nil
+	case alertepisode.EdgeEnvironment:
+		m.ClearEnvironment()
+		return nil
+	case alertepisode.EdgeEnvironmentSegment:
+		m.ClearEnvironmentSegment()
+		return nil
 	case alertepisode.EdgeObservationScope:
 		m.ClearObservationScope()
 		return nil
@@ -1101,6 +1314,12 @@ func (m *AlertEpisodeMutation) ResetEdge(name string) error {
 		return nil
 	case alertepisode.EdgeAlertDefinition:
 		m.ResetAlertDefinition()
+		return nil
+	case alertepisode.EdgeEnvironment:
+		m.ResetEnvironment()
+		return nil
+	case alertepisode.EdgeEnvironmentSegment:
+		m.ResetEnvironmentSegment()
 		return nil
 	case alertepisode.EdgeInstances:
 		m.ResetInstances()

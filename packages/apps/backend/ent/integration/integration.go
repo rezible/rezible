@@ -38,10 +38,14 @@ const (
 	FieldUserSettings = "user_settings"
 	// FieldWebhookTokenHash holds the string denoting the webhook_token_hash field in the database.
 	FieldWebhookTokenHash = "webhook_token_hash"
+	// FieldDefaultEnvironmentID holds the string denoting the default_environment_id field in the database.
+	FieldDefaultEnvironmentID = "default_environment_id"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeActivity holds the string denoting the activity edge name in mutations.
 	EdgeActivity = "activity"
+	// EdgeDefaultEnvironment holds the string denoting the default_environment edge name in mutations.
+	EdgeDefaultEnvironment = "default_environment"
 	// Table holds the table name of the integration in the database.
 	Table = "integrations"
 	// TenantTable is the table that holds the tenant relation/edge.
@@ -58,6 +62,13 @@ const (
 	ActivityInverseTable = "integration_activities"
 	// ActivityColumn is the table column denoting the activity relation/edge.
 	ActivityColumn = "integration_id"
+	// DefaultEnvironmentTable is the table that holds the default_environment relation/edge.
+	DefaultEnvironmentTable = "integrations"
+	// DefaultEnvironmentInverseTable is the table name for the Environment entity.
+	// It exists in this package in order to avoid circular dependency with the "environment" package.
+	DefaultEnvironmentInverseTable = "environments"
+	// DefaultEnvironmentColumn is the table column denoting the default_environment relation/edge.
+	DefaultEnvironmentColumn = "default_environment_id"
 )
 
 // Columns holds all SQL columns for integration fields.
@@ -73,6 +84,7 @@ var Columns = []string{
 	FieldInstallationConfig,
 	FieldUserSettings,
 	FieldWebhookTokenHash,
+	FieldDefaultEnvironmentID,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -156,6 +168,11 @@ func ByProviderInstallationRef(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldProviderInstallationRef, opts...).ToFunc()
 }
 
+// ByDefaultEnvironmentID orders the results by the default_environment_id field.
+func ByDefaultEnvironmentID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDefaultEnvironmentID, opts...).ToFunc()
+}
+
 // ByTenantField orders the results by tenant field.
 func ByTenantField(field string, opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
@@ -167,6 +184,13 @@ func ByTenantField(field string, opts ...sql.OrderTermOption) OrderOption {
 func ByActivityField(field string, opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
 		sqlgraph.OrderByNeighborTerms(s, newActivityStep(), sql.OrderByField(field, opts...))
+	}
+}
+
+// ByDefaultEnvironmentField orders the results by default_environment field.
+func ByDefaultEnvironmentField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newDefaultEnvironmentStep(), sql.OrderByField(field, opts...))
 	}
 }
 func newTenantStep() *sqlgraph.Step {
@@ -181,5 +205,12 @@ func newActivityStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(ActivityInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2O, false, ActivityTable, ActivityColumn),
+	)
+}
+func newDefaultEnvironmentStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(DefaultEnvironmentInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.M2O, false, DefaultEnvironmentTable, DefaultEnvironmentColumn),
 	)
 }

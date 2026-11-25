@@ -17,6 +17,7 @@ import (
 	"github.com/rezible/rezible/ent/alertepisode"
 	"github.com/rezible/rezible/ent/internal"
 	"github.com/rezible/rezible/ent/knowledgeentity"
+	"github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/playbook"
 	"github.com/rezible/rezible/ent/predicate"
 )
@@ -251,6 +252,25 @@ func (_u *AlertDefinitionUpdate) AddEpisodes(v ...*AlertEpisode) *AlertDefinitio
 	return _u.AddEpisodeIDs(ids...)
 }
 
+// SetObservationSourceID sets the "observation_source" edge to the ObservationSource entity by ID.
+func (_u *AlertDefinitionUpdate) SetObservationSourceID(id uuid.UUID) *AlertDefinitionUpdate {
+	_u.mutation.SetObservationSourceID(id)
+	return _u
+}
+
+// SetNillableObservationSourceID sets the "observation_source" edge to the ObservationSource entity by ID if the given value is not nil.
+func (_u *AlertDefinitionUpdate) SetNillableObservationSourceID(id *uuid.UUID) *AlertDefinitionUpdate {
+	if id != nil {
+		_u = _u.SetObservationSourceID(*id)
+	}
+	return _u
+}
+
+// SetObservationSource sets the "observation_source" edge to the ObservationSource entity.
+func (_u *AlertDefinitionUpdate) SetObservationSource(v *ObservationSource) *AlertDefinitionUpdate {
+	return _u.SetObservationSourceID(v.ID)
+}
+
 // Mutation returns the AlertDefinitionMutation object of the builder.
 func (_u *AlertDefinitionUpdate) Mutation() *AlertDefinitionMutation {
 	return _u.mutation
@@ -304,6 +324,12 @@ func (_u *AlertDefinitionUpdate) RemoveEpisodes(v ...*AlertEpisode) *AlertDefini
 	return _u.RemoveEpisodeIDs(ids...)
 }
 
+// ClearObservationSource clears the "observation_source" edge to the ObservationSource entity.
+func (_u *AlertDefinitionUpdate) ClearObservationSource() *AlertDefinitionUpdate {
+	_u.mutation.ClearObservationSource()
+	return _u
+}
+
 // Save executes the query and returns the number of nodes affected by the update operation.
 func (_u *AlertDefinitionUpdate) Save(ctx context.Context) (int, error) {
 	return withHooks(ctx, _u.sqlSave, _u.mutation, _u.hooks)
@@ -340,9 +366,6 @@ func (_u *AlertDefinitionUpdate) check() error {
 	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "AlertDefinition.tenant"`)
-	}
-	if _u.mutation.ObservationSourceCleared() && len(_u.mutation.ObservationSourceIDs()) > 0 {
-		return errors.New(`ent: clearing a required unique edge "AlertDefinition.observation_source"`)
 	}
 	return nil
 }
@@ -537,6 +560,37 @@ func (_u *AlertDefinitionUpdate) sqlSave(ctx context.Context) (_node int, err er
 			},
 		}
 		edge.Schema = _u.schemaConfig.AlertEpisode
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.ObservationSourceCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   alertdefinition.ObservationSourceTable,
+			Columns: []string{alertdefinition.ObservationSourceColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(observationsource.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.ObservationSource
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ObservationSourceIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   alertdefinition.ObservationSourceTable,
+			Columns: []string{alertdefinition.ObservationSourceColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(observationsource.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.ObservationSource
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
@@ -782,6 +836,25 @@ func (_u *AlertDefinitionUpdateOne) AddEpisodes(v ...*AlertEpisode) *AlertDefini
 	return _u.AddEpisodeIDs(ids...)
 }
 
+// SetObservationSourceID sets the "observation_source" edge to the ObservationSource entity by ID.
+func (_u *AlertDefinitionUpdateOne) SetObservationSourceID(id uuid.UUID) *AlertDefinitionUpdateOne {
+	_u.mutation.SetObservationSourceID(id)
+	return _u
+}
+
+// SetNillableObservationSourceID sets the "observation_source" edge to the ObservationSource entity by ID if the given value is not nil.
+func (_u *AlertDefinitionUpdateOne) SetNillableObservationSourceID(id *uuid.UUID) *AlertDefinitionUpdateOne {
+	if id != nil {
+		_u = _u.SetObservationSourceID(*id)
+	}
+	return _u
+}
+
+// SetObservationSource sets the "observation_source" edge to the ObservationSource entity.
+func (_u *AlertDefinitionUpdateOne) SetObservationSource(v *ObservationSource) *AlertDefinitionUpdateOne {
+	return _u.SetObservationSourceID(v.ID)
+}
+
 // Mutation returns the AlertDefinitionMutation object of the builder.
 func (_u *AlertDefinitionUpdateOne) Mutation() *AlertDefinitionMutation {
 	return _u.mutation
@@ -835,6 +908,12 @@ func (_u *AlertDefinitionUpdateOne) RemoveEpisodes(v ...*AlertEpisode) *AlertDef
 	return _u.RemoveEpisodeIDs(ids...)
 }
 
+// ClearObservationSource clears the "observation_source" edge to the ObservationSource entity.
+func (_u *AlertDefinitionUpdateOne) ClearObservationSource() *AlertDefinitionUpdateOne {
+	_u.mutation.ClearObservationSource()
+	return _u
+}
+
 // Where appends a list predicates to the AlertDefinitionUpdate builder.
 func (_u *AlertDefinitionUpdateOne) Where(ps ...predicate.AlertDefinition) *AlertDefinitionUpdateOne {
 	_u.mutation.Where(ps...)
@@ -884,9 +963,6 @@ func (_u *AlertDefinitionUpdateOne) check() error {
 	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "AlertDefinition.tenant"`)
-	}
-	if _u.mutation.ObservationSourceCleared() && len(_u.mutation.ObservationSourceIDs()) > 0 {
-		return errors.New(`ent: clearing a required unique edge "AlertDefinition.observation_source"`)
 	}
 	return nil
 }
@@ -1098,6 +1174,37 @@ func (_u *AlertDefinitionUpdateOne) sqlSave(ctx context.Context) (_node *AlertDe
 			},
 		}
 		edge.Schema = _u.schemaConfig.AlertEpisode
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.ObservationSourceCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   alertdefinition.ObservationSourceTable,
+			Columns: []string{alertdefinition.ObservationSourceColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(observationsource.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.ObservationSource
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ObservationSourceIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   alertdefinition.ObservationSourceTable,
+			Columns: []string{alertdefinition.ObservationSourceColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(observationsource.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.ObservationSource
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}

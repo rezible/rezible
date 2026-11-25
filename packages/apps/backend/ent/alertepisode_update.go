@@ -260,6 +260,9 @@ func (_u *AlertEpisodeUpdate) check() error {
 	if _u.mutation.AlertDefinitionCleared() && len(_u.mutation.AlertDefinitionIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "AlertEpisode.alert_definition"`)
 	}
+	if _u.mutation.EnvironmentCleared() && len(_u.mutation.EnvironmentIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "AlertEpisode.environment"`)
+	}
 	return nil
 }
 
@@ -690,6 +693,9 @@ func (_u *AlertEpisodeUpdateOne) check() error {
 	}
 	if _u.mutation.AlertDefinitionCleared() && len(_u.mutation.AlertDefinitionIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "AlertEpisode.alert_definition"`)
+	}
+	if _u.mutation.EnvironmentCleared() && len(_u.mutation.EnvironmentIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "AlertEpisode.environment"`)
 	}
 	return nil
 }

@@ -104,6 +104,11 @@ func WebhookTokenHash(v []byte) predicate.Integration {
 	return predicate.Integration(sql.FieldEQ(FieldWebhookTokenHash, v))
 }
 
+// DefaultEnvironmentID applies equality check predicate on the "default_environment_id" field. It's identical to DefaultEnvironmentIDEQ.
+func DefaultEnvironmentID(v uuid.UUID) predicate.Integration {
+	return predicate.Integration(sql.FieldEQ(FieldDefaultEnvironmentID, v))
+}
+
 // TenantIDEQ applies the EQ predicate on the "tenant_id" field.
 func TenantIDEQ(v int) predicate.Integration {
 	return predicate.Integration(sql.FieldEQ(FieldTenantID, v))
@@ -588,6 +593,36 @@ func WebhookTokenHashNotNil() predicate.Integration {
 	return predicate.Integration(sql.FieldNotNull(FieldWebhookTokenHash))
 }
 
+// DefaultEnvironmentIDEQ applies the EQ predicate on the "default_environment_id" field.
+func DefaultEnvironmentIDEQ(v uuid.UUID) predicate.Integration {
+	return predicate.Integration(sql.FieldEQ(FieldDefaultEnvironmentID, v))
+}
+
+// DefaultEnvironmentIDNEQ applies the NEQ predicate on the "default_environment_id" field.
+func DefaultEnvironmentIDNEQ(v uuid.UUID) predicate.Integration {
+	return predicate.Integration(sql.FieldNEQ(FieldDefaultEnvironmentID, v))
+}
+
+// DefaultEnvironmentIDIn applies the In predicate on the "default_environment_id" field.
+func DefaultEnvironmentIDIn(vs ...uuid.UUID) predicate.Integration {
+	return predicate.Integration(sql.FieldIn(FieldDefaultEnvironmentID, vs...))
+}
+
+// DefaultEnvironmentIDNotIn applies the NotIn predicate on the "default_environment_id" field.
+func DefaultEnvironmentIDNotIn(vs ...uuid.UUID) predicate.Integration {
+	return predicate.Integration(sql.FieldNotIn(FieldDefaultEnvironmentID, vs...))
+}
+
+// DefaultEnvironmentIDIsNil applies the IsNil predicate on the "default_environment_id" field.
+func DefaultEnvironmentIDIsNil() predicate.Integration {
+	return predicate.Integration(sql.FieldIsNull(FieldDefaultEnvironmentID))
+}
+
+// DefaultEnvironmentIDNotNil applies the NotNil predicate on the "default_environment_id" field.
+func DefaultEnvironmentIDNotNil() predicate.Integration {
+	return predicate.Integration(sql.FieldNotNull(FieldDefaultEnvironmentID))
+}
+
 // HasTenant applies the HasEdge predicate on the "tenant" edge.
 func HasTenant() predicate.Integration {
 	return predicate.Integration(func(s *sql.Selector) {
@@ -638,6 +673,35 @@ func HasActivityWith(preds ...predicate.IntegrationActivity) predicate.Integrati
 		schemaConfig := internal.SchemaConfigFromContext(s.Context())
 		step.To.Schema = schemaConfig.IntegrationActivity
 		step.Edge.Schema = schemaConfig.IntegrationActivity
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasDefaultEnvironment applies the HasEdge predicate on the "default_environment" edge.
+func HasDefaultEnvironment() predicate.Integration {
+	return predicate.Integration(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, DefaultEnvironmentTable, DefaultEnvironmentColumn),
+		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.Environment
+		step.Edge.Schema = schemaConfig.Integration
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasDefaultEnvironmentWith applies the HasEdge predicate on the "default_environment" edge with a given conditions (other predicates).
+func HasDefaultEnvironmentWith(preds ...predicate.Environment) predicate.Integration {
+	return predicate.Integration(func(s *sql.Selector) {
+		step := newDefaultEnvironmentStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.Environment
+		step.Edge.Schema = schemaConfig.Integration
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
 				p(s)

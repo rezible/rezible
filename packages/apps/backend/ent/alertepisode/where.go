@@ -78,6 +78,16 @@ func AlertDefinitionID(v uuid.UUID) predicate.AlertEpisode {
 	return predicate.AlertEpisode(sql.FieldEQ(FieldAlertDefinitionID, v))
 }
 
+// EnvironmentID applies equality check predicate on the "environment_id" field. It's identical to EnvironmentIDEQ.
+func EnvironmentID(v uuid.UUID) predicate.AlertEpisode {
+	return predicate.AlertEpisode(sql.FieldEQ(FieldEnvironmentID, v))
+}
+
+// EnvironmentSegmentID applies equality check predicate on the "environment_segment_id" field. It's identical to EnvironmentSegmentIDEQ.
+func EnvironmentSegmentID(v uuid.UUID) predicate.AlertEpisode {
+	return predicate.AlertEpisode(sql.FieldEQ(FieldEnvironmentSegmentID, v))
+}
+
 // StartedAt applies equality check predicate on the "started_at" field. It's identical to StartedAtEQ.
 func StartedAt(v time.Time) predicate.AlertEpisode {
 	return predicate.AlertEpisode(sql.FieldEQ(FieldStartedAt, v))
@@ -206,6 +216,56 @@ func AlertDefinitionIDIn(vs ...uuid.UUID) predicate.AlertEpisode {
 // AlertDefinitionIDNotIn applies the NotIn predicate on the "alert_definition_id" field.
 func AlertDefinitionIDNotIn(vs ...uuid.UUID) predicate.AlertEpisode {
 	return predicate.AlertEpisode(sql.FieldNotIn(FieldAlertDefinitionID, vs...))
+}
+
+// EnvironmentIDEQ applies the EQ predicate on the "environment_id" field.
+func EnvironmentIDEQ(v uuid.UUID) predicate.AlertEpisode {
+	return predicate.AlertEpisode(sql.FieldEQ(FieldEnvironmentID, v))
+}
+
+// EnvironmentIDNEQ applies the NEQ predicate on the "environment_id" field.
+func EnvironmentIDNEQ(v uuid.UUID) predicate.AlertEpisode {
+	return predicate.AlertEpisode(sql.FieldNEQ(FieldEnvironmentID, v))
+}
+
+// EnvironmentIDIn applies the In predicate on the "environment_id" field.
+func EnvironmentIDIn(vs ...uuid.UUID) predicate.AlertEpisode {
+	return predicate.AlertEpisode(sql.FieldIn(FieldEnvironmentID, vs...))
+}
+
+// EnvironmentIDNotIn applies the NotIn predicate on the "environment_id" field.
+func EnvironmentIDNotIn(vs ...uuid.UUID) predicate.AlertEpisode {
+	return predicate.AlertEpisode(sql.FieldNotIn(FieldEnvironmentID, vs...))
+}
+
+// EnvironmentSegmentIDEQ applies the EQ predicate on the "environment_segment_id" field.
+func EnvironmentSegmentIDEQ(v uuid.UUID) predicate.AlertEpisode {
+	return predicate.AlertEpisode(sql.FieldEQ(FieldEnvironmentSegmentID, v))
+}
+
+// EnvironmentSegmentIDNEQ applies the NEQ predicate on the "environment_segment_id" field.
+func EnvironmentSegmentIDNEQ(v uuid.UUID) predicate.AlertEpisode {
+	return predicate.AlertEpisode(sql.FieldNEQ(FieldEnvironmentSegmentID, v))
+}
+
+// EnvironmentSegmentIDIn applies the In predicate on the "environment_segment_id" field.
+func EnvironmentSegmentIDIn(vs ...uuid.UUID) predicate.AlertEpisode {
+	return predicate.AlertEpisode(sql.FieldIn(FieldEnvironmentSegmentID, vs...))
+}
+
+// EnvironmentSegmentIDNotIn applies the NotIn predicate on the "environment_segment_id" field.
+func EnvironmentSegmentIDNotIn(vs ...uuid.UUID) predicate.AlertEpisode {
+	return predicate.AlertEpisode(sql.FieldNotIn(FieldEnvironmentSegmentID, vs...))
+}
+
+// EnvironmentSegmentIDIsNil applies the IsNil predicate on the "environment_segment_id" field.
+func EnvironmentSegmentIDIsNil() predicate.AlertEpisode {
+	return predicate.AlertEpisode(sql.FieldIsNull(FieldEnvironmentSegmentID))
+}
+
+// EnvironmentSegmentIDNotNil applies the NotNil predicate on the "environment_segment_id" field.
+func EnvironmentSegmentIDNotNil() predicate.AlertEpisode {
+	return predicate.AlertEpisode(sql.FieldNotNull(FieldEnvironmentSegmentID))
 }
 
 // StartedAtEQ applies the EQ predicate on the "started_at" field.
@@ -387,6 +447,64 @@ func HasAlertDefinitionWith(preds ...predicate.AlertDefinition) predicate.AlertE
 		step := newAlertDefinitionStep()
 		schemaConfig := internal.SchemaConfigFromContext(s.Context())
 		step.To.Schema = schemaConfig.AlertDefinition
+		step.Edge.Schema = schemaConfig.AlertEpisode
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasEnvironment applies the HasEdge predicate on the "environment" edge.
+func HasEnvironment() predicate.AlertEpisode {
+	return predicate.AlertEpisode(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, EnvironmentTable, EnvironmentColumn),
+		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.Environment
+		step.Edge.Schema = schemaConfig.AlertEpisode
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasEnvironmentWith applies the HasEdge predicate on the "environment" edge with a given conditions (other predicates).
+func HasEnvironmentWith(preds ...predicate.Environment) predicate.AlertEpisode {
+	return predicate.AlertEpisode(func(s *sql.Selector) {
+		step := newEnvironmentStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.Environment
+		step.Edge.Schema = schemaConfig.AlertEpisode
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasEnvironmentSegment applies the HasEdge predicate on the "environment_segment" edge.
+func HasEnvironmentSegment() predicate.AlertEpisode {
+	return predicate.AlertEpisode(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, EnvironmentSegmentTable, EnvironmentSegmentColumn),
+		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.EnvironmentSegment
+		step.Edge.Schema = schemaConfig.AlertEpisode
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasEnvironmentSegmentWith applies the HasEdge predicate on the "environment_segment" edge with a given conditions (other predicates).
+func HasEnvironmentSegmentWith(preds ...predicate.EnvironmentSegment) predicate.AlertEpisode {
+	return predicate.AlertEpisode(func(s *sql.Selector) {
+		step := newEnvironmentSegmentStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.EnvironmentSegment
 		step.Edge.Schema = schemaConfig.AlertEpisode
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {

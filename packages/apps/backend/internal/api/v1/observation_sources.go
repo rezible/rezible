@@ -8,15 +8,15 @@ import (
 )
 
 type observationSourcesHandler struct {
-	sources rez.ObservationSourceService
+	situations rez.SituationService
 }
 
-func newObservationSourcesHandler(sources rez.ObservationSourceService) *observationSourcesHandler {
-	return &observationSourcesHandler{sources: sources}
+func newObservationSourcesHandler(situations rez.SituationService) *observationSourcesHandler {
+	return &observationSourcesHandler{situations: situations}
 }
 
 func (h *observationSourcesHandler) SetObservationSourceAttention(ctx context.Context, request *oapi.SetObservationSourceAttentionRequest) (*oapi.SetObservationSourceAttentionResponse, error) {
-	updated, setErr := h.sources.SetObservationSourceAttention(ctx, request.Id, request.Body.Attributes.Level)
+	updated, setErr := h.situations.SetObservationSourceAttention(ctx, request.Id, request.Body.Attributes.Level)
 	if setErr != nil {
 		return nil, oapi.Error(ctx, "set observation source attention", setErr)
 	}

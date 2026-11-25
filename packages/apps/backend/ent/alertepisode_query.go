@@ -18,6 +18,8 @@ import (
 	"github.com/rezible/rezible/ent/alertdefinition"
 	"github.com/rezible/rezible/ent/alertepisode"
 	"github.com/rezible/rezible/ent/alertinstance"
+	"github.com/rezible/rezible/ent/environment"
+	"github.com/rezible/rezible/ent/environmentsegment"
 	"github.com/rezible/rezible/ent/internal"
 	"github.com/rezible/rezible/ent/observationscope"
 	"github.com/rezible/rezible/ent/predicate"
@@ -34,6 +36,8 @@ type AlertEpisodeQuery struct {
 	predicates                []predicate.AlertEpisode
 	withTenant                *TenantQuery
 	withAlertDefinition       *AlertDefinitionQuery
+	withEnvironment           *EnvironmentQuery
+	withEnvironmentSegment    *EnvironmentSegmentQuery
 	withInstances             *AlertInstanceQuery
 	withSituationObservations *SituationObservationQuery
 	withObservationScope      *ObservationScopeQuery
@@ -117,6 +121,56 @@ func (_q *AlertEpisodeQuery) QueryAlertDefinition() *AlertDefinitionQuery {
 		)
 		schemaConfig := _q.schemaConfig
 		step.To.Schema = schemaConfig.AlertDefinition
+		step.Edge.Schema = schemaConfig.AlertEpisode
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryEnvironment chains the current query on the "environment" edge.
+func (_q *AlertEpisodeQuery) QueryEnvironment() *EnvironmentQuery {
+	query := (&EnvironmentClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(alertepisode.Table, alertepisode.FieldID, selector),
+			sqlgraph.To(environment.Table, environment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, alertepisode.EnvironmentTable, alertepisode.EnvironmentColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.Environment
+		step.Edge.Schema = schemaConfig.AlertEpisode
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryEnvironmentSegment chains the current query on the "environment_segment" edge.
+func (_q *AlertEpisodeQuery) QueryEnvironmentSegment() *EnvironmentSegmentQuery {
+	query := (&EnvironmentSegmentClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(alertepisode.Table, alertepisode.FieldID, selector),
+			sqlgraph.To(environmentsegment.Table, environmentsegment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, alertepisode.EnvironmentSegmentTable, alertepisode.EnvironmentSegmentColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.EnvironmentSegment
 		step.Edge.Schema = schemaConfig.AlertEpisode
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -393,6 +447,8 @@ func (_q *AlertEpisodeQuery) Clone() *AlertEpisodeQuery {
 		predicates:                append([]predicate.AlertEpisode{}, _q.predicates...),
 		withTenant:                _q.withTenant.Clone(),
 		withAlertDefinition:       _q.withAlertDefinition.Clone(),
+		withEnvironment:           _q.withEnvironment.Clone(),
+		withEnvironmentSegment:    _q.withEnvironmentSegment.Clone(),
 		withInstances:             _q.withInstances.Clone(),
 		withSituationObservations: _q.withSituationObservations.Clone(),
 		withObservationScope:      _q.withObservationScope.Clone(),
@@ -422,6 +478,28 @@ func (_q *AlertEpisodeQuery) WithAlertDefinition(opts ...func(*AlertDefinitionQu
 		opt(query)
 	}
 	_q.withAlertDefinition = query
+	return _q
+}
+
+// WithEnvironment tells the query-builder to eager-load the nodes that are connected to
+// the "environment" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *AlertEpisodeQuery) WithEnvironment(opts ...func(*EnvironmentQuery)) *AlertEpisodeQuery {
+	query := (&EnvironmentClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withEnvironment = query
+	return _q
+}
+
+// WithEnvironmentSegment tells the query-builder to eager-load the nodes that are connected to
+// the "environment_segment" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *AlertEpisodeQuery) WithEnvironmentSegment(opts ...func(*EnvironmentSegmentQuery)) *AlertEpisodeQuery {
+	query := (&EnvironmentSegmentClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withEnvironmentSegment = query
 	return _q
 }
 
@@ -542,9 +620,11 @@ func (_q *AlertEpisodeQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]
 	var (
 		nodes       = []*AlertEpisode{}
 		_spec       = _q.querySpec()
-		loadedTypes = [5]bool{
+		loadedTypes = [7]bool{
 			_q.withTenant != nil,
 			_q.withAlertDefinition != nil,
+			_q.withEnvironment != nil,
+			_q.withEnvironmentSegment != nil,
 			_q.withInstances != nil,
 			_q.withSituationObservations != nil,
 			_q.withObservationScope != nil,
@@ -582,6 +662,18 @@ func (_q *AlertEpisodeQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]
 	if query := _q.withAlertDefinition; query != nil {
 		if err := _q.loadAlertDefinition(ctx, query, nodes, nil,
 			func(n *AlertEpisode, e *AlertDefinition) { n.Edges.AlertDefinition = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withEnvironment; query != nil {
+		if err := _q.loadEnvironment(ctx, query, nodes, nil,
+			func(n *AlertEpisode, e *Environment) { n.Edges.Environment = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withEnvironmentSegment; query != nil {
+		if err := _q.loadEnvironmentSegment(ctx, query, nodes, nil,
+			func(n *AlertEpisode, e *EnvironmentSegment) { n.Edges.EnvironmentSegment = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -661,6 +753,67 @@ func (_q *AlertEpisodeQuery) loadAlertDefinition(ctx context.Context, query *Ale
 		nodes, ok := nodeids[n.ID]
 		if !ok {
 			return fmt.Errorf(`unexpected foreign-key "alert_definition_id" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
+func (_q *AlertEpisodeQuery) loadEnvironment(ctx context.Context, query *EnvironmentQuery, nodes []*AlertEpisode, init func(*AlertEpisode), assign func(*AlertEpisode, *Environment)) error {
+	ids := make([]uuid.UUID, 0, len(nodes))
+	nodeids := make(map[uuid.UUID][]*AlertEpisode)
+	for i := range nodes {
+		fk := nodes[i].EnvironmentID
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(environment.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "environment_id" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
+func (_q *AlertEpisodeQuery) loadEnvironmentSegment(ctx context.Context, query *EnvironmentSegmentQuery, nodes []*AlertEpisode, init func(*AlertEpisode), assign func(*AlertEpisode, *EnvironmentSegment)) error {
+	ids := make([]uuid.UUID, 0, len(nodes))
+	nodeids := make(map[uuid.UUID][]*AlertEpisode)
+	for i := range nodes {
+		if nodes[i].EnvironmentSegmentID == nil {
+			continue
+		}
+		fk := *nodes[i].EnvironmentSegmentID
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(environmentsegment.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "environment_segment_id" returned %v`, n.ID)
 		}
 		for i := range nodes {
 			assign(nodes[i], n)
@@ -797,6 +950,12 @@ func (_q *AlertEpisodeQuery) querySpec() *sqlgraph.QuerySpec {
 		}
 		if _q.withAlertDefinition != nil {
 			_spec.Node.AddColumnOnce(alertepisode.FieldAlertDefinitionID)
+		}
+		if _q.withEnvironment != nil {
+			_spec.Node.AddColumnOnce(alertepisode.FieldEnvironmentID)
+		}
+		if _q.withEnvironmentSegment != nil {
+			_spec.Node.AddColumnOnce(alertepisode.FieldEnvironmentSegmentID)
 		}
 	}
 	if ps := _q.predicates; len(ps) > 0 {

@@ -10,12 +10,54 @@ import (
 
 	"github.com/rezible/rezible/ent"
 	ad "github.com/rezible/rezible/ent/alertdefinition"
+	"github.com/rezible/rezible/ent/environment"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	knr "github.com/rezible/rezible/ent/knowledgerelationship"
 	"github.com/rezible/rezible/pkg/projections"
 )
 
+// watchedScope is the tenant's production environment, which is watched.
+func (s *ProjectionServiceSuite) watchedScope(ctx context.Context, db rez.Database) rez.EventEnvironmentScope {
+	productionID := s.ProductionEnvironmentID(ctx, db)
+	return rez.EventEnvironmentScope{
+		Resolved: &rez.ResolvedEnvironmentScope{
+			EnvironmentID: productionID,
+			WatchMode:     environment.WatchModeWatched,
+		},
+	}
+}
+
+// passiveScope is a staging environment, which is not watched. Every call returns the same environment.
+func (s *ProjectionServiceSuite) passiveScope(ctx context.Context, db rez.Database) rez.EventEnvironmentScope {
+	queryStaging := db.Client(ctx).Environment.Query().
+		Where(environment.IsProduction(false))
+	stagingID, queryErr := queryStaging.OnlyID(ctx)
+	if ent.IsNotFound(queryErr) {
+		createStaging := db.Client(ctx).Environment.Create().
+			SetDisplayName("Staging").
+			SetIsProduction(false).
+			SetWatchMode(environment.WatchModePassive)
+		var staging *ent.Environment
+		staging, queryErr = createStaging.Save(ctx)
+		if staging != nil {
+			stagingID = staging.ID
+		}
+	}
+	s.Require().NoError(queryErr)
+	return rez.EventEnvironmentScope{
+		Resolved: &rez.ResolvedEnvironmentScope{
+			EnvironmentID: stagingID,
+			WatchMode:     environment.WatchModePassive,
+		},
+	}
+}
+
+// createAlertProjectionEvent stores the notification, in the watched production environment unless the
+// attributes already give it a resolved environment scope or mark it unresolved via a reported value.
 func (s *ProjectionServiceSuite) createAlertProjectionEvent(ctx context.Context, db rez.Database, subjectRef string, occurredAt time.Time, attrs projections.AlertInstanceEventAttributes) *ent.NormalizedEvent {
+	if attrs.EnvironmentScope.Resolved == nil && attrs.EnvironmentScope.Reported.Environment == "" {
+		attrs.EnvironmentScope = s.watchedScope(ctx, db)
+	}
 	encoded, encodeErr := projections.EncodeAttributes(attrs)
 	s.Require().NoError(encodeErr)
 
@@ -126,4 +168,84 @@ func (s *ProjectionServiceSuite) TestAlertEntityCarriesRunbookURL() {
 		"definition":  attrs.Definition,
 		"runbook_url": attrs.RunbookURL,
 	}, alerts[0].State.Properties)
+}
+
+func (s *ProjectionServiceSuite) TestAlertOutsideAWatchedEnvironmentOnlySettlesAnOpenWindow() {
+	startedAt := time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
+	notification := func(state string, envScope rez.EventEnvironmentScope) projections.AlertInstanceEventAttributes {
+		attrs := projections.AlertInstanceEventAttributes{
+			Title:            "Search latency high",
+			State:            state,
+			InstanceID:       "search-latency",
+			Severity:         "warning",
+			StartedAt:        startedAt,
+			EnvironmentScope: envScope,
+			ObservedEntities: []projections.EntityObservation{{
+				Ref:         rez.ProviderResourceRef{Provider: "test", ProviderNamespace: "projection-tests", ResourceRef: "search-api"},
+				Category:    kne.CategoryContainer,
+				Kind:        "service",
+				DisplayName: "Search API",
+			}},
+		}
+		if state == projections.AlertStateResolved {
+			attrs.EndedAt = new(startedAt.Add(5 * time.Minute))
+		}
+		return attrs
+	}
+	unresolved := rez.EventEnvironmentScope{Reported: rez.ReportedEnvironmentScope{Environment: "unknown"}}
+
+	s.Run("records nothing new", func() {
+		ctx, tdb := s.SetupTestDatabase()
+		service := s.projectionService(tdb)
+		for _, state := range []string{projections.AlertStateFiring, projections.AlertStateResolved} {
+			for _, envScope := range []rez.EventEnvironmentScope{s.passiveScope(ctx, tdb), unresolved} {
+				event := s.createAlertProjectionEvent(ctx, tdb, "alert-1", startedAt.Add(time.Minute), notification(state, envScope))
+				_, projectErr := runProjection(ctx, service, event)
+				s.Require().NoError(projectErr, "the notification is a successful no-op")
+			}
+		}
+
+		definitions, definitionsErr := tdb.Client(ctx).AlertDefinition.Query().Count(ctx)
+		s.Require().NoError(definitionsErr)
+		s.Zero(definitions)
+		entities, entitiesErr := tdb.Client(ctx).KnowledgeEntity.Query().Count(ctx)
+		s.Require().NoError(entitiesErr)
+		s.Zero(entities, "the notifications write nothing to the graph")
+	})
+
+	s.Run("a resolution settles the window it pinned", func() {
+		ctx, tdb := s.SetupTestDatabase()
+		service := s.projectionService(tdb)
+		firing := s.createAlertProjectionEvent(ctx, tdb, "alert-1", startedAt.Add(time.Minute), notification(projections.AlertStateFiring, rez.EventEnvironmentScope{}))
+		_, firingErr := runProjection(ctx, service, firing)
+		s.Require().NoError(firingErr)
+		evidenceBefore, beforeErr := tdb.Client(ctx).KnowledgeEvidence.Query().Count(ctx)
+		s.Require().NoError(beforeErr)
+
+		// The alias was removed while the alert fired, so its resolution is unresolved.
+		resolved := s.createAlertProjectionEvent(ctx, tdb, "alert-1", startedAt.Add(5*time.Minute), notification(projections.AlertStateResolved, unresolved))
+		_, resolvedErr := runProjection(ctx, service, resolved)
+		s.Require().NoError(resolvedErr)
+
+		queryWindow := tdb.Client(ctx).AlertInstance.Query().WithEpisode()
+		window, windowErr := queryWindow.Only(ctx)
+		s.Require().NoError(windowErr)
+		s.Require().NotNil(window.ResolvedAt)
+		s.True(startedAt.Add(5 * time.Minute).Equal(*window.ResolvedAt))
+		s.Equal(s.ProductionEnvironmentID(ctx, tdb), window.Edges.Episode.EnvironmentID, "the window stays in its episode's place")
+		evidenceAfter, afterErr := tdb.Client(ctx).KnowledgeEvidence.Query().Count(ctx)
+		s.Require().NoError(afterErr)
+		s.Equal(evidenceBefore, evidenceAfter, "settling writes nothing to the graph")
+
+		later := notification(projections.AlertStateResolved, unresolved)
+		later.EndedAt = new(startedAt.Add(10 * time.Minute))
+		again := s.createAlertProjectionEvent(ctx, tdb, "alert-1", startedAt.Add(10*time.Minute), later)
+		_, againErr := runProjection(ctx, service, again)
+		s.Require().NoError(againErr)
+		queryClosed := tdb.Client(ctx).AlertInstance.Query().WithEvents()
+		closed, closedErr := queryClosed.Only(ctx)
+		s.Require().NoError(closedErr)
+		s.True(window.EndedAt.Equal(*closed.EndedAt), "a closed window is not settled again")
+		s.Len(closed.Edges.Events, 2)
+	})
 }

@@ -5,6 +5,7 @@ import type {
 	SituationBriefDeployment,
 	SituationBriefMergedChange,
 	SituationBriefService,
+	SituationSegment,
 	SituationUnconfirmedMatch,
 } from "$lib/api";
 import {
@@ -59,7 +60,10 @@ export type DeploymentView = {
 	id: string;
 	title: string;
 	deployedAt: string;
-	environment: string;
+	/** "Production · US / Cell 3", "Production", or "Production · segment not stated" where one was observed. */
+	environmentScope: string;
+	/** "May overlap" or "Other segment"; undefined for the same environment scope, or another environment. */
+	relationLabel: string | undefined;
 	status: string;
 	afterOpened: boolean;
 	link: DeploymentLink | undefined;
@@ -72,7 +76,9 @@ export type DeploymentView = {
 export type ServiceChangesView = BriefServiceView & {
 	/** Why the service's changes could not be looked up; undefined when they were. */
 	unavailableReason: string | undefined;
+	/** In the situation's environment, the same segment first, then may overlap, then other segment. */
 	deployments: DeploymentView[];
+	otherEnvironments: DeploymentView[];
 	limits: string[];
 };
 
@@ -102,6 +108,17 @@ const MERGED_CHANGE_LINK_LABELS: Record<SituationBriefMergedChange["link"], stri
 	merge_commit: "Deployed commit",
 	merged_since_previous_deployment: "Merged since the previous deployment",
 	merged_in_lookback: "Merged in the 7 days before; no previous deployment",
+};
+
+/** Only the same environment scope is a match; a deployment that may overlap is never worded as one. */
+const ENVIRONMENT_SCOPE_RELATION_LABELS: Record<
+	SituationBriefDeployment["environmentScopeRelation"],
+	string | undefined
+> = {
+	same: undefined,
+	may_overlap: "May overlap",
+	other_segment: "Other segment",
+	different: undefined,
 };
 
 const UNLINKED_REASONS: Record<SituationBriefDeployment["mergedChangesUnlinked"], string | undefined> = {
@@ -181,12 +198,18 @@ export function changesState(load: BriefLoad): ChangesState {
 			...service,
 			unavailableReason: serviceChanges?.unavailableReason || undefined,
 			deployments: (serviceChanges?.deployments ?? []).map(deploymentView),
+			otherEnvironments: (serviceChanges?.otherEnvironments ?? []).map(deploymentView),
 			limits: serviceChanges?.limits ?? [],
 		};
 	});
 
 	// A service whose changes could not be looked up is shown as such, not as one with nothing found.
-	const found = withChanges.some((service) => service.deployments.length > 0 || service.unavailableReason);
+	const found = withChanges.some(
+		(service) =>
+			service.deployments.length > 0 ||
+			service.otherEnvironments.length > 0 ||
+			service.unavailableReason
+	);
 	if (!found) {
 		return { kind: "nothing_found", window, services };
 	}
@@ -205,7 +228,8 @@ export function deploymentView(deployment: SituationBriefDeployment): Deployment
 		id: deployment.id,
 		title: deploymentTitle(deployment),
 		deployedAt: deployment.deployedAt,
-		environment: deployment.environment,
+		environmentScope: environmentScopeLabel(deployment),
+		relationLabel: ENVIRONMENT_SCOPE_RELATION_LABELS[deployment.environmentScopeRelation],
 		status: deployment.status,
 		afterOpened: deployment.afterOpened,
 		link,
@@ -213,6 +237,22 @@ export function deploymentView(deployment: SituationBriefDeployment): Deployment
 		mergedChangesCut: deployment.mergedChangesCut,
 		unlinkedReason: UNLINKED_REASONS[deployment.mergedChangesUnlinked],
 	};
+}
+
+function environmentScopeLabel(deployment: SituationBriefDeployment) {
+	const environmentName = deployment.environment.displayName;
+	if (deployment.segment) {
+		return `${environmentName} · ${segmentPathLabel(deployment.segment)}`;
+	}
+	if (deployment.environmentScopeRelation === "may_overlap") {
+		return `${environmentName} · segment not stated`;
+	}
+	return environmentName;
+}
+
+/** A segment by its path, as "US / Cell 3". */
+function segmentPathLabel(segment: SituationSegment) {
+	return segment.path.join(" / ");
 }
 
 function deploymentTitle(deployment: SituationBriefDeployment) {
@@ -268,22 +308,20 @@ export function checkedState(report: InvestigationReportAttributes | undefined):
 }
 
 /**
- * "Environment: production", from the normalized names of the environments the situation's alerts named.
- * Undefined while the brief is not loaded, and when no alert named one.
+ * "Environment: Production", the situation's environment, followed by the segments its observations stated:
+ * "Environment: Production · EU, US / Cell 3". Undefined while the brief is not loaded.
  */
 export function environmentLabel(load: BriefLoad): string | undefined {
 	if (load.kind !== "loaded") {
 		return undefined;
 	}
 
-	const environments = load.brief.environments;
-	if (environments.length === 0) {
-		return undefined;
+	const environmentName = load.brief.environment.displayName;
+	const segments = load.brief.segments;
+	if (segments.length === 0) {
+		return `Environment: ${environmentName}`;
 	}
-	if (environments.length === 1) {
-		return `Environment: ${environments[0]}`;
-	}
-	return `Environments: ${environments.join(", ")}`;
+	return `Environment: ${environmentName} · ${segments.map(segmentPathLabel).join(", ")}`;
 }
 
 export function unseenState(load: BriefLoad): UnseenState {

@@ -47,6 +47,10 @@ func (Integration) Fields() []ent.Field {
 			Optional().
 			Nillable().
 			Sensitive(),
+		// DefaultEnvironmentID is the environment the integration's events are in when they report none.
+		field.UUID("default_environment_id", uuid.UUID{}).
+			Optional().
+			Nillable(),
 	}
 }
 
@@ -55,6 +59,10 @@ func (Integration) Edges() []ent.Edge {
 		edge.To("activity", IntegrationActivity.Type).
 			Unique().
 			Annotations(entsql.OnDelete(entsql.Cascade)),
+		edge.To("default_environment", Environment.Type).
+			Field("default_environment_id").
+			Unique().
+			Annotations(entsql.OnDelete(entsql.NoAction)),
 	}
 }
 
@@ -67,6 +75,7 @@ func (Integration) Indexes() []ent.Index {
 			StorageKey("integrations_webhook_token_hash_key"),
 		// A webhook delivery finds its integration by token alone.
 		index.Fields("webhook_token_hash"),
+		index.Fields("default_environment_id"),
 	}
 }
 

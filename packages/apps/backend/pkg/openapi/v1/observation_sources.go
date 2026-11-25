@@ -42,7 +42,7 @@ func ObservationSourceFromEnt(source *ent.ObservationSource) ObservationSource {
 	return ObservationSource{
 		Id: source.ID,
 		Attributes: ObservationSourceAttributes{
-			Kind:      source.Kind.String(),
+			Kind:      string(source.Kind()),
 			Attention: ObservationSourceAttentionFromEnt(source),
 		},
 	}

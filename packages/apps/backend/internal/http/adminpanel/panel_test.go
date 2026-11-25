@@ -35,6 +35,7 @@ var testPanelConfig = rez.AdminPanelConfig{Username: "staff", Password: "secret"
 func (s *PanelSuite) createSituation(ctx context.Context, db rez.Database, number int, raisedAt, closedAt *time.Time) *ent.Situation {
 	create := db.Client(ctx).Situation.Create().
 		SetNumber(number).
+		SetEnvironmentID(s.ProductionEnvironmentID(ctx, db)).
 		SetTitle("Situation " + strconv.Itoa(number)).
 		SetOpenedAt(time.Now().Add(-time.Hour)).
 		SetNillableRaisedAt(raisedAt).

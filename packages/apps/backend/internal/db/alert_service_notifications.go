@@ -20,8 +20,11 @@ import (
 	ale "github.com/rezible/rezible/ent/alertepisode"
 	ali "github.com/rezible/rezible/ent/alertinstance"
 	aie "github.com/rezible/rezible/ent/alertinstanceevent"
+	envsegment "github.com/rezible/rezible/ent/environmentsegment"
+	ksa "github.com/rezible/rezible/ent/knowledgesubjectalias"
 	nev "github.com/rezible/rezible/ent/normalizedevent"
 	obsrc "github.com/rezible/rezible/ent/observationsource"
+	"github.com/rezible/rezible/ent/predicate"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/rezible/rezible/pkg/projections"
@@ -43,10 +46,6 @@ type alertNotification struct {
 }
 
 func newAlertNotification(params rez.RecordAlertInstanceParams) (*alertNotification, error) {
-	event := params.Event
-	if event == nil || event.ID == uuid.Nil {
-		return nil, fmt.Errorf("%w: normalized event is required", errs.ErrInvalidInput)
-	}
 	if params.Definition.KnowledgeEntityID == uuid.Nil {
 		return nil, fmt.Errorf("%w: alert definition knowledge entity is required", errs.ErrInvalidInput)
 	}
@@ -56,10 +55,25 @@ func newAlertNotification(params rez.RecordAlertInstanceParams) (*alertNotificat
 	if timeout := params.Definition.ResolutionTimeoutSeconds; timeout != nil && *timeout < 0 {
 		return nil, fmt.Errorf("%w: alert resolution timeout must not be negative", errs.ErrInvalidInput)
 	}
-	if params.Instance.StartedAt.IsZero() {
+	if params.Instance.EnvironmentID == uuid.Nil {
+		return nil, fmt.Errorf("%w: alert environment is required", errs.ErrInvalidInput)
+	}
+	n, validateErr := newAlertWindowNotification(params.Event, params.Instance)
+	if validateErr != nil {
+		return nil, validateErr
+	}
+	n.definition = params.Definition
+	return n, nil
+}
+
+// newAlertWindowNotification validates what a notification says about its window.
+func newAlertWindowNotification(event *ent.NormalizedEvent, instance rez.AlertInstanceValues) (*alertNotification, error) {
+	if event == nil || event.ID == uuid.Nil {
+		return nil, fmt.Errorf("%w: normalized event is required", errs.ErrInvalidInput)
+	}
+	if instance.StartedAt.IsZero() {
 		return nil, fmt.Errorf("%w: alert window start is required", errs.ErrInvalidInput)
 	}
-	instance := params.Instance
 	if instance.Severity == "" {
 		instance.Severity = schematypes.SignalSeverityUnknown
 	}
@@ -82,7 +96,6 @@ func newAlertNotification(params rez.RecordAlertInstanceParams) (*alertNotificat
 	return &alertNotification{
 		event:       event,
 		occurredAt:  occurredAt,
-		definition:  params.Definition,
 		instance:    instance,
 		instanceKey: projections.AlertInstanceKey(instance.InstanceID, instance.Labels),
 		start:       start,
@@ -130,9 +143,66 @@ func (s *AlertService) RecordAlertInstance(ctx context.Context, params rez.Recor
 	})
 }
 
+func (s *AlertService) SettleAlertWindow(ctx context.Context, params rez.SettleAlertWindowParams) error {
+	n, validateErr := newAlertWindowNotification(params.Event, params.Instance)
+	if validateErr != nil {
+		return validateErr
+	}
+	if n.instance.Firing {
+		return nil
+	}
+	return s.db.WithTx(ctx, func(ctx context.Context, tx *ent.Client) error {
+		queryAlias := tx.KnowledgeSubjectAlias.Query().
+			Where(
+				ksa.SubjectKindEQ(ksa.SubjectKindEntity),
+				ksa.Provider(params.DefinitionRef.Provider),
+				ksa.ProviderNamespace(params.DefinitionRef.ProviderNamespace),
+				ksa.ProviderResourceRef(params.DefinitionRef.ResourceRef),
+			)
+		alias, aliasErr := queryAlias.Only(ctx)
+		if aliasErr != nil {
+			if ent.IsNotFound(aliasErr) {
+				return nil
+			}
+			return fmt.Errorf("query alert definition alias: %w", aliasErr)
+		}
+		if alias.EntityID == nil {
+			return nil
+		}
+		entityID, canonicalErr := ent.CanonicalKnowledgeEntityID(ctx, tx, *alias.EntityID)
+		if canonicalErr != nil {
+			return fmt.Errorf("resolve alert definition entity: %w", canonicalErr)
+		}
+		definition, lockErr := s.lockAlertDefinition(ctx, ald.KnowledgeEntityID(entityID))
+		if lockErr != nil {
+			if ent.IsNotFound(lockErr) {
+				return nil
+			}
+			return fmt.Errorf("lock alert definition: %w", lockErr)
+		}
+		window, windowErr := s.queryAlertWindow(ctx, definition, n)
+		if windowErr != nil {
+			if ent.IsNotFound(windowErr) {
+				return nil
+			}
+			return windowErr
+		}
+		if window.EndedAt != nil {
+			return nil
+		}
+		if _, updateErr := s.updateAlertWindow(ctx, window, n); updateErr != nil {
+			return updateErr
+		}
+		if linkErr := s.linkAlertWindowEvent(ctx, window.ID, n.event.ID); linkErr != nil {
+			return fmt.Errorf("link alert window event: %w", linkErr)
+		}
+		return s.storeAlertEpisodeState(ctx, definition, window.AlertEpisodeID, true)
+	})
+}
+
 // upsertAndLockAlertDefinition locks the definition for the notification's knowledge entity, creating it with
-// its observation source if it does not exist yet. When creation loses a concurrent upsert, the new source is
-// deleted in the same transaction, so no orphan remains.
+// its observation source if it does not exist yet. The source is created under the definition's lock, so a
+// concurrent upsert of the same definition creates no second source.
 func (s *AlertService) upsertAndLockAlertDefinition(ctx context.Context, n *alertNotification) (*ent.AlertDefinition, error) {
 	existing, existingErr := s.lockAlertDefinition(ctx, ald.KnowledgeEntityID(n.definition.KnowledgeEntityID))
 	if existingErr == nil {
@@ -147,12 +217,7 @@ func (s *AlertService) upsertAndLockAlertDefinition(ctx context.Context, n *aler
 		timeoutSeconds = *n.definition.ResolutionTimeoutSeconds
 	}
 	client := s.db.Client(ctx)
-	source, sourceErr := client.ObservationSource.Create().SetKind(obsrc.KindAlertDefinition).Save(ctx)
-	if sourceErr != nil {
-		return nil, fmt.Errorf("create alert definition observation source: %w", sourceErr)
-	}
 	createDefinition := client.AlertDefinition.Create().
-		SetObservationSourceID(source.ID).
 		SetKnowledgeEntityID(n.definition.KnowledgeEntityID).
 		SetTitle(n.definition.Title).
 		SetDescription(n.definition.Description).
@@ -176,10 +241,13 @@ func (s *AlertService) upsertAndLockAlertDefinition(ctx context.Context, n *aler
 	if lockErr != nil {
 		return nil, lockErr
 	}
-	if definition.ObservationSourceID != source.ID {
-		if deleteErr := client.ObservationSource.DeleteOneID(source.ID).Exec(ctx); deleteErr != nil {
-			return nil, fmt.Errorf("delete unused alert definition observation source: %w", deleteErr)
-		}
+	// The definition may have been created by a concurrent upsert, which created its source too.
+	createSource := client.ObservationSource.Create().
+		SetAlertDefinitionID(definition.ID).
+		OnConflictColumns(obsrc.FieldAlertDefinitionID).
+		Ignore()
+	if sourceErr := createSource.Exec(ctx); sourceErr != nil {
+		return nil, fmt.Errorf("create alert definition observation source: %w", sourceErr)
 	}
 	return definition, nil
 }
@@ -203,11 +271,23 @@ func (s *AlertService) applyAlertDefinitionMetadata(ctx context.Context, definit
 	return update.Save(ctx)
 }
 
-// recordAlertWindow applies the notification to its window, creating the window on its first
-// notification. Each stored value is an aggregate, so the result does not depend on arrival order.
+// recordAlertWindow applies the notification to its window, creating the window on its first notification.
+// An existing window keeps its episode and so its place. Each stored value is an aggregate, so the result does
+// not depend on arrival order.
 func (s *AlertService) recordAlertWindow(ctx context.Context, definition *ent.AlertDefinition, n *alertNotification) (*ent.AlertInstance, error) {
-	client := s.db.Client(ctx)
-	queryWindow := client.AlertInstance.Query().
+	window, queryErr := s.queryAlertWindow(ctx, definition, n)
+	if queryErr != nil {
+		if ent.IsNotFound(queryErr) {
+			return s.createAlertWindow(ctx, definition, n)
+		}
+		return nil, queryErr
+	}
+	return s.updateAlertWindow(ctx, window, n)
+}
+
+// queryAlertWindow returns the definition's window the notification belongs to, in any episode.
+func (s *AlertService) queryAlertWindow(ctx context.Context, definition *ent.AlertDefinition, n *alertNotification) (*ent.AlertInstance, error) {
+	queryWindow := s.db.Client(ctx).AlertInstance.Query().
 		Where(
 			ali.InstanceKey(n.instanceKey),
 			ali.FiredAt(n.start),
@@ -216,11 +296,15 @@ func (s *AlertService) recordAlertWindow(ctx context.Context, definition *ent.Al
 	window, queryErr := queryWindow.Only(ctx)
 	if queryErr != nil {
 		if ent.IsNotFound(queryErr) {
-			return s.createAlertWindow(ctx, definition, n)
+			return nil, queryErr
 		}
 		return nil, fmt.Errorf("query alert window: %w", queryErr)
 	}
+	return window, nil
+}
 
+func (s *AlertService) updateAlertWindow(ctx context.Context, window *ent.AlertInstance, n *alertNotification) (*ent.AlertInstance, error) {
+	client := s.db.Client(ctx)
 	peak := window.Severity
 	if n.instance.Severity.Compare(peak) > 0 {
 		peak = n.instance.Severity
@@ -242,7 +326,6 @@ func (s *AlertService) recordAlertWindow(ctx context.Context, definition *ent.Al
 	}
 	if newest == nil || n.isAtLeast(newest.OccurredAt, newest.ProviderEventRef) {
 		update.SetLabels(n.instance.Labels).
-			SetEnvironment(n.instance.Environment).
 			SetSummary(n.instance.Summary)
 	}
 	updated, updateErr := update.Save(ctx)
@@ -270,12 +353,12 @@ func (s *AlertService) createAlertWindow(ctx context.Context, definition *ent.Al
 		}
 	}
 
-	episode, episodeErr := s.overlappingAlertEpisode(ctx, definition, n.start, end)
+	episode, episodeErr := s.overlappingAlertEpisode(ctx, definition, n, end)
 	if episodeErr != nil {
 		return nil, episodeErr
 	}
 	if episode == nil {
-		created, createErr := s.createAlertEpisode(ctx, definition, n.start)
+		created, createErr := s.createAlertEpisode(ctx, definition, n)
 		if createErr != nil {
 			return nil, createErr
 		}
@@ -293,7 +376,6 @@ func (s *AlertService) createAlertWindow(ctx context.Context, definition *ent.Al
 		SetInstanceKey(n.instanceKey).
 		SetGroupingKey(projections.AlertGroupingKey(episode.IdentityGroupLabels, n.instance.Labels, n.instanceKey)).
 		SetLabels(n.instance.Labels).
-		SetEnvironment(n.instance.Environment).
 		SetSummary(n.instance.Summary).
 		SetSeverity(n.instance.Severity).
 		SetFiredAt(n.start).
@@ -306,15 +388,20 @@ func (s *AlertService) createAlertWindow(ctx context.Context, definition *ent.Al
 	return created, nil
 }
 
-// overlappingAlertEpisode is the earliest of the definition's episodes holding a window that overlaps
-// [start, end + grace], or nil. A window ends at its effective end, otherwise at its timeout when the
-// definition has one, otherwise never; a nil end is open-ended.
-func (s *AlertService) overlappingAlertEpisode(ctx context.Context, definition *ent.AlertDefinition, start time.Time, end *time.Time) (*ent.AlertEpisode, error) {
+// overlappingAlertEpisode is the earliest of the definition's episodes in the notification's place holding a
+// window that overlaps [start, end + grace], or nil. A window ends at its effective end, otherwise at its
+// timeout when the definition has one, otherwise never; a nil end is open-ended.
+func (s *AlertService) overlappingAlertEpisode(ctx context.Context, definition *ent.AlertDefinition, n *alertNotification, end *time.Time) (*ent.AlertEpisode, error) {
 	grace := s.cfg.FlapGrace
 	timeout := time.Duration(definition.ResolutionTimeoutSeconds) * time.Second
+	start := n.start
 	queryCandidates := s.db.Client(ctx).AlertInstance.Query().
 		Where(
-			ali.HasEpisodeWith(ale.AlertDefinitionID(definition.ID)),
+			ali.HasEpisodeWith(
+				ale.AlertDefinitionID(definition.ID),
+				ale.EnvironmentID(n.instance.EnvironmentID),
+				s.episodeSegment(n.instance.EnvironmentSegmentID),
+			),
 			ali.Or(ali.EndedAtIsNil(), ali.EndedAtGTE(start.Add(-grace))),
 		).
 		WithEpisode()
@@ -346,10 +433,33 @@ func (s *AlertService) overlappingAlertEpisode(ctx context.Context, definition *
 	}), nil
 }
 
-func (s *AlertService) createAlertEpisode(ctx context.Context, definition *ent.AlertDefinition, startedAt time.Time) (*ent.AlertEpisode, error) {
+// episodeSegment selects episodes in the segment, where no segment matches only no segment.
+func (s *AlertService) episodeSegment(segmentID *uuid.UUID) predicate.AlertEpisode {
+	if segmentID == nil {
+		return ale.EnvironmentSegmentIDIsNil()
+	}
+	return ale.EnvironmentSegmentID(*segmentID)
+}
+
+func (s *AlertService) createAlertEpisode(ctx context.Context, definition *ent.AlertDefinition, n *alertNotification) (*ent.AlertEpisode, error) {
+	if n.instance.EnvironmentSegmentID != nil {
+		// A fact's segment is in the fact's environment, checked as the episode is inserted. Segments never
+		// move, so the check holds once made.
+		querySegment := s.db.Client(ctx).EnvironmentSegment.Query().
+			Where(envsegment.ID(*n.instance.EnvironmentSegmentID), envsegment.EnvironmentID(n.instance.EnvironmentID))
+		inEnvironment, segmentErr := querySegment.Exist(ctx)
+		if segmentErr != nil {
+			return nil, fmt.Errorf("query alert segment: %w", segmentErr)
+		}
+		if !inEnvironment {
+			return nil, fmt.Errorf("%w: the alert's segment is not in its environment", errs.ErrInvalidInput)
+		}
+	}
 	createEpisode := s.db.Client(ctx).AlertEpisode.Create().
 		SetAlertDefinitionID(definition.ID).
-		SetStartedAt(startedAt)
+		SetEnvironmentID(n.instance.EnvironmentID).
+		SetNillableEnvironmentSegmentID(n.instance.EnvironmentSegmentID).
+		SetStartedAt(n.start)
 	if len(definition.IdentityGroupLabels) > 0 {
 		createEpisode.SetIdentityGroupLabels(definition.IdentityGroupLabels)
 	}

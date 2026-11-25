@@ -15,6 +15,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/changepoint"
 	"github.com/rezible/rezible/ent/changepointinvolvement"
+	"github.com/rezible/rezible/ent/environment"
+	"github.com/rezible/rezible/ent/environmentsegment"
 	"github.com/rezible/rezible/ent/normalizedevent"
 	"github.com/rezible/rezible/ent/tenant"
 )
@@ -97,6 +99,34 @@ func (_c *ChangePointCreate) SetLatestEventID(v uuid.UUID) *ChangePointCreate {
 	return _c
 }
 
+// SetEnvironmentID sets the "environment_id" field.
+func (_c *ChangePointCreate) SetEnvironmentID(v uuid.UUID) *ChangePointCreate {
+	_c.mutation.SetEnvironmentID(v)
+	return _c
+}
+
+// SetNillableEnvironmentID sets the "environment_id" field if the given value is not nil.
+func (_c *ChangePointCreate) SetNillableEnvironmentID(v *uuid.UUID) *ChangePointCreate {
+	if v != nil {
+		_c.SetEnvironmentID(*v)
+	}
+	return _c
+}
+
+// SetEnvironmentSegmentID sets the "environment_segment_id" field.
+func (_c *ChangePointCreate) SetEnvironmentSegmentID(v uuid.UUID) *ChangePointCreate {
+	_c.mutation.SetEnvironmentSegmentID(v)
+	return _c
+}
+
+// SetNillableEnvironmentSegmentID sets the "environment_segment_id" field if the given value is not nil.
+func (_c *ChangePointCreate) SetNillableEnvironmentSegmentID(v *uuid.UUID) *ChangePointCreate {
+	if v != nil {
+		_c.SetEnvironmentSegmentID(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *ChangePointCreate) SetID(v uuid.UUID) *ChangePointCreate {
 	_c.mutation.SetID(v)
@@ -134,6 +164,16 @@ func (_c *ChangePointCreate) AddInvolvement(v ...*ChangePointInvolvement) *Chang
 		ids[i] = v[i].ID
 	}
 	return _c.AddInvolvementIDs(ids...)
+}
+
+// SetEnvironment sets the "environment" edge to the Environment entity.
+func (_c *ChangePointCreate) SetEnvironment(v *Environment) *ChangePointCreate {
+	return _c.SetEnvironmentID(v.ID)
+}
+
+// SetEnvironmentSegment sets the "environment_segment" edge to the EnvironmentSegment entity.
+func (_c *ChangePointCreate) SetEnvironmentSegment(v *EnvironmentSegment) *ChangePointCreate {
+	return _c.SetEnvironmentSegmentID(v.ID)
 }
 
 // Mutation returns the ChangePointMutation object of the builder.
@@ -365,6 +405,42 @@ func (_c *ChangePointCreate) createSpec() (*ChangePoint, *sqlgraph.CreateSpec) {
 		}
 		_spec.Edges = append(_spec.Edges, edge)
 	}
+	if nodes := _c.mutation.EnvironmentIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   changepoint.EnvironmentTable,
+			Columns: []string{changepoint.EnvironmentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(environment.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.ChangePoint
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.EnvironmentID = &nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.EnvironmentSegmentIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   changepoint.EnvironmentSegmentTable,
+			Columns: []string{changepoint.EnvironmentSegmentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(environmentsegment.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.ChangePoint
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.EnvironmentSegmentID = &nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
 	return _node, _spec
 }
 
@@ -496,6 +572,12 @@ func (u *ChangePointUpsertOne) UpdateNewValues() *ChangePointUpsertOne {
 		}
 		if _, exists := u.create.mutation.Kind(); exists {
 			s.SetIgnore(changepoint.FieldKind)
+		}
+		if _, exists := u.create.mutation.EnvironmentID(); exists {
+			s.SetIgnore(changepoint.FieldEnvironmentID)
+		}
+		if _, exists := u.create.mutation.EnvironmentSegmentID(); exists {
+			s.SetIgnore(changepoint.FieldEnvironmentSegmentID)
 		}
 	}))
 	return u
@@ -781,6 +863,12 @@ func (u *ChangePointUpsertBulk) UpdateNewValues() *ChangePointUpsertBulk {
 			}
 			if _, exists := b.mutation.Kind(); exists {
 				s.SetIgnore(changepoint.FieldKind)
+			}
+			if _, exists := b.mutation.EnvironmentID(); exists {
+				s.SetIgnore(changepoint.FieldEnvironmentID)
+			}
+			if _, exists := b.mutation.EnvironmentSegmentID(); exists {
+				s.SetIgnore(changepoint.FieldEnvironmentSegmentID)
 			}
 		}
 	}))

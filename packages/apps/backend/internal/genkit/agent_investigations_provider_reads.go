@@ -21,6 +21,7 @@ import (
 	ksa "github.com/rezible/rezible/ent/knowledgesubjectalias"
 	"github.com/rezible/rezible/ent/predicate"
 	rezai "github.com/rezible/rezible/pkg/ai"
+	"github.com/rezible/rezible/pkg/environments"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/projections"
@@ -39,7 +40,7 @@ func (i *investigationInvocation) listServices(ctx context.Context, input rezai.
 	if pageErr != nil {
 		return nil, pageErr
 	}
-	name := projections.NormalizeServiceName(input.Name)
+	name := projections.NormalizeString(input.Name)
 	if name == "" && strings.TrimSpace(input.Name) != "" {
 		return nil, fmt.Errorf("%w: name %q has no name once normalized", errs.ErrInvalidInput, input.Name)
 	}
@@ -90,11 +91,15 @@ func (i *investigationInvocation) listChanges(ctx context.Context, input rezai.L
 	if rangeErr != nil {
 		return nil, rangeErr
 	}
+	envScope, scopeErr := i.parseEnvironmentScope(input.Environment, input.Segments)
+	if scopeErr != nil {
+		return nil, scopeErr
+	}
 	params := rez.ListServiceChangesParams{
-		ServiceEntityID: service.ID,
-		Start:           start,
-		End:             end,
-		Environment:     input.Environment,
+		ServiceEntityID:  service.ID,
+		Start:            start,
+		End:              end,
+		EnvironmentScope: envScope,
 	}
 	changes, changesErr := i.changePoints.ListServiceChanges(ctx, params)
 	if changesErr != nil {
@@ -102,7 +107,7 @@ func (i *investigationInvocation) listChanges(ctx context.Context, input rezai.L
 	}
 
 	var lines []string
-	for _, deployment := range changes.Deployments {
+	for _, deployment := range slices.Concat(changes.Deployments, changes.OtherEnvironments) {
 		lines = append(lines, i.renderDeploymentLine(deployment))
 		for _, change := range deployment.MergedChanges {
 			lines = append(lines, "  "+i.renderMergedChangeLine(change))
@@ -120,16 +125,72 @@ func (i *investigationInvocation) listChanges(ctx context.Context, input rezai.L
 	return &rezai.TextToolResult{Text: limitedAnalysisResultText(strings.Join(lines, "\n"), "")}, nil
 }
 
+// parseEnvironmentScope reads list_changes' environment scope: an environment ref and segment refs, with ""
+// for one not stated. No environment is no scope.
+func (i *investigationInvocation) parseEnvironmentScope(environmentRef string, segmentRefs []string) (*rez.EnvironmentScope, error) {
+	if environmentRef == "" {
+		if len(segmentRefs) > 0 {
+			return nil, fmt.Errorf("%w: segments need an environment", errs.ErrInvalidInput)
+		}
+		return nil, nil
+	}
+	environmentID, resolveErr := i.resolveRef(environmentRef)
+	if resolveErr != nil {
+		return nil, fmt.Errorf("environment: %w", resolveErr)
+	}
+	envScope := &rez.EnvironmentScope{EnvironmentID: environmentID}
+	for _, ref := range segmentRefs {
+		if strings.TrimSpace(ref) == "" {
+			envScope.SegmentIDs = append(envScope.SegmentIDs, uuid.Nil)
+			continue
+		}
+		segmentID, segmentErr := i.resolveRef(ref)
+		if segmentErr != nil {
+			return nil, fmt.Errorf("segment: %w", segmentErr)
+		}
+		envScope.SegmentIDs = append(envScope.SegmentIDs, segmentID)
+	}
+	return envScope, nil
+}
+
+// formatSegmentRefs formats an environment scope's segments as list_changes reads them, "" for one not stated.
+func (i *investigationInvocation) formatSegmentRefs(segmentIDs []uuid.UUID) []string {
+	refs := make([]string, len(segmentIDs))
+	for index, id := range segmentIDs {
+		if id != uuid.Nil {
+			refs[index] = i.formatRef(id)
+		}
+	}
+	return refs
+}
+
 func (i *investigationInvocation) renderDeploymentLine(deployment rez.ServiceDeployment) string {
+	point := deployment.Deployment.ChangePoint
+	environmentName := ""
+	if point.Edges.Environment != nil {
+		environmentName = point.Edges.Environment.DisplayName
+	}
+	var segmentPath []string
+	if deployment.Segment != nil {
+		segmentPath = deployment.Segment.Path
+	}
 	fields := []string{
 		"deployment " + i.formatRef(deployment.Deployment.Involvement.EvidenceID),
 		"deployed_at=" + deployment.DeployedAt.UTC().Format(time.RFC3339Nano),
-		"environment=" + deployment.Environment,
-		"status=" + deployment.Status,
-		"commit=" + deployment.Sha,
-		"version=" + deployment.Version,
-		"url=" + deployment.URL,
+		fmt.Sprintf("environment_scope=%q", limitedAnalysisDescription(environments.EnvironmentScopeLabel(environmentName, segmentPath, deployment.Relation))),
 	}
+	if deployment.Segment != nil {
+		fields = append(fields, "segment="+i.formatRef(deployment.Segment.ID))
+	}
+	if deployment.Relation != "" {
+		fields = append(fields, "relation="+string(deployment.Relation))
+	}
+	fields = append(fields,
+		"status="+deployment.Status,
+		"commit="+deployment.Sha,
+		"version="+deployment.Version,
+		"url="+deployment.URL,
+	)
 	switch {
 	case deployment.RepositoryEntityID == nil:
 		fields = append(fields, "repository=none (no merged changes can be linked)")
@@ -262,7 +323,7 @@ func (i *investigationInvocation) countLogs(ctx context.Context, input rezai.Cou
 // source reporting it as a rule, and the range with how its defaults were cut.
 type signalMetricRead struct {
 	alertID    uuid.UUID
-	metric     *rez.AlertEpisodeMetric
+	metric     *rez.ObservationMetric
 	source     *integrations.MetricSource
 	start, end time.Time
 	limits     []string
@@ -278,7 +339,7 @@ func (i *investigationInvocation) readSignalMetric(ctx context.Context, input re
 		Start:     target.start,
 		End:       target.end,
 		Step:      time.Duration(math.Ceil(target.end.Sub(target.start).Seconds()/rezai.SignalMetricPoints)) * time.Second,
-		KeepFirst: target.metric.FiringLabels,
+		KeepFirst: target.metric.ActiveLabels,
 	}
 	if validateErr := params.Validate(); validateErr != nil {
 		return nil, validateErr
@@ -360,7 +421,7 @@ func signalMetricItems(series []rezai.SignalMetricSeries) []rezai.ProviderReadIt
 // the rest of the turn.
 func (i *investigationInvocation) prepareSignalMetricRead(ctx context.Context, input rezai.ReadSignalMetricArgs) (*signalMetricRead, error) {
 	alertID, resolveErr := i.resolveRef(input.Signal)
-	episodeID, observed := i.situationAlerts[alertID]
+	observation, observed := i.metricSources[alertID]
 	if resolveErr != nil || !observed {
 		return nil, rezai.Refusal("That ref is not an alert of this situation.")
 	}
@@ -368,9 +429,9 @@ func (i *investigationInvocation) prepareSignalMetricRead(ctx context.Context, i
 		return nil, refusal
 	}
 
-	metric, metricErr := i.alerts.GetAlertEpisodeMetric(ctx, episodeID)
+	metric, metricErr := i.situations.ReadObservationMetric(ctx, observation)
 	if metricErr != nil {
-		return nil, fmt.Errorf("read alert episode: %w", metricErr)
+		return nil, fmt.Errorf("read alert observation metric: %w", metricErr)
 	}
 	if metric.Expression == "" {
 		refusal := rezai.Refusal("This alert's source states no expression for this episode, so its metric cannot be read.")
@@ -383,7 +444,7 @@ func (i *investigationInvocation) prepareSignalMetricRead(ctx context.Context, i
 	if rangeErr != nil {
 		return nil, rangeErr
 	}
-	source, lookupErr := integrations.LookupAlertingRuleSource(ctx, i.integrations, metric.AlertName, metric.Expression)
+	source, lookupErr := integrations.LookupAlertingRuleSource(ctx, i.integrations, metric.SourceName, metric.Expression)
 	if lookupErr != nil {
 		return nil, i.refuseSignalMetric(alertID, signalMetricSourceRefusal(lookupErr))
 	}
@@ -411,7 +472,7 @@ func signalMetricSourceRefusal(lookupErr error) error {
 // follows the provider read window and range rules; an omitted start is SignalMetricLeadIn before the episode
 // first fired and an omitted end is when it closed, or now, both cut to the window. A range longer than the
 // limit keeps the part next to a supplied endpoint, or the last part when neither was supplied.
-func (i *investigationInvocation) signalMetricRange(metric *rez.AlertEpisodeMetric, rawStart, rawEnd string) (time.Time, time.Time, []string, error) {
+func (i *investigationInvocation) signalMetricRange(metric *rez.ObservationMetric, rawStart, rawEnd string) (time.Time, time.Time, []string, error) {
 	start, startErr := i.parseOptionalTime("start", rawStart)
 	if startErr != nil {
 		return time.Time{}, time.Time{}, nil, startErr
@@ -439,8 +500,8 @@ func (i *investigationInvocation) signalMetricRange(metric *rez.AlertEpisodeMetr
 	}
 	if rawEnd == "" {
 		end = i.clock.Now()
-		if metric.ClosedAt != nil {
-			end = *metric.ClosedAt
+		if metric.FinishedAt != nil {
+			end = *metric.FinishedAt
 		}
 		if end.After(windowEnd) {
 			end = windowEnd
@@ -614,7 +675,7 @@ func (i *investigationInvocation) resolveService(ctx context.Context, value stri
 		return service, nil
 	}
 
-	name := projections.NormalizeServiceName(value)
+	name := projections.NormalizeString(value)
 	if name == "" {
 		return nil, fmt.Errorf("%w: service %q is not a ref and has no name once normalized", errs.ErrInvalidInput, value)
 	}

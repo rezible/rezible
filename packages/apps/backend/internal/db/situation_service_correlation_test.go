@@ -42,10 +42,11 @@ func (s *SituationServiceSuite) resolve(ctx context.Context, tdb rez.Database, h
 			Title:             definition,
 		},
 		Instance: rez.AlertInstanceValues{
-			InstanceID: definition,
-			Severity:   schematypes.SignalSeverityCritical,
-			StartedAt:  situationTestStart.Add(time.Duration(start) * time.Minute),
-			EndedAt:    &endedAt,
+			InstanceID:    definition,
+			EnvironmentID: s.ProductionEnvironmentID(ctx, tdb),
+			Severity:      schematypes.SignalSeverityCritical,
+			StartedAt:     situationTestStart.Add(time.Duration(start) * time.Minute),
+			EndedAt:       &endedAt,
 		},
 	}
 	_, recordErr := h.alerts.RecordAlertInstance(ctx, params)
@@ -96,6 +97,32 @@ func (s *SituationServiceSuite) TestCorrelationBySharedEntity() {
 	memberships, countErr := tdb.Client(ctx).SituationObservation.Query().Count(ctx)
 	s.Require().NoError(countErr)
 	s.Equal(2, memberships)
+}
+
+func (s *SituationServiceSuite) TestCorrelationStaysWithinAnEnvironment() {
+	ctx, tdb := s.SetupTestDatabase()
+	h := s.newFixture(tdb)
+	checkout := s.entityRef(kne.CategoryContainer, "checkout")
+
+	production := s.ProductionEnvironmentID(ctx, tdb)
+	h.segmentID = new(s.CreateEnvironmentSegment(ctx, tdb, production, nil, "EU"))
+	europe := s.alertEpisode(ctx, tdb, h, "checkout-errors", 5, checkout)
+	s.processNotified(ctx, h)
+	h.segmentID = new(s.CreateEnvironmentSegment(ctx, tdb, production, nil, "US"))
+	america := s.alertEpisode(ctx, tdb, h, "checkout-latency", 6, checkout)
+	s.processNotified(ctx, h)
+	h.environmentID = s.stagingEnvironment(ctx, tdb)
+	h.segmentID = nil
+	staging := s.alertEpisode(ctx, tdb, h, "checkout-saturation", 7, checkout)
+	s.processNotified(ctx, h)
+
+	placed := s.placed(ctx, tdb, h, europe, america, staging)
+	s.Require().NotNil(placed[0])
+	s.Require().NotNil(placed[1])
+	s.Require().NotNil(placed[2])
+	s.Equal(placed[0].ID, placed[1].ID, "segments of one environment share a situation")
+	s.NotEqual(placed[0].ID, placed[2].ID, "an observation joins only a situation of its environment")
+	s.Equal(h.environmentID, placed[2].EnvironmentID)
 }
 
 func (s *SituationServiceSuite) TestCorrelationAcrossInstallationsThroughSharedService() {

@@ -10,6 +10,7 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/agentturn"
+	"github.com/rezible/rezible/ent/environment"
 	"github.com/rezible/rezible/internal/postgres/migrations"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/execution"
@@ -109,11 +110,27 @@ func (s *BackendSuite) TestTenantDeletionDeletesOnlyItsData() {
 		SetAgentTurnID(newTurn(1001))
 	s.Require().NoError(createRevision.Exec(goneCtx))
 
+	// A default holds an environment by a key that refuses deleting the environment on its own.
+	integration, integrationErr := goneClient.Integration.Query().First(goneCtx)
+	s.Require().NoError(integrationErr)
+	createEnvironment := goneClient.Environment.Create().
+		SetDisplayName("Staging").
+		SetIsProduction(false).
+		SetWatchMode(environment.WatchModePassive)
+	staging, environmentErr := createEnvironment.Save(goneCtx)
+	s.Require().NoError(environmentErr)
+	createAlias := goneClient.EnvironmentAlias.Create().
+		SetEnvironmentID(staging.ID).
+		SetValue("stg")
+	s.Require().NoError(createAlias.Exec(goneCtx))
+	setDefault := goneClient.Integration.UpdateOneID(integration.ID).SetDefaultEnvironmentID(staging.ID)
+	s.Require().NoError(setDefault.Exec(goneCtx))
+
 	keptBefore := ah.tenantRows(ctx, kept.Session.TenantID)
 	goneBefore := ah.tenantRows(ctx, gone.Session.TenantID)
 	for _, name := range []string{"incidents", "situations", "investigations", "investigation_user_inputs",
 		"investigation_evidence_revisions", "agent_turns", "alert_instances", "knowledge_entities",
-		"normalized_events", "documents", "integrations", "users", "jobs", migrations.OutboxTableName} {
+		"normalized_events", "documents", "integrations", "environments", "environment_alias", "users", "jobs", migrations.OutboxTableName} {
 		s.Positive(goneBefore[name], "the deleted tenant has %s", name)
 	}
 

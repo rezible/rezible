@@ -9,14 +9,20 @@
 	type Props = {
 		/** The situation the choice is made for; never offered. */
 		excludeId: string | undefined;
+		/** Only situations in this environment are offered. */
+		environmentId: string | undefined;
 		value: string | undefined;
 		onchange: (id: string) => void;
 		label: string;
 	};
 
-	let { excludeId, value, onchange, label }: Props = $props();
+	let { excludeId, environmentId, value, onchange, label }: Props = $props();
 
-	const controller = new SituationPickerController(() => excludeId);
+	const controller = new SituationPickerController(
+		() => excludeId,
+		undefined,
+		() => environmentId
+	);
 	const id = $props.id();
 </script>
 

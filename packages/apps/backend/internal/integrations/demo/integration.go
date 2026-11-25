@@ -6,6 +6,7 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/pkg/integrations"
 )
 
 const (
@@ -13,15 +14,19 @@ const (
 	ProviderName    = "demo"
 )
 
+var capabilities = []string{"demo_data", "event_sync", integrations.CapabilityCodeChanges, integrations.CapabilityEnvironments}
+
 type Integration struct {
 	available      bool
 	webhookHandler http.Handler
+	environments   rez.EnvironmentResolver
 }
 
-func MakeIntegration(cfg rez.Config, provEvents rez.ProviderEventPipelineService) (*Integration, error) {
+func MakeIntegration(cfg rez.Config, provEvents rez.ProviderEventPipelineService, environments rez.EnvironmentResolver) (*Integration, error) {
 	i := &Integration{
 		available:      cfg.App.DebugMode,
 		webhookHandler: newWebhookHandler(provEvents),
+		environments:   environments,
 	}
 
 	return i, nil
@@ -44,7 +49,7 @@ func (i *Integration) Provider() string {
 }
 
 func (i *Integration) Capabilities() []string {
-	return []string{"demo_data", "event_sync", "code_changes"}
+	return capabilities
 }
 
 func (i *Integration) MaxInstalls() *int {
@@ -94,7 +99,7 @@ func (ii *InstalledIntegration) Config() rez.IntegrationInstallationConfig {
 }
 
 func (ii *InstalledIntegration) Capabilities() []string {
-	return []string{"demo_data", "event_sync", "code_changes"}
+	return capabilities
 }
 
 type InstallationConfig struct{}

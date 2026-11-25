@@ -23,6 +23,7 @@ import (
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	"github.com/rezible/rezible/ent/user"
 
+	"github.com/rezible/rezible/ent/environment"
 	"github.com/rezible/rezible/ent/incidentmilestone"
 	ifvl "github.com/rezible/rezible/ent/investigationfindingversionlink"
 	ihv "github.com/rezible/rezible/ent/investigationhypothesisversion"
@@ -380,12 +381,21 @@ type (
 		// AttributeAbsent requires the path to be missing or JSON null.
 		AttributeEquals []ChangePointAttribute
 		AttributeAbsent []AttributePath
+		// EnvironmentID, when set, keeps only change points in the environment, or with OutsideEnvironment only
+		// those in another one.
+		EnvironmentID      *uuid.UUID
+		OutsideEnvironment bool
+		// Segments, when set, keeps only change points in one of its segments, or stating none when it says so.
+		Segments *SegmentSelection
+		// RankedSegments, when set, keeps only change points matching one of the selections and orders them by
+		// the earliest matching selection before OccurredAt descending.
+		RankedSegments []SegmentSelection
 		// Limit is 1 to 100.
 		Limit int
 	}
 
 	ChangePoint struct {
-		// ChangePoint is the row, with its latest event loaded.
+		// ChangePoint is the row, with its latest event and environment, archived or not, loaded.
 		ChangePoint *ent.ChangePoint
 		// Involvement is the change point's involvement on the queried entity, matching Roles, lowest evidence
 		// ID first. Its evidence is what to cite.
@@ -407,11 +417,22 @@ type (
 		// RecordChangePoint makes the event the change point's latest if it sorts after the current one
 		// (projections.ChangePointEventAfter), and replaces the change point's involvement with the event's. The
 		// event's involvement evidence must already be ingested.
-		RecordChangePoint(ctx context.Context, event *ent.NormalizedEvent, occurredAt time.Time) error
+		RecordChangePoint(ctx context.Context, params RecordChangePointParams) error
 		// ListChangePoints lists change points of one kind involving the entity, newest first.
 		ListChangePoints(context.Context, ListChangePointsParams) (*ChangePoints, error)
 		// ListServiceChanges lists a service's deployments in a window with the merged changes linked to each.
 		ListServiceChanges(ctx context.Context, params ListServiceChangesParams) (*ServiceChanges, error)
+	}
+
+	RecordChangePointParams struct {
+		Event      *ent.NormalizedEvent
+		OccurredAt time.Time
+		// EnvironmentID and EnvironmentSegmentID are a deployment's place, pinned by the event that creates the change
+		// point. Other kinds have none.
+		EnvironmentID        *uuid.UUID
+		EnvironmentSegmentID *uuid.UUID
+		// UpdateOnly records the event only on an existing change point.
+		UpdateOnly bool
 	}
 
 	ListProposalsParams struct {
@@ -836,10 +857,123 @@ type (
 
 	OrganizationService interface {
 		Get(context.Context, predicate.Organization) (*ent.Organization, error)
-		Set(context.Context, uuid.UUID, func(*ent.OrganizationMutation)) (*ent.Organization, error)
+		// CreateOrganization creates the organization in the context's tenant and runs each configured
+		// OrganizationSeeder in the same transaction.
+		CreateOrganization(context.Context, func(*ent.OrganizationMutation)) (*ent.Organization, error)
 		SetPreferences(context.Context, uuid.UUID, func(*ent.OrganizationPreferencesMutation)) (*ent.OrganizationPreferences, error)
 		IsIncidentManagementEnabled(context.Context) (bool, error)
 		CompleteOrgSetup(context.Context, uuid.UUID, CompleteOrgSetupParams) (*ent.Organization, error)
+	}
+
+	// OrganizationSeeder initializes default state for a newly created organization in the creating
+	// transaction.
+	OrganizationSeeder interface {
+		SeedOrganization(ctx context.Context, organization *ent.Organization) error
+	}
+
+	CreateEnvironmentParams struct {
+		DisplayName  string
+		IsProduction bool
+		WatchMode    environment.WatchMode
+		// Aliases are the values that name the environment, normalized when it is created.
+		Aliases []string
+	}
+
+	// UpdateEnvironmentParams changes the set fields.
+	UpdateEnvironmentParams struct {
+		DisplayName  *string
+		IsProduction *bool
+		WatchMode    *environment.WatchMode
+	}
+
+	CreateEnvironmentSegmentParams struct {
+		EnvironmentID uuid.UUID
+		// ParentID is the segment, in the same environment, the new one is part of; nil for a top-level one.
+		ParentID    *uuid.UUID
+		DisplayName string
+		// Aliases are the values that name the segment, normalized when it is created.
+		Aliases []string
+	}
+
+	// IntegrationEnvironmentSettings says how an installation's events resolve to environments.
+	IntegrationEnvironmentSettings struct {
+		// DefaultEnvironmentID is nil when the installation has no default environment.
+		DefaultEnvironmentID *uuid.UUID
+		// Unresolved are the values that most recently named no environment, newest first.
+		Unresolved []*ent.UnresolvedEnvironmentAlias
+		// UnresolvedEvents counts every event that resolved to no environment, including those whose values
+		// are no longer among the unresolved values.
+		UnresolvedEvents int
+	}
+
+	// ReportedEnvironmentScope is where an event says it happened, as its integration read it.
+	ReportedEnvironmentScope struct {
+		// Environment is the reported environment, trimmed; empty when the event reported none.
+		Environment string `json:"environment,omitempty"`
+		// EnvironmentField names the field or label the environment came from.
+		EnvironmentField string `json:"environment_field,omitempty"`
+		// Segments are the reported segment values, trimmed and non-empty, in the integration's order.
+		Segments []string `json:"segments,omitempty"`
+	}
+
+	// ResolvedEnvironmentScope is the environment, optional segment and watch mode an event's reported
+	// environment scope resolved to when it was received.
+	ResolvedEnvironmentScope struct {
+		EnvironmentID uuid.UUID `json:"environment_id" validate:"required"`
+		// EnvironmentSegmentID is the segment in EnvironmentID; nil when no candidate named one.
+		EnvironmentSegmentID *uuid.UUID            `json:"environment_segment_id,omitempty"`
+		WatchMode            environment.WatchMode `json:"watch_mode" validate:"oneof=watched passive"`
+	}
+
+	// EventEnvironmentScope is where an event happened: what it reported, and what that resolved to when it was
+	// received. A nil Resolved means the event resolved to no environment. A later change to aliases, defaults
+	// or watch modes never changes it.
+	EventEnvironmentScope struct {
+		Reported ReportedEnvironmentScope  `json:"reported"`
+		Resolved *ResolvedEnvironmentScope `json:"resolved,omitempty"`
+	}
+
+	// EnvironmentResolver resolves the environment scopes installations' events report, at ingestion and before
+	// they are queued. Every integration whose events happen in an environment resolves them through it.
+	EnvironmentResolver interface {
+		// ResolveEnvironmentScopes resolves each reported environment scope, in order, with the organization's
+		// environment aliases, the installation's current default and the environments' watch modes. It records
+		// a bounded unresolved value for each value that resolves to nothing.
+		ResolveEnvironmentScopes(ctx context.Context, integrationID uuid.UUID, reported []ReportedEnvironmentScope) ([]EventEnvironmentScope, error)
+	}
+
+	// EnvironmentService manages the organization's environments, their segments and their aliases, and each
+	// installation's default environment and unresolved values. The integration methods accept only
+	// installations that report environments.
+	EnvironmentService interface {
+		// ListEnvironments returns the active environments with their aliases and active segments, each with its
+		// aliases, loaded.
+		ListEnvironments(ctx context.Context) ([]*ent.Environment, error)
+		CreateEnvironment(ctx context.Context, params CreateEnvironmentParams) (*ent.Environment, error)
+		UpdateEnvironment(ctx context.Context, id uuid.UUID, params UpdateEnvironmentParams) (*ent.Environment, error)
+		// ArchiveEnvironment archives the environment and its segments and deletes their aliases. It is a
+		// conflict while an installation defaults to the environment.
+		ArchiveEnvironment(ctx context.Context, id uuid.UUID) error
+		// AddEnvironmentAlias adds the normalized value as an alias of the environment, and deletes the
+		// unresolved values it now resolves. It returns the environment with its aliases loaded.
+		AddEnvironmentAlias(ctx context.Context, environmentID uuid.UUID, value string) (*ent.Environment, error)
+		// RemoveEnvironmentAlias removes an alias of an environment or of a segment.
+		RemoveEnvironmentAlias(ctx context.Context, aliasID uuid.UUID) error
+
+		// CreateEnvironmentSegment creates a segment in an active environment, under an active parent in the
+		// same environment when one is given. It returns the segment with its aliases loaded.
+		CreateEnvironmentSegment(ctx context.Context, params CreateEnvironmentSegmentParams) (*ent.EnvironmentSegment, error)
+		RenameEnvironmentSegment(ctx context.Context, id uuid.UUID, displayName string) (*ent.EnvironmentSegment, error)
+		// ArchiveEnvironmentSegment archives the segment and every segment beneath it, and deletes their aliases.
+		ArchiveEnvironmentSegment(ctx context.Context, id uuid.UUID) error
+		// AddEnvironmentSegmentAlias adds the normalized value as an alias of the segment, unique within its
+		// environment. It returns the segment with its aliases loaded.
+		AddEnvironmentSegmentAlias(ctx context.Context, segmentID uuid.UUID, value string) (*ent.EnvironmentSegment, error)
+
+		GetIntegrationEnvironmentSettings(ctx context.Context, integrationID uuid.UUID) (*IntegrationEnvironmentSettings, error)
+		// SetIntegrationDefaultEnvironment sets the installation's default environment, or clears it when the
+		// ID is nil.
+		SetIntegrationDefaultEnvironment(ctx context.Context, integrationID uuid.UUID, environmentID *uuid.UUID) (*IntegrationEnvironmentSettings, error)
 	}
 
 	TenantService interface {
@@ -1184,6 +1318,13 @@ type (
 		Instance   AlertInstanceValues
 	}
 
+	SettleAlertWindowParams struct {
+		Event *ent.NormalizedEvent
+		// DefinitionRef is the provider resource ref of the definition's knowledge entity.
+		DefinitionRef ProviderResourceRef
+		Instance      AlertInstanceValues
+	}
+
 	AlertDefinitionValues struct {
 		KnowledgeEntityID        uuid.UUID
 		Title                    string
@@ -1200,13 +1341,15 @@ type (
 	AlertInstanceValues struct {
 		InstanceID string
 		Labels     map[string]string
-		// Environment is the normalized name of the environment the source named, empty when it named none.
-		Environment string
-		Summary     string
-		Severity    schematypes.SignalSeverity
-		Firing      bool
-		StartedAt   time.Time
-		EndedAt     *time.Time
+		// EnvironmentID and EnvironmentSegmentID are the notification's place. A new window joins or opens an
+		// episode in that place; an existing window keeps the place of its episode.
+		EnvironmentID        uuid.UUID
+		EnvironmentSegmentID *uuid.UUID
+		Summary              string
+		Severity             schematypes.SignalSeverity
+		Firing               bool
+		StartedAt            time.Time
+		EndedAt              *time.Time
 	}
 
 	// AlertServiceMatchSummary counts an installation's recent alerts by whether they named a service. An alert
@@ -1227,30 +1370,12 @@ type (
 		Alerts int
 	}
 
-	// AlertEpisodeMetric is what reading an alert episode's own metric needs.
-	AlertEpisodeMetric struct {
-		AlertName string
-		// Expression is the query the episode's newest notification stated, with the scheme, host and port of the
-		// source that stated it. Both are empty when it stated none.
-		Expression       string
-		ExpressionOrigin string
-		StartedAt        time.Time
-		// ClosedAt is nil while the episode is open.
-		ClosedAt *time.Time
-		// FiringLabels are the labels of the episode's firing windows.
-		FiringLabels []map[string]string
-	}
-
 	AlertService interface {
-		SituationObservationSource
-		ObservationSourceOwner
-
 		ListAlerts(context.Context, ListAlertsParams) (*ent.ListResult[ent.AlertDefinition], error)
 		// GetAlertEpisode returns the episode with its definition and its windows, oldest fired first.
 		GetAlertEpisode(context.Context, uuid.UUID) (*ent.AlertEpisode, error)
 		GetAlert(context.Context, uuid.UUID) (*ent.AlertDefinition, error)
 		GetAlertInstance(context.Context, uuid.UUID) (*ent.AlertInstance, error)
-		GetAlertEpisodeMetric(ctx context.Context, episodeID uuid.UUID) (*AlertEpisodeMetric, error)
 		GetAlertMetrics(context.Context, GetAlertMetricsParams) (*ent.AlertMetrics, error)
 
 		// SummarizeAlertServiceMatches reports which of the alerts an installation delivered in the last
@@ -1258,6 +1383,10 @@ type (
 		SummarizeAlertServiceMatches(ctx context.Context, integrationID uuid.UUID) (*AlertServiceMatchSummary, error)
 
 		RecordAlertInstance(context.Context, RecordAlertInstanceParams) (*ent.AlertDefinition, error)
+		// SettleAlertWindow applies a resolution that may not open records, such as one from an environment
+		// that is not watched, to its open window in the window's episode. Without an existing definition
+		// and open window it records nothing.
+		SettleAlertWindow(context.Context, SettleAlertWindowParams) error
 		SetAlertIdentityGroupLabels(ctx context.Context, id uuid.UUID, labels []string) (*ent.AlertDefinition, error)
 	}
 )
@@ -1269,31 +1398,80 @@ const AlertServiceMatchWindow = 24 * time.Hour
 const MaxServiceChangesWindow = 7 * 24 * time.Hour
 
 type (
+	// EnvironmentScope is where facts are compared: an environment and the segments stated in it, uuid.Nil
+	// standing for a fact that stated none. No segments compares as only uuid.Nil.
+	EnvironmentScope struct {
+		EnvironmentID uuid.UUID
+		SegmentIDs    []uuid.UUID
+	}
+
+	// SegmentSelection selects facts by segment: those in one of IDs, and with NoSegment those stating none.
+	SegmentSelection struct {
+		IDs       []uuid.UUID
+		NoSegment bool
+	}
+
+	// EnvironmentScopeSegment is a segment as facts show it.
+	EnvironmentScopeSegment struct {
+		ID uuid.UUID
+		// Path is the display names from the top segment down to this one.
+		Path []string
+	}
+
+	// EnvironmentScopeRelation is how a fact's environment and segment relate to an EnvironmentScope. Only
+	// EnvironmentScopeSame means the same running copy.
+	EnvironmentScopeRelation string
+)
+
+const (
+	// EnvironmentScopeSame facts are in the environment in one of its segments, including both stating none.
+	EnvironmentScopeSame EnvironmentScopeRelation = "same"
+	// EnvironmentScopeMayOverlap facts are in the environment, and only one of the two sides states a segment,
+	// or one's segment is an ancestor of the other's.
+	EnvironmentScopeMayOverlap EnvironmentScopeRelation = "may_overlap"
+	// EnvironmentScopeOtherSegment facts are in the environment in a segment that is neither an ancestor nor a
+	// descendant of any of its stated ones.
+	EnvironmentScopeOtherSegment EnvironmentScopeRelation = "other_segment"
+	// EnvironmentScopeDifferent facts are in another environment.
+	EnvironmentScopeDifferent EnvironmentScopeRelation = "different"
+)
+
+type (
 	ListServiceChangesParams struct {
 		// ServiceEntityID is a container/service entity.
 		ServiceEntityID uuid.UUID
 		Start, End      time.Time
-		// Environment is raw and normalized by the service. Empty lists every environment.
-		Environment string
+		// EnvironmentScope, when set, ranks the deployments in its environment by their relation to it and lists
+		// those in other environments apart. Nil lists every deployment, most recent first, with no relation.
+		EnvironmentScope *EnvironmentScope
 	}
 
 	ServiceChanges struct {
-		// Deployments are the service's deployments in the window, most recent first.
+		// Deployments are the service's deployments in the window: with an environment scope, those in its
+		// environment, same first, then may overlap, then other segment, each most recent first; without one,
+		// every deployment, most recent first.
 		Deployments []ServiceDeployment
+		// OtherEnvironments are, with an environment scope, the deployments in other environments, most recent
+		// first.
+		OtherEnvironments []ServiceDeployment
 		// Limits describes, in plain words, each limit that cut the result.
 		Limits []string
 	}
 
 	// ServiceDeployment is a deployment with the merged changes linked to it.
 	ServiceDeployment struct {
-		// Deployment holds the change point and the service's involvement, whose evidence to cite.
-		Deployment  ChangePoint
-		DeployedAt  time.Time
-		Environment string
-		Status      string
-		Sha         string
-		Version     string
-		URL         string
+		// Deployment holds the change point, with its environment, and the service's involvement, whose
+		// evidence to cite.
+		Deployment ChangePoint
+		DeployedAt time.Time
+		// Segment is where in its environment the deployment landed; nil when it stated none.
+		Segment *EnvironmentScopeSegment
+		// Relation is the deployment's relation to the listed environment scope; empty when none was given.
+		Relation EnvironmentScopeRelation
+		Status   string
+		Sha      string
+		Version  string
+		URL      string
 		// RepositoryEntityID is the repository the deployment touches; nil when it names none.
 		RepositoryEntityID *uuid.UUID
 		// RepositoryName is the repository's display name, empty when the deployment names none.
@@ -1301,8 +1479,8 @@ type (
 		// RepositorySeenByCodeForge is whether a code forge has reported the repository. Merged changes are
 		// only linked when one has.
 		RepositorySeenByCodeForge bool
-		// PreviousDeployedAt is when the previous successful deployment of the same service, environment and
-		// repository was deployed, if there is one.
+		// PreviousDeployedAt is when the previous successful deployment of the same service, environment,
+		// segment and repository was deployed, if there is one.
 		PreviousDeployedAt *time.Time
 		MergedChanges      []LinkedMergedChange
 		// MergedChangesCut is set when the merged change limit cut MergedChanges.
@@ -1353,10 +1531,12 @@ type (
 	SituationBrief struct {
 		// Services are the situation's services, matching ones first, then by name, at most MaxBriefServices.
 		Services []BriefService
-		// Environments are the normalized names of the environments the situation's alerts named, sorted.
-		Environments []string
-		Changes      SituationBriefChanges
-		Unseen       []SituationBriefUnseen
+		// Environment is the situation's environment.
+		Environment *ent.Environment
+		// Segments are the distinct segments the situation's observations stated, sorted by path.
+		Segments []EnvironmentScopeSegment
+		Changes  SituationBriefChanges
+		Unseen   []SituationBriefUnseen
 	}
 
 	// BriefService is one of a situation's services in its brief.
@@ -1381,8 +1561,13 @@ type (
 		// UnavailableReason says, for people, why the service's changes could not be looked up; empty when they
 		// were. Without them, Deployments and Limits are empty.
 		UnavailableReason string
-		// Deployments are the deployments after the situation opened, then those before, each newest first.
+		// Deployments are the deployments in the situation's environment, ranked by their relation to the
+		// segments the service was observed in: same first, then may overlap, then other segment. Within
+		// each, those after the situation opened, then those before, each newest first.
 		Deployments []SituationBriefDeployment
+		// OtherEnvironments are the deployments in other environments, after the situation opened, then
+		// before, each newest first.
+		OtherEnvironments []SituationBriefDeployment
 		// Limits describes, in plain words, each limit that cut the lookups.
 		Limits []string
 	}
@@ -1404,24 +1589,36 @@ type (
 
 	SituationBriefUnseenKind string
 
-	// SituationLatestDeployment is the newest deployment of one of a situation's services before it opened.
+	// SituationLatestDeployment is the deployment of one of a situation's services before it opened that its
+	// notice shows.
 	SituationLatestDeployment struct {
-		Service     *ent.KnowledgeEntity
-		DeployedAt  time.Time
-		Environment string
-		Status      string
-		Version     string
-		Sha         string
+		Service    *ent.KnowledgeEntity
+		DeployedAt time.Time
+		// Environment is the situation's, which the deployment is in.
+		Environment *ent.Environment
+		// Segment is where in the environment it landed; nil when it stated none.
+		Segment *EnvironmentScopeSegment
+		// Relation is EnvironmentScopeSame or EnvironmentScopeMayOverlap, to the segments the service was
+		// observed in.
+		Relation EnvironmentScopeRelation
+		Status   string
+		Version  string
+		Sha      string
 	}
 
 	SituationBriefService interface {
 		GetSituationBrief(ctx context.Context, situationID uuid.UUID) (*SituationBrief, error)
 		// ListBriefServices returns the services the situation's brief lists, in its order, without their changes.
 		ListBriefServices(ctx context.Context, situationID uuid.UUID) ([]*ent.KnowledgeEntity, error)
-		// ListBriefEnvironments returns the environments the brief shows.
-		ListBriefEnvironments(ctx context.Context, situationID uuid.UUID) ([]string, error)
-		// LatestDeploymentBefore returns the newest deployment of the brief's services from
-		// BriefChangesLeadIn before the situation opened until it opened, of any status, or nil.
+		// ListBriefSegments returns the segments the brief shows.
+		ListBriefSegments(ctx context.Context, situationID uuid.UUID) ([]EnvironmentScopeSegment, error)
+		// LatestDeploymentBefore returns a deployment of the brief's services in the situation's environment
+		// from BriefChangesLeadIn before the situation opened until it opened, of any status, or nil. For a
+		// service whose observations stated no segment, its candidate is its newest deployment in the
+		// environment. For a service whose observations state at least one segment, its candidate is its newest
+		// EnvironmentScopeSame deployment, or else its newest EnvironmentScopeMayOverlap one; deployments to
+		// other segments are left out. Of the services' candidates, an EnvironmentScopeSame one comes before an
+		// EnvironmentScopeMayOverlap one, then the newer, then the lower change point ID.
 		LatestDeploymentBefore(ctx context.Context, situationID uuid.UUID) (*SituationLatestDeployment, error)
 	}
 )
@@ -1599,20 +1796,12 @@ type (
 type (
 	SituationObservationRef = schematypes.SituationObservationRef
 
-	// SituationObservation describes what an observation is of, from its stored state.
+	// SituationObservation describes what an observation is of, from its stored state: its envelope with the
+	// observed evidence.
 	SituationObservation struct {
-		Ref   SituationObservationRef
-		Title string
-		// SourceID is the observation source that produced it, unset for a one-off observation.
-		SourceID             *uuid.UUID
-		SignalAttention      observationsource.AttentionLevel
-		SignalAttentionSetAt *time.Time
-		Severity             schematypes.SignalSeverity
-		StartedAt            time.Time
-		FinishedAt           *time.Time
-		Active               bool
-		LastActivityAt       time.Time
-		EventIDs             []uuid.UUID
+		SituationObservationEnvelope
+		LastActivityAt time.Time
+		EventIDs       []uuid.UUID
 		// Revision increases whenever the observed evidence changes.
 		Revision int
 		// Alert describes an alert episode.
@@ -1620,36 +1809,62 @@ type (
 	}
 
 	LoadSituationObservationsOptions struct {
+		// History loads the observations' baselines.
 		History bool
+		// EnvelopeOnly loads only the envelopes, leaving the evidence empty. SituationService sets it for
+		// LoadObservationEnvelopes; its LoadObservations always loads the evidence.
+		EnvelopeOnly bool
 	}
 
-	// SituationObservationEnvelope describes an observation for display, from its stored state. It carries
-	// none of the observed evidence, so it cannot stand in for a SituationObservation.
+	// SituationObservationEnvelope describes an observation for display, from its stored state, without the
+	// observed evidence.
 	SituationObservationEnvelope struct {
 		Ref SituationObservationRef
 		// Title names the observation, also when it has no source.
 		Title string
 		// Source is the observation source that produced it, nil for a one-off observation.
-		Source     *SituationObservationEnvelopeSource
-		Severity   schematypes.SignalSeverity
-		Active     bool
-		StartedAt  time.Time
-		FinishedAt *time.Time
-		// Environments are the sorted, distinct, non-empty normalized names of the environments the
-		// observation was seen in, ended parts included.
-		Environments []string
+		Source *SituationObservationEnvelopeSource
+		// Attention is the source's attention level, and the default level for a one-off observation.
+		// AttentionSetAt is when the source's level last changed, nil until it first changes.
+		Attention      observationsource.AttentionLevel
+		AttentionSetAt *time.Time
+		Severity       schematypes.SignalSeverity
+		Active         bool
+		StartedAt      time.Time
+		FinishedAt     *time.Time
+		// EnvironmentID and EnvironmentSegmentID are the observation's place. EnvironmentID is the environment
+		// it happened in; a situation observes only its own environment's. EnvironmentSegmentID is nil when
+		// none was stated.
+		EnvironmentID        uuid.UUID
+		EnvironmentSegmentID *uuid.UUID
 		// Summary is one line describing the observation's latest state.
 		Summary string
 		// Link is the page describing the observation's kind-specific detail, nil when its kind has none.
 		Link *SituationObservationLink
+		// HasMetric is whether its source has a metric, which SituationService.ReadObservationMetric reads.
+		HasMetric bool
 	}
 
 	SituationObservationEnvelopeSource struct {
 		ID uuid.UUID
 		// EntityID is the source's knowledge entity, if any.
-		EntityID       *uuid.UUID
-		Attention      observationsource.AttentionLevel
-		AttentionSetAt *time.Time
+		EntityID *uuid.UUID
+	}
+
+	// ObservationMetric is what reading the metric of an observation's source needs.
+	ObservationMetric struct {
+		// SourceName names the source, as the system that runs its metric knows it.
+		SourceName string
+		// Expression is the query the observation's newest evidence stated, with the scheme, host and port of
+		// the system that stated it. Both are empty when it stated none.
+		Expression       string
+		ExpressionOrigin string
+		StartedAt        time.Time
+		// FinishedAt is nil while the observation is open.
+		FinishedAt *time.Time
+		// ActiveLabels are the labels of the observation's active parts, such as an alert episode's firing
+		// windows.
+		ActiveLabels []map[string]string
 	}
 
 	// SituationObservationLink names the page describing an observation's kind-specific detail.
@@ -1674,14 +1889,24 @@ type (
 		Envelope    SituationObservationEnvelope
 	}
 
-	// SituationObservationSource describes the observations of one kind.
+	// SituationObservationSource describes the observations of one kind, and the observation sources that
+	// produce them.
 	SituationObservationSource interface {
 		SituationObservationKind() schematypes.SituationObservationKind
 		// LoadObservations describes the referenced observations, in no particular order; unknown ones are left out.
 		LoadObservations(ctx context.Context, refs []SituationObservationRef, opts LoadSituationObservationsOptions) ([]SituationObservation, error)
-		// LoadObservationEnvelopes describes the referenced observations for display, in no particular order;
-		// unknown ones are left out.
-		LoadObservationEnvelopes(ctx context.Context, refs []SituationObservationRef) ([]SituationObservationEnvelope, error)
+		// LockSourceObservations locks the producer that owns the observation source, so that it adds no
+		// observation until the transaction ends, and returns the source's unclosed observations, including
+		// ones no situation observes yet. It is the first lock taken in its transaction.
+		LockSourceObservations(ctx context.Context, sourceID uuid.UUID) ([]SituationObservationRef, error)
+	}
+
+	// SituationObservationMetricSource is a SituationObservationSource whose observations' sources have a
+	// metric to read.
+	SituationObservationMetricSource interface {
+		SituationObservationSource
+		// ReadObservationMetric returns what reading the metric of the observation's source needs.
+		ReadObservationMetric(ctx context.Context, ref SituationObservationRef) (*ObservationMetric, error)
 	}
 
 	// SituationStage is derived from stored times: closed if closed, raised if raised, otherwise a candidate.
@@ -1692,6 +1917,8 @@ type (
 		Stages      []SituationStage
 		Muted       *bool
 		OpenedAfter *time.Time
+		// EnvironmentID limits the list to situations in the environment.
+		EnvironmentID *uuid.UUID
 	}
 
 	// ListedSituation is a listed situation, without its observations, and how many it has.
@@ -1755,18 +1982,20 @@ type (
 		// ListSituations lists situations with their observation counts, not their observations.
 		ListSituations(context.Context, ListSituationsParams) (*ent.ListResult[ListedSituation], error)
 		GetSituation(context.Context, predicate.Situation) (*ent.Situation, error)
-		// DescribeSituation describes a situation, loaded with its observations as GetSituation and the
-		// changes return it, for display.
-		DescribeSituation(context.Context, *ent.Situation) (*SituationDetail, error)
+		// DescribeSituation loads the situation as GetSituation does, with each of its observations described
+		// for display.
+		DescribeSituation(ctx context.Context, id uuid.UUID) (*SituationDetail, error)
 		// GetInvestigationSituation returns the newest situation the investigation investigates, with its
-		// observations, oldest attached first.
+		// environment and observations, oldest attached first.
 		GetInvestigationSituation(ctx context.Context, investigationID uuid.UUID) (*ent.Situation, error)
+		// CreateSituation creates a situation in the environment of its observations, which must all be in one.
 		CreateSituation(context.Context, CreateSituationParams) (*ent.Situation, error)
 
 		RaiseSituation(context.Context, uuid.UUID, RaiseSituationParams) (*ent.Situation, error)
 		// StartSituationInvestigation starts the investigation of an open, unmuted situation without raising it.
 		StartSituationInvestigation(context.Context, uuid.UUID) (*ent.Situation, error)
 		ListSituationJudgments(context.Context, ListSituationJudgmentsParams) (*ent.ListResult[ent.SituationJudgment], error)
+		// MergeSituations merges the source into the target; both must be in one environment.
 		MergeSituations(context.Context, MergeSituationsParams) (*ent.Situation, error)
 		CloseSituation(context.Context, uuid.UUID, CloseSituationParams) (*ent.Situation, error)
 
@@ -1791,6 +2020,14 @@ type (
 		// LoadObservationScopes returns the stored scopes of the referenced observations, with their entities
 		// and the entities' knowledge entities, by reference. An observation with no stored scope is absent.
 		LoadObservationScopes(ctx context.Context, refs []SituationObservationRef) (map[SituationObservationRef]*ent.ObservationScope, error)
+		// ReadObservationMetric returns what reading the metric of the observation's source needs. An
+		// observation of a kind without metrics is invalid input.
+		ReadObservationMetric(ctx context.Context, ref SituationObservationRef) (*ObservationMetric, error)
+
+		// SetObservationSourceAttention sets how much the source may raise situations, as the current user.
+		// Setting the current level changes nothing; a change tells situations that each of the source's
+		// unclosed observations changed, including ones no situation observes yet.
+		SetObservationSourceAttention(ctx context.Context, id uuid.UUID, level observationsource.AttentionLevel) (*ent.ObservationSource, error)
 	}
 
 	SituationObservationService interface {
@@ -1800,29 +2037,18 @@ type (
 		// entities through changed.
 		NotifyStructureChanged(ctx context.Context) error
 	}
-
-	// ObservationSourceService changes how observation sources take part in situations.
-	ObservationSourceService interface {
-		// SetObservationSourceAttention sets how much the source may raise situations, as the current user.
-		// Setting the current level changes nothing; a change tells situations that each of the source's
-		// unclosed observations changed.
-		SetObservationSourceAttention(ctx context.Context, id uuid.UUID, level observationsource.AttentionLevel) (*ent.ObservationSource, error)
-	}
-
-	// ObservationSourceOwner owns the observation sources of one producer kind.
-	ObservationSourceOwner interface {
-		ObservationSourceKind() observationsource.Kind
-		// LockObservationSourceOwner locks the producer that owns the source, so a change to the source is
-		// ordered with the producer's own writes. It is the first lock taken in its transaction.
-		LockObservationSourceOwner(ctx context.Context, sourceID uuid.UUID) error
-		// NotifyObservationSourceChanged tells situations that each of the source's unclosed observations
-		// changed, including ones no situation observes yet.
-		NotifyObservationSourceChanged(ctx context.Context, sourceID uuid.UUID) error
-	}
 )
 
 // SituationObservationLinkAlertDefinition links an alert episode to its definition's page.
 const SituationObservationLinkAlertDefinition SituationObservationLinkKind = "alert_definition"
+
+// SourceID is the ID of the observation source that produced it, nil for a one-off observation.
+func (e SituationObservationEnvelope) SourceID() *uuid.UUID {
+	if e.Source == nil {
+		return nil
+	}
+	return &e.Source.ID
+}
 
 // SituationNoticeService posts a notice of each raised situation to the chat channel of every installation
 // that sends them, and edits it as the situation changes.

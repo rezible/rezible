@@ -6,8 +6,10 @@ import (
 	"cmp"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
+	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/google/uuid"
 
 	rez "github.com/rezible/rezible"
@@ -19,10 +21,10 @@ import (
 // AlertFactsMaxInstances is the most active instances, with labels, described in an alert observation's facts.
 const AlertFactsMaxInstances = 5
 
-// Seeds reports whether the observation may start a candidate: its severity is not info and its signal's
+// Seeds reports whether the observation may start a candidate: its severity is not info and its source's
 // attention is not join-only.
 func Seeds(observation rez.SituationObservation) bool {
-	return observation.Severity != schematypes.SignalSeverityInfo && observation.SignalAttention != obsrc.AttentionLevelJoinOnly
+	return observation.Severity != schematypes.SignalSeverityInfo && observation.Attention != obsrc.AttentionLevelJoinOnly
 }
 
 // EligibleAt reports whether the observation may still be placed: it has not finished more than OneHopWindow
@@ -65,20 +67,52 @@ func RuntimeEntities(scopes map[rez.SituationObservationRef]*ent.ObservationScop
 	return entities
 }
 
-// NewestAlertObservations returns each observed alert's newest observed episode: the latest started, then the
-// lowest episode ID.
-func NewestAlertObservations(envelopes map[rez.SituationObservationRef]rez.SituationObservationEnvelope) []rez.SituationObservationEnvelope {
+// NewestBySource returns each source's newest observation: the latest started, then the lowest reference.
+// Observations without a source are left out.
+func NewestBySource(envelopes map[rez.SituationObservationRef]rez.SituationObservationEnvelope) []rez.SituationObservationEnvelope {
 	newest := make(map[uuid.UUID]rez.SituationObservationEnvelope)
-	for ref, envelope := range envelopes {
-		if ref.Kind() != schematypes.SituationObservationKindAlertEpisode {
+	for _, envelope := range envelopes {
+		if envelope.Source == nil {
 			continue
 		}
-		// An alert episode's source is its alert definition's.
-		alertID := envelope.Source.ID
-		current, seen := newest[alertID]
-		if !seen || cmp.Or(envelope.StartedAt.Compare(current.StartedAt), bytes.Compare(current.Ref.AlertEpisodeID[:], ref.AlertEpisodeID[:])) > 0 {
-			newest[alertID] = envelope
+		current, seen := newest[envelope.Source.ID]
+		if !seen || cmp.Or(envelope.StartedAt.Compare(current.StartedAt), strings.Compare(current.Ref.String(), envelope.Ref.String())) > 0 {
+			newest[envelope.Source.ID] = envelope
 		}
 	}
 	return slices.Collect(maps.Values(newest))
+}
+
+// ObservedSegments are, by knowledge entity, the distinct segments of the observations whose scope holds the
+// entity, uuid.Nil for one that stated none, sorted. An observation without an envelope is left out.
+func ObservedSegments(
+	scopes map[rez.SituationObservationRef]*ent.ObservationScope,
+	envelopes map[rez.SituationObservationRef]rez.SituationObservationEnvelope,
+) map[uuid.UUID][]uuid.UUID {
+	byEntity := make(map[uuid.UUID]mapset.Set[uuid.UUID])
+	for ref, scope := range scopes {
+		envelope, found := envelopes[ref]
+		if !found {
+			continue
+		}
+		segment := uuid.Nil
+		if envelope.EnvironmentSegmentID != nil {
+			segment = *envelope.EnvironmentSegmentID
+		}
+		for _, row := range scope.Edges.Entities {
+			segments, seen := byEntity[row.KnowledgeEntityID]
+			if !seen {
+				segments = mapset.NewThreadUnsafeSet[uuid.UUID]()
+				byEntity[row.KnowledgeEntityID] = segments
+			}
+			segments.Add(segment)
+		}
+	}
+	observed := make(map[uuid.UUID][]uuid.UUID, len(byEntity))
+	for entityID, segments := range byEntity {
+		sorted := segments.ToSlice()
+		slices.SortFunc(sorted, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+		observed[entityID] = sorted
+	}
+	return observed
 }

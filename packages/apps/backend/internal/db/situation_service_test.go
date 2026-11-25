@@ -1,6 +1,7 @@
 package db
 
 import (
+	"cmp"
 	"context"
 	"testing"
 	"time"
@@ -17,10 +18,12 @@ import (
 	ale "github.com/rezible/rezible/ent/alertepisode"
 	ali "github.com/rezible/rezible/ent/alertinstance"
 	aie "github.com/rezible/rezible/ent/alertinstanceevent"
+	"github.com/rezible/rezible/ent/environment"
 	im "github.com/rezible/rezible/ent/incidentmilestone"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	knev "github.com/rezible/rezible/ent/knowledgeevidence"
 	knr "github.com/rezible/rezible/ent/knowledgerelationship"
+	obsrc "github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	sit "github.com/rezible/rezible/ent/situation"
 	sitact "github.com/rezible/rezible/ent/situationaction"
@@ -50,11 +53,14 @@ type situationServiceFixture struct {
 	clock      *test.Clock
 	knowledge  *KnowledgeGraphIngestionService
 	alerts     *AlertService
-	sources    *ObservationSourceService
 	situations *SituationService
 	// investigations is the situations' investigation service, with its agent sessions.
 	investigations *InvestigationService
 	agents         *AiAgentSessionService
+	// environmentID and segmentID are the place alertEpisode records alerts in; the production environment
+	// when environmentID is unset.
+	environmentID uuid.UUID
+	segmentID     *uuid.UUID
 	// notified are the observations captured from inserted process-situation-observation jobs, not yet processed.
 	notified []uuid.UUID
 	// scopeRefreshes counts the captured refresh-observation-scopes jobs.
@@ -88,6 +94,17 @@ func (s *SituationServiceSuite) newFixture(tdb rez.Database) *situationServiceFi
 			return &rivertype.JobInsertResult{Job: &rivertype.JobRow{}}, nil
 		}).
 		Maybe()
+	jobService.EXPECT().
+		InsertMany(mock.Anything, mock.Anything).
+		RunAndReturn(func(_ context.Context, params []river.InsertManyParams) ([]*rivertype.JobInsertResult, error) {
+			for _, param := range params {
+				if args, isObservation := param.Args.(jobs.ProcessSituationObservation); isObservation {
+					h.notified = append(h.notified, args.Ref.AlertEpisodeID)
+				}
+			}
+			return make([]*rivertype.JobInsertResult, len(params)), nil
+		}).
+		Maybe()
 	knowledgeQuery, queryServiceErr := NewKnowledgeGraphQueryService(tdb)
 	s.Require().NoError(queryServiceErr)
 	knowledge, knowledgeErr := NewKnowledgeGraphIngestionService(tdb, NewSituationObservationService(h.clock, jobService))
@@ -115,10 +132,9 @@ func (s *SituationServiceSuite) newFixture(tdb rez.Database) *situationServiceFi
 	s.Require().NoError(agentServiceErr)
 	investigations := NewInvestigationService(tdb, agentService, jobService, messageQueue, analysisService)
 	h.agents = agentService
-	situationService, situationServiceErr := NewSituationService(rez.SituationsConfig{}, tdb, h.clock, jobService, messageQueue, investigations, agentService, analysisService, knowledgeQuery, offJudge{t: s.T()}, []rez.SituationObservationSource{alerts})
+	situationService, situationServiceErr := NewSituationService(rez.SituationsConfig{}, tdb, h.clock, jobService, messageQueue, investigations, agentService, analysisService, knowledgeQuery, offJudge{t: s.T()}, []rez.SituationObservationSource{NewAlertEpisodeObservationSource(tdb, h.clock)})
 	s.Require().NoError(situationServiceErr)
 	h.alerts = alerts
-	h.sources = NewObservationSourceService(tdb, h.clock, alerts)
 	h.situations = situationService
 	h.investigations = investigations
 	return h
@@ -194,10 +210,12 @@ func (s *SituationServiceSuite) alertEpisodeWithSeverity(ctx context.Context, td
 		Event:      event,
 		Definition: rez.AlertDefinitionValues{KnowledgeEntityID: *definitionAlias.EntityID, Title: definition},
 		Instance: rez.AlertInstanceValues{
-			InstanceID: definition,
-			Severity:   severity,
-			Firing:     true,
-			StartedAt:  startedAt,
+			InstanceID:           definition,
+			EnvironmentID:        cmp.Or(h.environmentID, s.ProductionEnvironmentID(ctx, tdb)),
+			EnvironmentSegmentID: h.segmentID,
+			Severity:             severity,
+			Firing:               true,
+			StartedAt:            startedAt,
 		},
 	}
 	_, recordErr := h.alerts.RecordAlertInstance(ctx, params)
@@ -207,6 +225,17 @@ func (s *SituationServiceSuite) alertEpisodeWithSeverity(ctx context.Context, td
 	episode, episodeErr := queryEpisode.Only(ctx)
 	s.Require().NoError(episodeErr)
 	return episode.ID
+}
+
+// stagingEnvironment creates a staging environment.
+func (s *SituationServiceSuite) stagingEnvironment(ctx context.Context, tdb rez.Database) uuid.UUID {
+	createStaging := tdb.Client(ctx).Environment.Create().
+		SetDisplayName("Staging").
+		SetIsProduction(false).
+		SetWatchMode(environment.WatchModePassive)
+	staging, createErr := createStaging.Save(ctx)
+	s.Require().NoError(createErr)
+	return staging.ID
 }
 
 // storeEntities stores the episodes' entities, as processing does first, for tests that attach them by hand.
@@ -285,10 +314,12 @@ func (s *SituationServiceSuite) TestCreateAndAttach() {
 	sourceOf := func(episodeID uuid.UUID) *uuid.UUID {
 		queryEpisode := tdb.Client(ctx).AlertEpisode.Query().
 			Where(ale.ID(episodeID)).
-			WithAlertDefinition()
+			WithAlertDefinition(func(q *ent.AlertDefinitionQuery) {
+				q.WithObservationSource()
+			})
 		episode, episodeErr := queryEpisode.Only(ctx)
 		s.Require().NoError(episodeErr)
-		return &episode.Edges.AlertDefinition.ObservationSourceID
+		return &episode.Edges.AlertDefinition.Edges.ObservationSource.ID
 	}
 
 	s.Nil(created.RaisedAt, "a new situation is a candidate")
@@ -334,6 +365,34 @@ func (s *SituationServiceSuite) TestCreateAndAttach() {
 	s.Equal(sourceOf(earlier), s.members(attached)[earlier].ObservationSourceID, "an attached observation stores its source")
 	s.True(situationTestStart.Add(time.Minute).Equal(attached.OpenedAt), "an earlier observation lowers the opening")
 	s.Len(s.entities(ctx, h, attached), 6)
+}
+
+func (s *SituationServiceSuite) TestMembershipStaysWithinAnEnvironment() {
+	ctx, tdb := s.SetupTestDatabase()
+	h := s.newFixture(tdb)
+	checkout := s.entityRef(kne.CategoryContainer, "checkout")
+	production := s.alertEpisode(ctx, tdb, h, "checkout-errors", 5, checkout)
+	h.environmentID = s.stagingEnvironment(ctx, tdb)
+	staging := s.alertEpisode(ctx, tdb, h, "checkout-latency", 6, checkout)
+	s.storeEntities(ctx, h, production, staging)
+
+	mixed := rez.CreateSituationParams{Title: "Checkout", Observations: episodeRefs(production, staging)}
+	_, mixedErr := h.situations.CreateSituation(ctx, mixed)
+	s.ErrorIs(mixedErr, errs.ErrInvalidInput, "one situation's observations are in one environment")
+	productionSituation := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {production}})
+	stagingSituation := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {staging}})
+	s.Equal(h.environmentID, stagingSituation.EnvironmentID, "a situation is in its observations' environment")
+
+	attach := AttachSituationObservationsParams{SituationID: productionSituation.ID, Observations: episodeRefs(staging)}
+	s.ErrorIs(h.situations.AttachSituationObservations(ctx, attach), errs.ErrInvalidInput)
+	merge := rez.MergeSituationsParams{SourceID: stagingSituation.ID, TargetID: productionSituation.ID}
+	_, mergeErr := h.situations.MergeSituations(ctx, merge)
+	s.ErrorIs(mergeErr, errs.ErrInvalidInput)
+
+	listed, listErr := h.situations.ListSituations(ctx, rez.ListSituationsParams{EnvironmentID: &h.environmentID})
+	s.Require().NoError(listErr)
+	s.Require().Len(listed.Data, 1, "the situations a merge can target are listed by environment")
+	s.Equal(stagingSituation.ID, listed.Data[0].Situation.ID)
 }
 
 func (s *SituationServiceSuite) TestMerge() {
@@ -594,7 +653,7 @@ func (s *SituationServiceSuite) newIncidents(ctx context.Context, tdb rez.Databa
 	s.Require().NoError(retrospectivesErr)
 	details, detailsErr := NewIncidentDetailsService(tdb, msgs, h.situations)
 	s.Require().NoError(detailsErr)
-	orgs, orgsErr := NewOrganizationService(tdb)
+	orgs, orgsErr := NewOrganizationService(tdb, nil)
 	s.Require().NoError(orgsErr)
 	management, managementErr := NewIncidentManagementService(tdb, msgs, orgs, h.situations, retrospectives, details)
 	s.Require().NoError(managementErr)
@@ -816,6 +875,53 @@ func (s *SituationServiceSuite) TestInvestigationChangesRefreshSituationNotices(
 	})
 }
 
+// observationSourceID is the ID of the observation source of the episode's definition.
+func (s *SituationServiceSuite) observationSourceID(ctx context.Context, tdb rez.Database, episodeID uuid.UUID) uuid.UUID {
+	queryEpisode := tdb.Client(ctx).AlertEpisode.Query().
+		Where(ale.ID(episodeID)).
+		WithAlertDefinition(func(q *ent.AlertDefinitionQuery) {
+			q.WithObservationSource()
+		})
+	episode, episodeErr := queryEpisode.Only(ctx)
+	s.Require().NoError(episodeErr)
+	return episode.Edges.AlertDefinition.Edges.ObservationSource.ID
+}
+
+func (s *SituationServiceSuite) TestSetObservationSourceAttention() {
+	_, tdb := s.SetupTestDatabase()
+	ctx, _ := s.NewIdentity(tdb, "alert owner")
+	h := s.newFixture(tdb)
+	episodeID := s.alertEpisode(ctx, tdb, h, "checkout-errors", 0)
+	sourceID := s.observationSourceID(ctx, tdb, episodeID)
+	notified := len(h.notified)
+
+	unchanged, defaultErr := h.situations.SetObservationSourceAttention(ctx, sourceID, obsrc.AttentionLevelDefault)
+	s.Require().NoError(defaultErr)
+	s.Nil(unchanged.AttentionSetAt, "setting the current level changes nothing")
+	s.Nil(unchanged.AttentionSetByUserID)
+	s.Len(h.notified, notified, "setting the current level does not notify")
+
+	watched, watchErr := h.situations.SetObservationSourceAttention(ctx, sourceID, obsrc.AttentionLevelWatchOnly)
+	s.Require().NoError(watchErr)
+	s.Equal(obsrc.AttentionLevelWatchOnly, watched.AttentionLevel)
+	s.Require().NotNil(watched.AttentionSetAt)
+	s.NotNil(watched.AttentionSetByUserID)
+	s.Equal(append(h.notified[:notified:notified], episodeID), h.notified, "a change notifies the source's unclosed episode")
+
+	h.clock.Advance(time.Hour)
+	again, againErr := h.situations.SetObservationSourceAttention(ctx, sourceID, obsrc.AttentionLevelWatchOnly)
+	s.Require().NoError(againErr)
+	s.Require().NotNil(again.AttentionSetAt)
+	s.True(watched.AttentionSetAt.Equal(*again.AttentionSetAt), "setting the current level keeps when it was set")
+	s.Len(h.notified, notified+1)
+
+	closeEpisode := tdb.Client(ctx).AlertEpisode.UpdateOneID(episodeID).SetClosedAt(h.clock.Now())
+	s.Require().NoError(closeEpisode.Exec(ctx))
+	_, joinErr := h.situations.SetObservationSourceAttention(ctx, sourceID, obsrc.AttentionLevelJoinOnly)
+	s.Require().NoError(joinErr)
+	s.Len(h.notified, notified+1, "a closed episode is not notified of attention changes")
+}
+
 func (s *SituationServiceSuite) TestDescribeSituation() {
 	ctx, tdb := s.SetupTestDatabase()
 	h := s.newFixture(tdb)
@@ -823,12 +929,12 @@ func (s *SituationServiceSuite) TestDescribeSituation() {
 	latency := s.alertEpisode(ctx, tdb, h, "checkout-latency", 6)
 	situation := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {checkoutErrors, latency}})
 
-	detail, describeErr := h.situations.DescribeSituation(ctx, situation)
+	detail, describeErr := h.situations.DescribeSituation(ctx, situation.ID)
 	s.Require().NoError(describeErr)
 	s.Require().Len(detail.Observations, 2)
 	titles := map[uuid.UUID]string{checkoutErrors: "checkout-errors", latency: "checkout-latency"}
 	for i, described := range detail.Observations {
-		s.Equal(situation.Edges.Observations[i].ID, described.Observation.ID, "observations keep their loaded order")
+		s.Equal(detail.Situation.Edges.Observations[i].ID, described.Observation.ID, "observations keep their loaded order")
 		s.Equal(described.Observation.Ref(), described.Envelope.Ref, "each observation is paired with its own envelope")
 		s.Equal(titles[*described.Observation.AlertEpisodeID], described.Envelope.Title)
 	}

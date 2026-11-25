@@ -18,8 +18,8 @@ const (
 	FieldID = "id"
 	// FieldTenantID holds the string denoting the tenant_id field in the database.
 	FieldTenantID = "tenant_id"
-	// FieldKind holds the string denoting the kind field in the database.
-	FieldKind = "kind"
+	// FieldAlertDefinitionID holds the string denoting the alert_definition_id field in the database.
+	FieldAlertDefinitionID = "alert_definition_id"
 	// FieldAttentionLevel holds the string denoting the attention_level field in the database.
 	FieldAttentionLevel = "attention_level"
 	// FieldAttentionSetAt holds the string denoting the attention_set_at field in the database.
@@ -30,6 +30,8 @@ const (
 	EdgeTenant = "tenant"
 	// EdgeAttentionSetByUser holds the string denoting the attention_set_by_user edge name in mutations.
 	EdgeAttentionSetByUser = "attention_set_by_user"
+	// EdgeAlertDefinition holds the string denoting the alert_definition edge name in mutations.
+	EdgeAlertDefinition = "alert_definition"
 	// Table holds the table name of the observationsource in the database.
 	Table = "observation_sources"
 	// TenantTable is the table that holds the tenant relation/edge.
@@ -46,13 +48,20 @@ const (
 	AttentionSetByUserInverseTable = "users"
 	// AttentionSetByUserColumn is the table column denoting the attention_set_by_user relation/edge.
 	AttentionSetByUserColumn = "attention_set_by_user_id"
+	// AlertDefinitionTable is the table that holds the alert_definition relation/edge.
+	AlertDefinitionTable = "observation_sources"
+	// AlertDefinitionInverseTable is the table name for the AlertDefinition entity.
+	// It exists in this package in order to avoid circular dependency with the "alertdefinition" package.
+	AlertDefinitionInverseTable = "alert_definitions"
+	// AlertDefinitionColumn is the table column denoting the alert_definition relation/edge.
+	AlertDefinitionColumn = "alert_definition_id"
 )
 
 // Columns holds all SQL columns for observationsource fields.
 var Columns = []string{
 	FieldID,
 	FieldTenantID,
-	FieldKind,
+	FieldAlertDefinitionID,
 	FieldAttentionLevel,
 	FieldAttentionSetAt,
 	FieldAttentionSetByUserID,
@@ -79,28 +88,6 @@ var (
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
-
-// Kind defines the type for the "kind" enum field.
-type Kind string
-
-// Kind values.
-const (
-	KindAlertDefinition Kind = "alert_definition"
-)
-
-func (k Kind) String() string {
-	return string(k)
-}
-
-// KindValidator is a validator for the "kind" field enum values. It is called by the builders before save.
-func KindValidator(k Kind) error {
-	switch k {
-	case KindAlertDefinition:
-		return nil
-	default:
-		return fmt.Errorf("observationsource: invalid enum value for kind field: %q", k)
-	}
-}
 
 // AttentionLevel defines the type for the "attention_level" enum field.
 type AttentionLevel string
@@ -142,9 +129,9 @@ func ByTenantID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldTenantID, opts...).ToFunc()
 }
 
-// ByKind orders the results by the kind field.
-func ByKind(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldKind, opts...).ToFunc()
+// ByAlertDefinitionID orders the results by the alert_definition_id field.
+func ByAlertDefinitionID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldAlertDefinitionID, opts...).ToFunc()
 }
 
 // ByAttentionLevel orders the results by the attention_level field.
@@ -175,6 +162,13 @@ func ByAttentionSetByUserField(field string, opts ...sql.OrderTermOption) OrderO
 		sqlgraph.OrderByNeighborTerms(s, newAttentionSetByUserStep(), sql.OrderByField(field, opts...))
 	}
 }
+
+// ByAlertDefinitionField orders the results by alert_definition field.
+func ByAlertDefinitionField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newAlertDefinitionStep(), sql.OrderByField(field, opts...))
+	}
+}
 func newTenantStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
@@ -189,10 +183,12 @@ func newAttentionSetByUserStep() *sqlgraph.Step {
 		sqlgraph.Edge(sqlgraph.M2O, false, AttentionSetByUserTable, AttentionSetByUserColumn),
 	)
 }
-
-// KindValues contains all permitted values. Treat this slice as read-only.
-var KindValues = []string{
-	"alert_definition",
+func newAlertDefinitionStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(AlertDefinitionInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2O, true, AlertDefinitionTable, AlertDefinitionColumn),
+	)
 }
 
 // AttentionLevelValues contains all permitted values. Treat this slice as read-only.

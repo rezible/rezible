@@ -77,6 +77,11 @@ func LastSyncedAt(v time.Time) predicate.IntegrationActivity {
 	return predicate.IntegrationActivity(sql.FieldEQ(FieldLastSyncedAt, v))
 }
 
+// UnresolvedEnvironmentEvents applies equality check predicate on the "unresolved_environment_events" field. It's identical to UnresolvedEnvironmentEventsEQ.
+func UnresolvedEnvironmentEvents(v int) predicate.IntegrationActivity {
+	return predicate.IntegrationActivity(sql.FieldEQ(FieldUnresolvedEnvironmentEvents, v))
+}
+
 // TenantIDEQ applies the EQ predicate on the "tenant_id" field.
 func TenantIDEQ(v int) predicate.IntegrationActivity {
 	return predicate.IntegrationActivity(sql.FieldEQ(FieldTenantID, v))
@@ -215,6 +220,46 @@ func LastSyncedAtIsNil() predicate.IntegrationActivity {
 // LastSyncedAtNotNil applies the NotNil predicate on the "last_synced_at" field.
 func LastSyncedAtNotNil() predicate.IntegrationActivity {
 	return predicate.IntegrationActivity(sql.FieldNotNull(FieldLastSyncedAt))
+}
+
+// UnresolvedEnvironmentEventsEQ applies the EQ predicate on the "unresolved_environment_events" field.
+func UnresolvedEnvironmentEventsEQ(v int) predicate.IntegrationActivity {
+	return predicate.IntegrationActivity(sql.FieldEQ(FieldUnresolvedEnvironmentEvents, v))
+}
+
+// UnresolvedEnvironmentEventsNEQ applies the NEQ predicate on the "unresolved_environment_events" field.
+func UnresolvedEnvironmentEventsNEQ(v int) predicate.IntegrationActivity {
+	return predicate.IntegrationActivity(sql.FieldNEQ(FieldUnresolvedEnvironmentEvents, v))
+}
+
+// UnresolvedEnvironmentEventsIn applies the In predicate on the "unresolved_environment_events" field.
+func UnresolvedEnvironmentEventsIn(vs ...int) predicate.IntegrationActivity {
+	return predicate.IntegrationActivity(sql.FieldIn(FieldUnresolvedEnvironmentEvents, vs...))
+}
+
+// UnresolvedEnvironmentEventsNotIn applies the NotIn predicate on the "unresolved_environment_events" field.
+func UnresolvedEnvironmentEventsNotIn(vs ...int) predicate.IntegrationActivity {
+	return predicate.IntegrationActivity(sql.FieldNotIn(FieldUnresolvedEnvironmentEvents, vs...))
+}
+
+// UnresolvedEnvironmentEventsGT applies the GT predicate on the "unresolved_environment_events" field.
+func UnresolvedEnvironmentEventsGT(v int) predicate.IntegrationActivity {
+	return predicate.IntegrationActivity(sql.FieldGT(FieldUnresolvedEnvironmentEvents, v))
+}
+
+// UnresolvedEnvironmentEventsGTE applies the GTE predicate on the "unresolved_environment_events" field.
+func UnresolvedEnvironmentEventsGTE(v int) predicate.IntegrationActivity {
+	return predicate.IntegrationActivity(sql.FieldGTE(FieldUnresolvedEnvironmentEvents, v))
+}
+
+// UnresolvedEnvironmentEventsLT applies the LT predicate on the "unresolved_environment_events" field.
+func UnresolvedEnvironmentEventsLT(v int) predicate.IntegrationActivity {
+	return predicate.IntegrationActivity(sql.FieldLT(FieldUnresolvedEnvironmentEvents, v))
+}
+
+// UnresolvedEnvironmentEventsLTE applies the LTE predicate on the "unresolved_environment_events" field.
+func UnresolvedEnvironmentEventsLTE(v int) predicate.IntegrationActivity {
+	return predicate.IntegrationActivity(sql.FieldLTE(FieldUnresolvedEnvironmentEvents, v))
 }
 
 // HasTenant applies the HasEdge predicate on the "tenant" edge.

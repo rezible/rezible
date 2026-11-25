@@ -39,6 +39,8 @@ type SituationMutation struct {
 	clearedFields                    map[string]struct{}
 	tenant                           *int
 	clearedtenant                    bool
+	environment                      *uuid.UUID
+	clearedenvironment               bool
 	investigation                    *uuid.UUID
 	clearedinvestigation             bool
 	observation_groups               map[uuid.UUID]struct{}
@@ -335,6 +337,42 @@ func (m *SituationMutation) AddedNumber() (r int, exists bool) {
 func (m *SituationMutation) ResetNumber() {
 	m.number = nil
 	m.addnumber = nil
+}
+
+// SetEnvironmentID sets the "environment_id" field.
+func (m *SituationMutation) SetEnvironmentID(u uuid.UUID) {
+	m.environment = &u
+}
+
+// EnvironmentID returns the value of the "environment_id" field in the mutation.
+func (m *SituationMutation) EnvironmentID() (r uuid.UUID, exists bool) {
+	v := m.environment
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEnvironmentID returns the old "environment_id" field's value of the Situation entity.
+// If the Situation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SituationMutation) OldEnvironmentID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEnvironmentID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEnvironmentID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEnvironmentID: %w", err)
+	}
+	return oldValue.EnvironmentID, nil
+}
+
+// ResetEnvironmentID resets all changes to the "environment_id" field.
+func (m *SituationMutation) ResetEnvironmentID() {
+	m.environment = nil
 }
 
 // SetTitle sets the "title" field.
@@ -926,6 +964,33 @@ func (m *SituationMutation) ResetTenant() {
 	m.clearedtenant = false
 }
 
+// ClearEnvironment clears the "environment" edge to the Environment entity.
+func (m *SituationMutation) ClearEnvironment() {
+	m.clearedenvironment = true
+	m.clearedFields[situation.FieldEnvironmentID] = struct{}{}
+}
+
+// EnvironmentCleared reports if the "environment" edge to the Environment entity was cleared.
+func (m *SituationMutation) EnvironmentCleared() bool {
+	return m.clearedenvironment
+}
+
+// EnvironmentIDs returns the "environment" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// EnvironmentID instead. It exists only for internal usage by the builders.
+func (m *SituationMutation) EnvironmentIDs() (ids []uuid.UUID) {
+	if id := m.environment; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetEnvironment resets all changes to the "environment" edge.
+func (m *SituationMutation) ResetEnvironment() {
+	m.environment = nil
+	m.clearedenvironment = false
+}
+
 // ClearInvestigation clears the "investigation" edge to the Investigation entity.
 func (m *SituationMutation) ClearInvestigation() {
 	m.clearedinvestigation = true
@@ -1392,7 +1457,7 @@ func (m *SituationMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *SituationMutation) Fields() []string {
-	fields := make([]string, 0, 16)
+	fields := make([]string, 0, 17)
 	if m.tenant != nil {
 		fields = append(fields, situation.FieldTenantID)
 	}
@@ -1404,6 +1469,9 @@ func (m *SituationMutation) Fields() []string {
 	}
 	if m.number != nil {
 		fields = append(fields, situation.FieldNumber)
+	}
+	if m.environment != nil {
+		fields = append(fields, situation.FieldEnvironmentID)
 	}
 	if m.title != nil {
 		fields = append(fields, situation.FieldTitle)
@@ -1457,6 +1525,8 @@ func (m *SituationMutation) Field(name string) (ent.Value, bool) {
 		return m.UpdatedAt()
 	case situation.FieldNumber:
 		return m.Number()
+	case situation.FieldEnvironmentID:
+		return m.EnvironmentID()
 	case situation.FieldTitle:
 		return m.Title()
 	case situation.FieldSummary:
@@ -1498,6 +1568,8 @@ func (m *SituationMutation) OldField(ctx context.Context, name string) (ent.Valu
 		return m.OldUpdatedAt(ctx)
 	case situation.FieldNumber:
 		return m.OldNumber(ctx)
+	case situation.FieldEnvironmentID:
+		return m.OldEnvironmentID(ctx)
 	case situation.FieldTitle:
 		return m.OldTitle(ctx)
 	case situation.FieldSummary:
@@ -1558,6 +1630,13 @@ func (m *SituationMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetNumber(v)
+		return nil
+	case situation.FieldEnvironmentID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEnvironmentID(v)
 		return nil
 	case situation.FieldTitle:
 		v, ok := value.(string)
@@ -1782,6 +1861,9 @@ func (m *SituationMutation) ResetField(name string) error {
 	case situation.FieldNumber:
 		m.ResetNumber()
 		return nil
+	case situation.FieldEnvironmentID:
+		m.ResetEnvironmentID()
+		return nil
 	case situation.FieldTitle:
 		m.ResetTitle()
 		return nil
@@ -1824,9 +1906,12 @@ func (m *SituationMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *SituationMutation) AddedEdges() []string {
-	edges := make([]string, 0, 10)
+	edges := make([]string, 0, 11)
 	if m.tenant != nil {
 		edges = append(edges, situation.EdgeTenant)
+	}
+	if m.environment != nil {
+		edges = append(edges, situation.EdgeEnvironment)
 	}
 	if m.investigation != nil {
 		edges = append(edges, situation.EdgeInvestigation)
@@ -1864,6 +1949,10 @@ func (m *SituationMutation) AddedIDs(name string) []ent.Value {
 	switch name {
 	case situation.EdgeTenant:
 		if id := m.tenant; id != nil {
+			return []ent.Value{*id}
+		}
+	case situation.EdgeEnvironment:
+		if id := m.environment; id != nil {
 			return []ent.Value{*id}
 		}
 	case situation.EdgeInvestigation:
@@ -1922,7 +2011,7 @@ func (m *SituationMutation) AddedIDs(name string) []ent.Value {
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *SituationMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 10)
+	edges := make([]string, 0, 11)
 	if m.removedobservation_groups != nil {
 		edges = append(edges, situation.EdgeObservationGroups)
 	}
@@ -1999,9 +2088,12 @@ func (m *SituationMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *SituationMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 10)
+	edges := make([]string, 0, 11)
 	if m.clearedtenant {
 		edges = append(edges, situation.EdgeTenant)
+	}
+	if m.clearedenvironment {
+		edges = append(edges, situation.EdgeEnvironment)
 	}
 	if m.clearedinvestigation {
 		edges = append(edges, situation.EdgeInvestigation)
@@ -2039,6 +2131,8 @@ func (m *SituationMutation) EdgeCleared(name string) bool {
 	switch name {
 	case situation.EdgeTenant:
 		return m.clearedtenant
+	case situation.EdgeEnvironment:
+		return m.clearedenvironment
 	case situation.EdgeInvestigation:
 		return m.clearedinvestigation
 	case situation.EdgeObservationGroups:
@@ -2068,6 +2162,9 @@ func (m *SituationMutation) ClearEdge(name string) error {
 	case situation.EdgeTenant:
 		m.ClearTenant()
 		return nil
+	case situation.EdgeEnvironment:
+		m.ClearEnvironment()
+		return nil
 	case situation.EdgeInvestigation:
 		m.ClearInvestigation()
 		return nil
@@ -2084,6 +2181,9 @@ func (m *SituationMutation) ResetEdge(name string) error {
 	switch name {
 	case situation.EdgeTenant:
 		m.ResetTenant()
+		return nil
+	case situation.EdgeEnvironment:
+		m.ResetEnvironment()
 		return nil
 	case situation.EdgeInvestigation:
 		m.ResetInvestigation()

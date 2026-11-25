@@ -22,7 +22,8 @@ type CorrelationInput struct {
 	EntityIDs mapset.Set[uuid.UUID]
 	// Relationships are the depends-on and adjacent relationships touching the observation's entities.
 	Relationships []CorrelationRelationship
-	// Situations are the unclosed situations with a matching entity within one relationship of the observation.
+	// Situations are the unclosed situations of the observation's environment with a matching entity within one
+	// relationship of the observation.
 	Situations []CorrelationSituation
 }
 

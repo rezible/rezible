@@ -531,6 +531,78 @@ func (f DocumentAccessMutationRuleFunc) EvalMutation(ctx context.Context, m ent.
 	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.DocumentAccessMutation", m)
 }
 
+// The EnvironmentQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type EnvironmentQueryRuleFunc func(context.Context, *ent.EnvironmentQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f EnvironmentQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.EnvironmentQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.EnvironmentQuery", q)
+}
+
+// The EnvironmentMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type EnvironmentMutationRuleFunc func(context.Context, *ent.EnvironmentMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f EnvironmentMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.EnvironmentMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.EnvironmentMutation", m)
+}
+
+// The EnvironmentAliasQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type EnvironmentAliasQueryRuleFunc func(context.Context, *ent.EnvironmentAliasQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f EnvironmentAliasQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.EnvironmentAliasQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.EnvironmentAliasQuery", q)
+}
+
+// The EnvironmentAliasMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type EnvironmentAliasMutationRuleFunc func(context.Context, *ent.EnvironmentAliasMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f EnvironmentAliasMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.EnvironmentAliasMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.EnvironmentAliasMutation", m)
+}
+
+// The EnvironmentSegmentQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type EnvironmentSegmentQueryRuleFunc func(context.Context, *ent.EnvironmentSegmentQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f EnvironmentSegmentQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.EnvironmentSegmentQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.EnvironmentSegmentQuery", q)
+}
+
+// The EnvironmentSegmentMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type EnvironmentSegmentMutationRuleFunc func(context.Context, *ent.EnvironmentSegmentMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f EnvironmentSegmentMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.EnvironmentSegmentMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.EnvironmentSegmentMutation", m)
+}
+
 // The EventAnnotationQueryRuleFunc type is an adapter to allow the use of ordinary
 // functions as a query rule.
 type EventAnnotationQueryRuleFunc func(context.Context, *ent.EventAnnotationQuery) error
@@ -2403,6 +2475,30 @@ func (f TicketMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation
 	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.TicketMutation", m)
 }
 
+// The UnresolvedEnvironmentAliasQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type UnresolvedEnvironmentAliasQueryRuleFunc func(context.Context, *ent.UnresolvedEnvironmentAliasQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f UnresolvedEnvironmentAliasQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.UnresolvedEnvironmentAliasQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.UnresolvedEnvironmentAliasQuery", q)
+}
+
+// The UnresolvedEnvironmentAliasMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type UnresolvedEnvironmentAliasMutationRuleFunc func(context.Context, *ent.UnresolvedEnvironmentAliasMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f UnresolvedEnvironmentAliasMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.UnresolvedEnvironmentAliasMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.UnresolvedEnvironmentAliasMutation", m)
+}
+
 // The UserQueryRuleFunc type is an adapter to allow the use of ordinary
 // functions as a query rule.
 type UserQueryRuleFunc func(context.Context, *ent.UserQuery) error
@@ -2545,6 +2641,12 @@ func queryFilter(q ent.Query) (Filter, error) {
 	case *ent.DocumentQuery:
 		return q.Filter(), nil
 	case *ent.DocumentAccessQuery:
+		return q.Filter(), nil
+	case *ent.EnvironmentQuery:
+		return q.Filter(), nil
+	case *ent.EnvironmentAliasQuery:
+		return q.Filter(), nil
+	case *ent.EnvironmentSegmentQuery:
 		return q.Filter(), nil
 	case *ent.EventAnnotationQuery:
 		return q.Filter(), nil
@@ -2702,6 +2804,8 @@ func queryFilter(q ent.Query) (Filter, error) {
 		return q.Filter(), nil
 	case *ent.TicketQuery:
 		return q.Filter(), nil
+	case *ent.UnresolvedEnvironmentAliasQuery:
+		return q.Filter(), nil
 	case *ent.UserQuery:
 		return q.Filter(), nil
 	case *ent.UserAuthSessionQuery:
@@ -2748,6 +2852,12 @@ func mutationFilter(m ent.Mutation) (Filter, error) {
 	case *ent.DocumentMutation:
 		return m.Filter(), nil
 	case *ent.DocumentAccessMutation:
+		return m.Filter(), nil
+	case *ent.EnvironmentMutation:
+		return m.Filter(), nil
+	case *ent.EnvironmentAliasMutation:
+		return m.Filter(), nil
+	case *ent.EnvironmentSegmentMutation:
 		return m.Filter(), nil
 	case *ent.EventAnnotationMutation:
 		return m.Filter(), nil
@@ -2904,6 +3014,8 @@ func mutationFilter(m ent.Mutation) (Filter, error) {
 	case *ent.TenantMutation:
 		return m.Filter(), nil
 	case *ent.TicketMutation:
+		return m.Filter(), nil
+	case *ent.UnresolvedEnvironmentAliasMutation:
 		return m.Filter(), nil
 	case *ent.UserMutation:
 		return m.Filter(), nil

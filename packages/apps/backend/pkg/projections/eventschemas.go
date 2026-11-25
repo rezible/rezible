@@ -129,7 +129,7 @@ const (
 
 // Linking attributes shared by providers that name the same service or repository.
 const (
-	// LinkingAttributeServiceName is a service's name, normalized with NormalizeServiceName.
+	// LinkingAttributeServiceName is a service's name, normalized with NormalizeString.
 	LinkingAttributeServiceName = "service.name"
 	// LinkingAttributeRepositoryFullName is a repository's `owner/name`, lower-cased.
 	LinkingAttributeRepositoryFullName = "repository.full_name"
@@ -142,9 +142,9 @@ func (a LinkingAttributes) Values() map[string]string {
 	return a
 }
 
-// NormalizeServiceName lower-cases the value, replaces every run of characters outside [a-z0-9] with `-`
+// NormalizeString lower-cases the value, replaces every run of characters outside [a-z0-9] with `-`
 // and trims `-`.
-func NormalizeServiceName(value string) string {
+func NormalizeString(value string) string {
 	var b strings.Builder
 	separated := false
 	for _, r := range strings.ToLower(value) {
@@ -159,31 +159,6 @@ func NormalizeServiceName(value string) string {
 	return strings.Trim(b.String(), "-")
 }
 
-// Environment names where something runs, such as where a deployment went or an alert fired. It is not an
-// entity: in the knowledge graph an environment is a property of the infrastructure that belongs to it.
-type Environment struct {
-	// Name is normalized with NormalizeServiceName, so the names different sources give compare equal.
-	Name        string `json:"name" validate:"required"`
-	DisplayName string `json:"display_name" validate:"required"`
-}
-
-// NewEnvironment returns the environment a source named, or nil when the name has no letter or digit.
-func NewEnvironment(named string) *Environment {
-	name := NormalizeServiceName(named)
-	if name == "" {
-		return nil
-	}
-	return &Environment{Name: name, DisplayName: strings.TrimSpace(named)}
-}
-
-// GetName returns the environment's name, empty for no environment.
-func (e *Environment) GetName() string {
-	if e == nil {
-		return ""
-	}
-	return e.Name
-}
-
 // GenericServiceNameTerms are the terms a team may add to a service's name without naming a different
 // process. Terms such as `worker`, `web` or `app` name a different process of the same product, so they are
 // not here.
@@ -192,7 +167,7 @@ var GenericServiceNameTerms = []string{"api", "svc", "service", "server", "backe
 // ServiceNameStem returns the normalized name with one generic term removed from its end or, failing that,
 // its start, as a whole `-`-separated token. A name that is only a generic term has an empty stem.
 func ServiceNameStem(name string) string {
-	stem, _ := splitGenericServiceNameTerm(NormalizeServiceName(name))
+	stem, _ := splitGenericServiceNameTerm(NormalizeString(name))
 	return stem
 }
 
@@ -218,7 +193,7 @@ func splitGenericServiceNameTerm(normalized string) (string, string) {
 // SimilarServiceNames reports whether two service names differ, once normalized, only by a generic term, and
 // says which terms, for example "`checkout` and `checkout-api` differ only by the generic term `api`".
 func SimilarServiceNames(a, b string) (string, bool) {
-	names := []string{NormalizeServiceName(a), NormalizeServiceName(b)}
+	names := []string{NormalizeString(a), NormalizeString(b)}
 	slices.Sort(names)
 	if names[0] == names[1] {
 		return "", false
@@ -354,8 +329,8 @@ type (
 		// InstanceID is the provider's identity for the source instance (Alertmanager's fingerprint), when it has one.
 		InstanceID string            `json:"instance_id,omitempty"`
 		Labels     map[string]string `json:"labels,omitempty"`
-		// Environment is the instance's environment, nil when its source named none.
-		Environment *Environment `json:"environment,omitempty"`
+		// EnvironmentScope is where the notification happened, resolved when it was received.
+		EnvironmentScope rez.EventEnvironmentScope `json:"environment_scope"`
 		// Summary is the rendered text for this instance.
 		Summary string `json:"summary,omitempty"`
 		// IdentityGroupLabels is the source's proposal for which labels group instances. It applies only to a
@@ -440,16 +415,17 @@ type (
 	// event's provider resource ref identifies the deployment.
 	DeploymentEventAttributes struct {
 		// ExternalID is the caller's ID for the deployment.
-		ExternalID  string             `json:"external_id" validate:"required"`
-		Status      string             `json:"status" validate:"required,oneof=started succeeded failed"`
-		Service     EntityObservation  `json:"service" validate:"required"`
-		Environment Environment        `json:"environment" validate:"required"`
-		Repository  *EntityObservation `json:"repository,omitempty"`
-		Sha         string             `json:"sha,omitempty"`
-		Version     string             `json:"version,omitempty"`
-		URL         string             `json:"url,omitempty"`
-		StartedAt   *time.Time         `json:"started_at,omitempty"`
-		FinishedAt  *time.Time         `json:"finished_at,omitempty"`
+		ExternalID string            `json:"external_id" validate:"required"`
+		Status     string            `json:"status" validate:"required,oneof=started succeeded failed"`
+		Service    EntityObservation `json:"service" validate:"required"`
+		// EnvironmentScope is where the deployment happened, resolved when the report was received.
+		EnvironmentScope rez.EventEnvironmentScope `json:"environment_scope"`
+		Repository       *EntityObservation        `json:"repository,omitempty"`
+		Sha              string                    `json:"sha,omitempty"`
+		Version          string                    `json:"version,omitempty"`
+		URL              string                    `json:"url,omitempty"`
+		StartedAt        *time.Time                `json:"started_at,omitempty"`
+		FinishedAt       *time.Time                `json:"finished_at,omitempty"`
 	}
 )
 
@@ -458,7 +434,6 @@ const KindDeployment = "deployment"
 // The deployment attributes the changes lookup filters deployments on.
 const (
 	DeploymentStatus             AttributePath = "status"
-	DeploymentEnvironmentName    AttributePath = "environment/name"
 	DeploymentRepositoryFullName AttributePath = "repository/linking_attributes/" + LinkingAttributeRepositoryFullName
 )
 

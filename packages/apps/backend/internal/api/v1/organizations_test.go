@@ -24,7 +24,7 @@ func (s *OrganizationsHandlerSuite) TestGetInvestigationBudgetOfOwnOrganizationO
 	_, tdb := s.SetupTestDatabase()
 	_, member := s.NewIdentity(tdb, "member")
 	_, other := s.NewIdentity(tdb, "other")
-	orgs, orgsErr := db.NewOrganizationService(tdb)
+	orgs, orgsErr := db.NewOrganizationService(tdb, nil)
 	s.Require().NoError(orgsErr)
 	agents, agentsErr := db.NewAiAgentSessionService(tdb, nil, nil)
 	s.Require().NoError(agentsErr)

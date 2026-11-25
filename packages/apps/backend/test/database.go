@@ -8,6 +8,8 @@ import (
 	"github.com/google/uuid"
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/ent/environment"
+	"github.com/rezible/rezible/ent/environmentalias"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/rezible/rezible/internal/postgres"
@@ -140,6 +142,7 @@ func (s *Suite) seedTenant(db rez.Database, opts testDatabaseOptions) context.Co
 		SetAuthProviderID(uuid.NewString())
 	organizationErr := createOrganization.Exec(ctx)
 	s.Require().NoError(organizationErr, "failed to create organization")
+	s.seedProductionEnvironment(ctx, db)
 
 	if opts.skipSeedUser {
 		return ctx
@@ -151,6 +154,44 @@ func (s *Suite) seedTenant(db rez.Database, opts testDatabaseOptions) context.Co
 	s.Require().NoError(userErr, "failed to create user")
 
 	return ctx
+}
+
+// seedProductionEnvironment creates the watched production environment, with its production alias, that every
+// organization is created with.
+func (s *Suite) seedProductionEnvironment(ctx context.Context, db rez.Database) {
+	createProduction := db.Client(ctx).Environment.Create().
+		SetDisplayName("Production").
+		SetIsProduction(true).
+		SetWatchMode(environment.WatchModeWatched)
+	production, createErr := createProduction.Save(ctx)
+	s.Require().NoError(createErr, "failed to create production environment")
+	createAlias := db.Client(ctx).EnvironmentAlias.Create().
+		SetEnvironmentID(production.ID).
+		SetValue("production")
+	s.Require().NoError(createAlias.Exec(ctx), "failed to create production alias")
+}
+
+// ProductionEnvironmentID returns the ID of the tenant's production environment.
+func (s *Suite) ProductionEnvironmentID(ctx context.Context, db rez.Database) uuid.UUID {
+	s.T().Helper()
+	queryProduction := db.Client(ctx).Environment.Query().
+		Where(environment.HasAliasesWith(environmentalias.Value("production")))
+	id, queryErr := queryProduction.OnlyID(ctx)
+	s.Require().NoError(queryErr, "query production environment")
+	return id
+}
+
+// CreateEnvironmentSegment creates a segment of the environment, under the parent when one is given, and
+// returns its ID.
+func (s *Suite) CreateEnvironmentSegment(ctx context.Context, db rez.Database, environmentID uuid.UUID, parentID *uuid.UUID, displayName string) uuid.UUID {
+	s.T().Helper()
+	createSegment := db.Client(ctx).EnvironmentSegment.Create().
+		SetEnvironmentID(environmentID).
+		SetNillableParentID(parentID).
+		SetDisplayName(displayName)
+	segment, createErr := createSegment.Save(ctx)
+	s.Require().NoError(createErr, "create environment segment %s", displayName)
+	return segment.ID
 }
 
 // TODO: remove this and just make `WithUserAuthSession` an option above
@@ -174,6 +215,7 @@ func (s *Suite) NewIdentity(db rez.Database, label string) (context.Context, Ide
 		SetAuthProviderID(uuid.NewString())
 	org, orgErr := createOrg.Save(ctx)
 	s.Require().NoError(orgErr, "create organization for %s identity", label)
+	s.seedProductionEnvironment(ctx, db)
 
 	createUser := client.User.Create().
 		SetName(label).

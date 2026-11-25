@@ -10,6 +10,7 @@ var Package = do.Package(
 		return MakeIntegration(
 			do.MustInvoke[rez.Config](i),
 			do.MustInvoke[rez.ProviderEventPipelineService](i),
+			do.MustInvoke[rez.EnvironmentResolver](i),
 		)
 	}),
 
@@ -27,6 +28,7 @@ var Package = do.Package(
 			do.MustInvoke[rez.SituationService](i),
 			do.MustInvoke[ObservationProcessor](i),
 			do.MustInvoke[rez.ProviderEventIngester](i),
+			do.MustInvoke[rez.EnvironmentResolver](i),
 		), nil
 	}),
 )

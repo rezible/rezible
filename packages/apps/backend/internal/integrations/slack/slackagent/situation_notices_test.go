@@ -39,6 +39,7 @@ func (s *AppSuite) noticeContent() *noticeContent {
 		OpenedAt: noticeTestOpenedAt,
 		RaisedAt: new(noticeTestOpenedAt.Add(10 * time.Minute)),
 	}
+	situation.Edges.Environment = &ent.Environment{DisplayName: "Production"}
 	report := &ent.InvestigationReport{
 		Summary:   "Errors began when the payments dependency started timing out.",
 		CreatedAt: noticeTestOpenedAt.Add(20 * time.Minute),
@@ -299,16 +300,22 @@ func (s *AppSuite) TestNoticeDigestFollowsWhatIsShown() {
 }
 
 func (s *AppSuite) TestNoticeWordingOfEnvironments() {
-	s.Run("named", func() {
+	s.Run("environment", func() {
 		content := s.noticeContent()
-		content.Environments = []string{"Production", "staging"}
 
-		s.Contains(s.renderedText(content), "Environment\nProduction, staging", "shown as the alerts named them")
+		s.Contains(s.renderedText(content), "Environment\nProduction", "the situation's environment by its display name")
+	})
+
+	s.Run("segments", func() {
+		content := s.noticeContent()
+		content.Segments = []rez.EnvironmentScopeSegment{{ID: uuid.New(), Path: []string{"EU"}}, {ID: uuid.New(), Path: []string{"US", "Cell 3"}}}
+
+		s.Contains(s.renderedText(content), "Environment\nProduction · EU, US / Cell 3")
 	})
 
 	s.Run("markup and length", func() {
 		content := s.noticeContent()
-		content.Environments = []string{"_prod_ " + strings.Repeat("x", 200)}
+		content.Situation.Edges.Environment = &ent.Environment{DisplayName: "_prod_ " + strings.Repeat("x", 200)}
 
 		var environment *noticeTextObject
 		for _, object := range s.textObjects(content) {
@@ -323,11 +330,6 @@ func (s *AppSuite) TestNoticeWordingOfEnvironments() {
 		s.LessOrEqual(len([]rune(environment.text)), len("Environment\n")+maxNoticeEnvironmentRunes)
 	})
 
-	s.Run("none", func() {
-		content := s.noticeContent()
-
-		s.NotContains(s.renderedText(content), "Environment")
-	})
 }
 
 func (s *AppSuite) TestNoticeWordingOfDeployments() {
@@ -336,7 +338,9 @@ func (s *AppSuite) TestNoticeWordingOfDeployments() {
 		return &rez.SituationLatestDeployment{
 			Service:     s.noticeService("Checkout"),
 			DeployedAt:  deployedAt,
-			Environment: "production",
+			Environment: &ent.Environment{DisplayName: "Production"},
+			Segment:     &rez.EnvironmentScopeSegment{ID: uuid.New(), Path: []string{"EU"}},
+			Relation:    rez.EnvironmentScopeSame,
 			Status:      status,
 			Version:     "v2.4.1",
 			Sha:         "4f9c2a1b7d3e",
@@ -349,7 +353,7 @@ func (s *AppSuite) TestNoticeWordingOfDeployments() {
 
 		text := s.renderedText(content)
 
-		expected := "Last deployment before it started: Checkout · production · v2.4.1 · " + slackintegration.SlackDate(deployedAt)
+		expected := "Last deployment before it started: Checkout · Production · EU · v2.4.1 · " + slackintegration.SlackDate(deployedAt)
 		s.Contains(text, expected)
 		s.NotContains(text, "<http", "the deployment is not a link")
 	})
@@ -358,7 +362,7 @@ func (s *AppSuite) TestNoticeWordingOfDeployments() {
 		content := s.noticeContent()
 		content.Deployment = deployment(projections.DeploymentStatusFailed)
 
-		s.Contains(s.renderedText(content), "Checkout · production · v2.4.1 · failed · ")
+		s.Contains(s.renderedText(content), "Checkout · Production · EU · v2.4.1 · failed · ")
 	})
 
 	s.Run("without a version", func() {
@@ -366,7 +370,16 @@ func (s *AppSuite) TestNoticeWordingOfDeployments() {
 		content.Deployment = deployment(projections.DeploymentStatusSucceeded)
 		content.Deployment.Version = ""
 
-		s.Contains(s.renderedText(content), "Checkout · production · 4f9c2a1 · ")
+		s.Contains(s.renderedText(content), "Checkout · Production · EU · 4f9c2a1 · ")
+	})
+
+	s.Run("that states no segment where one was observed", func() {
+		content := s.noticeContent()
+		content.Deployment = deployment(projections.DeploymentStatusSucceeded)
+		content.Deployment.Segment = nil
+		content.Deployment.Relation = rez.EnvironmentScopeMayOverlap
+
+		s.Contains(s.renderedText(content), "Checkout · Production · segment not stated · v2.4.1 · ", "never worded as a match")
 	})
 
 	s.Run("none", func() {
@@ -384,7 +397,8 @@ func (s *AppSuite) TestNoticeEscapesForeignText() {
 	content.Deployment = &rez.SituationLatestDeployment{
 		Service:     s.noticeService("Checkout"),
 		DeployedAt:  noticeTestOpenedAt.Add(-time.Hour),
-		Environment: "production " + foreign,
+		Environment: &ent.Environment{DisplayName: "Production " + foreign},
+		Relation:    rez.EnvironmentScopeSame,
 		Version:     "v1 " + foreign,
 	}
 	content.Report.Summary = "Errors " + foreign

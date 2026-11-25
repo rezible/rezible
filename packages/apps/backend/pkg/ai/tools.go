@@ -291,16 +291,17 @@ var ListServicesTool = defineTool[ToolDefinition[ListServicesArgs, *TextToolResu
 
 type (
 	ListChangesArgs struct {
-		Service     string `json:"service" jsonschema:"description=A service's ref from the introduction or a tool result\\, or its name\\, for example one named in a log line\\, matched like list_services and required to match one service"`
-		Start       string `json:"start" jsonschema:"description=RFC 3339 start of the window; at most 7 days before end"`
-		End         string `json:"end" jsonschema:"description=RFC 3339 end of the window"`
-		Environment string `json:"environment,omitempty" jsonschema:"description=Optional environment; empty lists every environment"`
+		Service     string   `json:"service" jsonschema:"description=A service's ref from the introduction or a tool result\\, or its name\\, for example one named in a log line\\, matched like list_services and required to match one service"`
+		Start       string   `json:"start" jsonschema:"description=RFC 3339 start of the window; at most 7 days before end"`
+		End         string   `json:"end" jsonschema:"description=RFC 3339 end of the window"`
+		Environment string   `json:"environment,omitempty" jsonschema:"description=Optional environment ref\\, such as the situation's; deployments in it are listed first\\, closest to segments first\\, then those in other environments. Empty lists every deployment"`
+		Segments    []string `json:"segments,omitempty" jsonschema:"description=Optional segment refs in the environment to compare with\\, such as those the service was observed in; an empty string is one not stated. Empty compares as not stated"`
 	}
 )
 
 var ListChangesTool = defineTool[ToolDefinition[ListChangesArgs, *TextToolResult]](
 	"list_changes",
-	"List a service's deployments in a window, most recent first, with the merged changes linked to each and how. Reads Rezible's data; it is not a provider read.",
+	"List a service's deployments in a window, most recent first, with each one's environment and segment, the merged changes linked to it and how. Given an environment and optional segments, each deployment's relation to them: same, may_overlap (only one side states a segment, or one contains the other, so not confirmed), other_segment or different (another environment). Reads Rezible's data; it is not a provider read.",
 )
 
 type (

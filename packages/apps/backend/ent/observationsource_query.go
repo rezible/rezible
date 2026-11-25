@@ -14,6 +14,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
+	"github.com/rezible/rezible/ent/alertdefinition"
 	"github.com/rezible/rezible/ent/internal"
 	"github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/predicate"
@@ -30,6 +31,7 @@ type ObservationSourceQuery struct {
 	predicates             []predicate.ObservationSource
 	withTenant             *TenantQuery
 	withAttentionSetByUser *UserQuery
+	withAlertDefinition    *AlertDefinitionQuery
 	modifiers              []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
@@ -110,6 +112,31 @@ func (_q *ObservationSourceQuery) QueryAttentionSetByUser() *UserQuery {
 		)
 		schemaConfig := _q.schemaConfig
 		step.To.Schema = schemaConfig.User
+		step.Edge.Schema = schemaConfig.ObservationSource
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryAlertDefinition chains the current query on the "alert_definition" edge.
+func (_q *ObservationSourceQuery) QueryAlertDefinition() *AlertDefinitionQuery {
+	query := (&AlertDefinitionClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(observationsource.Table, observationsource.FieldID, selector),
+			sqlgraph.To(alertdefinition.Table, alertdefinition.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, true, observationsource.AlertDefinitionTable, observationsource.AlertDefinitionColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.AlertDefinition
 		step.Edge.Schema = schemaConfig.ObservationSource
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -311,6 +338,7 @@ func (_q *ObservationSourceQuery) Clone() *ObservationSourceQuery {
 		predicates:             append([]predicate.ObservationSource{}, _q.predicates...),
 		withTenant:             _q.withTenant.Clone(),
 		withAttentionSetByUser: _q.withAttentionSetByUser.Clone(),
+		withAlertDefinition:    _q.withAlertDefinition.Clone(),
 		// clone intermediate query.
 		sql:       _q.sql.Clone(),
 		path:      _q.path,
@@ -337,6 +365,17 @@ func (_q *ObservationSourceQuery) WithAttentionSetByUser(opts ...func(*UserQuery
 		opt(query)
 	}
 	_q.withAttentionSetByUser = query
+	return _q
+}
+
+// WithAlertDefinition tells the query-builder to eager-load the nodes that are connected to
+// the "alert_definition" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *ObservationSourceQuery) WithAlertDefinition(opts ...func(*AlertDefinitionQuery)) *ObservationSourceQuery {
+	query := (&AlertDefinitionClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withAlertDefinition = query
 	return _q
 }
 
@@ -424,9 +463,10 @@ func (_q *ObservationSourceQuery) sqlAll(ctx context.Context, hooks ...queryHook
 	var (
 		nodes       = []*ObservationSource{}
 		_spec       = _q.querySpec()
-		loadedTypes = [2]bool{
+		loadedTypes = [3]bool{
 			_q.withTenant != nil,
 			_q.withAttentionSetByUser != nil,
+			_q.withAlertDefinition != nil,
 		}
 	)
 	_spec.ScanValues = func(columns []string) ([]any, error) {
@@ -461,6 +501,12 @@ func (_q *ObservationSourceQuery) sqlAll(ctx context.Context, hooks ...queryHook
 	if query := _q.withAttentionSetByUser; query != nil {
 		if err := _q.loadAttentionSetByUser(ctx, query, nodes, nil,
 			func(n *ObservationSource, e *User) { n.Edges.AttentionSetByUser = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withAlertDefinition; query != nil {
+		if err := _q.loadAlertDefinition(ctx, query, nodes, nil,
+			func(n *ObservationSource, e *AlertDefinition) { n.Edges.AlertDefinition = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -528,6 +574,38 @@ func (_q *ObservationSourceQuery) loadAttentionSetByUser(ctx context.Context, qu
 	}
 	return nil
 }
+func (_q *ObservationSourceQuery) loadAlertDefinition(ctx context.Context, query *AlertDefinitionQuery, nodes []*ObservationSource, init func(*ObservationSource), assign func(*ObservationSource, *AlertDefinition)) error {
+	ids := make([]uuid.UUID, 0, len(nodes))
+	nodeids := make(map[uuid.UUID][]*ObservationSource)
+	for i := range nodes {
+		if nodes[i].AlertDefinitionID == nil {
+			continue
+		}
+		fk := *nodes[i].AlertDefinitionID
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(alertdefinition.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "alert_definition_id" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
 
 func (_q *ObservationSourceQuery) sqlCount(ctx context.Context) (int, error) {
 	_spec := _q.querySpec()
@@ -564,6 +642,9 @@ func (_q *ObservationSourceQuery) querySpec() *sqlgraph.QuerySpec {
 		}
 		if _q.withAttentionSetByUser != nil {
 			_spec.Node.AddColumnOnce(observationsource.FieldAttentionSetByUserID)
+		}
+		if _q.withAlertDefinition != nil {
+			_spec.Node.AddColumnOnce(observationsource.FieldAlertDefinitionID)
 		}
 	}
 	if ps := _q.predicates; len(ps) > 0 {

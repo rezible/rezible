@@ -12,28 +12,34 @@ import (
 )
 
 func (i *Integration) MakeProviderEventQuerier(intg *ent.Integration) (rez.ProviderEventQuerier, error) {
-	return newEventQuerier(&InstalledIntegration{intg: intg}), nil
+	return newEventQuerier(&InstalledIntegration{intg: intg}, i.environments), nil
 }
 
 type eventQuerier struct {
-	ii *InstalledIntegration
+	ii           *InstalledIntegration
+	environments rez.EnvironmentResolver
 }
 
-func newEventQuerier(ci *InstalledIntegration) *eventQuerier {
-	return &eventQuerier{ii: ci}
+func newEventQuerier(ci *InstalledIntegration, environments rez.EnvironmentResolver) *eventQuerier {
+	return &eventQuerier{ii: ci, environments: environments}
 }
 
 func (q *eventQuerier) QueryProviderEvents(ctx context.Context, cursors rez.ProviderEventSourceCursors) iter.Seq2[*rez.ProviderEventQueryResult, error] {
 	demoComponents := makeDemoTopologyComponents()
 	demoRelationships := makeDemoTopologyRelationships(demoComponents)
 	return func(yield func(*rez.ProviderEventQueryResult, error) bool) {
+		alerts, alertsErr := q.scopedAlerts(ctx)
+		if alertsErr != nil {
+			yield(nil, alertsErr)
+			return
+		}
 		pullFuncs := []func() bool{
 			makeEventPuller(cursors, yield, sourceUsers, demoUserEvents),
 			makeEventPuller(cursors, yield, sourceTeams, demoTeamEvents),
 			makeEventPuller(cursors, yield, sourceTeamMembers, demoTeamMembershipEvents),
 			makeEventPuller(cursors, yield, sourceCodeRepos, demoCodeRepositoryEvents),
 			makeEventPuller(cursors, yield, sourceCodeChanges, demoCodeChangeEvents),
-			makeEventPuller(cursors, yield, sourceAlerts, demoAlertEventsAt(q.ii.intg.CreatedAt)),
+			makeEventPuller(cursors, yield, sourceAlerts, alerts),
 			makeEventPuller(cursors, yield, sourceIncidents, demoIncidentEvents),
 			makeEventPuller(cursors, yield, sourceTopology, demoComponents),
 			makeEventPuller(cursors, yield, sourceTopology, demoRelationships),
@@ -44,6 +50,23 @@ func (q *eventQuerier) QueryProviderEvents(ctx context.Context, cursors rez.Prov
 			}
 		}
 	}
+}
+
+// scopedAlerts are the demo alert notifications, each in the environment scope its env label resolves to.
+func (q *eventQuerier) scopedAlerts(ctx context.Context) ([]alertObservedPayload, error) {
+	alerts := demoAlertEventsAt(q.ii.intg.CreatedAt)
+	reported := make([]rez.ReportedEnvironmentScope, len(alerts))
+	for i, alert := range alerts {
+		reported[i] = alert.reportedEnvironmentScope()
+	}
+	envScopes, resolveErr := q.environments.ResolveEnvironmentScopes(ctx, q.ii.intg.ID, reported)
+	if resolveErr != nil {
+		return nil, fmt.Errorf("resolve demo alert environment scopes: %w", resolveErr)
+	}
+	for i := range alerts {
+		alerts[i].EnvironmentScope = envScopes[i]
+	}
+	return alerts, nil
 }
 
 func makeEventPuller[P demoEventPayload](cursors rez.ProviderEventSourceCursors, yield func(*rez.ProviderEventQueryResult, error) bool, source string, payloads []P) func() bool {

@@ -15,6 +15,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
+	"github.com/rezible/rezible/ent/environment"
 	"github.com/rezible/rezible/ent/integration"
 	"github.com/rezible/rezible/ent/integrationactivity"
 	"github.com/rezible/rezible/ent/internal"
@@ -25,13 +26,14 @@ import (
 // IntegrationQuery is the builder for querying Integration entities.
 type IntegrationQuery struct {
 	config
-	ctx          *QueryContext
-	order        []integration.OrderOption
-	inters       []Interceptor
-	predicates   []predicate.Integration
-	withTenant   *TenantQuery
-	withActivity *IntegrationActivityQuery
-	modifiers    []func(*sql.Selector)
+	ctx                    *QueryContext
+	order                  []integration.OrderOption
+	inters                 []Interceptor
+	predicates             []predicate.Integration
+	withTenant             *TenantQuery
+	withActivity           *IntegrationActivityQuery
+	withDefaultEnvironment *EnvironmentQuery
+	modifiers              []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
 	path func(context.Context) (*sql.Selector, error)
@@ -112,6 +114,31 @@ func (_q *IntegrationQuery) QueryActivity() *IntegrationActivityQuery {
 		schemaConfig := _q.schemaConfig
 		step.To.Schema = schemaConfig.IntegrationActivity
 		step.Edge.Schema = schemaConfig.IntegrationActivity
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryDefaultEnvironment chains the current query on the "default_environment" edge.
+func (_q *IntegrationQuery) QueryDefaultEnvironment() *EnvironmentQuery {
+	query := (&EnvironmentClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(integration.Table, integration.FieldID, selector),
+			sqlgraph.To(environment.Table, environment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, integration.DefaultEnvironmentTable, integration.DefaultEnvironmentColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.Environment
+		step.Edge.Schema = schemaConfig.Integration
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
 	}
@@ -305,13 +332,14 @@ func (_q *IntegrationQuery) Clone() *IntegrationQuery {
 		return nil
 	}
 	return &IntegrationQuery{
-		config:       _q.config,
-		ctx:          _q.ctx.Clone(),
-		order:        append([]integration.OrderOption{}, _q.order...),
-		inters:       append([]Interceptor{}, _q.inters...),
-		predicates:   append([]predicate.Integration{}, _q.predicates...),
-		withTenant:   _q.withTenant.Clone(),
-		withActivity: _q.withActivity.Clone(),
+		config:                 _q.config,
+		ctx:                    _q.ctx.Clone(),
+		order:                  append([]integration.OrderOption{}, _q.order...),
+		inters:                 append([]Interceptor{}, _q.inters...),
+		predicates:             append([]predicate.Integration{}, _q.predicates...),
+		withTenant:             _q.withTenant.Clone(),
+		withActivity:           _q.withActivity.Clone(),
+		withDefaultEnvironment: _q.withDefaultEnvironment.Clone(),
 		// clone intermediate query.
 		sql:       _q.sql.Clone(),
 		path:      _q.path,
@@ -338,6 +366,17 @@ func (_q *IntegrationQuery) WithActivity(opts ...func(*IntegrationActivityQuery)
 		opt(query)
 	}
 	_q.withActivity = query
+	return _q
+}
+
+// WithDefaultEnvironment tells the query-builder to eager-load the nodes that are connected to
+// the "default_environment" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *IntegrationQuery) WithDefaultEnvironment(opts ...func(*EnvironmentQuery)) *IntegrationQuery {
+	query := (&EnvironmentClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withDefaultEnvironment = query
 	return _q
 }
 
@@ -425,9 +464,10 @@ func (_q *IntegrationQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*
 	var (
 		nodes       = []*Integration{}
 		_spec       = _q.querySpec()
-		loadedTypes = [2]bool{
+		loadedTypes = [3]bool{
 			_q.withTenant != nil,
 			_q.withActivity != nil,
+			_q.withDefaultEnvironment != nil,
 		}
 	)
 	_spec.ScanValues = func(columns []string) ([]any, error) {
@@ -462,6 +502,12 @@ func (_q *IntegrationQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*
 	if query := _q.withActivity; query != nil {
 		if err := _q.loadActivity(ctx, query, nodes, nil,
 			func(n *Integration, e *IntegrationActivity) { n.Edges.Activity = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withDefaultEnvironment; query != nil {
+		if err := _q.loadDefaultEnvironment(ctx, query, nodes, nil,
+			func(n *Integration, e *Environment) { n.Edges.DefaultEnvironment = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -524,6 +570,38 @@ func (_q *IntegrationQuery) loadActivity(ctx context.Context, query *Integration
 	}
 	return nil
 }
+func (_q *IntegrationQuery) loadDefaultEnvironment(ctx context.Context, query *EnvironmentQuery, nodes []*Integration, init func(*Integration), assign func(*Integration, *Environment)) error {
+	ids := make([]uuid.UUID, 0, len(nodes))
+	nodeids := make(map[uuid.UUID][]*Integration)
+	for i := range nodes {
+		if nodes[i].DefaultEnvironmentID == nil {
+			continue
+		}
+		fk := *nodes[i].DefaultEnvironmentID
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(environment.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "default_environment_id" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
 
 func (_q *IntegrationQuery) sqlCount(ctx context.Context) (int, error) {
 	_spec := _q.querySpec()
@@ -557,6 +635,9 @@ func (_q *IntegrationQuery) querySpec() *sqlgraph.QuerySpec {
 		}
 		if _q.withTenant != nil {
 			_spec.Node.AddColumnOnce(integration.FieldTenantID)
+		}
+		if _q.withDefaultEnvironment != nil {
+			_spec.Node.AddColumnOnce(integration.FieldDefaultEnvironmentID)
 		}
 	}
 	if ps := _q.predicates; len(ps) > 0 {

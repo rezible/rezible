@@ -93,7 +93,7 @@ func (s *ProjectionsSuite) TestUserEntityLinkingAttributesNormalizeEmail() {
 	s.Nil((UserEntityLinkingAttributes{Email: "   "}).Values())
 }
 
-func (s *ProjectionsSuite) TestNormalizeServiceName() {
+func (s *ProjectionsSuite) TestNormalizeString() {
 	cases := map[string]string{
 		"checkout-api":    "checkout-api",
 		"Checkout_API":    "checkout-api",
@@ -105,7 +105,7 @@ func (s *ProjectionsSuite) TestNormalizeServiceName() {
 		"Überprüfung-1":   "berpr-fung-1",
 	}
 	for value, expected := range cases {
-		s.Equal(expected, NormalizeServiceName(value), "value %q", value)
+		s.Equal(expected, NormalizeString(value), "value %q", value)
 	}
 }
 

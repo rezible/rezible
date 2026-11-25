@@ -3,6 +3,7 @@ package schema
 import (
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/entsql"
+	"entgo.io/ent/schema"
 	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
 	"entgo.io/ent/schema/index"
@@ -34,6 +35,24 @@ func (ChangePoint) Fields() []ent.Field {
 		field.Time("occurred_at").
 			Comment("The change point time: a deployment's latest event time, or a change's merge time."),
 		field.UUID("latest_event_id", uuid.UUID{}),
+		field.UUID("environment_id", uuid.UUID{}).
+			Optional().
+			Nillable().
+			Immutable().
+			Comment("A deployment's environment, pinned by the event that created it; nil for other kinds."),
+		field.UUID("environment_segment_id", uuid.UUID{}).
+			Optional().
+			Nillable().
+			Immutable().
+			Comment("A deployment's segment, in its environment, pinned with it; nil when none was stated."),
+	}
+}
+
+func (ChangePoint) Annotations() []schema.Annotation {
+	return []schema.Annotation{
+		entsql.Annotation{Checks: map[string]string{
+			"deployment_has_environment": "(kind = 'deployment') = (environment_id IS NOT NULL)",
+		}},
 	}
 }
 
@@ -47,6 +66,16 @@ func (ChangePoint) Edges() []ent.Edge {
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 		edge.From("involvement", ChangePointInvolvement.Type).
 			Ref("change_point"),
+		edge.To("environment", Environment.Type).
+			Field("environment_id").
+			Unique().
+			Immutable().
+			Annotations(entsql.OnDelete(entsql.NoAction)),
+		edge.To("environment_segment", EnvironmentSegment.Type).
+			Field("environment_segment_id").
+			Unique().
+			Immutable().
+			Annotations(entsql.OnDelete(entsql.NoAction)),
 	}
 }
 

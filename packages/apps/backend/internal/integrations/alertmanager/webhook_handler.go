@@ -26,13 +26,15 @@ type webhookHandler struct {
 	clock         rez.Clock
 	events        rez.ProviderEventPipelineService
 	installations rez.IntegrationInstallationLookup
+	environments  rez.EnvironmentResolver
 }
 
-func newWebhookHandler(clock rez.Clock, events rez.ProviderEventPipelineService, installations rez.IntegrationInstallationLookup) http.Handler {
+func newWebhookHandler(clock rez.Clock, events rez.ProviderEventPipelineService, installations rez.IntegrationInstallationLookup, environments rez.EnvironmentResolver) http.Handler {
 	h := &webhookHandler{
 		clock:         clock,
 		events:        events,
 		installations: installations,
+		environments:  environments,
 	}
 	r := chi.NewRouter()
 	r.Post("/{token}", h.handleDelivery)
@@ -100,13 +102,27 @@ func (h *webhookHandler) receiveDelivery(w http.ResponseWriter, r *http.Request)
 	h.logDeliveryNotes(ctx, intg.ID, delivery)
 	outcome.skipped = len(delivery.skipped)
 
-	if ingestErr := h.events.IngestMany(ctx, delivery.events); ingestErr != nil {
+	// Alerts that resolve to no environment are still queued, quarantined, so a resolution can settle a window
+	// already open in its pinned environment and segment.
+	envScopes, resolveErr := h.environments.ResolveEnvironmentScopes(ctx, intg.ID, delivery.reportedEnvironmentScopes())
+	if resolveErr != nil {
+		outcome.status = http.StatusServiceUnavailable
+		outcome.err = resolveErr
+		return outcome
+	}
+	events, eventsErr := delivery.events(envScopes)
+	if eventsErr != nil {
+		outcome.status = http.StatusServiceUnavailable
+		outcome.err = eventsErr
+		return outcome
+	}
+	if ingestErr := h.events.IngestMany(ctx, events); ingestErr != nil {
 		outcome.status = http.StatusServiceUnavailable
 		outcome.err = ingestErr
 		return outcome
 	}
 	outcome.status = http.StatusNoContent
-	outcome.queued = len(delivery.events)
+	outcome.queued = len(events)
 	return outcome
 }
 

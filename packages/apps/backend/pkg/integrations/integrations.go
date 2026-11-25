@@ -292,6 +292,9 @@ const (
 	// CapabilityCodeChanges is what an installation that reports merged code changes, such as a code forge,
 	// says it provides.
 	CapabilityCodeChanges = "code_changes"
+	// CapabilityEnvironments is what an installation whose events report the environment they happened in
+	// says it provides. Its reported values map to the organization's environments.
+	CapabilityEnvironments = "environments"
 )
 
 // Sources says which sources the organization's installations can read, and why not.

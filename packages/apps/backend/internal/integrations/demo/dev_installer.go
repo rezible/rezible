@@ -43,6 +43,7 @@ type Seeder struct {
 	situations     rez.SituationService
 	observations   ObservationProcessor
 	ingester       rez.ProviderEventIngester
+	environments   rez.EnvironmentResolver
 }
 
 func NewSeeder(
@@ -58,6 +59,7 @@ func NewSeeder(
 	situations rez.SituationService,
 	observations ObservationProcessor,
 	ingester rez.ProviderEventIngester,
+	environments rez.EnvironmentResolver,
 ) *Seeder {
 	return &Seeder{
 		integrations:   integrations,
@@ -72,6 +74,7 @@ func NewSeeder(
 		situations:     situations,
 		observations:   observations,
 		ingester:       ingester,
+		environments:   environments,
 	}
 }
 
@@ -93,12 +96,14 @@ func (s *Seeder) Seed(ctx context.Context) error {
 		events:         s.events,
 		situations:     s.situations,
 		observations:   s.observations,
+		environments:   s.environments,
 	}
 	return ds.seedData(ctx)
 }
 
 type dataSeeder struct {
 	ingester       rez.ProviderEventIngester
+	environments   rez.EnvironmentResolver
 	installation   *ent.Integration
 	db             rez.Database
 	knowledge      rez.KnowledgeGraphQueryService
@@ -180,7 +185,7 @@ func (d *dataSeeder) enableIncidentManagement(ctx context.Context) error {
 // so the seeding that follows reads them. The installation's own sync job may save some events first; those
 // are projected here too, and projecting an event already projected does nothing.
 func (d *dataSeeder) ingestEvents(ctx context.Context) error {
-	querier := newEventQuerier(&InstalledIntegration{intg: d.installation})
+	querier := newEventQuerier(&InstalledIntegration{intg: d.installation}, d.environments)
 	for result, queryErr := range querier.QueryProviderEvents(ctx, rez.ProviderEventSourceCursors{}) {
 		if queryErr != nil {
 			return fmt.Errorf("query demo events: %w", queryErr)

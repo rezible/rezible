@@ -10,6 +10,7 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/ent/environment"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	ke "github.com/rezible/rezible/ent/knowledgeevidence"
 	knr "github.com/rezible/rezible/ent/knowledgerelationship"
@@ -36,7 +37,7 @@ type deploymentReportFixture struct {
 }
 
 func newDeploymentReport(status string, receivedAt time.Time, service string) deploymentReportFixture {
-	serviceName := projections.NormalizeServiceName(service)
+	serviceName := projections.NormalizeString(service)
 	attrs := projections.DeploymentEventAttributes{
 		ExternalID: "run-1",
 		Status:     status,
@@ -52,10 +53,6 @@ func newDeploymentReport(status string, receivedAt time.Time, service string) de
 			LinkingAttributes: projections.LinkingAttributes{
 				projections.LinkingAttributeServiceName: serviceName,
 			},
-		},
-		Environment: projections.Environment{
-			Name:        "production",
-			DisplayName: "production",
 		},
 	}
 	return deploymentReportFixture{status: status, receivedAt: receivedAt, attrs: attrs}
@@ -123,6 +120,7 @@ func (deploymentFixtureProcessor) ProcessProviderEvent(ctx context.Context, prov
 // the normalized event's unique index, and projects them when the test chooses.
 type deploymentPipeline struct {
 	suite    *ProjectionServiceSuite
+	db       rez.Database
 	ingester *db.ProviderEventIngester
 }
 
@@ -130,12 +128,15 @@ func (s *ProjectionServiceSuite) newDeploymentPipeline(tdb rez.Database, service
 	processors := map[string]rez.ProviderEventProcessor{
 		"webhook": deploymentFixtureProcessor{},
 	}
-	return &deploymentPipeline{suite: s, ingester: db.NewProviderEventIngester(tdb, processors, service, s.ingestionService(tdb))}
+	return &deploymentPipeline{suite: s, db: tdb, ingester: db.NewProviderEventIngester(tdb, processors, service, s.ingestionService(tdb))}
 }
 
 // persist processes a report's provider event and returns the normalized event it stored, or nil when the
 // report was a duplicate.
 func (p *deploymentPipeline) persist(ctx context.Context, report deploymentReportFixture) *uuid.UUID {
+	if report.attrs.EnvironmentScope.Resolved == nil && report.attrs.EnvironmentScope.Reported.Environment == "" {
+		report.attrs.EnvironmentScope = p.suite.watchedScope(ctx, p.db)
+	}
 	encoded, encodeErr := projections.EncodeAttributes(report.attrs)
 	p.suite.Require().NoError(encodeErr)
 	event := rez.ProviderEvent{
@@ -224,7 +225,9 @@ func (s *ProjectionServiceSuite) TestDeploymentStateIsTheFinishedReportInEitherP
 			s.receiveDeploymentReports(ctx, tdb, service, order...)
 
 			deployment := s.onlyDeployment(ctx, tdb)
-			s.Equal(succeeded.attrs, s.deploymentAttributes(deployment))
+			expected := succeeded.attrs
+			expected.EnvironmentScope = s.watchedScope(ctx, tdb)
+			s.Equal(expected, s.deploymentAttributes(deployment))
 			s.True(deploymentFinishedAt.Equal(deployment.OccurredAt))
 			s.Empty(s.deploymentAttributes(deployment).URL, "fields omitted by the latest snapshot are absent")
 
@@ -432,4 +435,82 @@ func (s *ProjectionServiceSuite) assertDeploymentAndGithubShareRepository(ctx co
 	s.Require().Len(repositories, 1)
 	s.assertInvolvement(ctx, tdb, projections.AssertionDeploymentRepository, repositories[0].ID, 1)
 	s.assertInvolvement(ctx, tdb, projections.AssertionChangeRepository, repositories[0].ID, 1)
+}
+
+func (s *ProjectionServiceSuite) TestDeploymentPinsTheFirstReportsEnvironmentScope() {
+	ctx, tdb := s.SetupTestDatabase()
+	service := s.projectionService(tdb)
+	started := startedReport()
+	started.attrs.EnvironmentScope = s.watchedScope(ctx, tdb)
+	eu := s.CreateEnvironmentSegment(ctx, tdb, s.ProductionEnvironmentID(ctx, tdb), nil, "EU")
+	started.attrs.EnvironmentScope.Resolved.EnvironmentSegmentID = &eu
+	succeeded := finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt)
+	// The installation's aliases changed between the reports: the rollout keeps the environment and segment it
+	// started in.
+	succeeded.attrs.EnvironmentScope = s.passiveScope(ctx, tdb)
+
+	s.receiveDeploymentReports(ctx, tdb, service, started, succeeded)
+
+	deployment := s.onlyDeployment(ctx, tdb)
+	s.Equal(projections.DeploymentStatusSucceeded, s.deploymentAttributes(deployment).Status, "a passive report updates a recorded deployment")
+	s.Equal(s.ProductionEnvironmentID(ctx, tdb), *deployment.EnvironmentID)
+	s.Equal(&eu, deployment.EnvironmentSegmentID)
+}
+
+func (s *ProjectionServiceSuite) TestDeploymentRecordsInAnEnvironmentArchivedAfterReceipt() {
+	ctx, tdb := s.SetupTestDatabase()
+	service := s.projectionService(tdb)
+	started := startedReport()
+	started.attrs.EnvironmentScope = s.passiveScope(ctx, tdb)
+	started.attrs.EnvironmentScope.Resolved.WatchMode = environment.WatchModeWatched
+	archive := tdb.Client(ctx).Environment.UpdateOneID(started.attrs.EnvironmentScope.Resolved.EnvironmentID).SetArchivedAt(time.Now())
+	s.Require().NoError(archive.Exec(ctx))
+
+	s.receiveDeploymentReports(ctx, tdb, service, started)
+
+	s.Equal(started.attrs.EnvironmentScope.Resolved.EnvironmentID, *s.onlyDeployment(ctx, tdb).EnvironmentID)
+}
+
+func (s *ProjectionServiceSuite) TestUnresolvedDeploymentChangesNothing() {
+	ctx, tdb := s.SetupTestDatabase()
+	service := s.projectionService(tdb)
+	s.receiveDeploymentReports(ctx, tdb, service, startedReport())
+	evidenceBefore, beforeErr := tdb.Client(ctx).KnowledgeEvidence.Query().Count(ctx)
+	s.Require().NoError(beforeErr)
+
+	succeeded := finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt)
+	succeeded.attrs.EnvironmentScope = rez.EventEnvironmentScope{Reported: rez.ReportedEnvironmentScope{Environment: "unknown"}}
+	s.receiveDeploymentReports(ctx, tdb, service, succeeded)
+
+	deployment := s.onlyDeployment(ctx, tdb)
+	s.Equal(projections.DeploymentStatusStarted, s.deploymentAttributes(deployment).Status)
+	evidenceAfter, afterErr := tdb.Client(ctx).KnowledgeEvidence.Query().Count(ctx)
+	s.Require().NoError(afterErr)
+	s.Equal(evidenceBefore, evidenceAfter, "the report writes nothing to the graph")
+}
+
+func (s *ProjectionServiceSuite) TestDeploymentOutsideAWatchedEnvironmentRecordsNothingNew() {
+	envScopes := map[string]func(ctx context.Context, tdb rez.Database) rez.EventEnvironmentScope{
+		"passive": s.passiveScope,
+		"unresolved": func(context.Context, rez.Database) rez.EventEnvironmentScope {
+			return rez.EventEnvironmentScope{Reported: rez.ReportedEnvironmentScope{Environment: "unknown"}}
+		},
+	}
+	for name, envScope := range envScopes {
+		s.Run(name, func() {
+			ctx, tdb := s.SetupTestDatabase()
+			service := s.projectionService(tdb)
+			report := finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt)
+			report.attrs.EnvironmentScope = envScope(ctx, tdb)
+
+			s.receiveDeploymentReports(ctx, tdb, service, report)
+
+			points, pointsErr := tdb.Client(ctx).ChangePoint.Query().Count(ctx)
+			s.Require().NoError(pointsErr)
+			s.Zero(points)
+			evidence, evidenceErr := tdb.Client(ctx).KnowledgeEvidence.Query().Count(ctx)
+			s.Require().NoError(evidenceErr)
+			s.Zero(evidence, "the report writes nothing to the graph")
+		})
+	}
 }

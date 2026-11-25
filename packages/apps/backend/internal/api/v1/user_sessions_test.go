@@ -25,7 +25,7 @@ func TestUserSessionsHandlerSuite(t *testing.T) {
 
 func (s *UserSessionsHandlerSuite) TestSessionReportsItsOwnRole() {
 	_, tdb := s.SetupTestDatabase()
-	orgs, orgsErr := db.NewOrganizationService(tdb)
+	orgs, orgsErr := db.NewOrganizationService(tdb, nil)
 	s.Require().NoError(orgsErr)
 	users, usersErr := db.NewUserService(tdb, orgs)
 	s.Require().NoError(usersErr)

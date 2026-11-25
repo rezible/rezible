@@ -39,6 +39,7 @@ describe("deployment report reference", () => {
 			"id",
 			"service",
 			"environment",
+			"segment",
 			"status",
 			"repository",
 			"sha",
@@ -55,8 +56,9 @@ describe("deployment report reference", () => {
 			/Required, at most 200 characters, and must contain a letter or digit/
 		);
 		expect(ruleFor("environment")).toMatch(
-			/Required, at most 200 characters, and must contain a letter or digit/
+			/Required unless the installation has a default environment, at most 200 characters, and must contain a letter or digit/
 		);
+		expect(ruleFor("segment")).toMatch(/Optional, at most 200 characters/);
 		expect(ruleFor("status")).toMatch(/started, succeeded or failed/);
 		expect(ruleFor("repository")).toMatch(
 			/exactly one slash, each part 1 to 100 letters, digits, '\.', '_' or '-'/

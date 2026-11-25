@@ -150,7 +150,7 @@ func (in *EvaluationInput) StartsEarly() bool {
 		return Seeds(observation) &&
 			observation.Alert != nil &&
 			observation.Severity == schematypes.SignalSeverityCritical &&
-			observation.SignalAttention == obsrc.AttentionLevelDefault &&
+			observation.Attention == obsrc.AttentionLevelDefault &&
 			observation.Active
 	})
 }
@@ -176,7 +176,7 @@ func (in *EvaluationInput) NextDeadline() *time.Time {
 		for _, member := range in.Members {
 			observation := member.Observation
 			alert := observation.Alert
-			if !Seeds(observation) || observation.SignalAttention != obsrc.AttentionLevelDefault || alert == nil || !alert.Active {
+			if !Seeds(observation) || observation.Attention != obsrc.AttentionLevelDefault || alert == nil || !alert.Active {
 				continue
 			}
 			active := time.Duration(alert.ActiveSeconds) * time.Second
@@ -201,10 +201,11 @@ func (in *EvaluationInput) NextDeadline() *time.Time {
 
 // priorOutcomes are the prior outcomes of the observation's source; nil without a source or outcomes.
 func (in *EvaluationInput) priorOutcomes(observation rez.SituationObservation) *schematypes.SituationPriorOutcomeFacts {
-	if observation.SourceID == nil {
+	sourceID := observation.SourceID()
+	if sourceID == nil {
 		return nil
 	}
-	outcomes, found := in.PriorOutcomes[*observation.SourceID]
+	outcomes, found := in.PriorOutcomes[*sourceID]
 	if !found {
 		return nil
 	}
@@ -233,10 +234,10 @@ func (in *EvaluationInput) Facts() schematypes.SituationFacts {
 			SituationObservationRef: observation.Ref,
 			Kind:                    kind,
 			Title:                   observation.Title,
-			SourceID:                observation.SourceID,
+			SourceID:                observation.SourceID(),
 			Seeding:                 Seeds(observation),
-			Attention:               string(cmp.Or(observation.SignalAttention, obsrc.AttentionLevelDefault)),
-			AttentionSetAt:          observation.SignalAttentionSetAt,
+			Attention:               string(observation.Attention),
+			AttentionSetAt:          observation.AttentionSetAt,
 			StartedAt:               observation.StartedAt,
 			FinishedAt:              observation.FinishedAt,
 			PriorOutcomes:           in.priorOutcomes(observation),

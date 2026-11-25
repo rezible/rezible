@@ -632,6 +632,9 @@ func (_u *SituationUpdate) check() error {
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "Situation.tenant"`)
 	}
+	if _u.mutation.EnvironmentCleared() && len(_u.mutation.EnvironmentIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "Situation.environment"`)
+	}
 	return nil
 }
 
@@ -1741,6 +1744,9 @@ func (_u *SituationUpdateOne) check() error {
 	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "Situation.tenant"`)
+	}
+	if _u.mutation.EnvironmentCleared() && len(_u.mutation.EnvironmentIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "Situation.environment"`)
 	}
 	return nil
 }

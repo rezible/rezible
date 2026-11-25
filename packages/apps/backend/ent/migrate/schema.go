@@ -398,7 +398,6 @@ var (
 		{Name: "metadata_event_ref", Type: field.TypeString},
 		{Name: "tenant_id", Type: field.TypeInt},
 		{Name: "knowledge_entity_id", Type: field.TypeUUID, Nullable: true},
-		{Name: "observation_source_id", Type: field.TypeUUID},
 	}
 	// AlertDefinitionsTable holds the schema information for the "alert_definitions" table.
 	AlertDefinitionsTable = &schema.Table{
@@ -418,12 +417,6 @@ var (
 				RefColumns: []*schema.Column{KnowledgeEntitiesColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
-			{
-				Symbol:     "alert_definitions_observation_sources_observation_source",
-				Columns:    []*schema.Column{AlertDefinitionsColumns[12]},
-				RefColumns: []*schema.Column{ObservationSourcesColumns[0]},
-				OnDelete:   schema.NoAction,
-			},
 		},
 		Indexes: []*schema.Index{
 			{
@@ -435,11 +428,6 @@ var (
 				Name:    "alertdefinition_tenant_id_knowledge_entity_id",
 				Unique:  true,
 				Columns: []*schema.Column{AlertDefinitionsColumns[10], AlertDefinitionsColumns[11]},
-			},
-			{
-				Name:    "alertdefinition_observation_source_id",
-				Unique:  true,
-				Columns: []*schema.Column{AlertDefinitionsColumns[12]},
 			},
 		},
 	}
@@ -454,6 +442,8 @@ var (
 		{Name: "identity_group_labels", Type: field.TypeJSON, Nullable: true},
 		{Name: "alert_definition_id", Type: field.TypeUUID},
 		{Name: "tenant_id", Type: field.TypeInt},
+		{Name: "environment_id", Type: field.TypeUUID},
+		{Name: "environment_segment_id", Type: field.TypeUUID, Nullable: true},
 	}
 	// AlertEpisodesTable holds the schema information for the "alert_episodes" table.
 	AlertEpisodesTable = &schema.Table{
@@ -473,6 +463,18 @@ var (
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
+			{
+				Symbol:     "alert_episodes_environments_environment",
+				Columns:    []*schema.Column{AlertEpisodesColumns[9]},
+				RefColumns: []*schema.Column{EnvironmentsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "alert_episodes_environment_segments_environment_segment",
+				Columns:    []*schema.Column{AlertEpisodesColumns[10]},
+				RefColumns: []*schema.Column{EnvironmentSegmentsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
 		},
 		Indexes: []*schema.Index{
 			{
@@ -481,9 +483,9 @@ var (
 				Columns: []*schema.Column{AlertEpisodesColumns[8]},
 			},
 			{
-				Name:    "alertepisode_tenant_id_alert_definition_id_started_at",
+				Name:    "alertepisode_tenant_id_alert_definition_id_scope_started_at",
 				Unique:  false,
-				Columns: []*schema.Column{AlertEpisodesColumns[8], AlertEpisodesColumns[7], AlertEpisodesColumns[3]},
+				Columns: []*schema.Column{AlertEpisodesColumns[8], AlertEpisodesColumns[7], AlertEpisodesColumns[9], AlertEpisodesColumns[10], AlertEpisodesColumns[3]},
 			},
 		},
 	}
@@ -530,7 +532,6 @@ var (
 		{Name: "instance_key", Type: field.TypeString},
 		{Name: "grouping_key", Type: field.TypeString},
 		{Name: "labels", Type: field.TypeJSON, Nullable: true},
-		{Name: "environment", Type: field.TypeString, Nullable: true},
 		{Name: "summary", Type: field.TypeString, Nullable: true},
 		{Name: "severity", Type: field.TypeEnum, Enums: []string{"unknown", "info", "warning", "critical"}, Default: "unknown"},
 		{Name: "fired_at", Type: field.TypeTime},
@@ -549,13 +550,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "alert_instances_alert_episodes_instances",
-				Columns:    []*schema.Column{AlertInstancesColumns[12]},
+				Columns:    []*schema.Column{AlertInstancesColumns[11]},
 				RefColumns: []*schema.Column{AlertEpisodesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "alert_instances_tenants_tenant",
-				Columns:    []*schema.Column{AlertInstancesColumns[13]},
+				Columns:    []*schema.Column{AlertInstancesColumns[12]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -564,12 +565,12 @@ var (
 			{
 				Name:    "alertinstance_tenant_id",
 				Unique:  false,
-				Columns: []*schema.Column{AlertInstancesColumns[13]},
+				Columns: []*schema.Column{AlertInstancesColumns[12]},
 			},
 			{
 				Name:    "alertinstance_tenant_id_alert_episode_id_instance_key_fired_at",
 				Unique:  true,
-				Columns: []*schema.Column{AlertInstancesColumns[13], AlertInstancesColumns[12], AlertInstancesColumns[1], AlertInstancesColumns[7]},
+				Columns: []*schema.Column{AlertInstancesColumns[12], AlertInstancesColumns[11], AlertInstancesColumns[1], AlertInstancesColumns[6]},
 			},
 		},
 	}
@@ -630,6 +631,8 @@ var (
 		{Name: "occurred_at", Type: field.TypeTime},
 		{Name: "tenant_id", Type: field.TypeInt},
 		{Name: "latest_event_id", Type: field.TypeUUID},
+		{Name: "environment_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "environment_segment_id", Type: field.TypeUUID, Nullable: true},
 	}
 	// ChangePointsTable holds the schema information for the "change_points" table.
 	ChangePointsTable = &schema.Table{
@@ -648,6 +651,18 @@ var (
 				Columns:    []*schema.Column{ChangePointsColumns[9]},
 				RefColumns: []*schema.Column{NormalizedEventsColumns[0]},
 				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "change_points_environments_environment",
+				Columns:    []*schema.Column{ChangePointsColumns[10]},
+				RefColumns: []*schema.Column{EnvironmentsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "change_points_environment_segments_environment_segment",
+				Columns:    []*schema.Column{ChangePointsColumns[11]},
+				RefColumns: []*schema.Column{EnvironmentSegmentsColumns[0]},
+				OnDelete:   schema.NoAction,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -966,6 +981,156 @@ var (
 				Name:    "documentaccess_tenant_id",
 				Unique:  false,
 				Columns: []*schema.Column{DocumentAccessesColumns[6]},
+			},
+		},
+	}
+	// EnvironmentsColumns holds the columns for the "environments" table.
+	EnvironmentsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "display_name", Type: field.TypeString},
+		{Name: "is_production", Type: field.TypeBool},
+		{Name: "watch_mode", Type: field.TypeEnum, Enums: []string{"watched", "passive"}},
+		{Name: "archived_at", Type: field.TypeTime, Nullable: true},
+		{Name: "tenant_id", Type: field.TypeInt},
+	}
+	// EnvironmentsTable holds the schema information for the "environments" table.
+	EnvironmentsTable = &schema.Table{
+		Name:       "environments",
+		Columns:    EnvironmentsColumns,
+		PrimaryKey: []*schema.Column{EnvironmentsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "environments_tenants_tenant",
+				Columns:    []*schema.Column{EnvironmentsColumns[7]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "environment_tenant_id",
+				Unique:  false,
+				Columns: []*schema.Column{EnvironmentsColumns[7]},
+			},
+		},
+	}
+	// EnvironmentAliasColumns holds the columns for the "environment_alias" table.
+	EnvironmentAliasColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "value", Type: field.TypeString, Size: 255},
+		{Name: "tenant_id", Type: field.TypeInt},
+		{Name: "environment_id", Type: field.TypeUUID},
+		{Name: "environment_segment_id", Type: field.TypeUUID, Nullable: true},
+	}
+	// EnvironmentAliasTable holds the schema information for the "environment_alias" table.
+	EnvironmentAliasTable = &schema.Table{
+		Name:       "environment_alias",
+		Columns:    EnvironmentAliasColumns,
+		PrimaryKey: []*schema.Column{EnvironmentAliasColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "environment_alias_tenants_tenant",
+				Columns:    []*schema.Column{EnvironmentAliasColumns[4]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "environment_alias_environments_environment",
+				Columns:    []*schema.Column{EnvironmentAliasColumns[5]},
+				RefColumns: []*schema.Column{EnvironmentsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "environment_alias_environment_segments_segment",
+				Columns:    []*schema.Column{EnvironmentAliasColumns[6]},
+				RefColumns: []*schema.Column{EnvironmentSegmentsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "environmentalias_tenant_id",
+				Unique:  false,
+				Columns: []*schema.Column{EnvironmentAliasColumns[4]},
+			},
+			{
+				Name:    "environmentalias_tenant_id_value_environment",
+				Unique:  true,
+				Columns: []*schema.Column{EnvironmentAliasColumns[4], EnvironmentAliasColumns[3]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "environment_segment_id IS NULL",
+				},
+			},
+			{
+				Name:    "environmentalias_environment_id_value_segment",
+				Unique:  true,
+				Columns: []*schema.Column{EnvironmentAliasColumns[5], EnvironmentAliasColumns[3]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "environment_segment_id IS NOT NULL",
+				},
+			},
+			{
+				Name:    "environmentalias_environment_segment_id",
+				Unique:  false,
+				Columns: []*schema.Column{EnvironmentAliasColumns[6]},
+			},
+		},
+	}
+	// EnvironmentSegmentsColumns holds the columns for the "environment_segments" table.
+	EnvironmentSegmentsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "display_name", Type: field.TypeString},
+		{Name: "archived_at", Type: field.TypeTime, Nullable: true},
+		{Name: "tenant_id", Type: field.TypeInt},
+		{Name: "environment_id", Type: field.TypeUUID},
+		{Name: "parent_id", Type: field.TypeUUID, Nullable: true},
+	}
+	// EnvironmentSegmentsTable holds the schema information for the "environment_segments" table.
+	EnvironmentSegmentsTable = &schema.Table{
+		Name:       "environment_segments",
+		Columns:    EnvironmentSegmentsColumns,
+		PrimaryKey: []*schema.Column{EnvironmentSegmentsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "environment_segments_tenants_tenant",
+				Columns:    []*schema.Column{EnvironmentSegmentsColumns[5]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "environment_segments_environments_environment",
+				Columns:    []*schema.Column{EnvironmentSegmentsColumns[6]},
+				RefColumns: []*schema.Column{EnvironmentsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "environment_segments_environment_segments_children",
+				Columns:    []*schema.Column{EnvironmentSegmentsColumns[7]},
+				RefColumns: []*schema.Column{EnvironmentSegmentsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "environmentsegment_tenant_id",
+				Unique:  false,
+				Columns: []*schema.Column{EnvironmentSegmentsColumns[5]},
+			},
+			{
+				Name:    "environmentsegment_environment_id",
+				Unique:  false,
+				Columns: []*schema.Column{EnvironmentSegmentsColumns[6]},
+			},
+			{
+				Name:    "environmentsegment_parent_id",
+				Unique:  false,
+				Columns: []*schema.Column{EnvironmentSegmentsColumns[7]},
 			},
 		},
 	}
@@ -1649,6 +1814,7 @@ var (
 		{Name: "user_settings", Type: field.TypeJSON, Nullable: true, SchemaType: map[string]string{"postgres": "jsonb"}},
 		{Name: "webhook_token_hash", Type: field.TypeBytes, Nullable: true},
 		{Name: "tenant_id", Type: field.TypeInt},
+		{Name: "default_environment_id", Type: field.TypeUUID, Nullable: true},
 	}
 	// IntegrationsTable holds the schema information for the "integrations" table.
 	IntegrationsTable = &schema.Table{
@@ -1661,6 +1827,12 @@ var (
 				Columns:    []*schema.Column{IntegrationsColumns[10]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "integrations_environments_default_environment",
+				Columns:    []*schema.Column{IntegrationsColumns[11]},
+				RefColumns: []*schema.Column{EnvironmentsColumns[0]},
+				OnDelete:   schema.NoAction,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -1689,6 +1861,11 @@ var (
 				Unique:  false,
 				Columns: []*schema.Column{IntegrationsColumns[9]},
 			},
+			{
+				Name:    "integration_default_environment_id",
+				Unique:  false,
+				Columns: []*schema.Column{IntegrationsColumns[11]},
+			},
 		},
 	}
 	// IntegrationActivitiesColumns holds the columns for the "integration_activities" table.
@@ -1696,6 +1873,7 @@ var (
 		{Name: "id", Type: field.TypeUUID},
 		{Name: "last_event_received_at", Type: field.TypeTime, Nullable: true},
 		{Name: "last_synced_at", Type: field.TypeTime, Nullable: true},
+		{Name: "unresolved_environment_events", Type: field.TypeInt, Default: 0},
 		{Name: "integration_id", Type: field.TypeUUID, Unique: true},
 		{Name: "tenant_id", Type: field.TypeInt},
 	}
@@ -1707,13 +1885,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "integration_activities_integrations_activity",
-				Columns:    []*schema.Column{IntegrationActivitiesColumns[3]},
+				Columns:    []*schema.Column{IntegrationActivitiesColumns[4]},
 				RefColumns: []*schema.Column{IntegrationsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "integration_activities_tenants_tenant",
-				Columns:    []*schema.Column{IntegrationActivitiesColumns[4]},
+				Columns:    []*schema.Column{IntegrationActivitiesColumns[5]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -1722,7 +1900,7 @@ var (
 			{
 				Name:    "integrationactivity_tenant_id",
 				Unique:  false,
-				Columns: []*schema.Column{IntegrationActivitiesColumns[4]},
+				Columns: []*schema.Column{IntegrationActivitiesColumns[5]},
 			},
 		},
 	}
@@ -3182,9 +3360,9 @@ var (
 	// ObservationSourcesColumns holds the columns for the "observation_sources" table.
 	ObservationSourcesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
-		{Name: "kind", Type: field.TypeEnum, Enums: []string{"alert_definition"}},
 		{Name: "attention_level", Type: field.TypeEnum, Enums: []string{"default", "watch_only", "join_only"}, Default: "default"},
 		{Name: "attention_set_at", Type: field.TypeTime, Nullable: true},
+		{Name: "alert_definition_id", Type: field.TypeUUID, Unique: true, Nullable: true},
 		{Name: "tenant_id", Type: field.TypeInt},
 		{Name: "attention_set_by_user_id", Type: field.TypeUUID, Nullable: true},
 	}
@@ -3194,6 +3372,12 @@ var (
 		Columns:    ObservationSourcesColumns,
 		PrimaryKey: []*schema.Column{ObservationSourcesColumns[0]},
 		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "observation_sources_alert_definitions_observation_source",
+				Columns:    []*schema.Column{ObservationSourcesColumns[3]},
+				RefColumns: []*schema.Column{AlertDefinitionsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
 			{
 				Symbol:     "observation_sources_tenants_tenant",
 				Columns:    []*schema.Column{ObservationSourcesColumns[4]},
@@ -3816,6 +4000,7 @@ var (
 		{Name: "close_reason", Type: field.TypeEnum, Nullable: true, Enums: []string{"closed", "stabilized", "expired", "merged", "dismissed"}},
 		{Name: "investigation_not_started_reason", Type: field.TypeEnum, Nullable: true, Enums: []string{"automatic_limit", "budget"}},
 		{Name: "tenant_id", Type: field.TypeInt},
+		{Name: "environment_id", Type: field.TypeUUID},
 		{Name: "investigation_id", Type: field.TypeUUID, Nullable: true},
 		{Name: "merged_into_id", Type: field.TypeUUID, Nullable: true},
 	}
@@ -3832,14 +4017,20 @@ var (
 				OnDelete:   schema.Cascade,
 			},
 			{
-				Symbol:     "situations_investigations_investigation",
+				Symbol:     "situations_environments_environment",
 				Columns:    []*schema.Column{SituationsColumns[15]},
+				RefColumns: []*schema.Column{EnvironmentsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "situations_investigations_investigation",
+				Columns:    []*schema.Column{SituationsColumns[16]},
 				RefColumns: []*schema.Column{InvestigationsColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "situations_situations_merged_sources",
-				Columns:    []*schema.Column{SituationsColumns[16]},
+				Columns:    []*schema.Column{SituationsColumns[17]},
 				RefColumns: []*schema.Column{SituationsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -3868,12 +4059,12 @@ var (
 			{
 				Name:    "situation_tenant_id_investigation_id",
 				Unique:  false,
-				Columns: []*schema.Column{SituationsColumns[14], SituationsColumns[15]},
+				Columns: []*schema.Column{SituationsColumns[14], SituationsColumns[16]},
 			},
 			{
 				Name:    "situation_tenant_id_merged_into_id",
 				Unique:  false,
-				Columns: []*schema.Column{SituationsColumns[14], SituationsColumns[16]},
+				Columns: []*schema.Column{SituationsColumns[14], SituationsColumns[17]},
 			},
 		},
 	}
@@ -4774,6 +4965,76 @@ var (
 			},
 		},
 	}
+	// UnresolvedEnvironmentAliasColumns holds the columns for the "unresolved_environment_alias" table.
+	UnresolvedEnvironmentAliasColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "value", Type: field.TypeString, Size: 255},
+		{Name: "sample", Type: field.TypeString, Size: 255},
+		{Name: "count", Type: field.TypeInt},
+		{Name: "last_seen_at", Type: field.TypeTime},
+		{Name: "tenant_id", Type: field.TypeInt},
+		{Name: "integration_id", Type: field.TypeUUID},
+		{Name: "environment_id", Type: field.TypeUUID, Nullable: true},
+	}
+	// UnresolvedEnvironmentAliasTable holds the schema information for the "unresolved_environment_alias" table.
+	UnresolvedEnvironmentAliasTable = &schema.Table{
+		Name:       "unresolved_environment_alias",
+		Columns:    UnresolvedEnvironmentAliasColumns,
+		PrimaryKey: []*schema.Column{UnresolvedEnvironmentAliasColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "unresolved_environment_alias_tenants_tenant",
+				Columns:    []*schema.Column{UnresolvedEnvironmentAliasColumns[5]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "unresolved_environment_alias_integrations_integration",
+				Columns:    []*schema.Column{UnresolvedEnvironmentAliasColumns[6]},
+				RefColumns: []*schema.Column{IntegrationsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "unresolved_environment_alias_environments_environment",
+				Columns:    []*schema.Column{UnresolvedEnvironmentAliasColumns[7]},
+				RefColumns: []*schema.Column{EnvironmentsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "unresolvedenvironmentalias_tenant_id",
+				Unique:  false,
+				Columns: []*schema.Column{UnresolvedEnvironmentAliasColumns[5]},
+			},
+			{
+				Name:    "unresolvedenvironmentalias_integration_id_value_environment",
+				Unique:  true,
+				Columns: []*schema.Column{UnresolvedEnvironmentAliasColumns[6], UnresolvedEnvironmentAliasColumns[1]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "environment_id IS NULL",
+				},
+			},
+			{
+				Name:    "unresolvedenvironmentalias_integration_id_value_segment",
+				Unique:  true,
+				Columns: []*schema.Column{UnresolvedEnvironmentAliasColumns[6], UnresolvedEnvironmentAliasColumns[7], UnresolvedEnvironmentAliasColumns[1]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "environment_id IS NOT NULL",
+				},
+			},
+			{
+				Name:    "unresolvedenvironmentalias_integration_id_last_seen_at",
+				Unique:  false,
+				Columns: []*schema.Column{UnresolvedEnvironmentAliasColumns[6], UnresolvedEnvironmentAliasColumns[4]},
+			},
+			{
+				Name:    "unresolvedenvironmentalias_environment_id",
+				Unique:  false,
+				Columns: []*schema.Column{UnresolvedEnvironmentAliasColumns[7]},
+			},
+		},
+	}
 	// UsersColumns holds the columns for the "users" table.
 	UsersColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -5301,6 +5562,9 @@ var (
 		DiscussionThreadsTable,
 		DocumentsTable,
 		DocumentAccessesTable,
+		EnvironmentsTable,
+		EnvironmentAliasTable,
+		EnvironmentSegmentsTable,
 		EventAnnotationsTable,
 		IncidentsTable,
 		IncidentDebriefsTable,
@@ -5379,6 +5643,7 @@ var (
 		TeamMembershipsTable,
 		TenantsTable,
 		TicketsTable,
+		UnresolvedEnvironmentAliasTable,
 		UsersTable,
 		UserAuthSessionsTable,
 		VideoConferencesTable,
@@ -5421,9 +5686,10 @@ func init() {
 	AgentTurnsTable.ForeignKeys[2].RefTable = AgentMessagesTable
 	AlertDefinitionsTable.ForeignKeys[0].RefTable = TenantsTable
 	AlertDefinitionsTable.ForeignKeys[1].RefTable = KnowledgeEntitiesTable
-	AlertDefinitionsTable.ForeignKeys[2].RefTable = ObservationSourcesTable
 	AlertEpisodesTable.ForeignKeys[0].RefTable = AlertDefinitionsTable
 	AlertEpisodesTable.ForeignKeys[1].RefTable = TenantsTable
+	AlertEpisodesTable.ForeignKeys[2].RefTable = EnvironmentsTable
+	AlertEpisodesTable.ForeignKeys[3].RefTable = EnvironmentSegmentsTable
 	AlertFeedbacksTable.ForeignKeys[0].RefTable = TenantsTable
 	AlertFeedbacksTable.ForeignKeys[1].RefTable = AlertInstancesTable
 	AlertInstancesTable.ForeignKeys[0].RefTable = AlertEpisodesTable
@@ -5433,6 +5699,12 @@ func init() {
 	AlertInstanceEventsTable.ForeignKeys[2].RefTable = NormalizedEventsTable
 	ChangePointsTable.ForeignKeys[0].RefTable = TenantsTable
 	ChangePointsTable.ForeignKeys[1].RefTable = NormalizedEventsTable
+	ChangePointsTable.ForeignKeys[2].RefTable = EnvironmentsTable
+	ChangePointsTable.ForeignKeys[3].RefTable = EnvironmentSegmentsTable
+	ChangePointsTable.Annotation = &entsql.Annotation{}
+	ChangePointsTable.Annotation.Checks = map[string]string{
+		"deployment_has_environment": "(kind = 'deployment') = (environment_id IS NOT NULL)",
+	}
 	ChangePointInvolvementsTable.ForeignKeys[0].RefTable = TenantsTable
 	ChangePointInvolvementsTable.ForeignKeys[1].RefTable = ChangePointsTable
 	ChangePointInvolvementsTable.ForeignKeys[2].RefTable = KnowledgeSubjectAliasTable
@@ -5460,6 +5732,13 @@ func init() {
 	DocumentAccessesTable.ForeignKeys[1].RefTable = DocumentsTable
 	DocumentAccessesTable.ForeignKeys[2].RefTable = UsersTable
 	DocumentAccessesTable.ForeignKeys[3].RefTable = TeamsTable
+	EnvironmentsTable.ForeignKeys[0].RefTable = TenantsTable
+	EnvironmentAliasTable.ForeignKeys[0].RefTable = TenantsTable
+	EnvironmentAliasTable.ForeignKeys[1].RefTable = EnvironmentsTable
+	EnvironmentAliasTable.ForeignKeys[2].RefTable = EnvironmentSegmentsTable
+	EnvironmentSegmentsTable.ForeignKeys[0].RefTable = TenantsTable
+	EnvironmentSegmentsTable.ForeignKeys[1].RefTable = EnvironmentsTable
+	EnvironmentSegmentsTable.ForeignKeys[2].RefTable = EnvironmentSegmentsTable
 	EventAnnotationsTable.ForeignKeys[0].RefTable = TenantsTable
 	EventAnnotationsTable.ForeignKeys[1].RefTable = NormalizedEventsTable
 	EventAnnotationsTable.ForeignKeys[2].RefTable = UsersTable
@@ -5501,6 +5780,7 @@ func init() {
 	IncidentTagsTable.ForeignKeys[0].RefTable = TenantsTable
 	IncidentTypesTable.ForeignKeys[0].RefTable = TenantsTable
 	IntegrationsTable.ForeignKeys[0].RefTable = TenantsTable
+	IntegrationsTable.ForeignKeys[1].RefTable = EnvironmentsTable
 	IntegrationActivitiesTable.ForeignKeys[0].RefTable = IntegrationsTable
 	IntegrationActivitiesTable.ForeignKeys[1].RefTable = TenantsTable
 	IntegrationEventSyncCursorsTable.ForeignKeys[0].RefTable = TenantsTable
@@ -5605,8 +5885,13 @@ func init() {
 	ObservationScopeEntitiesTable.ForeignKeys[0].RefTable = ObservationScopesTable
 	ObservationScopeEntitiesTable.ForeignKeys[1].RefTable = TenantsTable
 	ObservationScopeEntitiesTable.ForeignKeys[2].RefTable = KnowledgeEntitiesTable
-	ObservationSourcesTable.ForeignKeys[0].RefTable = TenantsTable
-	ObservationSourcesTable.ForeignKeys[1].RefTable = UsersTable
+	ObservationSourcesTable.ForeignKeys[0].RefTable = AlertDefinitionsTable
+	ObservationSourcesTable.ForeignKeys[1].RefTable = TenantsTable
+	ObservationSourcesTable.ForeignKeys[2].RefTable = UsersTable
+	ObservationSourcesTable.Annotation = &entsql.Annotation{}
+	ObservationSourcesTable.Annotation.Checks = map[string]string{
+		"observation_source_exactly_one_reference": "num_nonnulls(alert_definition_id) = 1",
+	}
 	OncallHandoverTemplatesTable.ForeignKeys[0].RefTable = TenantsTable
 	OncallRostersTable.ForeignKeys[0].RefTable = OncallHandoverTemplatesTable
 	OncallRostersTable.ForeignKeys[1].RefTable = TenantsTable
@@ -5647,8 +5932,9 @@ func init() {
 	}
 	SequenceCountersTable.ForeignKeys[0].RefTable = TenantsTable
 	SituationsTable.ForeignKeys[0].RefTable = TenantsTable
-	SituationsTable.ForeignKeys[1].RefTable = InvestigationsTable
-	SituationsTable.ForeignKeys[2].RefTable = SituationsTable
+	SituationsTable.ForeignKeys[1].RefTable = EnvironmentsTable
+	SituationsTable.ForeignKeys[2].RefTable = InvestigationsTable
+	SituationsTable.ForeignKeys[3].RefTable = SituationsTable
 	SituationsTable.Annotation = &entsql.Annotation{}
 	SituationsTable.Annotation.Checks = map[string]string{
 		"situation_merged_into_exactly_when_merged": "(close_reason IS NOT DISTINCT FROM 'merged') = (merged_into_id IS NOT NULL)",
@@ -5710,6 +5996,9 @@ func init() {
 	TeamMembershipsTable.ForeignKeys[2].RefTable = TeamsTable
 	TeamMembershipsTable.ForeignKeys[3].RefTable = UsersTable
 	TicketsTable.ForeignKeys[0].RefTable = TenantsTable
+	UnresolvedEnvironmentAliasTable.ForeignKeys[0].RefTable = TenantsTable
+	UnresolvedEnvironmentAliasTable.ForeignKeys[1].RefTable = IntegrationsTable
+	UnresolvedEnvironmentAliasTable.ForeignKeys[2].RefTable = EnvironmentsTable
 	UsersTable.ForeignKeys[0].RefTable = TenantsTable
 	UsersTable.ForeignKeys[1].RefTable = KnowledgeEntitiesTable
 	UserAuthSessionsTable.ForeignKeys[0].RefTable = TenantsTable

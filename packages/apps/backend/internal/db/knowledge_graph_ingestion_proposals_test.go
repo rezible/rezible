@@ -30,7 +30,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) proposalServiceRef(provider string
 			ResourceRef:       resourceRef,
 		},
 		LinkingAttributes: projections.LinkingAttributes{
-			projections.LinkingAttributeServiceName: projections.NormalizeServiceName(name),
+			projections.LinkingAttributeServiceName: projections.NormalizeString(name),
 		},
 	}
 }

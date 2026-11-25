@@ -52,7 +52,7 @@ func (s *SituationNoticeServiceSuite) newNoticeHarness(ctx context.Context, tdb 
 	h := &noticeHarness{sender: &scriptedNoticeSender{noticeSender: noticeSender{installation: installation, channel: "channel-1"}}}
 	briefs := mocks.NewMockSituationBriefService(s.T())
 	briefs.EXPECT().ListBriefServices(mock.Anything, mock.Anything).Return(nil, nil).Maybe()
-	briefs.EXPECT().ListBriefEnvironments(mock.Anything, mock.Anything).Return(nil, nil).Maybe()
+	briefs.EXPECT().ListBriefSegments(mock.Anything, mock.Anything).Return(nil, nil).Maybe()
 	installations := mocks.NewMockIntegrationService(s.T())
 	installations.EXPECT().ListInstallations(mock.Anything).Return([]*ent.Integration{installation}, nil).Maybe()
 	installations.EXPECT().ListAllInstalled(mock.Anything).Return(nil, nil).Maybe()
@@ -366,9 +366,10 @@ func (s *SituationNoticeServiceSuite) TestFailingDeploymentLookupOmitsDeployment
 	briefs.EXPECT().
 		ListBriefServices(mock.Anything, situation.ID).
 		Return([]*ent.KnowledgeEntity{checkout}, nil)
+	eu := []rez.EnvironmentScopeSegment{{ID: uuid.New(), Path: []string{"EU"}}}
 	briefs.EXPECT().
-		ListBriefEnvironments(mock.Anything, situation.ID).
-		Return([]string{"production"}, nil)
+		ListBriefSegments(mock.Anything, situation.ID).
+		Return(eu, nil)
 	briefs.EXPECT().
 		LatestDeploymentBefore(mock.Anything, situation.ID).
 		Return(nil, errors.New("changes lookup failed"))
@@ -382,7 +383,7 @@ func (s *SituationNoticeServiceSuite) TestFailingDeploymentLookupOmitsDeployment
 
 	s.Require().NoError(readErr, "the notice is still sent")
 	s.Equal([]*ent.KnowledgeEntity{checkout}, content.Services)
-	s.Equal([]string{"production"}, content.Environments)
+	s.Equal(eu, content.Segments)
 	s.Nil(content.Deployment)
 }
 
@@ -419,6 +420,7 @@ func (s *SituationNoticeServiceSuite) TestNoticeOffersTheUnresolvedIncidentOrDec
 func (s *SituationNoticeServiceSuite) createRaisedSituation(ctx context.Context, tdb rez.Database, number int) *ent.Situation {
 	createSituation := tdb.Client(ctx).Situation.Create().
 		SetNumber(number).
+		SetEnvironmentID(s.ProductionEnvironmentID(ctx, tdb)).
 		SetTitle("Checkout errors").
 		SetOpenedAt(noticeTestOpenedAt).
 		SetRaisedAt(noticeTestOpenedAt)

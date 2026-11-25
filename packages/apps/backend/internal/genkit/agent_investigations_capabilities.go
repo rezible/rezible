@@ -57,9 +57,10 @@ type investigationInvocation struct {
 	hasAssignedQuestion bool
 	// providerReadWindow is set from the situation when the introduction is built; nil without a situation.
 	providerReadWindow *rezai.ProviderReadWindow
-	// situationAlerts are the newest observed episodes of the situation's alerts, listed in the introduction or
-	// not, by their alert's knowledge entity ID. read_signal_metric is offered only when there is one.
-	situationAlerts map[uuid.UUID]uuid.UUID
+	// metricSources are the newest observations of the situation's sources that have a metric, such as its
+	// alerts, listed in the introduction or not, by their source's knowledge entity ID. read_signal_metric is
+	// offered only when there is one.
+	metricSources map[uuid.UUID]rez.SituationObservationRef
 
 	// signalMetricRefusals are this turn's refusals and rejections of an alert's metric read, by the alert's
 	// knowledge entity ID; a further read of the alert is refused with the same error.
@@ -176,6 +177,7 @@ func (i *investigationInvocation) introduceSituation(ctx context.Context, change
 		Summary:      situation.Summary,
 		OpenedAt:     situation.OpenedAt,
 		ClosedAt:     situation.ClosedAt,
+		Environment:  rezai.InvestigationEnvironment{Ref: i.formatRef(situation.EnvironmentID)},
 		Observations: make([]rezai.InvestigationObservation, 0),
 		Entities:     make([]rezai.InvestigationEntity, 0),
 	}
@@ -188,13 +190,11 @@ func (i *investigationInvocation) introduceSituation(ctx context.Context, change
 	if envelopesErr != nil {
 		return nil, fmt.Errorf("load situation observation envelopes: %w", envelopesErr)
 	}
-	// Every alert the situation observes can be read, listed or not, from its newest observed episode.
-	alerts := situations.NewestAlertObservations(envelopes)
-
-	// An alert is read by its knowledge entity, which is also its observations' ref.
-	for _, alert := range alerts {
-		if alert.Source.EntityID != nil {
-			i.situationAlerts[*alert.Source.EntityID] = alert.Ref.AlertEpisodeID
+	// Every source with a metric that the situation observes can be read, listed or not, from its newest
+	// observation. A source is read by its knowledge entity, which is also its observations' ref.
+	for _, newest := range situations.NewestBySource(envelopes) {
+		if newest.HasMetric && newest.Source.EntityID != nil {
+			i.metricSources[*newest.Source.EntityID] = newest.Ref
 		}
 	}
 
@@ -233,6 +233,10 @@ func (i *investigationInvocation) introduceSituation(ctx context.Context, change
 	if scopesErr != nil {
 		return nil, fmt.Errorf("load situation observation scopes: %w", scopesErr)
 	}
+	if environment := situation.Edges.Environment; environment != nil {
+		introduced.Environment.Name = limitedAnalysisDescription(environment.DisplayName)
+	}
+	observedSegments := situations.ObservedSegments(scopes, envelopes)
 	runtimeEntities := situations.RuntimeEntities(scopes)
 	entities := make([]*ent.KnowledgeEntity, 0, len(runtimeEntities))
 	for _, member := range runtimeEntities {
@@ -260,7 +264,8 @@ func (i *investigationInvocation) introduceSituation(ctx context.Context, change
 			})
 		}
 		if index < introductionReadLimit {
-			if readErr := i.introduceEntityReads(ctx, entity, changesAvailable, &introducedEntity); readErr != nil {
+			envScope := rez.EnvironmentScope{EnvironmentID: situation.EnvironmentID, SegmentIDs: observedSegments[entity.ID]}
+			if readErr := i.introduceEntityReads(ctx, entity, envScope, changesAvailable, &introducedEntity); readErr != nil {
 				return nil, readErr
 			}
 		}
@@ -270,8 +275,9 @@ func (i *investigationInvocation) introduceSituation(ctx context.Context, change
 }
 
 // introduceEntityReads adds what read_entity returns for the entity's first page and, for a service when changes
-// can be read, what list_changes returns over the provider read window.
-func (i *investigationInvocation) introduceEntityReads(ctx context.Context, entity *ent.KnowledgeEntity, changesAvailable bool, introduced *rezai.InvestigationEntity) error {
+// can be read, what list_changes returns over the provider read window compared with the environment scope it
+// was observed in.
+func (i *investigationInvocation) introduceEntityReads(ctx context.Context, entity *ent.KnowledgeEntity, envScope rez.EnvironmentScope, changesAvailable bool, introduced *rezai.InvestigationEntity) error {
 	read, readErr := i.readEntity(ctx, rezai.ReadEntityArgs{Ref: introduced.Ref})
 	if readErr != nil {
 		return fmt.Errorf("read situation entity: %w", readErr)
@@ -291,9 +297,11 @@ func (i *investigationInvocation) introduceEntityReads(ctx context.Context, enti
 		start = earliest
 	}
 	changesArgs := rezai.ListChangesArgs{
-		Service: introduced.Ref,
-		Start:   start.Format(time.RFC3339Nano),
-		End:     end.Format(time.RFC3339Nano),
+		Service:     introduced.Ref,
+		Start:       start.Format(time.RFC3339Nano),
+		End:         end.Format(time.RFC3339Nano),
+		Environment: i.formatRef(envScope.EnvironmentID),
+		Segments:    i.formatSegmentRefs(envScope.SegmentIDs),
 	}
 	changes, changesErr := i.listChanges(ctx, changesArgs)
 	if changesErr != nil {
@@ -394,7 +402,7 @@ func (i *investigationInvocation) makeTools() []ai.Tool {
 		makeDefinedTool(rezai.PublishInvestigationFindingTool, i.publishFinding),
 		makeDefinedTool(rezai.PublishInvestigationHypothesisTool, i.publishHypothesis),
 	}
-	if len(i.situationAlerts) > 0 {
+	if len(i.metricSources) > 0 {
 		tools = append(tools, makeDefinedTool(rezai.ReadSignalMetricTool, i.readSignalMetric))
 	}
 	if i.hasAssignedQuestion {

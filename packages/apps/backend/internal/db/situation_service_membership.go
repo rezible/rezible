@@ -75,6 +75,11 @@ func (s *SituationService) AttachSituationObservations(ctx context.Context, para
 		if loadErr != nil {
 			return loadErr
 		}
+		for _, observation := range observations {
+			if observation.EnvironmentID != situation.EnvironmentID {
+				return fmt.Errorf("%w: observation is in another environment than the situation", errs.ErrInvalidInput)
+			}
+		}
 		explanation := strings.TrimSpace(params.Explanation)
 		if observeErr := s.createObservations(ctx, situation.ID, params.GroupID, newRefs.ToSlice(), observations, explanation, now); observeErr != nil {
 			return observeErr
@@ -91,7 +96,7 @@ func (s *SituationService) AttachSituationObservations(ctx context.Context, para
 func (s *SituationService) createObservations(ctx context.Context, situationID uuid.UUID, groupID *uuid.UUID, refs []rez.SituationObservationRef, loaded map[rez.SituationObservationRef]rez.SituationObservation, explanation string, now time.Time) error {
 	createObservations := s.db.Client(ctx).SituationObservation.MapCreateBulk(refs, func(c *ent.SituationObservationCreate, i int) {
 		s.setObservationRef(c, refs[i]).
-			SetNillableObservationSourceID(loaded[refs[i]].SourceID).
+			SetNillableObservationSourceID(loaded[refs[i]].SourceID()).
 			SetSituationID(situationID).
 			SetNillableObservationGroupID(groupID).
 			SetAttachedAt(now).
@@ -324,6 +329,9 @@ func (s *SituationService) MergeSituations(ctx context.Context, params rez.Merge
 		target := locked[params.TargetID]
 		if source.ClosedAt != nil || target.ClosedAt != nil {
 			return nil, fmt.Errorf("%w: closed situations cannot be merged", errs.ErrConflict)
+		}
+		if source.EnvironmentID != target.EnvironmentID {
+			return nil, fmt.Errorf("%w: situations in different environments cannot be merged", errs.ErrInvalidInput)
 		}
 		explanation := strings.TrimSpace(params.Explanation)
 		if moveErr := s.moveObservations(ctx, source.ID, target.ID, explanation, now); moveErr != nil {

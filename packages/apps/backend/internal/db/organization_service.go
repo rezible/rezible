@@ -17,11 +17,12 @@ import (
 )
 
 type OrganizationService struct {
-	db rez.Database
+	db      rez.Database
+	seeders []rez.OrganizationSeeder
 }
 
-func NewOrganizationService(db rez.Database) (*OrganizationService, error) {
-	return &OrganizationService{db: db}, nil
+func NewOrganizationService(db rez.Database, seeders []rez.OrganizationSeeder) (*OrganizationService, error) {
+	return &OrganizationService{db: db, seeders: seeders}, nil
 }
 
 func (s *OrganizationService) Get(ctx context.Context, p predicate.Organization) (*ent.Organization, error) {
@@ -31,22 +32,20 @@ func (s *OrganizationService) Get(ctx context.Context, p predicate.Organization)
 	return query.Only(ctx)
 }
 
-func (s *OrganizationService) Set(ctx context.Context, id uuid.UUID, setFn func(*ent.OrganizationMutation)) (*ent.Organization, error) {
+func (s *OrganizationService) CreateOrganization(ctx context.Context, setFn func(*ent.OrganizationMutation)) (*ent.Organization, error) {
 	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*ent.Organization, error) {
-		var mutator ent.EntityMutator[*ent.Organization, *ent.OrganizationMutation]
-		if id == uuid.Nil {
-			mutator = tx.Organization.Create()
-		} else {
-			mutator = tx.Organization.UpdateOneID(id)
-		}
-
-		setFn(mutator.Mutation())
-
-		saved, saveErr := mutator.Save(ctx)
+		create := tx.Organization.Create()
+		setFn(create.Mutation())
+		created, saveErr := create.Save(ctx)
 		if saveErr != nil {
-			return nil, fmt.Errorf("save: %w", saveErr)
+			return nil, fmt.Errorf("create organization: %w", saveErr)
 		}
-		return saved, nil
+		for _, seeder := range s.seeders {
+			if seedErr := seeder.SeedOrganization(ctx, created); seedErr != nil {
+				return nil, fmt.Errorf("seed organization: %w", seedErr)
+			}
+		}
+		return created, nil
 	})
 }
 

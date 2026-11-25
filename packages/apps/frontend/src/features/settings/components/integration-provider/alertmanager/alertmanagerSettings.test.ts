@@ -7,8 +7,8 @@ import {
 	routingExample,
 } from "./alertmanagerSettings";
 
-const fieldError = (serviceLabels: string, environmentLabels = "") => {
-	const result = alertmanagerSettings.schema.safeParse({ serviceLabels, environmentLabels });
+const fieldError = (serviceLabels: string, environmentLabels = "", segmentLabels = "") => {
+	const result = alertmanagerSettings.schema.safeParse({ serviceLabels, environmentLabels, segmentLabels });
 	if (result.success) {
 		return undefined;
 	}
@@ -20,6 +20,7 @@ describe("alertmanager service labels", () => {
 		const read = alertmanagerSettings.read({});
 		expect(read.serviceLabels).toBe(defaultServiceLabels.join(", "));
 		expect(read.environmentLabels).toBe(defaultEnvironmentLabels.join(", "));
+		expect(read.segmentLabels).toBe("");
 	});
 
 	test("a saved empty list stays empty", () => {
@@ -29,19 +30,26 @@ describe("alertmanager service labels", () => {
 	});
 
 	test("saving writes ordered lists and keeps other settings", () => {
-		const values = { serviceLabels: "job,\n service  app", environmentLabels: "cluster env" };
+		const values = {
+			serviceLabels: "job,\n service  app",
+			environmentLabels: "cluster env",
+			segmentLabels: "region",
+		};
 		const saved = alertmanagerSettings.write(values, { other: true });
 		expect(saved).toEqual({
 			other: true,
 			service_labels: ["job", "service", "app"],
 			environment_labels: ["cluster", "env"],
+			segment_labels: ["region"],
 		});
 	});
 
 	test("saving an empty field turns that lookup off", () => {
-		expect(alertmanagerSettings.write({ serviceLabels: " ", environmentLabels: "" }, {})).toEqual({
+		const values = { serviceLabels: " ", environmentLabels: "", segmentLabels: "" };
+		expect(alertmanagerSettings.write(values, {})).toEqual({
 			service_labels: [],
 			environment_labels: [],
+			segment_labels: [],
 		});
 	});
 
@@ -52,6 +60,7 @@ describe("alertmanager service labels", () => {
 		expect(fieldError("service, app.name")).toBeDefined();
 		expect(fieldError("1service")).toBeDefined();
 		expect(fieldError("service", "env, env")).toBeDefined();
+		expect(fieldError("service", "env", "region, region")).toBeDefined();
 	});
 });
 

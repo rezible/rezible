@@ -69,11 +69,11 @@ type SituationNoticeSender interface {
 
 // SituationNoticeContent is what a notice shows, read when it is delivered.
 type SituationNoticeContent struct {
-	// Situation is loaded with the situation it was merged into, if any.
+	// Situation is loaded with its environment and the situation it was merged into, if any.
 	Situation *ent.Situation
 	Services  []*ent.KnowledgeEntity
-	// Environments are the normalized names of the environments the situation's alerts named.
-	Environments []string
+	// Segments are the distinct segments the situation's observations stated, sorted by path.
+	Segments []rez.EnvironmentScopeSegment
 	// Deployment is the latest deployment before the situation started, or nil to omit it.
 	Deployment *rez.SituationLatestDeployment
 	// Report is the investigation's latest completed report, or nil while there is none.

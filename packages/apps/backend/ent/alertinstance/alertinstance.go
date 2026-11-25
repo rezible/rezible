@@ -27,8 +27,6 @@ const (
 	FieldGroupingKey = "grouping_key"
 	// FieldLabels holds the string denoting the labels field in the database.
 	FieldLabels = "labels"
-	// FieldEnvironment holds the string denoting the environment field in the database.
-	FieldEnvironment = "environment"
 	// FieldSummary holds the string denoting the summary field in the database.
 	FieldSummary = "summary"
 	// FieldSeverity holds the string denoting the severity field in the database.
@@ -91,7 +89,6 @@ var Columns = []string{
 	FieldInstanceKey,
 	FieldGroupingKey,
 	FieldLabels,
-	FieldEnvironment,
 	FieldSummary,
 	FieldSeverity,
 	FieldFiredAt,
@@ -185,11 +182,6 @@ func ByInstanceKey(opts ...sql.OrderTermOption) OrderOption {
 // ByGroupingKey orders the results by the grouping_key field.
 func ByGroupingKey(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldGroupingKey, opts...).ToFunc()
-}
-
-// ByEnvironment orders the results by the environment field.
-func ByEnvironment(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldEnvironment, opts...).ToFunc()
 }
 
 // BySummary orders the results by the summary field.

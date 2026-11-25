@@ -36,6 +36,9 @@ func (Situation) Mixin() []ent.Mixin {
 func (Situation) Fields() []ent.Field {
 	return []ent.Field{
 		field.Int("number").Positive().Immutable(),
+		field.UUID("environment_id", uuid.UUID{}).
+			Immutable().
+			Comment("The environment of every one of its observations"),
 		field.String("title").NotEmpty(),
 		field.Text("summary").Optional(),
 		field.Time("opened_at").
@@ -77,6 +80,12 @@ func (Situation) Fields() []ent.Field {
 
 func (Situation) Edges() []ent.Edge {
 	return []ent.Edge{
+		edge.To("environment", Environment.Type).
+			Field("environment_id").
+			Unique().
+			Required().
+			Immutable().
+			Annotations(entsql.OnDelete(entsql.NoAction)),
 		edge.To("investigation", Investigation.Type).
 			Field("investigation_id").
 			Unique(),
@@ -343,7 +352,8 @@ func (SituationJudgment) Indexes() []ent.Index {
 }
 
 // ObservationSource is a recurring producer of situation observations, such as an alert definition, with
-// how much it may raise situations. Its producer references it and owns its lifecycle.
+// how much it may raise situations. It references its producer through the producer kind's column, and the
+// producer owns its lifecycle.
 type ObservationSource struct {
 	ent.Schema
 }
@@ -358,10 +368,11 @@ func (ObservationSource) Mixin() []ent.Mixin {
 
 func (ObservationSource) Fields() []ent.Field {
 	return []ent.Field{
-		field.Enum("kind").
-			Values("alert_definition").
+		field.UUID("alert_definition_id", uuid.UUID{}).
+			Optional().
+			Nillable().
 			Immutable().
-			Comment("What kind of producer owns it"),
+			Comment("The alert definition that owns it"),
 		field.Enum("attention_level").
 			Values("default", "watch_only", "join_only").
 			Default("default").
@@ -383,5 +394,19 @@ func (ObservationSource) Edges() []ent.Edge {
 			Unique().
 			Field("attention_set_by_user_id").
 			Annotations(entsql.OnDelete(entsql.SetNull)),
+		edge.From("alert_definition", AlertDefinition.Type).
+			Ref("observation_source").
+			Field("alert_definition_id").
+			Unique().
+			Immutable(),
+	}
+}
+
+func (ObservationSource) Annotations() []entschema.Annotation {
+	return []entschema.Annotation{
+		entsql.Annotation{Checks: map[string]string{
+			// Each producer kind has its own nullable reference column; exactly one is set.
+			"observation_source_exactly_one_reference": "num_nonnulls(alert_definition_id) = 1",
+		}},
 	}
 }

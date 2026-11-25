@@ -14,6 +14,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqljson"
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
+	"github.com/rezible/rezible/ent/environment"
 	"github.com/rezible/rezible/ent/integration"
 	"github.com/rezible/rezible/ent/integrationactivity"
 	"github.com/rezible/rezible/ent/internal"
@@ -146,6 +147,26 @@ func (_u *IntegrationUpdate) ClearWebhookTokenHash() *IntegrationUpdate {
 	return _u
 }
 
+// SetDefaultEnvironmentID sets the "default_environment_id" field.
+func (_u *IntegrationUpdate) SetDefaultEnvironmentID(v uuid.UUID) *IntegrationUpdate {
+	_u.mutation.SetDefaultEnvironmentID(v)
+	return _u
+}
+
+// SetNillableDefaultEnvironmentID sets the "default_environment_id" field if the given value is not nil.
+func (_u *IntegrationUpdate) SetNillableDefaultEnvironmentID(v *uuid.UUID) *IntegrationUpdate {
+	if v != nil {
+		_u.SetDefaultEnvironmentID(*v)
+	}
+	return _u
+}
+
+// ClearDefaultEnvironmentID clears the value of the "default_environment_id" field.
+func (_u *IntegrationUpdate) ClearDefaultEnvironmentID() *IntegrationUpdate {
+	_u.mutation.ClearDefaultEnvironmentID()
+	return _u
+}
+
 // SetActivityID sets the "activity" edge to the IntegrationActivity entity by ID.
 func (_u *IntegrationUpdate) SetActivityID(id uuid.UUID) *IntegrationUpdate {
 	_u.mutation.SetActivityID(id)
@@ -165,6 +186,11 @@ func (_u *IntegrationUpdate) SetActivity(v *IntegrationActivity) *IntegrationUpd
 	return _u.SetActivityID(v.ID)
 }
 
+// SetDefaultEnvironment sets the "default_environment" edge to the Environment entity.
+func (_u *IntegrationUpdate) SetDefaultEnvironment(v *Environment) *IntegrationUpdate {
+	return _u.SetDefaultEnvironmentID(v.ID)
+}
+
 // Mutation returns the IntegrationMutation object of the builder.
 func (_u *IntegrationUpdate) Mutation() *IntegrationMutation {
 	return _u.mutation
@@ -173,6 +199,12 @@ func (_u *IntegrationUpdate) Mutation() *IntegrationMutation {
 // ClearActivity clears the "activity" edge to the IntegrationActivity entity.
 func (_u *IntegrationUpdate) ClearActivity() *IntegrationUpdate {
 	_u.mutation.ClearActivity()
+	return _u
+}
+
+// ClearDefaultEnvironment clears the "default_environment" edge to the Environment entity.
+func (_u *IntegrationUpdate) ClearDefaultEnvironment() *IntegrationUpdate {
+	_u.mutation.ClearDefaultEnvironment()
 	return _u
 }
 
@@ -332,6 +364,37 @@ func (_u *IntegrationUpdate) sqlSave(ctx context.Context) (_node int, err error)
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
+	if _u.mutation.DefaultEnvironmentCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   integration.DefaultEnvironmentTable,
+			Columns: []string{integration.DefaultEnvironmentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(environment.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.Integration
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.DefaultEnvironmentIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   integration.DefaultEnvironmentTable,
+			Columns: []string{integration.DefaultEnvironmentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(environment.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.Integration
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
 	_spec.Node.Schema = _u.schemaConfig.Integration
 	ctx = internal.NewSchemaConfigContext(ctx, _u.schemaConfig)
 	_spec.AddModifiers(_u.modifiers...)
@@ -468,6 +531,26 @@ func (_u *IntegrationUpdateOne) ClearWebhookTokenHash() *IntegrationUpdateOne {
 	return _u
 }
 
+// SetDefaultEnvironmentID sets the "default_environment_id" field.
+func (_u *IntegrationUpdateOne) SetDefaultEnvironmentID(v uuid.UUID) *IntegrationUpdateOne {
+	_u.mutation.SetDefaultEnvironmentID(v)
+	return _u
+}
+
+// SetNillableDefaultEnvironmentID sets the "default_environment_id" field if the given value is not nil.
+func (_u *IntegrationUpdateOne) SetNillableDefaultEnvironmentID(v *uuid.UUID) *IntegrationUpdateOne {
+	if v != nil {
+		_u.SetDefaultEnvironmentID(*v)
+	}
+	return _u
+}
+
+// ClearDefaultEnvironmentID clears the value of the "default_environment_id" field.
+func (_u *IntegrationUpdateOne) ClearDefaultEnvironmentID() *IntegrationUpdateOne {
+	_u.mutation.ClearDefaultEnvironmentID()
+	return _u
+}
+
 // SetActivityID sets the "activity" edge to the IntegrationActivity entity by ID.
 func (_u *IntegrationUpdateOne) SetActivityID(id uuid.UUID) *IntegrationUpdateOne {
 	_u.mutation.SetActivityID(id)
@@ -487,6 +570,11 @@ func (_u *IntegrationUpdateOne) SetActivity(v *IntegrationActivity) *Integration
 	return _u.SetActivityID(v.ID)
 }
 
+// SetDefaultEnvironment sets the "default_environment" edge to the Environment entity.
+func (_u *IntegrationUpdateOne) SetDefaultEnvironment(v *Environment) *IntegrationUpdateOne {
+	return _u.SetDefaultEnvironmentID(v.ID)
+}
+
 // Mutation returns the IntegrationMutation object of the builder.
 func (_u *IntegrationUpdateOne) Mutation() *IntegrationMutation {
 	return _u.mutation
@@ -495,6 +583,12 @@ func (_u *IntegrationUpdateOne) Mutation() *IntegrationMutation {
 // ClearActivity clears the "activity" edge to the IntegrationActivity entity.
 func (_u *IntegrationUpdateOne) ClearActivity() *IntegrationUpdateOne {
 	_u.mutation.ClearActivity()
+	return _u
+}
+
+// ClearDefaultEnvironment clears the "default_environment" edge to the Environment entity.
+func (_u *IntegrationUpdateOne) ClearDefaultEnvironment() *IntegrationUpdateOne {
+	_u.mutation.ClearDefaultEnvironment()
 	return _u
 }
 
@@ -679,6 +773,37 @@ func (_u *IntegrationUpdateOne) sqlSave(ctx context.Context) (_node *Integration
 			},
 		}
 		edge.Schema = _u.schemaConfig.IntegrationActivity
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.DefaultEnvironmentCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   integration.DefaultEnvironmentTable,
+			Columns: []string{integration.DefaultEnvironmentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(environment.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.Integration
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.DefaultEnvironmentIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   integration.DefaultEnvironmentTable,
+			Columns: []string{integration.DefaultEnvironmentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(environment.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.Integration
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}

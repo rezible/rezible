@@ -9,14 +9,15 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/pkg/integrations"
 )
 
 // EvaluationProviderName names the evaluation integration and the provider of every event a scenario ingests.
 const EvaluationProviderName = "evaluation"
 
-// deploymentsCapability makes changes available to the agent, so list_changes reads whatever deployments a
-// scenario ingests.
-const deploymentsCapability = "deployments"
+// capabilities make changes available to the agent, so list_changes reads whatever deployments a scenario
+// ingests, and give the installation a default environment for its events.
+var capabilities = []string{integrations.CapabilityDeployments, integrations.CapabilityEnvironments}
 
 // Integration is installed in each agent evaluation's tenant. Its event processor passes a scenario's events
 // into the pipeline, and an installation whose scenario has logs reads them.
@@ -47,7 +48,7 @@ func (i *Integration) Provider() string {
 }
 
 func (i *Integration) Capabilities() []string {
-	return []string{deploymentsCapability}
+	return capabilities
 }
 
 func (i *Integration) MaxInstalls() *int {
@@ -115,7 +116,7 @@ func (ii *installedIntegration) Config() rez.IntegrationInstallationConfig {
 }
 
 func (ii *installedIntegration) Capabilities() []string {
-	return []string{deploymentsCapability}
+	return capabilities
 }
 
 type integrationConfig struct {
@@ -149,7 +150,7 @@ func (p EventProcessor) ProcessProviderEvent(_ context.Context, prov rez.Provide
 	if event.OccurredAt == nil {
 		return nil, fmt.Errorf("scenario event %s has no occurred_at", prov.ProviderEventRef)
 	}
-	attributes, completeErr := completeEntityRefs(event.Attributes, prov.ProviderNamespace)
+	attributes, completeErr := completeEntityRefs(event.Attributes, prov.ProviderNamespace, event.EnvironmentScope)
 	if completeErr != nil {
 		return nil, fmt.Errorf("scenario event %s: %w", prov.ProviderEventRef, completeErr)
 	}
@@ -168,11 +169,15 @@ func (p EventProcessor) ProcessProviderEvent(_ context.Context, prov rez.Provide
 }
 
 // completeEntityRefs gives every object in the attributes that has a resource_ref and no provider this
-// integration's provider and the namespace, so a scenario writes an entity reference by its resource ref alone.
-func completeEntityRefs(raw json.RawMessage, namespace string) ([]byte, error) {
+// integration's provider and the namespace, so a scenario writes an entity reference by its resource ref alone,
+// and adds the environment scope ingestion resolved, when there is one.
+func completeEntityRefs(raw json.RawMessage, namespace string, envScope *rez.EventEnvironmentScope) ([]byte, error) {
 	var attributes any
 	if decodeErr := json.Unmarshal(raw, &attributes); decodeErr != nil {
 		return nil, fmt.Errorf("decode attributes: %w", decodeErr)
+	}
+	if fields, isObject := attributes.(map[string]any); isObject && envScope != nil {
+		fields["environment_scope"] = envScope
 	}
 	var complete func(value any)
 	complete = func(value any) {

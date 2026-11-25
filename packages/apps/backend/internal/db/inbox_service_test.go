@@ -122,7 +122,7 @@ func (s *InboxServiceSuite) proposeMatch(ctx context.Context, tdb rez.Database, 
 				ResourceRef:       "service:" + name,
 			},
 			LinkingAttributes: projections.LinkingAttributes{
-				projections.LinkingAttributeServiceName: projections.NormalizeServiceName(name),
+				projections.LinkingAttributeServiceName: projections.NormalizeString(name),
 			},
 		}
 		evidence := rez.KnowledgeEvidenceRef{

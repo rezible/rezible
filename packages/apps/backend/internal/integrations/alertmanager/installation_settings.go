@@ -14,6 +14,7 @@ import (
 const (
 	settingServiceLabels     = "service_labels"
 	settingEnvironmentLabels = "environment_labels"
+	settingSegmentLabels     = "segment_labels"
 )
 
 var (
@@ -31,12 +32,16 @@ type installationSettings struct {
 	serviceLabels []string
 	// environmentLabels are tried in order; the first nonempty value wins. Empty reads no environment.
 	environmentLabels []string
+	// segmentLabels are the alert's segment candidates in order, finest first; each nonempty value is one.
+	// Empty by default, so an installation states segments only when it chooses labels that name them.
+	segmentLabels []string
 }
 
 // storedSettings are the settings as an admin stores them; a nil field is an absent setting.
 type storedSettings struct {
 	ServiceLabels     json.RawMessage `json:"service_labels"`
 	EnvironmentLabels json.RawMessage `json:"environment_labels"`
+	SegmentLabels     json.RawMessage `json:"segment_labels"`
 }
 
 // parseInstallationSettings parses an installation's settings from their source.
@@ -57,7 +62,16 @@ func (stored *storedSettings) parse() (*installationSettings, error) {
 	if environmentErr != nil {
 		return nil, environmentErr
 	}
-	return &installationSettings{serviceLabels: serviceLabels, environmentLabels: environmentLabels}, nil
+	segmentLabels, segmentErr := parseLabelNames(settingSegmentLabels, stored.SegmentLabels, []string{})
+	if segmentErr != nil {
+		return nil, segmentErr
+	}
+	settings := &installationSettings{
+		serviceLabels:     serviceLabels,
+		environmentLabels: environmentLabels,
+		segmentLabels:     segmentLabels,
+	}
+	return settings, nil
 }
 
 // parseLabelNames parses a setting that lists label names, returning defaults when it is absent.

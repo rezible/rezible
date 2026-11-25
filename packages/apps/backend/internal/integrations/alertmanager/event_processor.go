@@ -39,7 +39,7 @@ func (p EventProcessor) ProcessProviderEvent(ctx context.Context, prov rez.Provi
 		State:            alert.Status,
 		InstanceID:       alert.Fingerprint,
 		Labels:           alert.Labels,
-		Environment:      alert.Environment,
+		EnvironmentScope: alert.EnvironmentScope,
 		Severity:         string(mapSeverity(severityRef)),
 		SeverityRef:      severityRef,
 		StartedAt:        alert.StartsAt,

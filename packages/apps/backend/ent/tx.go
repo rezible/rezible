@@ -48,6 +48,12 @@ type Tx struct {
 	Document *DocumentClient
 	// DocumentAccess is the client for interacting with the DocumentAccess builders.
 	DocumentAccess *DocumentAccessClient
+	// Environment is the client for interacting with the Environment builders.
+	Environment *EnvironmentClient
+	// EnvironmentAlias is the client for interacting with the EnvironmentAlias builders.
+	EnvironmentAlias *EnvironmentAliasClient
+	// EnvironmentSegment is the client for interacting with the EnvironmentSegment builders.
+	EnvironmentSegment *EnvironmentSegmentClient
 	// EventAnnotation is the client for interacting with the EventAnnotation builders.
 	EventAnnotation *EventAnnotationClient
 	// Incident is the client for interacting with the Incident builders.
@@ -204,6 +210,8 @@ type Tx struct {
 	Tenant *TenantClient
 	// Ticket is the client for interacting with the Ticket builders.
 	Ticket *TicketClient
+	// UnresolvedEnvironmentAlias is the client for interacting with the UnresolvedEnvironmentAlias builders.
+	UnresolvedEnvironmentAlias *UnresolvedEnvironmentAliasClient
 	// User is the client for interacting with the User builders.
 	User *UserClient
 	// UserAuthSession is the client for interacting with the UserAuthSession builders.
@@ -359,6 +367,9 @@ func (tx *Tx) init() {
 	tx.DiscussionThread = NewDiscussionThreadClient(tx.config)
 	tx.Document = NewDocumentClient(tx.config)
 	tx.DocumentAccess = NewDocumentAccessClient(tx.config)
+	tx.Environment = NewEnvironmentClient(tx.config)
+	tx.EnvironmentAlias = NewEnvironmentAliasClient(tx.config)
+	tx.EnvironmentSegment = NewEnvironmentSegmentClient(tx.config)
 	tx.EventAnnotation = NewEventAnnotationClient(tx.config)
 	tx.Incident = NewIncidentClient(tx.config)
 	tx.IncidentDebrief = NewIncidentDebriefClient(tx.config)
@@ -437,6 +448,7 @@ func (tx *Tx) init() {
 	tx.TeamMembership = NewTeamMembershipClient(tx.config)
 	tx.Tenant = NewTenantClient(tx.config)
 	tx.Ticket = NewTicketClient(tx.config)
+	tx.UnresolvedEnvironmentAlias = NewUnresolvedEnvironmentAliasClient(tx.config)
 	tx.User = NewUserClient(tx.config)
 	tx.UserAuthSession = NewUserAuthSessionClient(tx.config)
 	tx.VideoConference = NewVideoConferenceClient(tx.config)

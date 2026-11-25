@@ -22,6 +22,9 @@ import (
 	"github.com/rezible/rezible/ent/discussionthread"
 	"github.com/rezible/rezible/ent/document"
 	"github.com/rezible/rezible/ent/documentaccess"
+	"github.com/rezible/rezible/ent/environment"
+	"github.com/rezible/rezible/ent/environmentalias"
+	"github.com/rezible/rezible/ent/environmentsegment"
 	"github.com/rezible/rezible/ent/eventannotation"
 	"github.com/rezible/rezible/ent/incident"
 	"github.com/rezible/rezible/ent/incidentdebrief"
@@ -280,6 +283,16 @@ func (m *AlertEpisodeMutation) CheckTenantReferences(ctx context.Context) error 
 			return err
 		}
 	}
+	if ids := m.EnvironmentIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, environment.Label, len(ids), m.Client().Environment.Query().Where(environment.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.EnvironmentSegmentIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, environmentsegment.Label, len(ids), m.Client().EnvironmentSegment.Query().Where(environmentsegment.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
 	if ids := m.InstancesIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, alertinstance.Label, len(ids), m.Client().AlertInstance.Query().Where(alertinstance.IDIn(ids...))); err != nil {
 			return err
@@ -356,6 +369,16 @@ func (m *ChangePointMutation) CheckTenantReferences(ctx context.Context) error {
 	}
 	if ids := m.InvolvementIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, changepointinvolvement.Label, len(ids), m.Client().ChangePointInvolvement.Query().Where(changepointinvolvement.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.EnvironmentIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, environment.Label, len(ids), m.Client().Environment.Query().Where(environment.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.EnvironmentSegmentIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, environmentsegment.Label, len(ids), m.Client().EnvironmentSegment.Query().Where(environmentsegment.IDIn(ids...))); err != nil {
 			return err
 		}
 	}
@@ -496,6 +519,64 @@ func (m *DocumentAccessMutation) CheckTenantReferences(ctx context.Context) erro
 	}
 	if ids := m.TeamIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, team.Label, len(ids), m.Client().Team.Query().Where(team.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
+func (m *EnvironmentMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.AliasesIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, environmentalias.Label, len(ids), m.Client().EnvironmentAlias.Query().Where(environmentalias.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.SegmentsIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, environmentsegment.Label, len(ids), m.Client().EnvironmentSegment.Query().Where(environmentsegment.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
+func (m *EnvironmentAliasMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.EnvironmentIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, environment.Label, len(ids), m.Client().Environment.Query().Where(environment.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.SegmentIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, environmentsegment.Label, len(ids), m.Client().EnvironmentSegment.Query().Where(environmentsegment.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
+func (m *EnvironmentSegmentMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.EnvironmentIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, environment.Label, len(ids), m.Client().Environment.Query().Where(environment.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ParentIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, environmentsegment.Label, len(ids), m.Client().EnvironmentSegment.Query().Where(environmentsegment.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ChildrenIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, environmentsegment.Label, len(ids), m.Client().EnvironmentSegment.Query().Where(environmentsegment.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.AliasesIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, environmentalias.Label, len(ids), m.Client().EnvironmentAlias.Query().Where(environmentalias.IDIn(ids...))); err != nil {
 			return err
 		}
 	}
@@ -858,6 +939,11 @@ func (m *IncidentTypeMutation) CheckTenantReferences(ctx context.Context) error 
 func (m *IntegrationMutation) CheckTenantReferences(ctx context.Context) error {
 	if ids := m.ActivityIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, integrationactivity.Label, len(ids), m.Client().IntegrationActivity.Query().Where(integrationactivity.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.DefaultEnvironmentIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, environment.Label, len(ids), m.Client().Environment.Query().Where(environment.IDIn(ids...))); err != nil {
 			return err
 		}
 	}
@@ -1420,6 +1506,11 @@ func (m *ObservationSourceMutation) CheckTenantReferences(ctx context.Context) e
 			return err
 		}
 	}
+	if ids := m.AlertDefinitionIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, alertdefinition.Label, len(ids), m.Client().AlertDefinition.Query().Where(alertdefinition.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -1685,6 +1776,11 @@ func (m *SequenceCounterMutation) CheckTenantReferences(ctx context.Context) err
 // CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
 // that is missing or belongs to another tenant.
 func (m *SituationMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.EnvironmentIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, environment.Label, len(ids), m.Client().Environment.Query().Where(environment.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
 	if ids := m.InvestigationIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, investigation.Label, len(ids), m.Client().Investigation.Query().Where(investigation.IDIn(ids...))); err != nil {
 			return err
@@ -2068,6 +2164,22 @@ func (m *TeamMembershipMutation) CheckTenantReferences(ctx context.Context) erro
 func (m *TicketMutation) CheckTenantReferences(ctx context.Context) error {
 	if ids := m.TasksIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, task.Label, len(ids), m.Client().Task.Query().Where(task.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
+func (m *UnresolvedEnvironmentAliasMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.IntegrationIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, integration.Label, len(ids), m.Client().Integration.Query().Where(integration.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.EnvironmentIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, environment.Label, len(ids), m.Client().Environment.Query().Where(environment.IDIn(ids...))); err != nil {
 			return err
 		}
 	}

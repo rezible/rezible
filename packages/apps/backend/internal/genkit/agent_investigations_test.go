@@ -29,7 +29,6 @@ type investigationHarness struct {
 	outputs       *mocks.MockInvestigationOutputService
 	knowledge     *mocks.MockKnowledgeGraphQueryService
 	situations    *mocks.MockSituationService
-	alerts        *mocks.MockAlertService
 	changePoints  *mocks.MockChangePointService
 	integrations  *mocks.MockIntegrationService
 	providerReads *mocks.MockAgentProviderReadService
@@ -44,7 +43,6 @@ func (s *AiRuntimeSuite) newInvestigationHarness() *investigationHarness {
 		outputs:       mocks.NewMockInvestigationOutputService(s.T()),
 		knowledge:     mocks.NewMockKnowledgeGraphQueryService(s.T()),
 		situations:    mocks.NewMockSituationService(s.T()),
-		alerts:        mocks.NewMockAlertService(s.T()),
 		changePoints:  mocks.NewMockChangePointService(s.T()),
 		integrations:  mocks.NewMockIntegrationService(s.T()),
 		providerReads: mocks.NewMockAgentProviderReadService(s.T()),
@@ -64,7 +62,6 @@ func (s *AiRuntimeSuite) newInvestigationHarness() *investigationHarness {
 		outputs:       h.outputs,
 		knowledge:     h.knowledge,
 		situations:    h.situations,
-		alerts:        h.alerts,
 		changePoints:  h.changePoints,
 		integrations:  h.integrations,
 		providerReads: h.providerReads,
@@ -77,7 +74,7 @@ func (s *AiRuntimeSuite) newInvestigationHarness() *investigationHarness {
 		sessionID:                 uuid.New(),
 		turnID:                    uuid.New(),
 		readItems:                 make(map[uuid.UUID]providerReadItems),
-		situationAlerts:           make(map[uuid.UUID]uuid.UUID),
+		metricSources:             make(map[uuid.UUID]rez.SituationObservationRef),
 		signalMetricRefusals:      make(map[uuid.UUID]error),
 	}
 	return h
@@ -182,10 +179,13 @@ func (s *AiRuntimeSuite) TestInvestigationIntroduction() {
 	h := s.newInvestigationHarness()
 	// Opened more than the 7 days list_changes allows before the turn.
 	openedAt := h.clock.Now().Add(-8 * 24 * time.Hour)
+	production := &ent.Environment{ID: uuid.New(), DisplayName: "Production"}
 	situation := &ent.Situation{
-		Title:    "Checkout errors",
-		Summary:  "Checkout is failing requests.",
-		OpenedAt: openedAt,
+		Title:         "Checkout errors",
+		Summary:       "Checkout is failing requests.",
+		OpenedAt:      openedAt,
+		EnvironmentID: production.ID,
+		Edges:         ent.SituationEdges{Environment: production},
 	}
 	scope := &ent.ObservationScope{}
 	for index := range 30 {
@@ -242,6 +242,7 @@ func (s *AiRuntimeSuite) TestInvestigationIntroduction() {
 	// Observations attached later started earlier, so the most recently attached are listed newest-started first.
 	// The most recently attached has a source with no knowledge entity.
 	var alertEntityIDs, episodeIDs []uuid.UUID
+	euSegmentID := uuid.New()
 	envelopes := make(map[rez.SituationObservationRef]rez.SituationObservationEnvelope)
 	for index := range 30 {
 		alertEntityID := uuid.New()
@@ -260,9 +261,13 @@ func (s *AiRuntimeSuite) TestInvestigationIntroduction() {
 			Severity:  schematypes.SignalSeverityCritical,
 			StartedAt: openedAt.Add(-time.Duration(index) * time.Minute),
 			Active:    true,
+			HasMetric: true,
 		}
 		if index == 29 {
 			envelope.Source.EntityID = nil
+		}
+		if index == 0 {
+			envelope.EnvironmentSegmentID = &euSegmentID
 		}
 		envelopes[member.Ref()] = envelope
 	}
@@ -320,6 +325,8 @@ func (s *AiRuntimeSuite) TestInvestigationIntroduction() {
 	s.Require().Len(changesParams, introductionReadLimit, "changes are listed for the read services")
 	s.Equal(h.clock.Now().Add(-rez.MaxServiceChangesWindow), changesParams[0].Start, "the window starts at most 7 days before its end")
 	s.Equal(h.clock.Now(), changesParams[0].End, "an open situation's window ends now")
+	s.Equal(&rez.EnvironmentScope{EnvironmentID: production.ID, SegmentIDs: []uuid.UUID{euSegmentID}}, changesParams[0].EnvironmentScope, "compared with the situation's environment and the service's observed segments")
+	s.Equal(rezai.InvestigationEnvironment{Ref: production.ID.String(), Name: "Production"}, introduction.Situation.Environment)
 
 	s.Require().NotNil(introduction.Outputs.Report)
 	s.Equal(report.ID.String(), introduction.Outputs.Report.VersionRef)

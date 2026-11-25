@@ -86,9 +86,9 @@ func (s *AuthSessionService) syncAuthProviderOrg(ctx context.Context, c *ent.Cli
 		m.SetAuthProviderID(po.AuthProviderID)
 		m.SetName(po.Name)
 	}
-	org, setErr := s.orgs.Set(ctx, uuid.Nil, setFn)
-	if setErr != nil {
-		return nil, false, fmt.Errorf("set org: %w", setErr)
+	org, createErr := s.orgs.CreateOrganization(ctx, setFn)
+	if createErr != nil {
+		return nil, false, fmt.Errorf("create org: %w", createErr)
 	}
 	return org, isCreate, nil
 }

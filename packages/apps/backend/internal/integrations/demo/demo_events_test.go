@@ -2,12 +2,15 @@ package demoprovider
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/ent/environment"
 	"github.com/rezible/rezible/pkg/projections"
 )
 
@@ -32,10 +35,28 @@ func TestDemoIncidentAlertsAreRecentAndOneKeepsFiring(t *testing.T) {
 	}
 }
 
+// watchedEnvironmentResolver resolves every reported scope to one watched environment.
+type watchedEnvironmentResolver struct{}
+
+func (watchedEnvironmentResolver) ResolveEnvironmentScopes(_ context.Context, _ uuid.UUID, reported []rez.ReportedEnvironmentScope) ([]rez.EventEnvironmentScope, error) {
+	environmentID := uuid.MustParse("00000000-0000-0000-0000-000000000001")
+	envScopes := make([]rez.EventEnvironmentScope, len(reported))
+	for i, reportedScope := range reported {
+		envScopes[i] = rez.EventEnvironmentScope{
+			Reported: reportedScope,
+			Resolved: &rez.ResolvedEnvironmentScope{
+				EnvironmentID: environmentID,
+				WatchMode:     environment.WatchModeWatched,
+			},
+		}
+	}
+	return envScopes, nil
+}
+
 func TestDemoAlertsAreTheSameOnEveryPull(t *testing.T) {
 	installedAt := time.Date(2026, 10, 6, 12, 0, 0, 0, time.UTC)
 	installed := &InstalledIntegration{intg: &ent.Integration{CreatedAt: installedAt}}
-	querier := newEventQuerier(installed)
+	querier := newEventQuerier(installed, watchedEnvironmentResolver{})
 	pullAlerts := func(cursors rez.ProviderEventSourceCursors) map[string]rez.ProviderEvent {
 		alerts := make(map[string]rez.ProviderEvent)
 		for result, pullErr := range querier.QueryProviderEvents(t.Context(), cursors) {

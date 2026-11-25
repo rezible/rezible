@@ -13,6 +13,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
+	"github.com/rezible/rezible/ent/alertdefinition"
 	"github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/tenant"
 	"github.com/rezible/rezible/ent/user"
@@ -32,9 +33,17 @@ func (_c *ObservationSourceCreate) SetTenantID(v int) *ObservationSourceCreate {
 	return _c
 }
 
-// SetKind sets the "kind" field.
-func (_c *ObservationSourceCreate) SetKind(v observationsource.Kind) *ObservationSourceCreate {
-	_c.mutation.SetKind(v)
+// SetAlertDefinitionID sets the "alert_definition_id" field.
+func (_c *ObservationSourceCreate) SetAlertDefinitionID(v uuid.UUID) *ObservationSourceCreate {
+	_c.mutation.SetAlertDefinitionID(v)
+	return _c
+}
+
+// SetNillableAlertDefinitionID sets the "alert_definition_id" field if the given value is not nil.
+func (_c *ObservationSourceCreate) SetNillableAlertDefinitionID(v *uuid.UUID) *ObservationSourceCreate {
+	if v != nil {
+		_c.SetAlertDefinitionID(*v)
+	}
 	return _c
 }
 
@@ -104,6 +113,11 @@ func (_c *ObservationSourceCreate) SetAttentionSetByUser(v *User) *ObservationSo
 	return _c.SetAttentionSetByUserID(v.ID)
 }
 
+// SetAlertDefinition sets the "alert_definition" edge to the AlertDefinition entity.
+func (_c *ObservationSourceCreate) SetAlertDefinition(v *AlertDefinition) *ObservationSourceCreate {
+	return _c.SetAlertDefinitionID(v.ID)
+}
+
 // Mutation returns the ObservationSourceMutation object of the builder.
 func (_c *ObservationSourceCreate) Mutation() *ObservationSourceMutation {
 	return _c.mutation
@@ -160,14 +174,6 @@ func (_c *ObservationSourceCreate) check() error {
 	if _, ok := _c.mutation.TenantID(); !ok {
 		return &ValidationError{Name: "tenant_id", err: errors.New(`ent: missing required field "ObservationSource.tenant_id"`)}
 	}
-	if _, ok := _c.mutation.Kind(); !ok {
-		return &ValidationError{Name: "kind", err: errors.New(`ent: missing required field "ObservationSource.kind"`)}
-	}
-	if v, ok := _c.mutation.Kind(); ok {
-		if err := observationsource.KindValidator(v); err != nil {
-			return &ValidationError{Name: "kind", err: fmt.Errorf(`ent: validator failed for field "ObservationSource.kind": %w`, err)}
-		}
-	}
 	if _, ok := _c.mutation.AttentionLevel(); !ok {
 		return &ValidationError{Name: "attention_level", err: errors.New(`ent: missing required field "ObservationSource.attention_level"`)}
 	}
@@ -216,10 +222,6 @@ func (_c *ObservationSourceCreate) createSpec() (*ObservationSource, *sqlgraph.C
 		_node.ID = id
 		_spec.ID.Value = &id
 	}
-	if value, ok := _c.mutation.Kind(); ok {
-		_spec.SetField(observationsource.FieldKind, field.TypeEnum, value)
-		_node.Kind = value
-	}
 	if value, ok := _c.mutation.AttentionLevel(); ok {
 		_spec.SetField(observationsource.FieldAttentionLevel, field.TypeEnum, value)
 		_node.AttentionLevel = value
@@ -262,6 +264,24 @@ func (_c *ObservationSourceCreate) createSpec() (*ObservationSource, *sqlgraph.C
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
 		_node.AttentionSetByUserID = &nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.AlertDefinitionIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: true,
+			Table:   observationsource.AlertDefinitionTable,
+			Columns: []string{observationsource.AlertDefinitionColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(alertdefinition.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.ObservationSource
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.AlertDefinitionID = &nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	return _node, _spec
@@ -384,8 +404,8 @@ func (u *ObservationSourceUpsertOne) UpdateNewValues() *ObservationSourceUpsertO
 		if _, exists := u.create.mutation.TenantID(); exists {
 			s.SetIgnore(observationsource.FieldTenantID)
 		}
-		if _, exists := u.create.mutation.Kind(); exists {
-			s.SetIgnore(observationsource.FieldKind)
+		if _, exists := u.create.mutation.AlertDefinitionID(); exists {
+			s.SetIgnore(observationsource.FieldAlertDefinitionID)
 		}
 	}))
 	return u
@@ -660,8 +680,8 @@ func (u *ObservationSourceUpsertBulk) UpdateNewValues() *ObservationSourceUpsert
 			if _, exists := b.mutation.TenantID(); exists {
 				s.SetIgnore(observationsource.FieldTenantID)
 			}
-			if _, exists := b.mutation.Kind(); exists {
-				s.SetIgnore(observationsource.FieldKind)
+			if _, exists := b.mutation.AlertDefinitionID(); exists {
+				s.SetIgnore(observationsource.FieldAlertDefinitionID)
 			}
 		}
 	}))

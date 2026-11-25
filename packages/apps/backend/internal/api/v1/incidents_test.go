@@ -81,7 +81,7 @@ func (s *IncidentsHandlerSuite) TestReferencesToAnotherTenantAreNotFound() {
 
 	jobService := mocks.NewMockJobService(s.T())
 	msgs := mocks.NewMockMessageQueue(s.T())
-	orgs, orgsErr := db.NewOrganizationService(tdb)
+	orgs, orgsErr := db.NewOrganizationService(tdb, nil)
 	s.Require().NoError(orgsErr)
 	situations, situationsErr := db.NewSituationService(rez.SituationsConfig{}, tdb, test.NewClock(time.Now()), jobService, msgs, nil, nil, nil, nil, noJudge{t: s.T()}, nil)
 	s.Require().NoError(situationsErr)
@@ -106,7 +106,7 @@ func (s *IncidentsHandlerSuite) TestReferencesToAnotherTenantAreNotFound() {
 
 	otherInc := s.createResolvedIncident(otherCtx, otherClient)
 	otherSeverity := otherClient.IncidentSeverity.Create().SetName("SEV-2").SetRank(2).SaveX(otherCtx)
-	otherSituation := otherClient.Situation.Create().SetNumber(1).SetTitle("errors").SetOpenedAt(time.Now()).SaveX(otherCtx)
+	otherSituation := otherClient.Situation.Create().SetNumber(1).SetEnvironmentID(s.ProductionEnvironmentID(otherCtx, tdb)).SetTitle("errors").SetOpenedAt(time.Now()).SaveX(otherCtx)
 	otherUserID := otherIdentity.Session.UserID
 
 	api := newUserAPI(s.T(), identity.Session)

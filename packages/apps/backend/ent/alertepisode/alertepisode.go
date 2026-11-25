@@ -26,6 +26,10 @@ const (
 	FieldUpdatedAt = "updated_at"
 	// FieldAlertDefinitionID holds the string denoting the alert_definition_id field in the database.
 	FieldAlertDefinitionID = "alert_definition_id"
+	// FieldEnvironmentID holds the string denoting the environment_id field in the database.
+	FieldEnvironmentID = "environment_id"
+	// FieldEnvironmentSegmentID holds the string denoting the environment_segment_id field in the database.
+	FieldEnvironmentSegmentID = "environment_segment_id"
 	// FieldStartedAt holds the string denoting the started_at field in the database.
 	FieldStartedAt = "started_at"
 	// FieldClosedAt holds the string denoting the closed_at field in the database.
@@ -38,6 +42,10 @@ const (
 	EdgeTenant = "tenant"
 	// EdgeAlertDefinition holds the string denoting the alert_definition edge name in mutations.
 	EdgeAlertDefinition = "alert_definition"
+	// EdgeEnvironment holds the string denoting the environment edge name in mutations.
+	EdgeEnvironment = "environment"
+	// EdgeEnvironmentSegment holds the string denoting the environment_segment edge name in mutations.
+	EdgeEnvironmentSegment = "environment_segment"
 	// EdgeInstances holds the string denoting the instances edge name in mutations.
 	EdgeInstances = "instances"
 	// EdgeSituationObservations holds the string denoting the situation_observations edge name in mutations.
@@ -60,6 +68,20 @@ const (
 	AlertDefinitionInverseTable = "alert_definitions"
 	// AlertDefinitionColumn is the table column denoting the alert_definition relation/edge.
 	AlertDefinitionColumn = "alert_definition_id"
+	// EnvironmentTable is the table that holds the environment relation/edge.
+	EnvironmentTable = "alert_episodes"
+	// EnvironmentInverseTable is the table name for the Environment entity.
+	// It exists in this package in order to avoid circular dependency with the "environment" package.
+	EnvironmentInverseTable = "environments"
+	// EnvironmentColumn is the table column denoting the environment relation/edge.
+	EnvironmentColumn = "environment_id"
+	// EnvironmentSegmentTable is the table that holds the environment_segment relation/edge.
+	EnvironmentSegmentTable = "alert_episodes"
+	// EnvironmentSegmentInverseTable is the table name for the EnvironmentSegment entity.
+	// It exists in this package in order to avoid circular dependency with the "environmentsegment" package.
+	EnvironmentSegmentInverseTable = "environment_segments"
+	// EnvironmentSegmentColumn is the table column denoting the environment_segment relation/edge.
+	EnvironmentSegmentColumn = "environment_segment_id"
 	// InstancesTable is the table that holds the instances relation/edge.
 	InstancesTable = "alert_instances"
 	// InstancesInverseTable is the table name for the AlertInstance entity.
@@ -90,6 +112,8 @@ var Columns = []string{
 	FieldCreatedAt,
 	FieldUpdatedAt,
 	FieldAlertDefinitionID,
+	FieldEnvironmentID,
+	FieldEnvironmentSegmentID,
 	FieldStartedAt,
 	FieldClosedAt,
 	FieldHighestSeverity,
@@ -164,6 +188,16 @@ func ByAlertDefinitionID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAlertDefinitionID, opts...).ToFunc()
 }
 
+// ByEnvironmentID orders the results by the environment_id field.
+func ByEnvironmentID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldEnvironmentID, opts...).ToFunc()
+}
+
+// ByEnvironmentSegmentID orders the results by the environment_segment_id field.
+func ByEnvironmentSegmentID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldEnvironmentSegmentID, opts...).ToFunc()
+}
+
 // ByStartedAt orders the results by the started_at field.
 func ByStartedAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldStartedAt, opts...).ToFunc()
@@ -190,6 +224,20 @@ func ByTenantField(field string, opts ...sql.OrderTermOption) OrderOption {
 func ByAlertDefinitionField(field string, opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
 		sqlgraph.OrderByNeighborTerms(s, newAlertDefinitionStep(), sql.OrderByField(field, opts...))
+	}
+}
+
+// ByEnvironmentField orders the results by environment field.
+func ByEnvironmentField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newEnvironmentStep(), sql.OrderByField(field, opts...))
+	}
+}
+
+// ByEnvironmentSegmentField orders the results by environment_segment field.
+func ByEnvironmentSegmentField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newEnvironmentSegmentStep(), sql.OrderByField(field, opts...))
 	}
 }
 
@@ -239,6 +287,20 @@ func newAlertDefinitionStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(AlertDefinitionInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.M2O, true, AlertDefinitionTable, AlertDefinitionColumn),
+	)
+}
+func newEnvironmentStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(EnvironmentInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.M2O, false, EnvironmentTable, EnvironmentColumn),
+	)
+}
+func newEnvironmentSegmentStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(EnvironmentSegmentInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.M2O, false, EnvironmentSegmentTable, EnvironmentSegmentColumn),
 	)
 }
 func newInstancesStep() *sqlgraph.Step {

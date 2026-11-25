@@ -27,7 +27,8 @@ const deployment = (
 	id,
 	deployedAt: "2026-10-15T09:30:00Z",
 	afterOpened: false,
-	environment: "production",
+	environment: { id: "production", displayName: "Production" },
+	environmentScopeRelation: "same",
 	status: "succeeded",
 	sha: "4f1c0d9e8b7a6f5e4d3c",
 	version: "",
@@ -42,14 +43,23 @@ const deployment = (
 
 const brief = (overrides: Partial<SituationBrief> = {}): SituationBrief => ({
 	services: [service("checkout", "checkout-api")],
-	environments: [],
+	environment: { id: "production", displayName: "Production" },
+	segments: [],
 	changes: {
 		available: true,
 		unavailableReason: "",
 		start: "2026-10-14T10:00:00Z",
 		openedAt: "2026-10-15T10:00:00Z",
 		end: "2026-10-15T12:00:00Z",
-		services: [{ serviceId: "checkout", unavailableReason: "", deployments: [], limits: [] }],
+		services: [
+			{
+				serviceId: "checkout",
+				unavailableReason: "",
+				deployments: [],
+				otherEnvironments: [],
+				limits: [],
+			},
+		],
 	},
 	unseen: [
 		{
@@ -145,6 +155,7 @@ test("changesState: a service whose changes could not be loaded says so, rather 
 			serviceId: "checkout",
 			unavailableReason: "This service's deployments could not be loaded.",
 			deployments: [],
+			otherEnvironments: [],
 			limits: [],
 		},
 	];
@@ -198,9 +209,10 @@ test("changesState: deployments link to their source, else their evidence, and s
 				}),
 				deployment("unlinked", { mergedChangesUnlinked: "no_repository" }),
 			],
+			otherEnvironments: [],
 			limits: [],
 		},
-		{ serviceId: "payments", unavailableReason: "", deployments: [], limits: [] },
+		{ serviceId: "payments", unavailableReason: "", deployments: [], otherEnvironments: [], limits: [] },
 	];
 
 	const state = changesState(loaded(value));
@@ -223,6 +235,62 @@ test("changesState: deployments link to their source, else their evidence, and s
 	expect(unlinked.link).toEqual({ kind: "evidence", evidenceId: "unlinked-evidence" });
 	expect(unlinked.unlinkedReason).toBeDefined();
 	expect(payments.deployments).toEqual([]);
+});
+
+test("changesState states each deployment's environment scope and lists other environments apart", () => {
+	const value = brief();
+	value.changes.services = [
+		{
+			serviceId: "checkout",
+			unavailableReason: "",
+			deployments: [
+				deployment("same", { segment: { id: "cell-3", path: ["EU", "Cell 3"] } }),
+				deployment("unsegmented", { environmentScopeRelation: "may_overlap" }),
+				deployment("us", {
+					segment: { id: "us", path: ["US"] },
+					environmentScopeRelation: "other_segment",
+				}),
+			],
+			otherEnvironments: [
+				deployment("staging", {
+					environment: { id: "staging", displayName: "Staging" },
+					environmentScopeRelation: "different",
+				}),
+			],
+			limits: [],
+		},
+	];
+
+	const state = changesState(loaded(value));
+
+	expect(state.kind).toBe("deployments");
+	if (state.kind !== "deployments") {
+		return;
+	}
+	const [checkout] = state.services;
+	expect(checkout.deployments.map((listed) => [listed.environmentScope, listed.relationLabel])).toEqual([
+		["Production · EU / Cell 3", undefined],
+		["Production · segment not stated", "May overlap"],
+		["Production · US", "Other segment"],
+	]);
+	expect(
+		checkout.otherEnvironments.map((listed) => [listed.environmentScope, listed.relationLabel])
+	).toEqual([["Staging", undefined]]);
+});
+
+test("changesState lists a service whose only deployments are in other environments", () => {
+	const value = brief();
+	value.changes.services = [
+		{
+			serviceId: "checkout",
+			unavailableReason: "",
+			deployments: [],
+			otherEnvironments: [deployment("staging", { environmentScopeRelation: "different" })],
+			limits: [],
+		},
+	];
+
+	expect(changesState(loaded(value)).kind).toBe("deployments");
 });
 
 test("checkedState lists the latest report's provider reads in citation order with their highlighted items", () => {

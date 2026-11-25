@@ -79,8 +79,8 @@ func (s *SituationService) refreshObservingSituations(ctx context.Context, ref r
 	})
 }
 
-// correlateObservation places the observation into a situation about the same or a related runtime entity, by
-// its stored entities, or into a new candidate.
+// correlateObservation places the observation into a situation of its environment about the same or a related
+// runtime entity, by its stored entities, or into a new candidate.
 func (s *SituationService) correlateObservation(ctx context.Context, observation rez.SituationObservation) error {
 	return s.db.WithTx(ctx, func(ctx context.Context, tx *ent.Client) error {
 		// Without this lock, two observations about the same entities correlated at once could each find no
@@ -108,7 +108,7 @@ func (s *SituationService) correlateObservation(ctx context.Context, observation
 		for _, relationship := range relationships {
 			reach.Append(relationship.SourceEntityID, relationship.TargetEntityID)
 		}
-		candidates, candidatesErr := s.correlationSituations(ctx, reach)
+		candidates, candidatesErr := s.correlationSituations(ctx, observation.EnvironmentID, reach)
 		if candidatesErr != nil {
 			return candidatesErr
 		}
@@ -171,16 +171,16 @@ func (s *SituationService) correlationRelationships(ctx context.Context, entityI
 	return relationships, nil
 }
 
-// correlationSituations locks the unclosed situations with a matching entity in the reach and describes
-// them from their observations. A situation that closed before its lock was taken is left out.
-func (s *SituationService) correlationSituations(ctx context.Context, reach mapset.Set[uuid.UUID]) ([]situations.CorrelationSituation, error) {
+// correlationSituations locks the environment's unclosed situations with a matching entity in the reach and
+// describes them from their observations. A situation that closed before its lock was taken is left out.
+func (s *SituationService) correlationSituations(ctx context.Context, environmentID uuid.UUID, reach mapset.Set[uuid.UUID]) ([]situations.CorrelationSituation, error) {
 	if reach.IsEmpty() {
 		return nil, nil
 	}
 	matchingInReach := s.hasScopeWith(osc.Broad(false), osc.HasEntitiesWith(osce.KnowledgeEntityIDIn(reach.ToSlice()...)))
 	client := s.db.Client(ctx)
 	querySituations := client.Situation.Query().
-		Where(sit.ClosedAtIsNil(), sit.HasObservationsWith(matchingInReach))
+		Where(sit.ClosedAtIsNil(), sit.EnvironmentID(environmentID), sit.HasObservationsWith(matchingInReach))
 	ids, queryErr := querySituations.IDs(ctx)
 	if queryErr != nil {
 		return nil, fmt.Errorf("query correlation situations: %w", queryErr)

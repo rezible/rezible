@@ -12,6 +12,7 @@ import (
 
 	sit "github.com/rezible/rezible/ent/situation"
 	slackintegration "github.com/rezible/rezible/internal/integrations/slack"
+	"github.com/rezible/rezible/pkg/environments"
 	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/projections"
 	"github.com/rezible/rezible/pkg/situations"
@@ -25,7 +26,8 @@ const (
 
 	// maxNoticeSummaryRunes bounds the interpretation shown in a notice.
 	maxNoticeSummaryRunes = 600
-	// maxNoticeEnvironmentRunes bounds the environments shown in a notice, well within Slack's limit on a field.
+	// maxNoticeEnvironmentRunes bounds the environment and segments shown in a notice, well within
+	// Slack's limit on a field.
 	maxNoticeEnvironmentRunes = 100
 	// maxNoticeTitleRunes is Slack's limit on a header's text.
 	maxNoticeTitleRunes = 150
@@ -86,8 +88,18 @@ func (c *noticeContent) servicesText() string {
 	return strings.Join(names, ", ")
 }
 
-func (c *noticeContent) environmentsText() string {
-	return slackintegration.TruncateRunes(strings.Join(c.Environments, ", "), maxNoticeEnvironmentRunes)
+// environmentText names the situation's environment and the segments its observations stated, as
+// "Production · EU, US / Cell 3".
+func (c *noticeContent) environmentText() string {
+	text := c.Situation.Edges.Environment.DisplayName
+	if len(c.Segments) > 0 {
+		paths := make([]string, len(c.Segments))
+		for i, segment := range c.Segments {
+			paths[i] = environments.PathLabel(segment.Path)
+		}
+		text += " · " + strings.Join(paths, ", ")
+	}
+	return slackintegration.TruncateRunes(text, maxNoticeEnvironmentRunes)
 }
 
 // deploymentText states the deployment as plain text: its URL comes from its source, and only links Rezible
@@ -98,8 +110,13 @@ func (c *noticeContent) deploymentText() string {
 	if deployment.Service != nil {
 		parts = append(parts, slackintegration.EscapeText(deployment.Service.State.DisplayName))
 	}
-	if deployment.Environment != "" {
-		parts = append(parts, slackintegration.EscapeText(deployment.Environment))
+	if deployment.Environment != nil {
+		var segmentPath []string
+		if deployment.Segment != nil {
+			segmentPath = deployment.Segment.Path
+		}
+		envScope := environments.EnvironmentScopeLabel(deployment.Environment.DisplayName, segmentPath, deployment.Relation)
+		parts = append(parts, slackintegration.EscapeText(slackintegration.TruncateRunes(envScope, maxNoticeEnvironmentRunes)))
 	}
 	if deployment.Version != "" {
 		parts = append(parts, slackintegration.EscapeText(deployment.Version))
@@ -206,10 +223,9 @@ func (c *noticeContent) blocks() []slack.Block {
 		markdownText("*Started*\n" + slackintegration.SlackDate(c.Situation.OpenedAt)),
 		markdownText("*Services*\n" + c.servicesText()),
 	}
-	// An alert that named no environment shows none, rather than a guess. The environment is plain text, so
-	// Slack does not read markup in it.
-	if len(c.Environments) > 0 {
-		fields = append(fields, slack.NewTextBlockObject(slack.PlainTextType, "Environment\n"+c.environmentsText(), false, false))
+	// The environment is plain text, so Slack does not read markup in it.
+	if c.Situation.Edges.Environment != nil {
+		fields = append(fields, slack.NewTextBlockObject(slack.PlainTextType, "Environment\n"+c.environmentText(), false, false))
 	}
 	blocks := []slack.Block{
 		header,

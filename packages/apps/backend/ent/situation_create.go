@@ -13,6 +13,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
+	"github.com/rezible/rezible/ent/environment"
 	"github.com/rezible/rezible/ent/incident"
 	"github.com/rezible/rezible/ent/investigation"
 	"github.com/rezible/rezible/ent/situation"
@@ -69,6 +70,12 @@ func (_c *SituationCreate) SetNillableUpdatedAt(v *time.Time) *SituationCreate {
 // SetNumber sets the "number" field.
 func (_c *SituationCreate) SetNumber(v int) *SituationCreate {
 	_c.mutation.SetNumber(v)
+	return _c
+}
+
+// SetEnvironmentID sets the "environment_id" field.
+func (_c *SituationCreate) SetEnvironmentID(v uuid.UUID) *SituationCreate {
+	_c.mutation.SetEnvironmentID(v)
 	return _c
 }
 
@@ -241,6 +248,11 @@ func (_c *SituationCreate) SetNillableID(v *uuid.UUID) *SituationCreate {
 // SetTenant sets the "tenant" edge to the Tenant entity.
 func (_c *SituationCreate) SetTenant(v *Tenant) *SituationCreate {
 	return _c.SetTenantID(v.ID)
+}
+
+// SetEnvironment sets the "environment" edge to the Environment entity.
+func (_c *SituationCreate) SetEnvironment(v *Environment) *SituationCreate {
+	return _c.SetEnvironmentID(v.ID)
 }
 
 // SetInvestigation sets the "investigation" edge to the Investigation entity.
@@ -438,6 +450,9 @@ func (_c *SituationCreate) check() error {
 			return &ValidationError{Name: "number", err: fmt.Errorf(`ent: validator failed for field "Situation.number": %w`, err)}
 		}
 	}
+	if _, ok := _c.mutation.EnvironmentID(); !ok {
+		return &ValidationError{Name: "environment_id", err: errors.New(`ent: missing required field "Situation.environment_id"`)}
+	}
 	if _, ok := _c.mutation.Title(); !ok {
 		return &ValidationError{Name: "title", err: errors.New(`ent: missing required field "Situation.title"`)}
 	}
@@ -466,6 +481,9 @@ func (_c *SituationCreate) check() error {
 	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "Situation.tenant"`)}
+	}
+	if len(_c.mutation.EnvironmentIDs()) == 0 {
+		return &ValidationError{Name: "environment", err: errors.New(`ent: missing required edge "Situation.environment"`)}
 	}
 	return nil
 }
@@ -572,6 +590,24 @@ func (_c *SituationCreate) createSpec() (*Situation, *sqlgraph.CreateSpec) {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
 		_node.TenantID = nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.EnvironmentIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   situation.EnvironmentTable,
+			Columns: []string{situation.EnvironmentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(environment.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.Situation
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.EnvironmentID = nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	if nodes := _c.mutation.InvestigationIDs(); len(nodes) > 0 {
@@ -1031,6 +1067,9 @@ func (u *SituationUpsertOne) UpdateNewValues() *SituationUpsertOne {
 		}
 		if _, exists := u.create.mutation.Number(); exists {
 			s.SetIgnore(situation.FieldNumber)
+		}
+		if _, exists := u.create.mutation.EnvironmentID(); exists {
+			s.SetIgnore(situation.FieldEnvironmentID)
 		}
 	}))
 	return u
@@ -1517,6 +1556,9 @@ func (u *SituationUpsertBulk) UpdateNewValues() *SituationUpsertBulk {
 			}
 			if _, exists := b.mutation.Number(); exists {
 				s.SetIgnore(situation.FieldNumber)
+			}
+			if _, exists := b.mutation.EnvironmentID(); exists {
+				s.SetIgnore(situation.FieldEnvironmentID)
 			}
 		}
 	}))
