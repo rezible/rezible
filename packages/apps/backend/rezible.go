@@ -30,9 +30,9 @@ import (
 	ke "github.com/rezible/rezible/ent/knowledgeevidence"
 	kp "github.com/rezible/rezible/ent/knowledgeproposal"
 	knr "github.com/rezible/rezible/ent/knowledgerelationship"
+	"github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/review"
 	"github.com/rezible/rezible/ent/situation"
-	"github.com/rezible/rezible/ent/situationsignalattention"
 	sae "github.com/rezible/rezible/ent/systemanalysisentry"
 	"github.com/rezible/rezible/ent/task"
 )
@@ -1166,9 +1166,9 @@ func (b AgentTokenBudget) Exhausted() bool {
 type (
 	ListAlertsParams struct {
 		ent.ListParams
-		// AttentionLevel lists definitions at that situation signal attention level. A definition
-		// without a stored attention is at the default level. Empty lists every level.
-		AttentionLevel situationsignalattention.Level
+		// AttentionLevel lists definitions whose observation source is at that attention level. Empty lists
+		// every level.
+		AttentionLevel observationsource.AttentionLevel
 	}
 
 	GetAlertMetricsParams struct {
@@ -1241,17 +1241,13 @@ type (
 		FiringLabels []map[string]string
 	}
 
-	ListAlertEpisodesParams struct {
-		ent.ListParams
-		// SituationID lists the episodes the situation observes.
-		SituationID uuid.UUID
-	}
-
 	AlertService interface {
 		SituationObservationSource
+		ObservationSourceOwner
 
 		ListAlerts(context.Context, ListAlertsParams) (*ent.ListResult[ent.AlertDefinition], error)
-		ListAlertEpisodes(context.Context, ListAlertEpisodesParams) (*ent.ListResult[ent.AlertEpisode], error)
+		// GetAlertEpisode returns the episode with its definition and its windows, oldest fired first.
+		GetAlertEpisode(context.Context, uuid.UUID) (*ent.AlertEpisode, error)
 		GetAlert(context.Context, uuid.UUID) (*ent.AlertDefinition, error)
 		GetAlertInstance(context.Context, uuid.UUID) (*ent.AlertInstance, error)
 		GetAlertEpisodeMetric(ctx context.Context, episodeID uuid.UUID) (*AlertEpisodeMetric, error)
@@ -1263,7 +1259,6 @@ type (
 
 		RecordAlertInstance(context.Context, RecordAlertInstanceParams) (*ent.AlertDefinition, error)
 		SetAlertIdentityGroupLabels(ctx context.Context, id uuid.UUID, labels []string) (*ent.AlertDefinition, error)
-		SetAlertSituationSignalAttention(ctx context.Context, id uuid.UUID, level situationsignalattention.Level) (*ent.AlertDefinition, error)
 	}
 )
 
@@ -1608,10 +1603,9 @@ type (
 	SituationObservation struct {
 		Ref   SituationObservationRef
 		Title string
-		// SourceID is the signal that produced it, and SourceEntityID the signal's knowledge entity, if any.
-		SourceID             uuid.UUID
-		SourceEntityID       *uuid.UUID
-		SignalAttention      situationsignalattention.Level
+		// SourceID is the observation source that produced it, unset for a one-off observation.
+		SourceID             *uuid.UUID
+		SignalAttention      observationsource.AttentionLevel
 		SignalAttentionSetAt *time.Time
 		Severity             schematypes.SignalSeverity
 		StartedAt            time.Time
@@ -1629,11 +1623,65 @@ type (
 		History bool
 	}
 
+	// SituationObservationEnvelope describes an observation for display, from its stored state. It carries
+	// none of the observed evidence, so it cannot stand in for a SituationObservation.
+	SituationObservationEnvelope struct {
+		Ref SituationObservationRef
+		// Title names the observation, also when it has no source.
+		Title string
+		// Source is the observation source that produced it, nil for a one-off observation.
+		Source     *SituationObservationEnvelopeSource
+		Severity   schematypes.SignalSeverity
+		Active     bool
+		StartedAt  time.Time
+		FinishedAt *time.Time
+		// Environments are the sorted, distinct, non-empty normalized names of the environments the
+		// observation was seen in, ended parts included.
+		Environments []string
+		// Summary is one line describing the observation's latest state.
+		Summary string
+		// Link is the page describing the observation's kind-specific detail, nil when its kind has none.
+		Link *SituationObservationLink
+	}
+
+	SituationObservationEnvelopeSource struct {
+		ID uuid.UUID
+		// EntityID is the source's knowledge entity, if any.
+		EntityID       *uuid.UUID
+		Attention      observationsource.AttentionLevel
+		AttentionSetAt *time.Time
+	}
+
+	// SituationObservationLink names the page describing an observation's kind-specific detail.
+	SituationObservationLink struct {
+		Kind SituationObservationLinkKind
+		ID   uuid.UUID
+	}
+
+	// SituationObservationLinkKind is what an observation's detail page describes.
+	SituationObservationLinkKind string
+
+	// SituationDetail is a situation as one is shown: each of its observations, oldest attached first, with
+	// what it is of.
+	SituationDetail struct {
+		Situation    *ent.Situation
+		Observations []SituationDetailObservation
+	}
+
+	SituationDetailObservation struct {
+		// Observation is the stored attachment: its group, when it was attached and why.
+		Observation *ent.SituationObservation
+		Envelope    SituationObservationEnvelope
+	}
+
 	// SituationObservationSource describes the observations of one kind.
 	SituationObservationSource interface {
 		SituationObservationKind() schematypes.SituationObservationKind
 		// LoadObservations describes the referenced observations, in no particular order; unknown ones are left out.
 		LoadObservations(ctx context.Context, refs []SituationObservationRef, opts LoadSituationObservationsOptions) ([]SituationObservation, error)
+		// LoadObservationEnvelopes describes the referenced observations for display, in no particular order;
+		// unknown ones are left out.
+		LoadObservationEnvelopes(ctx context.Context, refs []SituationObservationRef) ([]SituationObservationEnvelope, error)
 	}
 
 	// SituationStage is derived from stored times: closed if closed, raised if raised, otherwise a candidate.
@@ -1644,8 +1692,12 @@ type (
 		Stages      []SituationStage
 		Muted       *bool
 		OpenedAfter *time.Time
-		// InvestigationID lists the situations investigated by that investigation.
-		InvestigationID uuid.UUID
+	}
+
+	// ListedSituation is a listed situation, without its observations, and how many it has.
+	ListedSituation struct {
+		Situation        *ent.Situation
+		ObservationCount int
 	}
 
 	ListSituationJudgmentsParams struct {
@@ -1700,8 +1752,15 @@ type (
 	}
 
 	SituationService interface {
-		ListSituations(context.Context, ListSituationsParams) (*ent.ListResult[ent.Situation], error)
+		// ListSituations lists situations with their observation counts, not their observations.
+		ListSituations(context.Context, ListSituationsParams) (*ent.ListResult[ListedSituation], error)
 		GetSituation(context.Context, predicate.Situation) (*ent.Situation, error)
+		// DescribeSituation describes a situation, loaded with its observations as GetSituation and the
+		// changes return it, for display.
+		DescribeSituation(context.Context, *ent.Situation) (*SituationDetail, error)
+		// GetInvestigationSituation returns the newest situation the investigation investigates, with its
+		// observations, oldest attached first.
+		GetInvestigationSituation(ctx context.Context, investigationID uuid.UUID) (*ent.Situation, error)
 		CreateSituation(context.Context, CreateSituationParams) (*ent.Situation, error)
 
 		RaiseSituation(context.Context, uuid.UUID, RaiseSituationParams) (*ent.Situation, error)
@@ -1726,6 +1785,12 @@ type (
 		// LoadObservations describes the referenced observations by reference, through the source of each
 		// one's kind. An unknown observation, or a kind without a source, is invalid input.
 		LoadObservations(ctx context.Context, refs []SituationObservationRef, opts LoadSituationObservationsOptions) (map[SituationObservationRef]SituationObservation, error)
+		// LoadObservationEnvelopes describes the referenced observations for display by reference, through
+		// the source of each one's kind. An unknown observation, or a kind without a source, is invalid input.
+		LoadObservationEnvelopes(ctx context.Context, refs []SituationObservationRef) (map[SituationObservationRef]SituationObservationEnvelope, error)
+		// LoadObservationScopes returns the stored scopes of the referenced observations, with their entities
+		// and the entities' knowledge entities, by reference. An observation with no stored scope is absent.
+		LoadObservationScopes(ctx context.Context, refs []SituationObservationRef) (map[SituationObservationRef]*ent.ObservationScope, error)
 	}
 
 	SituationObservationService interface {
@@ -1735,7 +1800,29 @@ type (
 		// entities through changed.
 		NotifyStructureChanged(ctx context.Context) error
 	}
+
+	// ObservationSourceService changes how observation sources take part in situations.
+	ObservationSourceService interface {
+		// SetObservationSourceAttention sets how much the source may raise situations, as the current user.
+		// Setting the current level changes nothing; a change tells situations that each of the source's
+		// unclosed observations changed.
+		SetObservationSourceAttention(ctx context.Context, id uuid.UUID, level observationsource.AttentionLevel) (*ent.ObservationSource, error)
+	}
+
+	// ObservationSourceOwner owns the observation sources of one producer kind.
+	ObservationSourceOwner interface {
+		ObservationSourceKind() observationsource.Kind
+		// LockObservationSourceOwner locks the producer that owns the source, so a change to the source is
+		// ordered with the producer's own writes. It is the first lock taken in its transaction.
+		LockObservationSourceOwner(ctx context.Context, sourceID uuid.UUID) error
+		// NotifyObservationSourceChanged tells situations that each of the source's unclosed observations
+		// changed, including ones no situation observes yet.
+		NotifyObservationSourceChanged(ctx context.Context, sourceID uuid.UUID) error
+	}
 )
+
+// SituationObservationLinkAlertDefinition links an alert episode to its definition's page.
+const SituationObservationLinkAlertDefinition SituationObservationLinkKind = "alert_definition"
 
 // SituationNoticeService posts a notice of each raised situation to the chat channel of every installation
 // that sends them, and edits it as the situation changes.

@@ -76,7 +76,7 @@ func (s *SituationService) AttachSituationObservations(ctx context.Context, para
 			return loadErr
 		}
 		explanation := strings.TrimSpace(params.Explanation)
-		if observeErr := s.createObservations(ctx, situation.ID, params.GroupID, newRefs.ToSlice(), explanation, now); observeErr != nil {
+		if observeErr := s.createObservations(ctx, situation.ID, params.GroupID, newRefs.ToSlice(), observations, explanation, now); observeErr != nil {
 			return observeErr
 		}
 		if lowerErr := s.lowerOpenedAt(ctx, situation, s.earliestStart(observations)); lowerErr != nil {
@@ -86,10 +86,12 @@ func (s *SituationService) AttachSituationObservations(ctx context.Context, para
 	})
 }
 
-// createObservations attaches the observations to the situation, in its group when groupID is set.
-func (s *SituationService) createObservations(ctx context.Context, situationID uuid.UUID, groupID *uuid.UUID, refs []rez.SituationObservationRef, explanation string, now time.Time) error {
+// createObservations attaches the observations to the situation, in its group when groupID is set, each
+// with the source of its loaded observation.
+func (s *SituationService) createObservations(ctx context.Context, situationID uuid.UUID, groupID *uuid.UUID, refs []rez.SituationObservationRef, loaded map[rez.SituationObservationRef]rez.SituationObservation, explanation string, now time.Time) error {
 	createObservations := s.db.Client(ctx).SituationObservation.MapCreateBulk(refs, func(c *ent.SituationObservationCreate, i int) {
 		s.setObservationRef(c, refs[i]).
+			SetNillableObservationSourceID(loaded[refs[i]].SourceID).
 			SetSituationID(situationID).
 			SetNillableObservationGroupID(groupID).
 			SetAttachedAt(now).

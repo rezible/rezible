@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 
-	import type { Situation } from "$lib/api";
+	import type { SituationSummary } from "$lib/api";
 	import * as Command from "$components/ui/command";
 	import * as Popover from "$components/ui/popover";
 	import { Spinner } from "$components/ui/spinner";
@@ -13,7 +13,7 @@
 	type Props = {
 		/** Situations already chosen or linked; they are listed but can't be chosen again. */
 		linkedIds: string[];
-		onSelect: (situation: Situation) => void;
+		onSelect: (situation: SituationSummary) => void;
 		/** Opens the list in a popover. Without one, the list is shown inline. */
 		trigger?: Snippet<[Record<string, unknown>]>;
 	};
@@ -26,7 +26,7 @@
 		stages: ["candidate", "raised", "closed"],
 	});
 
-	const select = (situation: Situation) => {
+	const select = (situation: SituationSummary) => {
 		open = false;
 		onSelect(situation);
 	};

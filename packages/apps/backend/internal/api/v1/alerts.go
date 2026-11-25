@@ -4,7 +4,7 @@ import (
 	"context"
 
 	rez "github.com/rezible/rezible"
-	"github.com/rezible/rezible/ent/situationsignalattention"
+	"github.com/rezible/rezible/ent/observationsource"
 	oapi "github.com/rezible/rezible/pkg/openapi/v1"
 )
 
@@ -23,7 +23,7 @@ func (h *alertsHandler) ListAlertDefinitions(ctx context.Context, req *oapi.List
 		ListParams: req.ListParams(),
 	}
 	params.Search = req.Search
-	params.AttentionLevel = situationsignalattention.Level(req.Attention)
+	params.AttentionLevel = observationsource.AttentionLevel(req.Attention)
 	alerts, alertsErr := h.alerts.ListAlerts(ctx, params)
 	if alertsErr != nil {
 		return nil, oapi.Error(ctx, "failed to list alerts", alertsErr)
@@ -77,19 +77,14 @@ func (h *alertsHandler) ListAlertIncidentLinks(context.Context, *oapi.ListAlertI
 	return &resp, nil
 }
 
-func (h *alertsHandler) ListSituationAlertEpisodes(ctx context.Context, req *oapi.ListSituationAlertEpisodesRequest) (*oapi.ListSituationAlertEpisodesResponse, error) {
-	var resp oapi.ListSituationAlertEpisodesResponse
+func (h *alertsHandler) GetAlertEpisode(ctx context.Context, req *oapi.GetAlertEpisodeRequest) (*oapi.GetAlertEpisodeResponse, error) {
+	var resp oapi.GetAlertEpisodeResponse
 
-	params := rez.ListAlertEpisodesParams{
-		ListParams:  req.ListParams(),
-		SituationID: req.Id,
+	episode, getErr := h.alerts.GetAlertEpisode(ctx, req.Id)
+	if getErr != nil {
+		return nil, oapi.Error(ctx, "get alert episode", getErr)
 	}
-	params.OrderAsc = true
-	episodes, listErr := h.alerts.ListAlertEpisodes(ctx, params)
-	if listErr != nil {
-		return nil, oapi.Error(ctx, "list situation alert episodes", listErr)
-	}
-	resp.Body = oapi.ConvertPaginatedResultBody(episodes, oapi.AlertEpisodeFromEnt)
+	resp.Body.Data = oapi.AlertEpisodeFromEnt(episode)
 
 	return &resp, nil
 }
@@ -112,16 +107,6 @@ func (h *alertsHandler) SetAlertIdentityGroupLabels(ctx context.Context, request
 		return nil, oapi.Error(ctx, "set alert identity group labels", setErr)
 	}
 	var response oapi.SetAlertIdentityGroupLabelsResponse
-	response.Body.Data = oapi.AlertDefinitionFromEnt(updated)
-	return &response, nil
-}
-
-func (h *alertsHandler) SetAlertSituationSignalAttention(ctx context.Context, request *oapi.SetAlertSituationSignalAttentionRequest) (*oapi.SetAlertSituationSignalAttentionResponse, error) {
-	updated, setErr := h.alerts.SetAlertSituationSignalAttention(ctx, request.Id, request.Body.Attributes.Level)
-	if setErr != nil {
-		return nil, oapi.Error(ctx, "set alert situation signal attention", setErr)
-	}
-	var response oapi.SetAlertSituationSignalAttentionResponse
 	response.Body.Data = oapi.AlertDefinitionFromEnt(updated)
 	return &response, nil
 }

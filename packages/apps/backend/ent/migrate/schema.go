@@ -398,7 +398,7 @@ var (
 		{Name: "metadata_event_ref", Type: field.TypeString},
 		{Name: "tenant_id", Type: field.TypeInt},
 		{Name: "knowledge_entity_id", Type: field.TypeUUID, Nullable: true},
-		{Name: "situation_signal_attention_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "observation_source_id", Type: field.TypeUUID},
 	}
 	// AlertDefinitionsTable holds the schema information for the "alert_definitions" table.
 	AlertDefinitionsTable = &schema.Table{
@@ -419,10 +419,10 @@ var (
 				OnDelete:   schema.SetNull,
 			},
 			{
-				Symbol:     "alert_definitions_situation_signal_attentions_situation_signal_attention",
+				Symbol:     "alert_definitions_observation_sources_observation_source",
 				Columns:    []*schema.Column{AlertDefinitionsColumns[12]},
-				RefColumns: []*schema.Column{SituationSignalAttentionsColumns[0]},
-				OnDelete:   schema.SetNull,
+				RefColumns: []*schema.Column{ObservationSourcesColumns[0]},
+				OnDelete:   schema.NoAction,
 			},
 		},
 		Indexes: []*schema.Index{
@@ -437,7 +437,7 @@ var (
 				Columns: []*schema.Column{AlertDefinitionsColumns[10], AlertDefinitionsColumns[11]},
 			},
 			{
-				Name:    "alertdefinition_situation_signal_attention_id",
+				Name:    "alertdefinition_observation_source_id",
 				Unique:  true,
 				Columns: []*schema.Column{AlertDefinitionsColumns[12]},
 			},
@@ -3179,6 +3179,42 @@ var (
 			},
 		},
 	}
+	// ObservationSourcesColumns holds the columns for the "observation_sources" table.
+	ObservationSourcesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "kind", Type: field.TypeEnum, Enums: []string{"alert_definition"}},
+		{Name: "attention_level", Type: field.TypeEnum, Enums: []string{"default", "watch_only", "join_only"}, Default: "default"},
+		{Name: "attention_set_at", Type: field.TypeTime, Nullable: true},
+		{Name: "tenant_id", Type: field.TypeInt},
+		{Name: "attention_set_by_user_id", Type: field.TypeUUID, Nullable: true},
+	}
+	// ObservationSourcesTable holds the schema information for the "observation_sources" table.
+	ObservationSourcesTable = &schema.Table{
+		Name:       "observation_sources",
+		Columns:    ObservationSourcesColumns,
+		PrimaryKey: []*schema.Column{ObservationSourcesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "observation_sources_tenants_tenant",
+				Columns:    []*schema.Column{ObservationSourcesColumns[4]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "observation_sources_users_attention_set_by_user",
+				Columns:    []*schema.Column{ObservationSourcesColumns[5]},
+				RefColumns: []*schema.Column{UsersColumns[0]},
+				OnDelete:   schema.SetNull,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "observationsource_tenant_id",
+				Unique:  false,
+				Columns: []*schema.Column{ObservationSourcesColumns[4]},
+			},
+		},
+	}
 	// OncallHandoverTemplatesColumns holds the columns for the "oncall_handover_templates" table.
 	OncallHandoverTemplatesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -4006,6 +4042,7 @@ var (
 		{Name: "tenant_id", Type: field.TypeInt},
 		{Name: "situation_id", Type: field.TypeUUID},
 		{Name: "observation_group_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "observation_source_id", Type: field.TypeUUID, Nullable: true},
 	}
 	// SituationObservationsTable holds the schema information for the "situation_observations" table.
 	SituationObservationsTable = &schema.Table{
@@ -4037,6 +4074,12 @@ var (
 				RefColumns: []*schema.Column{SituationObservationGroupsColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
+			{
+				Symbol:     "situation_observations_observation_sources_observation_source",
+				Columns:    []*schema.Column{SituationObservationsColumns[8]},
+				RefColumns: []*schema.Column{ObservationSourcesColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
 		},
 		Indexes: []*schema.Index{
 			{
@@ -4053,6 +4096,11 @@ var (
 				Name:    "situationobservation_tenant_id_alert_episode_id",
 				Unique:  false,
 				Columns: []*schema.Column{SituationObservationsColumns[5], SituationObservationsColumns[4]},
+			},
+			{
+				Name:    "situationobservation_tenant_id_observation_source_id",
+				Unique:  false,
+				Columns: []*schema.Column{SituationObservationsColumns[5], SituationObservationsColumns[8]},
 			},
 		},
 	}
@@ -4090,41 +4138,6 @@ var (
 				Name:    "situationobservationgroup_tenant_id",
 				Unique:  false,
 				Columns: []*schema.Column{SituationObservationGroupsColumns[5]},
-			},
-		},
-	}
-	// SituationSignalAttentionsColumns holds the columns for the "situation_signal_attentions" table.
-	SituationSignalAttentionsColumns = []*schema.Column{
-		{Name: "id", Type: field.TypeUUID},
-		{Name: "level", Type: field.TypeEnum, Enums: []string{"default", "watch_only", "join_only"}, Default: "default"},
-		{Name: "set_at", Type: field.TypeTime},
-		{Name: "tenant_id", Type: field.TypeInt},
-		{Name: "set_by_user_id", Type: field.TypeUUID, Nullable: true},
-	}
-	// SituationSignalAttentionsTable holds the schema information for the "situation_signal_attentions" table.
-	SituationSignalAttentionsTable = &schema.Table{
-		Name:       "situation_signal_attentions",
-		Columns:    SituationSignalAttentionsColumns,
-		PrimaryKey: []*schema.Column{SituationSignalAttentionsColumns[0]},
-		ForeignKeys: []*schema.ForeignKey{
-			{
-				Symbol:     "situation_signal_attentions_tenants_tenant",
-				Columns:    []*schema.Column{SituationSignalAttentionsColumns[3]},
-				RefColumns: []*schema.Column{TenantsColumns[0]},
-				OnDelete:   schema.Cascade,
-			},
-			{
-				Symbol:     "situation_signal_attentions_users_set_by_user",
-				Columns:    []*schema.Column{SituationSignalAttentionsColumns[4]},
-				RefColumns: []*schema.Column{UsersColumns[0]},
-				OnDelete:   schema.SetNull,
-			},
-		},
-		Indexes: []*schema.Index{
-			{
-				Name:    "situationsignalattention_tenant_id",
-				Unique:  false,
-				Columns: []*schema.Column{SituationSignalAttentionsColumns[3]},
 			},
 		},
 	}
@@ -5333,6 +5346,7 @@ var (
 		NormalizedEventProjectionEntitiesTable,
 		ObservationScopesTable,
 		ObservationScopeEntitiesTable,
+		ObservationSourcesTable,
 		OncallHandoverTemplatesTable,
 		OncallRostersTable,
 		OncallRosterMetricsTable,
@@ -5353,7 +5367,6 @@ var (
 		SituationNoticesTable,
 		SituationObservationsTable,
 		SituationObservationGroupsTable,
-		SituationSignalAttentionsTable,
 		SystemAnalysesTable,
 		SystemAnalysisEntitiesTable,
 		SystemAnalysisEntriesTable,
@@ -5408,7 +5421,7 @@ func init() {
 	AgentTurnsTable.ForeignKeys[2].RefTable = AgentMessagesTable
 	AlertDefinitionsTable.ForeignKeys[0].RefTable = TenantsTable
 	AlertDefinitionsTable.ForeignKeys[1].RefTable = KnowledgeEntitiesTable
-	AlertDefinitionsTable.ForeignKeys[2].RefTable = SituationSignalAttentionsTable
+	AlertDefinitionsTable.ForeignKeys[2].RefTable = ObservationSourcesTable
 	AlertEpisodesTable.ForeignKeys[0].RefTable = AlertDefinitionsTable
 	AlertEpisodesTable.ForeignKeys[1].RefTable = TenantsTable
 	AlertFeedbacksTable.ForeignKeys[0].RefTable = TenantsTable
@@ -5592,6 +5605,8 @@ func init() {
 	ObservationScopeEntitiesTable.ForeignKeys[0].RefTable = ObservationScopesTable
 	ObservationScopeEntitiesTable.ForeignKeys[1].RefTable = TenantsTable
 	ObservationScopeEntitiesTable.ForeignKeys[2].RefTable = KnowledgeEntitiesTable
+	ObservationSourcesTable.ForeignKeys[0].RefTable = TenantsTable
+	ObservationSourcesTable.ForeignKeys[1].RefTable = UsersTable
 	OncallHandoverTemplatesTable.ForeignKeys[0].RefTable = TenantsTable
 	OncallRostersTable.ForeignKeys[0].RefTable = OncallHandoverTemplatesTable
 	OncallRostersTable.ForeignKeys[1].RefTable = TenantsTable
@@ -5650,6 +5665,7 @@ func init() {
 	SituationObservationsTable.ForeignKeys[1].RefTable = TenantsTable
 	SituationObservationsTable.ForeignKeys[2].RefTable = SituationsTable
 	SituationObservationsTable.ForeignKeys[3].RefTable = SituationObservationGroupsTable
+	SituationObservationsTable.ForeignKeys[4].RefTable = ObservationSourcesTable
 	SituationObservationsTable.Annotation = &entsql.Annotation{}
 	SituationObservationsTable.Annotation.Checks = map[string]string{
 		"situation_observation_exactly_one_reference":         "num_nonnulls(alert_episode_id) = 1",
@@ -5657,8 +5673,6 @@ func init() {
 	}
 	SituationObservationGroupsTable.ForeignKeys[0].RefTable = TenantsTable
 	SituationObservationGroupsTable.ForeignKeys[1].RefTable = SituationsTable
-	SituationSignalAttentionsTable.ForeignKeys[0].RefTable = TenantsTable
-	SituationSignalAttentionsTable.ForeignKeys[1].RefTable = UsersTable
 	SystemAnalysesTable.ForeignKeys[0].RefTable = TenantsTable
 	SystemAnalysesTable.ForeignKeys[1].RefTable = KnowledgeEntitiesTable
 	SystemAnalysesTable.ForeignKeys[2].RefTable = KnowledgeEntitiesTable

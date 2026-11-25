@@ -205,8 +205,7 @@ func (s *SituationService) correlationSituations(ctx context.Context, reach maps
 	}
 
 	queryMembers := client.SituationObservation.Query().
-		Where(sitobs.SituationIDIn(ids...)).
-		WithScopes()
+		Where(sitobs.SituationIDIn(ids...))
 	members, membersErr := queryMembers.All(ctx)
 	if membersErr != nil {
 		return nil, fmt.Errorf("query correlation situation observations: %w", membersErr)
@@ -220,14 +219,23 @@ func (s *SituationService) correlationSituations(ctx context.Context, reach maps
 	if loadErr != nil {
 		return nil, loadErr
 	}
+	scopes, scopesErr := s.LoadObservationScopes(ctx, memberRefs)
+	if scopesErr != nil {
+		return nil, scopesErr
+	}
 
-	membersBySituation := make(map[uuid.UUID]ent.SituationObservations, len(byID))
+	scopesBySituation := make(map[uuid.UUID]map[rez.SituationObservationRef]*ent.ObservationScope, len(byID))
 	for _, member := range members {
 		candidate := byID[member.SituationID]
 		if candidate == nil {
 			continue
 		}
-		membersBySituation[member.SituationID] = append(membersBySituation[member.SituationID], member)
+		if scopesBySituation[member.SituationID] == nil {
+			scopesBySituation[member.SituationID] = make(map[rez.SituationObservationRef]*ent.ObservationScope)
+		}
+		if scope, stored := scopes[member.Ref()]; stored {
+			scopesBySituation[member.SituationID][member.Ref()] = scope
+		}
 		observation := observations[member.Ref()]
 		candidate.Active = candidate.Active || observation.Active
 		for _, at := range []time.Time{member.AttachedAt, observation.LastActivityAt} {
@@ -237,8 +245,8 @@ func (s *SituationService) correlationSituations(ctx context.Context, reach maps
 		}
 	}
 
-	for id, situationMembers := range membersBySituation {
-		for _, entity := range situations.RuntimeEntities(situationMembers) {
+	for id, situationScopes := range scopesBySituation {
+		for _, entity := range situations.RuntimeEntities(situationScopes) {
 			if entity.Matching && reach.Contains(entity.Entity.ID) {
 				byID[id].MatchingEntityIDs.Add(entity.Entity.ID)
 			}

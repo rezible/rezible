@@ -69,8 +69,7 @@ export class SituationOverviewController {
 	observations = $derived(
 		observationGroups(
 			this.situationAttributes?.observations ?? [],
-			this.situationAttributes?.observationGroups ?? [],
-			this.pageController.episodesById
+			this.situationAttributes?.observationGroups ?? []
 		)
 	);
 	observationCount = $derived(this.situationAttributes?.observations.length ?? 0);

@@ -3,8 +3,10 @@
 	import * as Sheet from "$components/ui/sheet";
 	import { Button } from "$components/ui/button";
 	import { Spinner } from "$components/ui/spinner";
+	import AlertEpisodeDetail from "$features/signals/components/alert-episode-detail/AlertEpisodeDetail.svelte";
 	import { initSituationSourceSheetController } from "./controller.svelte";
 	import type { SourceTarget } from "$features/situations/lib/model";
+	import { observationLinkHref } from "$features/situations/lib/routes";
 
 	type Props = {
 		target: SourceTarget | undefined;
@@ -59,6 +61,9 @@
 						<dd class="whitespace-pre-wrap wrap-anywhere">{field.value}</dd>
 					</div>
 				{/each}
+				{#if directRecord.alertEpisodeId}
+					<AlertEpisodeDetail episodeId={directRecord.alertEpisodeId} />
+				{/if}
 			</dl>
 			<Sheet.Footer>
 				{#each directRecord.links as link (link.label)}
@@ -73,12 +78,9 @@
 						Open event
 					</Button>
 				{/if}
-				{#if directRecord.definitionId}
-					<Button
-						variant="outline"
-						href={resolve("/signals/[id]/[[view=signalView]]", { id: directRecord.definitionId })}
-					>
-						Open signal
+				{#if directRecord.detailLink}
+					<Button variant="outline" href={observationLinkHref(directRecord.detailLink.target)}>
+						{directRecord.detailLink.label}
 					</Button>
 				{/if}
 			</Sheet.Footer>

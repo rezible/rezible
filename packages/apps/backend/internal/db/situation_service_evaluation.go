@@ -3,7 +3,6 @@ package db
 import (
 	"context"
 	"crypto/sha256"
-	"database/sql/driver"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -12,13 +11,11 @@ import (
 	"time"
 
 	"entgo.io/ent/dialect/sql"
-	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/google/uuid"
 	"github.com/riverqueue/river"
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
-	ale "github.com/rezible/rezible/ent/alertepisode"
 	inc "github.com/rezible/rezible/ent/incident"
 	inv "github.com/rezible/rezible/ent/investigation"
 	"github.com/rezible/rezible/ent/schema/schematypes"
@@ -276,7 +273,7 @@ func (s *SituationService) snapshotCandidate(ctx context.Context, situation *ent
 	reasons := situations.CheckReasons(input.Facts())
 	outcome := reasons.Outcome()
 	if s.cfg.ModelJudge && outcome == sitjudg.OutcomeNeedsDecision && !input.Collecting() {
-		judgeContext, contextErr := s.loadJudgeContext(ctx, situation.ID, input)
+		judgeContext, contextErr := s.loadJudgeContext(ctx, input)
 		if contextErr != nil {
 			return nil, contextErr
 		}
@@ -321,66 +318,56 @@ func (s *SituationService) recordJudgment(ctx context.Context, situation *ent.Si
 	return s.raiseAutomatically(ctx, situation, judgment.Cited, now)
 }
 
-// priorOutcomes counts, for each kind and source of the situation's observations, the other situations
-// opened within PastIncidentLookback with an observation of that kind from that source: raised, muted as
-// not noteworthy, and linked to an incident.
-func (s *SituationService) priorOutcomes(ctx context.Context, situationID uuid.UUID, input situations.EvaluationInput) (map[schematypes.SituationObservationKind]map[uuid.UUID]schematypes.SituationPriorOutcomeFacts, error) {
-	outcomes := make(map[schematypes.SituationObservationKind]map[uuid.UUID]schematypes.SituationPriorOutcomeFacts)
-	alertDefinitionIDs := mapset.NewSet[uuid.UUID]()
+// priorOutcomes counts, for each source of the situation's observations, the other situations
+// opened within PastIncidentLookback with an observation from that source: raised, muted as not
+// noteworthy, and linked to an incident. Observations without a source have none.
+func (s *SituationService) priorOutcomes(ctx context.Context, situationID uuid.UUID, input situations.EvaluationInput) (map[uuid.UUID]schematypes.SituationPriorOutcomeFacts, error) {
+	// Every source starts at zero counts, so a source without prior situations still has outcomes.
+	outcomes := make(map[uuid.UUID]schematypes.SituationPriorOutcomeFacts)
 	for _, member := range input.Members {
-		kind := member.Observation.Ref.Kind()
-		switch kind {
-		case schematypes.SituationObservationKindAlertEpisode:
-			alertDefinitionIDs.Add(member.Observation.SourceID)
-		default:
-			panic(fmt.Sprintf("unhandled situation observation kind %q", kind))
+		if source := member.Observation.SourceID; source != nil {
+			outcomes[*source] = schematypes.SituationPriorOutcomeFacts{}
 		}
-		if outcomes[kind] == nil {
-			outcomes[kind] = make(map[uuid.UUID]schematypes.SituationPriorOutcomeFacts)
-		}
-		outcomes[kind][member.Observation.SourceID] = schematypes.SituationPriorOutcomeFacts{}
 	}
-	if alertDefinitionIDs.Cardinality() == 0 {
+	if len(outcomes) == 0 {
 		return outcomes, nil
 	}
-	// Ent's group-by cannot join the observations' alert episodes or filter an aggregate, so the grouping is
+	sourceIDs := make([]uuid.UUID, 0, len(outcomes))
+	for id := range outcomes {
+		sourceIDs = append(sourceIDs, id)
+	}
+	// Ent's group-by cannot join the observations' situations or filter an aggregate, so the grouping is
 	// written on the selector.
 	countBySource := func(sel *sql.Selector) {
-		// Joining aliases the tables, so their columns are read after the joins.
-		observations := sql.Table(sitobs.Table)
-		episodes := sql.Table(ale.Table)
-		sel.Join(observations).
-			On(sel.C(sit.FieldID), observations.C(sitobs.FieldSituationID)).
-			Join(episodes).
-			On(observations.C(sitobs.FieldAlertEpisodeID), episodes.C(ale.FieldID))
-		source := episodes.C(ale.FieldAlertDefinitionID)
-		sources := make([]driver.Value, 0, alertDefinitionIDs.Cardinality())
-		for _, id := range alertDefinitionIDs.ToSlice() {
-			sources = append(sources, id)
-		}
+		// Joining aliases the table, so its columns are read after the join.
+		situationsTable := sql.Table(sit.Table)
+		sel.Join(situationsTable).
+			On(sel.C(sitobs.FieldSituationID), situationsTable.C(sit.FieldID))
+		situation := situationsTable.C(sit.FieldID)
+		source := sel.C(sitobs.FieldObservationSourceID)
 		incidentLinks := sql.Table(sit.IncidentsTable)
 		linked := sql.Select().From(incidentLinks)
 		linked.Select(incidentLinks.C(sit.IncidentsPrimaryKey[1])).
-			Where(sql.ColumnsEQ(incidentLinks.C(sit.IncidentsPrimaryKey[1]), sel.C(sit.FieldID)))
+			Where(sql.ColumnsEQ(incidentLinks.C(sit.IncidentsPrimaryKey[1]), situation))
 		countWhere := func(condition sql.Querier) sql.Querier {
 			return sql.ExprFunc(func(b *sql.Builder) {
-				b.WriteString(fmt.Sprintf("count(DISTINCT %s) FILTER (WHERE ", sel.C(sit.FieldID))).
+				b.WriteString(fmt.Sprintf("count(DISTINCT %s) FILTER (WHERE ", situation)).
 					Join(condition).
 					WriteString(")")
 			})
 		}
-		sel.Where(sql.InValues(source, sources...)).
+		sel.Where(sql.And(
+			sql.NEQ(situation, situationID),
+			sql.GTE(situationsTable.C(sit.FieldOpenedAt), input.Now.Add(-situations.PastIncidentLookback)),
+		)).
 			GroupBy(source).
 			Select(sql.As(source, "source_id")).
-			AppendSelectExprAs(countWhere(sql.NotNull(sel.C(sit.FieldRaisedAt))), "raised").
-			AppendSelectExprAs(countWhere(sql.EQ(sel.C(sit.FieldMuteReason), string(sit.MuteReasonNotNoteworthy))), "muted").
+			AppendSelectExprAs(countWhere(sql.NotNull(situationsTable.C(sit.FieldRaisedAt))), "raised").
+			AppendSelectExprAs(countWhere(sql.EQ(situationsTable.C(sit.FieldMuteReason), string(sit.MuteReasonNotNoteworthy))), "muted").
 			AppendSelectExprAs(countWhere(sql.Exists(linked)), "incident_linked")
 	}
-	queryOutcomes := s.db.Client(ctx).Situation.Query().
-		Where(
-			sit.IDNEQ(situationID),
-			sit.OpenedAtGTE(input.Now.Add(-situations.PastIncidentLookback)),
-		).
+	queryOutcomes := s.db.Client(ctx).SituationObservation.Query().
+		Where(sitobs.ObservationSourceIDIn(sourceIDs...)).
 		Modify(countBySource)
 	var counts []struct {
 		SourceID       uuid.UUID `json:"source_id"`
@@ -392,7 +379,7 @@ func (s *SituationService) priorOutcomes(ctx context.Context, situationID uuid.U
 		return nil, fmt.Errorf("count prior situation outcomes: %w", scanErr)
 	}
 	for _, count := range counts {
-		outcomes[schematypes.SituationObservationKindAlertEpisode][count.SourceID] = schematypes.SituationPriorOutcomeFacts{
+		outcomes[count.SourceID] = schematypes.SituationPriorOutcomeFacts{
 			Raised:             count.Raised,
 			MutedNotNoteworthy: count.Muted,
 			IncidentLinked:     count.IncidentLinked,

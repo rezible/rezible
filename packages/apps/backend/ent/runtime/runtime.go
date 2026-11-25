@@ -71,6 +71,7 @@ import (
 	"github.com/rezible/rezible/ent/normalizedeventprojectionentity"
 	"github.com/rezible/rezible/ent/observationscope"
 	"github.com/rezible/rezible/ent/observationscopeentity"
+	"github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/oncallhandovertemplate"
 	"github.com/rezible/rezible/ent/oncallroster"
 	"github.com/rezible/rezible/ent/oncallrostermetrics"
@@ -93,7 +94,6 @@ import (
 	"github.com/rezible/rezible/ent/situationnotice"
 	"github.com/rezible/rezible/ent/situationobservation"
 	"github.com/rezible/rezible/ent/situationobservationgroup"
-	"github.com/rezible/rezible/ent/situationsignalattention"
 	"github.com/rezible/rezible/ent/systemanalysis"
 	"github.com/rezible/rezible/ent/systemanalysisentity"
 	"github.com/rezible/rezible/ent/systemanalysisentry"
@@ -1995,6 +1995,24 @@ func init() {
 	observationscopeentityDescID := observationscopeentityMixinFields0[0].Descriptor()
 	// observationscopeentity.DefaultID holds the default value on creation for the id field.
 	observationscopeentity.DefaultID = observationscopeentityDescID.Default.(func() uuid.UUID)
+	observationsourceMixin := schema.ObservationSource{}.Mixin()
+	observationsource.Policy = privacy.NewPolicies(observationsourceMixin[1], observationsourceMixin[2], schema.ObservationSource{})
+	observationsource.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := observationsource.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	observationsourceMixinFields0 := observationsourceMixin[0].Fields()
+	_ = observationsourceMixinFields0
+	observationsourceFields := schema.ObservationSource{}.Fields()
+	_ = observationsourceFields
+	// observationsourceDescID is the schema descriptor for id field.
+	observationsourceDescID := observationsourceMixinFields0[0].Descriptor()
+	// observationsource.DefaultID holds the default value on creation for the id field.
+	observationsource.DefaultID = observationsourceDescID.Default.(func() uuid.UUID)
 	oncallhandovertemplateMixin := schema.OncallHandoverTemplate{}.Mixin()
 	oncallhandovertemplate.Policy = privacy.NewPolicies(oncallhandovertemplateMixin[1], oncallhandovertemplateMixin[2], schema.OncallHandoverTemplate{})
 	oncallhandovertemplate.Hooks[0] = func(next ent.Mutator) ent.Mutator {
@@ -2424,7 +2442,7 @@ func init() {
 	situationobservationFields := schema.SituationObservation{}.Fields()
 	_ = situationobservationFields
 	// situationobservationDescObservedRevision is the schema descriptor for observed_revision field.
-	situationobservationDescObservedRevision := situationobservationFields[5].Descriptor()
+	situationobservationDescObservedRevision := situationobservationFields[6].Descriptor()
 	// situationobservation.DefaultObservedRevision holds the default value on creation for the observed_revision field.
 	situationobservation.DefaultObservedRevision = situationobservationDescObservedRevision.Default.(int)
 	// situationobservation.ObservedRevisionValidator is a validator for the "observed_revision" field. It is called by the builders before save.
@@ -2467,24 +2485,6 @@ func init() {
 	situationobservationgroupDescID := situationobservationgroupMixinFields0[0].Descriptor()
 	// situationobservationgroup.DefaultID holds the default value on creation for the id field.
 	situationobservationgroup.DefaultID = situationobservationgroupDescID.Default.(func() uuid.UUID)
-	situationsignalattentionMixin := schema.SituationSignalAttention{}.Mixin()
-	situationsignalattention.Policy = privacy.NewPolicies(situationsignalattentionMixin[1], situationsignalattentionMixin[2], schema.SituationSignalAttention{})
-	situationsignalattention.Hooks[0] = func(next ent.Mutator) ent.Mutator {
-		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
-			if err := situationsignalattention.Policy.EvalMutation(ctx, m); err != nil {
-				return nil, err
-			}
-			return next.Mutate(ctx, m)
-		})
-	}
-	situationsignalattentionMixinFields0 := situationsignalattentionMixin[0].Fields()
-	_ = situationsignalattentionMixinFields0
-	situationsignalattentionFields := schema.SituationSignalAttention{}.Fields()
-	_ = situationsignalattentionFields
-	// situationsignalattentionDescID is the schema descriptor for id field.
-	situationsignalattentionDescID := situationsignalattentionMixinFields0[0].Descriptor()
-	// situationsignalattention.DefaultID holds the default value on creation for the id field.
-	situationsignalattention.DefaultID = situationsignalattentionDescID.Default.(func() uuid.UUID)
 	systemanalysisMixin := schema.SystemAnalysis{}.Mixin()
 	systemanalysis.Policy = privacy.NewPolicies(systemanalysisMixin[1], systemanalysisMixin[2], schema.SystemAnalysis{})
 	systemanalysis.Hooks[0] = func(next ent.Mutator) ent.Mutator {

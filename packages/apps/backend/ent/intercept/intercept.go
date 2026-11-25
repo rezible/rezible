@@ -71,6 +71,7 @@ import (
 	"github.com/rezible/rezible/ent/normalizedeventprojectionentity"
 	"github.com/rezible/rezible/ent/observationscope"
 	"github.com/rezible/rezible/ent/observationscopeentity"
+	"github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/oncallhandovertemplate"
 	"github.com/rezible/rezible/ent/oncallroster"
 	"github.com/rezible/rezible/ent/oncallrostermetrics"
@@ -92,7 +93,6 @@ import (
 	"github.com/rezible/rezible/ent/situationnotice"
 	"github.com/rezible/rezible/ent/situationobservation"
 	"github.com/rezible/rezible/ent/situationobservationgroup"
-	"github.com/rezible/rezible/ent/situationsignalattention"
 	"github.com/rezible/rezible/ent/systemanalysis"
 	"github.com/rezible/rezible/ent/systemanalysisentity"
 	"github.com/rezible/rezible/ent/systemanalysisentry"
@@ -1867,6 +1867,33 @@ func (f TraverseObservationScopeEntity) Traverse(ctx context.Context, q ent.Quer
 	return fmt.Errorf("unexpected query type %T. expect *ent.ObservationScopeEntityQuery", q)
 }
 
+// The ObservationSourceFunc type is an adapter to allow the use of ordinary function as a Querier.
+type ObservationSourceFunc func(context.Context, *ent.ObservationSourceQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f ObservationSourceFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.ObservationSourceQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.ObservationSourceQuery", q)
+}
+
+// The TraverseObservationSource type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseObservationSource func(context.Context, *ent.ObservationSourceQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseObservationSource) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseObservationSource) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.ObservationSourceQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.ObservationSourceQuery", q)
+}
+
 // The OncallHandoverTemplateFunc type is an adapter to allow the use of ordinary function as a Querier.
 type OncallHandoverTemplateFunc func(context.Context, *ent.OncallHandoverTemplateQuery) (ent.Value, error)
 
@@ -2407,33 +2434,6 @@ func (f TraverseSituationObservationGroup) Traverse(ctx context.Context, q ent.Q
 	return fmt.Errorf("unexpected query type %T. expect *ent.SituationObservationGroupQuery", q)
 }
 
-// The SituationSignalAttentionFunc type is an adapter to allow the use of ordinary function as a Querier.
-type SituationSignalAttentionFunc func(context.Context, *ent.SituationSignalAttentionQuery) (ent.Value, error)
-
-// Query calls f(ctx, q).
-func (f SituationSignalAttentionFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
-	if q, ok := q.(*ent.SituationSignalAttentionQuery); ok {
-		return f(ctx, q)
-	}
-	return nil, fmt.Errorf("unexpected query type %T. expect *ent.SituationSignalAttentionQuery", q)
-}
-
-// The TraverseSituationSignalAttention type is an adapter to allow the use of ordinary function as Traverser.
-type TraverseSituationSignalAttention func(context.Context, *ent.SituationSignalAttentionQuery) error
-
-// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
-func (f TraverseSituationSignalAttention) Intercept(next ent.Querier) ent.Querier {
-	return next
-}
-
-// Traverse calls f(ctx, q).
-func (f TraverseSituationSignalAttention) Traverse(ctx context.Context, q ent.Query) error {
-	if q, ok := q.(*ent.SituationSignalAttentionQuery); ok {
-		return f(ctx, q)
-	}
-	return fmt.Errorf("unexpected query type %T. expect *ent.SituationSignalAttentionQuery", q)
-}
-
 // The SystemAnalysisFunc type is an adapter to allow the use of ordinary function as a Querier.
 type SystemAnalysisFunc func(context.Context, *ent.SystemAnalysisQuery) (ent.Value, error)
 
@@ -2968,6 +2968,8 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.ObservationScopeQuery, predicate.ObservationScope, observationscope.OrderOption]{typ: ent.TypeObservationScope, tq: q}, nil
 	case *ent.ObservationScopeEntityQuery:
 		return &query[*ent.ObservationScopeEntityQuery, predicate.ObservationScopeEntity, observationscopeentity.OrderOption]{typ: ent.TypeObservationScopeEntity, tq: q}, nil
+	case *ent.ObservationSourceQuery:
+		return &query[*ent.ObservationSourceQuery, predicate.ObservationSource, observationsource.OrderOption]{typ: ent.TypeObservationSource, tq: q}, nil
 	case *ent.OncallHandoverTemplateQuery:
 		return &query[*ent.OncallHandoverTemplateQuery, predicate.OncallHandoverTemplate, oncallhandovertemplate.OrderOption]{typ: ent.TypeOncallHandoverTemplate, tq: q}, nil
 	case *ent.OncallRosterQuery:
@@ -3008,8 +3010,6 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.SituationObservationQuery, predicate.SituationObservation, situationobservation.OrderOption]{typ: ent.TypeSituationObservation, tq: q}, nil
 	case *ent.SituationObservationGroupQuery:
 		return &query[*ent.SituationObservationGroupQuery, predicate.SituationObservationGroup, situationobservationgroup.OrderOption]{typ: ent.TypeSituationObservationGroup, tq: q}, nil
-	case *ent.SituationSignalAttentionQuery:
-		return &query[*ent.SituationSignalAttentionQuery, predicate.SituationSignalAttention, situationsignalattention.OrderOption]{typ: ent.TypeSituationSignalAttention, tq: q}, nil
 	case *ent.SystemAnalysisQuery:
 		return &query[*ent.SystemAnalysisQuery, predicate.SystemAnalysis, systemanalysis.OrderOption]{typ: ent.TypeSystemAnalysis, tq: q}, nil
 	case *ent.SystemAnalysisEntityQuery:

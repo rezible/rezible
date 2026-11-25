@@ -97,9 +97,9 @@ func TestListSituationsMutedQuery(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			service := mocks.NewMockSituationService(t)
 			service.EXPECT().ListSituations(mock.Anything, mock.Anything).
-				RunAndReturn(func(_ context.Context, params rez.ListSituationsParams) (*ent.ListResult[ent.Situation], error) {
+				RunAndReturn(func(_ context.Context, params rez.ListSituationsParams) (*ent.ListResult[rez.ListedSituation], error) {
 					require.Equal(t, tc.muted, params.Muted)
-					return &ent.ListResult[ent.Situation]{}, nil
+					return &ent.ListResult[rez.ListedSituation]{}, nil
 				})
 			_, api := humatest.New(t)
 			huma.Register(api, oapi.ListSituations, newSituationsHandler(nil, service, nil, nil).ListSituations)

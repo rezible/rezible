@@ -1,6 +1,7 @@
 package db
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"fmt"
@@ -24,7 +25,7 @@ import (
 	ali "github.com/rezible/rezible/ent/alertinstance"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	ksa "github.com/rezible/rezible/ent/knowledgesubjectalias"
-	ssa "github.com/rezible/rezible/ent/situationsignalattention"
+	obsrc "github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/rezible/rezible/pkg/projections"
 	"github.com/rezible/rezible/test"
@@ -45,6 +46,7 @@ type alertServiceFixture struct {
 	clock       *test.Clock
 	knowledge   *KnowledgeGraphIngestionService
 	alerts      *AlertService
+	sources     *ObservationSourceService
 	settlements []jobs.SettleAlertEpisode
 	// notified are the signals situations were told changed, in order.
 	notified []uuid.UUID
@@ -71,7 +73,13 @@ func (s *AlertServiceSuite) newFixture(tdb rez.Database) *alertServiceFixture {
 	alerts, alertsErr := NewAlertService(rez.DefaultConfig().Alerts, h.clock, tdb, jobService, NewSituationObservationService(h.clock, jobService))
 	s.Require().NoError(alertsErr)
 	h.alerts = alerts
+	h.sources = NewObservationSourceService(tdb, h.clock, alerts)
 	return h
+}
+
+// setAttention sets the attention of the definition's observation source.
+func (h *alertServiceFixture) setAttention(ctx context.Context, definition *ent.AlertDefinition, level obsrc.AttentionLevel) (*ent.ObservationSource, error) {
+	return h.sources.SetObservationSourceAttention(ctx, definition.ObservationSourceID, level)
 }
 
 // testAlert is one notification of the test definition, timed in minutes from alertTestStart.
@@ -83,6 +91,7 @@ type testAlert struct {
 	key        string
 	labels     map[string]string
 	env        string
+	summary    string
 	severity   schematypes.SignalSeverity
 	timeout    *int
 	title      string
@@ -133,6 +142,7 @@ func (s *AlertServiceSuite) record(ctx context.Context, tdb rez.Database, h *ale
 			InstanceID:  n.key,
 			Labels:      n.labels,
 			Environment: n.env,
+			Summary:     n.summary,
 			Severity:    n.severity,
 			Firing:      !n.resolved,
 			StartedAt:   minute(n.start),
@@ -375,17 +385,17 @@ func (s *AlertServiceSuite) TestSignalChangeNotifications() {
 	s.Require().NoError(h.alerts.settleAlertEpisode(ctx, h.settlements[0]))
 	s.Len(h.notified, 2, "a settlement that changes nothing does not notify")
 
-	_, watchErr := h.alerts.SetAlertSituationSignalAttention(ctx, definition.ID, ssa.LevelWatchOnly)
+	_, watchErr := h.setAttention(ctx, definition, obsrc.AttentionLevelWatchOnly)
 	s.Require().NoError(watchErr)
 	s.Len(h.notified, 3, "an attention change notifies the unclosed episode")
-	_, againErr := h.alerts.SetAlertSituationSignalAttention(ctx, definition.ID, ssa.LevelWatchOnly)
+	_, againErr := h.setAttention(ctx, definition, obsrc.AttentionLevelWatchOnly)
 	s.Require().NoError(againErr)
 	s.Len(h.notified, 3, "setting the current level does not notify")
 
 	h.clock.Set(h.settlements[1].DueAt)
 	s.Require().NoError(h.alerts.settleAlertEpisode(ctx, h.settlements[1]))
 	s.Len(h.notified, 4, "closing the episode notifies")
-	_, joinErr := h.alerts.SetAlertSituationSignalAttention(ctx, definition.ID, ssa.LevelJoinOnly)
+	_, joinErr := h.setAttention(ctx, definition, obsrc.AttentionLevelJoinOnly)
 	s.Require().NoError(joinErr)
 	s.Len(h.notified, 4, "a closed episode is not notified of attention changes")
 }
@@ -493,6 +503,26 @@ func (s *AlertServiceSuite) TestEpisodeMetricIsFromItsNewestNotification() {
 	s.Equal([]map[string]string{labels}, newer.FiringLabels)
 }
 
+func (s *AlertServiceSuite) TestDefinitionOwnsOneObservationSource() {
+	ctx, tdb := s.SetupTestDatabase()
+	h := s.newFixture(tdb)
+
+	first := s.record(ctx, tdb, h, testAlert{definition: "latency", key: "a"})
+	again := s.record(ctx, tdb, h, testAlert{definition: "latency", at: 1, key: "b"})
+	other := s.record(ctx, tdb, h, testAlert{definition: "errors", key: "c"})
+
+	s.Equal(first.ObservationSourceID, again.ObservationSourceID, "a later notification keeps the definition's source")
+	s.NotEqual(first.ObservationSourceID, other.ObservationSourceID)
+	sources, sourcesErr := tdb.Client(ctx).ObservationSource.Query().All(ctx)
+	s.Require().NoError(sourcesErr)
+	s.Len(sources, 2, "the source created for an existing definition is deleted")
+	for _, source := range sources {
+		s.Equal(obsrc.KindAlertDefinition, source.Kind)
+		s.Equal(obsrc.AttentionLevelDefault, source.AttentionLevel)
+		s.Nil(source.AttentionSetAt)
+	}
+}
+
 func (s *AlertServiceSuite) TestDefinitionSettings() {
 	_, tdb := s.SetupTestDatabase()
 	ctx, _ := s.NewIdentity(tdb, "alert owner")
@@ -505,24 +535,26 @@ func (s *AlertServiceSuite) TestDefinitionSettings() {
 	proposed := s.record(ctx, tdb, h, testAlert{at: 1, groupBy: []string{"pod"}})
 	s.Equal([]string{"service"}, proposed.IdentityGroupLabels, "a source proposal does not replace a set value")
 
-	unchanged, defaultErr := h.alerts.SetAlertSituationSignalAttention(ctx, definition.ID, ssa.LevelDefault)
+	unchanged, defaultErr := h.setAttention(ctx, definition, obsrc.AttentionLevelDefault)
 	s.Require().NoError(defaultErr)
-	s.Nil(unchanged.SituationSignalAttentionID, "setting the current level changes nothing")
+	s.Nil(unchanged.AttentionSetAt, "setting the current level changes nothing")
+	s.Nil(unchanged.AttentionSetByUserID)
 
-	watched, watchErr := h.alerts.SetAlertSituationSignalAttention(ctx, definition.ID, ssa.LevelWatchOnly)
+	watched, watchErr := h.setAttention(ctx, definition, obsrc.AttentionLevelWatchOnly)
 	s.Require().NoError(watchErr)
-	s.Require().NotNil(watched.Edges.SituationSignalAttention)
-	s.Equal(ssa.LevelWatchOnly, watched.Edges.SituationSignalAttention.Level)
-	s.NotNil(watched.Edges.SituationSignalAttention.SetByUserID)
+	s.Equal(obsrc.AttentionLevelWatchOnly, watched.AttentionLevel)
+	s.Require().NotNil(watched.AttentionSetAt)
+	s.NotNil(watched.AttentionSetByUserID)
 
 	h.clock.Advance(time.Hour)
-	again, againErr := h.alerts.SetAlertSituationSignalAttention(ctx, definition.ID, ssa.LevelWatchOnly)
+	again, againErr := h.setAttention(ctx, definition, obsrc.AttentionLevelWatchOnly)
 	s.Require().NoError(againErr)
-	s.True(watched.Edges.SituationSignalAttention.SetAt.Equal(again.Edges.SituationSignalAttention.SetAt))
+	s.Require().NotNil(again.AttentionSetAt)
+	s.True(watched.AttentionSetAt.Equal(*again.AttentionSetAt))
 }
 
 func (s *AlertServiceSuite) TestIdentityGroupLabelsPreserveReturnedAttention() {
-	for _, level := range []ssa.Level{ssa.LevelWatchOnly, ssa.LevelJoinOnly} {
+	for _, level := range []obsrc.AttentionLevel{obsrc.AttentionLevelWatchOnly, obsrc.AttentionLevelJoinOnly} {
 		s.Run(level.String(), func() {
 			_, tdb := s.SetupTestDatabase()
 			ctx, _ := s.NewIdentity(tdb, "alert owner")
@@ -530,7 +562,7 @@ func (s *AlertServiceSuite) TestIdentityGroupLabelsPreserveReturnedAttention() {
 			definition := s.record(ctx, tdb, h, testAlert{})
 			setAt := h.clock.Now()
 
-			_, attentionErr := h.alerts.SetAlertSituationSignalAttention(ctx, definition.ID, level)
+			_, attentionErr := h.setAttention(ctx, definition, level)
 			s.Require().NoError(attentionErr)
 			h.clock.Advance(time.Hour)
 
@@ -538,18 +570,20 @@ func (s *AlertServiceSuite) TestIdentityGroupLabelsPreserveReturnedAttention() {
 
 			s.Require().NoError(labelsErr)
 			s.Equal([]string{"service"}, labelled.IdentityGroupLabels)
-			s.Require().NotNil(labelled.Edges.SituationSignalAttention)
-			s.Equal(level, labelled.Edges.SituationSignalAttention.Level)
-			s.True(setAt.Equal(labelled.Edges.SituationSignalAttention.SetAt))
+			s.Require().NotNil(labelled.Edges.ObservationSource)
+			s.Equal(level, labelled.Edges.ObservationSource.AttentionLevel)
+			s.Require().NotNil(labelled.Edges.ObservationSource.AttentionSetAt)
+			s.True(setAt.Equal(*labelled.Edges.ObservationSource.AttentionSetAt))
 
 			h.clock.Advance(time.Hour)
 			cleared, clearErr := h.alerts.SetAlertIdentityGroupLabels(ctx, definition.ID, nil)
 
 			s.Require().NoError(clearErr)
 			s.Empty(cleared.IdentityGroupLabels)
-			s.Require().NotNil(cleared.Edges.SituationSignalAttention)
-			s.Equal(level, cleared.Edges.SituationSignalAttention.Level)
-			s.True(setAt.Equal(cleared.Edges.SituationSignalAttention.SetAt))
+			s.Require().NotNil(cleared.Edges.ObservationSource)
+			s.Equal(level, cleared.Edges.ObservationSource.AttentionLevel)
+			s.Require().NotNil(cleared.Edges.ObservationSource.AttentionSetAt)
+			s.True(setAt.Equal(*cleared.Edges.ObservationSource.AttentionSetAt))
 		})
 	}
 }
@@ -573,7 +607,7 @@ func (s *AlertServiceSuite) TestLoadObservations() {
 
 	latency := signals[slices.IndexFunc(signals, func(signal rez.SituationObservation) bool { return signal.Active })]
 	s.Equal(schematypes.SignalSeverityCritical, latency.Severity)
-	s.Equal(ssa.LevelDefault, latency.SignalAttention)
+	s.Equal(obsrc.AttentionLevelDefault, latency.SignalAttention)
 	s.Nil(latency.FinishedAt)
 	s.Equal(3, latency.Revision)
 	s.Len(latency.EventIDs, 3)
@@ -587,6 +621,29 @@ func (s *AlertServiceSuite) TestLoadObservations() {
 	finished := signals[slices.IndexFunc(signals, func(signal rez.SituationObservation) bool { return !signal.Active })]
 	s.Require().NotNil(finished.FinishedAt, "a resolved episode closes once the grace has passed")
 	s.Equal(1, finished.Revision)
+}
+
+func (s *AlertServiceSuite) TestLoadObservationEnvelopes() {
+	ctx, tdb := s.SetupTestDatabase()
+	h := s.newFixture(tdb)
+	h.clock.Set(alertTestStart.Add(20 * time.Minute))
+
+	s.record(ctx, tdb, h, testAlert{key: "a", env: "production", summary: "a is failing"})
+	s.record(ctx, tdb, h, testAlert{key: "b", env: "staging", summary: "b is failing"})
+	s.record(ctx, tdb, h, testAlert{key: "b", at: 1, env: "staging", summary: "b is failing", resolved: true})
+
+	episodes := s.episodes(ctx, tdb)
+	s.Require().Len(episodes, 1)
+	windows := episodes[0].Edges.Instances
+	s.Require().Len(windows, 2)
+	s.Require().True(windows[0].FiredAt.Equal(windows[1].FiredAt), "the windows fired together")
+	later := slices.MaxFunc(windows, func(a, b *ent.AlertInstance) int { return bytes.Compare(a.ID[:], b.ID[:]) })
+
+	envelopes, loadErr := h.alerts.LoadObservationEnvelopes(ctx, episodeRefs(episodes[0].ID))
+	s.Require().NoError(loadErr)
+	s.Require().Len(envelopes, 1)
+	s.Equal(later.Summary, envelopes[0].Summary, "windows that fired together are ordered by ID")
+	s.Equal([]string{"production", "staging"}, envelopes[0].Environments, "an ended window's environment is included")
 }
 
 func (s *AlertServiceSuite) TestLoadObservationsBaseline() {
@@ -628,14 +685,14 @@ func (s *AlertServiceSuite) TestListAlertsByAttentionLevel() {
 	unset := s.record(ctx, tdb, h, testAlert{definition: "unset", title: "Unset", key: "a"})
 	reset := s.record(ctx, tdb, h, testAlert{definition: "reset", title: "Reset", key: "b"})
 	watched := s.record(ctx, tdb, h, testAlert{definition: "watched", title: "Watched", key: "c"})
-	_, watchResetErr := h.alerts.SetAlertSituationSignalAttention(ctx, reset.ID, ssa.LevelWatchOnly)
+	_, watchResetErr := h.setAttention(ctx, reset, obsrc.AttentionLevelWatchOnly)
 	s.Require().NoError(watchResetErr)
-	_, defaultErr := h.alerts.SetAlertSituationSignalAttention(ctx, reset.ID, ssa.LevelDefault)
+	_, defaultErr := h.setAttention(ctx, reset, obsrc.AttentionLevelDefault)
 	s.Require().NoError(defaultErr)
-	_, watchErr := h.alerts.SetAlertSituationSignalAttention(ctx, watched.ID, ssa.LevelWatchOnly)
+	_, watchErr := h.setAttention(ctx, watched, obsrc.AttentionLevelWatchOnly)
 	s.Require().NoError(watchErr)
 
-	listIDs := func(level ssa.Level) []uuid.UUID {
+	listIDs := func(level obsrc.AttentionLevel) []uuid.UUID {
 		listed, listErr := h.alerts.ListAlerts(ctx, rez.ListAlertsParams{AttentionLevel: level})
 		s.Require().NoError(listErr)
 		ids := make([]uuid.UUID, len(listed.Data))
@@ -646,7 +703,41 @@ func (s *AlertServiceSuite) TestListAlertsByAttentionLevel() {
 	}
 
 	s.ElementsMatch([]uuid.UUID{unset.ID, reset.ID, watched.ID}, listIDs(""))
-	s.ElementsMatch([]uuid.UUID{unset.ID, reset.ID}, listIDs(ssa.LevelDefault), "no stored attention is the default level")
-	s.ElementsMatch([]uuid.UUID{watched.ID}, listIDs(ssa.LevelWatchOnly))
-	s.Empty(listIDs(ssa.LevelJoinOnly))
+	s.ElementsMatch([]uuid.UUID{unset.ID, reset.ID}, listIDs(obsrc.AttentionLevelDefault), "a source whose level never changed is at the default level")
+	s.ElementsMatch([]uuid.UUID{watched.ID}, listIDs(obsrc.AttentionLevelWatchOnly))
+	s.Empty(listIDs(obsrc.AttentionLevelJoinOnly))
+}
+
+func (s *AlertServiceSuite) TestGetAlertEpisode() {
+	_, tdb := s.SetupTestDatabase()
+	ctx, _ := s.NewIdentity(tdb, "alert owner")
+	h := s.newFixture(tdb)
+
+	definition := s.record(ctx, tdb, h, testAlert{at: 2, start: 2, key: "later", summary: "later window"})
+	s.record(ctx, tdb, h, testAlert{at: 3, start: 0, key: "early-a", summary: "early a"})
+	s.record(ctx, tdb, h, testAlert{at: 3, start: 0, key: "early-b", summary: "early b"})
+	_, watchErr := h.setAttention(ctx, definition, obsrc.AttentionLevelWatchOnly)
+	s.Require().NoError(watchErr)
+
+	episodes := s.episodes(ctx, tdb)
+	s.Require().Len(episodes, 1)
+
+	episode, getErr := h.alerts.GetAlertEpisode(ctx, episodes[0].ID)
+	s.Require().NoError(getErr)
+	s.Equal(episodes[0].ID, episode.ID)
+	s.Require().NotNil(episode.Edges.AlertDefinition)
+	s.Equal(definition.ID, episode.Edges.AlertDefinition.ID)
+	s.Require().NotNil(episode.Edges.AlertDefinition.Edges.ObservationSource)
+	s.Equal(definition.ObservationSourceID, episode.Edges.AlertDefinition.Edges.ObservationSource.ID)
+	s.Equal(obsrc.AttentionLevelWatchOnly, episode.Edges.AlertDefinition.Edges.ObservationSource.AttentionLevel)
+
+	windows := episode.Edges.Instances
+	s.Require().Len(windows, 3)
+	s.True(windows[0].FiredAt.Equal(windows[1].FiredAt), "earlier windows come first")
+	s.True(bytes.Compare(windows[0].ID[:], windows[1].ID[:]) < 0, "windows that fired together are ordered by ID")
+	s.True(windows[1].FiredAt.Before(windows[2].FiredAt), "later window comes last")
+	s.Equal("later window", windows[2].Summary)
+
+	_, missingErr := h.alerts.GetAlertEpisode(ctx, uuid.New())
+	s.True(ent.IsNotFound(missingErr))
 }

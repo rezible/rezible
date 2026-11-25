@@ -27,6 +27,15 @@ func (r SituationObservationRef) Kind() SituationObservationKind {
 	return ""
 }
 
+// ID is the ID of what the reference names within its kind, or nil for a reference that is not valid.
+func (r SituationObservationRef) ID() uuid.UUID {
+	switch r.Kind() {
+	case SituationObservationKindAlertEpisode:
+		return r.AlertEpisodeID
+	}
+	return uuid.Nil
+}
+
 // String is "<kind>:<id>", a stable key and order for the reference, or empty for one that is not valid.
 func (r SituationObservationRef) String() string {
 	switch kind := r.Kind(); kind {
@@ -148,11 +157,12 @@ type SituationObservationFacts struct {
 	SituationObservationRef
 	Kind  SituationObservationKind `json:"kind"`
 	Title string                   `json:"title"`
-	// SourceID is the signal that produced it, such as an episode's alert definition.
-	SourceID uuid.UUID `json:"source_id"`
+	// SourceID is the observation source that produced it, such as an episode's alert definition's; absent
+	// for a one-off observation.
+	SourceID *uuid.UUID `json:"source_id,omitempty"`
 	// Seeding is true when the observation may start a candidate and so counts toward raise reasons.
 	Seeding bool `json:"seeding"`
-	// Attention is the signal's attention level.
+	// Attention is the source's attention level; the default level without a source.
 	Attention      string     `json:"attention"`
 	AttentionSetAt *time.Time `json:"attention_set_at,omitempty"`
 	StartedAt      time.Time  `json:"started_at"`

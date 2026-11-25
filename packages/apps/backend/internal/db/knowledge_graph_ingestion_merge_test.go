@@ -22,6 +22,7 @@ import (
 	ksa "github.com/rezible/rezible/ent/knowledgesubjectalias"
 	"github.com/rezible/rezible/ent/migrate"
 	osce "github.com/rezible/rezible/ent/observationscopeentity"
+	obsrc "github.com/rezible/rezible/ent/observationsource"
 	sae "github.com/rezible/rezible/ent/systemanalysisentity"
 	sar "github.com/rezible/rezible/ent/systemanalysisrelationship"
 	"github.com/rezible/rezible/pkg/errs"
@@ -226,7 +227,9 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestConfirmMergesEntities() {
 	relationshipThread := createRelationshipThread.SaveX(ctx)
 
 	// An observation about both services.
+	source := client.ObservationSource.Create().SetKind(obsrc.KindAlertDefinition).SaveX(ctx)
 	createDefinition := client.AlertDefinition.Create().
+		SetObservationSourceID(source.ID).
 		SetTitle("Checkout errors").
 		SetResolutionTimeoutSeconds(0).
 		SetMetadataObservedAt(start).

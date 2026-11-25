@@ -6,11 +6,12 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	rez "github.com/rezible/rezible"
+	obsrc "github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	sit "github.com/rezible/rezible/ent/situation"
-	ssa "github.com/rezible/rezible/ent/situationsignalattention"
 )
 
 var evaluationNow = time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
@@ -25,9 +26,9 @@ func at(minutes int) time.Time {
 func member(attached int, finished *int, activeMinutes int) Member {
 	observation := rez.SituationObservation{
 		Ref:             rez.SituationObservationRef{AlertEpisodeID: uuid.New()},
-		SourceID:        uuid.New(),
+		SourceID:        new(uuid.New()),
 		Severity:        schematypes.SignalSeverityCritical,
-		SignalAttention: ssa.LevelDefault,
+		SignalAttention: obsrc.AttentionLevelDefault,
 		Alert:           &schematypes.SituationAlertFacts{},
 	}
 	if finished != nil {
@@ -38,6 +39,31 @@ func member(attached int, finished *int, activeMinutes int) Member {
 		observation.Alert.ActiveSeconds = int64(activeMinutes * 60)
 	}
 	return Member{Observation: observation, AttachedAt: at(attached)}
+}
+
+func TestFactsPriorOutcomes(t *testing.T) {
+	observed := member(-10, nil, 10)
+	unobserved := member(-9, nil, 10)
+	sourceless := member(-8, nil, 10)
+	sourceless.Observation.SourceID = nil
+	sourceless.Observation.SignalAttention = ""
+	outcomes := schematypes.SituationPriorOutcomeFacts{Raised: 2}
+	input := EvaluationInput{
+		Now:     evaluationNow,
+		Members: []Member{observed, unobserved, sourceless},
+		PriorOutcomes: map[uuid.UUID]schematypes.SituationPriorOutcomeFacts{
+			*observed.Observation.SourceID: outcomes,
+		},
+	}
+
+	facts := input.Facts()
+
+	require.Len(t, facts.Observations, 3)
+	assert.Equal(t, &outcomes, facts.Observations[0].PriorOutcomes)
+	assert.Nil(t, facts.Observations[1].PriorOutcomes, "a source without counted outcomes has none")
+	assert.Nil(t, facts.Observations[2].PriorOutcomes, "an observation without a source has none")
+	assert.Nil(t, facts.Observations[2].SourceID)
+	assert.Equal(t, string(obsrc.AttentionLevelDefault), facts.Observations[2].Attention, "an observation without a source has the default attention")
 }
 
 func TestCloseableAt(t *testing.T) {
@@ -224,13 +250,13 @@ func TestStartsEarly(t *testing.T) {
 		{
 			name: "not for a watch-only source",
 			input: EvaluationInput{CreatedAt: collected, Members: withObservation(func(observation *rez.SituationObservation) {
-				observation.SignalAttention = ssa.LevelWatchOnly
+				observation.SignalAttention = obsrc.AttentionLevelWatchOnly
 			})},
 		},
 		{
 			name: "not for a join-only source",
 			input: EvaluationInput{CreatedAt: collected, Members: withObservation(func(observation *rez.SituationObservation) {
-				observation.SignalAttention = ssa.LevelJoinOnly
+				observation.SignalAttention = obsrc.AttentionLevelJoinOnly
 			})},
 		},
 		{
@@ -246,6 +272,12 @@ func TestStartsEarly(t *testing.T) {
 		{
 			name:  "not for a raised situation",
 			input: EvaluationInput{CreatedAt: collected, Raised: true, Members: withObservation(unchanged)},
+		},
+		{
+			name: "not for a non-alert observation",
+			input: EvaluationInput{CreatedAt: collected, Members: withObservation(func(observation *rez.SituationObservation) {
+				observation.Alert = nil
+			})},
 		},
 		{
 			name: "a critical alert beside a warning one",

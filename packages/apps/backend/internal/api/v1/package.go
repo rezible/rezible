@@ -54,6 +54,7 @@ var Package = do.Package(
 			do.MustInvoke[rez.SituationBriefService](i),
 			do.MustInvoke[rez.SituationNoticeService](i),
 			do.MustInvoke[rez.InboxService](i),
+			do.MustInvoke[rez.ObservationSourceService](i),
 		), nil
 	}),
 	do.Bind[*Handler, oapiv1.Handler](),

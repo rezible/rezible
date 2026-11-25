@@ -1611,6 +1611,30 @@ func (f ObservationScopeEntityMutationRuleFunc) EvalMutation(ctx context.Context
 	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.ObservationScopeEntityMutation", m)
 }
 
+// The ObservationSourceQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type ObservationSourceQueryRuleFunc func(context.Context, *ent.ObservationSourceQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f ObservationSourceQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.ObservationSourceQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.ObservationSourceQuery", q)
+}
+
+// The ObservationSourceMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type ObservationSourceMutationRuleFunc func(context.Context, *ent.ObservationSourceMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f ObservationSourceMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.ObservationSourceMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.ObservationSourceMutation", m)
+}
+
 // The OncallHandoverTemplateQueryRuleFunc type is an adapter to allow the use of ordinary
 // functions as a query rule.
 type OncallHandoverTemplateQueryRuleFunc func(context.Context, *ent.OncallHandoverTemplateQuery) error
@@ -2089,30 +2113,6 @@ func (f SituationObservationGroupMutationRuleFunc) EvalMutation(ctx context.Cont
 		return f(ctx, m)
 	}
 	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.SituationObservationGroupMutation", m)
-}
-
-// The SituationSignalAttentionQueryRuleFunc type is an adapter to allow the use of ordinary
-// functions as a query rule.
-type SituationSignalAttentionQueryRuleFunc func(context.Context, *ent.SituationSignalAttentionQuery) error
-
-// EvalQuery return f(ctx, q).
-func (f SituationSignalAttentionQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
-	if q, ok := q.(*ent.SituationSignalAttentionQuery); ok {
-		return f(ctx, q)
-	}
-	return Denyf("ent/privacy: unexpected query type %T, expect *ent.SituationSignalAttentionQuery", q)
-}
-
-// The SituationSignalAttentionMutationRuleFunc type is an adapter to allow the use of ordinary
-// functions as a mutation rule.
-type SituationSignalAttentionMutationRuleFunc func(context.Context, *ent.SituationSignalAttentionMutation) error
-
-// EvalMutation calls f(ctx, m).
-func (f SituationSignalAttentionMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
-	if m, ok := m.(*ent.SituationSignalAttentionMutation); ok {
-		return f(ctx, m)
-	}
-	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.SituationSignalAttentionMutation", m)
 }
 
 // The SystemAnalysisQueryRuleFunc type is an adapter to allow the use of ordinary
@@ -2636,6 +2636,8 @@ func queryFilter(q ent.Query) (Filter, error) {
 		return q.Filter(), nil
 	case *ent.ObservationScopeEntityQuery:
 		return q.Filter(), nil
+	case *ent.ObservationSourceQuery:
+		return q.Filter(), nil
 	case *ent.OncallHandoverTemplateQuery:
 		return q.Filter(), nil
 	case *ent.OncallRosterQuery:
@@ -2675,8 +2677,6 @@ func queryFilter(q ent.Query) (Filter, error) {
 	case *ent.SituationObservationQuery:
 		return q.Filter(), nil
 	case *ent.SituationObservationGroupQuery:
-		return q.Filter(), nil
-	case *ent.SituationSignalAttentionQuery:
 		return q.Filter(), nil
 	case *ent.SystemAnalysisQuery:
 		return q.Filter(), nil
@@ -2839,6 +2839,8 @@ func mutationFilter(m ent.Mutation) (Filter, error) {
 		return m.Filter(), nil
 	case *ent.ObservationScopeEntityMutation:
 		return m.Filter(), nil
+	case *ent.ObservationSourceMutation:
+		return m.Filter(), nil
 	case *ent.OncallHandoverTemplateMutation:
 		return m.Filter(), nil
 	case *ent.OncallRosterMutation:
@@ -2878,8 +2880,6 @@ func mutationFilter(m ent.Mutation) (Filter, error) {
 	case *ent.SituationObservationMutation:
 		return m.Filter(), nil
 	case *ent.SituationObservationGroupMutation:
-		return m.Filter(), nil
-	case *ent.SituationSignalAttentionMutation:
 		return m.Filter(), nil
 	case *ent.SystemAnalysisMutation:
 		return m.Filter(), nil

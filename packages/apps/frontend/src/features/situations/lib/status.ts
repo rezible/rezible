@@ -1,4 +1,4 @@
-import type { InvestigationAttributes, SituationAttributes } from "$lib/api";
+import type { InvestigationAttributes, SituationAttributes, SituationSummaryAttributes } from "$lib/api";
 import type { StatusPresentation } from "$components/common/status-badge/status";
 
 import RiArchiveLine from "remixicon-svelte/icons/archive-line";
@@ -68,7 +68,7 @@ export function muteReasonLabel(reason: SituationAttributes["muteReason"]) {
 }
 
 /** Closed, then muted, then raised, otherwise watching. Investigation existence is not a status. */
-export function situationStatus(attributes: SituationAttributes): StatusPresentation {
+export function situationStatus(attributes: SituationSummaryAttributes): StatusPresentation {
 	if (attributes.closedAt) {
 		return {
 			label: "Closed",
@@ -104,7 +104,7 @@ export function situationStageStatus(stage: SituationAttributes["stage"]): Statu
 
 /** Marks an open, unmuted situation raised more than a day ago. */
 export function longRunningStatus(
-	attributes: SituationAttributes,
+	attributes: SituationSummaryAttributes,
 	now: number
 ): StatusPresentation | undefined {
 	if (attributes.closedAt || attributes.mutedAt || !attributes.raisedAt) {
@@ -148,7 +148,7 @@ export const WATCHING_SINCE_LABEL = "Watching since";
  * The times a situation summary shows, in the brief's order: its first observation, then the one time that
  * describes its current state, with the reason for a mute or close.
  */
-export function situationSummaryTimes(attributes: SituationAttributes): SituationTime[] {
+export function situationSummaryTimes(attributes: SituationSummaryAttributes): SituationTime[] {
 	const firstObservation: SituationTime = {
 		key: "first-observation",
 		label: FIRST_OBSERVATION_LABEL,

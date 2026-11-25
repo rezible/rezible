@@ -1,9 +1,9 @@
-import type { AlertSituationSignalAttention } from "$lib/api";
+import type { ObservationSourceAttention } from "$lib/api";
 import type { StatusPresentation } from "$components/common/status-badge/status";
 import RiEyeLine from "remixicon-svelte/icons/eye-line";
 import RiLinksLine from "remixicon-svelte/icons/links-line";
 
-export type AttentionLevel = AlertSituationSignalAttention["level"];
+export type AttentionLevel = ObservationSourceAttention["level"];
 
 export type AttentionLevelOption = { value: AttentionLevel; label: string; help: string };
 
@@ -31,7 +31,7 @@ export function attentionLevelOption(level: AttentionLevel) {
 
 /** A neutral badge for a definition that cannot raise on its own; none for the default level. */
 export function attentionStatus(
-	attention: AlertSituationSignalAttention | undefined
+	attention: ObservationSourceAttention | undefined
 ): StatusPresentation | undefined {
 	switch (attention?.level) {
 		case "watch_only":

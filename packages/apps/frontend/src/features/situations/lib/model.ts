@@ -1,10 +1,9 @@
 import type {
-	AlertEpisode,
-	AlertInstanceAttributes,
 	InvestigationReport,
 	InvestigationReportAttributes,
 	SituationObservation,
 	SituationObservationGroup,
+	SituationObservationLink,
 } from "$lib/api";
 import type { StatusPresentation } from "$components/common/status-badge/status";
 import { attentionStatus } from "$features/signals/lib/attention";
@@ -26,8 +25,11 @@ export type SourceRecord = {
 	fields: { label: string; value: string }[];
 	links: { label: string; href: string }[];
 	eventId?: string;
-	definitionId?: string;
-	/** A watch-only or join-only definition's signal attention. */
+	/** The page describing the observation's kind-specific detail; `observationLinkHref` resolves it. */
+	detailLink?: { label: string; target: SituationObservationLink };
+	/** Set for an alert episode, whose detail lists its firing windows. */
+	alertEpisodeId?: string;
+	/** A watch-only or join-only source's signal attention. */
 	attention?: StatusPresentation;
 };
 
@@ -35,66 +37,46 @@ export type SourceTarget =
 	| { kind: "direct"; record: SourceRecord; observationGroupTitle: string }
 	| { kind: "knowledgeEvidence"; id: string };
 
-function windowEndLabel(reason: AlertInstanceAttributes["endReason"]) {
-	switch (reason) {
-		case "resolved":
-			return "Resolved";
-		case "superseded":
-			return "Superseded";
-		case "timeout":
-			return "Timed out without a notification";
-		default:
-			return "Ended";
+function observationLinkLabel(link: SituationObservationLink) {
+	switch (link.kind) {
+		case "alert_definition":
+			return "Open signal";
 	}
 }
 
-function windowDescription(window: AlertInstanceAttributes) {
-	const fired = `Fired ${formatTime(window.firedAt).absolute}`;
-	if (!window.endedAt) {
-		return `${fired} · Still firing`;
+function observationType(kind: SituationObservation["kind"]): SourceRecord["type"] {
+	switch (kind) {
+		case "alert_episode":
+			return "Alert episode";
 	}
-	return `${fired} · ${windowEndLabel(window.endReason)} ${formatTime(window.endedAt).absolute}`;
 }
 
-/** An observation's record; its alert episode, when loaded, adds its definition and firing windows. */
-function observationSourceRecord(
-	observation: SituationObservation,
-	groupTitle: string,
-	episode?: AlertEpisode
-): SourceRecord {
+/** An observation's record, from what the situation states it is of. */
+function observationSourceRecord(observation: SituationObservation): SourceRecord {
+	const type = observationType(observation.kind);
 	const record: SourceRecord = {
 		key: `observation:${observation.id}`,
-		id: observation.alertEpisodeId ?? observation.id,
-		type: "Alert episode",
-		title: groupTitle,
-		source: "Alert episode",
-		time: formatTime(observation.attachedAt),
-		timeLabel: "Attached",
-		content: "",
+		id: observation.refId,
+		type,
+		title: observation.title,
+		source: type,
+		time: formatTime(observation.startedAt),
+		timeLabel: "Started",
+		content: observation.summary,
 		fields: [],
 		links: [],
+		attention: attentionStatus(observation.source?.attention),
 	};
+	if (observation.kind === "alert_episode") {
+		record.alertEpisodeId = observation.refId;
+	}
+	if (observation.link) {
+		record.detailLink = { label: observationLinkLabel(observation.link), target: observation.link };
+	}
 	if (observation.matchExplanation) {
 		record.fields.push({ label: "Attached because", value: observation.matchExplanation });
 	}
-	if (!episode) {
-		return record;
-	}
-
-	const attributes = episode.attributes;
-	const definition = attributes.definition;
-	if (definition) {
-		record.title = definition.attributes.title;
-		record.definitionId = definition.id;
-		record.attention = attentionStatus(definition.attributes.situationSignalAttention);
-	}
-	record.time = formatTime(attributes.startedAt);
-	record.timeLabel = "Started";
-	record.content = attributes.instances.at(-1)?.attributes.summary ?? "";
-	record.fields.push({ label: "Severity", value: attributes.highestSeverity });
-	attributes.instances.forEach((instance, index) => {
-		record.fields.push({ label: `Window ${index + 1}`, value: windowDescription(instance.attributes) });
-	});
+	record.fields.push({ label: "Severity", value: observation.severity });
 	return record;
 }
 
@@ -115,32 +97,19 @@ export function sourceIcon(record: SourceRecord): Component {
 
 const UNGROUPED_OBSERVATIONS_TITLE = "Ungrouped observations";
 
-/**
- * Groups with their records, enriched by the situation's alert episodes keyed by ID. Ungrouped observations
- * come first, as a group of their own.
- */
-export function observationGroups(
-	observations: SituationObservation[],
-	groups: SituationObservationGroup[],
-	episodesById: Map<string, AlertEpisode>
-) {
-	const records = (groupId: string | undefined, title: string) =>
+/** Groups with their records. Ungrouped observations come first, as a group of their own. */
+export function observationGroups(observations: SituationObservation[], groups: SituationObservationGroup[]) {
+	const records = (groupId: string | undefined) =>
 		observations
 			.filter((observation) => observation.observationGroupId === groupId)
-			.map((observation) =>
-				observationSourceRecord(
-					observation,
-					title,
-					observation.alertEpisodeId ? episodesById.get(observation.alertEpisodeId) : undefined
-				)
-			);
+			.map((observation) => observationSourceRecord(observation));
 	const grouped = groups.map((group) => ({
 		id: group.id,
 		title: group.attributes.title,
 		body: group.attributes.body,
-		records: records(group.id, group.attributes.title),
+		records: records(group.id),
 	}));
-	const ungrouped = records(undefined, UNGROUPED_OBSERVATIONS_TITLE);
+	const ungrouped = records(undefined);
 	if (!ungrouped.length) {
 		return grouped;
 	}

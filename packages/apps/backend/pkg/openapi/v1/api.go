@@ -47,6 +47,7 @@ type (
 		EventAnnotationsHandler
 
 		AlertsHandler
+		ObservationSourcesHandler
 		DiscussionHandler
 
 		OncallRostersHandler

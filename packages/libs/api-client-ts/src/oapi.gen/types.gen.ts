@@ -279,6 +279,10 @@ export type AlertDefinition = {
 };
 
 export type AlertDefinitionAttributes = {
+    /**
+     * The observation source's attention
+     */
+    attention: ObservationSourceAttention;
     definition: string;
     description: string;
     /**
@@ -295,11 +299,14 @@ export type AlertDefinitionAttributes = {
     identityGroupLabels: Array<string>;
     knowledgeEntityId?: string;
     /**
+     * The observation source the alert's episodes are observed from
+     */
+    observationSourceId: string;
+    /**
      * How long after its last firing notification a window is assumed ended; 0 never
      */
     resolutionTimeoutSeconds: number;
     roster?: ExpandableOncallRosterAttributes;
-    situationSignalAttention: AlertSituationSignalAttention;
     title: string;
 };
 
@@ -392,11 +399,6 @@ export type AlertServiceMatches = {
      * How many of them named a service
      */
     withService: number;
-};
-
-export type AlertSituationSignalAttention = {
-    level: 'default' | 'watch_only' | 'join_only';
-    setAt?: string;
 };
 
 export type AttributesStruct = {
@@ -1425,6 +1427,14 @@ export type GetAlertDefinitionResponseBody = {
      */
     readonly $schema?: string;
     data: AlertDefinition;
+};
+
+export type GetAlertEpisodeResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: AlertEpisode;
 };
 
 export type GetAlertMetricsResponseBody = {
@@ -2760,6 +2770,24 @@ export type MergeSituationResponseBody = {
     data: Situation;
 };
 
+export type ObservationSource = {
+    attributes: ObservationSourceAttributes;
+    id: string;
+};
+
+export type ObservationSourceAttention = {
+    level: 'default' | 'watch_only' | 'join_only';
+    /**
+     * When the level last changed; absent until it first changes
+     */
+    setAt?: string;
+};
+
+export type ObservationSourceAttributes = {
+    attention: ObservationSourceAttention;
+    kind: 'alert_definition';
+};
+
 export type OncallRoster = {
     attributes: OncallRosterAttributes;
     id: string;
@@ -2933,15 +2961,6 @@ export type PaginatedResponseBodyAlertDefinition = {
      */
     readonly $schema?: string;
     data: Array<AlertDefinition>;
-    pagination: Pagination;
-};
-
-export type PaginatedResponseBodyAlertEpisode = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
-    data: Array<AlertEpisode>;
     pagination: Pagination;
 };
 
@@ -3143,21 +3162,21 @@ export type PaginatedResponseBodyPlaybook = {
     pagination: Pagination;
 };
 
-export type PaginatedResponseBodySituation = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
-    data: Array<Situation>;
-    pagination: Pagination;
-};
-
 export type PaginatedResponseBodySituationJudgmentHistoryItem = {
     /**
      * A URL to the JSON Schema for this object.
      */
     readonly $schema?: string;
     data: Array<SituationJudgmentHistoryItem>;
+    pagination: Pagination;
+};
+
+export type PaginatedResponseBodySituationSummary = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: Array<SituationSummary>;
     pagination: Pagination;
 };
 
@@ -3461,24 +3480,24 @@ export type SetAlertIdentityGroupLabelsResponseBody = {
     data: AlertDefinition;
 };
 
-export type SetAlertSituationSignalAttentionAttributes = {
+export type SetObservationSourceAttentionAttributes = {
     level: 'default' | 'watch_only' | 'join_only';
 };
 
-export type SetAlertSituationSignalAttentionRequestBody = {
+export type SetObservationSourceAttentionRequestBody = {
     /**
      * A URL to the JSON Schema for this object.
      */
     readonly $schema?: string;
-    attributes: SetAlertSituationSignalAttentionAttributes;
+    attributes: SetObservationSourceAttentionAttributes;
 };
 
-export type SetAlertSituationSignalAttentionResponseBody = {
+export type SetObservationSourceAttentionResponseBody = {
     /**
      * A URL to the JSON Schema for this object.
      */
     readonly $schema?: string;
-    data: AlertDefinition;
+    data: ObservationSource;
 };
 
 export type SetRetrospectiveOwnerAttributes = {
@@ -3628,6 +3647,7 @@ export type SituationAttributes = {
     muteReason?: 'not_noteworthy' | 'expected';
     mutedAt?: string;
     notices: Array<SituationNotice>;
+    observationCount: number;
     observationGroups: Array<SituationObservationGroup>;
     observations: Array<SituationObservation>;
     openedAt: string;
@@ -3808,11 +3828,36 @@ export type SituationNotice = {
 };
 
 export type SituationObservation = {
-    alertEpisodeId?: string;
+    active: boolean;
     attachedAt: string;
+    /**
+     * The normalized names of the environments it was seen in
+     */
+    environments: Array<string>;
+    finishedAt?: string;
     id: string;
+    kind: 'alert_episode';
+    /**
+     * The page describing its kind-specific detail
+     */
+    link?: SituationObservationLink;
     matchExplanation?: string;
     observationGroupId?: string;
+    /**
+     * The ID of what the observation is of, within its kind
+     */
+    refId: string;
+    severity: 'unknown' | 'info' | 'warning' | 'critical';
+    /**
+     * The observation source that produced it; absent for a one-off observation
+     */
+    source?: SituationObservationSource;
+    startedAt: string;
+    /**
+     * One line describing its latest state
+     */
+    summary: string;
+    title: string;
 };
 
 export type SituationObservationFacts = {
@@ -3826,7 +3871,7 @@ export type SituationObservationFacts = {
     prior_outcomes?: SituationPriorOutcomeFacts;
     ref: string;
     seeding: boolean;
-    source_id: string;
+    source_id?: string;
     started_at: string;
     title: string;
 };
@@ -3840,6 +3885,16 @@ export type SituationObservationGroupAttributes = {
     body?: string;
     situationId: string;
     title: string;
+};
+
+export type SituationObservationLink = {
+    id: string;
+    kind: 'alert_definition';
+};
+
+export type SituationObservationSource = {
+    attention: ObservationSourceAttention;
+    id: string;
 };
 
 export type SituationPriorOutcomeFacts = {
@@ -3864,6 +3919,42 @@ export type SituationRelationshipFacts = {
     predicate: string;
     source_id: string;
     target_id: string;
+};
+
+export type SituationSummary = {
+    attributes: SituationSummaryAttributes;
+    id: string;
+};
+
+export type SituationSummaryAttributes = {
+    closeReason?: 'closed' | 'stabilized' | 'expired' | 'merged' | 'dismissed';
+    closedAt?: string;
+    /**
+     * When watching began
+     */
+    createdAt: string;
+    holdUntil?: string;
+    investigationId?: string;
+    /**
+     * Why it was raised without an investigation; set only while it has none
+     */
+    investigationNotStartedReason?: 'automatic_limit' | 'budget';
+    linkedIncidentIds: Array<string>;
+    /**
+     * Set when the situation was merged
+     */
+    mergedInto?: SituationMergeTarget;
+    muteReason?: 'not_noteworthy' | 'expected';
+    mutedAt?: string;
+    observationCount: number;
+    openedAt: string;
+    raisedAt?: string;
+    raisedBy?: SituationRaisedBy;
+    reference: string;
+    stage: 'candidate' | 'raised' | 'closed';
+    summary: string;
+    title: string;
+    updatedAt: string;
 };
 
 export type SituationUnconfirmedMatch = {
@@ -5310,6 +5401,53 @@ export type ListAiAgentsResponses = {
 
 export type ListAiAgentsResponse = ListAiAgentsResponses[keyof ListAiAgentsResponses];
 
+export type GetAlertEpisodeData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/alert_episodes/{id}';
+};
+
+export type GetAlertEpisodeErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type GetAlertEpisodeError = GetAlertEpisodeErrors[keyof GetAlertEpisodeErrors];
+
+export type GetAlertEpisodeResponses = {
+    /**
+     * OK
+     */
+    200: GetAlertEpisodeResponseBody;
+};
+
+export type GetAlertEpisodeResponse = GetAlertEpisodeResponses[keyof GetAlertEpisodeResponses];
+
 export type ListAlertsData = {
     body?: never;
     path?: never;
@@ -5554,53 +5692,6 @@ export type GetAlertMetricsResponses = {
 };
 
 export type GetAlertMetricsResponse = GetAlertMetricsResponses[keyof GetAlertMetricsResponses];
-
-export type SetAlertSituationSignalAttentionData = {
-    body: SetAlertSituationSignalAttentionRequestBody;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/alerts/{id}/situation_signal_attention';
-};
-
-export type SetAlertSituationSignalAttentionErrors = {
-    /**
-     * Bad Request
-     */
-    400: ErrorModel;
-    /**
-     * Unauthorized
-     */
-    401: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
-};
-
-export type SetAlertSituationSignalAttentionError = SetAlertSituationSignalAttentionErrors[keyof SetAlertSituationSignalAttentionErrors];
-
-export type SetAlertSituationSignalAttentionResponses = {
-    /**
-     * OK
-     */
-    200: SetAlertSituationSignalAttentionResponseBody;
-};
-
-export type SetAlertSituationSignalAttentionResponse = SetAlertSituationSignalAttentionResponses[keyof SetAlertSituationSignalAttentionResponses];
 
 export type ListDebriefQuestionsData = {
     body?: never;
@@ -11306,6 +11397,53 @@ export type UpdateMeetingSessionResponses = {
 
 export type UpdateMeetingSessionResponse = UpdateMeetingSessionResponses[keyof UpdateMeetingSessionResponses];
 
+export type SetObservationSourceAttentionData = {
+    body: SetObservationSourceAttentionRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/observation_sources/{id}/attention';
+};
+
+export type SetObservationSourceAttentionErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type SetObservationSourceAttentionError = SetObservationSourceAttentionErrors[keyof SetObservationSourceAttentionErrors];
+
+export type SetObservationSourceAttentionResponses = {
+    /**
+     * OK
+     */
+    200: SetObservationSourceAttentionResponseBody;
+};
+
+export type SetObservationSourceAttentionResponse = SetObservationSourceAttentionResponses[keyof SetObservationSourceAttentionResponses];
+
 export type CreateOncallHandoverTemplateData = {
     body: CreateOncallShiftHandoverTemplateRequestBody;
     path?: never;
@@ -13181,7 +13319,7 @@ export type ListSituationsResponses = {
     /**
      * OK
      */
-    200: PaginatedResponseBodySituation;
+    200: PaginatedResponseBodySituationSummary;
 };
 
 export type ListSituationsResponse = ListSituationsResponses[keyof ListSituationsResponses];
@@ -13232,56 +13370,6 @@ export type GetSituationResponses = {
 };
 
 export type GetSituationResponse = GetSituationResponses[keyof GetSituationResponses];
-
-export type ListSituationAlertEpisodesData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: {
-        page?: number;
-        pageSize?: number;
-    };
-    url: '/situations/{id}/alert_episodes';
-};
-
-export type ListSituationAlertEpisodesErrors = {
-    /**
-     * Bad Request
-     */
-    400: ErrorModel;
-    /**
-     * Unauthorized
-     */
-    401: ErrorModel;
-    /**
-     * Forbidden
-     */
-    403: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
-};
-
-export type ListSituationAlertEpisodesError = ListSituationAlertEpisodesErrors[keyof ListSituationAlertEpisodesErrors];
-
-export type ListSituationAlertEpisodesResponses = {
-    /**
-     * OK
-     */
-    200: PaginatedResponseBodyAlertEpisode;
-};
-
-export type ListSituationAlertEpisodesResponse = ListSituationAlertEpisodesResponses[keyof ListSituationAlertEpisodesResponses];
 
 export type GetSituationBriefData = {
     body?: never;

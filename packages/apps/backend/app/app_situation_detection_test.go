@@ -21,7 +21,7 @@ func (s *BackendSuite) TestSituationDetection() {
 	requestCtx := s.T().Context()
 	api := ah.API(owner)
 	listSituations := api.Operation[oapiv1.ListSituationsRequest, oapiv1.ListSituationsResponse](oapiv1.ListSituations)
-	situation := func() oapiv1.Situation {
+	situation := func() oapiv1.SituationSummary {
 		response := listSituations.Call(requestCtx, oapiv1.ListSituationsRequest{})
 		s.Require().Len(response.Body.Data, 1)
 		return response.Body.Data[0]
@@ -37,14 +37,14 @@ func (s *BackendSuite) TestSituationDetection() {
 	deliver("checkout-errors", false)
 	candidate := situation()
 	s.Equal("candidate", candidate.Attributes.Stage)
-	s.Len(candidate.Attributes.Observations, 1)
+	s.Equal(1, candidate.Attributes.ObservationCount)
 
 	// A firing alert from a second definition on the same service joins it.
 	deliver("checkout-latency", false)
 	joined := situation()
 	s.Equal(candidate.Id, joined.Id)
 	s.Equal("candidate", joined.Attributes.Stage)
-	s.Len(joined.Attributes.Observations, 2)
+	s.Equal(2, joined.Attributes.ObservationCount)
 
 	// Once the collection window has passed, its deadline evaluation raises it on breadth.
 	ah.clock.Advance(situations.CollectionWindow)

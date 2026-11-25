@@ -3,6 +3,7 @@ package situations
 
 import (
 	"bytes"
+	"cmp"
 	"maps"
 	"slices"
 	"time"
@@ -11,8 +12,8 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	obsrc "github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/schema/schematypes"
-	ssa "github.com/rezible/rezible/ent/situationsignalattention"
 )
 
 // AlertFactsMaxInstances is the most active instances, with labels, described in an alert observation's facts.
@@ -21,7 +22,7 @@ const AlertFactsMaxInstances = 5
 // Seeds reports whether the observation may start a candidate: its severity is not info and its signal's
 // attention is not join-only.
 func Seeds(observation rez.SituationObservation) bool {
-	return observation.Severity != schematypes.SignalSeverityInfo && observation.SignalAttention != ssa.LevelJoinOnly
+	return observation.Severity != schematypes.SignalSeverityInfo && observation.SignalAttention != obsrc.AttentionLevelJoinOnly
 }
 
 // EligibleAt reports whether the observation may still be placed: it has not finished more than OneHopWindow
@@ -38,15 +39,11 @@ type RuntimeEntity struct {
 	Matching bool
 }
 
-// RuntimeEntities are the distinct entities of the observations' scopes, loaded with
-// ent.SituationObservationQuery.WithScopes, ordered by ID.
-func RuntimeEntities(observations []*ent.SituationObservation) []RuntimeEntity {
+// RuntimeEntities are the distinct entities of the observations' scopes, loaded with their entities and the
+// entities' knowledge entities, ordered by ID.
+func RuntimeEntities(scopes map[rez.SituationObservationRef]*ent.ObservationScope) []RuntimeEntity {
 	byID := make(map[uuid.UUID]*RuntimeEntity)
-	for _, observation := range observations {
-		scope := observation.Scope()
-		if scope == nil {
-			continue
-		}
+	for _, scope := range scopes {
 		for _, row := range scope.Edges.Entities {
 			// A merge committed between loading the scope rows and their entities hides the merged entity. The
 			// merge moved the row to the survivor, which the next read loads.
@@ -66,4 +63,22 @@ func RuntimeEntities(observations []*ent.SituationObservation) []RuntimeEntity {
 		entities = append(entities, *byID[id])
 	}
 	return entities
+}
+
+// NewestAlertObservations returns each observed alert's newest observed episode: the latest started, then the
+// lowest episode ID.
+func NewestAlertObservations(envelopes map[rez.SituationObservationRef]rez.SituationObservationEnvelope) []rez.SituationObservationEnvelope {
+	newest := make(map[uuid.UUID]rez.SituationObservationEnvelope)
+	for ref, envelope := range envelopes {
+		if ref.Kind() != schematypes.SituationObservationKindAlertEpisode {
+			continue
+		}
+		// An alert episode's source is its alert definition's.
+		alertID := envelope.Source.ID
+		current, seen := newest[alertID]
+		if !seen || cmp.Or(envelope.StartedAt.Compare(current.StartedAt), bytes.Compare(current.Ref.AlertEpisodeID[:], ref.AlertEpisodeID[:])) > 0 {
+			newest[alertID] = envelope
+		}
+	}
+	return slices.Collect(maps.Values(newest))
 }

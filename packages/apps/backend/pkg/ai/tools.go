@@ -361,7 +361,7 @@ var CountLogsTool = defineTool[ToolDefinition[CountLogsArgs, *CountLogsToolResul
 
 type (
 	ReadSignalMetricArgs struct {
-		Signal string `json:"signal" jsonschema:"description=The ref of one of the situation's alerts\\, as the introduction lists its observations"`
+		Signal string `json:"signal" jsonschema:"description=The ref of one of the situation's alerts: an observation ref from the introduction\\, or the ref of an alert entity the situation observes"`
 		Start  string `json:"start,omitempty" jsonschema:"description=Optional RFC 3339 start; within the provider read window and at most 6 hours before end; omitted starts 1 hour before the alert first fired"`
 		End    string `json:"end,omitempty" jsonschema:"description=Optional RFC 3339 end; within the provider read window; omitted ends when the alert ended\\, or now"`
 	}

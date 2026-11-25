@@ -11,7 +11,7 @@
 	const { definition }: Props = $props();
 
 	const attrs = $derived(definition.attributes);
-	const attention = $derived(attentionStatus(attrs.situationSignalAttention));
+	const attention = $derived(attentionStatus(attrs.attention));
 	const rosterName = $derived(attrs.roster?.attributes?.name);
 	const groupLabels = $derived(attrs.identityGroupLabels.join(", "));
 </script>

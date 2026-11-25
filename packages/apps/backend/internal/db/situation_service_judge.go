@@ -13,7 +13,6 @@ import (
 	"github.com/rezible/rezible/ent/predicate"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	sitjudg "github.com/rezible/rezible/ent/situationjudgment"
-	sitobs "github.com/rezible/rezible/ent/situationobservation"
 	rezai "github.com/rezible/rezible/pkg/ai"
 	"github.com/rezible/rezible/pkg/knowledgegraph"
 	"github.com/rezible/rezible/pkg/situations"
@@ -116,18 +115,19 @@ func (s *SituationService) applyModelJudgment(ctx context.Context, captured *can
 // loadJudgeContext loads what only the model judge reads: the situation's entities with their names and
 // properties, each member observation's stored runtime entities, the depends-on and adjacent relationships
 // among the entities.
-func (s *SituationService) loadJudgeContext(ctx context.Context, situationID uuid.UUID, input situations.EvaluationInput) (*situations.JudgeContext, error) {
+func (s *SituationService) loadJudgeContext(ctx context.Context, input situations.EvaluationInput) (*situations.JudgeContext, error) {
 	judgeContext := &situations.JudgeContext{
 		ObservationEntityIDs: make(map[rez.SituationObservationRef][]uuid.UUID, len(input.Members)),
 	}
-	queryMembers := s.db.Client(ctx).SituationObservation.Query().
-		Where(sitobs.SituationID(situationID)).
-		WithScopes()
-	members, membersErr := queryMembers.All(ctx)
-	if membersErr != nil {
-		return nil, fmt.Errorf("query situation observations: %w", membersErr)
+	refs := make([]rez.SituationObservationRef, len(input.Members))
+	for i, member := range input.Members {
+		refs[i] = member.Observation.Ref
 	}
-	entities := situations.RuntimeEntities(members)
+	scopes, scopesErr := s.LoadObservationScopes(ctx, refs)
+	if scopesErr != nil {
+		return nil, scopesErr
+	}
+	entities := situations.RuntimeEntities(scopes)
 	entityIDs := make([]uuid.UUID, 0, len(entities))
 	for _, runtimeEntity := range entities {
 		entity := runtimeEntity.Entity
@@ -143,16 +143,12 @@ func (s *SituationService) loadJudgeContext(ctx context.Context, situationID uui
 		entityIDs = append(entityIDs, entity.ID)
 	}
 
-	for _, member := range members {
-		scope := member.Scope()
-		if scope == nil {
-			continue
-		}
+	for ref, scope := range scopes {
 		observationEntityIDs := make([]uuid.UUID, len(scope.Edges.Entities))
 		for i, row := range scope.Edges.Entities {
 			observationEntityIDs[i] = row.KnowledgeEntityID
 		}
-		judgeContext.ObservationEntityIDs[member.Ref()] = observationEntityIDs
+		judgeContext.ObservationEntityIDs[ref] = observationEntityIDs
 	}
 
 	if len(entityIDs) > 0 {

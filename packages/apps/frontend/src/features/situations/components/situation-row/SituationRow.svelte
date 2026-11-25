@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Situation } from "$lib/api";
+	import type { SituationSummary } from "$lib/api";
 	import { Skeleton } from "$components/ui/skeleton";
 	import ListRow from "$components/common/list-row/ListRow.svelte";
 	import StatusBadge from "$components/common/status-badge/StatusBadge.svelte";
@@ -13,7 +13,7 @@
 	} from "$features/situations/lib/status";
 
 	type Props = {
-		situation: Situation;
+		situation: SituationSummary;
 		/** Render time, used only to decide the long-running marker. */
 		now?: number;
 		/** Latest investigation conclusion; shown in place of the summary when published. */
@@ -25,7 +25,7 @@
 	const attributes = $derived(situation.attributes);
 	const status = $derived(situationStatus(attributes));
 	const longRunning = $derived(longRunningStatus(attributes, now));
-	const observationCount = $derived(attributes.observations.length);
+	const observationCount = $derived(attributes.observationCount);
 	const linkedIncidentCount = $derived(attributes.linkedIncidentIds.length);
 	const times = $derived(situationSummaryTimes(attributes));
 	const summary = $derived(attributes.summary.trim());

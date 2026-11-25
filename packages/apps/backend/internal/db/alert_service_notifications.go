@@ -21,6 +21,7 @@ import (
 	ali "github.com/rezible/rezible/ent/alertinstance"
 	aie "github.com/rezible/rezible/ent/alertinstanceevent"
 	nev "github.com/rezible/rezible/ent/normalizedevent"
+	obsrc "github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/rezible/rezible/pkg/projections"
@@ -129,13 +130,29 @@ func (s *AlertService) RecordAlertInstance(ctx context.Context, params rez.Recor
 	})
 }
 
-// upsertAndLockAlertDefinition creates the definition from the notification if it does not exist, then locks it.
+// upsertAndLockAlertDefinition locks the definition for the notification's knowledge entity, creating it with
+// its observation source if it does not exist yet. When creation loses a concurrent upsert, the new source is
+// deleted in the same transaction, so no orphan remains.
 func (s *AlertService) upsertAndLockAlertDefinition(ctx context.Context, n *alertNotification) (*ent.AlertDefinition, error) {
+	existing, existingErr := s.lockAlertDefinition(ctx, ald.KnowledgeEntityID(n.definition.KnowledgeEntityID))
+	if existingErr == nil {
+		return existing, nil
+	}
+	if !ent.IsNotFound(existingErr) {
+		return nil, existingErr
+	}
+
 	timeoutSeconds := int(s.cfg.DefaultResolutionTimeout / time.Second)
 	if n.definition.ResolutionTimeoutSeconds != nil {
 		timeoutSeconds = *n.definition.ResolutionTimeoutSeconds
 	}
-	createDefinition := s.db.Client(ctx).AlertDefinition.Create().
+	client := s.db.Client(ctx)
+	source, sourceErr := client.ObservationSource.Create().SetKind(obsrc.KindAlertDefinition).Save(ctx)
+	if sourceErr != nil {
+		return nil, fmt.Errorf("create alert definition observation source: %w", sourceErr)
+	}
+	createDefinition := client.AlertDefinition.Create().
+		SetObservationSourceID(source.ID).
 		SetKnowledgeEntityID(n.definition.KnowledgeEntityID).
 		SetTitle(n.definition.Title).
 		SetDescription(n.definition.Description).
@@ -155,7 +172,16 @@ func (s *AlertService) upsertAndLockAlertDefinition(ctx context.Context, n *aler
 	if upsertErr != nil {
 		return nil, fmt.Errorf("upsert alert definition: %w", upsertErr)
 	}
-	return s.lockAlertDefinition(ctx, ald.ID(definitionID))
+	definition, lockErr := s.lockAlertDefinition(ctx, ald.ID(definitionID))
+	if lockErr != nil {
+		return nil, lockErr
+	}
+	if definition.ObservationSourceID != source.ID {
+		if deleteErr := client.ObservationSource.DeleteOneID(source.ID).Exec(ctx); deleteErr != nil {
+			return nil, fmt.Errorf("delete unused alert definition observation source: %w", deleteErr)
+		}
+	}
+	return definition, nil
 }
 
 // applyAlertDefinitionMetadata stores the notification's definition metadata; the caller checks it is the newest.

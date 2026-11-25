@@ -22,6 +22,8 @@ const (
 	FieldObservationGroupID = "observation_group_id"
 	// FieldAlertEpisodeID holds the string denoting the alert_episode_id field in the database.
 	FieldAlertEpisodeID = "alert_episode_id"
+	// FieldObservationSourceID holds the string denoting the observation_source_id field in the database.
+	FieldObservationSourceID = "observation_source_id"
 	// FieldAttachedAt holds the string denoting the attached_at field in the database.
 	FieldAttachedAt = "attached_at"
 	// FieldMatchExplanation holds the string denoting the match_explanation field in the database.
@@ -36,6 +38,8 @@ const (
 	EdgeObservationGroup = "observation_group"
 	// EdgeAlertEpisode holds the string denoting the alert_episode edge name in mutations.
 	EdgeAlertEpisode = "alert_episode"
+	// EdgeObservationSource holds the string denoting the observation_source edge name in mutations.
+	EdgeObservationSource = "observation_source"
 	// Table holds the table name of the situationobservation in the database.
 	Table = "situation_observations"
 	// TenantTable is the table that holds the tenant relation/edge.
@@ -66,6 +70,13 @@ const (
 	AlertEpisodeInverseTable = "alert_episodes"
 	// AlertEpisodeColumn is the table column denoting the alert_episode relation/edge.
 	AlertEpisodeColumn = "alert_episode_id"
+	// ObservationSourceTable is the table that holds the observation_source relation/edge.
+	ObservationSourceTable = "situation_observations"
+	// ObservationSourceInverseTable is the table name for the ObservationSource entity.
+	// It exists in this package in order to avoid circular dependency with the "observationsource" package.
+	ObservationSourceInverseTable = "observation_sources"
+	// ObservationSourceColumn is the table column denoting the observation_source relation/edge.
+	ObservationSourceColumn = "observation_source_id"
 )
 
 // Columns holds all SQL columns for situationobservation fields.
@@ -75,6 +86,7 @@ var Columns = []string{
 	FieldSituationID,
 	FieldObservationGroupID,
 	FieldAlertEpisodeID,
+	FieldObservationSourceID,
 	FieldAttachedAt,
 	FieldMatchExplanation,
 	FieldObservedRevision,
@@ -134,6 +146,11 @@ func ByAlertEpisodeID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAlertEpisodeID, opts...).ToFunc()
 }
 
+// ByObservationSourceID orders the results by the observation_source_id field.
+func ByObservationSourceID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldObservationSourceID, opts...).ToFunc()
+}
+
 // ByAttachedAt orders the results by the attached_at field.
 func ByAttachedAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAttachedAt, opts...).ToFunc()
@@ -176,6 +193,13 @@ func ByAlertEpisodeField(field string, opts ...sql.OrderTermOption) OrderOption 
 		sqlgraph.OrderByNeighborTerms(s, newAlertEpisodeStep(), sql.OrderByField(field, opts...))
 	}
 }
+
+// ByObservationSourceField orders the results by observation_source field.
+func ByObservationSourceField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newObservationSourceStep(), sql.OrderByField(field, opts...))
+	}
+}
 func newTenantStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
@@ -202,5 +226,12 @@ func newAlertEpisodeStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(AlertEpisodeInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.M2O, true, AlertEpisodeTable, AlertEpisodeColumn),
+	)
+}
+func newObservationSourceStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(ObservationSourceInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.M2O, false, ObservationSourceTable, ObservationSourceColumn),
 	)
 }

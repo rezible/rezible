@@ -10,10 +10,10 @@ import (
 	"github.com/google/uuid"
 
 	rez "github.com/rezible/rezible"
+	obsrc "github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	sit "github.com/rezible/rezible/ent/situation"
 	sitjudg "github.com/rezible/rezible/ent/situationjudgment"
-	ssa "github.com/rezible/rezible/ent/situationsignalattention"
 )
 
 // EvaluationInput is an unclosed situation's state as evaluation reads it, at one processing time.
@@ -26,8 +26,8 @@ type EvaluationInput struct {
 	HoldUntil *time.Time
 	Members   []Member
 	Incidents []LinkedIncident
-	// PriorOutcomes are by observation kind, then source; only judgment reads them.
-	PriorOutcomes map[schematypes.SituationObservationKind]map[uuid.UUID]schematypes.SituationPriorOutcomeFacts
+	// PriorOutcomes are by observation source; only judgment reads them.
+	PriorOutcomes map[uuid.UUID]schematypes.SituationPriorOutcomeFacts
 	// Latest is an unmuted candidate's latest judgment, if any.
 	Latest *LatestJudgment
 	// Context is set only when the model judge is about to be called.
@@ -140,7 +140,7 @@ func (in *EvaluationInput) Collecting() bool {
 }
 
 // StartsEarly reports whether an unmuted candidate past its collection window is investigated before it is
-// raised: one of its seeding observations is critical, has default attention and is still active.
+// raised: one of its seeding alerts is critical, has default attention and is still active.
 func (in *EvaluationInput) StartsEarly() bool {
 	if in.Raised || in.Muted || in.Collecting() {
 		return false
@@ -148,8 +148,9 @@ func (in *EvaluationInput) StartsEarly() bool {
 	return slices.ContainsFunc(in.Members, func(member Member) bool {
 		observation := member.Observation
 		return Seeds(observation) &&
+			observation.Alert != nil &&
 			observation.Severity == schematypes.SignalSeverityCritical &&
-			observation.SignalAttention == ssa.LevelDefault &&
+			observation.SignalAttention == obsrc.AttentionLevelDefault &&
 			observation.Active
 	})
 }
@@ -175,7 +176,7 @@ func (in *EvaluationInput) NextDeadline() *time.Time {
 		for _, member := range in.Members {
 			observation := member.Observation
 			alert := observation.Alert
-			if !Seeds(observation) || observation.SignalAttention != ssa.LevelDefault || alert == nil || !alert.Active {
+			if !Seeds(observation) || observation.SignalAttention != obsrc.AttentionLevelDefault || alert == nil || !alert.Active {
 				continue
 			}
 			active := time.Duration(alert.ActiveSeconds) * time.Second
@@ -196,6 +197,18 @@ func (in *EvaluationInput) NextDeadline() *time.Time {
 		}
 	}
 	return next
+}
+
+// priorOutcomes are the prior outcomes of the observation's source; nil without a source or outcomes.
+func (in *EvaluationInput) priorOutcomes(observation rez.SituationObservation) *schematypes.SituationPriorOutcomeFacts {
+	if observation.SourceID == nil {
+		return nil
+	}
+	outcomes, found := in.PriorOutcomes[*observation.SourceID]
+	if !found {
+		return nil
+	}
+	return &outcomes
 }
 
 // Facts describe the situation as of Now: its observations ordered by attachment then reference, and its
@@ -222,11 +235,11 @@ func (in *EvaluationInput) Facts() schematypes.SituationFacts {
 			Title:                   observation.Title,
 			SourceID:                observation.SourceID,
 			Seeding:                 Seeds(observation),
-			Attention:               string(observation.SignalAttention),
+			Attention:               string(cmp.Or(observation.SignalAttention, obsrc.AttentionLevelDefault)),
 			AttentionSetAt:          observation.SignalAttentionSetAt,
 			StartedAt:               observation.StartedAt,
 			FinishedAt:              observation.FinishedAt,
-			PriorOutcomes:           new(in.PriorOutcomes[kind][observation.SourceID]),
+			PriorOutcomes:           in.priorOutcomes(observation),
 			Alert:                   observation.Alert,
 		}
 		if in.Context != nil {

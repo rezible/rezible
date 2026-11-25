@@ -1155,6 +1155,82 @@ func (s *AiRuntimeSuite) TestSignalMetricRunsTheAlertExpression() {
 	})
 }
 
+// introduceAlerts introduces a situation observing an episode of each of the alerts, the first attached first.
+func (s *AiRuntimeSuite) introduceAlerts(ctx context.Context, f *signalMetricFixture, alerts map[uuid.UUID]uuid.UUID, order []uuid.UUID) rezai.InvestigationAgentIntroduction {
+	situation := &ent.Situation{Title: "Checkout errors", OpenedAt: f.openedAt}
+	envelopes := make(map[rez.SituationObservationRef]rez.SituationObservationEnvelope)
+	for index, alertID := range order {
+		member := &ent.SituationObservation{
+			ID:             uuid.New(),
+			AlertEpisodeID: new(alerts[alertID]),
+			AttachedAt:     f.openedAt.Add(time.Duration(index) * time.Minute),
+		}
+		situation.Edges.Observations = append(situation.Edges.Observations, member)
+		envelopes[member.Ref()] = rez.SituationObservationEnvelope{
+			Ref:       member.Ref(),
+			Title:     fmt.Sprintf("Alert %02d", index),
+			Source:    &rez.SituationObservationEnvelopeSource{ID: uuid.New(), EntityID: new(alertID)},
+			StartedAt: f.metric.StartedAt,
+		}
+	}
+	f.h.expectSituation(situation)
+	f.h.expectEnvelopes(envelopes)
+	f.h.situations.EXPECT().LoadObservationScopes(mock.Anything, mock.Anything).
+		Return(map[rez.SituationObservationRef]*ent.ObservationScope{}, nil)
+	f.h.expectOutputs(nil, 0, 0)
+	f.h.expectProviderReadContext(0, f.reader)
+	return s.introduction(ctx, f.h)
+}
+
+func (s *AiRuntimeSuite) TestSignalMetricReadsAnAlertLeftOutOfTheIntroduction() {
+	ctx := s.T().Context()
+	f := s.newSignalMetricFixture()
+	// The introduction decides which alerts can be read.
+	clear(f.h.invocation.situationAlerts)
+	alerts := map[uuid.UUID]uuid.UUID{f.alertID: f.episodeID}
+	order := []uuid.UUID{f.alertID}
+	for range introductionListLimit {
+		alertID := uuid.New()
+		alerts[alertID] = uuid.New()
+		order = append(order, alertID)
+	}
+
+	introduction := s.introduceAlerts(ctx, f, alerts, order)
+
+	s.Require().Len(introduction.Situation.Observations, introductionListLimit)
+	for _, observation := range introduction.Situation.Observations {
+		s.NotEqual(f.alertID.String(), observation.Ref, "the earliest attached alert is left out")
+	}
+	f.expectAlert(f.reader)
+	var started []rez.StartAgentProviderReadParams
+	f.h.providerReads.EXPECT().StartProviderRead(mock.Anything, mock.Anything).
+		RunAndReturn(func(_ context.Context, params rez.StartAgentProviderReadParams) (*ent.AgentProviderRead, int, error) {
+			started = append(started, params)
+			return &ent.AgentProviderRead{ID: uuid.New()}, 1, nil
+		})
+	f.h.providerReads.EXPECT().FinishProviderRead(mock.Anything, mock.Anything).Return(nil)
+
+	var result rezai.ReadSignalMetricToolResult
+	s.runInvestigationToolResult(ctx, f.h, rezai.ReadSignalMetricTool.Name(), f.args("", ""), &result)
+
+	s.Equal(f.alertID.String(), result.SignalRef, "the alert's episode is read")
+	s.Require().Len(started, 1)
+	s.Equal(f.alertID, started[0].SubjectEntityID, "the read is recorded against the alert")
+}
+
+func (s *AiRuntimeSuite) TestSignalMetricNotOfferedWithoutReadableAlerts() {
+	ctx := s.T().Context()
+	f := s.newSignalMetricFixture()
+	clear(f.h.invocation.situationAlerts)
+
+	introduction := s.introduceAlerts(ctx, f, nil, nil)
+
+	s.Require().NotNil(introduction.Situation)
+	for _, tool := range f.h.invocation.makeTools() {
+		s.NotEqual(rezai.ReadSignalMetricTool.Name(), tool.Name(), "a situation without a readable alert has no metric to read")
+	}
+}
+
 func (s *AiRuntimeSuite) TestSignalMetricFailuresAreRecordedReads() {
 	ctx := s.T().Context()
 	for name, readErr := range map[string]error{

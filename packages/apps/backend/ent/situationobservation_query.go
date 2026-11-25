@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/alertepisode"
 	"github.com/rezible/rezible/ent/internal"
+	"github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/predicate"
 	"github.com/rezible/rezible/ent/situation"
 	"github.com/rezible/rezible/ent/situationobservation"
@@ -26,15 +27,16 @@ import (
 // SituationObservationQuery is the builder for querying SituationObservation entities.
 type SituationObservationQuery struct {
 	config
-	ctx                  *QueryContext
-	order                []situationobservation.OrderOption
-	inters               []Interceptor
-	predicates           []predicate.SituationObservation
-	withTenant           *TenantQuery
-	withSituation        *SituationQuery
-	withObservationGroup *SituationObservationGroupQuery
-	withAlertEpisode     *AlertEpisodeQuery
-	modifiers            []func(*sql.Selector)
+	ctx                   *QueryContext
+	order                 []situationobservation.OrderOption
+	inters                []Interceptor
+	predicates            []predicate.SituationObservation
+	withTenant            *TenantQuery
+	withSituation         *SituationQuery
+	withObservationGroup  *SituationObservationGroupQuery
+	withAlertEpisode      *AlertEpisodeQuery
+	withObservationSource *ObservationSourceQuery
+	modifiers             []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
 	path func(context.Context) (*sql.Selector, error)
@@ -164,6 +166,31 @@ func (_q *SituationObservationQuery) QueryAlertEpisode() *AlertEpisodeQuery {
 		)
 		schemaConfig := _q.schemaConfig
 		step.To.Schema = schemaConfig.AlertEpisode
+		step.Edge.Schema = schemaConfig.SituationObservation
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryObservationSource chains the current query on the "observation_source" edge.
+func (_q *SituationObservationQuery) QueryObservationSource() *ObservationSourceQuery {
+	query := (&ObservationSourceClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(situationobservation.Table, situationobservation.FieldID, selector),
+			sqlgraph.To(observationsource.Table, observationsource.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, situationobservation.ObservationSourceTable, situationobservation.ObservationSourceColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.ObservationSource
 		step.Edge.Schema = schemaConfig.SituationObservation
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -358,15 +385,16 @@ func (_q *SituationObservationQuery) Clone() *SituationObservationQuery {
 		return nil
 	}
 	return &SituationObservationQuery{
-		config:               _q.config,
-		ctx:                  _q.ctx.Clone(),
-		order:                append([]situationobservation.OrderOption{}, _q.order...),
-		inters:               append([]Interceptor{}, _q.inters...),
-		predicates:           append([]predicate.SituationObservation{}, _q.predicates...),
-		withTenant:           _q.withTenant.Clone(),
-		withSituation:        _q.withSituation.Clone(),
-		withObservationGroup: _q.withObservationGroup.Clone(),
-		withAlertEpisode:     _q.withAlertEpisode.Clone(),
+		config:                _q.config,
+		ctx:                   _q.ctx.Clone(),
+		order:                 append([]situationobservation.OrderOption{}, _q.order...),
+		inters:                append([]Interceptor{}, _q.inters...),
+		predicates:            append([]predicate.SituationObservation{}, _q.predicates...),
+		withTenant:            _q.withTenant.Clone(),
+		withSituation:         _q.withSituation.Clone(),
+		withObservationGroup:  _q.withObservationGroup.Clone(),
+		withAlertEpisode:      _q.withAlertEpisode.Clone(),
+		withObservationSource: _q.withObservationSource.Clone(),
 		// clone intermediate query.
 		sql:       _q.sql.Clone(),
 		path:      _q.path,
@@ -415,6 +443,17 @@ func (_q *SituationObservationQuery) WithAlertEpisode(opts ...func(*AlertEpisode
 		opt(query)
 	}
 	_q.withAlertEpisode = query
+	return _q
+}
+
+// WithObservationSource tells the query-builder to eager-load the nodes that are connected to
+// the "observation_source" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *SituationObservationQuery) WithObservationSource(opts ...func(*ObservationSourceQuery)) *SituationObservationQuery {
+	query := (&ObservationSourceClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withObservationSource = query
 	return _q
 }
 
@@ -502,11 +541,12 @@ func (_q *SituationObservationQuery) sqlAll(ctx context.Context, hooks ...queryH
 	var (
 		nodes       = []*SituationObservation{}
 		_spec       = _q.querySpec()
-		loadedTypes = [4]bool{
+		loadedTypes = [5]bool{
 			_q.withTenant != nil,
 			_q.withSituation != nil,
 			_q.withObservationGroup != nil,
 			_q.withAlertEpisode != nil,
+			_q.withObservationSource != nil,
 		}
 	)
 	_spec.ScanValues = func(columns []string) ([]any, error) {
@@ -553,6 +593,12 @@ func (_q *SituationObservationQuery) sqlAll(ctx context.Context, hooks ...queryH
 	if query := _q.withAlertEpisode; query != nil {
 		if err := _q.loadAlertEpisode(ctx, query, nodes, nil,
 			func(n *SituationObservation, e *AlertEpisode) { n.Edges.AlertEpisode = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withObservationSource; query != nil {
+		if err := _q.loadObservationSource(ctx, query, nodes, nil,
+			func(n *SituationObservation, e *ObservationSource) { n.Edges.ObservationSource = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -681,6 +727,38 @@ func (_q *SituationObservationQuery) loadAlertEpisode(ctx context.Context, query
 	}
 	return nil
 }
+func (_q *SituationObservationQuery) loadObservationSource(ctx context.Context, query *ObservationSourceQuery, nodes []*SituationObservation, init func(*SituationObservation), assign func(*SituationObservation, *ObservationSource)) error {
+	ids := make([]uuid.UUID, 0, len(nodes))
+	nodeids := make(map[uuid.UUID][]*SituationObservation)
+	for i := range nodes {
+		if nodes[i].ObservationSourceID == nil {
+			continue
+		}
+		fk := *nodes[i].ObservationSourceID
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(observationsource.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "observation_source_id" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
 
 func (_q *SituationObservationQuery) sqlCount(ctx context.Context) (int, error) {
 	_spec := _q.querySpec()
@@ -723,6 +801,9 @@ func (_q *SituationObservationQuery) querySpec() *sqlgraph.QuerySpec {
 		}
 		if _q.withAlertEpisode != nil {
 			_spec.Node.AddColumnOnce(situationobservation.FieldAlertEpisodeID)
+		}
+		if _q.withObservationSource != nil {
+			_spec.Node.AddColumnOnce(situationobservation.FieldObservationSourceID)
 		}
 	}
 	if ps := _q.predicates; len(ps) > 0 {

@@ -91,15 +91,26 @@ func (h *investigationHarness) expectProviderReadContext(used int, installed ...
 
 // expectSituation makes the investigation's situation the given one, or none when nil.
 func (h *investigationHarness) expectSituation(situation *ent.Situation) {
-	params := rez.ListSituationsParams{
-		PageSize:        1,
-		InvestigationID: h.invocation.investigationID,
+	call := h.situations.EXPECT().GetInvestigationSituation(mock.Anything, h.invocation.investigationID)
+	if situation == nil {
+		call.Return(nil, &ent.NotFoundError{})
+		return
 	}
-	listed := &ent.ListResult[ent.Situation]{}
-	if situation != nil {
-		listed.Data = []*ent.Situation{situation}
-	}
-	h.situations.EXPECT().ListSituations(mock.Anything, params).Return(listed, nil)
+	call.Return(situation, nil)
+}
+
+// expectEnvelopes makes the situation's observations described by the given envelopes.
+func (h *investigationHarness) expectEnvelopes(envelopes map[rez.SituationObservationRef]rez.SituationObservationEnvelope) {
+	h.situations.EXPECT().LoadObservationEnvelopes(mock.Anything, mock.Anything).
+		RunAndReturn(func(_ context.Context, refs []rez.SituationObservationRef) (map[rez.SituationObservationRef]rez.SituationObservationEnvelope, error) {
+			described := make(map[rez.SituationObservationRef]rez.SituationObservationEnvelope, len(refs))
+			for _, ref := range refs {
+				if envelope, found := envelopes[ref]; found {
+					described[ref] = envelope
+				}
+			}
+			return described, nil
+		})
 }
 
 // expectOutputs makes the investigation's latest outputs one report, findings and hypotheses with the given totals.
@@ -187,8 +198,6 @@ func (s *AiRuntimeSuite) TestInvestigationIntroduction() {
 		member := &ent.ObservationScopeEntity{KnowledgeEntityID: entity.ID, Edges: ent.ObservationScopeEntityEdges{KnowledgeEntity: entity}}
 		scope.Edges.Entities = append(scope.Edges.Entities, member)
 	}
-	episode := &ent.AlertEpisode{Edges: ent.AlertEpisodeEdges{ObservationScope: scope}}
-	situation.Edges.Observations = []*ent.SituationObservation{{Edges: ent.SituationObservationEdges{AlertEpisode: episode}}}
 	firstListed := scope.Edges.Entities[29].Edges.KnowledgeEntity
 	entitiesByID := make(map[uuid.UUID]*ent.KnowledgeEntity)
 	for _, member := range scope.Edges.Entities {
@@ -231,8 +240,9 @@ func (s *AiRuntimeSuite) TestInvestigationIntroduction() {
 			return map[uuid.UUID][]rez.UnconfirmedMatch{firstListed.ID: {match}}, nil
 		})
 	// Observations attached later started earlier, so the most recently attached are listed newest-started first.
+	// The most recently attached has a source with no knowledge entity.
 	var alertEntityIDs, episodeIDs []uuid.UUID
-	observations := make(map[rez.SituationObservationRef]rez.SituationObservation)
+	envelopes := make(map[rez.SituationObservationRef]rez.SituationObservationEnvelope)
 	for index := range 30 {
 		alertEntityID := uuid.New()
 		alertEntityIDs = append(alertEntityIDs, alertEntityID)
@@ -243,24 +253,31 @@ func (s *AiRuntimeSuite) TestInvestigationIntroduction() {
 			AttachedAt:     openedAt.Add(time.Duration(index) * time.Minute),
 		}
 		situation.Edges.Observations = append(situation.Edges.Observations, member)
-		observations[member.Ref()] = rez.SituationObservation{
-			Ref:            member.Ref(),
-			Title:          fmt.Sprintf("CheckoutErrors %02d", index),
-			SourceEntityID: &alertEntityID,
-			Severity:       schematypes.SignalSeverityCritical,
-			StartedAt:      openedAt.Add(-time.Duration(index) * time.Minute),
-			Active:         true,
+		envelope := rez.SituationObservationEnvelope{
+			Ref:       member.Ref(),
+			Title:     fmt.Sprintf("CheckoutErrors %02d", index),
+			Source:    &rez.SituationObservationEnvelopeSource{ID: uuid.New(), EntityID: &alertEntityID},
+			Severity:  schematypes.SignalSeverityCritical,
+			StartedAt: openedAt.Add(-time.Duration(index) * time.Minute),
+			Active:    true,
 		}
+		if index == 29 {
+			envelope.Source.EntityID = nil
+		}
+		envelopes[member.Ref()] = envelope
 	}
-	var loaded []rez.SituationObservationRef
-	h.situations.EXPECT().LoadObservations(mock.Anything, mock.Anything, rez.LoadSituationObservationsOptions{}).
-		RunAndReturn(func(_ context.Context, refs []rez.SituationObservationRef, _ rez.LoadSituationObservationsOptions) (map[rez.SituationObservationRef]rez.SituationObservation, error) {
-			loaded = append(loaded, refs...)
-			listed := make(map[rez.SituationObservationRef]rez.SituationObservation, len(refs))
+	h.expectEnvelopes(envelopes)
+	// The earliest attached observation, left out of the listed observations, stores the entities.
+	stored := map[rez.SituationObservationRef]*ent.ObservationScope{situation.Edges.Observations[0].Ref(): scope}
+	h.situations.EXPECT().LoadObservationScopes(mock.Anything, mock.Anything).
+		RunAndReturn(func(_ context.Context, refs []rez.SituationObservationRef) (map[rez.SituationObservationRef]*ent.ObservationScope, error) {
+			scopes := make(map[rez.SituationObservationRef]*ent.ObservationScope)
 			for _, ref := range refs {
-				listed[ref] = observations[ref]
+				if scope, ok := stored[ref]; ok {
+					scopes[ref] = scope
+				}
 			}
-			return listed, nil
+			return scopes, nil
 		})
 	h.expectSituation(situation)
 	report := &ent.InvestigationReport{
@@ -278,13 +295,12 @@ func (s *AiRuntimeSuite) TestInvestigationIntroduction() {
 	s.Equal("Checkout is failing requests.", introduction.Situation.Summary)
 	s.Nil(introduction.Situation.ClosedAt)
 	s.Require().Len(introduction.Situation.Observations, introductionListLimit)
-	s.Len(loaded, introductionListLimit, "only the listed observations are loaded")
 	newest := introduction.Situation.Observations[0]
 	s.Equal(alertEntityIDs[5].String(), newest.Ref, "the most recently attached are listed newest-started first, by their source")
 	s.Equal("critical", newest.Severity)
-	s.Equal(alertEntityIDs[29].String(), introduction.Situation.Observations[introductionListLimit-1].Ref)
-	s.Len(h.invocation.situationAlerts, introductionListLimit, "the listed alerts' metrics can be read")
-	s.Equal(episodeIDs[5], h.invocation.situationAlerts[alertEntityIDs[5]], "an alert's metric is read from the episode the situation observes")
+	sourceless := introduction.Situation.Observations[introductionListLimit-1]
+	s.Equal("CheckoutErrors 29", sourceless.Name, "an observation whose source has no knowledge entity is listed")
+	s.Empty(sourceless.Ref)
 	s.Len(introduction.Situation.Entities, introductionListLimit)
 	s.Equal("service-00", introduction.Situation.Entities[0].Name, "entities are listed by name")
 	unconfirmed := []rezai.InvestigationUnconfirmedMatch{{Ref: otherName.ID.String(), Value: "checkout"}}
@@ -368,11 +384,10 @@ func (s *AiRuntimeSuite) TestInvestigationTools() {
 		"list_changes",
 		"search_logs",
 		"count_logs",
-		"read_signal_metric",
 		"publish_investigation_report",
 		"publish_investigation_finding",
 		"publish_investigation_hypothesis",
-	}, toolNames())
+	}, toolNames(), "without a situation there is no alert metric to read")
 
 	h.invocation.hasAssignedQuestion = true
 	s.Contains(toolNames(), "publish_investigation_answer")

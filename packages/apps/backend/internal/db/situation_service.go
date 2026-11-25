@@ -16,6 +16,7 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	inc "github.com/rezible/rezible/ent/incident"
 	"github.com/rezible/rezible/ent/predicate"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	"github.com/rezible/rezible/ent/sequencecounter"
@@ -125,21 +126,6 @@ func (s *SituationService) JobWorkers() []jobs.WorkerDefinition {
 	}
 }
 
-func (s *SituationService) withSituationMembership(query *ent.SituationQuery) *ent.SituationQuery {
-	return query.
-		WithMergedInto().
-		WithActions(func(q *ent.SituationActionQuery) {
-			q.Where(sitact.ActionEQ(sitact.ActionRaised)).Order(sitact.ByID())
-		}).
-		WithObservationGroups(func(q *ent.SituationObservationGroupQuery) {
-			q.Order(sitog.ByCreatedAt(), sitog.ByID())
-		}).
-		WithObservations(func(q *ent.SituationObservationQuery) {
-			q.Order(sitobs.ByAttachedAt(), sitobs.ByID()).
-				WithScopes()
-		})
-}
-
 // latestJudgment returns the situation's most recent judgment, or nil if it has none.
 func (s *SituationService) latestJudgment(ctx context.Context, situationID uuid.UUID) (*ent.SituationJudgment, error) {
 	queryLatest := s.db.Client(ctx).SituationJudgment.Query().
@@ -155,8 +141,15 @@ func (s *SituationService) latestJudgment(ctx context.Context, situationID uuid.
 	return latest, nil
 }
 
-func (s *SituationService) ListSituations(ctx context.Context, params rez.ListSituationsParams) (*ent.ListResult[ent.Situation], error) {
-	query := s.withSituationMembership(s.db.Client(ctx).Situation.Query()).
+func (s *SituationService) ListSituations(ctx context.Context, params rez.ListSituationsParams) (*ent.ListResult[rez.ListedSituation], error) {
+	query := s.db.Client(ctx).Situation.Query().
+		WithMergedInto().
+		WithIncidents(func(q *ent.IncidentQuery) {
+			q.Select(inc.FieldID)
+		}).
+		WithActions(func(q *ent.SituationActionQuery) {
+			q.Where(sitact.ActionEQ(sitact.ActionRaised)).Order(sitact.ByID())
+		}).
 		Order(sit.ByOpenedAt(params.GetOrder()), sit.ByID(params.GetOrder()))
 	if search := strings.TrimSpace(params.Search); search != "" {
 		matches := []predicate.Situation{sit.TitleContainsFold(search)}
@@ -191,15 +184,58 @@ func (s *SituationService) ListSituations(ctx context.Context, params rez.ListSi
 	if params.OpenedAfter != nil {
 		query.Where(sit.OpenedAtGTE(*params.OpenedAfter))
 	}
-	if params.InvestigationID != uuid.Nil {
-		query.Where(sit.InvestigationID(params.InvestigationID))
+	page, listErr := ent.DoListQuery[ent.Situation, *ent.SituationQuery](ctx, query, params.ListParams)
+	if listErr != nil {
+		return nil, listErr
 	}
-	return ent.DoListQuery[ent.Situation, *ent.SituationQuery](ctx, query, params.ListParams)
+	situationIDs := make([]uuid.UUID, len(page.Data))
+	for i, situation := range page.Data {
+		situationIDs[i] = situation.ID
+	}
+	counts, countErr := s.countObservations(ctx, situationIDs)
+	if countErr != nil {
+		return nil, countErr
+	}
+	listed := &ent.ListResult[rez.ListedSituation]{Page: page.Page, PageSize: page.PageSize, Total: page.Total}
+	for _, situation := range page.Data {
+		listed.Data = append(listed.Data, &rez.ListedSituation{Situation: situation, ObservationCount: counts[situation.ID]})
+	}
+	return listed, nil
+}
+
+// countObservations counts the observations of each situation. A situation with none is absent.
+func (s *SituationService) countObservations(ctx context.Context, situationIDs []uuid.UUID) (map[uuid.UUID]int, error) {
+	if len(situationIDs) == 0 {
+		return map[uuid.UUID]int{}, nil
+	}
+	countObservations := s.db.Client(ctx).SituationObservation.Query().
+		Where(sitobs.SituationIDIn(situationIDs...)).
+		GroupBy(sitobs.FieldSituationID).
+		Aggregate(ent.Count())
+	var rows []struct {
+		SituationID uuid.UUID `json:"situation_id"`
+		Count       int       `json:"count"`
+	}
+	if scanErr := countObservations.Scan(ctx, &rows); scanErr != nil {
+		return nil, fmt.Errorf("count situation observations: %w", scanErr)
+	}
+	counts := make(map[uuid.UUID]int, len(rows))
+	for _, row := range rows {
+		counts[row.SituationID] = row.Count
+	}
+	return counts, nil
 }
 
 func (s *SituationService) GetSituation(ctx context.Context, pred predicate.Situation) (*ent.Situation, error) {
-	query := s.withSituationMembership(s.db.Client(ctx).Situation.Query()).
+	query := s.db.Client(ctx).Situation.Query().
 		Where(pred).
+		WithMergedInto().
+		WithObservationGroups(func(q *ent.SituationObservationGroupQuery) {
+			q.Order(sitog.ByCreatedAt(), sitog.ByID())
+		}).
+		WithObservations(func(q *ent.SituationObservationQuery) {
+			q.Order(sitobs.ByAttachedAt(), sitobs.ByID())
+		}).
 		WithIncidents().
 		WithActions(func(q *ent.SituationActionQuery) {
 			q.Order(sitact.ByID())
@@ -219,6 +255,40 @@ func (s *SituationService) GetSituation(ctx context.Context, pred predicate.Situ
 		situation.Edges.Judgments = []*ent.SituationJudgment{latest}
 	}
 	return situation, nil
+}
+
+// DescribeSituation pairs each loaded observation, in its loaded order, with its envelope.
+func (s *SituationService) DescribeSituation(ctx context.Context, situation *ent.Situation) (*rez.SituationDetail, error) {
+	observations := situation.Edges.Observations
+	refs := make([]rez.SituationObservationRef, len(observations))
+	for i, observation := range observations {
+		refs[i] = observation.Ref()
+	}
+	envelopes, envelopesErr := s.LoadObservationEnvelopes(ctx, refs)
+	if envelopesErr != nil {
+		return nil, fmt.Errorf("load observation envelopes: %w", envelopesErr)
+	}
+	detail := &rez.SituationDetail{
+		Situation:    situation,
+		Observations: make([]rez.SituationDetailObservation, len(observations)),
+	}
+	for i, observation := range observations {
+		detail.Observations[i] = rez.SituationDetailObservation{
+			Observation: observation,
+			Envelope:    envelopes[observation.Ref()],
+		}
+	}
+	return detail, nil
+}
+
+func (s *SituationService) GetInvestigationSituation(ctx context.Context, investigationID uuid.UUID) (*ent.Situation, error) {
+	return s.db.Client(ctx).Situation.Query().
+		Where(sit.InvestigationID(investigationID)).
+		WithObservations(func(q *ent.SituationObservationQuery) {
+			q.Order(sitobs.ByAttachedAt(), sitobs.ByID())
+		}).
+		Order(sit.ByOpenedAt(sql.OrderDesc()), sit.ByID(sql.OrderDesc())).
+		First(ctx)
 }
 
 // ListSituationJudgments returns complete stored snapshots, newest first even when times tie.
@@ -266,7 +336,7 @@ func (s *SituationService) CreateSituation(ctx context.Context, params rez.Creat
 			return nil, fmt.Errorf("create situation: %w", createErr)
 		}
 
-		if observeErr := s.createObservations(ctx, created.ID, nil, ungrouped, "", now); observeErr != nil {
+		if observeErr := s.createObservations(ctx, created.ID, nil, ungrouped, observations, "", now); observeErr != nil {
 			return nil, observeErr
 		}
 		for _, group := range groups {
@@ -278,7 +348,7 @@ func (s *SituationService) CreateSituation(ctx context.Context, params rez.Creat
 			if groupErr != nil {
 				return nil, fmt.Errorf("create situation observation group: %w", groupErr)
 			}
-			if observeErr := s.createObservations(ctx, created.ID, &createdGroup.ID, group.Observations, "", now); observeErr != nil {
+			if observeErr := s.createObservations(ctx, created.ID, &createdGroup.ID, group.Observations, observations, "", now); observeErr != nil {
 				return nil, observeErr
 			}
 		}

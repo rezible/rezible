@@ -44,9 +44,9 @@ func (AlertDefinition) Fields() []ent.Field {
 			Comment("occurred_at of the notification whose metadata is stored"),
 		field.String("metadata_event_ref").
 			Comment("provider_event_ref of that notification, which breaks ties"),
-		field.UUID("situation_signal_attention_id", uuid.UUID{}).
-			Optional().
-			Nillable(),
+		field.UUID("observation_source_id", uuid.UUID{}).
+			Immutable().
+			Comment("The source its episodes are observed from; created with the definition"),
 	}
 }
 
@@ -54,15 +54,17 @@ func (AlertDefinition) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.From("playbooks", Playbook.Type).Ref("alert_definitions"),
 		edge.To("episodes", AlertEpisode.Type),
-		edge.To("situation_signal_attention", SituationSignalAttention.Type).
+		edge.To("observation_source", ObservationSource.Type).
+			Required().
 			Unique().
-			Field("situation_signal_attention_id"),
+			Immutable().
+			Field("observation_source_id"),
 	}
 }
 
 func (AlertDefinition) Indexes() []ent.Index {
 	return []ent.Index{
-		index.Fields("situation_signal_attention_id").Unique(),
+		index.Fields("observation_source_id").Unique(),
 	}
 }
 

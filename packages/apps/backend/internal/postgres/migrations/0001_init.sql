@@ -53,13 +53,13 @@ CREATE UNIQUE INDEX "agent_turn_input_message_unique" ON "agent_turns" ("tenant_
 -- create index "agentturn_tenant_id_agent_session_id_created_at" to table: "agent_turns"
 CREATE INDEX "agentturn_tenant_id_agent_session_id_created_at" ON "agent_turns" ("tenant_id", "agent_session_id", "created_at");
 -- create "alert_definitions" table
-CREATE TABLE "alert_definitions" ("id" uuid NOT NULL, "title" character varying NOT NULL, "description" character varying NULL, "definition" character varying NULL, "expression" character varying NULL, "expression_origin" character varying NULL, "resolution_timeout_seconds" bigint NOT NULL, "identity_group_labels" jsonb NULL, "metadata_observed_at" timestamptz NOT NULL, "metadata_event_ref" character varying NOT NULL, "tenant_id" bigint NOT NULL, "knowledge_entity_id" uuid NULL, "situation_signal_attention_id" uuid NULL, PRIMARY KEY ("id"));
+CREATE TABLE "alert_definitions" ("id" uuid NOT NULL, "title" character varying NOT NULL, "description" character varying NULL, "definition" character varying NULL, "expression" character varying NULL, "expression_origin" character varying NULL, "resolution_timeout_seconds" bigint NOT NULL, "identity_group_labels" jsonb NULL, "metadata_observed_at" timestamptz NOT NULL, "metadata_event_ref" character varying NOT NULL, "tenant_id" bigint NOT NULL, "knowledge_entity_id" uuid NULL, "observation_source_id" uuid NOT NULL, PRIMARY KEY ("id"));
 -- create index "alertdefinition_tenant_id" to table: "alert_definitions"
 CREATE INDEX "alertdefinition_tenant_id" ON "alert_definitions" ("tenant_id");
 -- create index "alertdefinition_tenant_id_knowledge_entity_id" to table: "alert_definitions"
 CREATE UNIQUE INDEX "alertdefinition_tenant_id_knowledge_entity_id" ON "alert_definitions" ("tenant_id", "knowledge_entity_id");
--- create index "alertdefinition_situation_signal_attention_id" to table: "alert_definitions"
-CREATE UNIQUE INDEX "alertdefinition_situation_signal_attention_id" ON "alert_definitions" ("situation_signal_attention_id");
+-- create index "alertdefinition_observation_source_id" to table: "alert_definitions"
+CREATE UNIQUE INDEX "alertdefinition_observation_source_id" ON "alert_definitions" ("observation_source_id");
 -- create "alert_episodes" table
 CREATE TABLE "alert_episodes" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "started_at" timestamptz NOT NULL, "closed_at" timestamptz NULL, "highest_severity" character varying NOT NULL DEFAULT 'unknown', "identity_group_labels" jsonb NULL, "alert_definition_id" uuid NOT NULL, "tenant_id" bigint NOT NULL, PRIMARY KEY ("id"));
 -- create index "alertepisode_tenant_id" to table: "alert_episodes"
@@ -454,6 +454,10 @@ CREATE INDEX "observationscopeentity_tenant_id" ON "observation_scope_entities" 
 CREATE UNIQUE INDEX "observationscopeentity_tenant_id_scope_id_knowledge_entity_id" ON "observation_scope_entities" ("tenant_id", "scope_id", "knowledge_entity_id");
 -- create index "observationscopeentity_tenant_id_knowledge_entity_id" to table: "observation_scope_entities"
 CREATE INDEX "observationscopeentity_tenant_id_knowledge_entity_id" ON "observation_scope_entities" ("tenant_id", "knowledge_entity_id");
+-- create "observation_sources" table
+CREATE TABLE "observation_sources" ("id" uuid NOT NULL, "kind" character varying NOT NULL, "attention_level" character varying NOT NULL DEFAULT 'default', "attention_set_at" timestamptz NULL, "tenant_id" bigint NOT NULL, "attention_set_by_user_id" uuid NULL, PRIMARY KEY ("id"));
+-- create index "observationsource_tenant_id" to table: "observation_sources"
+CREATE INDEX "observationsource_tenant_id" ON "observation_sources" ("tenant_id");
 -- create "oncall_handover_templates" table
 CREATE TABLE "oncall_handover_templates" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "contents" bytea NOT NULL, "is_default" boolean NOT NULL DEFAULT false, "tenant_id" bigint NOT NULL, PRIMARY KEY ("id"));
 -- create index "oncallhandovertemplate_tenant_id" to table: "oncall_handover_templates"
@@ -565,21 +569,19 @@ CREATE UNIQUE INDEX "situationnotice_tenant_id_situation_id_integration_id" ON "
 -- create index "situationnotice_integration_id_channel_id_created_at" to table: "situation_notices"
 CREATE INDEX "situationnotice_integration_id_channel_id_created_at" ON "situation_notices" ("integration_id", "channel_id", "created_at");
 -- create "situation_observations" table
-CREATE TABLE "situation_observations" ("id" uuid NOT NULL, "attached_at" timestamptz NOT NULL, "match_explanation" text NULL, "observed_revision" bigint NOT NULL DEFAULT 0, "alert_episode_id" uuid NULL, "tenant_id" bigint NOT NULL, "situation_id" uuid NOT NULL, "observation_group_id" uuid NULL, PRIMARY KEY ("id"), CONSTRAINT "situation_observation_exactly_one_reference" CHECK (num_nonnulls(alert_episode_id) = 1), CONSTRAINT "situation_observation_observed_revision_nonnegative" CHECK (observed_revision >= 0));
+CREATE TABLE "situation_observations" ("id" uuid NOT NULL, "attached_at" timestamptz NOT NULL, "match_explanation" text NULL, "observed_revision" bigint NOT NULL DEFAULT 0, "alert_episode_id" uuid NULL, "tenant_id" bigint NOT NULL, "situation_id" uuid NOT NULL, "observation_group_id" uuid NULL, "observation_source_id" uuid NULL, PRIMARY KEY ("id"), CONSTRAINT "situation_observation_exactly_one_reference" CHECK (num_nonnulls(alert_episode_id) = 1), CONSTRAINT "situation_observation_observed_revision_nonnegative" CHECK (observed_revision >= 0));
 -- create index "situationobservation_tenant_id" to table: "situation_observations"
 CREATE INDEX "situationobservation_tenant_id" ON "situation_observations" ("tenant_id");
 -- create index "situationobservation_tenant_id_situation_id_alert_episode_id" to table: "situation_observations"
 CREATE UNIQUE INDEX "situationobservation_tenant_id_situation_id_alert_episode_id" ON "situation_observations" ("tenant_id", "situation_id", "alert_episode_id");
 -- create index "situationobservation_tenant_id_alert_episode_id" to table: "situation_observations"
 CREATE INDEX "situationobservation_tenant_id_alert_episode_id" ON "situation_observations" ("tenant_id", "alert_episode_id");
+-- create index "situationobservation_tenant_id_observation_source_id" to table: "situation_observations"
+CREATE INDEX "situationobservation_tenant_id_observation_source_id" ON "situation_observations" ("tenant_id", "observation_source_id");
 -- create "situation_observation_groups" table
 CREATE TABLE "situation_observation_groups" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "title" character varying NOT NULL, "body" text NULL, "tenant_id" bigint NOT NULL, "situation_id" uuid NOT NULL, PRIMARY KEY ("id"));
 -- create index "situationobservationgroup_tenant_id" to table: "situation_observation_groups"
 CREATE INDEX "situationobservationgroup_tenant_id" ON "situation_observation_groups" ("tenant_id");
--- create "situation_signal_attentions" table
-CREATE TABLE "situation_signal_attentions" ("id" uuid NOT NULL, "level" character varying NOT NULL DEFAULT 'default', "set_at" timestamptz NOT NULL, "tenant_id" bigint NOT NULL, "set_by_user_id" uuid NULL, PRIMARY KEY ("id"));
--- create index "situationsignalattention_tenant_id" to table: "situation_signal_attentions"
-CREATE INDEX "situationsignalattention_tenant_id" ON "situation_signal_attentions" ("tenant_id");
 -- create "system_analyses" table
 CREATE TABLE "system_analyses" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "reference_time" timestamptz NULL, "tenant_id" bigint NOT NULL, "scope_entity_id" uuid NULL, "subject_entity_id" uuid NULL, PRIMARY KEY ("id"));
 -- create index "systemanalysis_tenant_id" to table: "system_analyses"
@@ -741,7 +743,7 @@ ALTER TABLE "agent_session_bindings" ADD CONSTRAINT "agent_session_bindings_agen
 -- modify "agent_turns" table
 ALTER TABLE "agent_turns" ADD CONSTRAINT "agent_turns_agent_sessions_turns" FOREIGN KEY ("agent_session_id") REFERENCES "agent_sessions" ("id") ON DELETE NO ACTION, ADD CONSTRAINT "agent_turns_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE, ADD CONSTRAINT "agent_turns_agent_messages_input_message" FOREIGN KEY ("input_message_id") REFERENCES "agent_messages" ("id") ON DELETE SET NULL;
 -- modify "alert_definitions" table
-ALTER TABLE "alert_definitions" ADD CONSTRAINT "alert_definitions_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE, ADD CONSTRAINT "alert_definitions_knowledge_entities_knowledge_entity" FOREIGN KEY ("knowledge_entity_id") REFERENCES "knowledge_entities" ("id") ON DELETE SET NULL, ADD CONSTRAINT "alert_definitions_situation_si_54a9b6b2ff32fbaefab626ae358862d7" FOREIGN KEY ("situation_signal_attention_id") REFERENCES "situation_signal_attentions" ("id") ON DELETE SET NULL;
+ALTER TABLE "alert_definitions" ADD CONSTRAINT "alert_definitions_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE, ADD CONSTRAINT "alert_definitions_knowledge_entities_knowledge_entity" FOREIGN KEY ("knowledge_entity_id") REFERENCES "knowledge_entities" ("id") ON DELETE SET NULL, ADD CONSTRAINT "alert_definitions_observation_sources_observation_source" FOREIGN KEY ("observation_source_id") REFERENCES "observation_sources" ("id") ON DELETE NO ACTION;
 -- modify "alert_episodes" table
 ALTER TABLE "alert_episodes" ADD CONSTRAINT "alert_episodes_alert_definitions_episodes" FOREIGN KEY ("alert_definition_id") REFERENCES "alert_definitions" ("id") ON DELETE NO ACTION, ADD CONSTRAINT "alert_episodes_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE;
 -- modify "alert_feedbacks" table
@@ -852,6 +854,8 @@ ALTER TABLE "normalized_event_projection_entities" ADD CONSTRAINT "normalized_ev
 ALTER TABLE "observation_scopes" ADD CONSTRAINT "observation_scopes_alert_episodes_observation_scope" FOREIGN KEY ("alert_episode_id") REFERENCES "alert_episodes" ("id") ON DELETE CASCADE, ADD CONSTRAINT "observation_scopes_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE;
 -- modify "observation_scope_entities" table
 ALTER TABLE "observation_scope_entities" ADD CONSTRAINT "observation_scope_entities_observation_scopes_entities" FOREIGN KEY ("scope_id") REFERENCES "observation_scopes" ("id") ON DELETE CASCADE, ADD CONSTRAINT "observation_scope_entities_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE, ADD CONSTRAINT "observation_scope_entities_knowledge_entities_knowledge_entity" FOREIGN KEY ("knowledge_entity_id") REFERENCES "knowledge_entities" ("id") ON DELETE NO ACTION;
+-- modify "observation_sources" table
+ALTER TABLE "observation_sources" ADD CONSTRAINT "observation_sources_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE, ADD CONSTRAINT "observation_sources_users_attention_set_by_user" FOREIGN KEY ("attention_set_by_user_id") REFERENCES "users" ("id") ON DELETE SET NULL;
 -- modify "oncall_handover_templates" table
 ALTER TABLE "oncall_handover_templates" ADD CONSTRAINT "oncall_handover_templates_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE;
 -- modify "oncall_rosters" table
@@ -889,11 +893,9 @@ ALTER TABLE "situation_judgments" ADD CONSTRAINT "situation_judgments_tenants_te
 -- modify "situation_notices" table
 ALTER TABLE "situation_notices" ADD CONSTRAINT "situation_notices_situations_notices" FOREIGN KEY ("situation_id") REFERENCES "situations" ("id") ON DELETE CASCADE, ADD CONSTRAINT "situation_notices_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE, ADD CONSTRAINT "situation_notices_integrations_integration" FOREIGN KEY ("integration_id") REFERENCES "integrations" ("id") ON DELETE CASCADE;
 -- modify "situation_observations" table
-ALTER TABLE "situation_observations" ADD CONSTRAINT "situation_observations_alert_episodes_situation_observations" FOREIGN KEY ("alert_episode_id") REFERENCES "alert_episodes" ("id") ON DELETE CASCADE, ADD CONSTRAINT "situation_observations_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE, ADD CONSTRAINT "situation_observations_situations_situation" FOREIGN KEY ("situation_id") REFERENCES "situations" ("id") ON DELETE NO ACTION, ADD CONSTRAINT "situation_observations_situati_fbde1b1cd106e65a22d7be74283bebfc" FOREIGN KEY ("observation_group_id") REFERENCES "situation_observation_groups" ("id") ON DELETE SET NULL;
+ALTER TABLE "situation_observations" ADD CONSTRAINT "situation_observations_alert_episodes_situation_observations" FOREIGN KEY ("alert_episode_id") REFERENCES "alert_episodes" ("id") ON DELETE CASCADE, ADD CONSTRAINT "situation_observations_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE, ADD CONSTRAINT "situation_observations_situations_situation" FOREIGN KEY ("situation_id") REFERENCES "situations" ("id") ON DELETE NO ACTION, ADD CONSTRAINT "situation_observations_situati_fbde1b1cd106e65a22d7be74283bebfc" FOREIGN KEY ("observation_group_id") REFERENCES "situation_observation_groups" ("id") ON DELETE SET NULL, ADD CONSTRAINT "situation_observations_observation_sources_observation_source" FOREIGN KEY ("observation_source_id") REFERENCES "observation_sources" ("id") ON DELETE NO ACTION;
 -- modify "situation_observation_groups" table
 ALTER TABLE "situation_observation_groups" ADD CONSTRAINT "situation_observation_groups_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE, ADD CONSTRAINT "situation_observation_groups_situations_situation" FOREIGN KEY ("situation_id") REFERENCES "situations" ("id") ON DELETE NO ACTION;
--- modify "situation_signal_attentions" table
-ALTER TABLE "situation_signal_attentions" ADD CONSTRAINT "situation_signal_attentions_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE, ADD CONSTRAINT "situation_signal_attentions_users_set_by_user" FOREIGN KEY ("set_by_user_id") REFERENCES "users" ("id") ON DELETE SET NULL;
 -- modify "system_analyses" table
 ALTER TABLE "system_analyses" ADD CONSTRAINT "system_analyses_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE, ADD CONSTRAINT "system_analyses_knowledge_entities_scope_entity" FOREIGN KEY ("scope_entity_id") REFERENCES "knowledge_entities" ("id") ON DELETE SET NULL, ADD CONSTRAINT "system_analyses_knowledge_entities_subject_entity" FOREIGN KEY ("subject_entity_id") REFERENCES "knowledge_entities" ("id") ON DELETE SET NULL;
 -- modify "system_analysis_entities" table

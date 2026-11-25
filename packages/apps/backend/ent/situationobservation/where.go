@@ -77,6 +77,11 @@ func AlertEpisodeID(v uuid.UUID) predicate.SituationObservation {
 	return predicate.SituationObservation(sql.FieldEQ(FieldAlertEpisodeID, v))
 }
 
+// ObservationSourceID applies equality check predicate on the "observation_source_id" field. It's identical to ObservationSourceIDEQ.
+func ObservationSourceID(v uuid.UUID) predicate.SituationObservation {
+	return predicate.SituationObservation(sql.FieldEQ(FieldObservationSourceID, v))
+}
+
 // AttachedAt applies equality check predicate on the "attached_at" field. It's identical to AttachedAtEQ.
 func AttachedAt(v time.Time) predicate.SituationObservation {
 	return predicate.SituationObservation(sql.FieldEQ(FieldAttachedAt, v))
@@ -190,6 +195,36 @@ func AlertEpisodeIDIsNil() predicate.SituationObservation {
 // AlertEpisodeIDNotNil applies the NotNil predicate on the "alert_episode_id" field.
 func AlertEpisodeIDNotNil() predicate.SituationObservation {
 	return predicate.SituationObservation(sql.FieldNotNull(FieldAlertEpisodeID))
+}
+
+// ObservationSourceIDEQ applies the EQ predicate on the "observation_source_id" field.
+func ObservationSourceIDEQ(v uuid.UUID) predicate.SituationObservation {
+	return predicate.SituationObservation(sql.FieldEQ(FieldObservationSourceID, v))
+}
+
+// ObservationSourceIDNEQ applies the NEQ predicate on the "observation_source_id" field.
+func ObservationSourceIDNEQ(v uuid.UUID) predicate.SituationObservation {
+	return predicate.SituationObservation(sql.FieldNEQ(FieldObservationSourceID, v))
+}
+
+// ObservationSourceIDIn applies the In predicate on the "observation_source_id" field.
+func ObservationSourceIDIn(vs ...uuid.UUID) predicate.SituationObservation {
+	return predicate.SituationObservation(sql.FieldIn(FieldObservationSourceID, vs...))
+}
+
+// ObservationSourceIDNotIn applies the NotIn predicate on the "observation_source_id" field.
+func ObservationSourceIDNotIn(vs ...uuid.UUID) predicate.SituationObservation {
+	return predicate.SituationObservation(sql.FieldNotIn(FieldObservationSourceID, vs...))
+}
+
+// ObservationSourceIDIsNil applies the IsNil predicate on the "observation_source_id" field.
+func ObservationSourceIDIsNil() predicate.SituationObservation {
+	return predicate.SituationObservation(sql.FieldIsNull(FieldObservationSourceID))
+}
+
+// ObservationSourceIDNotNil applies the NotNil predicate on the "observation_source_id" field.
+func ObservationSourceIDNotNil() predicate.SituationObservation {
+	return predicate.SituationObservation(sql.FieldNotNull(FieldObservationSourceID))
 }
 
 // AttachedAtEQ applies the EQ predicate on the "attached_at" field.
@@ -454,6 +489,35 @@ func HasAlertEpisodeWith(preds ...predicate.AlertEpisode) predicate.SituationObs
 		step := newAlertEpisodeStep()
 		schemaConfig := internal.SchemaConfigFromContext(s.Context())
 		step.To.Schema = schemaConfig.AlertEpisode
+		step.Edge.Schema = schemaConfig.SituationObservation
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasObservationSource applies the HasEdge predicate on the "observation_source" edge.
+func HasObservationSource() predicate.SituationObservation {
+	return predicate.SituationObservation(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, ObservationSourceTable, ObservationSourceColumn),
+		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.ObservationSource
+		step.Edge.Schema = schemaConfig.SituationObservation
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasObservationSourceWith applies the HasEdge predicate on the "observation_source" edge with a given conditions (other predicates).
+func HasObservationSourceWith(preds ...predicate.ObservationSource) predicate.SituationObservation {
+	return predicate.SituationObservation(func(s *sql.Selector) {
+		step := newObservationSourceStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.ObservationSource
 		step.Edge.Schema = schemaConfig.SituationObservation
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {

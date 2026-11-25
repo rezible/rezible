@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	obsrc "github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	sitjudg "github.com/rezible/rezible/ent/situationjudgment"
-	ssa "github.com/rezible/rezible/ent/situationsignalattention"
 )
 
 // activeAlert is a default-attention seeding alert from its own source, active for the given time, with
@@ -20,9 +20,9 @@ func activeAlert(ref string, active time.Duration) schematypes.SituationObservat
 		Ref:                     ref,
 		SituationObservationRef: schematypes.SituationObservationRef{AlertEpisodeID: uuid.New()},
 		Kind:                    schematypes.SituationObservationKindAlertEpisode,
-		SourceID:                uuid.New(),
+		SourceID:                new(uuid.New()),
 		Seeding:                 true,
-		Attention:               string(ssa.LevelDefault),
+		Attention:               string(obsrc.AttentionLevelDefault),
 		Alert: &schematypes.SituationAlertFacts{
 			Active:              true,
 			ActiveGroupCount:    1,
@@ -45,8 +45,13 @@ func withAlert(observation schematypes.SituationObservationFacts, edit func(*sch
 	return observation
 }
 
-func withAttention(observation schematypes.SituationObservationFacts, level ssa.Level) schematypes.SituationObservationFacts {
+func withAttention(observation schematypes.SituationObservationFacts, level obsrc.AttentionLevel) schematypes.SituationObservationFacts {
 	observation.Attention = string(level)
+	return observation
+}
+
+func withoutSource(observation schematypes.SituationObservationFacts) schematypes.SituationObservationFacts {
+	observation.SourceID = nil
 	return observation
 }
 
@@ -167,7 +172,7 @@ func TestCheckReasons(t *testing.T) {
 		},
 		{
 			name:         "watch-only critical alert before sufficient history stays unmet",
-			observations: []schematypes.SituationObservationFacts{withAttention(withAlert(activeAlert("o1", PersistenceNoBaselineCritical), insufficientHistory(schematypes.SignalSeverityCritical)), ssa.LevelWatchOnly)},
+			observations: []schematypes.SituationObservationFacts{withAttention(withAlert(activeAlert("o1", PersistenceNoBaselineCritical), insufficientHistory(schematypes.SignalSeverityCritical)), obsrc.AttentionLevelWatchOnly)},
 			expect:       map[schematypes.SituationRaiseReason]expectation{schematypes.SituationRaiseReasonPersistence: {}},
 		},
 		{
@@ -187,20 +192,28 @@ func TestCheckReasons(t *testing.T) {
 		},
 		{
 			name:         "the watch-only gate leaves a lone watch-only source unmet",
-			observations: []schematypes.SituationObservationFacts{withAttention(withPastIncident(activeAlert("o1", time.Minute)), ssa.LevelWatchOnly)},
+			observations: []schematypes.SituationObservationFacts{withAttention(withPastIncident(activeAlert("o1", time.Minute)), obsrc.AttentionLevelWatchOnly)},
 			expect:       map[schematypes.SituationRaiseReason]expectation{schematypes.SituationRaiseReasonPastIncident: {}},
 		},
 		{
 			name: "two watch-only sources pass the gate",
 			observations: []schematypes.SituationObservationFacts{
-				withAttention(activeAlert("o1", time.Minute), ssa.LevelWatchOnly),
-				withAttention(activeAlert("o2", time.Minute), ssa.LevelWatchOnly),
+				withAttention(activeAlert("o1", time.Minute), obsrc.AttentionLevelWatchOnly),
+				withAttention(activeAlert("o2", time.Minute), obsrc.AttentionLevelWatchOnly),
 			},
 			expect: map[schematypes.SituationRaiseReason]expectation{schematypes.SituationRaiseReasonBreadth: {met: true}},
 		},
 		{
+			name: "watch-only observations without a source share none and stay gated",
+			observations: []schematypes.SituationObservationFacts{
+				withoutSource(withAttention(activeAlert("o1", time.Minute), obsrc.AttentionLevelWatchOnly)),
+				withoutSource(withAttention(activeAlert("o2", time.Minute), obsrc.AttentionLevelWatchOnly)),
+			},
+			expect: map[schematypes.SituationRaiseReason]expectation{schematypes.SituationRaiseReasonBreadth: {}},
+		},
+		{
 			name:         "the watch-only gate keeps a linked incident",
-			observations: []schematypes.SituationObservationFacts{withAttention(activeAlert("o1", time.Minute), ssa.LevelWatchOnly)},
+			observations: []schematypes.SituationObservationFacts{withAttention(activeAlert("o1", time.Minute), obsrc.AttentionLevelWatchOnly)},
 			incidents:    1,
 			expect:       map[schematypes.SituationRaiseReason]expectation{schematypes.SituationRaiseReasonLinkedIncident: {met: true, hard: true}},
 		},
@@ -304,7 +317,7 @@ func TestFingerprint(t *testing.T) {
 		{"an incident resolution", func(facts *schematypes.SituationFacts) { facts.LinkedIncidents[0].ResolvedAt = new(evaluationNow) }, true},
 		{"a finished observation", func(facts *schematypes.SituationFacts) { facts.Observations[0].FinishedAt = new(evaluationNow) }, true},
 		{"a changed attention level", func(facts *schematypes.SituationFacts) {
-			facts.Observations[1] = withAttention(facts.Observations[1], ssa.LevelWatchOnly)
+			facts.Observations[1] = withAttention(facts.Observations[1], obsrc.AttentionLevelWatchOnly)
 		}, true},
 		{"another linked incident", func(facts *schematypes.SituationFacts) {
 			facts.LinkedIncidents = append(facts.LinkedIncidents, schematypes.SituationIncidentFacts{ID: uuid.New()})

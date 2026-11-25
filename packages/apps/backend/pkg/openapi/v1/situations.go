@@ -58,28 +58,39 @@ type (
 	}
 
 	SituationAttributes struct {
-		Reference                     string                      `json:"reference"`
-		Title                         string                      `json:"title"`
-		Summary                       string                      `json:"summary"`
-		Stage                         string                      `json:"stage" enum:"candidate,raised,closed"`
-		OpenedAt                      time.Time                   `json:"openedAt"`
-		CreatedAt                     time.Time                   `json:"createdAt" doc:"When watching began"`
-		RaisedBy                      *SituationRaisedBy          `json:"raisedBy,omitempty"`
-		RaisedAt                      *time.Time                  `json:"raisedAt,omitempty"`
-		MutedAt                       *time.Time                  `json:"mutedAt,omitempty"`
-		MuteReason                    *string                     `json:"muteReason,omitempty" enum:"not_noteworthy,expected"`
-		HoldUntil                     *time.Time                  `json:"holdUntil,omitempty"`
-		ClosedAt                      *time.Time                  `json:"closedAt,omitempty"`
-		CloseReason                   *string                     `json:"closeReason,omitempty" enum:"closed,stabilized,expired,merged,dismissed"`
-		MergedInto                    *SituationMergeTarget       `json:"mergedInto,omitempty" doc:"Set when the situation was merged"`
-		UpdatedAt                     time.Time                   `json:"updatedAt"`
-		LinkedIncidentIds             []uuid.UUID                 `json:"linkedIncidentIds"`
-		InvestigationId               *uuid.UUID                  `json:"investigationId,omitempty"`
-		InvestigationNotStartedReason *string                     `json:"investigationNotStartedReason,omitempty" enum:"automatic_limit,budget" doc:"Why it was raised without an investigation; set only while it has none"`
-		Observations                  []SituationObservation      `json:"observations"`
-		ObservationGroups             []SituationObservationGroup `json:"observationGroups"`
-		LatestJudgment                *SituationJudgment          `json:"latestJudgment,omitempty" doc:"Set when getting one situation"`
-		Notices                       []SituationNotice           `json:"notices"`
+		SituationSummaryAttributes
+		Observations      []SituationObservation      `json:"observations"`
+		ObservationGroups []SituationObservationGroup `json:"observationGroups"`
+		LatestJudgment    *SituationJudgment          `json:"latestJudgment,omitempty" doc:"Set when getting one situation"`
+		Notices           []SituationNotice           `json:"notices"`
+	}
+
+	// SituationSummary is a situation as listed: its observations are counted, not included.
+	SituationSummary struct {
+		Id         uuid.UUID                  `json:"id"`
+		Attributes SituationSummaryAttributes `json:"attributes"`
+	}
+
+	SituationSummaryAttributes struct {
+		Reference                     string                `json:"reference"`
+		Title                         string                `json:"title"`
+		Summary                       string                `json:"summary"`
+		Stage                         string                `json:"stage" enum:"candidate,raised,closed"`
+		OpenedAt                      time.Time             `json:"openedAt"`
+		CreatedAt                     time.Time             `json:"createdAt" doc:"When watching began"`
+		RaisedBy                      *SituationRaisedBy    `json:"raisedBy,omitempty"`
+		RaisedAt                      *time.Time            `json:"raisedAt,omitempty"`
+		MutedAt                       *time.Time            `json:"mutedAt,omitempty"`
+		MuteReason                    *string               `json:"muteReason,omitempty" enum:"not_noteworthy,expected"`
+		HoldUntil                     *time.Time            `json:"holdUntil,omitempty"`
+		ClosedAt                      *time.Time            `json:"closedAt,omitempty"`
+		CloseReason                   *string               `json:"closeReason,omitempty" enum:"closed,stabilized,expired,merged,dismissed"`
+		MergedInto                    *SituationMergeTarget `json:"mergedInto,omitempty" doc:"Set when the situation was merged"`
+		UpdatedAt                     time.Time             `json:"updatedAt"`
+		LinkedIncidentIds             []uuid.UUID           `json:"linkedIncidentIds"`
+		InvestigationId               *uuid.UUID            `json:"investigationId,omitempty"`
+		InvestigationNotStartedReason *string               `json:"investigationNotStartedReason,omitempty" enum:"automatic_limit,budget" doc:"Why it was raised without an investigation; set only while it has none"`
+		ObservationCount              int                   `json:"observationCount"`
 	}
 
 	// SituationMergeTarget is the situation a merged situation was merged into.
@@ -143,11 +154,31 @@ type (
 	}
 
 	SituationObservation struct {
-		Id                 uuid.UUID  `json:"id"`
-		ObservationGroupId *uuid.UUID `json:"observationGroupId,omitempty"`
-		AlertEpisodeId     *uuid.UUID `json:"alertEpisodeId,omitempty"`
-		AttachedAt         time.Time  `json:"attachedAt"`
-		MatchExplanation   string     `json:"matchExplanation,omitempty"`
+		Id                 uuid.UUID                   `json:"id"`
+		ObservationGroupId *uuid.UUID                  `json:"observationGroupId,omitempty"`
+		AttachedAt         time.Time                   `json:"attachedAt"`
+		MatchExplanation   string                      `json:"matchExplanation,omitempty"`
+		Kind               string                      `json:"kind" enum:"alert_episode"`
+		RefId              uuid.UUID                   `json:"refId" doc:"The ID of what the observation is of, within its kind"`
+		Title              string                      `json:"title"`
+		Source             *SituationObservationSource `json:"source,omitempty" doc:"The observation source that produced it; absent for a one-off observation"`
+		Severity           string                      `json:"severity" enum:"unknown,info,warning,critical"`
+		Active             bool                        `json:"active"`
+		StartedAt          time.Time                   `json:"startedAt"`
+		FinishedAt         *time.Time                  `json:"finishedAt,omitempty"`
+		Environments       []string                    `json:"environments" doc:"The normalized names of the environments it was seen in"`
+		Summary            string                      `json:"summary" doc:"One line describing its latest state"`
+		Link               *SituationObservationLink   `json:"link,omitempty" doc:"The page describing its kind-specific detail"`
+	}
+
+	SituationObservationSource struct {
+		Id        uuid.UUID                  `json:"id"`
+		Attention ObservationSourceAttention `json:"attention"`
+	}
+
+	SituationObservationLink struct {
+		Kind string    `json:"kind" enum:"alert_definition"`
+		Id   uuid.UUID `json:"id"`
 	}
 )
 
@@ -171,18 +202,60 @@ func SituationObservationGroupFromEnt(g *ent.SituationObservationGroup) Situatio
 	return SituationObservationGroup{Id: g.ID, Attributes: attrs}
 }
 
-func SituationObservationFromEnt(o *ent.SituationObservation) SituationObservation {
-	return SituationObservation{
+func SituationObservationFromRez(described rez.SituationDetailObservation) SituationObservation {
+	o := described.Observation
+	envelope := described.Envelope
+	observation := SituationObservation{
 		Id:                 o.ID,
 		ObservationGroupId: o.ObservationGroupID,
-		AlertEpisodeId:     o.AlertEpisodeID,
 		AttachedAt:         o.AttachedAt,
 		MatchExplanation:   o.MatchExplanation,
+		Kind:               string(envelope.Ref.Kind()),
+		RefId:              envelope.Ref.ID(),
+		Title:              envelope.Title,
+		Severity:           string(envelope.Severity),
+		Active:             envelope.Active,
+		StartedAt:          envelope.StartedAt,
+		FinishedAt:         envelope.FinishedAt,
+		Environments:       envelope.Environments,
+		Summary:            envelope.Summary,
 	}
+	if observation.Environments == nil {
+		observation.Environments = []string{}
+	}
+	if source := envelope.Source; source != nil {
+		observation.Source = &SituationObservationSource{
+			Id:        source.ID,
+			Attention: ObservationSourceAttention{Level: source.Attention.String(), SetAt: source.AttentionSetAt},
+		}
+	}
+	if link := envelope.Link; link != nil {
+		observation.Link = &SituationObservationLink{Kind: string(link.Kind), Id: link.ID}
+	}
+	return observation
 }
 
-func SituationFromEnt(s *ent.Situation) Situation {
+func SituationFromRez(detail *rez.SituationDetail) Situation {
+	s := detail.Situation
 	attrs := SituationAttributes{
+		SituationSummaryAttributes: situationSummaryAttributesFromEnt(s, len(detail.Observations)),
+		Observations:               ConvertSlice(detail.Observations, SituationObservationFromRez),
+		ObservationGroups:          ConvertSlice(s.Edges.ObservationGroups, SituationObservationGroupFromEnt),
+		Notices:                    ConvertSlice(s.Edges.Notices, SituationNoticeFromEnt),
+	}
+	if len(s.Edges.Judgments) > 0 {
+		attrs.LatestJudgment = new(SituationJudgmentFromEnt(s.Edges.Judgments[0]))
+	}
+	return Situation{Id: s.ID, Attributes: attrs}
+}
+
+func SituationSummaryFromRez(listed *rez.ListedSituation) SituationSummary {
+	attrs := situationSummaryAttributesFromEnt(listed.Situation, listed.ObservationCount)
+	return SituationSummary{Id: listed.Situation.ID, Attributes: attrs}
+}
+
+func situationSummaryAttributesFromEnt(s *ent.Situation, observationCount int) SituationSummaryAttributes {
+	attrs := SituationSummaryAttributes{
 		Reference:         s.Reference(),
 		Title:             s.Title,
 		Summary:           s.Summary,
@@ -195,9 +268,8 @@ func SituationFromEnt(s *ent.Situation) Situation {
 		ClosedAt:          s.ClosedAt,
 		UpdatedAt:         s.UpdatedAt,
 		InvestigationId:   s.InvestigationID,
-		Observations:      ConvertSlice(s.Edges.Observations, SituationObservationFromEnt),
-		ObservationGroups: ConvertSlice(s.Edges.ObservationGroups, SituationObservationGroupFromEnt),
 		LinkedIncidentIds: make([]uuid.UUID, len(s.Edges.Incidents)),
+		ObservationCount:  observationCount,
 	}
 	for i, incident := range s.Edges.Incidents {
 		attrs.LinkedIncidentIds[i] = incident.ID
@@ -222,11 +294,7 @@ func SituationFromEnt(s *ent.Situation) Situation {
 			}
 		}
 	}
-	if len(s.Edges.Judgments) > 0 {
-		attrs.LatestJudgment = new(SituationJudgmentFromEnt(s.Edges.Judgments[0]))
-	}
-	attrs.Notices = ConvertSlice(s.Edges.Notices, SituationNoticeFromEnt)
-	return Situation{Id: s.ID, Attributes: attrs}
+	return attrs
 }
 
 func SituationNoticeFromEnt(n *ent.SituationNotice) SituationNotice {
@@ -291,7 +359,7 @@ type ListSituationsRequest struct {
 	OpenedAfter time.Time           `query:"openedAfter" required:"false" format:"date-time"`
 }
 
-type ListSituationsResponse PaginatedResponse[Situation]
+type ListSituationsResponse PaginatedResponse[SituationSummary]
 
 var GetSituation = openapi.Operation{
 	OperationID: "get-situation",

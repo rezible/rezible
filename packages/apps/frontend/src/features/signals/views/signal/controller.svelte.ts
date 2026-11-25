@@ -5,7 +5,7 @@ import {
 	listAlertsQueryKey,
 	listSituationsQueryKey,
 	setAlertIdentityGroupLabelsMutation,
-	setAlertSituationSignalAttentionMutation,
+	setObservationSourceAttentionMutation,
 } from "$lib/api";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
 import { page } from "$app/state";
@@ -13,9 +13,8 @@ import { Context, watch, type Getter } from "runed";
 import { toast } from "svelte-sonner";
 import type { AttentionLevel } from "$features/signals/lib/attention";
 
-/** Every situation detail and alert episode query; their records carry the definition's attention badge. */
+/** Every situation detail query; their observations carry the source's attention badge. */
 const situationDetailQueriesKey = [{ _id: "getSituation" }];
-const situationEpisodeQueriesKey = [{ _id: "listSituationAlertEpisodes" }];
 
 export class AlertViewController {
 	private queryClient = useQueryClient();
@@ -29,12 +28,15 @@ export class AlertViewController {
 	alert = $derived(this.alertQuery.data?.data);
 	alertTitle = $derived(this.alert?.attributes.title ?? "");
 
-	attention = $derived(this.alert?.attributes.situationSignalAttention);
+	observationSourceId = $derived(this.alert?.attributes.observationSourceId);
+	attention = $derived(this.alert?.attributes.attention);
 	identityGroupLabels = $derived(this.alert?.attributes.identityGroupLabels ?? []);
 
 	attentionMutation = createMutation(() => ({
-		...setAlertSituationSignalAttentionMutation(),
-		onSuccess: (response) => this.refreshAfterChange(response.data.id),
+		...setObservationSourceAttentionMutation(),
+		// The response is the source, so the definition to refresh is the one shown when the change was made.
+		onMutate: () => ({ alertId: this.alertId }),
+		onSuccess: (_response, _variables, changed) => this.refreshAfterChange(changed.alertId),
 		onError: (error: ApiError) => {
 			toast.error("Could not change the signal attention", { description: error.detail });
 		},
@@ -77,10 +79,11 @@ export class AlertViewController {
 
 	setAttentionLevel = (value: string) => {
 		const level = value as AttentionLevel;
-		if (this.attentionMutation.isPending || level === this.attention?.level) {
+		const sourceId = this.observationSourceId;
+		if (!sourceId || this.attentionMutation.isPending || level === this.attention?.level) {
 			return;
 		}
-		this.attentionMutation.mutate({ path: { id: this.alertId }, body: { attributes: { level } } });
+		this.attentionMutation.mutate({ path: { id: sourceId }, body: { attributes: { level } } });
 	};
 
 	setLabelsInput = (value: string) => {
@@ -101,7 +104,7 @@ export class AlertViewController {
 
 	private getAttentionLevel(): AttentionLevel {
 		const pending = this.attentionMutation.variables;
-		if (this.attentionMutation.isPending && pending?.path.id === this.alertId) {
+		if (this.attentionMutation.isPending && pending && pending.path.id === this.observationSourceId) {
 			return pending.body.attributes.level;
 		}
 		return this.attention?.level ?? "default";
@@ -123,7 +126,6 @@ export class AlertViewController {
 			this.queryClient.invalidateQueries({ queryKey: listAlertsQueryKey() }),
 			this.queryClient.invalidateQueries({ queryKey: listSituationsQueryKey() }),
 			this.queryClient.invalidateQueries({ queryKey: situationDetailQueriesKey }),
-			this.queryClient.invalidateQueries({ queryKey: situationEpisodeQueriesKey }),
 		]);
 	}
 }

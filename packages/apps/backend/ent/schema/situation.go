@@ -180,6 +180,11 @@ func (SituationObservation) Fields() []ent.Field {
 		field.UUID("alert_episode_id", uuid.UUID{}).
 			Optional().
 			Nillable(),
+		field.UUID("observation_source_id", uuid.UUID{}).
+			Optional().
+			Nillable().
+			Immutable().
+			Comment("The source that produced the observed occurrence; unset for one-off observations"),
 		field.Time("attached_at").
 			Comment("Processing time of attachment"),
 		field.Text("match_explanation").
@@ -205,6 +210,12 @@ func (SituationObservation) Edges() []ent.Edge {
 			Ref("situation_observations").
 			Field("alert_episode_id").
 			Unique(),
+		// A source that observations reference is kept, so the reference stays valid.
+		edge.To("observation_source", ObservationSource.Type).
+			Field("observation_source_id").
+			Unique().
+			Immutable().
+			Annotations(entsql.OnDelete(entsql.NoAction)),
 	}
 }
 
@@ -212,6 +223,7 @@ func (SituationObservation) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("tenant_id", "situation_id", "alert_episode_id").Unique(),
 		index.Fields("tenant_id", "alert_episode_id"),
+		index.Fields("tenant_id", "observation_source_id"),
 	}
 }
 
@@ -330,13 +342,13 @@ func (SituationJudgment) Indexes() []ent.Index {
 	}
 }
 
-// SituationSignalAttention is how much a signal source may raise situations. A source references it through
-// its own edge; a source without one has the default level.
-type SituationSignalAttention struct {
+// ObservationSource is a recurring producer of situation observations, such as an alert definition, with
+// how much it may raise situations. Its producer references it and owns its lifecycle.
+type ObservationSource struct {
 	ent.Schema
 }
 
-func (SituationSignalAttention) Mixin() []ent.Mixin {
+func (ObservationSource) Mixin() []ent.Mixin {
 	return []ent.Mixin{
 		IDMixin{},
 		BaseMixin{},
@@ -344,25 +356,32 @@ func (SituationSignalAttention) Mixin() []ent.Mixin {
 	}
 }
 
-func (SituationSignalAttention) Fields() []ent.Field {
+func (ObservationSource) Fields() []ent.Field {
 	return []ent.Field{
-		field.Enum("level").
+		field.Enum("kind").
+			Values("alert_definition").
+			Immutable().
+			Comment("What kind of producer owns it"),
+		field.Enum("attention_level").
 			Values("default", "watch_only", "join_only").
-			Default("default"),
-		field.Time("set_at").
-			Comment("Processing time the level last changed"),
-		field.UUID("set_by_user_id", uuid.UUID{}).
+			Default("default").
+			Comment("How much the source may raise situations"),
+		field.Time("attention_set_at").
+			Optional().
+			Nillable().
+			Comment("Processing time the level last changed; unset until it first changes"),
+		field.UUID("attention_set_by_user_id", uuid.UUID{}).
 			Optional().
 			Nillable().
 			Comment("The person who last changed the level; unset if that user was deleted"),
 	}
 }
 
-func (SituationSignalAttention) Edges() []ent.Edge {
+func (ObservationSource) Edges() []ent.Edge {
 	return []ent.Edge{
-		edge.To("set_by_user", User.Type).
+		edge.To("attention_set_by_user", User.Type).
 			Unique().
-			Field("set_by_user_id").
+			Field("attention_set_by_user_id").
 			Annotations(entsql.OnDelete(entsql.SetNull)),
 	}
 }

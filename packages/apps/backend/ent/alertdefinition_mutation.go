@@ -19,36 +19,36 @@ import (
 // AlertDefinitionMutation represents an operation that mutates the AlertDefinition nodes in the graph.
 type AlertDefinitionMutation struct {
 	config
-	op                                Op
-	typ                               string
-	id                                *uuid.UUID
-	title                             *string
-	description                       *string
-	definition                        *string
-	expression                        *string
-	expression_origin                 *string
-	resolution_timeout_seconds        *int
-	addresolution_timeout_seconds     *int
-	identity_group_labels             *[]string
-	appendidentity_group_labels       []string
-	metadata_observed_at              *time.Time
-	metadata_event_ref                *string
-	clearedFields                     map[string]struct{}
-	tenant                            *int
-	clearedtenant                     bool
-	knowledge_entity                  *uuid.UUID
-	clearedknowledge_entity           bool
-	playbooks                         map[uuid.UUID]struct{}
-	removedplaybooks                  map[uuid.UUID]struct{}
-	clearedplaybooks                  bool
-	episodes                          map[uuid.UUID]struct{}
-	removedepisodes                   map[uuid.UUID]struct{}
-	clearedepisodes                   bool
-	situation_signal_attention        *uuid.UUID
-	clearedsituation_signal_attention bool
-	done                              bool
-	oldValue                          func(context.Context) (*AlertDefinition, error)
-	predicates                        []predicate.AlertDefinition
+	op                            Op
+	typ                           string
+	id                            *uuid.UUID
+	title                         *string
+	description                   *string
+	definition                    *string
+	expression                    *string
+	expression_origin             *string
+	resolution_timeout_seconds    *int
+	addresolution_timeout_seconds *int
+	identity_group_labels         *[]string
+	appendidentity_group_labels   []string
+	metadata_observed_at          *time.Time
+	metadata_event_ref            *string
+	clearedFields                 map[string]struct{}
+	tenant                        *int
+	clearedtenant                 bool
+	knowledge_entity              *uuid.UUID
+	clearedknowledge_entity       bool
+	playbooks                     map[uuid.UUID]struct{}
+	removedplaybooks              map[uuid.UUID]struct{}
+	clearedplaybooks              bool
+	episodes                      map[uuid.UUID]struct{}
+	removedepisodes               map[uuid.UUID]struct{}
+	clearedepisodes               bool
+	observation_source            *uuid.UUID
+	clearedobservation_source     bool
+	done                          bool
+	oldValue                      func(context.Context) (*AlertDefinition, error)
+	predicates                    []predicate.AlertDefinition
 }
 
 var _ ent.Mutation = (*AlertDefinitionMutation)(nil)
@@ -665,53 +665,40 @@ func (m *AlertDefinitionMutation) ResetMetadataEventRef() {
 	m.metadata_event_ref = nil
 }
 
-// SetSituationSignalAttentionID sets the "situation_signal_attention_id" field.
-func (m *AlertDefinitionMutation) SetSituationSignalAttentionID(u uuid.UUID) {
-	m.situation_signal_attention = &u
+// SetObservationSourceID sets the "observation_source_id" field.
+func (m *AlertDefinitionMutation) SetObservationSourceID(u uuid.UUID) {
+	m.observation_source = &u
 }
 
-// SituationSignalAttentionID returns the value of the "situation_signal_attention_id" field in the mutation.
-func (m *AlertDefinitionMutation) SituationSignalAttentionID() (r uuid.UUID, exists bool) {
-	v := m.situation_signal_attention
+// ObservationSourceID returns the value of the "observation_source_id" field in the mutation.
+func (m *AlertDefinitionMutation) ObservationSourceID() (r uuid.UUID, exists bool) {
+	v := m.observation_source
 	if v == nil {
 		return
 	}
 	return *v, true
 }
 
-// OldSituationSignalAttentionID returns the old "situation_signal_attention_id" field's value of the AlertDefinition entity.
+// OldObservationSourceID returns the old "observation_source_id" field's value of the AlertDefinition entity.
 // If the AlertDefinition object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *AlertDefinitionMutation) OldSituationSignalAttentionID(ctx context.Context) (v *uuid.UUID, err error) {
+func (m *AlertDefinitionMutation) OldObservationSourceID(ctx context.Context) (v uuid.UUID, err error) {
 	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldSituationSignalAttentionID is only allowed on UpdateOne operations")
+		return v, errors.New("OldObservationSourceID is only allowed on UpdateOne operations")
 	}
 	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldSituationSignalAttentionID requires an ID field in the mutation")
+		return v, errors.New("OldObservationSourceID requires an ID field in the mutation")
 	}
 	oldValue, err := m.oldValue(ctx)
 	if err != nil {
-		return v, fmt.Errorf("querying old value for OldSituationSignalAttentionID: %w", err)
+		return v, fmt.Errorf("querying old value for OldObservationSourceID: %w", err)
 	}
-	return oldValue.SituationSignalAttentionID, nil
+	return oldValue.ObservationSourceID, nil
 }
 
-// ClearSituationSignalAttentionID clears the value of the "situation_signal_attention_id" field.
-func (m *AlertDefinitionMutation) ClearSituationSignalAttentionID() {
-	m.situation_signal_attention = nil
-	m.clearedFields[alertdefinition.FieldSituationSignalAttentionID] = struct{}{}
-}
-
-// SituationSignalAttentionIDCleared returns if the "situation_signal_attention_id" field was cleared in this mutation.
-func (m *AlertDefinitionMutation) SituationSignalAttentionIDCleared() bool {
-	_, ok := m.clearedFields[alertdefinition.FieldSituationSignalAttentionID]
-	return ok
-}
-
-// ResetSituationSignalAttentionID resets all changes to the "situation_signal_attention_id" field.
-func (m *AlertDefinitionMutation) ResetSituationSignalAttentionID() {
-	m.situation_signal_attention = nil
-	delete(m.clearedFields, alertdefinition.FieldSituationSignalAttentionID)
+// ResetObservationSourceID resets all changes to the "observation_source_id" field.
+func (m *AlertDefinitionMutation) ResetObservationSourceID() {
+	m.observation_source = nil
 }
 
 // ClearTenant clears the "tenant" edge to the Tenant entity.
@@ -876,31 +863,31 @@ func (m *AlertDefinitionMutation) ResetEpisodes() {
 	m.removedepisodes = nil
 }
 
-// ClearSituationSignalAttention clears the "situation_signal_attention" edge to the SituationSignalAttention entity.
-func (m *AlertDefinitionMutation) ClearSituationSignalAttention() {
-	m.clearedsituation_signal_attention = true
-	m.clearedFields[alertdefinition.FieldSituationSignalAttentionID] = struct{}{}
+// ClearObservationSource clears the "observation_source" edge to the ObservationSource entity.
+func (m *AlertDefinitionMutation) ClearObservationSource() {
+	m.clearedobservation_source = true
+	m.clearedFields[alertdefinition.FieldObservationSourceID] = struct{}{}
 }
 
-// SituationSignalAttentionCleared reports if the "situation_signal_attention" edge to the SituationSignalAttention entity was cleared.
-func (m *AlertDefinitionMutation) SituationSignalAttentionCleared() bool {
-	return m.SituationSignalAttentionIDCleared() || m.clearedsituation_signal_attention
+// ObservationSourceCleared reports if the "observation_source" edge to the ObservationSource entity was cleared.
+func (m *AlertDefinitionMutation) ObservationSourceCleared() bool {
+	return m.clearedobservation_source
 }
 
-// SituationSignalAttentionIDs returns the "situation_signal_attention" edge IDs in the mutation.
+// ObservationSourceIDs returns the "observation_source" edge IDs in the mutation.
 // Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
-// SituationSignalAttentionID instead. It exists only for internal usage by the builders.
-func (m *AlertDefinitionMutation) SituationSignalAttentionIDs() (ids []uuid.UUID) {
-	if id := m.situation_signal_attention; id != nil {
+// ObservationSourceID instead. It exists only for internal usage by the builders.
+func (m *AlertDefinitionMutation) ObservationSourceIDs() (ids []uuid.UUID) {
+	if id := m.observation_source; id != nil {
 		ids = append(ids, *id)
 	}
 	return
 }
 
-// ResetSituationSignalAttention resets all changes to the "situation_signal_attention" edge.
-func (m *AlertDefinitionMutation) ResetSituationSignalAttention() {
-	m.situation_signal_attention = nil
-	m.clearedsituation_signal_attention = false
+// ResetObservationSource resets all changes to the "observation_source" edge.
+func (m *AlertDefinitionMutation) ResetObservationSource() {
+	m.observation_source = nil
+	m.clearedobservation_source = false
 }
 
 // Where appends a list predicates to the AlertDefinitionMutation builder.
@@ -971,8 +958,8 @@ func (m *AlertDefinitionMutation) Fields() []string {
 	if m.metadata_event_ref != nil {
 		fields = append(fields, alertdefinition.FieldMetadataEventRef)
 	}
-	if m.situation_signal_attention != nil {
-		fields = append(fields, alertdefinition.FieldSituationSignalAttentionID)
+	if m.observation_source != nil {
+		fields = append(fields, alertdefinition.FieldObservationSourceID)
 	}
 	return fields
 }
@@ -1004,8 +991,8 @@ func (m *AlertDefinitionMutation) Field(name string) (ent.Value, bool) {
 		return m.MetadataObservedAt()
 	case alertdefinition.FieldMetadataEventRef:
 		return m.MetadataEventRef()
-	case alertdefinition.FieldSituationSignalAttentionID:
-		return m.SituationSignalAttentionID()
+	case alertdefinition.FieldObservationSourceID:
+		return m.ObservationSourceID()
 	}
 	return nil, false
 }
@@ -1037,8 +1024,8 @@ func (m *AlertDefinitionMutation) OldField(ctx context.Context, name string) (en
 		return m.OldMetadataObservedAt(ctx)
 	case alertdefinition.FieldMetadataEventRef:
 		return m.OldMetadataEventRef(ctx)
-	case alertdefinition.FieldSituationSignalAttentionID:
-		return m.OldSituationSignalAttentionID(ctx)
+	case alertdefinition.FieldObservationSourceID:
+		return m.OldObservationSourceID(ctx)
 	}
 	return nil, fmt.Errorf("unknown AlertDefinition field %s", name)
 }
@@ -1125,12 +1112,12 @@ func (m *AlertDefinitionMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetMetadataEventRef(v)
 		return nil
-	case alertdefinition.FieldSituationSignalAttentionID:
+	case alertdefinition.FieldObservationSourceID:
 		v, ok := value.(uuid.UUID)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
-		m.SetSituationSignalAttentionID(v)
+		m.SetObservationSourceID(v)
 		return nil
 	}
 	return fmt.Errorf("unknown AlertDefinition field %s", name)
@@ -1195,9 +1182,6 @@ func (m *AlertDefinitionMutation) ClearedFields() []string {
 	if m.FieldCleared(alertdefinition.FieldIdentityGroupLabels) {
 		fields = append(fields, alertdefinition.FieldIdentityGroupLabels)
 	}
-	if m.FieldCleared(alertdefinition.FieldSituationSignalAttentionID) {
-		fields = append(fields, alertdefinition.FieldSituationSignalAttentionID)
-	}
 	return fields
 }
 
@@ -1229,9 +1213,6 @@ func (m *AlertDefinitionMutation) ClearField(name string) error {
 		return nil
 	case alertdefinition.FieldIdentityGroupLabels:
 		m.ClearIdentityGroupLabels()
-		return nil
-	case alertdefinition.FieldSituationSignalAttentionID:
-		m.ClearSituationSignalAttentionID()
 		return nil
 	}
 	return fmt.Errorf("unknown AlertDefinition nullable field %s", name)
@@ -1274,8 +1255,8 @@ func (m *AlertDefinitionMutation) ResetField(name string) error {
 	case alertdefinition.FieldMetadataEventRef:
 		m.ResetMetadataEventRef()
 		return nil
-	case alertdefinition.FieldSituationSignalAttentionID:
-		m.ResetSituationSignalAttentionID()
+	case alertdefinition.FieldObservationSourceID:
+		m.ResetObservationSourceID()
 		return nil
 	}
 	return fmt.Errorf("unknown AlertDefinition field %s", name)
@@ -1296,8 +1277,8 @@ func (m *AlertDefinitionMutation) AddedEdges() []string {
 	if m.episodes != nil {
 		edges = append(edges, alertdefinition.EdgeEpisodes)
 	}
-	if m.situation_signal_attention != nil {
-		edges = append(edges, alertdefinition.EdgeSituationSignalAttention)
+	if m.observation_source != nil {
+		edges = append(edges, alertdefinition.EdgeObservationSource)
 	}
 	return edges
 }
@@ -1326,8 +1307,8 @@ func (m *AlertDefinitionMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
-	case alertdefinition.EdgeSituationSignalAttention:
-		if id := m.situation_signal_attention; id != nil {
+	case alertdefinition.EdgeObservationSource:
+		if id := m.observation_source; id != nil {
 			return []ent.Value{*id}
 		}
 	}
@@ -1381,8 +1362,8 @@ func (m *AlertDefinitionMutation) ClearedEdges() []string {
 	if m.clearedepisodes {
 		edges = append(edges, alertdefinition.EdgeEpisodes)
 	}
-	if m.clearedsituation_signal_attention {
-		edges = append(edges, alertdefinition.EdgeSituationSignalAttention)
+	if m.clearedobservation_source {
+		edges = append(edges, alertdefinition.EdgeObservationSource)
 	}
 	return edges
 }
@@ -1399,8 +1380,8 @@ func (m *AlertDefinitionMutation) EdgeCleared(name string) bool {
 		return m.clearedplaybooks
 	case alertdefinition.EdgeEpisodes:
 		return m.clearedepisodes
-	case alertdefinition.EdgeSituationSignalAttention:
-		return m.clearedsituation_signal_attention
+	case alertdefinition.EdgeObservationSource:
+		return m.clearedobservation_source
 	}
 	return false
 }
@@ -1415,8 +1396,8 @@ func (m *AlertDefinitionMutation) ClearEdge(name string) error {
 	case alertdefinition.EdgeKnowledgeEntity:
 		m.ClearKnowledgeEntity()
 		return nil
-	case alertdefinition.EdgeSituationSignalAttention:
-		m.ClearSituationSignalAttention()
+	case alertdefinition.EdgeObservationSource:
+		m.ClearObservationSource()
 		return nil
 	}
 	return fmt.Errorf("unknown AlertDefinition unique edge %s", name)
@@ -1438,8 +1419,8 @@ func (m *AlertDefinitionMutation) ResetEdge(name string) error {
 	case alertdefinition.EdgeEpisodes:
 		m.ResetEpisodes()
 		return nil
-	case alertdefinition.EdgeSituationSignalAttention:
-		m.ResetSituationSignalAttention()
+	case alertdefinition.EdgeObservationSource:
+		m.ResetObservationSource()
 		return nil
 	}
 	return fmt.Errorf("unknown AlertDefinition edge %s", name)

@@ -78,6 +78,7 @@ import (
 	"github.com/rezible/rezible/ent/normalizedeventprojectionentity"
 	"github.com/rezible/rezible/ent/observationscope"
 	"github.com/rezible/rezible/ent/observationscopeentity"
+	"github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/oncallhandovertemplate"
 	"github.com/rezible/rezible/ent/oncallroster"
 	"github.com/rezible/rezible/ent/oncallrostermetrics"
@@ -98,7 +99,6 @@ import (
 	"github.com/rezible/rezible/ent/situationnotice"
 	"github.com/rezible/rezible/ent/situationobservation"
 	"github.com/rezible/rezible/ent/situationobservationgroup"
-	"github.com/rezible/rezible/ent/situationsignalattention"
 	"github.com/rezible/rezible/ent/systemanalysis"
 	"github.com/rezible/rezible/ent/systemanalysisentity"
 	"github.com/rezible/rezible/ent/systemanalysisentry"
@@ -249,6 +249,8 @@ type Client struct {
 	ObservationScope *ObservationScopeClient
 	// ObservationScopeEntity is the client for interacting with the ObservationScopeEntity builders.
 	ObservationScopeEntity *ObservationScopeEntityClient
+	// ObservationSource is the client for interacting with the ObservationSource builders.
+	ObservationSource *ObservationSourceClient
 	// OncallHandoverTemplate is the client for interacting with the OncallHandoverTemplate builders.
 	OncallHandoverTemplate *OncallHandoverTemplateClient
 	// OncallRoster is the client for interacting with the OncallRoster builders.
@@ -289,8 +291,6 @@ type Client struct {
 	SituationObservation *SituationObservationClient
 	// SituationObservationGroup is the client for interacting with the SituationObservationGroup builders.
 	SituationObservationGroup *SituationObservationGroupClient
-	// SituationSignalAttention is the client for interacting with the SituationSignalAttention builders.
-	SituationSignalAttention *SituationSignalAttentionClient
 	// SystemAnalysis is the client for interacting with the SystemAnalysis builders.
 	SystemAnalysis *SystemAnalysisClient
 	// SystemAnalysisEntity is the client for interacting with the SystemAnalysisEntity builders.
@@ -395,6 +395,7 @@ func (c *Client) init() {
 	c.NormalizedEventProjectionEntity = NewNormalizedEventProjectionEntityClient(c.config)
 	c.ObservationScope = NewObservationScopeClient(c.config)
 	c.ObservationScopeEntity = NewObservationScopeEntityClient(c.config)
+	c.ObservationSource = NewObservationSourceClient(c.config)
 	c.OncallHandoverTemplate = NewOncallHandoverTemplateClient(c.config)
 	c.OncallRoster = NewOncallRosterClient(c.config)
 	c.OncallRosterMetrics = NewOncallRosterMetricsClient(c.config)
@@ -415,7 +416,6 @@ func (c *Client) init() {
 	c.SituationNotice = NewSituationNoticeClient(c.config)
 	c.SituationObservation = NewSituationObservationClient(c.config)
 	c.SituationObservationGroup = NewSituationObservationGroupClient(c.config)
-	c.SituationSignalAttention = NewSituationSignalAttentionClient(c.config)
 	c.SystemAnalysis = NewSystemAnalysisClient(c.config)
 	c.SystemAnalysisEntity = NewSystemAnalysisEntityClient(c.config)
 	c.SystemAnalysisEntry = NewSystemAnalysisEntryClient(c.config)
@@ -589,6 +589,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		NormalizedEventProjectionEntity: NewNormalizedEventProjectionEntityClient(cfg),
 		ObservationScope:                NewObservationScopeClient(cfg),
 		ObservationScopeEntity:          NewObservationScopeEntityClient(cfg),
+		ObservationSource:               NewObservationSourceClient(cfg),
 		OncallHandoverTemplate:          NewOncallHandoverTemplateClient(cfg),
 		OncallRoster:                    NewOncallRosterClient(cfg),
 		OncallRosterMetrics:             NewOncallRosterMetricsClient(cfg),
@@ -609,7 +610,6 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		SituationNotice:                 NewSituationNoticeClient(cfg),
 		SituationObservation:            NewSituationObservationClient(cfg),
 		SituationObservationGroup:       NewSituationObservationGroupClient(cfg),
-		SituationSignalAttention:        NewSituationSignalAttentionClient(cfg),
 		SystemAnalysis:                  NewSystemAnalysisClient(cfg),
 		SystemAnalysisEntity:            NewSystemAnalysisEntityClient(cfg),
 		SystemAnalysisEntry:             NewSystemAnalysisEntryClient(cfg),
@@ -707,6 +707,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		NormalizedEventProjectionEntity: NewNormalizedEventProjectionEntityClient(cfg),
 		ObservationScope:                NewObservationScopeClient(cfg),
 		ObservationScopeEntity:          NewObservationScopeEntityClient(cfg),
+		ObservationSource:               NewObservationSourceClient(cfg),
 		OncallHandoverTemplate:          NewOncallHandoverTemplateClient(cfg),
 		OncallRoster:                    NewOncallRosterClient(cfg),
 		OncallRosterMetrics:             NewOncallRosterMetricsClient(cfg),
@@ -727,7 +728,6 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		SituationNotice:                 NewSituationNoticeClient(cfg),
 		SituationObservation:            NewSituationObservationClient(cfg),
 		SituationObservationGroup:       NewSituationObservationGroupClient(cfg),
-		SituationSignalAttention:        NewSituationSignalAttentionClient(cfg),
 		SystemAnalysis:                  NewSystemAnalysisClient(cfg),
 		SystemAnalysisEntity:            NewSystemAnalysisEntityClient(cfg),
 		SystemAnalysisEntry:             NewSystemAnalysisEntryClient(cfg),
@@ -792,13 +792,13 @@ func (c *Client) Use(hooks ...Hook) {
 		c.KnowledgeRelationship, c.KnowledgeSubjectAlias, c.MeetingSchedule,
 		c.MeetingSession, c.NormalizedEvent, c.NormalizedEventProjection,
 		c.NormalizedEventProjectionEntity, c.ObservationScope,
-		c.ObservationScopeEntity, c.OncallHandoverTemplate, c.OncallRoster,
-		c.OncallRosterMetrics, c.OncallSchedule, c.OncallScheduleParticipant,
-		c.OncallShift, c.OncallShiftHandover, c.OncallShiftMetrics, c.Organization,
-		c.OrganizationPreferences, c.Playbook, c.Retrospective, c.Review,
-		c.SequenceCounter, c.Situation, c.SituationAction, c.SituationJudgment,
-		c.SituationNotice, c.SituationObservation, c.SituationObservationGroup,
-		c.SituationSignalAttention, c.SystemAnalysis, c.SystemAnalysisEntity,
+		c.ObservationScopeEntity, c.ObservationSource, c.OncallHandoverTemplate,
+		c.OncallRoster, c.OncallRosterMetrics, c.OncallSchedule,
+		c.OncallScheduleParticipant, c.OncallShift, c.OncallShiftHandover,
+		c.OncallShiftMetrics, c.Organization, c.OrganizationPreferences, c.Playbook,
+		c.Retrospective, c.Review, c.SequenceCounter, c.Situation, c.SituationAction,
+		c.SituationJudgment, c.SituationNotice, c.SituationObservation,
+		c.SituationObservationGroup, c.SystemAnalysis, c.SystemAnalysisEntity,
 		c.SystemAnalysisEntry, c.SystemAnalysisEntrySubject,
 		c.SystemAnalysisRelationship, c.SystemHazard, c.SystemHazardRiskAssessment,
 		c.Task, c.Team, c.TeamMembership, c.Tenant, c.Ticket, c.User,
@@ -833,13 +833,13 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.KnowledgeRelationship, c.KnowledgeSubjectAlias, c.MeetingSchedule,
 		c.MeetingSession, c.NormalizedEvent, c.NormalizedEventProjection,
 		c.NormalizedEventProjectionEntity, c.ObservationScope,
-		c.ObservationScopeEntity, c.OncallHandoverTemplate, c.OncallRoster,
-		c.OncallRosterMetrics, c.OncallSchedule, c.OncallScheduleParticipant,
-		c.OncallShift, c.OncallShiftHandover, c.OncallShiftMetrics, c.Organization,
-		c.OrganizationPreferences, c.Playbook, c.Retrospective, c.Review,
-		c.SequenceCounter, c.Situation, c.SituationAction, c.SituationJudgment,
-		c.SituationNotice, c.SituationObservation, c.SituationObservationGroup,
-		c.SituationSignalAttention, c.SystemAnalysis, c.SystemAnalysisEntity,
+		c.ObservationScopeEntity, c.ObservationSource, c.OncallHandoverTemplate,
+		c.OncallRoster, c.OncallRosterMetrics, c.OncallSchedule,
+		c.OncallScheduleParticipant, c.OncallShift, c.OncallShiftHandover,
+		c.OncallShiftMetrics, c.Organization, c.OrganizationPreferences, c.Playbook,
+		c.Retrospective, c.Review, c.SequenceCounter, c.Situation, c.SituationAction,
+		c.SituationJudgment, c.SituationNotice, c.SituationObservation,
+		c.SituationObservationGroup, c.SystemAnalysis, c.SystemAnalysisEntity,
 		c.SystemAnalysisEntry, c.SystemAnalysisEntrySubject,
 		c.SystemAnalysisRelationship, c.SystemHazard, c.SystemHazardRiskAssessment,
 		c.Task, c.Team, c.TeamMembership, c.Tenant, c.Ticket, c.User,
@@ -976,6 +976,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.ObservationScope.mutate(ctx, m)
 	case *ObservationScopeEntityMutation:
 		return c.ObservationScopeEntity.mutate(ctx, m)
+	case *ObservationSourceMutation:
+		return c.ObservationSource.mutate(ctx, m)
 	case *OncallHandoverTemplateMutation:
 		return c.OncallHandoverTemplate.mutate(ctx, m)
 	case *OncallRosterMutation:
@@ -1016,8 +1018,6 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.SituationObservation.mutate(ctx, m)
 	case *SituationObservationGroupMutation:
 		return c.SituationObservationGroup.mutate(ctx, m)
-	case *SituationSignalAttentionMutation:
-		return c.SituationSignalAttention.mutate(ctx, m)
 	case *SystemAnalysisMutation:
 		return c.SystemAnalysis.mutate(ctx, m)
 	case *SystemAnalysisEntityMutation:
@@ -2573,18 +2573,18 @@ func (c *AlertDefinitionClient) QueryEpisodes(_m *AlertDefinition) *AlertEpisode
 	return query
 }
 
-// QuerySituationSignalAttention queries the situation_signal_attention edge of a AlertDefinition.
-func (c *AlertDefinitionClient) QuerySituationSignalAttention(_m *AlertDefinition) *SituationSignalAttentionQuery {
-	query := (&SituationSignalAttentionClient{config: c.config}).Query()
+// QueryObservationSource queries the observation_source edge of a AlertDefinition.
+func (c *AlertDefinitionClient) QueryObservationSource(_m *AlertDefinition) *ObservationSourceQuery {
+	query := (&ObservationSourceClient{config: c.config}).Query()
 	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
 		id := _m.ID
 		step := sqlgraph.NewStep(
 			sqlgraph.From(alertdefinition.Table, alertdefinition.FieldID, id),
-			sqlgraph.To(situationsignalattention.Table, situationsignalattention.FieldID),
-			sqlgraph.Edge(sqlgraph.M2O, false, alertdefinition.SituationSignalAttentionTable, alertdefinition.SituationSignalAttentionColumn),
+			sqlgraph.To(observationsource.Table, observationsource.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, alertdefinition.ObservationSourceTable, alertdefinition.ObservationSourceColumn),
 		)
 		schemaConfig := _m.schemaConfig
-		step.To.Schema = schemaConfig.SituationSignalAttention
+		step.To.Schema = schemaConfig.ObservationSource
 		step.Edge.Schema = schemaConfig.AlertDefinition
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
@@ -14151,6 +14151,178 @@ func (c *ObservationScopeEntityClient) mutate(ctx context.Context, m *Observatio
 	}
 }
 
+// ObservationSourceClient is a client for the ObservationSource schema.
+type ObservationSourceClient struct {
+	config
+}
+
+// NewObservationSourceClient returns a client for the ObservationSource from the given config.
+func NewObservationSourceClient(c config) *ObservationSourceClient {
+	return &ObservationSourceClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `observationsource.Hooks(f(g(h())))`.
+func (c *ObservationSourceClient) Use(hooks ...Hook) {
+	c.hooks.ObservationSource = append(c.hooks.ObservationSource, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `observationsource.Intercept(f(g(h())))`.
+func (c *ObservationSourceClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ObservationSource = append(c.inters.ObservationSource, interceptors...)
+}
+
+// Create returns a builder for creating a ObservationSource entity.
+func (c *ObservationSourceClient) Create() *ObservationSourceCreate {
+	mutation := newObservationSourceMutation(c.config, OpCreate)
+	return &ObservationSourceCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ObservationSource entities.
+func (c *ObservationSourceClient) CreateBulk(builders ...*ObservationSourceCreate) *ObservationSourceCreateBulk {
+	return &ObservationSourceCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ObservationSourceClient) MapCreateBulk(slice any, setFunc func(*ObservationSourceCreate, int)) *ObservationSourceCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ObservationSourceCreateBulk{err: fmt.Errorf("calling to ObservationSourceClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ObservationSourceCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ObservationSourceCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ObservationSource.
+func (c *ObservationSourceClient) Update() *ObservationSourceUpdate {
+	mutation := newObservationSourceMutation(c.config, OpUpdate)
+	return &ObservationSourceUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ObservationSourceClient) UpdateOne(_m *ObservationSource) *ObservationSourceUpdateOne {
+	mutation := newObservationSourceMutation(c.config, OpUpdateOne, withObservationSource(_m))
+	return &ObservationSourceUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ObservationSourceClient) UpdateOneID(id uuid.UUID) *ObservationSourceUpdateOne {
+	mutation := newObservationSourceMutation(c.config, OpUpdateOne, withObservationSourceID(id))
+	return &ObservationSourceUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ObservationSource.
+func (c *ObservationSourceClient) Delete() *ObservationSourceDelete {
+	mutation := newObservationSourceMutation(c.config, OpDelete)
+	return &ObservationSourceDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ObservationSourceClient) DeleteOne(_m *ObservationSource) *ObservationSourceDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ObservationSourceClient) DeleteOneID(id uuid.UUID) *ObservationSourceDeleteOne {
+	builder := c.Delete().Where(observationsource.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ObservationSourceDeleteOne{builder}
+}
+
+// Query returns a query builder for ObservationSource.
+func (c *ObservationSourceClient) Query() *ObservationSourceQuery {
+	return &ObservationSourceQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeObservationSource},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a ObservationSource entity by its id.
+func (c *ObservationSourceClient) Get(ctx context.Context, id uuid.UUID) (*ObservationSource, error) {
+	return c.Query().Where(observationsource.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ObservationSourceClient) GetX(ctx context.Context, id uuid.UUID) *ObservationSource {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a ObservationSource.
+func (c *ObservationSourceClient) QueryTenant(_m *ObservationSource) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(observationsource.Table, observationsource.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, observationsource.TenantTable, observationsource.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.ObservationSource
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryAttentionSetByUser queries the attention_set_by_user edge of a ObservationSource.
+func (c *ObservationSourceClient) QueryAttentionSetByUser(_m *ObservationSource) *UserQuery {
+	query := (&UserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(observationsource.Table, observationsource.FieldID, id),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, observationsource.AttentionSetByUserTable, observationsource.AttentionSetByUserColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.User
+		step.Edge.Schema = schemaConfig.ObservationSource
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *ObservationSourceClient) Hooks() []Hook {
+	hooks := c.hooks.ObservationSource
+	return append(hooks[:len(hooks):len(hooks)], observationsource.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *ObservationSourceClient) Interceptors() []Interceptor {
+	return c.inters.ObservationSource
+}
+
+func (c *ObservationSourceClient) mutate(ctx context.Context, m *ObservationSourceMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ObservationSourceCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ObservationSourceUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ObservationSourceUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ObservationSourceDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ObservationSource mutation op: %q", m.Op())
+	}
+}
+
 // OncallHandoverTemplateClient is a client for the OncallHandoverTemplate schema.
 type OncallHandoverTemplateClient struct {
 	config
@@ -18022,6 +18194,25 @@ func (c *SituationObservationClient) QueryAlertEpisode(_m *SituationObservation)
 	return query
 }
 
+// QueryObservationSource queries the observation_source edge of a SituationObservation.
+func (c *SituationObservationClient) QueryObservationSource(_m *SituationObservation) *ObservationSourceQuery {
+	query := (&ObservationSourceClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(situationobservation.Table, situationobservation.FieldID, id),
+			sqlgraph.To(observationsource.Table, observationsource.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, situationobservation.ObservationSourceTable, situationobservation.ObservationSourceColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.ObservationSource
+		step.Edge.Schema = schemaConfig.SituationObservation
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // Hooks returns the client hooks.
 func (c *SituationObservationClient) Hooks() []Hook {
 	hooks := c.hooks.SituationObservation
@@ -18236,178 +18427,6 @@ func (c *SituationObservationGroupClient) mutate(ctx context.Context, m *Situati
 		return (&SituationObservationGroupDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown SituationObservationGroup mutation op: %q", m.Op())
-	}
-}
-
-// SituationSignalAttentionClient is a client for the SituationSignalAttention schema.
-type SituationSignalAttentionClient struct {
-	config
-}
-
-// NewSituationSignalAttentionClient returns a client for the SituationSignalAttention from the given config.
-func NewSituationSignalAttentionClient(c config) *SituationSignalAttentionClient {
-	return &SituationSignalAttentionClient{config: c}
-}
-
-// Use adds a list of mutation hooks to the hooks stack.
-// A call to `Use(f, g, h)` equals to `situationsignalattention.Hooks(f(g(h())))`.
-func (c *SituationSignalAttentionClient) Use(hooks ...Hook) {
-	c.hooks.SituationSignalAttention = append(c.hooks.SituationSignalAttention, hooks...)
-}
-
-// Intercept adds a list of query interceptors to the interceptors stack.
-// A call to `Intercept(f, g, h)` equals to `situationsignalattention.Intercept(f(g(h())))`.
-func (c *SituationSignalAttentionClient) Intercept(interceptors ...Interceptor) {
-	c.inters.SituationSignalAttention = append(c.inters.SituationSignalAttention, interceptors...)
-}
-
-// Create returns a builder for creating a SituationSignalAttention entity.
-func (c *SituationSignalAttentionClient) Create() *SituationSignalAttentionCreate {
-	mutation := newSituationSignalAttentionMutation(c.config, OpCreate)
-	return &SituationSignalAttentionCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
-}
-
-// CreateBulk returns a builder for creating a bulk of SituationSignalAttention entities.
-func (c *SituationSignalAttentionClient) CreateBulk(builders ...*SituationSignalAttentionCreate) *SituationSignalAttentionCreateBulk {
-	return &SituationSignalAttentionCreateBulk{config: c.config, builders: builders}
-}
-
-// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
-// a builder and applies setFunc on it.
-func (c *SituationSignalAttentionClient) MapCreateBulk(slice any, setFunc func(*SituationSignalAttentionCreate, int)) *SituationSignalAttentionCreateBulk {
-	rv := reflect.ValueOf(slice)
-	if rv.Kind() != reflect.Slice {
-		return &SituationSignalAttentionCreateBulk{err: fmt.Errorf("calling to SituationSignalAttentionClient.MapCreateBulk with wrong type %T, need slice", slice)}
-	}
-	builders := make([]*SituationSignalAttentionCreate, rv.Len())
-	for i := 0; i < rv.Len(); i++ {
-		builders[i] = c.Create()
-		setFunc(builders[i], i)
-	}
-	return &SituationSignalAttentionCreateBulk{config: c.config, builders: builders}
-}
-
-// Update returns an update builder for SituationSignalAttention.
-func (c *SituationSignalAttentionClient) Update() *SituationSignalAttentionUpdate {
-	mutation := newSituationSignalAttentionMutation(c.config, OpUpdate)
-	return &SituationSignalAttentionUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
-}
-
-// UpdateOne returns an update builder for the given entity.
-func (c *SituationSignalAttentionClient) UpdateOne(_m *SituationSignalAttention) *SituationSignalAttentionUpdateOne {
-	mutation := newSituationSignalAttentionMutation(c.config, OpUpdateOne, withSituationSignalAttention(_m))
-	return &SituationSignalAttentionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
-}
-
-// UpdateOneID returns an update builder for the given id.
-func (c *SituationSignalAttentionClient) UpdateOneID(id uuid.UUID) *SituationSignalAttentionUpdateOne {
-	mutation := newSituationSignalAttentionMutation(c.config, OpUpdateOne, withSituationSignalAttentionID(id))
-	return &SituationSignalAttentionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
-}
-
-// Delete returns a delete builder for SituationSignalAttention.
-func (c *SituationSignalAttentionClient) Delete() *SituationSignalAttentionDelete {
-	mutation := newSituationSignalAttentionMutation(c.config, OpDelete)
-	return &SituationSignalAttentionDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
-}
-
-// DeleteOne returns a builder for deleting the given entity.
-func (c *SituationSignalAttentionClient) DeleteOne(_m *SituationSignalAttention) *SituationSignalAttentionDeleteOne {
-	return c.DeleteOneID(_m.ID)
-}
-
-// DeleteOneID returns a builder for deleting the given entity by its id.
-func (c *SituationSignalAttentionClient) DeleteOneID(id uuid.UUID) *SituationSignalAttentionDeleteOne {
-	builder := c.Delete().Where(situationsignalattention.ID(id))
-	builder.mutation.id = &id
-	builder.mutation.op = OpDeleteOne
-	return &SituationSignalAttentionDeleteOne{builder}
-}
-
-// Query returns a query builder for SituationSignalAttention.
-func (c *SituationSignalAttentionClient) Query() *SituationSignalAttentionQuery {
-	return &SituationSignalAttentionQuery{
-		config: c.config,
-		ctx:    &QueryContext{Type: TypeSituationSignalAttention},
-		inters: c.Interceptors(),
-	}
-}
-
-// Get returns a SituationSignalAttention entity by its id.
-func (c *SituationSignalAttentionClient) Get(ctx context.Context, id uuid.UUID) (*SituationSignalAttention, error) {
-	return c.Query().Where(situationsignalattention.ID(id)).Only(ctx)
-}
-
-// GetX is like Get, but panics if an error occurs.
-func (c *SituationSignalAttentionClient) GetX(ctx context.Context, id uuid.UUID) *SituationSignalAttention {
-	obj, err := c.Get(ctx, id)
-	if err != nil {
-		panic(err)
-	}
-	return obj
-}
-
-// QueryTenant queries the tenant edge of a SituationSignalAttention.
-func (c *SituationSignalAttentionClient) QueryTenant(_m *SituationSignalAttention) *TenantQuery {
-	query := (&TenantClient{config: c.config}).Query()
-	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
-		id := _m.ID
-		step := sqlgraph.NewStep(
-			sqlgraph.From(situationsignalattention.Table, situationsignalattention.FieldID, id),
-			sqlgraph.To(tenant.Table, tenant.FieldID),
-			sqlgraph.Edge(sqlgraph.M2O, false, situationsignalattention.TenantTable, situationsignalattention.TenantColumn),
-		)
-		schemaConfig := _m.schemaConfig
-		step.To.Schema = schemaConfig.Tenant
-		step.Edge.Schema = schemaConfig.SituationSignalAttention
-		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
-		return fromV, nil
-	}
-	return query
-}
-
-// QuerySetByUser queries the set_by_user edge of a SituationSignalAttention.
-func (c *SituationSignalAttentionClient) QuerySetByUser(_m *SituationSignalAttention) *UserQuery {
-	query := (&UserClient{config: c.config}).Query()
-	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
-		id := _m.ID
-		step := sqlgraph.NewStep(
-			sqlgraph.From(situationsignalattention.Table, situationsignalattention.FieldID, id),
-			sqlgraph.To(user.Table, user.FieldID),
-			sqlgraph.Edge(sqlgraph.M2O, false, situationsignalattention.SetByUserTable, situationsignalattention.SetByUserColumn),
-		)
-		schemaConfig := _m.schemaConfig
-		step.To.Schema = schemaConfig.User
-		step.Edge.Schema = schemaConfig.SituationSignalAttention
-		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
-		return fromV, nil
-	}
-	return query
-}
-
-// Hooks returns the client hooks.
-func (c *SituationSignalAttentionClient) Hooks() []Hook {
-	hooks := c.hooks.SituationSignalAttention
-	return append(hooks[:len(hooks):len(hooks)], situationsignalattention.Hooks[:]...)
-}
-
-// Interceptors returns the client interceptors.
-func (c *SituationSignalAttentionClient) Interceptors() []Interceptor {
-	return c.inters.SituationSignalAttention
-}
-
-func (c *SituationSignalAttentionClient) mutate(ctx context.Context, m *SituationSignalAttentionMutation) (Value, error) {
-	switch m.Op() {
-	case OpCreate:
-		return (&SituationSignalAttentionCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
-	case OpUpdate:
-		return (&SituationSignalAttentionUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
-	case OpUpdateOne:
-		return (&SituationSignalAttentionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
-	case OpDelete, OpDeleteOne:
-		return (&SituationSignalAttentionDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
-	default:
-		return nil, fmt.Errorf("ent: unknown SituationSignalAttention mutation op: %q", m.Op())
 	}
 }
 
@@ -21793,16 +21812,15 @@ type (
 		KnowledgeProposalDecision, KnowledgeRelationship, KnowledgeSubjectAlias,
 		MeetingSchedule, MeetingSession, NormalizedEvent, NormalizedEventProjection,
 		NormalizedEventProjectionEntity, ObservationScope, ObservationScopeEntity,
-		OncallHandoverTemplate, OncallRoster, OncallRosterMetrics, OncallSchedule,
-		OncallScheduleParticipant, OncallShift, OncallShiftHandover,
+		ObservationSource, OncallHandoverTemplate, OncallRoster, OncallRosterMetrics,
+		OncallSchedule, OncallScheduleParticipant, OncallShift, OncallShiftHandover,
 		OncallShiftMetrics, Organization, OrganizationPreferences, Playbook,
 		Retrospective, Review, SequenceCounter, Situation, SituationAction,
 		SituationJudgment, SituationNotice, SituationObservation,
-		SituationObservationGroup, SituationSignalAttention, SystemAnalysis,
-		SystemAnalysisEntity, SystemAnalysisEntry, SystemAnalysisEntrySubject,
-		SystemAnalysisRelationship, SystemHazard, SystemHazardRiskAssessment, Task,
-		Team, TeamMembership, Tenant, Ticket, User, UserAuthSession,
-		VideoConference []ent.Hook
+		SituationObservationGroup, SystemAnalysis, SystemAnalysisEntity,
+		SystemAnalysisEntry, SystemAnalysisEntrySubject, SystemAnalysisRelationship,
+		SystemHazard, SystemHazardRiskAssessment, Task, Team, TeamMembership, Tenant,
+		Ticket, User, UserAuthSession, VideoConference []ent.Hook
 	}
 	inters struct {
 		AgentArtifact, AgentMessage, AgentProviderRead, AgentSession,
@@ -21824,16 +21842,15 @@ type (
 		KnowledgeProposalDecision, KnowledgeRelationship, KnowledgeSubjectAlias,
 		MeetingSchedule, MeetingSession, NormalizedEvent, NormalizedEventProjection,
 		NormalizedEventProjectionEntity, ObservationScope, ObservationScopeEntity,
-		OncallHandoverTemplate, OncallRoster, OncallRosterMetrics, OncallSchedule,
-		OncallScheduleParticipant, OncallShift, OncallShiftHandover,
+		ObservationSource, OncallHandoverTemplate, OncallRoster, OncallRosterMetrics,
+		OncallSchedule, OncallScheduleParticipant, OncallShift, OncallShiftHandover,
 		OncallShiftMetrics, Organization, OrganizationPreferences, Playbook,
 		Retrospective, Review, SequenceCounter, Situation, SituationAction,
 		SituationJudgment, SituationNotice, SituationObservation,
-		SituationObservationGroup, SituationSignalAttention, SystemAnalysis,
-		SystemAnalysisEntity, SystemAnalysisEntry, SystemAnalysisEntrySubject,
-		SystemAnalysisRelationship, SystemHazard, SystemHazardRiskAssessment, Task,
-		Team, TeamMembership, Tenant, Ticket, User, UserAuthSession,
-		VideoConference []ent.Interceptor
+		SituationObservationGroup, SystemAnalysis, SystemAnalysisEntity,
+		SystemAnalysisEntry, SystemAnalysisEntrySubject, SystemAnalysisRelationship,
+		SystemHazard, SystemHazardRiskAssessment, Task, Team, TeamMembership, Tenant,
+		Ticket, User, UserAuthSession, VideoConference []ent.Interceptor
 	}
 )
 
@@ -21912,6 +21929,7 @@ var (
 		NormalizedEventProjectionEntity:           tableSchemas[0],
 		ObservationScope:                          tableSchemas[0],
 		ObservationScopeEntity:                    tableSchemas[0],
+		ObservationSource:                         tableSchemas[0],
 		OncallHandoverTemplate:                    tableSchemas[0],
 		OncallRoster:                              tableSchemas[0],
 		OncallRosterMetrics:                       tableSchemas[0],
@@ -21934,7 +21952,6 @@ var (
 		SituationNotice:                           tableSchemas[0],
 		SituationObservation:                      tableSchemas[0],
 		SituationObservationGroup:                 tableSchemas[0],
-		SituationSignalAttention:                  tableSchemas[0],
 		SystemAnalysis:                            tableSchemas[0],
 		SystemAnalysisEntity:                      tableSchemas[0],
 		SystemAnalysisEntry:                       tableSchemas[0],

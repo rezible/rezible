@@ -14,6 +14,7 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/alertepisode"
+	"github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/situation"
 	"github.com/rezible/rezible/ent/situationobservation"
 	"github.com/rezible/rezible/ent/situationobservationgroup"
@@ -64,6 +65,20 @@ func (_c *SituationObservationCreate) SetAlertEpisodeID(v uuid.UUID) *SituationO
 func (_c *SituationObservationCreate) SetNillableAlertEpisodeID(v *uuid.UUID) *SituationObservationCreate {
 	if v != nil {
 		_c.SetAlertEpisodeID(*v)
+	}
+	return _c
+}
+
+// SetObservationSourceID sets the "observation_source_id" field.
+func (_c *SituationObservationCreate) SetObservationSourceID(v uuid.UUID) *SituationObservationCreate {
+	_c.mutation.SetObservationSourceID(v)
+	return _c
+}
+
+// SetNillableObservationSourceID sets the "observation_source_id" field if the given value is not nil.
+func (_c *SituationObservationCreate) SetNillableObservationSourceID(v *uuid.UUID) *SituationObservationCreate {
+	if v != nil {
+		_c.SetObservationSourceID(*v)
 	}
 	return _c
 }
@@ -134,6 +149,11 @@ func (_c *SituationObservationCreate) SetObservationGroup(v *SituationObservatio
 // SetAlertEpisode sets the "alert_episode" edge to the AlertEpisode entity.
 func (_c *SituationObservationCreate) SetAlertEpisode(v *AlertEpisode) *SituationObservationCreate {
 	return _c.SetAlertEpisodeID(v.ID)
+}
+
+// SetObservationSource sets the "observation_source" edge to the ObservationSource entity.
+func (_c *SituationObservationCreate) SetObservationSource(v *ObservationSource) *SituationObservationCreate {
+	return _c.SetObservationSourceID(v.ID)
 }
 
 // Mutation returns the SituationObservationMutation object of the builder.
@@ -333,6 +353,24 @@ func (_c *SituationObservationCreate) createSpec() (*SituationObservation, *sqlg
 		_node.AlertEpisodeID = &nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
+	if nodes := _c.mutation.ObservationSourceIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   situationobservation.ObservationSourceTable,
+			Columns: []string{situationobservation.ObservationSourceColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(observationsource.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.SituationObservation
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.ObservationSourceID = &nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
 	return _node, _spec
 }
 
@@ -500,6 +538,9 @@ func (u *SituationObservationUpsertOne) UpdateNewValues() *SituationObservationU
 		}
 		if _, exists := u.create.mutation.TenantID(); exists {
 			s.SetIgnore(situationobservation.FieldTenantID)
+		}
+		if _, exists := u.create.mutation.ObservationSourceID(); exists {
+			s.SetIgnore(situationobservation.FieldObservationSourceID)
 		}
 	}))
 	return u
@@ -829,6 +870,9 @@ func (u *SituationObservationUpsertBulk) UpdateNewValues() *SituationObservation
 			}
 			if _, exists := b.mutation.TenantID(); exists {
 				s.SetIgnore(situationobservation.FieldTenantID)
+			}
+			if _, exists := b.mutation.ObservationSourceID(); exists {
+				s.SetIgnore(situationobservation.FieldObservationSourceID)
 			}
 		}
 	}))

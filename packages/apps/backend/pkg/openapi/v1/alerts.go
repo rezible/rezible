@@ -10,30 +10,27 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
-	"github.com/rezible/rezible/ent/situationsignalattention"
 	"github.com/rezible/rezible/pkg/openapi"
 )
 
 type AlertsHandler interface {
 	SetAlertIdentityGroupLabels(context.Context, *SetAlertIdentityGroupLabelsRequest) (*SetAlertIdentityGroupLabelsResponse, error)
-	SetAlertSituationSignalAttention(context.Context, *SetAlertSituationSignalAttentionRequest) (*SetAlertSituationSignalAttentionResponse, error)
 	ListAlertDefinitions(context.Context, *ListAlertDefinitionsRequest) (*ListAlertDefinitionsResponse, error)
 	GetAlertDefinition(context.Context, *GetAlertDefinitionRequest) (*GetAlertDefinitionResponse, error)
 
 	GetAlertMetrics(context.Context, *GetAlertMetricsRequest) (*GetAlertMetricsResponse, error)
 	ListAlertIncidentLinks(context.Context, *ListAlertIncidentLinksRequest) (*ListAlertIncidentLinksResponse, error)
-	ListSituationAlertEpisodes(context.Context, *ListSituationAlertEpisodesRequest) (*ListSituationAlertEpisodesResponse, error)
+	GetAlertEpisode(context.Context, *GetAlertEpisodeRequest) (*GetAlertEpisodeResponse, error)
 	GetAlertServiceMatches(context.Context, *GetAlertServiceMatchesRequest) (*GetAlertServiceMatchesResponse, error)
 }
 
 func (o operations) RegisterAlerts(api huma.API) {
 	huma.Register(api, SetAlertIdentityGroupLabels, o.SetAlertIdentityGroupLabels)
-	huma.Register(api, SetAlertSituationSignalAttention, o.SetAlertSituationSignalAttention)
 	huma.Register(api, ListAlerts, o.ListAlertDefinitions)
 	huma.Register(api, GetAlert, o.GetAlertDefinition)
 	huma.Register(api, GetAlertMetrics, o.GetAlertMetrics)
 	huma.Register(api, ListAlertIncidentLinks, o.ListAlertIncidentLinks)
-	huma.Register(api, ListSituationAlertEpisodes, o.ListSituationAlertEpisodes)
+	huma.Register(api, GetAlertEpisode, o.GetAlertEpisode)
 	huma.Register(api, GetAlertServiceMatches, o.GetAlertServiceMatches)
 }
 
@@ -52,13 +49,9 @@ type (
 		KnowledgeEntityId        *uuid.UUID                          `json:"knowledgeEntityId,omitempty"`
 		ResolutionTimeoutSeconds int                                 `json:"resolutionTimeoutSeconds" doc:"How long after its last firing notification a window is assumed ended; 0 never"`
 		IdentityGroupLabels      []string                            `json:"identityGroupLabels" doc:"Label names that group the alert's instances"`
-		SituationSignalAttention AlertSituationSignalAttention       `json:"situationSignalAttention"`
+		ObservationSourceId      uuid.UUID                           `json:"observationSourceId" doc:"The observation source the alert's episodes are observed from"`
+		Attention                ObservationSourceAttention          `json:"attention" doc:"The observation source's attention"`
 		Roster                   *Expandable[OncallRosterAttributes] `json:"roster,omitempty"`
-	}
-
-	AlertSituationSignalAttention struct {
-		Level string     `json:"level" enum:"default,watch_only,join_only"`
-		SetAt *time.Time `json:"setAt,omitempty"`
 	}
 
 	AlertInstance struct {
@@ -150,13 +143,13 @@ func AlertDefinitionFromEnt(a *ent.AlertDefinition) AlertDefinition {
 		KnowledgeEntityId:        a.KnowledgeEntityID,
 		ResolutionTimeoutSeconds: a.ResolutionTimeoutSeconds,
 		IdentityGroupLabels:      a.IdentityGroupLabels,
-		SituationSignalAttention: AlertSituationSignalAttention{Level: situationsignalattention.LevelDefault.String()},
+		ObservationSourceId:      a.ObservationSourceID,
 	}
 	if attrs.IdentityGroupLabels == nil {
 		attrs.IdentityGroupLabels = []string{}
 	}
-	if attention := a.Edges.SituationSignalAttention; attention != nil {
-		attrs.SituationSignalAttention = AlertSituationSignalAttention{Level: attention.Level.String(), SetAt: &attention.SetAt}
+	if source := a.Edges.ObservationSource; source != nil {
+		attrs.Attention = ObservationSourceAttentionFromEnt(source)
 	}
 
 	return AlertDefinition{Id: a.ID, Attributes: attrs}
@@ -290,20 +283,17 @@ type ListAlertIncidentLinksRequest struct {
 }
 type ListAlertIncidentLinksResponse CollectionResponse[AlertIncidentLink]
 
-var ListSituationAlertEpisodes = openapi.Operation{
-	OperationID: "list-situation-alert-episodes",
+var GetAlertEpisode = openapi.Operation{
+	OperationID: "get-alert-episode",
 	Method:      http.MethodGet,
-	Path:        "/situations/{id}/alert_episodes",
-	Summary:     "List the Alert Episodes of a Situation",
+	Path:        "/alert_episodes/{id}",
+	Summary:     "Get Alert Episode",
 	Tags:        alertsTags,
 	Errors:      ErrorCodes(),
 }
 
-type ListSituationAlertEpisodesRequest struct {
-	IdRequest
-	PaginationRequest
-}
-type ListSituationAlertEpisodesResponse PaginatedResponse[AlertEpisode]
+type GetAlertEpisodeRequest IdRequest
+type GetAlertEpisodeResponse ItemResponse[AlertEpisode]
 
 var GetAlertServiceMatches = openapi.Operation{
 	OperationID: "get-alert-service-matches",
@@ -332,18 +322,3 @@ type SetAlertIdentityGroupLabelsAttributes struct {
 }
 type SetAlertIdentityGroupLabelsRequest IdRequestWithBody[SetAlertIdentityGroupLabelsAttributes]
 type SetAlertIdentityGroupLabelsResponse ItemResponse[AlertDefinition]
-
-var SetAlertSituationSignalAttention = openapi.Operation{
-	OperationID: "set-alert-situation-signal-attention",
-	Method:      http.MethodPut,
-	Path:        "/alerts/{id}/situation_signal_attention",
-	Summary:     "Set Alert Situation Signal Attention",
-	Tags:        alertsTags,
-	Errors:      ErrorCodes(),
-}
-
-type SetAlertSituationSignalAttentionAttributes struct {
-	Level situationsignalattention.Level `json:"level" enum:"default,watch_only,join_only"`
-}
-type SetAlertSituationSignalAttentionRequest IdRequestWithBody[SetAlertSituationSignalAttentionAttributes]
-type SetAlertSituationSignalAttentionResponse ItemResponse[AlertDefinition]

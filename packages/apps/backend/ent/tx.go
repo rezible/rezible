@@ -138,6 +138,8 @@ type Tx struct {
 	ObservationScope *ObservationScopeClient
 	// ObservationScopeEntity is the client for interacting with the ObservationScopeEntity builders.
 	ObservationScopeEntity *ObservationScopeEntityClient
+	// ObservationSource is the client for interacting with the ObservationSource builders.
+	ObservationSource *ObservationSourceClient
 	// OncallHandoverTemplate is the client for interacting with the OncallHandoverTemplate builders.
 	OncallHandoverTemplate *OncallHandoverTemplateClient
 	// OncallRoster is the client for interacting with the OncallRoster builders.
@@ -178,8 +180,6 @@ type Tx struct {
 	SituationObservation *SituationObservationClient
 	// SituationObservationGroup is the client for interacting with the SituationObservationGroup builders.
 	SituationObservationGroup *SituationObservationGroupClient
-	// SituationSignalAttention is the client for interacting with the SituationSignalAttention builders.
-	SituationSignalAttention *SituationSignalAttentionClient
 	// SystemAnalysis is the client for interacting with the SystemAnalysis builders.
 	SystemAnalysis *SystemAnalysisClient
 	// SystemAnalysisEntity is the client for interacting with the SystemAnalysisEntity builders.
@@ -404,6 +404,7 @@ func (tx *Tx) init() {
 	tx.NormalizedEventProjectionEntity = NewNormalizedEventProjectionEntityClient(tx.config)
 	tx.ObservationScope = NewObservationScopeClient(tx.config)
 	tx.ObservationScopeEntity = NewObservationScopeEntityClient(tx.config)
+	tx.ObservationSource = NewObservationSourceClient(tx.config)
 	tx.OncallHandoverTemplate = NewOncallHandoverTemplateClient(tx.config)
 	tx.OncallRoster = NewOncallRosterClient(tx.config)
 	tx.OncallRosterMetrics = NewOncallRosterMetricsClient(tx.config)
@@ -424,7 +425,6 @@ func (tx *Tx) init() {
 	tx.SituationNotice = NewSituationNoticeClient(tx.config)
 	tx.SituationObservation = NewSituationObservationClient(tx.config)
 	tx.SituationObservationGroup = NewSituationObservationGroupClient(tx.config)
-	tx.SituationSignalAttention = NewSituationSignalAttentionClient(tx.config)
 	tx.SystemAnalysis = NewSystemAnalysisClient(tx.config)
 	tx.SystemAnalysisEntity = NewSystemAnalysisEntityClient(tx.config)
 	tx.SystemAnalysisEntry = NewSystemAnalysisEntryClient(tx.config)

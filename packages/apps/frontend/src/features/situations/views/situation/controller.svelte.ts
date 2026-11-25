@@ -1,12 +1,6 @@
 import { SvelteSet } from "svelte/reactivity";
 import { Context, watch, type Getter } from "runed";
-import {
-	createInfiniteQuery,
-	createMutation,
-	createQueries,
-	createQuery,
-	useQueryClient,
-} from "@tanstack/svelte-query";
+import { createMutation, createQueries, createQuery, useQueryClient } from "@tanstack/svelte-query";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { page } from "$app/state";
@@ -25,8 +19,6 @@ import {
 	getInvestigationOptions,
 	getInvestigationReportOptions,
 	listInvestigationUserInputsOptions,
-	listSituationAlertEpisodesInfiniteOptions,
-	listSituationAlertEpisodesQueryKey,
 	listSituationsQueryKey,
 	mergeSituationMutation,
 	type GetSituationResponse,
@@ -39,7 +31,6 @@ import {
 	startSituationInvestigationMutation,
 	updateInvestigationMutation,
 } from "$lib/api";
-import { getNextPageParam } from "$lib/api/utils";
 import {
 	isDefinitiveUnavailableError,
 	isProvisionalReport,
@@ -69,9 +60,6 @@ import type { PageRelatedLink } from "$lib/app-shell.svelte";
 import RiFireLine from "remixicon-svelte/icons/fire-line";
 
 const idPath = (id?: string) => ({ id: id ?? "" });
-
-/** The API's largest page; further pages load until every current episode is present. */
-const EPISODES_PAGE_SIZE = 50;
 
 export type MuteReason = SetSituationMuteAttributes["reason"];
 
@@ -127,14 +115,6 @@ export class SituationController {
 					this.declareIncident();
 				}
 				this.incidentDialog.clearDeclareParam();
-			}
-		);
-		watch(
-			() => [this.episodesQuery.hasNextPage, this.episodesQuery.isFetching] as const,
-			([hasNextPage, isFetching]) => {
-				if (hasNextPage && !isFetching && !this.episodesQuery.isError) {
-					this.episodesQuery.fetchNextPage();
-				}
 			}
 		);
 		// The brief is not polled: each load looks up changes per service. It reloads when what it reflects may
@@ -197,20 +177,6 @@ export class SituationController {
 	mergedIntoHref = $derived(this.mergedInto ? situationHref(this.mergedInto.ref) : undefined);
 	/** Presentation time for holds and the long-running marker; never used for detection. */
 	now = $state(Date.now());
-
-	/** Every current episode: all pages load, and a poll refetches each loaded page with the situation. */
-	episodesQuery = createInfiniteQuery(() => ({
-		...listSituationAlertEpisodesInfiniteOptions({
-			path: idPath(this.situationId),
-			query: { pageSize: EPISODES_PAGE_SIZE },
-		}),
-		enabled: !!this.situationId,
-		initialPageParam: 1,
-		getNextPageParam,
-		refetchInterval: SITUATION_POLL_INTERVAL_MS,
-		refetchIntervalInBackground: false,
-	}));
-	episodesById = $derived(this.getEpisodesById());
 
 	incidentIds = $derived([...new SvelteSet(this.situation?.attributes.linkedIncidentIds ?? [])]);
 	incidentsQuery = createQueries(() => ({
@@ -391,11 +357,6 @@ export class SituationController {
 					queryKey: getSituationQueryKey({} as Parameters<typeof getSituationQueryKey>[0]),
 				}),
 				this.queryClient.invalidateQueries({ queryKey: listSituationsQueryKey() }),
-				...[sourceId, targetId].map((id) =>
-					this.queryClient.invalidateQueries({
-						queryKey: listSituationAlertEpisodesQueryKey({ path: { id } }),
-					})
-				),
 			]);
 			if (this.situationId === sourceId) {
 				await goto(situationHref(targetId));
@@ -740,11 +701,6 @@ export class SituationController {
 			return "none";
 		}
 		return "start";
-	}
-
-	private getEpisodesById() {
-		const loaded = this.episodesQuery.data?.pages.flatMap((page) => page.data) ?? [];
-		return new Map(loaded.map((episode) => [episode.id, episode]));
 	}
 
 	private getReportState(): ReportState {

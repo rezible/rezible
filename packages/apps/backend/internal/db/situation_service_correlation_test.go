@@ -201,7 +201,7 @@ func (s *SituationServiceSuite) TestProcessingAPlacedObservationRefreshesItsSitu
 
 	situation := s.placed(ctx, tdb, h, episode)[0]
 	s.Require().NotNil(situation)
-	s.Equal(map[uuid.UUID]bool{s.entityID(ctx, h, checkout): true, s.entityID(ctx, h, payments): true}, s.entities(situation))
+	s.Equal(map[uuid.UUID]bool{s.entityID(ctx, h, checkout): true, s.entityID(ctx, h, payments): true}, s.entities(ctx, h, situation))
 	situations, countErr := tdb.Client(ctx).Situation.Query().Count(ctx)
 	s.Require().NoError(countErr)
 	s.Equal(1, situations)
@@ -301,7 +301,7 @@ func (s *SituationServiceSuite) TestAStructureChangeRefreshesStoredScopes() {
 	s.processNotified(ctx, h)
 	situation := s.placed(ctx, tdb, h, episode)[0]
 	s.Require().NotNil(situation)
-	s.Require().Equal(map[uuid.UUID]bool{s.entityID(ctx, h, payments): true}, s.entities(situation))
+	s.Require().Equal(map[uuid.UUID]bool{s.entityID(ctx, h, payments): true}, s.entities(ctx, h, situation))
 	h.evaluations, h.scopeRefreshes = nil, 0
 
 	// The handler gains a parent without the episode's revision rising.
@@ -310,7 +310,7 @@ func (s *SituationServiceSuite) TestAStructureChangeRefreshesStoredScopes() {
 	s.Require().NoError(h.situations.RefreshObservationScopes(ctx))
 
 	situation = s.placed(ctx, tdb, h, episode)[0]
-	s.Equal(map[uuid.UUID]bool{s.entityID(ctx, h, payments): true, s.entityID(ctx, h, checkout): true}, s.entities(situation))
+	s.Equal(map[uuid.UUID]bool{s.entityID(ctx, h, payments): true, s.entityID(ctx, h, checkout): true}, s.entities(ctx, h, situation))
 	s.Require().Len(h.evaluations, 1, "the situation whose entities changed is evaluated")
 	s.Equal(situation.ID, h.evaluations[0].SituationID)
 

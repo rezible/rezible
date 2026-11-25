@@ -1,6 +1,11 @@
 import { Context } from "runed";
 import { createQuery } from "@tanstack/svelte-query";
-import { type Situation, listInboxItemsOptions, listIncidentsOptions, listSituationsOptions } from "$lib/api";
+import {
+	type SituationSummary,
+	listInboxItemsOptions,
+	listIncidentsOptions,
+	listSituationsOptions,
+} from "$lib/api";
 import { createPaginatedQuery } from "$lib/api/queryPaginator.svelte";
 import { createInvestigationConclusions } from "$features/situations/lib/conclusions.svelte";
 import { inboxRow, type HomeInboxRow } from "./model";
@@ -42,7 +47,7 @@ class HomeController {
 	incidentsTotal = $derived(this.incidentsQuery.data?.pagination.total);
 	situationsTotal = $derived(this.situationsQuery.data?.pagination.total);
 
-	conclusionFor(situation: Situation) {
+	conclusionFor(situation: SituationSummary) {
 		return this.conclusions.conclusionFor(situation.attributes.investigationId);
 	}
 

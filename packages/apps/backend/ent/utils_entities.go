@@ -10,7 +10,6 @@ import (
 
 	"github.com/firebase/genkit/go/ai"
 	"github.com/google/uuid"
-	"github.com/rezible/rezible/ent/alertepisode"
 	"github.com/rezible/rezible/ent/incidentmilestone"
 	invfvl "github.com/rezible/rezible/ent/investigationfindingversionlink"
 	"github.com/rezible/rezible/ent/schema/schematypes"
@@ -41,26 +40,6 @@ func (so *SituationObservation) Ref() schematypes.SituationObservationRef {
 		ref.AlertEpisodeID = *so.AlertEpisodeID
 	}
 	return ref
-}
-
-// WithScopes loads each observation's scope with its entities and their knowledge entities.
-func (soq *SituationObservationQuery) WithScopes() *SituationObservationQuery {
-	return soq.WithAlertEpisode(func(q *AlertEpisodeQuery) {
-		q.Select(alertepisode.FieldID).
-			WithObservationScope(func(q *ObservationScopeQuery) {
-				q.WithEntities(func(q *ObservationScopeEntityQuery) {
-					q.WithKnowledgeEntity()
-				})
-			})
-	})
-}
-
-// Scope is the observation's scope loaded by WithScopes, or nil when none is stored.
-func (so *SituationObservation) Scope() *ObservationScope {
-	if episode := so.Edges.AlertEpisode; episode != nil {
-		return episode.Edges.ObservationScope
-	}
-	return nil
 }
 
 func (vcs VideoConferences) GetPrimary() *VideoConference {

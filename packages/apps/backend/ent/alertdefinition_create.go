@@ -16,8 +16,8 @@ import (
 	"github.com/rezible/rezible/ent/alertdefinition"
 	"github.com/rezible/rezible/ent/alertepisode"
 	"github.com/rezible/rezible/ent/knowledgeentity"
+	"github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/playbook"
-	"github.com/rezible/rezible/ent/situationsignalattention"
 	"github.com/rezible/rezible/ent/tenant"
 )
 
@@ -135,17 +135,9 @@ func (_c *AlertDefinitionCreate) SetMetadataEventRef(v string) *AlertDefinitionC
 	return _c
 }
 
-// SetSituationSignalAttentionID sets the "situation_signal_attention_id" field.
-func (_c *AlertDefinitionCreate) SetSituationSignalAttentionID(v uuid.UUID) *AlertDefinitionCreate {
-	_c.mutation.SetSituationSignalAttentionID(v)
-	return _c
-}
-
-// SetNillableSituationSignalAttentionID sets the "situation_signal_attention_id" field if the given value is not nil.
-func (_c *AlertDefinitionCreate) SetNillableSituationSignalAttentionID(v *uuid.UUID) *AlertDefinitionCreate {
-	if v != nil {
-		_c.SetSituationSignalAttentionID(*v)
-	}
+// SetObservationSourceID sets the "observation_source_id" field.
+func (_c *AlertDefinitionCreate) SetObservationSourceID(v uuid.UUID) *AlertDefinitionCreate {
+	_c.mutation.SetObservationSourceID(v)
 	return _c
 }
 
@@ -203,9 +195,9 @@ func (_c *AlertDefinitionCreate) AddEpisodes(v ...*AlertEpisode) *AlertDefinitio
 	return _c.AddEpisodeIDs(ids...)
 }
 
-// SetSituationSignalAttention sets the "situation_signal_attention" edge to the SituationSignalAttention entity.
-func (_c *AlertDefinitionCreate) SetSituationSignalAttention(v *SituationSignalAttention) *AlertDefinitionCreate {
-	return _c.SetSituationSignalAttentionID(v.ID)
+// SetObservationSource sets the "observation_source" edge to the ObservationSource entity.
+func (_c *AlertDefinitionCreate) SetObservationSource(v *ObservationSource) *AlertDefinitionCreate {
+	return _c.SetObservationSourceID(v.ID)
 }
 
 // Mutation returns the AlertDefinitionMutation object of the builder.
@@ -277,8 +269,14 @@ func (_c *AlertDefinitionCreate) check() error {
 	if _, ok := _c.mutation.MetadataEventRef(); !ok {
 		return &ValidationError{Name: "metadata_event_ref", err: errors.New(`ent: missing required field "AlertDefinition.metadata_event_ref"`)}
 	}
+	if _, ok := _c.mutation.ObservationSourceID(); !ok {
+		return &ValidationError{Name: "observation_source_id", err: errors.New(`ent: missing required field "AlertDefinition.observation_source_id"`)}
+	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "AlertDefinition.tenant"`)}
+	}
+	if len(_c.mutation.ObservationSourceIDs()) == 0 {
+		return &ValidationError{Name: "observation_source", err: errors.New(`ent: missing required edge "AlertDefinition.observation_source"`)}
 	}
 	return nil
 }
@@ -423,22 +421,22 @@ func (_c *AlertDefinitionCreate) createSpec() (*AlertDefinition, *sqlgraph.Creat
 		}
 		_spec.Edges = append(_spec.Edges, edge)
 	}
-	if nodes := _c.mutation.SituationSignalAttentionIDs(); len(nodes) > 0 {
+	if nodes := _c.mutation.ObservationSourceIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.M2O,
 			Inverse: false,
-			Table:   alertdefinition.SituationSignalAttentionTable,
-			Columns: []string{alertdefinition.SituationSignalAttentionColumn},
+			Table:   alertdefinition.ObservationSourceTable,
+			Columns: []string{alertdefinition.ObservationSourceColumn},
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(situationsignalattention.FieldID, field.TypeUUID),
+				IDSpec: sqlgraph.NewFieldSpec(observationsource.FieldID, field.TypeUUID),
 			},
 		}
 		edge.Schema = _c.schemaConfig.AlertDefinition
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
-		_node.SituationSignalAttentionID = &nodes[0]
+		_node.ObservationSourceID = nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	return _node, _spec
@@ -655,24 +653,6 @@ func (u *AlertDefinitionUpsert) UpdateMetadataEventRef() *AlertDefinitionUpsert 
 	return u
 }
 
-// SetSituationSignalAttentionID sets the "situation_signal_attention_id" field.
-func (u *AlertDefinitionUpsert) SetSituationSignalAttentionID(v uuid.UUID) *AlertDefinitionUpsert {
-	u.Set(alertdefinition.FieldSituationSignalAttentionID, v)
-	return u
-}
-
-// UpdateSituationSignalAttentionID sets the "situation_signal_attention_id" field to the value that was provided on create.
-func (u *AlertDefinitionUpsert) UpdateSituationSignalAttentionID() *AlertDefinitionUpsert {
-	u.SetExcluded(alertdefinition.FieldSituationSignalAttentionID)
-	return u
-}
-
-// ClearSituationSignalAttentionID clears the value of the "situation_signal_attention_id" field.
-func (u *AlertDefinitionUpsert) ClearSituationSignalAttentionID() *AlertDefinitionUpsert {
-	u.SetNull(alertdefinition.FieldSituationSignalAttentionID)
-	return u
-}
-
 // UpdateNewValues updates the mutable fields using the new values that were set on create except the ID field.
 // Using this option is equivalent to using:
 //
@@ -692,6 +672,9 @@ func (u *AlertDefinitionUpsertOne) UpdateNewValues() *AlertDefinitionUpsertOne {
 		}
 		if _, exists := u.create.mutation.TenantID(); exists {
 			s.SetIgnore(alertdefinition.FieldTenantID)
+		}
+		if _, exists := u.create.mutation.ObservationSourceID(); exists {
+			s.SetIgnore(alertdefinition.FieldObservationSourceID)
 		}
 	}))
 	return u
@@ -913,27 +896,6 @@ func (u *AlertDefinitionUpsertOne) UpdateMetadataEventRef() *AlertDefinitionUpse
 	})
 }
 
-// SetSituationSignalAttentionID sets the "situation_signal_attention_id" field.
-func (u *AlertDefinitionUpsertOne) SetSituationSignalAttentionID(v uuid.UUID) *AlertDefinitionUpsertOne {
-	return u.Update(func(s *AlertDefinitionUpsert) {
-		s.SetSituationSignalAttentionID(v)
-	})
-}
-
-// UpdateSituationSignalAttentionID sets the "situation_signal_attention_id" field to the value that was provided on create.
-func (u *AlertDefinitionUpsertOne) UpdateSituationSignalAttentionID() *AlertDefinitionUpsertOne {
-	return u.Update(func(s *AlertDefinitionUpsert) {
-		s.UpdateSituationSignalAttentionID()
-	})
-}
-
-// ClearSituationSignalAttentionID clears the value of the "situation_signal_attention_id" field.
-func (u *AlertDefinitionUpsertOne) ClearSituationSignalAttentionID() *AlertDefinitionUpsertOne {
-	return u.Update(func(s *AlertDefinitionUpsert) {
-		s.ClearSituationSignalAttentionID()
-	})
-}
-
 // Exec executes the query.
 func (u *AlertDefinitionUpsertOne) Exec(ctx context.Context) error {
 	if len(u.create.conflict) == 0 {
@@ -1119,6 +1081,9 @@ func (u *AlertDefinitionUpsertBulk) UpdateNewValues() *AlertDefinitionUpsertBulk
 			}
 			if _, exists := b.mutation.TenantID(); exists {
 				s.SetIgnore(alertdefinition.FieldTenantID)
+			}
+			if _, exists := b.mutation.ObservationSourceID(); exists {
+				s.SetIgnore(alertdefinition.FieldObservationSourceID)
 			}
 		}
 	}))
@@ -1338,27 +1303,6 @@ func (u *AlertDefinitionUpsertBulk) SetMetadataEventRef(v string) *AlertDefiniti
 func (u *AlertDefinitionUpsertBulk) UpdateMetadataEventRef() *AlertDefinitionUpsertBulk {
 	return u.Update(func(s *AlertDefinitionUpsert) {
 		s.UpdateMetadataEventRef()
-	})
-}
-
-// SetSituationSignalAttentionID sets the "situation_signal_attention_id" field.
-func (u *AlertDefinitionUpsertBulk) SetSituationSignalAttentionID(v uuid.UUID) *AlertDefinitionUpsertBulk {
-	return u.Update(func(s *AlertDefinitionUpsert) {
-		s.SetSituationSignalAttentionID(v)
-	})
-}
-
-// UpdateSituationSignalAttentionID sets the "situation_signal_attention_id" field to the value that was provided on create.
-func (u *AlertDefinitionUpsertBulk) UpdateSituationSignalAttentionID() *AlertDefinitionUpsertBulk {
-	return u.Update(func(s *AlertDefinitionUpsert) {
-		s.UpdateSituationSignalAttentionID()
-	})
-}
-
-// ClearSituationSignalAttentionID clears the value of the "situation_signal_attention_id" field.
-func (u *AlertDefinitionUpsertBulk) ClearSituationSignalAttentionID() *AlertDefinitionUpsertBulk {
-	return u.Update(func(s *AlertDefinitionUpsert) {
-		s.ClearSituationSignalAttentionID()
 	})
 }
 

@@ -8,16 +8,17 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	ale "github.com/rezible/rezible/ent/alertepisode"
 	inc "github.com/rezible/rezible/ent/incident"
 	im "github.com/rezible/rezible/ent/incidentmilestone"
 	inv "github.com/rezible/rezible/ent/investigation"
 	inver "github.com/rezible/rezible/ent/investigationevidencerevision"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
+	obsrc "github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	sit "github.com/rezible/rezible/ent/situation"
 	sitact "github.com/rezible/rezible/ent/situationaction"
 	sitjudg "github.com/rezible/rezible/ent/situationjudgment"
-	ssa "github.com/rezible/rezible/ent/situationsignalattention"
 	sae "github.com/rezible/rezible/ent/systemanalysisentry"
 	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/rezible/rezible/pkg/situations"
@@ -283,9 +284,12 @@ func (s *SituationServiceSuite) TestCriticalCandidatesAreInvestigatedBeforeRaisi
 	resolved := s.create(ctx, h, map[string][]uuid.UUID{"orders-errors": {resolvedEpisode}})
 	s.resolve(ctx, tdb, h, "orders-errors", 25, 30)
 	for episodeID := range s.members(watched) {
-		episode, episodeErr := tdb.Client(ctx).AlertEpisode.Get(ctx, episodeID)
+		episode, episodeErr := tdb.Client(ctx).AlertEpisode.Query().
+			Where(ale.ID(episodeID)).
+			WithAlertDefinition().
+			Only(ctx)
 		s.Require().NoError(episodeErr)
-		_, watchErr := h.alerts.SetAlertSituationSignalAttention(ctx, episode.AlertDefinitionID, ssa.LevelWatchOnly)
+		_, watchErr := h.sources.SetObservationSourceAttention(ctx, episode.Edges.AlertDefinition.ObservationSourceID, obsrc.AttentionLevelWatchOnly)
 		s.Require().NoError(watchErr)
 	}
 	_, muteErr := h.situations.SetSituationMute(ctx, muted.ID, &rez.SituationMute{Reason: sit.MuteReasonExpected})

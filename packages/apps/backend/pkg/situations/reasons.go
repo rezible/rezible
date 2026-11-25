@@ -13,9 +13,9 @@ import (
 	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/google/uuid"
 
+	obsrc "github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	sitjudg "github.com/rezible/rezible/ent/situationjudgment"
-	ssa "github.com/rezible/rezible/ent/situationsignalattention"
 )
 
 // JudgeRules is the judge of decisions made by the reasons alone.
@@ -63,11 +63,13 @@ type raiseRules struct {
 	seeding []schematypes.SituationObservationFacts
 }
 
-// distinctSources counts the seeding observations' sources.
+// distinctSources counts the seeding observations' sources; an observation without a source shares none.
 func (r raiseRules) distinctSources() int {
 	sources := mapset.NewSet[uuid.UUID]()
 	for _, observation := range r.seeding {
-		sources.Add(observation.SourceID)
+		if observation.SourceID != nil {
+			sources.Add(*observation.SourceID)
+		}
 	}
 	return sources.Cardinality()
 }
@@ -78,7 +80,7 @@ func (r raiseRules) watchOnlyAlone() bool {
 		return false
 	}
 	for _, observation := range r.seeding {
-		if observation.Attention != string(ssa.LevelWatchOnly) {
+		if observation.Attention != string(obsrc.AttentionLevelWatchOnly) {
 			return false
 		}
 	}
@@ -87,7 +89,7 @@ func (r raiseRules) watchOnlyAlone() bool {
 
 // defaultAlert is the alert facts of a default-attention seeding observation, or nil.
 func (r raiseRules) defaultAlert(observation schematypes.SituationObservationFacts) *schematypes.SituationAlertFacts {
-	if observation.Attention != string(ssa.LevelDefault) {
+	if observation.Attention != string(obsrc.AttentionLevelDefault) {
 		return nil
 	}
 	return observation.Alert
@@ -313,7 +315,7 @@ type decisionInputs struct {
 
 type decisionObservation struct {
 	schematypes.SituationObservationRef
-	SourceID      uuid.UUID                               `json:"source_id"`
+	SourceID      *uuid.UUID                              `json:"source_id"`
 	Seeding       bool                                    `json:"seeding"`
 	Attention     string                                  `json:"attention"`
 	StartedAt     time.Time                               `json:"started_at"`

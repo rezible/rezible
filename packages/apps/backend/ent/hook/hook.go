@@ -753,6 +753,18 @@ func (f ObservationScopeEntityFunc) Mutate(ctx context.Context, m ent.Mutation) 
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ObservationScopeEntityMutation", m)
 }
 
+// The ObservationSourceFunc type is an adapter to allow the use of ordinary
+// function as ObservationSource mutator.
+type ObservationSourceFunc func(context.Context, *ent.ObservationSourceMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f ObservationSourceFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.ObservationSourceMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ObservationSourceMutation", m)
+}
+
 // The OncallHandoverTemplateFunc type is an adapter to allow the use of ordinary
 // function as OncallHandoverTemplate mutator.
 type OncallHandoverTemplateFunc func(context.Context, *ent.OncallHandoverTemplateMutation) (ent.Value, error)
@@ -991,18 +1003,6 @@ func (f SituationObservationGroupFunc) Mutate(ctx context.Context, m ent.Mutatio
 		return f(ctx, mv)
 	}
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SituationObservationGroupMutation", m)
-}
-
-// The SituationSignalAttentionFunc type is an adapter to allow the use of ordinary
-// function as SituationSignalAttention mutator.
-type SituationSignalAttentionFunc func(context.Context, *ent.SituationSignalAttentionMutation) (ent.Value, error)
-
-// Mutate calls f(ctx, m).
-func (f SituationSignalAttentionFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
-	if mv, ok := m.(*ent.SituationSignalAttentionMutation); ok {
-		return f(ctx, mv)
-	}
-	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SituationSignalAttentionMutation", m)
 }
 
 // The SystemAnalysisFunc type is an adapter to allow the use of ordinary

@@ -13,7 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/alertdefinition"
 	"github.com/rezible/rezible/ent/knowledgeentity"
-	"github.com/rezible/rezible/ent/situationsignalattention"
+	"github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/tenant"
 )
 
@@ -44,8 +44,8 @@ type AlertDefinition struct {
 	MetadataObservedAt time.Time `json:"metadata_observed_at,omitempty"`
 	// provider_event_ref of that notification, which breaks ties
 	MetadataEventRef string `json:"metadata_event_ref,omitempty"`
-	// SituationSignalAttentionID holds the value of the "situation_signal_attention_id" field.
-	SituationSignalAttentionID *uuid.UUID `json:"situation_signal_attention_id,omitempty"`
+	// The source its episodes are observed from; created with the definition
+	ObservationSourceID uuid.UUID `json:"observation_source_id,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the AlertDefinitionQuery when eager-loading is set.
 	Edges        AlertDefinitionEdges `json:"edges"`
@@ -62,8 +62,8 @@ type AlertDefinitionEdges struct {
 	Playbooks []*Playbook `json:"playbooks,omitempty"`
 	// Episodes holds the value of the episodes edge.
 	Episodes []*AlertEpisode `json:"episodes,omitempty"`
-	// SituationSignalAttention holds the value of the situation_signal_attention edge.
-	SituationSignalAttention *SituationSignalAttention `json:"situation_signal_attention,omitempty"`
+	// ObservationSource holds the value of the observation_source edge.
+	ObservationSource *ObservationSource `json:"observation_source,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
 	loadedTypes [5]bool
@@ -109,15 +109,15 @@ func (e AlertDefinitionEdges) EpisodesOrErr() ([]*AlertEpisode, error) {
 	return nil, &NotLoadedError{edge: "episodes"}
 }
 
-// SituationSignalAttentionOrErr returns the SituationSignalAttention value or an error if the edge
+// ObservationSourceOrErr returns the ObservationSource value or an error if the edge
 // was not loaded in eager-loading, or loaded but was not found.
-func (e AlertDefinitionEdges) SituationSignalAttentionOrErr() (*SituationSignalAttention, error) {
-	if e.SituationSignalAttention != nil {
-		return e.SituationSignalAttention, nil
+func (e AlertDefinitionEdges) ObservationSourceOrErr() (*ObservationSource, error) {
+	if e.ObservationSource != nil {
+		return e.ObservationSource, nil
 	} else if e.loadedTypes[4] {
-		return nil, &NotFoundError{label: situationsignalattention.Label}
+		return nil, &NotFoundError{label: observationsource.Label}
 	}
-	return nil, &NotLoadedError{edge: "situation_signal_attention"}
+	return nil, &NotLoadedError{edge: "observation_source"}
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -125,7 +125,7 @@ func (*AlertDefinition) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case alertdefinition.FieldKnowledgeEntityID, alertdefinition.FieldSituationSignalAttentionID:
+		case alertdefinition.FieldKnowledgeEntityID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case alertdefinition.FieldIdentityGroupLabels:
 			values[i] = new([]byte)
@@ -135,7 +135,7 @@ func (*AlertDefinition) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullString)
 		case alertdefinition.FieldMetadataObservedAt:
 			values[i] = new(sql.NullTime)
-		case alertdefinition.FieldID:
+		case alertdefinition.FieldID, alertdefinition.FieldObservationSourceID:
 			values[i] = new(uuid.UUID)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -227,12 +227,11 @@ func (_m *AlertDefinition) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.MetadataEventRef = value.String
 			}
-		case alertdefinition.FieldSituationSignalAttentionID:
-			if value, ok := values[i].(*sql.NullScanner); !ok {
-				return fmt.Errorf("unexpected type %T for field situation_signal_attention_id", values[i])
-			} else if value.Valid {
-				_m.SituationSignalAttentionID = new(uuid.UUID)
-				*_m.SituationSignalAttentionID = *value.S.(*uuid.UUID)
+		case alertdefinition.FieldObservationSourceID:
+			if value, ok := values[i].(*uuid.UUID); !ok {
+				return fmt.Errorf("unexpected type %T for field observation_source_id", values[i])
+			} else if value != nil {
+				_m.ObservationSourceID = *value
 			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
@@ -267,9 +266,9 @@ func (_m *AlertDefinition) QueryEpisodes() *AlertEpisodeQuery {
 	return NewAlertDefinitionClient(_m.config).QueryEpisodes(_m)
 }
 
-// QuerySituationSignalAttention queries the "situation_signal_attention" edge of the AlertDefinition entity.
-func (_m *AlertDefinition) QuerySituationSignalAttention() *SituationSignalAttentionQuery {
-	return NewAlertDefinitionClient(_m.config).QuerySituationSignalAttention(_m)
+// QueryObservationSource queries the "observation_source" edge of the AlertDefinition entity.
+func (_m *AlertDefinition) QueryObservationSource() *ObservationSourceQuery {
+	return NewAlertDefinitionClient(_m.config).QueryObservationSource(_m)
 }
 
 // Update returns a builder for updating this AlertDefinition.
@@ -330,10 +329,8 @@ func (_m *AlertDefinition) String() string {
 	builder.WriteString("metadata_event_ref=")
 	builder.WriteString(_m.MetadataEventRef)
 	builder.WriteString(", ")
-	if v := _m.SituationSignalAttentionID; v != nil {
-		builder.WriteString("situation_signal_attention_id=")
-		builder.WriteString(fmt.Sprintf("%v", *v))
-	}
+	builder.WriteString("observation_source_id=")
+	builder.WriteString(fmt.Sprintf("%v", _m.ObservationSourceID))
 	builder.WriteByte(')')
 	return builder.String()
 }

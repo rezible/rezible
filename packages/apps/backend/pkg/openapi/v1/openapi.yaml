@@ -615,6 +615,9 @@ components:
     AlertDefinitionAttributes:
       additionalProperties: false
       properties:
+        attention:
+          $ref: "#/components/schemas/ObservationSourceAttention"
+          description: The observation source's attention
         definition:
           type: string
         description:
@@ -632,14 +635,15 @@ components:
           type: array
         knowledgeEntityId:
           type: string
+        observationSourceId:
+          description: The observation source the alert's episodes are observed from
+          type: string
         resolutionTimeoutSeconds:
           description: How long after its last firing notification a window is assumed ended; 0 never
           format: int64
           type: integer
         roster:
           $ref: "#/components/schemas/ExpandableOncallRosterAttributes"
-        situationSignalAttention:
-          $ref: "#/components/schemas/AlertSituationSignalAttention"
         title:
           type: string
       required:
@@ -650,7 +654,8 @@ components:
         - expressionOrigin
         - resolutionTimeoutSeconds
         - identityGroupLabels
-        - situationSignalAttention
+        - observationSourceId
+        - attention
       type: object
     AlertEpisode:
       additionalProperties: false
@@ -887,21 +892,6 @@ components:
         - alerts
         - withService
         - unmatchedLabels
-      type: object
-    AlertSituationSignalAttention:
-      additionalProperties: false
-      properties:
-        level:
-          enum:
-            - default
-            - watch_only
-            - join_only
-          type: string
-        setAt:
-          format: date-time
-          type: string
-      required:
-        - level
       type: object
     AttributesStruct:
       additionalProperties: false
@@ -3030,6 +3020,21 @@ components:
           type: string
         data:
           $ref: "#/components/schemas/AlertDefinition"
+      required:
+        - data
+      type: object
+    GetAlertEpisodeResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/GetAlertEpisodeResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/AlertEpisode"
       required:
         - data
       type: object
@@ -6229,6 +6234,46 @@ components:
       required:
         - data
       type: object
+    ObservationSource:
+      additionalProperties: false
+      properties:
+        attributes:
+          $ref: "#/components/schemas/ObservationSourceAttributes"
+        id:
+          type: string
+      required:
+        - id
+        - attributes
+      type: object
+    ObservationSourceAttention:
+      additionalProperties: false
+      properties:
+        level:
+          enum:
+            - default
+            - watch_only
+            - join_only
+          type: string
+        setAt:
+          description: When the level last changed; absent until it first changes
+          format: date-time
+          type: string
+      required:
+        - level
+      type: object
+    ObservationSourceAttributes:
+      additionalProperties: false
+      properties:
+        attention:
+          $ref: "#/components/schemas/ObservationSourceAttention"
+        kind:
+          enum:
+            - alert_definition
+          type: string
+      required:
+        - kind
+        - attention
+      type: object
     OncallRoster:
       additionalProperties: false
       properties:
@@ -6662,26 +6707,6 @@ components:
         data:
           items:
             $ref: "#/components/schemas/AlertDefinition"
-          type: array
-        pagination:
-          $ref: "#/components/schemas/Pagination"
-      required:
-        - data
-        - pagination
-      type: object
-    PaginatedResponseBodyAlertEpisode:
-      additionalProperties: false
-      properties:
-        $schema:
-          description: A URL to the JSON Schema for this object.
-          examples:
-            - /v1/schemas/PaginatedResponseBodyAlertEpisode.json
-          format: uri
-          readOnly: true
-          type: string
-        data:
-          items:
-            $ref: "#/components/schemas/AlertEpisode"
           type: array
         pagination:
           $ref: "#/components/schemas/Pagination"
@@ -7129,26 +7154,6 @@ components:
         - data
         - pagination
       type: object
-    PaginatedResponseBodySituation:
-      additionalProperties: false
-      properties:
-        $schema:
-          description: A URL to the JSON Schema for this object.
-          examples:
-            - /v1/schemas/PaginatedResponseBodySituation.json
-          format: uri
-          readOnly: true
-          type: string
-        data:
-          items:
-            $ref: "#/components/schemas/Situation"
-          type: array
-        pagination:
-          $ref: "#/components/schemas/Pagination"
-      required:
-        - data
-        - pagination
-      type: object
     PaginatedResponseBodySituationJudgmentHistoryItem:
       additionalProperties: false
       properties:
@@ -7162,6 +7167,26 @@ components:
         data:
           items:
             $ref: "#/components/schemas/SituationJudgmentHistoryItem"
+          type: array
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+      required:
+        - data
+        - pagination
+      type: object
+    PaginatedResponseBodySituationSummary:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/PaginatedResponseBodySituationSummary.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          items:
+            $ref: "#/components/schemas/SituationSummary"
           type: array
         pagination:
           $ref: "#/components/schemas/Pagination"
@@ -7824,7 +7849,7 @@ components:
       required:
         - data
       type: object
-    SetAlertSituationSignalAttentionAttributes:
+    SetObservationSourceAttentionAttributes:
       additionalProperties: false
       properties:
         level:
@@ -7836,33 +7861,33 @@ components:
       required:
         - level
       type: object
-    SetAlertSituationSignalAttentionRequestBody:
+    SetObservationSourceAttentionRequestBody:
       additionalProperties: false
       properties:
         $schema:
           description: A URL to the JSON Schema for this object.
           examples:
-            - /v1/schemas/SetAlertSituationSignalAttentionRequestBody.json
+            - /v1/schemas/SetObservationSourceAttentionRequestBody.json
           format: uri
           readOnly: true
           type: string
         attributes:
-          $ref: "#/components/schemas/SetAlertSituationSignalAttentionAttributes"
+          $ref: "#/components/schemas/SetObservationSourceAttentionAttributes"
       required:
         - attributes
       type: object
-    SetAlertSituationSignalAttentionResponseBody:
+    SetObservationSourceAttentionResponseBody:
       additionalProperties: false
       properties:
         $schema:
           description: A URL to the JSON Schema for this object.
           examples:
-            - /v1/schemas/SetAlertSituationSignalAttentionResponseBody.json
+            - /v1/schemas/SetObservationSourceAttentionResponseBody.json
           format: uri
           readOnly: true
           type: string
         data:
-          $ref: "#/components/schemas/AlertDefinition"
+          $ref: "#/components/schemas/ObservationSource"
       required:
         - data
       type: object
@@ -8179,6 +8204,9 @@ components:
           items:
             $ref: "#/components/schemas/SituationNotice"
           type: array
+        observationCount:
+          format: int64
+          type: integer
         observationGroups:
           items:
             $ref: "#/components/schemas/SituationObservationGroup"
@@ -8211,6 +8239,9 @@ components:
           format: date-time
           type: string
       required:
+        - observations
+        - observationGroups
+        - notices
         - reference
         - title
         - summary
@@ -8219,9 +8250,7 @@ components:
         - createdAt
         - updatedAt
         - linkedIncidentIds
-        - observations
-        - observationGroups
-        - notices
+        - observationCount
       type: object
     SituationBaselineFacts:
       additionalProperties: false
@@ -8638,20 +8667,64 @@ components:
     SituationObservation:
       additionalProperties: false
       properties:
-        alertEpisodeId:
-          type: string
+        active:
+          type: boolean
         attachedAt:
+          format: date-time
+          type: string
+        environments:
+          description: The normalized names of the environments it was seen in
+          items:
+            type: string
+          type: array
+        finishedAt:
           format: date-time
           type: string
         id:
           type: string
+        kind:
+          enum:
+            - alert_episode
+          type: string
+        link:
+          $ref: "#/components/schemas/SituationObservationLink"
+          description: The page describing its kind-specific detail
         matchExplanation:
           type: string
         observationGroupId:
           type: string
+        refId:
+          description: The ID of what the observation is of, within its kind
+          type: string
+        severity:
+          enum:
+            - unknown
+            - info
+            - warning
+            - critical
+          type: string
+        source:
+          $ref: "#/components/schemas/SituationObservationSource"
+          description: The observation source that produced it; absent for a one-off observation
+        startedAt:
+          format: date-time
+          type: string
+        summary:
+          description: One line describing its latest state
+          type: string
+        title:
+          type: string
       required:
         - id
         - attachedAt
+        - kind
+        - refId
+        - title
+        - severity
+        - active
+        - startedAt
+        - environments
+        - summary
       type: object
     SituationObservationFacts:
       additionalProperties: false
@@ -8691,7 +8764,6 @@ components:
         - ref
         - kind
         - title
-        - source_id
         - seeding
         - attention
         - started_at
@@ -8719,6 +8791,30 @@ components:
       required:
         - situationId
         - title
+      type: object
+    SituationObservationLink:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        kind:
+          enum:
+            - alert_definition
+          type: string
+      required:
+        - kind
+        - id
+      type: object
+    SituationObservationSource:
+      additionalProperties: false
+      properties:
+        attention:
+          $ref: "#/components/schemas/ObservationSourceAttention"
+        id:
+          type: string
+      required:
+        - id
+        - attention
       type: object
     SituationPriorOutcomeFacts:
       additionalProperties: false
@@ -8783,6 +8879,98 @@ components:
         - source_id
         - predicate
         - target_id
+      type: object
+    SituationSummary:
+      additionalProperties: false
+      properties:
+        attributes:
+          $ref: "#/components/schemas/SituationSummaryAttributes"
+        id:
+          type: string
+      required:
+        - id
+        - attributes
+      type: object
+    SituationSummaryAttributes:
+      additionalProperties: false
+      properties:
+        closeReason:
+          enum:
+            - closed
+            - stabilized
+            - expired
+            - merged
+            - dismissed
+          type: string
+        closedAt:
+          format: date-time
+          type: string
+        createdAt:
+          description: When watching began
+          format: date-time
+          type: string
+        holdUntil:
+          format: date-time
+          type: string
+        investigationId:
+          type: string
+        investigationNotStartedReason:
+          description: Why it was raised without an investigation; set only while it has none
+          enum:
+            - automatic_limit
+            - budget
+          type: string
+        linkedIncidentIds:
+          items:
+            type: string
+          type: array
+        mergedInto:
+          $ref: "#/components/schemas/SituationMergeTarget"
+          description: Set when the situation was merged
+        muteReason:
+          enum:
+            - not_noteworthy
+            - expected
+          type: string
+        mutedAt:
+          format: date-time
+          type: string
+        observationCount:
+          format: int64
+          type: integer
+        openedAt:
+          format: date-time
+          type: string
+        raisedAt:
+          format: date-time
+          type: string
+        raisedBy:
+          $ref: "#/components/schemas/SituationRaisedBy"
+        reference:
+          type: string
+        stage:
+          enum:
+            - candidate
+            - raised
+            - closed
+          type: string
+        summary:
+          type: string
+        title:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      required:
+        - reference
+        - title
+        - summary
+        - stage
+        - openedAt
+        - createdAt
+        - updatedAt
+        - linkedIncidentIds
+        - observationCount
       type: object
     SituationUnconfirmedMatch:
       additionalProperties: false
@@ -11342,6 +11530,61 @@ paths:
       summary: List AI Agents
       tags:
         - AI
+  /alert_episodes/{id}:
+    get:
+      operationId: get-alert-episode
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetAlertEpisodeResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Get Alert Episode
+      tags:
+        - Alerts
   /alerts:
     get:
       operationId: list-alerts
@@ -11668,67 +11911,6 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Internal Server Error
       summary: Get Alert Metrics
-      tags:
-        - Alerts
-  /alerts/{id}/situation_signal_attention:
-    put:
-      operationId: set-alert-situation-signal-attention
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SetAlertSituationSignalAttentionRequestBody"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SetAlertSituationSignalAttentionResponseBody"
-          description: OK
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ErrorModel"
-          description: Bad Request
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ErrorModel"
-          description: Unauthorized
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ErrorModel"
-          description: Forbidden
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ErrorModel"
-          description: Not Found
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ErrorModel"
-          description: Unprocessable Entity
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ErrorModel"
-          description: Internal Server Error
-      summary: Set Alert Situation Signal Attention
       tags:
         - Alerts
   /debrief_questions:
@@ -19055,6 +19237,67 @@ paths:
       summary: Update a Meeting Session
       tags:
         - Meetings
+  /observation_sources/{id}/attention:
+    put:
+      operationId: set-observation-source-attention
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetObservationSourceAttentionRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SetObservationSourceAttentionResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Set Observation Source Attention
+      tags:
+        - Observation Sources
   /oncall/handover_templates:
     post:
       operationId: create-oncall-handover-template
@@ -21401,7 +21644,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PaginatedResponseBodySituation"
+                $ref: "#/components/schemas/PaginatedResponseBodySituationSummary"
           description: OK
         "400":
           content:
@@ -21497,78 +21740,6 @@ paths:
       summary: Get Situation
       tags:
         - Situations
-  /situations/{id}/alert_episodes:
-    get:
-      operationId: list-situation-alert-episodes
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: string
-        - explode: false
-          in: query
-          name: page
-          schema:
-            default: 1
-            format: int64
-            minimum: 1
-            type: integer
-        - explode: false
-          in: query
-          name: pageSize
-          schema:
-            default: 25
-            format: int64
-            maximum: 50
-            minimum: 1
-            type: integer
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/PaginatedResponseBodyAlertEpisode"
-          description: OK
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ErrorModel"
-          description: Bad Request
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ErrorModel"
-          description: Unauthorized
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ErrorModel"
-          description: Forbidden
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ErrorModel"
-          description: Not Found
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ErrorModel"
-          description: Unprocessable Entity
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ErrorModel"
-          description: Internal Server Error
-      summary: List the Alert Episodes of a Situation
-      tags:
-        - Alerts
   /situations/{id}/brief:
     get:
       operationId: get-situation-brief

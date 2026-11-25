@@ -203,7 +203,7 @@ func (s *SituationBriefServiceSuite) newFixture(tdb rez.Database) *briefFixture 
 	proposals, proposalsErr := NewKnowledgeProposalService(tdb, knowledge, knowledgeAliases, nil)
 	s.Require().NoError(proposalsErr)
 
-	briefs, briefsErr := NewSituationBriefService(tdb, h.clock, h.lookups, proposals, h.installed, alerts)
+	briefs, briefsErr := NewSituationBriefService(tdb, h.clock, h.lookups, proposals, h.installed, alerts, situations)
 	s.Require().NoError(briefsErr)
 
 	h.knowledge = knowledge
@@ -688,6 +688,27 @@ func (s *SituationBriefServiceSuite) TestSituationBriefUnseen() {
 			s.Equal(tc.want, kinds(s.brief(ctx, h, situation)), "the observed episode decides")
 		})
 	}
+
+	// A situation merged into another observes nothing, so it has no alert observations.
+	s.Run("no alert observations", func() {
+		_, tdb := s.SetupTestDatabase()
+		ctx, _ := s.NewIdentity(tdb, "responder")
+		h := s.newFixture(tdb)
+		h.installed.install("provider-b", "deployments", "code_changes")
+		h.installed.installed = append(h.installed.installed, newBriefLogReader(), newBriefMetricReader())
+		target := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
+		source := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
+		merge := rez.MergeSituationsParams{SourceID: source.ID, TargetID: target.ID, Explanation: "same outage"}
+		_, mergeErr := h.situations.MergeSituations(ctx, merge)
+		s.Require().NoError(mergeErr)
+
+		brief := s.brief(ctx, h, source)
+
+		s.Equal([]rez.SituationBriefUnseen{{
+			Kind: rez.SituationBriefUnseenNotRead,
+			Text: "Rezible does not read metrics or traces.",
+		}}, brief.Unseen, "no alert is checked for an expression, and no alert metric is read")
+	})
 
 	s.Run("eleven services", func() {
 		ctx, tdb := s.SetupTestDatabase()

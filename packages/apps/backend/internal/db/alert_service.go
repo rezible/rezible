@@ -18,12 +18,9 @@ import (
 	ale "github.com/rezible/rezible/ent/alertepisode"
 	ali "github.com/rezible/rezible/ent/alertinstance"
 	nev "github.com/rezible/rezible/ent/normalizedevent"
+	obsrc "github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/predicate"
 	"github.com/rezible/rezible/ent/schema/schematypes"
-	sitobs "github.com/rezible/rezible/ent/situationobservation"
-	ssa "github.com/rezible/rezible/ent/situationsignalattention"
-	"github.com/rezible/rezible/pkg/errs"
-	"github.com/rezible/rezible/pkg/execution"
 	"github.com/rezible/rezible/pkg/knowledgegraph"
 	"github.com/rezible/rezible/pkg/projections"
 	"github.com/rezible/rezible/pkg/situations"
@@ -51,20 +48,13 @@ func NewAlertService(cfg rez.AlertsConfig, clock rez.Clock, db rez.Database, js 
 
 func (s *AlertService) ListAlerts(ctx context.Context, params rez.ListAlertsParams) (*ent.ListResult[ent.AlertDefinition], error) {
 	query := s.db.Client(ctx).AlertDefinition.Query().
-		WithSituationSignalAttention().
+		WithObservationSource().
 		Order(ald.ByID(params.GetOrder()))
 	if search := strings.TrimSpace(params.Search); search != "" {
 		query.Where(ald.TitleContainsFold(search))
 	}
-	switch params.AttentionLevel {
-	case "":
-	case ssa.LevelDefault:
-		query.Where(ald.Or(
-			ald.Not(ald.HasSituationSignalAttention()),
-			ald.HasSituationSignalAttentionWith(ssa.LevelEQ(ssa.LevelDefault)),
-		))
-	default:
-		query.Where(ald.HasSituationSignalAttentionWith(ssa.LevelEQ(params.AttentionLevel)))
+	if params.AttentionLevel != "" {
+		query.Where(ald.HasObservationSourceWith(obsrc.AttentionLevelEQ(params.AttentionLevel)))
 	}
 	return ent.DoListQuery[ent.AlertDefinition, *ent.AlertDefinitionQuery](ctx, query, params.ListParams)
 }
@@ -72,26 +62,20 @@ func (s *AlertService) ListAlerts(ctx context.Context, params rez.ListAlertsPara
 func (s *AlertService) GetAlert(ctx context.Context, id uuid.UUID) (*ent.AlertDefinition, error) {
 	query := s.db.Client(ctx).AlertDefinition.Query().
 		Where(ald.ID(id)).
-		WithSituationSignalAttention()
+		WithObservationSource()
 	return query.Only(ctx)
 }
 
-// ListAlertEpisodes lists episodes by start. With a situation, it lists the episodes the situation
-// observes.
-func (s *AlertService) ListAlertEpisodes(ctx context.Context, params rez.ListAlertEpisodesParams) (*ent.ListResult[ent.AlertEpisode], error) {
-	client := s.db.Client(ctx)
-	query := client.AlertEpisode.Query().
+func (s *AlertService) GetAlertEpisode(ctx context.Context, id uuid.UUID) (*ent.AlertEpisode, error) {
+	query := s.db.Client(ctx).AlertEpisode.Query().
+		Where(ale.ID(id)).
 		WithAlertDefinition(func(query *ent.AlertDefinitionQuery) {
-			query.WithSituationSignalAttention()
+			query.WithObservationSource()
 		}).
 		WithInstances(func(query *ent.AlertInstanceQuery) {
 			query.Order(ali.ByFiredAt(), ali.ByID())
-		}).
-		Order(ale.ByStartedAt(params.GetOrder()), ale.ByID(params.GetOrder()))
-	if params.SituationID != uuid.Nil {
-		query.Where(ale.HasSituationObservationsWith(sitobs.SituationID(params.SituationID)))
-	}
-	return ent.DoListQuery[ent.AlertEpisode, *ent.AlertEpisodeQuery](ctx, query, params.ListParams)
+		})
+	return query.Only(ctx)
 }
 
 func (s *AlertService) GetAlertInstance(ctx context.Context, id uuid.UUID) (*ent.AlertInstance, error) {
@@ -242,60 +226,27 @@ func (s *AlertService) SetAlertIdentityGroupLabels(ctx context.Context, id uuid.
 	})
 }
 
-func (s *AlertService) SetAlertSituationSignalAttention(ctx context.Context, id uuid.UUID, level ssa.Level) (*ent.AlertDefinition, error) {
-	if levelErr := ssa.LevelValidator(level); levelErr != nil {
-		return nil, fmt.Errorf("%w: %w", errs.ErrInvalidInput, levelErr)
-	}
-	userID, hasUser := execution.GetContext(ctx).UserID()
-	if !hasUser {
-		return nil, fmt.Errorf("%w: setting situation signal attention requires a user", errs.ErrForbidden)
-	}
-	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*ent.AlertDefinition, error) {
-		definition, lockErr := s.lockAlertDefinition(ctx, ald.ID(id))
-		if lockErr != nil {
-			return nil, fmt.Errorf("lock alert definition: %w", lockErr)
-		}
-		changed := false
-		if definition.SituationSignalAttentionID != nil {
-			updateAttention := tx.SituationSignalAttention.Update().
-				Where(ssa.ID(*definition.SituationSignalAttentionID), ssa.LevelNEQ(level)).
-				SetLevel(level).
-				SetSetAt(s.clock.Now()).
-				SetSetByUserID(userID)
-			updated, updateErr := updateAttention.Save(ctx)
-			if updateErr != nil {
-				return nil, fmt.Errorf("update situation signal attention: %w", updateErr)
-			}
-			changed = updated > 0
-		} else if level != ssa.LevelDefault {
-			changed = true
-			createAttention := tx.SituationSignalAttention.Create().
-				SetLevel(level).
-				SetSetAt(s.clock.Now()).
-				SetSetByUserID(userID)
-			attention, createErr := createAttention.Save(ctx)
-			if createErr != nil {
-				return nil, fmt.Errorf("create situation signal attention: %w", createErr)
-			}
-			linkAttention := tx.AlertDefinition.UpdateOne(definition).
-				SetSituationSignalAttentionID(attention.ID)
-			if linkErr := linkAttention.Exec(ctx); linkErr != nil {
-				return nil, fmt.Errorf("link situation signal attention: %w", linkErr)
-			}
-		}
-		if changed {
-			if notifyErr := s.notifyUnclosedEpisodesChanged(ctx, definition.ID); notifyErr != nil {
-				return nil, notifyErr
-			}
-		}
-		return s.GetAlert(ctx, id)
-	})
+func (s *AlertService) ObservationSourceKind() obsrc.Kind {
+	return obsrc.KindAlertDefinition
 }
 
-// notifyUnclosedEpisodesChanged tells situations that each of the definition's unclosed episodes changed.
-func (s *AlertService) notifyUnclosedEpisodesChanged(ctx context.Context, definitionID uuid.UUID) error {
+// LockObservationSourceOwner locks the definition that owns the source, so its attention changes in order
+// with the definition's notifications and settings.
+func (s *AlertService) LockObservationSourceOwner(ctx context.Context, sourceID uuid.UUID) error {
+	if _, lockErr := s.lockAlertDefinition(ctx, ald.ObservationSourceID(sourceID)); lockErr != nil {
+		return fmt.Errorf("lock alert definition: %w", lockErr)
+	}
+	return nil
+}
+
+// NotifyObservationSourceChanged tells situations that each unclosed episode of the source's definition
+// changed.
+func (s *AlertService) NotifyObservationSourceChanged(ctx context.Context, sourceID uuid.UUID) error {
 	queryEpisodes := s.db.Client(ctx).AlertEpisode.Query().
-		Where(ale.AlertDefinitionID(definitionID), ale.ClosedAtIsNil()).
+		Where(
+			ale.HasAlertDefinitionWith(ald.ObservationSourceID(sourceID)),
+			ale.ClosedAtIsNil(),
+		).
 		Select(ale.FieldID)
 	episodes, queryErr := queryEpisodes.All(ctx)
 	if queryErr != nil {
@@ -328,7 +279,7 @@ func (s *AlertService) LoadObservations(ctx context.Context, refs []rez.Situatio
 	queryEpisodes := s.db.Client(ctx).AlertEpisode.Query().
 		Where(ale.IDIn(alertEpisodeIDs...)).
 		WithAlertDefinition(func(query *ent.AlertDefinitionQuery) {
-			query.WithSituationSignalAttention()
+			query.WithObservationSource()
 		}).
 		WithInstances(func(query *ent.AlertInstanceQuery) {
 			query.WithEvents(func(query *ent.AlertInstanceEventQuery) {
@@ -364,12 +315,7 @@ func (s *AlertService) LoadObservations(ctx context.Context, refs []rez.Situatio
 		facts.IdentityGroupLabels = episode.IdentityGroupLabels
 		facts.Baseline = baselines[episode.ID]
 
-		attention := ssa.LevelDefault
-		var attentionSetAt *time.Time
-		if setting := definition.Edges.SituationSignalAttention; setting != nil {
-			attention = setting.Level
-			attentionSetAt = &setting.SetAt
-		}
+		source := definition.Edges.ObservationSource
 		var eventIDs []uuid.UUID
 		var lastActivityAt time.Time
 		for _, window := range windows {
@@ -387,10 +333,9 @@ func (s *AlertService) LoadObservations(ctx context.Context, refs []rez.Situatio
 		observations = append(observations, rez.SituationObservation{
 			Ref:                  rez.SituationObservationRef{AlertEpisodeID: episode.ID},
 			Title:                definition.Title,
-			SourceID:             definition.ID,
-			SourceEntityID:       definition.KnowledgeEntityID,
-			SignalAttention:      attention,
-			SignalAttentionSetAt: attentionSetAt,
+			SourceID:             &source.ID,
+			SignalAttention:      source.AttentionLevel,
+			SignalAttentionSetAt: source.AttentionSetAt,
 			Severity:             episode.HighestSeverity,
 			StartedAt:            episode.StartedAt,
 			FinishedAt:           episode.ClosedAt,
@@ -402,6 +347,68 @@ func (s *AlertService) LoadObservations(ctx context.Context, refs []rez.Situatio
 		})
 	}
 	return observations, nil
+}
+
+// LoadObservationEnvelopes describes the observed alert episodes for display from their definitions and
+// windows, without the windows' events.
+func (s *AlertService) LoadObservationEnvelopes(ctx context.Context, refs []rez.SituationObservationRef) ([]rez.SituationObservationEnvelope, error) {
+	alertEpisodeIDs := make([]uuid.UUID, 0, len(refs))
+	for _, ref := range refs {
+		if ref.AlertEpisodeID != uuid.Nil {
+			alertEpisodeIDs = append(alertEpisodeIDs, ref.AlertEpisodeID)
+		}
+	}
+	if len(alertEpisodeIDs) == 0 {
+		return nil, nil
+	}
+	queryEpisodes := s.db.Client(ctx).AlertEpisode.Query().
+		Where(ale.IDIn(alertEpisodeIDs...)).
+		WithAlertDefinition(func(query *ent.AlertDefinitionQuery) {
+			query.WithObservationSource()
+		}).
+		WithInstances()
+	episodes, queryErr := queryEpisodes.All(ctx)
+	if queryErr != nil {
+		return nil, fmt.Errorf("query alert episodes: %w", queryErr)
+	}
+
+	envelopes := make([]rez.SituationObservationEnvelope, 0, len(episodes))
+	for _, episode := range episodes {
+		definition := episode.Edges.AlertDefinition
+		source := definition.Edges.ObservationSource
+		windows := newAlertEpisodeState(episode.Edges.Instances)
+		environments := mapset.NewThreadUnsafeSet[string]()
+		envelope := rez.SituationObservationEnvelope{
+			Ref:   rez.SituationObservationRef{AlertEpisodeID: episode.ID},
+			Title: definition.Title,
+			Source: &rez.SituationObservationEnvelopeSource{
+				ID:             source.ID,
+				EntityID:       definition.KnowledgeEntityID,
+				Attention:      source.AttentionLevel,
+				AttentionSetAt: source.AttentionSetAt,
+			},
+			Severity:   episode.HighestSeverity,
+			StartedAt:  episode.StartedAt,
+			FinishedAt: episode.ClosedAt,
+			Link: &rez.SituationObservationLink{
+				Kind: rez.SituationObservationLinkAlertDefinition,
+				ID:   definition.ID,
+			},
+		}
+		for _, window := range windows {
+			envelope.Active = envelope.Active || window.EndedAt == nil
+			if window.Environment != "" {
+				environments.Add(window.Environment)
+			}
+		}
+		if len(windows) > 0 {
+			envelope.Summary = windows[len(windows)-1].Summary
+		}
+		envelope.Environments = environments.ToSlice()
+		slices.Sort(envelope.Environments)
+		envelopes = append(envelopes, envelope)
+	}
+	return envelopes, nil
 }
 
 // alertBaselines describes, for each episode, how often its definition fired within the novelty window before

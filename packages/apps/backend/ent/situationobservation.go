@@ -11,6 +11,7 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/alertepisode"
+	"github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/situation"
 	"github.com/rezible/rezible/ent/situationobservation"
 	"github.com/rezible/rezible/ent/situationobservationgroup"
@@ -30,6 +31,8 @@ type SituationObservation struct {
 	ObservationGroupID *uuid.UUID `json:"observation_group_id,omitempty"`
 	// AlertEpisodeID holds the value of the "alert_episode_id" field.
 	AlertEpisodeID *uuid.UUID `json:"alert_episode_id,omitempty"`
+	// The source that produced the observed occurrence; unset for one-off observations
+	ObservationSourceID *uuid.UUID `json:"observation_source_id,omitempty"`
 	// Processing time of attachment
 	AttachedAt time.Time `json:"attached_at,omitempty"`
 	// A person's reason for a manual attachment or merge
@@ -52,9 +55,11 @@ type SituationObservationEdges struct {
 	ObservationGroup *SituationObservationGroup `json:"observation_group,omitempty"`
 	// AlertEpisode holds the value of the alert_episode edge.
 	AlertEpisode *AlertEpisode `json:"alert_episode,omitempty"`
+	// ObservationSource holds the value of the observation_source edge.
+	ObservationSource *ObservationSource `json:"observation_source,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [4]bool
+	loadedTypes [5]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -101,12 +106,23 @@ func (e SituationObservationEdges) AlertEpisodeOrErr() (*AlertEpisode, error) {
 	return nil, &NotLoadedError{edge: "alert_episode"}
 }
 
+// ObservationSourceOrErr returns the ObservationSource value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e SituationObservationEdges) ObservationSourceOrErr() (*ObservationSource, error) {
+	if e.ObservationSource != nil {
+		return e.ObservationSource, nil
+	} else if e.loadedTypes[4] {
+		return nil, &NotFoundError{label: observationsource.Label}
+	}
+	return nil, &NotLoadedError{edge: "observation_source"}
+}
+
 // scanValues returns the types for scanning values from sql.Rows.
 func (*SituationObservation) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case situationobservation.FieldObservationGroupID, situationobservation.FieldAlertEpisodeID:
+		case situationobservation.FieldObservationGroupID, situationobservation.FieldAlertEpisodeID, situationobservation.FieldObservationSourceID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case situationobservation.FieldTenantID, situationobservation.FieldObservedRevision:
 			values[i] = new(sql.NullInt64)
@@ -163,6 +179,13 @@ func (_m *SituationObservation) assignValues(columns []string, values []any) err
 				_m.AlertEpisodeID = new(uuid.UUID)
 				*_m.AlertEpisodeID = *value.S.(*uuid.UUID)
 			}
+		case situationobservation.FieldObservationSourceID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field observation_source_id", values[i])
+			} else if value.Valid {
+				_m.ObservationSourceID = new(uuid.UUID)
+				*_m.ObservationSourceID = *value.S.(*uuid.UUID)
+			}
 		case situationobservation.FieldAttachedAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
 				return fmt.Errorf("unexpected type %T for field attached_at", values[i])
@@ -214,6 +237,11 @@ func (_m *SituationObservation) QueryAlertEpisode() *AlertEpisodeQuery {
 	return NewSituationObservationClient(_m.config).QueryAlertEpisode(_m)
 }
 
+// QueryObservationSource queries the "observation_source" edge of the SituationObservation entity.
+func (_m *SituationObservation) QueryObservationSource() *ObservationSourceQuery {
+	return NewSituationObservationClient(_m.config).QueryObservationSource(_m)
+}
+
 // Update returns a builder for updating this SituationObservation.
 // Note that you need to call SituationObservation.Unwrap() before calling this method if this SituationObservation
 // was returned from a transaction, and the transaction was committed or rolled back.
@@ -250,6 +278,11 @@ func (_m *SituationObservation) String() string {
 	builder.WriteString(", ")
 	if v := _m.AlertEpisodeID; v != nil {
 		builder.WriteString("alert_episode_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.ObservationSourceID; v != nil {
+		builder.WriteString("observation_source_id=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
 	builder.WriteString(", ")

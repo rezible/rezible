@@ -80,6 +80,7 @@ type SchemaConfig struct {
 	NormalizedEventProjectionEntity           string // NormalizedEventProjectionEntity table.
 	ObservationScope                          string // ObservationScope table.
 	ObservationScopeEntity                    string // ObservationScopeEntity table.
+	ObservationSource                         string // ObservationSource table.
 	OncallHandoverTemplate                    string // OncallHandoverTemplate table.
 	OncallRoster                              string // OncallRoster table.
 	OncallRosterMetrics                       string // OncallRosterMetrics table.
@@ -102,7 +103,6 @@ type SchemaConfig struct {
 	SituationNotice                           string // SituationNotice table.
 	SituationObservation                      string // SituationObservation table.
 	SituationObservationGroup                 string // SituationObservationGroup table.
-	SituationSignalAttention                  string // SituationSignalAttention table.
 	SystemAnalysis                            string // SystemAnalysis table.
 	SystemAnalysisEntity                      string // SystemAnalysisEntity table.
 	SystemAnalysisEntry                       string // SystemAnalysisEntry table.

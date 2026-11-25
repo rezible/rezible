@@ -29,7 +29,7 @@ import {
 	type ApiError,
 	type IncidentMilestone,
 	type IncidentMilestoneAttributes,
-	type Situation,
+	type SituationSummary,
 } from "$lib/api";
 import { useUserSessionState } from "$lib/user-session.svelte";
 
@@ -306,7 +306,7 @@ export class IncidentResponseController {
 		this.linkSituationOpen = true;
 	};
 
-	linkSituation = (situation: Situation) => {
+	linkSituation = (situation: SituationSummary) => {
 		this.linkSituationOpen = false;
 		if (!this.view.incidentId) {
 			return;

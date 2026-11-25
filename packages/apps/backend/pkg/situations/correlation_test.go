@@ -10,8 +10,8 @@ import (
 
 	rez "github.com/rezible/rezible"
 	knr "github.com/rezible/rezible/ent/knowledgerelationship"
+	obsrc "github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/schema/schematypes"
-	ssa "github.com/rezible/rezible/ent/situationsignalattention"
 )
 
 var correlationNow = time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
@@ -52,9 +52,9 @@ type testRelationship struct {
 }
 
 func TestDecideCorrelation(t *testing.T) {
-	seeding := rez.SituationObservation{Severity: schematypes.SignalSeverityCritical, SignalAttention: ssa.LevelDefault}
-	info := rez.SituationObservation{Severity: schematypes.SignalSeverityInfo, SignalAttention: ssa.LevelDefault}
-	joinOnly := rez.SituationObservation{Severity: schematypes.SignalSeverityCritical, SignalAttention: ssa.LevelJoinOnly}
+	seeding := rez.SituationObservation{Severity: schematypes.SignalSeverityCritical, SignalAttention: obsrc.AttentionLevelDefault}
+	info := rez.SituationObservation{Severity: schematypes.SignalSeverityInfo, SignalAttention: obsrc.AttentionLevelDefault}
+	joinOnly := rez.SituationObservation{Severity: schematypes.SignalSeverityCritical, SignalAttention: obsrc.AttentionLevelJoinOnly}
 	broadEntities := []string{"checkout", "payments", "search", "cart", "fleet"}
 
 	cases := []struct {

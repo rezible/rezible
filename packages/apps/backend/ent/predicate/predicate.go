@@ -217,6 +217,9 @@ type ObservationScope func(*sql.Selector)
 // ObservationScopeEntity is the predicate function for observationscopeentity builders.
 type ObservationScopeEntity func(*sql.Selector)
 
+// ObservationSource is the predicate function for observationsource builders.
+type ObservationSource func(*sql.Selector)
+
 // OncallHandoverTemplate is the predicate function for oncallhandovertemplate builders.
 type OncallHandoverTemplate func(*sql.Selector)
 
@@ -276,9 +279,6 @@ type SituationObservation func(*sql.Selector)
 
 // SituationObservationGroup is the predicate function for situationobservationgroup builders.
 type SituationObservationGroup func(*sql.Selector)
-
-// SituationSignalAttention is the predicate function for situationsignalattention builders.
-type SituationSignalAttention func(*sql.Selector)
 
 // SystemAnalysis is the predicate function for systemanalysis builders.
 type SystemAnalysis func(*sql.Selector)

@@ -15,60 +15,60 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/internal"
+	"github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/predicate"
-	"github.com/rezible/rezible/ent/situationsignalattention"
 	"github.com/rezible/rezible/ent/tenant"
 	"github.com/rezible/rezible/ent/user"
 )
 
-// SituationSignalAttentionQuery is the builder for querying SituationSignalAttention entities.
-type SituationSignalAttentionQuery struct {
+// ObservationSourceQuery is the builder for querying ObservationSource entities.
+type ObservationSourceQuery struct {
 	config
-	ctx           *QueryContext
-	order         []situationsignalattention.OrderOption
-	inters        []Interceptor
-	predicates    []predicate.SituationSignalAttention
-	withTenant    *TenantQuery
-	withSetByUser *UserQuery
-	modifiers     []func(*sql.Selector)
+	ctx                    *QueryContext
+	order                  []observationsource.OrderOption
+	inters                 []Interceptor
+	predicates             []predicate.ObservationSource
+	withTenant             *TenantQuery
+	withAttentionSetByUser *UserQuery
+	modifiers              []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
 	path func(context.Context) (*sql.Selector, error)
 }
 
-// Where adds a new predicate for the SituationSignalAttentionQuery builder.
-func (_q *SituationSignalAttentionQuery) Where(ps ...predicate.SituationSignalAttention) *SituationSignalAttentionQuery {
+// Where adds a new predicate for the ObservationSourceQuery builder.
+func (_q *ObservationSourceQuery) Where(ps ...predicate.ObservationSource) *ObservationSourceQuery {
 	_q.predicates = append(_q.predicates, ps...)
 	return _q
 }
 
 // Limit the number of records to be returned by this query.
-func (_q *SituationSignalAttentionQuery) Limit(limit int) *SituationSignalAttentionQuery {
+func (_q *ObservationSourceQuery) Limit(limit int) *ObservationSourceQuery {
 	_q.ctx.Limit = &limit
 	return _q
 }
 
 // Offset to start from.
-func (_q *SituationSignalAttentionQuery) Offset(offset int) *SituationSignalAttentionQuery {
+func (_q *ObservationSourceQuery) Offset(offset int) *ObservationSourceQuery {
 	_q.ctx.Offset = &offset
 	return _q
 }
 
 // Unique configures the query builder to filter duplicate records on query.
 // By default, unique is set to true, and can be disabled using this method.
-func (_q *SituationSignalAttentionQuery) Unique(unique bool) *SituationSignalAttentionQuery {
+func (_q *ObservationSourceQuery) Unique(unique bool) *ObservationSourceQuery {
 	_q.ctx.Unique = &unique
 	return _q
 }
 
 // Order specifies how the records should be ordered.
-func (_q *SituationSignalAttentionQuery) Order(o ...situationsignalattention.OrderOption) *SituationSignalAttentionQuery {
+func (_q *ObservationSourceQuery) Order(o ...observationsource.OrderOption) *ObservationSourceQuery {
 	_q.order = append(_q.order, o...)
 	return _q
 }
 
 // QueryTenant chains the current query on the "tenant" edge.
-func (_q *SituationSignalAttentionQuery) QueryTenant() *TenantQuery {
+func (_q *ObservationSourceQuery) QueryTenant() *TenantQuery {
 	query := (&TenantClient{config: _q.config}).Query()
 	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
 		if err := _q.prepareQuery(ctx); err != nil {
@@ -79,21 +79,21 @@ func (_q *SituationSignalAttentionQuery) QueryTenant() *TenantQuery {
 			return nil, err
 		}
 		step := sqlgraph.NewStep(
-			sqlgraph.From(situationsignalattention.Table, situationsignalattention.FieldID, selector),
+			sqlgraph.From(observationsource.Table, observationsource.FieldID, selector),
 			sqlgraph.To(tenant.Table, tenant.FieldID),
-			sqlgraph.Edge(sqlgraph.M2O, false, situationsignalattention.TenantTable, situationsignalattention.TenantColumn),
+			sqlgraph.Edge(sqlgraph.M2O, false, observationsource.TenantTable, observationsource.TenantColumn),
 		)
 		schemaConfig := _q.schemaConfig
 		step.To.Schema = schemaConfig.Tenant
-		step.Edge.Schema = schemaConfig.SituationSignalAttention
+		step.Edge.Schema = schemaConfig.ObservationSource
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
 	}
 	return query
 }
 
-// QuerySetByUser chains the current query on the "set_by_user" edge.
-func (_q *SituationSignalAttentionQuery) QuerySetByUser() *UserQuery {
+// QueryAttentionSetByUser chains the current query on the "attention_set_by_user" edge.
+func (_q *ObservationSourceQuery) QueryAttentionSetByUser() *UserQuery {
 	query := (&UserClient{config: _q.config}).Query()
 	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
 		if err := _q.prepareQuery(ctx); err != nil {
@@ -104,34 +104,34 @@ func (_q *SituationSignalAttentionQuery) QuerySetByUser() *UserQuery {
 			return nil, err
 		}
 		step := sqlgraph.NewStep(
-			sqlgraph.From(situationsignalattention.Table, situationsignalattention.FieldID, selector),
+			sqlgraph.From(observationsource.Table, observationsource.FieldID, selector),
 			sqlgraph.To(user.Table, user.FieldID),
-			sqlgraph.Edge(sqlgraph.M2O, false, situationsignalattention.SetByUserTable, situationsignalattention.SetByUserColumn),
+			sqlgraph.Edge(sqlgraph.M2O, false, observationsource.AttentionSetByUserTable, observationsource.AttentionSetByUserColumn),
 		)
 		schemaConfig := _q.schemaConfig
 		step.To.Schema = schemaConfig.User
-		step.Edge.Schema = schemaConfig.SituationSignalAttention
+		step.Edge.Schema = schemaConfig.ObservationSource
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
 	}
 	return query
 }
 
-// First returns the first SituationSignalAttention entity from the query.
-// Returns a *NotFoundError when no SituationSignalAttention was found.
-func (_q *SituationSignalAttentionQuery) First(ctx context.Context) (*SituationSignalAttention, error) {
+// First returns the first ObservationSource entity from the query.
+// Returns a *NotFoundError when no ObservationSource was found.
+func (_q *ObservationSourceQuery) First(ctx context.Context) (*ObservationSource, error) {
 	nodes, err := _q.Limit(1).All(setContextOp(ctx, _q.ctx, ent.OpQueryFirst))
 	if err != nil {
 		return nil, err
 	}
 	if len(nodes) == 0 {
-		return nil, &NotFoundError{situationsignalattention.Label}
+		return nil, &NotFoundError{observationsource.Label}
 	}
 	return nodes[0], nil
 }
 
 // FirstX is like First, but panics if an error occurs.
-func (_q *SituationSignalAttentionQuery) FirstX(ctx context.Context) *SituationSignalAttention {
+func (_q *ObservationSourceQuery) FirstX(ctx context.Context) *ObservationSource {
 	node, err := _q.First(ctx)
 	if err != nil && !IsNotFound(err) {
 		panic(err)
@@ -139,22 +139,22 @@ func (_q *SituationSignalAttentionQuery) FirstX(ctx context.Context) *SituationS
 	return node
 }
 
-// FirstID returns the first SituationSignalAttention ID from the query.
-// Returns a *NotFoundError when no SituationSignalAttention ID was found.
-func (_q *SituationSignalAttentionQuery) FirstID(ctx context.Context) (id uuid.UUID, err error) {
+// FirstID returns the first ObservationSource ID from the query.
+// Returns a *NotFoundError when no ObservationSource ID was found.
+func (_q *ObservationSourceQuery) FirstID(ctx context.Context) (id uuid.UUID, err error) {
 	var ids []uuid.UUID
 	if ids, err = _q.Limit(1).IDs(setContextOp(ctx, _q.ctx, ent.OpQueryFirstID)); err != nil {
 		return
 	}
 	if len(ids) == 0 {
-		err = &NotFoundError{situationsignalattention.Label}
+		err = &NotFoundError{observationsource.Label}
 		return
 	}
 	return ids[0], nil
 }
 
 // FirstIDX is like FirstID, but panics if an error occurs.
-func (_q *SituationSignalAttentionQuery) FirstIDX(ctx context.Context) uuid.UUID {
+func (_q *ObservationSourceQuery) FirstIDX(ctx context.Context) uuid.UUID {
 	id, err := _q.FirstID(ctx)
 	if err != nil && !IsNotFound(err) {
 		panic(err)
@@ -162,10 +162,10 @@ func (_q *SituationSignalAttentionQuery) FirstIDX(ctx context.Context) uuid.UUID
 	return id
 }
 
-// Only returns a single SituationSignalAttention entity found by the query, ensuring it only returns one.
-// Returns a *NotSingularError when more than one SituationSignalAttention entity is found.
-// Returns a *NotFoundError when no SituationSignalAttention entities are found.
-func (_q *SituationSignalAttentionQuery) Only(ctx context.Context) (*SituationSignalAttention, error) {
+// Only returns a single ObservationSource entity found by the query, ensuring it only returns one.
+// Returns a *NotSingularError when more than one ObservationSource entity is found.
+// Returns a *NotFoundError when no ObservationSource entities are found.
+func (_q *ObservationSourceQuery) Only(ctx context.Context) (*ObservationSource, error) {
 	nodes, err := _q.Limit(2).All(setContextOp(ctx, _q.ctx, ent.OpQueryOnly))
 	if err != nil {
 		return nil, err
@@ -174,14 +174,14 @@ func (_q *SituationSignalAttentionQuery) Only(ctx context.Context) (*SituationSi
 	case 1:
 		return nodes[0], nil
 	case 0:
-		return nil, &NotFoundError{situationsignalattention.Label}
+		return nil, &NotFoundError{observationsource.Label}
 	default:
-		return nil, &NotSingularError{situationsignalattention.Label}
+		return nil, &NotSingularError{observationsource.Label}
 	}
 }
 
 // OnlyX is like Only, but panics if an error occurs.
-func (_q *SituationSignalAttentionQuery) OnlyX(ctx context.Context) *SituationSignalAttention {
+func (_q *ObservationSourceQuery) OnlyX(ctx context.Context) *ObservationSource {
 	node, err := _q.Only(ctx)
 	if err != nil {
 		panic(err)
@@ -189,10 +189,10 @@ func (_q *SituationSignalAttentionQuery) OnlyX(ctx context.Context) *SituationSi
 	return node
 }
 
-// OnlyID is like Only, but returns the only SituationSignalAttention ID in the query.
-// Returns a *NotSingularError when more than one SituationSignalAttention ID is found.
+// OnlyID is like Only, but returns the only ObservationSource ID in the query.
+// Returns a *NotSingularError when more than one ObservationSource ID is found.
 // Returns a *NotFoundError when no entities are found.
-func (_q *SituationSignalAttentionQuery) OnlyID(ctx context.Context) (id uuid.UUID, err error) {
+func (_q *ObservationSourceQuery) OnlyID(ctx context.Context) (id uuid.UUID, err error) {
 	var ids []uuid.UUID
 	if ids, err = _q.Limit(2).IDs(setContextOp(ctx, _q.ctx, ent.OpQueryOnlyID)); err != nil {
 		return
@@ -201,15 +201,15 @@ func (_q *SituationSignalAttentionQuery) OnlyID(ctx context.Context) (id uuid.UU
 	case 1:
 		id = ids[0]
 	case 0:
-		err = &NotFoundError{situationsignalattention.Label}
+		err = &NotFoundError{observationsource.Label}
 	default:
-		err = &NotSingularError{situationsignalattention.Label}
+		err = &NotSingularError{observationsource.Label}
 	}
 	return
 }
 
 // OnlyIDX is like OnlyID, but panics if an error occurs.
-func (_q *SituationSignalAttentionQuery) OnlyIDX(ctx context.Context) uuid.UUID {
+func (_q *ObservationSourceQuery) OnlyIDX(ctx context.Context) uuid.UUID {
 	id, err := _q.OnlyID(ctx)
 	if err != nil {
 		panic(err)
@@ -217,18 +217,18 @@ func (_q *SituationSignalAttentionQuery) OnlyIDX(ctx context.Context) uuid.UUID 
 	return id
 }
 
-// All executes the query and returns a list of SituationSignalAttentions.
-func (_q *SituationSignalAttentionQuery) All(ctx context.Context) ([]*SituationSignalAttention, error) {
+// All executes the query and returns a list of ObservationSources.
+func (_q *ObservationSourceQuery) All(ctx context.Context) ([]*ObservationSource, error) {
 	ctx = setContextOp(ctx, _q.ctx, ent.OpQueryAll)
 	if err := _q.prepareQuery(ctx); err != nil {
 		return nil, err
 	}
-	qr := querierAll[[]*SituationSignalAttention, *SituationSignalAttentionQuery]()
-	return withInterceptors[[]*SituationSignalAttention](ctx, _q, qr, _q.inters)
+	qr := querierAll[[]*ObservationSource, *ObservationSourceQuery]()
+	return withInterceptors[[]*ObservationSource](ctx, _q, qr, _q.inters)
 }
 
 // AllX is like All, but panics if an error occurs.
-func (_q *SituationSignalAttentionQuery) AllX(ctx context.Context) []*SituationSignalAttention {
+func (_q *ObservationSourceQuery) AllX(ctx context.Context) []*ObservationSource {
 	nodes, err := _q.All(ctx)
 	if err != nil {
 		panic(err)
@@ -236,20 +236,20 @@ func (_q *SituationSignalAttentionQuery) AllX(ctx context.Context) []*SituationS
 	return nodes
 }
 
-// IDs executes the query and returns a list of SituationSignalAttention IDs.
-func (_q *SituationSignalAttentionQuery) IDs(ctx context.Context) (ids []uuid.UUID, err error) {
+// IDs executes the query and returns a list of ObservationSource IDs.
+func (_q *ObservationSourceQuery) IDs(ctx context.Context) (ids []uuid.UUID, err error) {
 	if _q.ctx.Unique == nil && _q.path != nil {
 		_q.Unique(true)
 	}
 	ctx = setContextOp(ctx, _q.ctx, ent.OpQueryIDs)
-	if err = _q.Select(situationsignalattention.FieldID).Scan(ctx, &ids); err != nil {
+	if err = _q.Select(observationsource.FieldID).Scan(ctx, &ids); err != nil {
 		return nil, err
 	}
 	return ids, nil
 }
 
 // IDsX is like IDs, but panics if an error occurs.
-func (_q *SituationSignalAttentionQuery) IDsX(ctx context.Context) []uuid.UUID {
+func (_q *ObservationSourceQuery) IDsX(ctx context.Context) []uuid.UUID {
 	ids, err := _q.IDs(ctx)
 	if err != nil {
 		panic(err)
@@ -258,16 +258,16 @@ func (_q *SituationSignalAttentionQuery) IDsX(ctx context.Context) []uuid.UUID {
 }
 
 // Count returns the count of the given query.
-func (_q *SituationSignalAttentionQuery) Count(ctx context.Context) (int, error) {
+func (_q *ObservationSourceQuery) Count(ctx context.Context) (int, error) {
 	ctx = setContextOp(ctx, _q.ctx, ent.OpQueryCount)
 	if err := _q.prepareQuery(ctx); err != nil {
 		return 0, err
 	}
-	return withInterceptors[int](ctx, _q, querierCount[*SituationSignalAttentionQuery](), _q.inters)
+	return withInterceptors[int](ctx, _q, querierCount[*ObservationSourceQuery](), _q.inters)
 }
 
 // CountX is like Count, but panics if an error occurs.
-func (_q *SituationSignalAttentionQuery) CountX(ctx context.Context) int {
+func (_q *ObservationSourceQuery) CountX(ctx context.Context) int {
 	count, err := _q.Count(ctx)
 	if err != nil {
 		panic(err)
@@ -276,7 +276,7 @@ func (_q *SituationSignalAttentionQuery) CountX(ctx context.Context) int {
 }
 
 // Exist returns true if the query has elements in the graph.
-func (_q *SituationSignalAttentionQuery) Exist(ctx context.Context) (bool, error) {
+func (_q *ObservationSourceQuery) Exist(ctx context.Context) (bool, error) {
 	ctx = setContextOp(ctx, _q.ctx, ent.OpQueryExist)
 	switch _, err := _q.FirstID(ctx); {
 	case IsNotFound(err):
@@ -289,7 +289,7 @@ func (_q *SituationSignalAttentionQuery) Exist(ctx context.Context) (bool, error
 }
 
 // ExistX is like Exist, but panics if an error occurs.
-func (_q *SituationSignalAttentionQuery) ExistX(ctx context.Context) bool {
+func (_q *ObservationSourceQuery) ExistX(ctx context.Context) bool {
 	exist, err := _q.Exist(ctx)
 	if err != nil {
 		panic(err)
@@ -297,20 +297,20 @@ func (_q *SituationSignalAttentionQuery) ExistX(ctx context.Context) bool {
 	return exist
 }
 
-// Clone returns a duplicate of the SituationSignalAttentionQuery builder, including all associated steps. It can be
+// Clone returns a duplicate of the ObservationSourceQuery builder, including all associated steps. It can be
 // used to prepare common query builders and use them differently after the clone is made.
-func (_q *SituationSignalAttentionQuery) Clone() *SituationSignalAttentionQuery {
+func (_q *ObservationSourceQuery) Clone() *ObservationSourceQuery {
 	if _q == nil {
 		return nil
 	}
-	return &SituationSignalAttentionQuery{
-		config:        _q.config,
-		ctx:           _q.ctx.Clone(),
-		order:         append([]situationsignalattention.OrderOption{}, _q.order...),
-		inters:        append([]Interceptor{}, _q.inters...),
-		predicates:    append([]predicate.SituationSignalAttention{}, _q.predicates...),
-		withTenant:    _q.withTenant.Clone(),
-		withSetByUser: _q.withSetByUser.Clone(),
+	return &ObservationSourceQuery{
+		config:                 _q.config,
+		ctx:                    _q.ctx.Clone(),
+		order:                  append([]observationsource.OrderOption{}, _q.order...),
+		inters:                 append([]Interceptor{}, _q.inters...),
+		predicates:             append([]predicate.ObservationSource{}, _q.predicates...),
+		withTenant:             _q.withTenant.Clone(),
+		withAttentionSetByUser: _q.withAttentionSetByUser.Clone(),
 		// clone intermediate query.
 		sql:       _q.sql.Clone(),
 		path:      _q.path,
@@ -320,7 +320,7 @@ func (_q *SituationSignalAttentionQuery) Clone() *SituationSignalAttentionQuery 
 
 // WithTenant tells the query-builder to eager-load the nodes that are connected to
 // the "tenant" edge. The optional arguments are used to configure the query builder of the edge.
-func (_q *SituationSignalAttentionQuery) WithTenant(opts ...func(*TenantQuery)) *SituationSignalAttentionQuery {
+func (_q *ObservationSourceQuery) WithTenant(opts ...func(*TenantQuery)) *ObservationSourceQuery {
 	query := (&TenantClient{config: _q.config}).Query()
 	for _, opt := range opts {
 		opt(query)
@@ -329,14 +329,14 @@ func (_q *SituationSignalAttentionQuery) WithTenant(opts ...func(*TenantQuery)) 
 	return _q
 }
 
-// WithSetByUser tells the query-builder to eager-load the nodes that are connected to
-// the "set_by_user" edge. The optional arguments are used to configure the query builder of the edge.
-func (_q *SituationSignalAttentionQuery) WithSetByUser(opts ...func(*UserQuery)) *SituationSignalAttentionQuery {
+// WithAttentionSetByUser tells the query-builder to eager-load the nodes that are connected to
+// the "attention_set_by_user" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *ObservationSourceQuery) WithAttentionSetByUser(opts ...func(*UserQuery)) *ObservationSourceQuery {
 	query := (&UserClient{config: _q.config}).Query()
 	for _, opt := range opts {
 		opt(query)
 	}
-	_q.withSetByUser = query
+	_q.withAttentionSetByUser = query
 	return _q
 }
 
@@ -350,15 +350,15 @@ func (_q *SituationSignalAttentionQuery) WithSetByUser(opts ...func(*UserQuery))
 //		Count int `json:"count,omitempty"`
 //	}
 //
-//	client.SituationSignalAttention.Query().
-//		GroupBy(situationsignalattention.FieldTenantID).
+//	client.ObservationSource.Query().
+//		GroupBy(observationsource.FieldTenantID).
 //		Aggregate(ent.Count()).
 //		Scan(ctx, &v)
-func (_q *SituationSignalAttentionQuery) GroupBy(field string, fields ...string) *SituationSignalAttentionGroupBy {
+func (_q *ObservationSourceQuery) GroupBy(field string, fields ...string) *ObservationSourceGroupBy {
 	_q.ctx.Fields = append([]string{field}, fields...)
-	grbuild := &SituationSignalAttentionGroupBy{build: _q}
+	grbuild := &ObservationSourceGroupBy{build: _q}
 	grbuild.flds = &_q.ctx.Fields
-	grbuild.label = situationsignalattention.Label
+	grbuild.label = observationsource.Label
 	grbuild.scan = grbuild.Scan
 	return grbuild
 }
@@ -372,23 +372,23 @@ func (_q *SituationSignalAttentionQuery) GroupBy(field string, fields ...string)
 //		TenantID int `json:"tenant_id,omitempty"`
 //	}
 //
-//	client.SituationSignalAttention.Query().
-//		Select(situationsignalattention.FieldTenantID).
+//	client.ObservationSource.Query().
+//		Select(observationsource.FieldTenantID).
 //		Scan(ctx, &v)
-func (_q *SituationSignalAttentionQuery) Select(fields ...string) *SituationSignalAttentionSelect {
+func (_q *ObservationSourceQuery) Select(fields ...string) *ObservationSourceSelect {
 	_q.ctx.Fields = append(_q.ctx.Fields, fields...)
-	sbuild := &SituationSignalAttentionSelect{SituationSignalAttentionQuery: _q}
-	sbuild.label = situationsignalattention.Label
+	sbuild := &ObservationSourceSelect{ObservationSourceQuery: _q}
+	sbuild.label = observationsource.Label
 	sbuild.flds, sbuild.scan = &_q.ctx.Fields, sbuild.Scan
 	return sbuild
 }
 
-// Aggregate returns a SituationSignalAttentionSelect configured with the given aggregations.
-func (_q *SituationSignalAttentionQuery) Aggregate(fns ...AggregateFunc) *SituationSignalAttentionSelect {
+// Aggregate returns a ObservationSourceSelect configured with the given aggregations.
+func (_q *ObservationSourceQuery) Aggregate(fns ...AggregateFunc) *ObservationSourceSelect {
 	return _q.Select().Aggregate(fns...)
 }
 
-func (_q *SituationSignalAttentionQuery) prepareQuery(ctx context.Context) error {
+func (_q *ObservationSourceQuery) prepareQuery(ctx context.Context) error {
 	for _, inter := range _q.inters {
 		if inter == nil {
 			return fmt.Errorf("ent: uninitialized interceptor (forgotten import ent/runtime?)")
@@ -400,7 +400,7 @@ func (_q *SituationSignalAttentionQuery) prepareQuery(ctx context.Context) error
 		}
 	}
 	for _, f := range _q.ctx.Fields {
-		if !situationsignalattention.ValidColumn(f) {
+		if !observationsource.ValidColumn(f) {
 			return &ValidationError{Name: f, err: fmt.Errorf("ent: invalid field %q for query", f)}
 		}
 	}
@@ -411,34 +411,34 @@ func (_q *SituationSignalAttentionQuery) prepareQuery(ctx context.Context) error
 		}
 		_q.sql = prev
 	}
-	if situationsignalattention.Policy == nil {
-		return errors.New("ent: uninitialized situationsignalattention.Policy (forgotten import ent/runtime?)")
+	if observationsource.Policy == nil {
+		return errors.New("ent: uninitialized observationsource.Policy (forgotten import ent/runtime?)")
 	}
-	if err := situationsignalattention.Policy.EvalQuery(ctx, _q); err != nil {
+	if err := observationsource.Policy.EvalQuery(ctx, _q); err != nil {
 		return err
 	}
 	return nil
 }
 
-func (_q *SituationSignalAttentionQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*SituationSignalAttention, error) {
+func (_q *ObservationSourceQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*ObservationSource, error) {
 	var (
-		nodes       = []*SituationSignalAttention{}
+		nodes       = []*ObservationSource{}
 		_spec       = _q.querySpec()
 		loadedTypes = [2]bool{
 			_q.withTenant != nil,
-			_q.withSetByUser != nil,
+			_q.withAttentionSetByUser != nil,
 		}
 	)
 	_spec.ScanValues = func(columns []string) ([]any, error) {
-		return (*SituationSignalAttention).scanValues(nil, columns)
+		return (*ObservationSource).scanValues(nil, columns)
 	}
 	_spec.Assign = func(columns []string, values []any) error {
-		node := &SituationSignalAttention{config: _q.config}
+		node := &ObservationSource{config: _q.config}
 		nodes = append(nodes, node)
 		node.Edges.loadedTypes = loadedTypes
 		return node.assignValues(columns, values)
 	}
-	_spec.Node.Schema = _q.schemaConfig.SituationSignalAttention
+	_spec.Node.Schema = _q.schemaConfig.ObservationSource
 	ctx = internal.NewSchemaConfigContext(ctx, _q.schemaConfig)
 	if len(_q.modifiers) > 0 {
 		_spec.Modifiers = _q.modifiers
@@ -454,22 +454,22 @@ func (_q *SituationSignalAttentionQuery) sqlAll(ctx context.Context, hooks ...qu
 	}
 	if query := _q.withTenant; query != nil {
 		if err := _q.loadTenant(ctx, query, nodes, nil,
-			func(n *SituationSignalAttention, e *Tenant) { n.Edges.Tenant = e }); err != nil {
+			func(n *ObservationSource, e *Tenant) { n.Edges.Tenant = e }); err != nil {
 			return nil, err
 		}
 	}
-	if query := _q.withSetByUser; query != nil {
-		if err := _q.loadSetByUser(ctx, query, nodes, nil,
-			func(n *SituationSignalAttention, e *User) { n.Edges.SetByUser = e }); err != nil {
+	if query := _q.withAttentionSetByUser; query != nil {
+		if err := _q.loadAttentionSetByUser(ctx, query, nodes, nil,
+			func(n *ObservationSource, e *User) { n.Edges.AttentionSetByUser = e }); err != nil {
 			return nil, err
 		}
 	}
 	return nodes, nil
 }
 
-func (_q *SituationSignalAttentionQuery) loadTenant(ctx context.Context, query *TenantQuery, nodes []*SituationSignalAttention, init func(*SituationSignalAttention), assign func(*SituationSignalAttention, *Tenant)) error {
+func (_q *ObservationSourceQuery) loadTenant(ctx context.Context, query *TenantQuery, nodes []*ObservationSource, init func(*ObservationSource), assign func(*ObservationSource, *Tenant)) error {
 	ids := make([]int, 0, len(nodes))
-	nodeids := make(map[int][]*SituationSignalAttention)
+	nodeids := make(map[int][]*ObservationSource)
 	for i := range nodes {
 		fk := nodes[i].TenantID
 		if _, ok := nodeids[fk]; !ok {
@@ -496,14 +496,14 @@ func (_q *SituationSignalAttentionQuery) loadTenant(ctx context.Context, query *
 	}
 	return nil
 }
-func (_q *SituationSignalAttentionQuery) loadSetByUser(ctx context.Context, query *UserQuery, nodes []*SituationSignalAttention, init func(*SituationSignalAttention), assign func(*SituationSignalAttention, *User)) error {
+func (_q *ObservationSourceQuery) loadAttentionSetByUser(ctx context.Context, query *UserQuery, nodes []*ObservationSource, init func(*ObservationSource), assign func(*ObservationSource, *User)) error {
 	ids := make([]uuid.UUID, 0, len(nodes))
-	nodeids := make(map[uuid.UUID][]*SituationSignalAttention)
+	nodeids := make(map[uuid.UUID][]*ObservationSource)
 	for i := range nodes {
-		if nodes[i].SetByUserID == nil {
+		if nodes[i].AttentionSetByUserID == nil {
 			continue
 		}
-		fk := *nodes[i].SetByUserID
+		fk := *nodes[i].AttentionSetByUserID
 		if _, ok := nodeids[fk]; !ok {
 			ids = append(ids, fk)
 		}
@@ -520,7 +520,7 @@ func (_q *SituationSignalAttentionQuery) loadSetByUser(ctx context.Context, quer
 	for _, n := range neighbors {
 		nodes, ok := nodeids[n.ID]
 		if !ok {
-			return fmt.Errorf(`unexpected foreign-key "set_by_user_id" returned %v`, n.ID)
+			return fmt.Errorf(`unexpected foreign-key "attention_set_by_user_id" returned %v`, n.ID)
 		}
 		for i := range nodes {
 			assign(nodes[i], n)
@@ -529,9 +529,9 @@ func (_q *SituationSignalAttentionQuery) loadSetByUser(ctx context.Context, quer
 	return nil
 }
 
-func (_q *SituationSignalAttentionQuery) sqlCount(ctx context.Context) (int, error) {
+func (_q *ObservationSourceQuery) sqlCount(ctx context.Context) (int, error) {
 	_spec := _q.querySpec()
-	_spec.Node.Schema = _q.schemaConfig.SituationSignalAttention
+	_spec.Node.Schema = _q.schemaConfig.ObservationSource
 	ctx = internal.NewSchemaConfigContext(ctx, _q.schemaConfig)
 	if len(_q.modifiers) > 0 {
 		_spec.Modifiers = _q.modifiers
@@ -543,8 +543,8 @@ func (_q *SituationSignalAttentionQuery) sqlCount(ctx context.Context) (int, err
 	return sqlgraph.CountNodes(ctx, _q.driver, _spec)
 }
 
-func (_q *SituationSignalAttentionQuery) querySpec() *sqlgraph.QuerySpec {
-	_spec := sqlgraph.NewQuerySpec(situationsignalattention.Table, situationsignalattention.Columns, sqlgraph.NewFieldSpec(situationsignalattention.FieldID, field.TypeUUID))
+func (_q *ObservationSourceQuery) querySpec() *sqlgraph.QuerySpec {
+	_spec := sqlgraph.NewQuerySpec(observationsource.Table, observationsource.Columns, sqlgraph.NewFieldSpec(observationsource.FieldID, field.TypeUUID))
 	_spec.From = _q.sql
 	if unique := _q.ctx.Unique; unique != nil {
 		_spec.Unique = *unique
@@ -553,17 +553,17 @@ func (_q *SituationSignalAttentionQuery) querySpec() *sqlgraph.QuerySpec {
 	}
 	if fields := _q.ctx.Fields; len(fields) > 0 {
 		_spec.Node.Columns = make([]string, 0, len(fields))
-		_spec.Node.Columns = append(_spec.Node.Columns, situationsignalattention.FieldID)
+		_spec.Node.Columns = append(_spec.Node.Columns, observationsource.FieldID)
 		for i := range fields {
-			if fields[i] != situationsignalattention.FieldID {
+			if fields[i] != observationsource.FieldID {
 				_spec.Node.Columns = append(_spec.Node.Columns, fields[i])
 			}
 		}
 		if _q.withTenant != nil {
-			_spec.Node.AddColumnOnce(situationsignalattention.FieldTenantID)
+			_spec.Node.AddColumnOnce(observationsource.FieldTenantID)
 		}
-		if _q.withSetByUser != nil {
-			_spec.Node.AddColumnOnce(situationsignalattention.FieldSetByUserID)
+		if _q.withAttentionSetByUser != nil {
+			_spec.Node.AddColumnOnce(observationsource.FieldAttentionSetByUserID)
 		}
 	}
 	if ps := _q.predicates; len(ps) > 0 {
@@ -589,12 +589,12 @@ func (_q *SituationSignalAttentionQuery) querySpec() *sqlgraph.QuerySpec {
 	return _spec
 }
 
-func (_q *SituationSignalAttentionQuery) sqlQuery(ctx context.Context) *sql.Selector {
+func (_q *ObservationSourceQuery) sqlQuery(ctx context.Context) *sql.Selector {
 	builder := sql.Dialect(_q.driver.Dialect())
-	t1 := builder.Table(situationsignalattention.Table)
+	t1 := builder.Table(observationsource.Table)
 	columns := _q.ctx.Fields
 	if len(columns) == 0 {
-		columns = situationsignalattention.Columns
+		columns = observationsource.Columns
 	}
 	selector := builder.Select(t1.Columns(columns...)...).From(t1)
 	if _q.sql != nil {
@@ -604,7 +604,7 @@ func (_q *SituationSignalAttentionQuery) sqlQuery(ctx context.Context) *sql.Sele
 	if _q.ctx.Unique != nil && *_q.ctx.Unique {
 		selector.Distinct()
 	}
-	t1.Schema(_q.schemaConfig.SituationSignalAttention)
+	t1.Schema(_q.schemaConfig.ObservationSource)
 	ctx = internal.NewSchemaConfigContext(ctx, _q.schemaConfig)
 	selector.WithContext(ctx)
 	for _, m := range _q.modifiers {
@@ -630,7 +630,7 @@ func (_q *SituationSignalAttentionQuery) sqlQuery(ctx context.Context) *sql.Sele
 // ForUpdate locks the selected rows against concurrent updates, and prevent them from being
 // updated, deleted or "selected ... for update" by other sessions, until the transaction is
 // either committed or rolled-back.
-func (_q *SituationSignalAttentionQuery) ForUpdate(opts ...sql.LockOption) *SituationSignalAttentionQuery {
+func (_q *ObservationSourceQuery) ForUpdate(opts ...sql.LockOption) *ObservationSourceQuery {
 	if _q.driver.Dialect() == dialect.Postgres {
 		_q.Unique(false)
 	}
@@ -643,7 +643,7 @@ func (_q *SituationSignalAttentionQuery) ForUpdate(opts ...sql.LockOption) *Situ
 // ForShare behaves similarly to ForUpdate, except that it acquires a shared mode lock
 // on any rows that are read. Other sessions can read the rows, but cannot modify them
 // until your transaction commits.
-func (_q *SituationSignalAttentionQuery) ForShare(opts ...sql.LockOption) *SituationSignalAttentionQuery {
+func (_q *ObservationSourceQuery) ForShare(opts ...sql.LockOption) *ObservationSourceQuery {
 	if _q.driver.Dialect() == dialect.Postgres {
 		_q.Unique(false)
 	}
@@ -654,33 +654,33 @@ func (_q *SituationSignalAttentionQuery) ForShare(opts ...sql.LockOption) *Situa
 }
 
 // Modify adds a query modifier for attaching custom logic to queries.
-func (_q *SituationSignalAttentionQuery) Modify(modifiers ...func(s *sql.Selector)) *SituationSignalAttentionSelect {
+func (_q *ObservationSourceQuery) Modify(modifiers ...func(s *sql.Selector)) *ObservationSourceSelect {
 	_q.modifiers = append(_q.modifiers, modifiers...)
 	return _q.Select()
 }
 
-// SituationSignalAttentionGroupBy is the group-by builder for SituationSignalAttention entities.
-type SituationSignalAttentionGroupBy struct {
+// ObservationSourceGroupBy is the group-by builder for ObservationSource entities.
+type ObservationSourceGroupBy struct {
 	selector
-	build *SituationSignalAttentionQuery
+	build *ObservationSourceQuery
 }
 
 // Aggregate adds the given aggregation functions to the group-by query.
-func (_g *SituationSignalAttentionGroupBy) Aggregate(fns ...AggregateFunc) *SituationSignalAttentionGroupBy {
+func (_g *ObservationSourceGroupBy) Aggregate(fns ...AggregateFunc) *ObservationSourceGroupBy {
 	_g.fns = append(_g.fns, fns...)
 	return _g
 }
 
 // Scan applies the selector query and scans the result into the given value.
-func (_g *SituationSignalAttentionGroupBy) Scan(ctx context.Context, v any) error {
+func (_g *ObservationSourceGroupBy) Scan(ctx context.Context, v any) error {
 	ctx = setContextOp(ctx, _g.build.ctx, ent.OpQueryGroupBy)
 	if err := _g.build.prepareQuery(ctx); err != nil {
 		return err
 	}
-	return scanWithInterceptors[*SituationSignalAttentionQuery, *SituationSignalAttentionGroupBy](ctx, _g.build, _g, _g.build.inters, v)
+	return scanWithInterceptors[*ObservationSourceQuery, *ObservationSourceGroupBy](ctx, _g.build, _g, _g.build.inters, v)
 }
 
-func (_g *SituationSignalAttentionGroupBy) sqlScan(ctx context.Context, root *SituationSignalAttentionQuery, v any) error {
+func (_g *ObservationSourceGroupBy) sqlScan(ctx context.Context, root *ObservationSourceQuery, v any) error {
 	selector := root.sqlQuery(ctx).Select()
 	aggregation := make([]string, 0, len(_g.fns))
 	for _, fn := range _g.fns {
@@ -707,28 +707,28 @@ func (_g *SituationSignalAttentionGroupBy) sqlScan(ctx context.Context, root *Si
 	return sql.ScanSlice(rows, v)
 }
 
-// SituationSignalAttentionSelect is the builder for selecting fields of SituationSignalAttention entities.
-type SituationSignalAttentionSelect struct {
-	*SituationSignalAttentionQuery
+// ObservationSourceSelect is the builder for selecting fields of ObservationSource entities.
+type ObservationSourceSelect struct {
+	*ObservationSourceQuery
 	selector
 }
 
 // Aggregate adds the given aggregation functions to the selector query.
-func (_s *SituationSignalAttentionSelect) Aggregate(fns ...AggregateFunc) *SituationSignalAttentionSelect {
+func (_s *ObservationSourceSelect) Aggregate(fns ...AggregateFunc) *ObservationSourceSelect {
 	_s.fns = append(_s.fns, fns...)
 	return _s
 }
 
 // Scan applies the selector query and scans the result into the given value.
-func (_s *SituationSignalAttentionSelect) Scan(ctx context.Context, v any) error {
+func (_s *ObservationSourceSelect) Scan(ctx context.Context, v any) error {
 	ctx = setContextOp(ctx, _s.ctx, ent.OpQuerySelect)
 	if err := _s.prepareQuery(ctx); err != nil {
 		return err
 	}
-	return scanWithInterceptors[*SituationSignalAttentionQuery, *SituationSignalAttentionSelect](ctx, _s.SituationSignalAttentionQuery, _s, _s.inters, v)
+	return scanWithInterceptors[*ObservationSourceQuery, *ObservationSourceSelect](ctx, _s.ObservationSourceQuery, _s, _s.inters, v)
 }
 
-func (_s *SituationSignalAttentionSelect) sqlScan(ctx context.Context, root *SituationSignalAttentionQuery, v any) error {
+func (_s *ObservationSourceSelect) sqlScan(ctx context.Context, root *ObservationSourceQuery, v any) error {
 	selector := root.sqlQuery(ctx)
 	aggregation := make([]string, 0, len(_s.fns))
 	for _, fn := range _s.fns {
@@ -750,7 +750,7 @@ func (_s *SituationSignalAttentionSelect) sqlScan(ctx context.Context, root *Sit
 }
 
 // Modify adds a query modifier for attaching custom logic to queries.
-func (_s *SituationSignalAttentionSelect) Modify(modifiers ...func(s *sql.Selector)) *SituationSignalAttentionSelect {
+func (_s *ObservationSourceSelect) Modify(modifiers ...func(s *sql.Selector)) *ObservationSourceSelect {
 	_s.modifiers = append(_s.modifiers, modifiers...)
 	return _s
 }

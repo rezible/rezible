@@ -223,7 +223,7 @@ func (s *AiRuntimeSuite) TestJudgeSituationCandidateWorkflowAcceptsFactsAndRejec
 				Ref:                     "o1",
 				SituationObservationRef: schematypes.SituationObservationRef{AlertEpisodeID: uuid.New()},
 				Kind:                    schematypes.SituationObservationKindAlertEpisode,
-				SourceID:                uuid.New(),
+				SourceID:                new(uuid.New()),
 				EntityIDs:               []uuid.UUID{entityID},
 				Alert: &schematypes.SituationAlertFacts{
 					Severity:        schematypes.SignalSeverityCritical,

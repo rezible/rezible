@@ -24,6 +24,15 @@ var Package = do.Package(
 		}, nil
 	}),
 
+	do.Lazy(func(i do.Injector) (*ObservationSourceService, error) {
+		return NewObservationSourceService(
+			do.MustInvoke[rez.Database](i),
+			do.MustInvoke[rez.Clock](i),
+			do.MustInvoke[rez.AlertService](i),
+		), nil
+	}),
+	do.Bind[*ObservationSourceService, rez.ObservationSourceService](),
+
 	do.Lazy(func(i do.Injector) (*AiWorkflowRunner, error) {
 		return NewAiWorkflowRunner(), nil
 	}),
@@ -197,6 +206,7 @@ var Package = do.Package(
 			do.MustInvoke[rez.KnowledgeProposalService](i),
 			do.MustInvoke[rez.IntegrationService](i),
 			do.MustInvoke[rez.AlertService](i),
+			do.MustInvoke[rez.SituationService](i),
 		)
 	}),
 	do.Bind[*SituationBriefService, rez.SituationBriefService](),

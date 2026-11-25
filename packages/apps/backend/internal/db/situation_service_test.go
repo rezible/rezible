@@ -50,6 +50,7 @@ type situationServiceFixture struct {
 	clock      *test.Clock
 	knowledge  *KnowledgeGraphIngestionService
 	alerts     *AlertService
+	sources    *ObservationSourceService
 	situations *SituationService
 	// investigations is the situations' investigation service, with its agent sessions.
 	investigations *InvestigationService
@@ -117,6 +118,7 @@ func (s *SituationServiceSuite) newFixture(tdb rez.Database) *situationServiceFi
 	situationService, situationServiceErr := NewSituationService(rez.SituationsConfig{}, tdb, h.clock, jobService, messageQueue, investigations, agentService, analysisService, knowledgeQuery, offJudge{t: s.T()}, []rez.SituationObservationSource{alerts})
 	s.Require().NoError(situationServiceErr)
 	h.alerts = alerts
+	h.sources = NewObservationSourceService(tdb, h.clock, alerts)
 	h.situations = situationService
 	h.investigations = investigations
 	return h
@@ -238,9 +240,15 @@ func (s *SituationServiceSuite) create(ctx context.Context, h *situationServiceF
 	return created
 }
 
-func (s *SituationServiceSuite) entities(situation *ent.Situation) map[uuid.UUID]bool {
+func (s *SituationServiceSuite) entities(ctx context.Context, h *situationServiceFixture, situation *ent.Situation) map[uuid.UUID]bool {
+	refs := make([]rez.SituationObservationRef, len(situation.Edges.Observations))
+	for i, member := range situation.Edges.Observations {
+		refs[i] = member.Ref()
+	}
+	scopes, scopesErr := h.situations.LoadObservationScopes(ctx, refs)
+	s.Require().NoError(scopesErr)
 	matching := make(map[uuid.UUID]bool)
-	for _, entity := range situations.RuntimeEntities(situation.Edges.Observations) {
+	for _, entity := range situations.RuntimeEntities(scopes) {
 		matching[entity.Entity.ID] = entity.Matching
 	}
 	return matching
@@ -274,12 +282,21 @@ func (s *SituationServiceSuite) TestCreateAndAttach() {
 	seed := s.alertEpisode(ctx, tdb, h, "checkout-errors", 5, handler)
 	broad := s.alertEpisode(ctx, tdb, h, "fleet-errors", 6, fleet...)
 	created := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {seed}, "Fleet": {broad}})
+	sourceOf := func(episodeID uuid.UUID) *uuid.UUID {
+		queryEpisode := tdb.Client(ctx).AlertEpisode.Query().
+			Where(ale.ID(episodeID)).
+			WithAlertDefinition()
+		episode, episodeErr := queryEpisode.Only(ctx)
+		s.Require().NoError(episodeErr)
+		return &episode.Edges.AlertDefinition.ObservationSourceID
+	}
 
 	s.Nil(created.RaisedAt, "a new situation is a candidate")
+	s.Equal(sourceOf(seed), s.members(created)[seed].ObservationSourceID, "a grouped observation stores its source")
 	s.True(situationTestStart.Add(5 * time.Minute).Equal(created.OpenedAt))
 	s.True(h.clock.Now().Equal(created.CreatedAt))
 	s.Len(s.members(created), 2)
-	entities := s.entities(created)
+	entities := s.entities(ctx, h, created)
 	s.Len(entities, 6)
 	s.True(entities[s.entityID(ctx, h, checkout)], "a component resolves to its container")
 	s.False(entities[s.entityID(ctx, h, fleet[0])], "a broad observation's entities do not match")
@@ -314,8 +331,9 @@ func (s *SituationServiceSuite) TestCreateAndAttach() {
 	s.Require().NoError(getErr)
 	s.Len(s.members(attached), 3, "an episode already observed is skipped")
 	s.Nil(s.members(attached)[earlier].ObservationGroupID)
+	s.Equal(sourceOf(earlier), s.members(attached)[earlier].ObservationSourceID, "an attached observation stores its source")
 	s.True(situationTestStart.Add(time.Minute).Equal(attached.OpenedAt), "an earlier observation lowers the opening")
-	s.Len(s.entities(attached), 6)
+	s.Len(s.entities(ctx, h, attached), 6)
 }
 
 func (s *SituationServiceSuite) TestMerge() {
@@ -341,13 +359,12 @@ func (s *SituationServiceSuite) TestMerge() {
 	s.Equal("same outage", members[third].MatchExplanation)
 	s.True(h.clock.Now().Equal(members[second].AttachedAt), "a merge resets attachment time")
 	s.True(situationTestStart.Add(2 * time.Minute).Equal(merged.OpenedAt))
-	s.True(s.entities(merged)[s.entityID(ctx, h, payments)])
+	s.True(s.entities(ctx, h, merged)[s.entityID(ctx, h, payments)])
 
 	closed, getErr := h.situations.GetSituation(ctx, sit.ID(source.ID))
 	s.Require().NoError(getErr)
 	s.Equal(sit.CloseReasonMerged, *closed.CloseReason)
 	s.Equal(target.ID, closed.Edges.MergedInto.ID, "the source names its target")
-	s.Empty(situations.RuntimeEntities(closed.Edges.Observations))
 	s.Empty(closed.Edges.Observations)
 	s.Equal(sitact.ActionMerged, s.lastAction(closed).Action)
 	s.Equal(identity.Session.UserID, *s.lastAction(closed).UserID, "the merge records the person")
@@ -619,6 +636,12 @@ func (s *SituationServiceSuite) TestIncidentLinks() {
 	s.NotNil(raised.InvestigationID, "linking an incident starts the investigation")
 	s.Equal(linked.ID, raised.Edges.Incidents[0].ID)
 
+	listed, listErr := h.situations.ListSituations(ctx, rez.ListSituationsParams{})
+	s.Require().NoError(listErr)
+	s.Require().Len(listed.Data, 1)
+	s.Require().Len(listed.Data[0].Situation.Edges.Incidents, 1)
+	s.Equal(linked.ID, listed.Data[0].Situation.Edges.Incidents[0].ID)
+
 	s.Require().NoError(incidents.UnlinkSituation(ctx, linked.ID, candidate.ID))
 	unlinked, unlinkedErr := h.situations.GetSituation(ctx, sit.ID(candidate.ID))
 	s.Require().NoError(unlinkedErr)
@@ -793,22 +816,22 @@ func (s *SituationServiceSuite) TestInvestigationChangesRefreshSituationNotices(
 	})
 }
 
-func (s *SituationServiceSuite) TestListAlertEpisodesOfASituation() {
+func (s *SituationServiceSuite) TestDescribeSituation() {
 	ctx, tdb := s.SetupTestDatabase()
 	h := s.newFixture(tdb)
-	first := s.alertEpisode(ctx, tdb, h, "checkout-errors", 5)
-	second := s.alertEpisode(ctx, tdb, h, "checkout-latency", 6)
-	other := s.alertEpisode(ctx, tdb, h, "payment-errors", 5)
-	situation := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {first, second}})
-	s.create(ctx, h, map[string][]uuid.UUID{"Payments": {other}})
+	checkoutErrors := s.alertEpisode(ctx, tdb, h, "checkout-errors", 5)
+	latency := s.alertEpisode(ctx, tdb, h, "checkout-latency", 6)
+	situation := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {checkoutErrors, latency}})
 
-	episodes, listErr := h.alerts.ListAlertEpisodes(ctx, rez.ListAlertEpisodesParams{SituationID: situation.ID})
-	s.Require().NoError(listErr)
-	var episodeIDs []uuid.UUID
-	for _, episode := range episodes.Data {
-		episodeIDs = append(episodeIDs, episode.ID)
+	detail, describeErr := h.situations.DescribeSituation(ctx, situation)
+	s.Require().NoError(describeErr)
+	s.Require().Len(detail.Observations, 2)
+	titles := map[uuid.UUID]string{checkoutErrors: "checkout-errors", latency: "checkout-latency"}
+	for i, described := range detail.Observations {
+		s.Equal(situation.Edges.Observations[i].ID, described.Observation.ID, "observations keep their loaded order")
+		s.Equal(described.Observation.Ref(), described.Envelope.Ref, "each observation is paired with its own envelope")
+		s.Equal(titles[*described.Observation.AlertEpisodeID], described.Envelope.Title)
 	}
-	s.ElementsMatch([]uuid.UUID{first, second}, episodeIDs)
 }
 
 func (s *SituationServiceSuite) TestListSituationsByStageAndMute() {
@@ -830,8 +853,8 @@ func (s *SituationServiceSuite) TestListSituationsByStageAndMute() {
 		listed, listErr := h.situations.ListSituations(ctx, params)
 		s.Require().NoError(listErr)
 		var listedIDs []uuid.UUID
-		for _, situation := range listed.Data {
-			listedIDs = append(listedIDs, situation.ID)
+		for _, listedSituation := range listed.Data {
+			listedIDs = append(listedIDs, listedSituation.Situation.ID)
 		}
 		return listedIDs
 	}
@@ -855,7 +878,27 @@ func (s *SituationServiceSuite) TestSituationsAreNumberedAndSearchableByReferenc
 	listed, listErr := h.situations.ListSituations(ctx, rez.ListSituationsParams{Search: "SIT-2"})
 	s.Require().NoError(listErr)
 	s.Require().Len(listed.Data, 1)
-	s.Equal(second.ID, listed.Data[0].ID)
+	s.Equal(second.ID, listed.Data[0].Situation.ID)
+}
+
+func (s *SituationServiceSuite) TestListSituationsCountsObservations() {
+	ctx, tdb := s.SetupTestDatabase()
+	h := s.newFixture(tdb)
+	checkout := s.create(ctx, h, map[string][]uuid.UUID{
+		"Checkout": {s.alertEpisode(ctx, tdb, h, "checkout-errors", 5), s.alertEpisode(ctx, tdb, h, "checkout-latency", 5)},
+	})
+	payments := s.create(ctx, h, map[string][]uuid.UUID{
+		"Payments": {s.alertEpisode(ctx, tdb, h, "payment-errors", 5)},
+	})
+
+	listed, listErr := h.situations.ListSituations(ctx, rez.ListSituationsParams{})
+	s.Require().NoError(listErr)
+	counts := make(map[uuid.UUID]int)
+	for _, listedSituation := range listed.Data {
+		s.Empty(listedSituation.Situation.Edges.Observations, "listing does not load observations")
+		counts[listedSituation.Situation.ID] = listedSituation.ObservationCount
+	}
+	s.Equal(map[uuid.UUID]int{checkout.ID: 2, payments.ID: 1}, counts)
 }
 
 func (s *SituationServiceSuite) TestInvestigationReadsItsSituation() {
@@ -874,11 +917,14 @@ func (s *SituationServiceSuite) TestInvestigationReadsItsSituation() {
 	s.Require().NoError(createErr)
 	s.Require().NotNil(created.InvestigationID)
 
-	listParams := rez.ListSituationsParams{InvestigationID: *created.InvestigationID}
-	listed, listErr := h.situations.ListSituations(ctx, listParams)
-	s.Require().NoError(listErr)
-	s.Require().Len(listed.Data, 1)
-	s.Equal(created.ID, listed.Data[0].ID)
+	investigated, getErr := h.situations.GetInvestigationSituation(ctx, *created.InvestigationID)
+	s.Require().NoError(getErr)
+	s.Equal(created.ID, investigated.ID)
+	var members []rez.SituationObservationRef
+	for _, member := range investigated.Edges.Observations {
+		members = append(members, member.Ref())
+	}
+	s.ElementsMatch(episodeRefs(first, second), members, "the investigation reads every observation")
 }
 
 func (s *SituationServiceSuite) TestInvestigationAnalysisDeduplicatesSubjects() {

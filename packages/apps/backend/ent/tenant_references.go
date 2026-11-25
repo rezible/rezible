@@ -65,6 +65,7 @@ import (
 	"github.com/rezible/rezible/ent/normalizedeventprojectionentity"
 	"github.com/rezible/rezible/ent/observationscope"
 	"github.com/rezible/rezible/ent/observationscopeentity"
+	"github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/oncallhandovertemplate"
 	"github.com/rezible/rezible/ent/oncallroster"
 	"github.com/rezible/rezible/ent/oncallrostermetrics"
@@ -84,7 +85,6 @@ import (
 	"github.com/rezible/rezible/ent/situationnotice"
 	"github.com/rezible/rezible/ent/situationobservation"
 	"github.com/rezible/rezible/ent/situationobservationgroup"
-	"github.com/rezible/rezible/ent/situationsignalattention"
 	"github.com/rezible/rezible/ent/systemanalysis"
 	"github.com/rezible/rezible/ent/systemanalysisentity"
 	"github.com/rezible/rezible/ent/systemanalysisentry"
@@ -264,8 +264,8 @@ func (m *AlertDefinitionMutation) CheckTenantReferences(ctx context.Context) err
 			return err
 		}
 	}
-	if ids := m.SituationSignalAttentionIDs(); len(ids) > 0 {
-		if err := checkTenantReference(ctx, situationsignalattention.Label, len(ids), m.Client().SituationSignalAttention.Query().Where(situationsignalattention.IDIn(ids...))); err != nil {
+	if ids := m.ObservationSourceIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, observationsource.Label, len(ids), m.Client().ObservationSource.Query().Where(observationsource.IDIn(ids...))); err != nil {
 			return err
 		}
 	}
@@ -1414,6 +1414,17 @@ func (m *ObservationScopeEntityMutation) CheckTenantReferences(ctx context.Conte
 
 // CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
 // that is missing or belongs to another tenant.
+func (m *ObservationSourceMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.AttentionSetByUserIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, user.Label, len(ids), m.Client().User.Query().Where(user.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
 func (m *OncallHandoverTemplateMutation) CheckTenantReferences(ctx context.Context) error {
 	if ids := m.RosterIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, oncallroster.Label, len(ids), m.Client().OncallRoster.Query().Where(oncallroster.IDIn(ids...))); err != nil {
@@ -1783,6 +1794,11 @@ func (m *SituationObservationMutation) CheckTenantReferences(ctx context.Context
 			return err
 		}
 	}
+	if ids := m.ObservationSourceIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, observationsource.Label, len(ids), m.Client().ObservationSource.Query().Where(observationsource.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -1796,17 +1812,6 @@ func (m *SituationObservationGroupMutation) CheckTenantReferences(ctx context.Co
 	}
 	if ids := m.ObservationsIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, situationobservation.Label, len(ids), m.Client().SituationObservation.Query().Where(situationobservation.IDIn(ids...))); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
-// that is missing or belongs to another tenant.
-func (m *SituationSignalAttentionMutation) CheckTenantReferences(ctx context.Context) error {
-	if ids := m.SetByUserIDs(); len(ids) > 0 {
-		if err := checkTenantReference(ctx, user.Label, len(ids), m.Client().User.Query().Where(user.IDIn(ids...))); err != nil {
 			return err
 		}
 	}

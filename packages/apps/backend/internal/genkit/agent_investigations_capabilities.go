@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/rezible/rezible/pkg/situations"
 	"maps"
 	"slices"
 	"strings"
@@ -19,6 +18,7 @@ import (
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/knowledgegraph"
 	"github.com/rezible/rezible/pkg/projections"
+	"github.com/rezible/rezible/pkg/situations"
 
 	"github.com/rezible/rezible/ent"
 	agtm "github.com/rezible/rezible/ent/agentmessage"
@@ -57,7 +57,8 @@ type investigationInvocation struct {
 	hasAssignedQuestion bool
 	// providerReadWindow is set from the situation when the introduction is built; nil without a situation.
 	providerReadWindow *rezai.ProviderReadWindow
-	// situationAlerts are the alert episodes the introduction lists, by their alert's knowledge entity ID.
+	// situationAlerts are the newest observed episodes of the situation's alerts, listed in the introduction or
+	// not, by their alert's knowledge entity ID. read_signal_metric is offered only when there is one.
 	situationAlerts map[uuid.UUID]uuid.UUID
 
 	// signalMetricRefusals are this turn's refusals and rejections of an alert's metric read, by the alert's
@@ -157,20 +158,15 @@ func (i *investigationInvocation) makeIntroduction(
 }
 
 // introduceSituation introduces the investigation's situation. An investigation several situations share
-// is introduced through the first one listed.
+// is introduced through the newest one.
 func (i *investigationInvocation) introduceSituation(ctx context.Context, changesAvailable bool) (*rezai.InvestigationSituation, error) {
-	listParams := rez.ListSituationsParams{
-		PageSize:        1,
-		InvestigationID: i.investigationID,
+	situation, getErr := i.situations.GetInvestigationSituation(ctx, i.investigationID)
+	if getErr != nil {
+		if ent.IsNotFound(getErr) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("get investigation situation: %w", getErr)
 	}
-	listed, listErr := i.situations.ListSituations(ctx, listParams)
-	if listErr != nil {
-		return nil, fmt.Errorf("list investigation situation: %w", listErr)
-	}
-	if len(listed.Data) == 0 {
-		return nil, nil
-	}
-	situation := listed.Data[0]
 	i.providerReadWindow = &rezai.ProviderReadWindow{
 		Start: situation.OpenedAt.Add(-rezai.ProviderReadLeadIn),
 		End:   situation.ClosedAt,
@@ -184,45 +180,60 @@ func (i *investigationInvocation) introduceSituation(ctx context.Context, change
 		Entities:     make([]rezai.InvestigationEntity, 0),
 	}
 
-	// Observations are not graph subjects, so the ref is their source's knowledge entity. An observation whose
-	// source has no knowledge entity has nothing to read and is left out. Only the most recently attached are
-	// loaded.
-	members := slices.Clone(situation.Edges.Observations)
-	slices.SortFunc(members, func(a, b *ent.SituationObservation) int {
+	memberRefs := make([]rez.SituationObservationRef, len(situation.Edges.Observations))
+	for index, member := range situation.Edges.Observations {
+		memberRefs[index] = member.Ref()
+	}
+	envelopes, envelopesErr := i.situations.LoadObservationEnvelopes(ctx, memberRefs)
+	if envelopesErr != nil {
+		return nil, fmt.Errorf("load situation observation envelopes: %w", envelopesErr)
+	}
+	// Every alert the situation observes can be read, listed or not, from its newest observed episode.
+	alerts := situations.NewestAlertObservations(envelopes)
+
+	// An alert is read by its knowledge entity, which is also its observations' ref.
+	for _, alert := range alerts {
+		if alert.Source.EntityID != nil {
+			i.situationAlerts[*alert.Source.EntityID] = alert.Ref.AlertEpisodeID
+		}
+	}
+
+	// Only the most recently attached observations are listed.
+	listed := slices.Clone(situation.Edges.Observations)
+	slices.SortFunc(listed, func(a, b *ent.SituationObservation) int {
 		return cmp.Or(b.AttachedAt.Compare(a.AttachedAt), strings.Compare(a.ID.String(), b.ID.String()))
 	})
-	members = members[:min(len(members), introductionListLimit)]
-	refs := make([]rez.SituationObservationRef, len(members))
-	for index, member := range members {
-		refs[index] = member.Ref()
+	listed = listed[:min(len(listed), introductionListLimit)]
+	observations := make([]rez.SituationObservationEnvelope, 0, len(listed))
+	for _, member := range listed {
+		if envelope, found := envelopes[member.Ref()]; found {
+			observations = append(observations, envelope)
+		}
 	}
-	loaded, loadErr := i.situations.LoadObservations(ctx, refs, rez.LoadSituationObservationsOptions{})
-	if loadErr != nil {
-		return nil, fmt.Errorf("load situation observations: %w", loadErr)
-	}
-	observations := slices.Collect(maps.Values(loaded))
-	slices.SortFunc(observations, func(a, b rez.SituationObservation) int {
+	slices.SortFunc(observations, func(a, b rez.SituationObservationEnvelope) int {
 		return cmp.Or(b.StartedAt.Compare(a.StartedAt), strings.Compare(a.Title, b.Title))
 	})
 	for _, observation := range observations {
-		if observation.SourceEntityID == nil {
-			continue
-		}
-		// Observations are newest first, so an alert observed by several episodes reads its newest.
-		if _, listed := i.situationAlerts[*observation.SourceEntityID]; !listed && observation.Ref.AlertEpisodeID != uuid.Nil {
-			i.situationAlerts[*observation.SourceEntityID] = observation.Ref.AlertEpisodeID
-		}
-		introduced.Observations = append(introduced.Observations, rezai.InvestigationObservation{
-			Ref:        i.formatRef(*observation.SourceEntityID),
+		// Observations are not graph subjects, so the ref is their source's knowledge entity; an observation
+		// whose source has none is listed without a ref.
+		introducedObservation := rezai.InvestigationObservation{
 			Name:       observation.Title,
 			Severity:   string(observation.Severity),
 			StartedAt:  observation.StartedAt,
 			FinishedAt: observation.FinishedAt,
 			Active:     observation.Active,
-		})
+		}
+		if observation.Source != nil && observation.Source.EntityID != nil {
+			introducedObservation.Ref = i.formatRef(*observation.Source.EntityID)
+		}
+		introduced.Observations = append(introduced.Observations, introducedObservation)
 	}
 
-	runtimeEntities := situations.RuntimeEntities(situation.Edges.Observations)
+	scopes, scopesErr := i.situations.LoadObservationScopes(ctx, memberRefs)
+	if scopesErr != nil {
+		return nil, fmt.Errorf("load situation observation scopes: %w", scopesErr)
+	}
+	runtimeEntities := situations.RuntimeEntities(scopes)
 	entities := make([]*ent.KnowledgeEntity, 0, len(runtimeEntities))
 	for _, member := range runtimeEntities {
 		entities = append(entities, member.Entity)
@@ -379,10 +390,12 @@ func (i *investigationInvocation) makeTools() []ai.Tool {
 		makeDefinedTool(rezai.ListChangesTool, i.listChanges),
 		makeDefinedTool(rezai.SearchLogsTool, i.searchLogs),
 		makeDefinedTool(rezai.CountLogsTool, i.countLogs),
-		makeDefinedTool(rezai.ReadSignalMetricTool, i.readSignalMetric),
 		makeDefinedTool(rezai.PublishInvestigationReportTool, i.publishReport),
 		makeDefinedTool(rezai.PublishInvestigationFindingTool, i.publishFinding),
 		makeDefinedTool(rezai.PublishInvestigationHypothesisTool, i.publishHypothesis),
+	}
+	if len(i.situationAlerts) > 0 {
+		tools = append(tools, makeDefinedTool(rezai.ReadSignalMetricTool, i.readSignalMetric))
 	}
 	if i.hasAssignedQuestion {
 		tools = append(tools, makeDefinedTool(rezai.PublishInvestigationAnswerTool, i.publishAnswer))

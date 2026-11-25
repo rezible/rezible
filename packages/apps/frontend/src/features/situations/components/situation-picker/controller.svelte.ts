@@ -1,5 +1,5 @@
 import { Debounced, type Getter } from "runed";
-import { listSituationsOptions, type Situation, type SituationAttributes } from "$lib/api";
+import { listSituationsOptions, type SituationSummary, type SituationSummaryAttributes } from "$lib/api";
 import { createPaginatedQuery } from "$lib/api/queryPaginator.svelte";
 import { situationSearchFilter } from "$features/situations/lib/filters";
 import { situationStatus } from "$features/situations/lib/status";
@@ -12,12 +12,12 @@ export type SituationPickerOption = {
 	title: string;
 	status: ReturnType<typeof situationStatus>;
 	openedAt: string;
-	situation: Situation;
+	situation: SituationSummary;
 };
 
 /** Which situations a picker offers. */
 export type SituationPickerScope = {
-	stages: SituationAttributes["stage"][];
+	stages: SituationSummaryAttributes["stage"][];
 	/** Leave unset to offer muted and unmuted situations. */
 	muted?: boolean;
 };

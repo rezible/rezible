@@ -75,6 +75,7 @@ import (
 	"github.com/rezible/rezible/ent/normalizedeventprojectionentity"
 	"github.com/rezible/rezible/ent/observationscope"
 	"github.com/rezible/rezible/ent/observationscopeentity"
+	"github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/oncallhandovertemplate"
 	"github.com/rezible/rezible/ent/oncallroster"
 	"github.com/rezible/rezible/ent/oncallrostermetrics"
@@ -95,7 +96,6 @@ import (
 	"github.com/rezible/rezible/ent/situationnotice"
 	"github.com/rezible/rezible/ent/situationobservation"
 	"github.com/rezible/rezible/ent/situationobservationgroup"
-	"github.com/rezible/rezible/ent/situationsignalattention"
 	"github.com/rezible/rezible/ent/systemanalysis"
 	"github.com/rezible/rezible/ent/systemanalysisentity"
 	"github.com/rezible/rezible/ent/systemanalysisentry"
@@ -234,6 +234,7 @@ func checkColumn(t, c string) error {
 			normalizedeventprojectionentity.Table: normalizedeventprojectionentity.ValidColumn,
 			observationscope.Table:                observationscope.ValidColumn,
 			observationscopeentity.Table:          observationscopeentity.ValidColumn,
+			observationsource.Table:               observationsource.ValidColumn,
 			oncallhandovertemplate.Table:          oncallhandovertemplate.ValidColumn,
 			oncallroster.Table:                    oncallroster.ValidColumn,
 			oncallrostermetrics.Table:             oncallrostermetrics.ValidColumn,
@@ -254,7 +255,6 @@ func checkColumn(t, c string) error {
 			situationnotice.Table:                 situationnotice.ValidColumn,
 			situationobservation.Table:            situationobservation.ValidColumn,
 			situationobservationgroup.Table:       situationobservationgroup.ValidColumn,
-			situationsignalattention.Table:        situationsignalattention.ValidColumn,
 			systemanalysis.Table:                  systemanalysis.ValidColumn,
 			systemanalysisentity.Table:            systemanalysisentity.ValidColumn,
 			systemanalysisentry.Table:             systemanalysisentry.ValidColumn,

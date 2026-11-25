@@ -19,7 +19,6 @@ import (
 	"github.com/rezible/rezible/ent/knowledgeentity"
 	"github.com/rezible/rezible/ent/playbook"
 	"github.com/rezible/rezible/ent/predicate"
-	"github.com/rezible/rezible/ent/situationsignalattention"
 )
 
 // AlertDefinitionUpdate is the builder for updating AlertDefinition entities.
@@ -217,26 +216,6 @@ func (_u *AlertDefinitionUpdate) SetNillableMetadataEventRef(v *string) *AlertDe
 	return _u
 }
 
-// SetSituationSignalAttentionID sets the "situation_signal_attention_id" field.
-func (_u *AlertDefinitionUpdate) SetSituationSignalAttentionID(v uuid.UUID) *AlertDefinitionUpdate {
-	_u.mutation.SetSituationSignalAttentionID(v)
-	return _u
-}
-
-// SetNillableSituationSignalAttentionID sets the "situation_signal_attention_id" field if the given value is not nil.
-func (_u *AlertDefinitionUpdate) SetNillableSituationSignalAttentionID(v *uuid.UUID) *AlertDefinitionUpdate {
-	if v != nil {
-		_u.SetSituationSignalAttentionID(*v)
-	}
-	return _u
-}
-
-// ClearSituationSignalAttentionID clears the value of the "situation_signal_attention_id" field.
-func (_u *AlertDefinitionUpdate) ClearSituationSignalAttentionID() *AlertDefinitionUpdate {
-	_u.mutation.ClearSituationSignalAttentionID()
-	return _u
-}
-
 // SetKnowledgeEntity sets the "knowledge_entity" edge to the KnowledgeEntity entity.
 func (_u *AlertDefinitionUpdate) SetKnowledgeEntity(v *KnowledgeEntity) *AlertDefinitionUpdate {
 	return _u.SetKnowledgeEntityID(v.ID)
@@ -270,11 +249,6 @@ func (_u *AlertDefinitionUpdate) AddEpisodes(v ...*AlertEpisode) *AlertDefinitio
 		ids[i] = v[i].ID
 	}
 	return _u.AddEpisodeIDs(ids...)
-}
-
-// SetSituationSignalAttention sets the "situation_signal_attention" edge to the SituationSignalAttention entity.
-func (_u *AlertDefinitionUpdate) SetSituationSignalAttention(v *SituationSignalAttention) *AlertDefinitionUpdate {
-	return _u.SetSituationSignalAttentionID(v.ID)
 }
 
 // Mutation returns the AlertDefinitionMutation object of the builder.
@@ -330,12 +304,6 @@ func (_u *AlertDefinitionUpdate) RemoveEpisodes(v ...*AlertEpisode) *AlertDefini
 	return _u.RemoveEpisodeIDs(ids...)
 }
 
-// ClearSituationSignalAttention clears the "situation_signal_attention" edge to the SituationSignalAttention entity.
-func (_u *AlertDefinitionUpdate) ClearSituationSignalAttention() *AlertDefinitionUpdate {
-	_u.mutation.ClearSituationSignalAttention()
-	return _u
-}
-
 // Save executes the query and returns the number of nodes affected by the update operation.
 func (_u *AlertDefinitionUpdate) Save(ctx context.Context) (int, error) {
 	return withHooks(ctx, _u.sqlSave, _u.mutation, _u.hooks)
@@ -372,6 +340,9 @@ func (_u *AlertDefinitionUpdate) check() error {
 	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "AlertDefinition.tenant"`)
+	}
+	if _u.mutation.ObservationSourceCleared() && len(_u.mutation.ObservationSourceIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "AlertDefinition.observation_source"`)
 	}
 	return nil
 }
@@ -566,37 +537,6 @@ func (_u *AlertDefinitionUpdate) sqlSave(ctx context.Context) (_node int, err er
 			},
 		}
 		edge.Schema = _u.schemaConfig.AlertEpisode
-		for _, k := range nodes {
-			edge.Target.Nodes = append(edge.Target.Nodes, k)
-		}
-		_spec.Edges.Add = append(_spec.Edges.Add, edge)
-	}
-	if _u.mutation.SituationSignalAttentionCleared() {
-		edge := &sqlgraph.EdgeSpec{
-			Rel:     sqlgraph.M2O,
-			Inverse: false,
-			Table:   alertdefinition.SituationSignalAttentionTable,
-			Columns: []string{alertdefinition.SituationSignalAttentionColumn},
-			Bidi:    false,
-			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(situationsignalattention.FieldID, field.TypeUUID),
-			},
-		}
-		edge.Schema = _u.schemaConfig.AlertDefinition
-		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
-	}
-	if nodes := _u.mutation.SituationSignalAttentionIDs(); len(nodes) > 0 {
-		edge := &sqlgraph.EdgeSpec{
-			Rel:     sqlgraph.M2O,
-			Inverse: false,
-			Table:   alertdefinition.SituationSignalAttentionTable,
-			Columns: []string{alertdefinition.SituationSignalAttentionColumn},
-			Bidi:    false,
-			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(situationsignalattention.FieldID, field.TypeUUID),
-			},
-		}
-		edge.Schema = _u.schemaConfig.AlertDefinition
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
@@ -807,26 +747,6 @@ func (_u *AlertDefinitionUpdateOne) SetNillableMetadataEventRef(v *string) *Aler
 	return _u
 }
 
-// SetSituationSignalAttentionID sets the "situation_signal_attention_id" field.
-func (_u *AlertDefinitionUpdateOne) SetSituationSignalAttentionID(v uuid.UUID) *AlertDefinitionUpdateOne {
-	_u.mutation.SetSituationSignalAttentionID(v)
-	return _u
-}
-
-// SetNillableSituationSignalAttentionID sets the "situation_signal_attention_id" field if the given value is not nil.
-func (_u *AlertDefinitionUpdateOne) SetNillableSituationSignalAttentionID(v *uuid.UUID) *AlertDefinitionUpdateOne {
-	if v != nil {
-		_u.SetSituationSignalAttentionID(*v)
-	}
-	return _u
-}
-
-// ClearSituationSignalAttentionID clears the value of the "situation_signal_attention_id" field.
-func (_u *AlertDefinitionUpdateOne) ClearSituationSignalAttentionID() *AlertDefinitionUpdateOne {
-	_u.mutation.ClearSituationSignalAttentionID()
-	return _u
-}
-
 // SetKnowledgeEntity sets the "knowledge_entity" edge to the KnowledgeEntity entity.
 func (_u *AlertDefinitionUpdateOne) SetKnowledgeEntity(v *KnowledgeEntity) *AlertDefinitionUpdateOne {
 	return _u.SetKnowledgeEntityID(v.ID)
@@ -860,11 +780,6 @@ func (_u *AlertDefinitionUpdateOne) AddEpisodes(v ...*AlertEpisode) *AlertDefini
 		ids[i] = v[i].ID
 	}
 	return _u.AddEpisodeIDs(ids...)
-}
-
-// SetSituationSignalAttention sets the "situation_signal_attention" edge to the SituationSignalAttention entity.
-func (_u *AlertDefinitionUpdateOne) SetSituationSignalAttention(v *SituationSignalAttention) *AlertDefinitionUpdateOne {
-	return _u.SetSituationSignalAttentionID(v.ID)
 }
 
 // Mutation returns the AlertDefinitionMutation object of the builder.
@@ -920,12 +835,6 @@ func (_u *AlertDefinitionUpdateOne) RemoveEpisodes(v ...*AlertEpisode) *AlertDef
 	return _u.RemoveEpisodeIDs(ids...)
 }
 
-// ClearSituationSignalAttention clears the "situation_signal_attention" edge to the SituationSignalAttention entity.
-func (_u *AlertDefinitionUpdateOne) ClearSituationSignalAttention() *AlertDefinitionUpdateOne {
-	_u.mutation.ClearSituationSignalAttention()
-	return _u
-}
-
 // Where appends a list predicates to the AlertDefinitionUpdate builder.
 func (_u *AlertDefinitionUpdateOne) Where(ps ...predicate.AlertDefinition) *AlertDefinitionUpdateOne {
 	_u.mutation.Where(ps...)
@@ -975,6 +884,9 @@ func (_u *AlertDefinitionUpdateOne) check() error {
 	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "AlertDefinition.tenant"`)
+	}
+	if _u.mutation.ObservationSourceCleared() && len(_u.mutation.ObservationSourceIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "AlertDefinition.observation_source"`)
 	}
 	return nil
 }
@@ -1186,37 +1098,6 @@ func (_u *AlertDefinitionUpdateOne) sqlSave(ctx context.Context) (_node *AlertDe
 			},
 		}
 		edge.Schema = _u.schemaConfig.AlertEpisode
-		for _, k := range nodes {
-			edge.Target.Nodes = append(edge.Target.Nodes, k)
-		}
-		_spec.Edges.Add = append(_spec.Edges.Add, edge)
-	}
-	if _u.mutation.SituationSignalAttentionCleared() {
-		edge := &sqlgraph.EdgeSpec{
-			Rel:     sqlgraph.M2O,
-			Inverse: false,
-			Table:   alertdefinition.SituationSignalAttentionTable,
-			Columns: []string{alertdefinition.SituationSignalAttentionColumn},
-			Bidi:    false,
-			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(situationsignalattention.FieldID, field.TypeUUID),
-			},
-		}
-		edge.Schema = _u.schemaConfig.AlertDefinition
-		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
-	}
-	if nodes := _u.mutation.SituationSignalAttentionIDs(); len(nodes) > 0 {
-		edge := &sqlgraph.EdgeSpec{
-			Rel:     sqlgraph.M2O,
-			Inverse: false,
-			Table:   alertdefinition.SituationSignalAttentionTable,
-			Columns: []string{alertdefinition.SituationSignalAttentionColumn},
-			Bidi:    false,
-			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(situationsignalattention.FieldID, field.TypeUUID),
-			},
-		}
-		edge.Schema = _u.schemaConfig.AlertDefinition
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}

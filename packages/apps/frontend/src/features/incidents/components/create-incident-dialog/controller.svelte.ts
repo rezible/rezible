@@ -9,7 +9,7 @@ import {
 	listIncidentsQueryKey,
 	type ApiError,
 	type Incident,
-	type Situation,
+	type SituationSummary,
 } from "$lib/api";
 import { useUserSessionState } from "$lib/user-session.svelte";
 import { createMutation, createQueries, createQuery, useQueryClient } from "@tanstack/svelte-query";
@@ -26,7 +26,7 @@ const DECLARE_PARAM = "declare";
 
 export type ExistingIncident = { title: string; href: string };
 
-export const declareSituationFrom = (situation: Situation): DeclareSituation => ({
+export const declareSituationFrom = (situation: SituationSummary): DeclareSituation => ({
 	id: situation.id,
 	title: situation.attributes.title,
 	stage: situation.attributes.stage,
@@ -115,7 +115,7 @@ export class IncidentCreateDialogController {
 		await goto(url, { replaceState: true, noScroll: true, keepFocus: true });
 	};
 
-	addSituation = (situation: Situation) => {
+	addSituation = (situation: SituationSummary) => {
 		if (this.form.situations.some((chosen) => chosen.id === situation.id)) {
 			return;
 		}

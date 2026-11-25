@@ -23,7 +23,6 @@ import (
 	kev "github.com/rezible/rezible/ent/knowledgeevidence"
 	knr "github.com/rezible/rezible/ent/knowledgerelationship"
 	ksa "github.com/rezible/rezible/ent/knowledgesubjectalias"
-	osc "github.com/rezible/rezible/ent/observationscope"
 	sae "github.com/rezible/rezible/ent/systemanalysisentry"
 )
 
@@ -140,22 +139,20 @@ func (h *investigationHarness) Setup(ctx context.Context, raw json.RawMessage, o
 // each has a stored scope, so later events correlate with the situation. Processing an
 // observation a situation has refreshes that situation and places nothing.
 func (h *investigationHarness) storeScopes(ctx context.Context, refs []rez.SituationObservationRef) error {
-	episodeIDs := mapset.NewSet[uuid.UUID]()
+	unique := mapset.NewSet[rez.SituationObservationRef]()
 	for _, ref := range refs {
 		if notifyErr := h.observations.NotifyObservationChanged(ctx, ref); notifyErr != nil {
 			return fmt.Errorf("process setup observation: %w", notifyErr)
 		}
-		episodeIDs.Add(ref.AlertEpisodeID)
+		unique.Add(ref)
 	}
 	return waitUntil(ctx, func() (string, error) {
-		queryScopes := h.db.Client(ctx).ObservationScope.Query().
-			Where(osc.AlertEpisodeIDIn(episodeIDs.ToSlice()...))
-		stored, countErr := queryScopes.Count(ctx)
-		if countErr != nil {
-			return "", fmt.Errorf("count setup observation scopes: %w", countErr)
+		stored, loadErr := h.situations.LoadObservationScopes(ctx, unique.ToSlice())
+		if loadErr != nil {
+			return "", fmt.Errorf("load setup observation scopes: %w", loadErr)
 		}
-		if stored < episodeIDs.Cardinality() {
-			return fmt.Sprintf("%d of %d setup observation scopes", stored, episodeIDs.Cardinality()), nil
+		if len(stored) < unique.Cardinality() {
+			return fmt.Sprintf("%d of %d setup observation scopes", len(stored), unique.Cardinality()), nil
 		}
 		return "", nil
 	})

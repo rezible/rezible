@@ -4,26 +4,23 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"github.com/rezible/rezible/pkg/situations"
 	"log/slog"
 	"slices"
 	"strings"
 	"time"
 
-	"entgo.io/ent/dialect/sql"
 	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/google/uuid"
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
-	ale "github.com/rezible/rezible/ent/alertepisode"
-	ali "github.com/rezible/rezible/ent/alertinstance"
 	sit "github.com/rezible/rezible/ent/situation"
 	sitobs "github.com/rezible/rezible/ent/situationobservation"
 	rezai "github.com/rezible/rezible/pkg/ai"
 	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/knowledgegraph"
 	"github.com/rezible/rezible/pkg/projections"
+	"github.com/rezible/rezible/pkg/situations"
 )
 
 // briefChangesAfterOpenedStart is how long after a situation opened the lookup of later deployments starts.
@@ -37,6 +34,7 @@ type SituationBriefService struct {
 	proposals    rez.KnowledgeProposalService
 	integrations rez.InstalledIntegrationGetter
 	alerts       rez.AlertService
+	situations   rez.SituationService
 }
 
 func NewSituationBriefService(
@@ -46,6 +44,7 @@ func NewSituationBriefService(
 	proposals rez.KnowledgeProposalService,
 	integrations rez.InstalledIntegrationGetter,
 	alerts rez.AlertService,
+	situations rez.SituationService,
 ) (*SituationBriefService, error) {
 	s := &SituationBriefService{
 		db:           db,
@@ -54,6 +53,7 @@ func NewSituationBriefService(
 		proposals:    proposals,
 		integrations: integrations,
 		alerts:       alerts,
+		situations:   situations,
 	}
 	return s, nil
 }
@@ -61,6 +61,7 @@ func NewSituationBriefService(
 // briefSituation is a situation with its services, as the brief shows them.
 type briefSituation struct {
 	situation *ent.Situation
+	refs      []rez.SituationObservationRef
 	// services are at most rez.MaxBriefServices; total counts all of them.
 	services []*ent.KnowledgeEntity
 	total    int
@@ -69,16 +70,22 @@ type briefSituation struct {
 func (s *SituationBriefService) loadSituation(ctx context.Context, situationID uuid.UUID) (*briefSituation, error) {
 	querySituation := s.db.Client(ctx).Situation.Query().
 		Where(sit.ID(situationID)).
-		WithObservations(func(q *ent.SituationObservationQuery) {
-			q.WithScopes()
-		})
+		WithObservations()
 	situation, queryErr := querySituation.Only(ctx)
 	if queryErr != nil {
 		return nil, fmt.Errorf("query situation: %w", queryErr)
 	}
+	refs := make([]rez.SituationObservationRef, len(situation.Edges.Observations))
+	for i, observation := range situation.Edges.Observations {
+		refs[i] = observation.Ref()
+	}
+	scopes, scopesErr := s.situations.LoadObservationScopes(ctx, refs)
+	if scopesErr != nil {
+		return nil, fmt.Errorf("load observation scopes: %w", scopesErr)
+	}
 
 	var members []situations.RuntimeEntity
-	for _, member := range situations.RuntimeEntities(situation.Edges.Observations) {
+	for _, member := range situations.RuntimeEntities(scopes) {
 		entity := member.Entity
 		if entity != nil && knowledgegraph.IsService(entity.Category, entity.Kind) {
 			members = append(members, member)
@@ -95,7 +102,7 @@ func (s *SituationBriefService) loadSituation(ctx context.Context, situationID u
 		return cmp.Or(strings.Compare(nameA, nameB), strings.Compare(a.Entity.ID.String(), b.Entity.ID.String()))
 	})
 
-	loaded := &briefSituation{situation: situation, total: len(members)}
+	loaded := &briefSituation{situation: situation, refs: refs, total: len(members)}
 	for _, member := range members[:min(len(members), rez.MaxBriefServices)] {
 		loaded.services = append(loaded.services, member.Entity)
 	}
@@ -111,18 +118,32 @@ func (s *SituationBriefService) ListBriefServices(ctx context.Context, situation
 }
 
 func (s *SituationBriefService) ListBriefEnvironments(ctx context.Context, situationID uuid.UUID) ([]string, error) {
-	queryEnvironments := s.db.Client(ctx).AlertInstance.Query().
-		Where(
-			ali.HasEpisodeWith(ale.HasSituationObservationsWith(sitobs.SituationID(situationID))),
-			ali.EnvironmentNEQ(""),
-		).
-		Unique(true).
-		Order(ali.ByEnvironment())
-	environments, queryErr := queryEnvironments.Select(ali.FieldEnvironment).Strings(ctx)
+	queryRefs := s.db.Client(ctx).SituationObservation.Query().
+		Where(sitobs.SituationID(situationID))
+	observations, queryErr := queryRefs.All(ctx)
 	if queryErr != nil {
-		return nil, fmt.Errorf("query alert environments: %w", queryErr)
+		return nil, fmt.Errorf("query situation observations: %w", queryErr)
 	}
-	return environments, nil
+	refs := make([]rez.SituationObservationRef, len(observations))
+	for i, observation := range observations {
+		refs[i] = observation.Ref()
+	}
+	envelopes, envelopesErr := s.situations.LoadObservationEnvelopes(ctx, refs)
+	if envelopesErr != nil {
+		return nil, fmt.Errorf("load observation envelopes: %w", envelopesErr)
+	}
+	return s.environments(envelopes), nil
+}
+
+// environments are the sorted, distinct environments of the observations.
+func (s *SituationBriefService) environments(envelopes map[rez.SituationObservationRef]rez.SituationObservationEnvelope) []string {
+	environments := mapset.NewThreadUnsafeSet[string]()
+	for _, envelope := range envelopes {
+		environments.Append(envelope.Environments...)
+	}
+	sorted := environments.ToSlice()
+	slices.Sort(sorted)
+	return sorted
 }
 
 func (s *SituationBriefService) GetSituationBrief(ctx context.Context, situationID uuid.UUID) (*rez.SituationBrief, error) {
@@ -141,20 +162,21 @@ func (s *SituationBriefService) GetSituationBrief(ctx context.Context, situation
 		return nil, fmt.Errorf("list unconfirmed matches: %w", matchesErr)
 	}
 
-	environments, environmentsErr := s.ListBriefEnvironments(ctx, situationID)
-	if environmentsErr != nil {
-		return nil, environmentsErr
+	envelopes, envelopesErr := s.situations.LoadObservationEnvelopes(ctx, loaded.refs)
+	if envelopesErr != nil {
+		return nil, fmt.Errorf("load observation envelopes: %w", envelopesErr)
 	}
 
-	alertsWithoutExpression, alertsErr := s.listAlertsWithoutExpression(ctx, situationID)
+	alerts := situations.NewestAlertObservations(envelopes)
+	alertsWithoutExpression, alertsErr := s.listAlertsWithoutExpression(ctx, alerts)
 	if alertsErr != nil {
 		return nil, alertsErr
 	}
 
 	brief := &rez.SituationBrief{
 		Services:     make([]rez.BriefService, len(loaded.services)),
-		Environments: environments,
-		Unseen:       s.unseen(sources, loaded, alertsWithoutExpression),
+		Environments: s.environments(envelopes),
+		Unseen:       s.unseen(sources, loaded, len(alerts) > 0, alertsWithoutExpression),
 	}
 	for index, service := range loaded.services {
 		brief.Services[index] = rez.BriefService{Entity: service, UnconfirmedMatches: matches[service.ID]}
@@ -277,37 +299,24 @@ func (s *SituationBriefService) briefDeployment(deployment rez.ServiceDeployment
 	return briefed
 }
 
-// listAlertsWithoutExpression returns the titles of the situation's alerts whose newest observed episode's newest
-// notification stated no expression, as read_signal_metric reads them, by title.
-func (s *SituationBriefService) listAlertsWithoutExpression(ctx context.Context, situationID uuid.UUID) ([]string, error) {
-	queryEpisodes := s.db.Client(ctx).AlertEpisode.Query().
-		Where(ale.HasSituationObservationsWith(sitobs.SituationID(situationID))).
-		WithAlertDefinition().
-		Order(ale.ByStartedAt(sql.OrderDesc()), ale.ByID())
-	episodes, queryErr := queryEpisodes.All(ctx)
-	if queryErr != nil {
-		return nil, fmt.Errorf("query observed alert episodes: %w", queryErr)
-	}
-	read := mapset.NewSet[uuid.UUID]()
+// listAlertsWithoutExpression returns the titles of the alerts whose newest notification stated no expression,
+// as read_signal_metric reads them, by title.
+func (s *SituationBriefService) listAlertsWithoutExpression(ctx context.Context, alerts []rez.SituationObservationEnvelope) ([]string, error) {
 	var titles []string
-	for _, episode := range episodes {
-		// Episodes are newest first, so each alert is judged by its newest observed episode.
-		if !read.Add(episode.AlertDefinitionID) {
-			continue
-		}
-		metric, metricErr := s.alerts.GetAlertEpisodeMetric(ctx, episode.ID)
+	for _, alert := range alerts {
+		metric, metricErr := s.alerts.GetAlertEpisodeMetric(ctx, alert.Ref.AlertEpisodeID)
 		if metricErr != nil {
 			return nil, fmt.Errorf("read alert episode metric: %w", metricErr)
 		}
 		if metric.Expression == "" {
-			titles = append(titles, episode.Edges.AlertDefinition.Title)
+			titles = append(titles, alert.Title)
 		}
 	}
 	slices.Sort(titles)
 	return titles, nil
 }
 
-func (s *SituationBriefService) unseen(sources integrations.Sources, loaded *briefSituation, alertsWithoutExpression []string) []rez.SituationBriefUnseen {
+func (s *SituationBriefService) unseen(sources integrations.Sources, loaded *briefSituation, observesAlerts bool, alertsWithoutExpression []string) []rez.SituationBriefUnseen {
 	var unseen []rez.SituationBriefUnseen
 	if !sources.Logs.Available {
 		unseen = append(unseen, rez.SituationBriefUnseen{
@@ -345,9 +354,11 @@ func (s *SituationBriefService) unseen(sources integrations.Sources, loaded *bri
 			Text: "These alerts state no expression, so their metric cannot be read: " + strings.Join(alertsWithoutExpression, ", ") + ".",
 		})
 	}
-	notRead := "Rezible reads only each alert's own metric, not other metrics or traces."
-	if !sources.Metrics.Available {
-		notRead = "Rezible does not read traces."
+	notRead := "Rezible does not read traces."
+	if sources.Metrics.Available && observesAlerts {
+		notRead = "Rezible reads only each alert's own metric, not other metrics or traces."
+	} else if sources.Metrics.Available {
+		notRead = "Rezible does not read metrics or traces."
 	}
 	unseen = append(unseen, rez.SituationBriefUnseen{
 		Kind: rez.SituationBriefUnseenNotRead,
