@@ -5,9 +5,10 @@
 	type Props = { content: "report" | "analysis" };
 	const { content }: Props = $props();
 	const view = useIncidentView();
+	const shown = $derived(content === "report" ? view.reviewClosed : view.analysisFrozen);
 </script>
 
-{#if view.reviewClosed}
+{#if shown}
 	<Alert.Root>
 		<RiLockLine />
 		<Alert.Title>This review is closed. The {content} is read-only.</Alert.Title>

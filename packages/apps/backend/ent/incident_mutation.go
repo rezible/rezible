@@ -46,6 +46,11 @@ type IncidentMutation struct {
 	cleared_type             bool
 	declared_by              *uuid.UUID
 	cleareddeclared_by       bool
+	system_analysis          *uuid.UUID
+	clearedsystem_analysis   bool
+	changes                  map[uuid.UUID]struct{}
+	removedchanges           map[uuid.UUID]struct{}
+	clearedchanges           bool
 	milestones               map[uuid.UUID]struct{}
 	removedmilestones        map[uuid.UUID]struct{}
 	clearedmilestones        bool
@@ -998,6 +1003,42 @@ func (m *IncidentMutation) ResetDeclaredByID() {
 	delete(m.clearedFields, incident.FieldDeclaredByID)
 }
 
+// SetSystemAnalysisID sets the "system_analysis_id" field.
+func (m *IncidentMutation) SetSystemAnalysisID(u uuid.UUID) {
+	m.system_analysis = &u
+}
+
+// SystemAnalysisID returns the value of the "system_analysis_id" field in the mutation.
+func (m *IncidentMutation) SystemAnalysisID() (r uuid.UUID, exists bool) {
+	v := m.system_analysis
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSystemAnalysisID returns the old "system_analysis_id" field's value of the Incident entity.
+// If the Incident object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *IncidentMutation) OldSystemAnalysisID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSystemAnalysisID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSystemAnalysisID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSystemAnalysisID: %w", err)
+	}
+	return oldValue.SystemAnalysisID, nil
+}
+
+// ResetSystemAnalysisID resets all changes to the "system_analysis_id" field.
+func (m *IncidentMutation) ResetSystemAnalysisID() {
+	m.system_analysis = nil
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *IncidentMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -1104,6 +1145,87 @@ func (m *IncidentMutation) DeclaredByIDs() (ids []uuid.UUID) {
 func (m *IncidentMutation) ResetDeclaredBy() {
 	m.declared_by = nil
 	m.cleareddeclared_by = false
+}
+
+// ClearSystemAnalysis clears the "system_analysis" edge to the SystemAnalysis entity.
+func (m *IncidentMutation) ClearSystemAnalysis() {
+	m.clearedsystem_analysis = true
+	m.clearedFields[incident.FieldSystemAnalysisID] = struct{}{}
+}
+
+// SystemAnalysisCleared reports if the "system_analysis" edge to the SystemAnalysis entity was cleared.
+func (m *IncidentMutation) SystemAnalysisCleared() bool {
+	return m.clearedsystem_analysis
+}
+
+// SystemAnalysisIDs returns the "system_analysis" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// SystemAnalysisID instead. It exists only for internal usage by the builders.
+func (m *IncidentMutation) SystemAnalysisIDs() (ids []uuid.UUID) {
+	if id := m.system_analysis; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetSystemAnalysis resets all changes to the "system_analysis" edge.
+func (m *IncidentMutation) ResetSystemAnalysis() {
+	m.system_analysis = nil
+	m.clearedsystem_analysis = false
+}
+
+// AddChangeIDs adds the "changes" edge to the IncidentChange entity by ids.
+func (m *IncidentMutation) AddChangeIDs(ids ...uuid.UUID) {
+	if m.changes == nil {
+		m.changes = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.changes[ids[i]] = struct{}{}
+	}
+}
+
+// ClearChanges clears the "changes" edge to the IncidentChange entity.
+func (m *IncidentMutation) ClearChanges() {
+	m.clearedchanges = true
+}
+
+// ChangesCleared reports if the "changes" edge to the IncidentChange entity was cleared.
+func (m *IncidentMutation) ChangesCleared() bool {
+	return m.clearedchanges
+}
+
+// RemoveChangeIDs removes the "changes" edge to the IncidentChange entity by IDs.
+func (m *IncidentMutation) RemoveChangeIDs(ids ...uuid.UUID) {
+	if m.removedchanges == nil {
+		m.removedchanges = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.changes, ids[i])
+		m.removedchanges[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedChanges returns the removed IDs of the "changes" edge to the IncidentChange entity.
+func (m *IncidentMutation) RemovedChangesIDs() (ids []uuid.UUID) {
+	for id := range m.removedchanges {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ChangesIDs returns the "changes" edge IDs in the mutation.
+func (m *IncidentMutation) ChangesIDs() (ids []uuid.UUID) {
+	for id := range m.changes {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetChanges resets all changes to the "changes" edge.
+func (m *IncidentMutation) ResetChanges() {
+	m.changes = nil
+	m.clearedchanges = false
+	m.removedchanges = nil
 }
 
 // AddMilestoneIDs adds the "milestones" edge to the IncidentMilestone entity by ids.
@@ -1719,7 +1841,7 @@ func (m *IncidentMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *IncidentMutation) Fields() []string {
-	fields := make([]string, 0, 18)
+	fields := make([]string, 0, 19)
 	if m.tenant != nil {
 		fields = append(fields, incident.FieldTenantID)
 	}
@@ -1774,6 +1896,9 @@ func (m *IncidentMutation) Fields() []string {
 	if m.declared_by != nil {
 		fields = append(fields, incident.FieldDeclaredByID)
 	}
+	if m.system_analysis != nil {
+		fields = append(fields, incident.FieldSystemAnalysisID)
+	}
 	return fields
 }
 
@@ -1818,6 +1943,8 @@ func (m *IncidentMutation) Field(name string) (ent.Value, bool) {
 		return m.ResolvedAt()
 	case incident.FieldDeclaredByID:
 		return m.DeclaredByID()
+	case incident.FieldSystemAnalysisID:
+		return m.SystemAnalysisID()
 	}
 	return nil, false
 }
@@ -1863,6 +1990,8 @@ func (m *IncidentMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldResolvedAt(ctx)
 	case incident.FieldDeclaredByID:
 		return m.OldDeclaredByID(ctx)
+	case incident.FieldSystemAnalysisID:
+		return m.OldSystemAnalysisID(ctx)
 	}
 	return nil, fmt.Errorf("unknown Incident field %s", name)
 }
@@ -1997,6 +2126,13 @@ func (m *IncidentMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetDeclaredByID(v)
+		return nil
+	case incident.FieldSystemAnalysisID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSystemAnalysisID(v)
 		return nil
 	}
 	return fmt.Errorf("unknown Incident field %s", name)
@@ -2185,13 +2321,16 @@ func (m *IncidentMutation) ResetField(name string) error {
 	case incident.FieldDeclaredByID:
 		m.ResetDeclaredByID()
 		return nil
+	case incident.FieldSystemAnalysisID:
+		m.ResetSystemAnalysisID()
+		return nil
 	}
 	return fmt.Errorf("unknown Incident field %s", name)
 }
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *IncidentMutation) AddedEdges() []string {
-	edges := make([]string, 0, 15)
+	edges := make([]string, 0, 17)
 	if m.tenant != nil {
 		edges = append(edges, incident.EdgeTenant)
 	}
@@ -2203,6 +2342,12 @@ func (m *IncidentMutation) AddedEdges() []string {
 	}
 	if m.declared_by != nil {
 		edges = append(edges, incident.EdgeDeclaredBy)
+	}
+	if m.system_analysis != nil {
+		edges = append(edges, incident.EdgeSystemAnalysis)
+	}
+	if m.changes != nil {
+		edges = append(edges, incident.EdgeChanges)
 	}
 	if m.milestones != nil {
 		edges = append(edges, incident.EdgeMilestones)
@@ -2260,6 +2405,16 @@ func (m *IncidentMutation) AddedIDs(name string) []ent.Value {
 		if id := m.declared_by; id != nil {
 			return []ent.Value{*id}
 		}
+	case incident.EdgeSystemAnalysis:
+		if id := m.system_analysis; id != nil {
+			return []ent.Value{*id}
+		}
+	case incident.EdgeChanges:
+		ids := make([]ent.Value, 0, len(m.changes))
+		for id := range m.changes {
+			ids = append(ids, id)
+		}
+		return ids
 	case incident.EdgeMilestones:
 		ids := make([]ent.Value, 0, len(m.milestones))
 		for id := range m.milestones {
@@ -2330,7 +2485,10 @@ func (m *IncidentMutation) AddedIDs(name string) []ent.Value {
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *IncidentMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 15)
+	edges := make([]string, 0, 17)
+	if m.removedchanges != nil {
+		edges = append(edges, incident.EdgeChanges)
+	}
 	if m.removedmilestones != nil {
 		edges = append(edges, incident.EdgeMilestones)
 	}
@@ -2368,6 +2526,12 @@ func (m *IncidentMutation) RemovedEdges() []string {
 // the given name in this mutation.
 func (m *IncidentMutation) RemovedIDs(name string) []ent.Value {
 	switch name {
+	case incident.EdgeChanges:
+		ids := make([]ent.Value, 0, len(m.removedchanges))
+		for id := range m.removedchanges {
+			ids = append(ids, id)
+		}
+		return ids
 	case incident.EdgeMilestones:
 		ids := make([]ent.Value, 0, len(m.removedmilestones))
 		for id := range m.removedmilestones {
@@ -2434,7 +2598,7 @@ func (m *IncidentMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *IncidentMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 15)
+	edges := make([]string, 0, 17)
 	if m.clearedtenant {
 		edges = append(edges, incident.EdgeTenant)
 	}
@@ -2446,6 +2610,12 @@ func (m *IncidentMutation) ClearedEdges() []string {
 	}
 	if m.cleareddeclared_by {
 		edges = append(edges, incident.EdgeDeclaredBy)
+	}
+	if m.clearedsystem_analysis {
+		edges = append(edges, incident.EdgeSystemAnalysis)
+	}
+	if m.clearedchanges {
+		edges = append(edges, incident.EdgeChanges)
 	}
 	if m.clearedmilestones {
 		edges = append(edges, incident.EdgeMilestones)
@@ -2495,6 +2665,10 @@ func (m *IncidentMutation) EdgeCleared(name string) bool {
 		return m.cleared_type
 	case incident.EdgeDeclaredBy:
 		return m.cleareddeclared_by
+	case incident.EdgeSystemAnalysis:
+		return m.clearedsystem_analysis
+	case incident.EdgeChanges:
+		return m.clearedchanges
 	case incident.EdgeMilestones:
 		return m.clearedmilestones
 	case incident.EdgeRetrospective:
@@ -2537,6 +2711,9 @@ func (m *IncidentMutation) ClearEdge(name string) error {
 	case incident.EdgeDeclaredBy:
 		m.ClearDeclaredBy()
 		return nil
+	case incident.EdgeSystemAnalysis:
+		m.ClearSystemAnalysis()
+		return nil
 	case incident.EdgeRetrospective:
 		m.ClearRetrospective()
 		return nil
@@ -2559,6 +2736,12 @@ func (m *IncidentMutation) ResetEdge(name string) error {
 		return nil
 	case incident.EdgeDeclaredBy:
 		m.ResetDeclaredBy()
+		return nil
+	case incident.EdgeSystemAnalysis:
+		m.ResetSystemAnalysis()
+		return nil
+	case incident.EdgeChanges:
+		m.ResetChanges()
 		return nil
 	case incident.EdgeMilestones:
 		m.ResetMilestones()

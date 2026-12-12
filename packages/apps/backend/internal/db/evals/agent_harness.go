@@ -11,8 +11,8 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
-	apr "github.com/rezible/rezible/ent/agentproviderread"
 	at "github.com/rezible/rezible/ent/agentturn"
+	"github.com/rezible/rezible/ent/predicate"
 	rezai "github.com/rezible/rezible/pkg/ai"
 )
 
@@ -53,13 +53,17 @@ type agentHarnessDeps struct {
 	observations   rez.SituationObservationService
 	situations     rez.SituationService
 	investigations rez.InvestigationService
+	learnings      rez.OperationalLearningService
+	extractions    rez.LearningExtractionService
+	clock          rez.Clock
 }
 
 // newAgentHarnesses returns the harness of each agent scenarios can evaluate, by agent name. Validating a
 // scenario needs no dependencies.
 func newAgentHarnesses(deps *agentHarnessDeps) map[string]AgentHarness {
 	return map[string]AgentHarness{
-		rezai.InvestigationAgent.Name: newInvestigationHarness(deps),
+		rezai.InvestigationAgent.Name:     newInvestigationHarness(deps),
+		rezai.LearningExtractorAgent.Name: newLearningExtractorHarness(deps),
 	}
 }
 
@@ -131,10 +135,10 @@ func (b agentHarnessBase) countTurns(ctx context.Context, sessionID uuid.UUID) (
 	return len(turns), tokens, nil
 }
 
-// loadReads reads the session's provider reads, by ID, with the read subject's name and the read's record.
-func (b agentHarnessBase) loadReads(ctx context.Context, sessionID uuid.UUID) (map[uuid.UUID]RecordedRead, error) {
-	queryReads := b.db.Client(ctx).AgentProviderRead.Query().
-		Where(apr.AgentSessionID(sessionID)).
+// loadReads reads the provider reads that match, by ID, with the read subject's name and the read's record.
+func (b agentHarnessBase) loadReads(ctx context.Context, pred predicate.ProviderRead) (map[uuid.UUID]RecordedRead, error) {
+	queryReads := b.db.Client(ctx).ProviderRead.Query().
+		Where(pred).
 		WithSubjectEntity()
 	reads, readsErr := queryReads.All(ctx)
 	if readsErr != nil {
@@ -146,7 +150,7 @@ func (b agentHarnessBase) loadReads(ctx context.Context, sessionID uuid.UUID) (m
 		if entity := read.Edges.SubjectEntity; entity != nil {
 			subject = entity.State.DisplayName
 		}
-		recordedRead := RecordedRead{Tool: read.ToolName, Subject: subject, Outcome: read.Status.String()}
+		recordedRead := RecordedRead{Ref: read.ID.String(), Tool: read.ToolName, Subject: subject, Outcome: read.Status.String(), Read: read.Read}
 		if len(read.Read) > 0 {
 			if decodeErr := json.Unmarshal(read.Read, &recordedRead.Record); decodeErr != nil {
 				return nil, fmt.Errorf("decode provider read %s: %w", read.ID, decodeErr)

@@ -10,7 +10,16 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/ent/schema/schematypes"
 )
+
+func TestAPersonsReportNeverSeeds(t *testing.T) {
+	report := rez.SituationObservation{SituationObservationEnvelope: rez.SituationObservationEnvelope{
+		Ref:      rez.SituationObservationRef{HumanReportID: uuid.New()},
+		Severity: schematypes.SignalSeverityUnknown,
+	}}
+	assert.False(t, Seeds(report), "a report cannot be another seeding source for a watch-only observation")
+}
 
 func TestNewestBySource(t *testing.T) {
 	startedAt := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)

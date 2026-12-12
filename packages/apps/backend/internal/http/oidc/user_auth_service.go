@@ -59,13 +59,13 @@ func (s *UserAuthProvider) MakeAuthHandler() http.Handler {
 	return r
 }
 
-type redirectingHandlerFn = func(w http.ResponseWriter, r *http.Request) (redirectTo string, err error)
+type redirectingHandlerFn = func(w http.ResponseWriter, r *http.Request) (redirectTo string, handlerErr error)
 
 func (s *UserAuthProvider) handleAndRedirect(handlerFn redirectingHandlerFn) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		redirectUrl, err := handlerFn(w, r)
-		if err != nil {
-			redirectUrl = fmt.Sprintf("/login?error=%s", url.QueryEscape(err.Error()))
+		redirectUrl, handlerErr := handlerFn(w, r)
+		if handlerErr != nil {
+			redirectUrl = fmt.Sprintf("/login?error=%s", url.QueryEscape(handlerErr.Error()))
 		}
 		http.Redirect(w, r, redirectUrl, http.StatusFound)
 	}
@@ -168,8 +168,10 @@ func refusalAttrs(refusal error) []any {
 func (s *UserAuthProvider) handleLogout(w http.ResponseWriter, r *http.Request) (string, error) {
 	ctx := r.Context()
 	if sessionID, cookieErr := s.cookie.Get(r); cookieErr == nil && sessionID != uuid.Nil {
-		if deleteErr := s.sess.DeleteSession(ctx, sessionID); deleteErr != nil && !ent.IsNotFound(deleteErr) {
-			slog.ErrorContext(ctx, "delete session on logout", "error", deleteErr)
+		if deleteErr := s.sess.DeleteSession(ctx, sessionID); deleteErr != nil {
+			if !ent.IsNotFound(deleteErr) {
+				slog.ErrorContext(ctx, "delete session on logout", "error", deleteErr)
+			}
 		}
 	}
 	if clearErr := s.oidc.doLogout(ctx); clearErr != nil {

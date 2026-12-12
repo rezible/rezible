@@ -24,8 +24,10 @@ const (
 	FieldHypothesisVersionID = "hypothesis_version_id"
 	// FieldKnowledgeEvidenceID holds the string denoting the knowledge_evidence_id field in the database.
 	FieldKnowledgeEvidenceID = "knowledge_evidence_id"
-	// FieldAgentProviderReadID holds the string denoting the agent_provider_read_id field in the database.
-	FieldAgentProviderReadID = "agent_provider_read_id"
+	// FieldProviderReadID holds the string denoting the provider_read_id field in the database.
+	FieldProviderReadID = "provider_read_id"
+	// FieldOperationalLearningID holds the string denoting the operational_learning_id field in the database.
+	FieldOperationalLearningID = "operational_learning_id"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeReport holds the string denoting the report edge name in mutations.
@@ -38,6 +40,8 @@ const (
 	EdgeKnowledgeEvidence = "knowledge_evidence"
 	// EdgeProviderRead holds the string denoting the provider_read edge name in mutations.
 	EdgeProviderRead = "provider_read"
+	// EdgeOperationalLearning holds the string denoting the operational_learning edge name in mutations.
+	EdgeOperationalLearning = "operational_learning"
 	// Table holds the table name of the investigationoutputreference in the database.
 	Table = "investigation_output_references"
 	// TenantTable is the table that holds the tenant relation/edge.
@@ -77,11 +81,18 @@ const (
 	KnowledgeEvidenceColumn = "knowledge_evidence_id"
 	// ProviderReadTable is the table that holds the provider_read relation/edge.
 	ProviderReadTable = "investigation_output_references"
-	// ProviderReadInverseTable is the table name for the AgentProviderRead entity.
-	// It exists in this package in order to avoid circular dependency with the "agentproviderread" package.
-	ProviderReadInverseTable = "agent_provider_reads"
+	// ProviderReadInverseTable is the table name for the ProviderRead entity.
+	// It exists in this package in order to avoid circular dependency with the "providerread" package.
+	ProviderReadInverseTable = "provider_reads"
 	// ProviderReadColumn is the table column denoting the provider_read relation/edge.
-	ProviderReadColumn = "agent_provider_read_id"
+	ProviderReadColumn = "provider_read_id"
+	// OperationalLearningTable is the table that holds the operational_learning relation/edge.
+	OperationalLearningTable = "investigation_output_references"
+	// OperationalLearningInverseTable is the table name for the OperationalLearning entity.
+	// It exists in this package in order to avoid circular dependency with the "operationallearning" package.
+	OperationalLearningInverseTable = "operational_learnings"
+	// OperationalLearningColumn is the table column denoting the operational_learning relation/edge.
+	OperationalLearningColumn = "operational_learning_id"
 )
 
 // Columns holds all SQL columns for investigationoutputreference fields.
@@ -92,7 +103,8 @@ var Columns = []string{
 	FieldFindingVersionID,
 	FieldHypothesisVersionID,
 	FieldKnowledgeEvidenceID,
-	FieldAgentProviderReadID,
+	FieldProviderReadID,
+	FieldOperationalLearningID,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -150,9 +162,14 @@ func ByKnowledgeEvidenceID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldKnowledgeEvidenceID, opts...).ToFunc()
 }
 
-// ByAgentProviderReadID orders the results by the agent_provider_read_id field.
-func ByAgentProviderReadID(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldAgentProviderReadID, opts...).ToFunc()
+// ByProviderReadID orders the results by the provider_read_id field.
+func ByProviderReadID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldProviderReadID, opts...).ToFunc()
+}
+
+// ByOperationalLearningID orders the results by the operational_learning_id field.
+func ByOperationalLearningID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldOperationalLearningID, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.
@@ -196,6 +213,13 @@ func ByProviderReadField(field string, opts ...sql.OrderTermOption) OrderOption 
 		sqlgraph.OrderByNeighborTerms(s, newProviderReadStep(), sql.OrderByField(field, opts...))
 	}
 }
+
+// ByOperationalLearningField orders the results by operational_learning field.
+func ByOperationalLearningField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newOperationalLearningStep(), sql.OrderByField(field, opts...))
+	}
+}
 func newTenantStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
@@ -236,5 +260,12 @@ func newProviderReadStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(ProviderReadInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.M2O, false, ProviderReadTable, ProviderReadColumn),
+	)
+}
+func newOperationalLearningStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(OperationalLearningInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.M2O, false, OperationalLearningTable, OperationalLearningColumn),
 	)
 }

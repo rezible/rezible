@@ -14,6 +14,7 @@ import (
 	"github.com/rezible/rezible/ent/incidentseverity"
 	"github.com/rezible/rezible/ent/incidenttype"
 	"github.com/rezible/rezible/ent/retrospective"
+	"github.com/rezible/rezible/ent/systemanalysis"
 	"github.com/rezible/rezible/ent/tenant"
 	"github.com/rezible/rezible/ent/user"
 )
@@ -59,6 +60,8 @@ type Incident struct {
 	ResolvedAt *time.Time `json:"resolved_at,omitempty"`
 	// DeclaredByID holds the value of the "declared_by_id" field.
 	DeclaredByID *uuid.UUID `json:"declared_by_id,omitempty"`
+	// Its analysis, created with it: its actions and timeline, which its retrospective reads
+	SystemAnalysisID uuid.UUID `json:"system_analysis_id,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the IncidentQuery when eager-loading is set.
 	Edges        IncidentEdges `json:"edges"`
@@ -75,6 +78,10 @@ type IncidentEdges struct {
 	Type *IncidentType `json:"type,omitempty"`
 	// DeclaredBy holds the value of the declared_by edge.
 	DeclaredBy *User `json:"declared_by,omitempty"`
+	// SystemAnalysis holds the value of the system_analysis edge.
+	SystemAnalysis *SystemAnalysis `json:"system_analysis,omitempty"`
+	// Changes holds the value of the changes edge.
+	Changes []*IncidentChange `json:"changes,omitempty"`
 	// Milestones holds the value of the milestones edge.
 	Milestones []*IncidentMilestone `json:"milestones,omitempty"`
 	// Retrospective holds the value of the retrospective edge.
@@ -99,7 +106,7 @@ type IncidentEdges struct {
 	IncidentLinks []*IncidentLink `json:"incident_links,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [15]bool
+	loadedTypes [17]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -146,10 +153,30 @@ func (e IncidentEdges) DeclaredByOrErr() (*User, error) {
 	return nil, &NotLoadedError{edge: "declared_by"}
 }
 
+// SystemAnalysisOrErr returns the SystemAnalysis value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e IncidentEdges) SystemAnalysisOrErr() (*SystemAnalysis, error) {
+	if e.SystemAnalysis != nil {
+		return e.SystemAnalysis, nil
+	} else if e.loadedTypes[4] {
+		return nil, &NotFoundError{label: systemanalysis.Label}
+	}
+	return nil, &NotLoadedError{edge: "system_analysis"}
+}
+
+// ChangesOrErr returns the Changes value or an error if the edge
+// was not loaded in eager-loading.
+func (e IncidentEdges) ChangesOrErr() ([]*IncidentChange, error) {
+	if e.loadedTypes[5] {
+		return e.Changes, nil
+	}
+	return nil, &NotLoadedError{edge: "changes"}
+}
+
 // MilestonesOrErr returns the Milestones value or an error if the edge
 // was not loaded in eager-loading.
 func (e IncidentEdges) MilestonesOrErr() ([]*IncidentMilestone, error) {
-	if e.loadedTypes[4] {
+	if e.loadedTypes[6] {
 		return e.Milestones, nil
 	}
 	return nil, &NotLoadedError{edge: "milestones"}
@@ -160,7 +187,7 @@ func (e IncidentEdges) MilestonesOrErr() ([]*IncidentMilestone, error) {
 func (e IncidentEdges) RetrospectiveOrErr() (*Retrospective, error) {
 	if e.Retrospective != nil {
 		return e.Retrospective, nil
-	} else if e.loadedTypes[5] {
+	} else if e.loadedTypes[7] {
 		return nil, &NotFoundError{label: retrospective.Label}
 	}
 	return nil, &NotLoadedError{edge: "retrospective"}
@@ -169,7 +196,7 @@ func (e IncidentEdges) RetrospectiveOrErr() (*Retrospective, error) {
 // RoleAssignmentsOrErr returns the RoleAssignments value or an error if the edge
 // was not loaded in eager-loading.
 func (e IncidentEdges) RoleAssignmentsOrErr() ([]*IncidentRoleAssignment, error) {
-	if e.loadedTypes[6] {
+	if e.loadedTypes[8] {
 		return e.RoleAssignments, nil
 	}
 	return nil, &NotLoadedError{edge: "role_assignments"}
@@ -178,7 +205,7 @@ func (e IncidentEdges) RoleAssignmentsOrErr() ([]*IncidentRoleAssignment, error)
 // LinkedIncidentsOrErr returns the LinkedIncidents value or an error if the edge
 // was not loaded in eager-loading.
 func (e IncidentEdges) LinkedIncidentsOrErr() ([]*Incident, error) {
-	if e.loadedTypes[7] {
+	if e.loadedTypes[9] {
 		return e.LinkedIncidents, nil
 	}
 	return nil, &NotLoadedError{edge: "linked_incidents"}
@@ -187,7 +214,7 @@ func (e IncidentEdges) LinkedIncidentsOrErr() ([]*Incident, error) {
 // SituationsOrErr returns the Situations value or an error if the edge
 // was not loaded in eager-loading.
 func (e IncidentEdges) SituationsOrErr() ([]*Situation, error) {
-	if e.loadedTypes[8] {
+	if e.loadedTypes[10] {
 		return e.Situations, nil
 	}
 	return nil, &NotLoadedError{edge: "situations"}
@@ -196,7 +223,7 @@ func (e IncidentEdges) SituationsOrErr() ([]*Situation, error) {
 // FieldSelectionsOrErr returns the FieldSelections value or an error if the edge
 // was not loaded in eager-loading.
 func (e IncidentEdges) FieldSelectionsOrErr() ([]*IncidentFieldOption, error) {
-	if e.loadedTypes[9] {
+	if e.loadedTypes[11] {
 		return e.FieldSelections, nil
 	}
 	return nil, &NotLoadedError{edge: "field_selections"}
@@ -205,7 +232,7 @@ func (e IncidentEdges) FieldSelectionsOrErr() ([]*IncidentFieldOption, error) {
 // TagAssignmentsOrErr returns the TagAssignments value or an error if the edge
 // was not loaded in eager-loading.
 func (e IncidentEdges) TagAssignmentsOrErr() ([]*IncidentTag, error) {
-	if e.loadedTypes[10] {
+	if e.loadedTypes[12] {
 		return e.TagAssignments, nil
 	}
 	return nil, &NotLoadedError{edge: "tag_assignments"}
@@ -214,7 +241,7 @@ func (e IncidentEdges) TagAssignmentsOrErr() ([]*IncidentTag, error) {
 // ImpactsOrErr returns the Impacts value or an error if the edge
 // was not loaded in eager-loading.
 func (e IncidentEdges) ImpactsOrErr() ([]*IncidentImpact, error) {
-	if e.loadedTypes[11] {
+	if e.loadedTypes[13] {
 		return e.Impacts, nil
 	}
 	return nil, &NotLoadedError{edge: "impacts"}
@@ -223,7 +250,7 @@ func (e IncidentEdges) ImpactsOrErr() ([]*IncidentImpact, error) {
 // DebriefsOrErr returns the Debriefs value or an error if the edge
 // was not loaded in eager-loading.
 func (e IncidentEdges) DebriefsOrErr() ([]*IncidentDebrief, error) {
-	if e.loadedTypes[12] {
+	if e.loadedTypes[14] {
 		return e.Debriefs, nil
 	}
 	return nil, &NotLoadedError{edge: "debriefs"}
@@ -232,7 +259,7 @@ func (e IncidentEdges) DebriefsOrErr() ([]*IncidentDebrief, error) {
 // VideoConferencesOrErr returns the VideoConferences value or an error if the edge
 // was not loaded in eager-loading.
 func (e IncidentEdges) VideoConferencesOrErr() ([]*VideoConference, error) {
-	if e.loadedTypes[13] {
+	if e.loadedTypes[15] {
 		return e.VideoConferences, nil
 	}
 	return nil, &NotLoadedError{edge: "video_conferences"}
@@ -241,7 +268,7 @@ func (e IncidentEdges) VideoConferencesOrErr() ([]*VideoConference, error) {
 // IncidentLinksOrErr returns the IncidentLinks value or an error if the edge
 // was not loaded in eager-loading.
 func (e IncidentEdges) IncidentLinksOrErr() ([]*IncidentLink, error) {
-	if e.loadedTypes[14] {
+	if e.loadedTypes[16] {
 		return e.IncidentLinks, nil
 	}
 	return nil, &NotLoadedError{edge: "incident_links"}
@@ -260,7 +287,7 @@ func (*Incident) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullString)
 		case incident.FieldCreatedAt, incident.FieldUpdatedAt, incident.FieldArchiveTime, incident.FieldOpenedAt, incident.FieldResolvedAt:
 			values[i] = new(sql.NullTime)
-		case incident.FieldID:
+		case incident.FieldID, incident.FieldSystemAnalysisID:
 			values[i] = new(uuid.UUID)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -399,6 +426,12 @@ func (_m *Incident) assignValues(columns []string, values []any) error {
 				_m.DeclaredByID = new(uuid.UUID)
 				*_m.DeclaredByID = *value.S.(*uuid.UUID)
 			}
+		case incident.FieldSystemAnalysisID:
+			if value, ok := values[i].(*uuid.UUID); !ok {
+				return fmt.Errorf("unexpected type %T for field system_analysis_id", values[i])
+			} else if value != nil {
+				_m.SystemAnalysisID = *value
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -430,6 +463,16 @@ func (_m *Incident) QueryType() *IncidentTypeQuery {
 // QueryDeclaredBy queries the "declared_by" edge of the Incident entity.
 func (_m *Incident) QueryDeclaredBy() *UserQuery {
 	return NewIncidentClient(_m.config).QueryDeclaredBy(_m)
+}
+
+// QuerySystemAnalysis queries the "system_analysis" edge of the Incident entity.
+func (_m *Incident) QuerySystemAnalysis() *SystemAnalysisQuery {
+	return NewIncidentClient(_m.config).QuerySystemAnalysis(_m)
+}
+
+// QueryChanges queries the "changes" edge of the Incident entity.
+func (_m *Incident) QueryChanges() *IncidentChangeQuery {
+	return NewIncidentClient(_m.config).QueryChanges(_m)
 }
 
 // QueryMilestones queries the "milestones" edge of the Incident entity.
@@ -579,6 +622,9 @@ func (_m *Incident) String() string {
 		builder.WriteString("declared_by_id=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
+	builder.WriteString(", ")
+	builder.WriteString("system_analysis_id=")
+	builder.WriteString(fmt.Sprintf("%v", _m.SystemAnalysisID))
 	builder.WriteByte(')')
 	return builder.String()
 }

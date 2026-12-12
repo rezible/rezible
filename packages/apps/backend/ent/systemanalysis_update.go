@@ -13,10 +13,12 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/discussionthread"
+	"github.com/rezible/rezible/ent/incident"
 	"github.com/rezible/rezible/ent/internal"
 	"github.com/rezible/rezible/ent/investigation"
 	"github.com/rezible/rezible/ent/knowledgeentity"
 	"github.com/rezible/rezible/ent/predicate"
+	"github.com/rezible/rezible/ent/situation"
 	"github.com/rezible/rezible/ent/systemanalysis"
 	"github.com/rezible/rezible/ent/systemanalysisentity"
 	"github.com/rezible/rezible/ent/systemanalysisentry"
@@ -206,6 +208,44 @@ func (_u *SystemAnalysisUpdate) SetInvestigation(v *Investigation) *SystemAnalys
 	return _u.SetInvestigationID(v.ID)
 }
 
+// SetSituationID sets the "situation" edge to the Situation entity by ID.
+func (_u *SystemAnalysisUpdate) SetSituationID(id uuid.UUID) *SystemAnalysisUpdate {
+	_u.mutation.SetSituationID(id)
+	return _u
+}
+
+// SetNillableSituationID sets the "situation" edge to the Situation entity by ID if the given value is not nil.
+func (_u *SystemAnalysisUpdate) SetNillableSituationID(id *uuid.UUID) *SystemAnalysisUpdate {
+	if id != nil {
+		_u = _u.SetSituationID(*id)
+	}
+	return _u
+}
+
+// SetSituation sets the "situation" edge to the Situation entity.
+func (_u *SystemAnalysisUpdate) SetSituation(v *Situation) *SystemAnalysisUpdate {
+	return _u.SetSituationID(v.ID)
+}
+
+// SetIncidentID sets the "incident" edge to the Incident entity by ID.
+func (_u *SystemAnalysisUpdate) SetIncidentID(id uuid.UUID) *SystemAnalysisUpdate {
+	_u.mutation.SetIncidentID(id)
+	return _u
+}
+
+// SetNillableIncidentID sets the "incident" edge to the Incident entity by ID if the given value is not nil.
+func (_u *SystemAnalysisUpdate) SetNillableIncidentID(id *uuid.UUID) *SystemAnalysisUpdate {
+	if id != nil {
+		_u = _u.SetIncidentID(*id)
+	}
+	return _u
+}
+
+// SetIncident sets the "incident" edge to the Incident entity.
+func (_u *SystemAnalysisUpdate) SetIncident(v *Incident) *SystemAnalysisUpdate {
+	return _u.SetIncidentID(v.ID)
+}
+
 // Mutation returns the SystemAnalysisMutation object of the builder.
 func (_u *SystemAnalysisUpdate) Mutation() *SystemAnalysisMutation {
 	return _u.mutation
@@ -310,6 +350,18 @@ func (_u *SystemAnalysisUpdate) RemoveDiscussionThreads(v ...*DiscussionThread) 
 // ClearInvestigation clears the "investigation" edge to the Investigation entity.
 func (_u *SystemAnalysisUpdate) ClearInvestigation() *SystemAnalysisUpdate {
 	_u.mutation.ClearInvestigation()
+	return _u
+}
+
+// ClearSituation clears the "situation" edge to the Situation entity.
+func (_u *SystemAnalysisUpdate) ClearSituation() *SystemAnalysisUpdate {
+	_u.mutation.ClearSituation()
+	return _u
+}
+
+// ClearIncident clears the "incident" edge to the Incident entity.
+func (_u *SystemAnalysisUpdate) ClearIncident() *SystemAnalysisUpdate {
+	_u.mutation.ClearIncident()
 	return _u
 }
 
@@ -678,6 +730,68 @@ func (_u *SystemAnalysisUpdate) sqlSave(ctx context.Context) (_node int, err err
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
+	if _u.mutation.SituationCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   systemanalysis.SituationTable,
+			Columns: []string{systemanalysis.SituationColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(situation.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.Situation
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.SituationIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   systemanalysis.SituationTable,
+			Columns: []string{systemanalysis.SituationColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(situation.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.Situation
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.IncidentCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   systemanalysis.IncidentTable,
+			Columns: []string{systemanalysis.IncidentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(incident.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.Incident
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.IncidentIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   systemanalysis.IncidentTable,
+			Columns: []string{systemanalysis.IncidentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(incident.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.Incident
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
 	_spec.Node.Schema = _u.schemaConfig.SystemAnalysis
 	ctx = internal.NewSchemaConfigContext(ctx, _u.schemaConfig)
 	_spec.AddModifiers(_u.modifiers...)
@@ -871,6 +985,44 @@ func (_u *SystemAnalysisUpdateOne) SetInvestigation(v *Investigation) *SystemAna
 	return _u.SetInvestigationID(v.ID)
 }
 
+// SetSituationID sets the "situation" edge to the Situation entity by ID.
+func (_u *SystemAnalysisUpdateOne) SetSituationID(id uuid.UUID) *SystemAnalysisUpdateOne {
+	_u.mutation.SetSituationID(id)
+	return _u
+}
+
+// SetNillableSituationID sets the "situation" edge to the Situation entity by ID if the given value is not nil.
+func (_u *SystemAnalysisUpdateOne) SetNillableSituationID(id *uuid.UUID) *SystemAnalysisUpdateOne {
+	if id != nil {
+		_u = _u.SetSituationID(*id)
+	}
+	return _u
+}
+
+// SetSituation sets the "situation" edge to the Situation entity.
+func (_u *SystemAnalysisUpdateOne) SetSituation(v *Situation) *SystemAnalysisUpdateOne {
+	return _u.SetSituationID(v.ID)
+}
+
+// SetIncidentID sets the "incident" edge to the Incident entity by ID.
+func (_u *SystemAnalysisUpdateOne) SetIncidentID(id uuid.UUID) *SystemAnalysisUpdateOne {
+	_u.mutation.SetIncidentID(id)
+	return _u
+}
+
+// SetNillableIncidentID sets the "incident" edge to the Incident entity by ID if the given value is not nil.
+func (_u *SystemAnalysisUpdateOne) SetNillableIncidentID(id *uuid.UUID) *SystemAnalysisUpdateOne {
+	if id != nil {
+		_u = _u.SetIncidentID(*id)
+	}
+	return _u
+}
+
+// SetIncident sets the "incident" edge to the Incident entity.
+func (_u *SystemAnalysisUpdateOne) SetIncident(v *Incident) *SystemAnalysisUpdateOne {
+	return _u.SetIncidentID(v.ID)
+}
+
 // Mutation returns the SystemAnalysisMutation object of the builder.
 func (_u *SystemAnalysisUpdateOne) Mutation() *SystemAnalysisMutation {
 	return _u.mutation
@@ -975,6 +1127,18 @@ func (_u *SystemAnalysisUpdateOne) RemoveDiscussionThreads(v ...*DiscussionThrea
 // ClearInvestigation clears the "investigation" edge to the Investigation entity.
 func (_u *SystemAnalysisUpdateOne) ClearInvestigation() *SystemAnalysisUpdateOne {
 	_u.mutation.ClearInvestigation()
+	return _u
+}
+
+// ClearSituation clears the "situation" edge to the Situation entity.
+func (_u *SystemAnalysisUpdateOne) ClearSituation() *SystemAnalysisUpdateOne {
+	_u.mutation.ClearSituation()
+	return _u
+}
+
+// ClearIncident clears the "incident" edge to the Incident entity.
+func (_u *SystemAnalysisUpdateOne) ClearIncident() *SystemAnalysisUpdateOne {
+	_u.mutation.ClearIncident()
 	return _u
 }
 
@@ -1368,6 +1532,68 @@ func (_u *SystemAnalysisUpdateOne) sqlSave(ctx context.Context) (_node *SystemAn
 			},
 		}
 		edge.Schema = _u.schemaConfig.Investigation
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.SituationCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   systemanalysis.SituationTable,
+			Columns: []string{systemanalysis.SituationColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(situation.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.Situation
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.SituationIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   systemanalysis.SituationTable,
+			Columns: []string{systemanalysis.SituationColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(situation.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.Situation
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.IncidentCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   systemanalysis.IncidentTable,
+			Columns: []string{systemanalysis.IncidentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(incident.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.Incident
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.IncidentIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   systemanalysis.IncidentTable,
+			Columns: []string{systemanalysis.IncidentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(incident.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.Incident
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}

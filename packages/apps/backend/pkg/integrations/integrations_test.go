@@ -43,7 +43,7 @@ func (s *IntegrationsSuite) TestLookupInstallationAs() {
 	s.Require().NoError(foundErr)
 	s.Same(chat, querier)
 
-	missing := fakeInstallationGetter{err: errs.ErrNotFound}
+	missing := fakeInstallationGetter{installedErr: errs.ErrNotFound}
 	_, missingErr := LookupInstallationAs[ChatChannelQuerier](s.T().Context(), missing, uuid.New())
 	s.ErrorIs(missingErr, errs.ErrNotFound)
 }
@@ -106,13 +106,13 @@ func (s *IntegrationsSuite) TestLookupAlertingRuleSourceRequiresOneMatchingRule(
 }
 
 type fakeInstallationGetter struct {
-	installed rez.InstalledIntegration
-	all       []rez.InstalledIntegration
-	err       error
+	installed    rez.InstalledIntegration
+	all          []rez.InstalledIntegration
+	installedErr error
 }
 
 func (g fakeInstallationGetter) GetInstalledIntegration(context.Context, uuid.UUID) (rez.InstalledIntegration, error) {
-	return g.installed, g.err
+	return g.installed, g.installedErr
 }
 
 func (g fakeInstallationGetter) ListAllInstalled(context.Context, ...predicate.Integration) ([]rez.InstalledIntegration, error) {

@@ -25,6 +25,9 @@ type RetrospectivesHandler interface {
 
 	GetRetrospectiveReportComposition(context.Context, *GetRetrospectiveReportCompositionRequest) (*GetRetrospectiveReportCompositionResponse, error)
 	SetRetrospectiveReportFindingSelection(context.Context, *SetRetrospectiveReportFindingSelectionRequest) (*SetRetrospectiveReportFindingSelectionResponse, error)
+
+	GetRetrospectiveDraft(context.Context, *GetRetrospectiveDraftRequest) (*GetRetrospectiveDraftResponse, error)
+	ConfirmRetrospectiveTakeaway(context.Context, *ConfirmRetrospectiveTakeawayRequest) (*ConfirmRetrospectiveTakeawayResponse, error)
 }
 
 func (o operations) RegisterRetrospectives(api huma.API) {
@@ -39,6 +42,9 @@ func (o operations) RegisterRetrospectives(api huma.API) {
 
 	huma.Register(api, GetRetrospectiveReportComposition, o.GetRetrospectiveReportComposition)
 	huma.Register(api, SetRetrospectiveReportFindingSelection, o.SetRetrospectiveReportFindingSelection)
+
+	huma.Register(api, GetRetrospectiveDraft, o.GetRetrospectiveDraft)
+	huma.Register(api, ConfirmRetrospectiveTakeaway, o.ConfirmRetrospectiveTakeaway)
 }
 
 func (o operations) RegisterRetrospectiveEnums(api huma.API) {
@@ -58,16 +64,15 @@ type (
 	}
 
 	RetrospectiveAttributes struct {
-		DocumentId       uuid.UUID                    `json:"documentId"`
-		SystemAnalysisId uuid.UUID                    `json:"systemAnalysisId"`
-		State            retrospective.State          `json:"state"`
-		ReportSections   []RetrospectiveReportSection `json:"reportSections"`
-		Owner            *Expandable[UserAttributes]  `json:"owner,omitempty"`
-		ClosedAt         *time.Time                   `json:"closedAt,omitempty"`
-		ClosedBy         *Expandable[UserAttributes]  `json:"closedBy,omitempty"`
-		SkipReason       *string                      `json:"skipReason,omitempty"`
-		Outcome          string                       `json:"outcome,omitempty" enum:"reviewed,closed_without_review,skipped"`
-		Reviews          []RetrospectiveReview        `json:"reviews"`
+		DocumentId     uuid.UUID                    `json:"documentId"`
+		State          retrospective.State          `json:"state"`
+		ReportSections []RetrospectiveReportSection `json:"reportSections"`
+		Owner          *Expandable[UserAttributes]  `json:"owner,omitempty"`
+		ClosedAt       *time.Time                   `json:"closedAt,omitempty"`
+		ClosedBy       *Expandable[UserAttributes]  `json:"closedBy,omitempty"`
+		SkipReason     *string                      `json:"skipReason,omitempty"`
+		Outcome        string                       `json:"outcome,omitempty" enum:"reviewed,closed_without_review,skipped"`
+		Reviews        []RetrospectiveReview        `json:"reviews"`
 	}
 
 	RetrospectiveReportComposition struct {
@@ -137,11 +142,10 @@ var defaultReportSections = []RetrospectiveReportSection{
 
 func RetrospectiveFromEnt(r *ent.Retrospective) Retrospective {
 	attrs := RetrospectiveAttributes{
-		DocumentId:       r.DocumentID,
-		SystemAnalysisId: r.SystemAnalysisID,
-		State:            r.State,
-		ReportSections:   defaultReportSections,
-		ClosedAt:         r.ClosedAt, SkipReason: r.SkipReason,
+		DocumentId:     r.DocumentID,
+		State:          r.State,
+		ReportSections: defaultReportSections,
+		ClosedAt:       r.ClosedAt, SkipReason: r.SkipReason,
 		Reviews: make([]RetrospectiveReview, 0, len(r.Edges.Reviews)),
 	}
 	if r.OwnerID != nil {
@@ -174,6 +178,86 @@ func RetrospectiveFromEnt(r *ent.Retrospective) Retrospective {
 		}
 	}
 	return Retrospective{Id: r.ID, Attributes: attrs}
+}
+
+type (
+	// RetrospectiveDraft is the review draft Rezible assembled from the incident's structured evidence.
+	RetrospectiveDraft struct {
+		Id         uuid.UUID                    `json:"id" doc:"The retrospective's ID"`
+		Attributes RetrospectiveDraftAttributes `json:"attributes"`
+	}
+
+	RetrospectiveDraftAttributes struct {
+		Built              bool                             `json:"built" doc:"Always set: the draft is composed from the incident's evidence when it is read"`
+		BuiltAt            *time.Time                       `json:"builtAt,omitempty"`
+		Frozen             bool                             `json:"frozen" doc:"The retrospective is closed, so its takeaways are no longer confirmed here"`
+		Blocks             []RetrospectiveDraftBlock        `json:"blocks"`
+		ConfirmedTakeaways []RetrospectiveConfirmedTakeaway `json:"confirmedTakeaways"`
+	}
+
+	RetrospectiveDraftBlock struct {
+		Kind       string                       `json:"kind" enum:"timeline,situation,changes,actions,outcomes,takeaway"`
+		Section    string                       `json:"section" doc:"The field of the report section the block suggests"`
+		Title      string                       `json:"title"`
+		Lines      []string                     `json:"lines"`
+		Citations  []RetrospectiveDraftCitation `json:"citations"`
+		LearningId *uuid.UUID                   `json:"learningId,omitempty" doc:"The learning a takeaway states"`
+	}
+
+	RetrospectiveDraftCitation struct {
+		Kind string    `json:"kind" enum:"incident_milestone,situation,investigation_finding_version,change_point,change_proposal,change_proposal_revision,analysis_entry,outcome_verification,operational_learning"`
+		Id   uuid.UUID `json:"id"`
+	}
+
+	RetrospectiveConfirmedTakeaway struct {
+		LearningId  uuid.UUID                  `json:"learningId"`
+		ConfirmedBy Expandable[UserAttributes] `json:"confirmedBy"`
+		ConfirmedAt time.Time                  `json:"confirmedAt"`
+	}
+)
+
+func RetrospectiveDraftFromRez(draft *rez.RetrospectiveDraft) RetrospectiveDraft {
+	attrs := RetrospectiveDraftAttributes{
+		Built:              true,
+		BuiltAt:            &draft.BuiltAt,
+		Frozen:             draft.Retrospective.State == retrospective.StateClosed,
+		Blocks:             make([]RetrospectiveDraftBlock, len(draft.Blocks)),
+		ConfirmedTakeaways: []RetrospectiveConfirmedTakeaway{},
+	}
+	for index, block := range draft.Blocks {
+		converted := RetrospectiveDraftBlock{
+			Kind:       string(block.Kind),
+			Section:    block.Section,
+			Title:      block.Title,
+			Lines:      block.Lines,
+			Citations:  make([]RetrospectiveDraftCitation, len(block.Citations)),
+			LearningId: block.LearningID,
+		}
+		for citationIndex, citation := range block.Citations {
+			converted.Citations[citationIndex] = RetrospectiveDraftCitation{Kind: string(citation.Kind), Id: citation.ID}
+		}
+		attrs.Blocks[index] = converted
+	}
+	for _, learning := range draft.ConfirmedTakeaways {
+		attrs.ConfirmedTakeaways = append(attrs.ConfirmedTakeaways, RetrospectiveConfirmedTakeawayFromEnt(learning))
+	}
+	return RetrospectiveDraft{Id: draft.Retrospective.ID, Attributes: attrs}
+}
+
+// RetrospectiveConfirmedTakeawayFromEnt converts a confirmed learning a takeaway states.
+func RetrospectiveConfirmedTakeawayFromEnt(learning *ent.OperationalLearning) RetrospectiveConfirmedTakeaway {
+	var confirmedBy Expandable[UserAttributes]
+	if learning.ConfirmedByUserID != nil {
+		confirmedBy.Id = *learning.ConfirmedByUserID
+	}
+	if learning.Edges.ConfirmedBy != nil {
+		confirmedBy.Attributes = new(UserFromEnt(learning.Edges.ConfirmedBy).Attributes)
+	}
+	converted := RetrospectiveConfirmedTakeaway{LearningId: learning.ID, ConfirmedBy: confirmedBy}
+	if learning.ConfirmedAt != nil {
+		converted.ConfirmedAt = *learning.ConfirmedAt
+	}
+	return converted
 }
 
 func RetrospectiveReportCompositionFromRez(r *rez.RetrospectiveReportComposition) RetrospectiveReportComposition {
@@ -298,3 +382,31 @@ type SkipRetrospectiveAttributes struct {
 }
 type SkipRetrospectiveRequest IdRequestWithBody[SkipRetrospectiveAttributes]
 type SkipRetrospectiveResponse ItemResponse[Retrospective]
+
+var GetRetrospectiveDraft = huma.Operation{
+	OperationID: "get-retrospective-draft",
+	Method:      http.MethodGet,
+	Path:        "/retrospectives/{id}/draft",
+	Summary:     "Get the review draft assembled from the incident's evidence",
+	Tags:        retrospectivesTags,
+	Errors:      ErrorCodes(),
+}
+
+type GetRetrospectiveDraftRequest IdRequest
+type GetRetrospectiveDraftResponse ItemResponse[RetrospectiveDraft]
+
+var ConfirmRetrospectiveTakeaway = huma.Operation{
+	OperationID: "confirm-retrospective-takeaway",
+	Method:      http.MethodPost,
+	Path:        "/retrospectives/{id}/takeaways",
+	Summary:     "Confirm a takeaway of the review draft, confirming its learning",
+	Tags:        retrospectivesTags,
+	Errors:      ErrorCodes(http.StatusConflict, http.StatusForbidden),
+}
+
+type ConfirmRetrospectiveTakeawayAttributes struct {
+	LearningId uuid.UUID `json:"learningId"`
+	Body       string    `json:"body" doc:"The takeaway's text as shown; the learning is confirmed only when it still says this"`
+}
+type ConfirmRetrospectiveTakeawayRequest IdRequestWithBody[ConfirmRetrospectiveTakeawayAttributes]
+type ConfirmRetrospectiveTakeawayResponse ItemResponse[RetrospectiveConfirmedTakeaway]

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	mapset "github.com/deckarep/golang-set/v2"
@@ -23,6 +25,7 @@ import (
 	kev "github.com/rezible/rezible/ent/knowledgeevidence"
 	knr "github.com/rezible/rezible/ent/knowledgerelationship"
 	ksa "github.com/rezible/rezible/ent/knowledgesubjectalias"
+	provread "github.com/rezible/rezible/ent/providerread"
 	sae "github.com/rezible/rezible/ent/systemanalysisentry"
 )
 
@@ -262,7 +265,7 @@ func (h *investigationHarness) Records(ctx context.Context, sessionID uuid.UUID)
 	if hypothesesErr != nil {
 		return records, fmt.Errorf("query hypotheses: %w", hypothesesErr)
 	}
-	reads, readsErr := h.loadReads(ctx, sessionID)
+	reads, readsErr := h.loadReads(ctx, provread.AgentSessionID(sessionID))
 	if readsErr != nil {
 		return records, readsErr
 	}
@@ -274,15 +277,16 @@ func (h *investigationHarness) Records(ctx context.Context, sessionID uuid.UUID)
 	for _, report := range reports {
 		reportIDs = append(reportIDs, report.ID)
 	}
+	// Every version's references load, so the result shows what each version cited.
 	var findingVersionIDs, hypothesisVersionIDs []uuid.UUID
 	for _, finding := range findings {
-		if len(finding.Edges.Versions) > 0 {
-			findingVersionIDs = append(findingVersionIDs, finding.Edges.Versions[0].ID)
+		for _, version := range finding.Edges.Versions {
+			findingVersionIDs = append(findingVersionIDs, version.ID)
 		}
 	}
 	for _, hypothesis := range hypotheses {
-		if len(hypothesis.Edges.Versions) > 0 {
-			hypothesisVersionIDs = append(hypothesisVersionIDs, hypothesis.Edges.Versions[0].ID)
+		for _, version := range hypothesis.Edges.Versions {
+			hypothesisVersionIDs = append(hypothesisVersionIDs, version.ID)
 		}
 	}
 	queryReferences := client.InvestigationOutputReference.Query().
@@ -295,11 +299,25 @@ func (h *investigationHarness) Records(ctx context.Context, sessionID uuid.UUID)
 	if referencesErr != nil {
 		return records, fmt.Errorf("query output references: %w", referencesErr)
 	}
-	var evidenceIDs []uuid.UUID
+	var evidenceIDs, otherReadIDs []uuid.UUID
 	for _, reference := range references {
 		if reference.KnowledgeEvidenceID != nil {
 			evidenceIDs = append(evidenceIDs, *reference.KnowledgeEvidenceID)
 		}
+		if readID := reference.ProviderReadID; readID != nil {
+			if _, known := reads[*readID]; !known {
+				otherReadIDs = append(otherReadIDs, *readID)
+			}
+		}
+	}
+	// A cited read the session did not make, such as a scheduled read, is cited but not one of its reads.
+	citableReads := maps.Clone(reads)
+	if len(otherReadIDs) > 0 {
+		otherReads, otherReadsErr := h.loadReads(ctx, provread.IDIn(otherReadIDs...))
+		if otherReadsErr != nil {
+			return records, otherReadsErr
+		}
+		maps.Copy(citableReads, otherReads)
 	}
 	evidence, evidenceErr := h.loadCitedEvidence(ctx, evidenceIDs)
 	if evidenceErr != nil {
@@ -319,8 +337,8 @@ func (h *investigationHarness) Records(ctx context.Context, sessionID uuid.UUID)
 			if reference.KnowledgeEvidenceID != nil {
 				citedEvidence = append(citedEvidence, evidence[*reference.KnowledgeEvidenceID])
 			}
-			if reference.AgentProviderReadID != nil {
-				if read, known := reads[*reference.AgentProviderReadID]; known {
+			if reference.ProviderReadID != nil {
+				if read, known := citableReads[*reference.ProviderReadID]; known {
 					citedReads = append(citedReads, read)
 				}
 			}
@@ -328,7 +346,38 @@ func (h *investigationHarness) Records(ctx context.Context, sessionID uuid.UUID)
 		return citedEvidence, citedReads
 	}
 
+	turnSequences, sequencesErr := h.turnSequences(ctx, sessionID)
+	if sequencesErr != nil {
+		return records, sequencesErr
+	}
 	outputs := &records.Investigation
+	outputs.Citations = []OutputCitations{}
+	addCitations := func(name string, outputID, turnID uuid.UUID) {
+		citedEvidence, citedReads := cited(outputID)
+		outputs.Citations = append(outputs.Citations, OutputCitations{
+			Output:       name,
+			TurnSequence: turnSequences[turnID],
+			Evidence:     append([]CitedEvidence{}, citedEvidence...),
+			Reads:        append([]RecordedRead{}, citedReads...),
+		})
+	}
+	for index, report := range reports {
+		addCitations(fmt.Sprintf("report %d", index+1), report.ID, report.AgentTurnID)
+	}
+	for _, finding := range findings {
+		kind := "finding"
+		if finding.UserInputID != nil {
+			kind = "answer"
+		}
+		for _, version := range slices.Backward(finding.Edges.Versions) {
+			addCitations(kind+": "+version.Title, version.ID, version.AgentTurnID)
+		}
+	}
+	for _, hypothesis := range hypotheses {
+		for _, version := range slices.Backward(hypothesis.Edges.Versions) {
+			addCitations("hypothesis: "+version.Title, version.ID, version.AgentTurnID)
+		}
+	}
 	for _, report := range reports {
 		citedEvidence, citedReads := cited(report.ID)
 		output := RecordedOutput{TurnID: report.AgentTurnID, Text: report.Text, Evidence: citedEvidence, Reads: citedReads}
@@ -365,8 +414,10 @@ func (h *investigationHarness) Records(ctx context.Context, sessionID uuid.UUID)
 		Where(at.AgentSessionID(sessionID), at.StatusEQ(at.StatusCompleted)).
 		Order(ent.Desc(at.FieldSequence))
 	latestTurn, latestErr := queryLatestTurn.First(ctx)
-	if latestErr != nil && !ent.IsNotFound(latestErr) {
-		return records, fmt.Errorf("query latest completed turn: %w", latestErr)
+	if latestErr != nil {
+		if !ent.IsNotFound(latestErr) {
+			return records, fmt.Errorf("query latest completed turn: %w", latestErr)
+		}
 	}
 	if latestTurn != nil {
 		outputs.LatestCompletedTurnID = latestTurn.ID
@@ -383,6 +434,21 @@ func (h *investigationHarness) Records(ctx context.Context, sessionID uuid.UUID)
 	records.Turns = turns
 	records.Tokens = tokens
 	return records, nil
+}
+
+// turnSequences are the sequences of the session's turns, by turn ID.
+func (h *investigationHarness) turnSequences(ctx context.Context, sessionID uuid.UUID) (map[uuid.UUID]int, error) {
+	turns, queryErr := h.db.Client(ctx).AgentTurn.Query().
+		Where(at.AgentSessionID(sessionID)).
+		All(ctx)
+	if queryErr != nil {
+		return nil, fmt.Errorf("query turns: %w", queryErr)
+	}
+	sequences := make(map[uuid.UUID]int, len(turns))
+	for _, turn := range turns {
+		sequences[turn.ID] = turn.Sequence
+	}
+	return sequences, nil
 }
 
 // loadCitedEvidence resolves each piece of evidence to the entities it is about: its subject entity, or both
@@ -462,7 +528,7 @@ func (h *investigationHarness) loadCitedEvidence(ctx context.Context, evidenceID
 		if decodeErr := json.Unmarshal(item.Edges.Event.Attributes, &attributes); decodeErr != nil {
 			return nil, fmt.Errorf("decode cited event attributes: %w", decodeErr)
 		}
-		cited[item.ID] = CitedEvidence{Entities: about, EventKind: item.Edges.Event.Kind, Attributes: attributes}
+		cited[item.ID] = CitedEvidence{Ref: item.ID.String(), Entities: about, EventKind: item.Edges.Event.Kind, Attributes: attributes}
 	}
 	return cited, nil
 }

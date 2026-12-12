@@ -94,6 +94,17 @@ export class IncidentViewController {
 	reviewClosed = $derived(this.retrospective?.attributes.state === "closed");
 	closedReviewLine = $derived(closedReviewLine(this.retrospective?.attributes));
 	documentAccess = $derived(this.closedDocumentAccess());
+	// A closed review freezes the analysis until the incident reopens; the report stays frozen.
+	analysisFrozen = $derived(this.reviewClosed && this.incident?.attributes.responseState === "resolved");
+	// Analysis writes need only a member and an unfrozen analysis, and a closed review's document session no longer
+	// says who may edit, so a reopened incident's analysis is editable by whoever can view the review.
+	analysisCanEdit = $derived.by(() => {
+		const access = this.retrospectiveDocument?.access;
+		if (!access || this.analysisFrozen) {
+			return false;
+		}
+		return this.reviewClosed ? access.canView : access.canEdit;
+	});
 
 	refetchRetrospective = () => {
 		void this.retrospectiveQuery.refetch();
@@ -107,7 +118,7 @@ export class IncidentViewController {
 		return { ...access, canEdit: false, canManage: false };
 	}
 
-	systemAnalysisId = $derived(this.retrospective?.attributes.systemAnalysisId);
+	systemAnalysisId = $derived(this.incident?.attributes.systemAnalysisId);
 
 	share = async () => {
 		try {

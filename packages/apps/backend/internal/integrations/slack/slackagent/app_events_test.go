@@ -185,3 +185,65 @@ func (s *AppSuite) TestThreadReplyOverBudgetIsAnsweredWithTheBudget() {
 		})
 	}
 }
+
+func (s *AppSuite) TestMentionRecordsAnExplicitActionCommand() {
+	slackAPI := s.fakeSlackAPI(map[string]string{
+		"chat.postEphemeral": `{"ok": true, "message_ts": "1700000000.000002"}`,
+	})
+	responder := &ent.User{ID: uuid.New(), TenantID: 7}
+	users := mocks.NewMockUserService(s.T())
+	users.EXPECT().
+		Get(mock.Anything, mock.Anything).
+		Return(responder, nil)
+	situation := &ent.Situation{ID: uuid.New(), Number: 3}
+	situations := mocks.NewMockSituationService(s.T())
+	situations.EXPECT().
+		GetSituation(mock.Anything, mock.Anything).
+		Return(situation, nil)
+	var recorded rez.RecordSituationActionParams
+	situations.EXPECT().
+		RecordSituationAction(mock.Anything, situation.ID, mock.Anything).
+		RunAndReturn(func(ctx context.Context, _ uuid.UUID, params rez.RecordSituationActionParams) (*ent.SystemAnalysisEntry, error) {
+			userID, hasUser := execution.GetContext(ctx).UserID()
+			s.True(hasUser, "the mentioning user records it")
+			s.Equal(responder.ID, userID)
+			recorded = params
+			return &ent.SystemAnalysisEntry{}, nil
+		})
+	app := &App{users: users, situations: situations}
+	installation := &ent.Integration{
+		Name:               integrationName,
+		InstallationConfig: []byte(`{"AccessToken": "xoxb-test", "BotUserID": "B1", "Team": {"Id": "T1"}}`),
+	}
+	cw, clientErr := slackintegration.NewClientWrapper(installation, slack.OptionAPIURL(slackAPI.url))
+	s.Require().NoError(clientErr)
+	mention := &slackevents.AppMentionEvent{
+		User:            "U2",
+		Channel:         "C1",
+		TimeStamp:       "1700000000.000001",
+		ThreadTimeStamp: "1699999000.000001",
+		Text:            "<@B1> record fix SIT-3: Restarted the payment workers\nQueue drained after.",
+	}
+
+	s.Require().NoError(app.onMentionEvent(execution.NewTenantContext(s.T().Context(), 7), cw, mention))
+
+	s.Equal("Restarted the payment workers", recorded.Title)
+	s.True(recorded.Remedial)
+	s.Require().NotNil(recorded.Reference)
+	s.Equal("slack:message:C1:1700000000.000001", *recorded.Reference, "the same reference as the message shortcut")
+	s.Equal(slackintegration.ConvertSlackTs("1700000000.000001"), recorded.OccurredAt)
+	ephemeral := slackAPI.form("chat.postEphemeral")
+	s.Require().NotNil(ephemeral)
+	s.Equal("U2", ephemeral.Get("user"))
+	s.Equal("1699999000.000001", ephemeral.Get("thread_ts"))
+}
+
+func (s *AppSuite) TestMalformedActionCommandIsAnsweredNotChattedTo() {
+	app := &App{}
+	command, isCommand := app.readRecordActionCommand("record action without a situation")
+	s.True(isCommand)
+	s.Nil(command)
+
+	_, chat := app.readRecordActionCommand("record actions are what we need here?")
+	s.False(chat, "other mentions stay chat")
+}

@@ -80,7 +80,7 @@ func (w Workflows) Targets() ([]WorkflowTarget, error) {
 // workflow's types, with no unknown fields, and every input must be valid, so a dataset that no longer fits its
 // workflow fails here rather than in a run. A nil compare matches the output against the reference with
 // matchSubset.
-func NewWorkflowTarget[I rez.ValidatingInput, O any](def rezai.AiPromptWorkflowDefinition[I, O], workflow rez.AiWorkflow[I, O], compare WorkflowComparer[O]) (WorkflowTarget, error) {
+func NewWorkflowTarget[I rez.AiInput, O any](def rezai.AiPromptWorkflowDefinition[I, O], workflow rezai.AiWorkflow[I, O], compare WorkflowComparer[O]) (WorkflowTarget, error) {
 	if workflow == nil {
 		return nil, fmt.Errorf("workflow %s: no workflow to evaluate", def.Name)
 	}
@@ -140,7 +140,7 @@ type decodedCase[I, O any] struct {
 	referenceJSON any
 }
 
-func decodeCase[I rez.ValidatingInput, O any](datasetCase DatasetCase) (*decodedCase[I, O], error) {
+func decodeCase[I rez.AiInput, O any](datasetCase DatasetCase) (*decodedCase[I, O], error) {
 	var decoded decodedCase[I, O]
 	if inputErr := decodeStrict(datasetCase.Input, &decoded.input); inputErr != nil {
 		return nil, fmt.Errorf("decode input: %w", inputErr)
@@ -165,7 +165,7 @@ func decodeStrict(encoded []byte, into any) error {
 
 type workflowTarget[I, O any] struct {
 	target   Target
-	workflow rez.AiWorkflow[I, O]
+	workflow rezai.AiWorkflow[I, O]
 	compare  WorkflowComparer[O]
 	cases    []DatasetCase
 	decoded  []decodedCase[I, O]

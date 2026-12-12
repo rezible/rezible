@@ -6,14 +6,14 @@ import (
 	"entgo.io/ent/dialect/sql"
 )
 
+// AgentAccessToken is the predicate function for agentaccesstoken builders.
+type AgentAccessToken func(*sql.Selector)
+
 // AgentArtifact is the predicate function for agentartifact builders.
 type AgentArtifact func(*sql.Selector)
 
 // AgentMessage is the predicate function for agentmessage builders.
 type AgentMessage func(*sql.Selector)
-
-// AgentProviderRead is the predicate function for agentproviderread builders.
-type AgentProviderRead func(*sql.Selector)
 
 // AgentSession is the predicate function for agentsession builders.
 type AgentSession func(*sql.Selector)
@@ -42,11 +42,26 @@ type AlertInstanceEvent func(*sql.Selector)
 // AlertMetrics is the predicate function for alertmetrics builders.
 type AlertMetrics func(*sql.Selector)
 
+// AutoWatchDefinition is the predicate function for autowatchdefinition builders.
+type AutoWatchDefinition func(*sql.Selector)
+
+// ChangeLink is the predicate function for changelink builders.
+type ChangeLink func(*sql.Selector)
+
 // ChangePoint is the predicate function for changepoint builders.
 type ChangePoint func(*sql.Selector)
 
 // ChangePointInvolvement is the predicate function for changepointinvolvement builders.
 type ChangePointInvolvement func(*sql.Selector)
+
+// ChangeProposal is the predicate function for changeproposal builders.
+type ChangeProposal func(*sql.Selector)
+
+// ChangeProposalRevision is the predicate function for changeproposalrevision builders.
+type ChangeProposalRevision func(*sql.Selector)
+
+// DeploymentChangeDetails is the predicate function for deploymentchangedetails builders.
+type DeploymentChangeDetails func(*sql.Selector)
 
 // DiscussionComment is the predicate function for discussioncomment builders.
 type DiscussionComment func(*sql.Selector)
@@ -72,8 +87,14 @@ type EnvironmentSegment func(*sql.Selector)
 // EventAnnotation is the predicate function for eventannotation builders.
 type EventAnnotation func(*sql.Selector)
 
+// HumanReport is the predicate function for humanreport builders.
+type HumanReport func(*sql.Selector)
+
 // Incident is the predicate function for incident builders.
 type Incident func(*sql.Selector)
+
+// IncidentChange is the predicate function for incidentchange builders.
+type IncidentChange func(*sql.Selector)
 
 // IncidentDebrief is the predicate function for incidentdebrief builders.
 type IncidentDebrief func(*sql.Selector)
@@ -205,6 +226,12 @@ type KnowledgeRelationship func(*sql.Selector)
 // KnowledgeSubjectAlias is the predicate function for knowledgesubjectalias builders.
 type KnowledgeSubjectAlias func(*sql.Selector)
 
+// LearningContradiction is the predicate function for learningcontradiction builders.
+type LearningContradiction func(*sql.Selector)
+
+// LearningExtractionRun is the predicate function for learningextractionrun builders.
+type LearningExtractionRun func(*sql.Selector)
+
 // MeetingSchedule is the predicate function for meetingschedule builders.
 type MeetingSchedule func(*sql.Selector)
 
@@ -253,20 +280,38 @@ type OncallShiftHandover func(*sql.Selector)
 // OncallShiftMetrics is the predicate function for oncallshiftmetrics builders.
 type OncallShiftMetrics func(*sql.Selector)
 
+// OperationalLearning is the predicate function for operationallearning builders.
+type OperationalLearning func(*sql.Selector)
+
+// OperationalLearningEvidence is the predicate function for operationallearningevidence builders.
+type OperationalLearningEvidence func(*sql.Selector)
+
+// OperationalLearningSubject is the predicate function for operationallearningsubject builders.
+type OperationalLearningSubject func(*sql.Selector)
+
 // Organization is the predicate function for organization builders.
 type Organization func(*sql.Selector)
 
 // OrganizationPreferences is the predicate function for organizationpreferences builders.
 type OrganizationPreferences func(*sql.Selector)
 
+// OutcomeVerification is the predicate function for outcomeverification builders.
+type OutcomeVerification func(*sql.Selector)
+
 // Playbook is the predicate function for playbook builders.
 type Playbook func(*sql.Selector)
+
+// ProviderRead is the predicate function for providerread builders.
+type ProviderRead func(*sql.Selector)
 
 // Retrospective is the predicate function for retrospective builders.
 type Retrospective func(*sql.Selector)
 
 // Review is the predicate function for review builders.
 type Review func(*sql.Selector)
+
+// ReviewItem is the predicate function for reviewitem builders.
+type ReviewItem func(*sql.Selector)
 
 // SequenceCounter is the predicate function for sequencecounter builders.
 type SequenceCounter func(*sql.Selector)
@@ -347,3 +392,12 @@ func UserAuthSessionOrErr(p UserAuthSession, err error) UserAuthSession {
 
 // VideoConference is the predicate function for videoconference builders.
 type VideoConference func(*sql.Selector)
+
+// Watch is the predicate function for watch builders.
+type Watch func(*sql.Selector)
+
+// WatchCheckResult is the predicate function for watchcheckresult builders.
+type WatchCheckResult func(*sql.Selector)
+
+// WatchFinding is the predicate function for watchfinding builders.
+type WatchFinding func(*sql.Selector)

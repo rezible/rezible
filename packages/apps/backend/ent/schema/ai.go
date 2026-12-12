@@ -157,6 +157,9 @@ func (AgentTurn) Fields() []ent.Field {
 		field.Int("output_tokens").Default(0).NonNegative(),
 		field.Int("model_calls").Default(0).NonNegative(),
 		field.Int("peak_input_tokens").Default(0).NonNegative(),
+		// offered_tools are the names of the tools the model was offered in any attempt of the turn, sorted.
+		// Retried attempts keep earlier attempts' messages, so they keep their tools too.
+		field.Strings("offered_tools").Optional(),
 	}
 }
 
@@ -175,7 +178,8 @@ func (AgentTurn) Edges() []ent.Edge {
 
 		edge.To("messages", AgentMessage.Type),
 		edge.To("artifacts", AgentArtifact.Type),
-		edge.To("provider_reads", AgentProviderRead.Type),
+		edge.To("provider_reads", ProviderRead.Type).
+			Annotations(entsql.OnDelete(entsql.NoAction)),
 		edge.To("bindings", AgentSessionBinding.Type),
 	}
 }
@@ -305,5 +309,54 @@ func (AgentArtifact) Indexes() []ent.Index {
 		index.Fields("tenant_id", "agent_session_id", "name").Unique(),
 		index.Fields("tenant_id", "agent_session_id", "created_at"),
 		index.Fields("tenant_id", "last_agent_turn_id"),
+	}
+}
+
+// AgentAccessToken lets a coding agent call Rezible's MCP tools as one tenant member.
+// It authenticates as its user until it expires or is revoked, and stops working as soon as the user is removed.
+type AgentAccessToken struct {
+	ent.Schema
+}
+
+func (AgentAccessToken) Mixin() []ent.Mixin {
+	return []ent.Mixin{
+		IDMixin{},
+		BaseMixin{},
+		TenantMixin{},
+		TimestampsMixin{},
+	}
+}
+
+func (AgentAccessToken) Fields() []ent.Field {
+	return []ent.Field{
+		field.UUID("user_id", uuid.UUID{}).Immutable(),
+		field.String("name").NotEmpty(),
+		field.String("token_hash").
+			NotEmpty().
+			Immutable().
+			Sensitive().
+			Comment("SHA-256 of the secret, hex encoded; the secret itself is shown once and never stored"),
+		field.Time("expires_at").Immutable(),
+		field.Time("revoked_at").Optional().Nillable(),
+		field.Time("last_used_at").Optional().Nillable(),
+	}
+}
+
+func (AgentAccessToken) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.To("user", User.Type).
+			Field("user_id").
+			Required().
+			Unique().
+			Immutable().
+			Annotations(entsql.OnDelete(entsql.Cascade)),
+	}
+}
+
+func (AgentAccessToken) Indexes() []ent.Index {
+	return []ent.Index{
+		// Tokens are looked up by their secret before the tenant is known.
+		index.Fields("token_hash").Unique(),
+		index.Fields("tenant_id", "user_id"),
 	}
 }

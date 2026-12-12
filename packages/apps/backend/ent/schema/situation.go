@@ -66,6 +66,10 @@ func (Situation) Fields() []ent.Field {
 			Optional().
 			Nillable().
 			Comment("The investigation of its observations; several situations may share one"),
+		field.UUID("system_analysis_id", uuid.UUID{}).
+			Optional().
+			Nillable().
+			Comment("Its analysis, created on the first action capture or investigation start; its investigation uses it"),
 		field.Enum("investigation_not_started_reason").
 			Values("automatic_limit", "budget").
 			Optional().
@@ -75,6 +79,11 @@ func (Situation) Fields() []ent.Field {
 			Optional().
 			Nillable().
 			Comment("The situation it was merged into, which is not itself merged"),
+		field.UUID("declared_incident_id", uuid.UUID{}).
+			Optional().
+			Nillable().
+			Immutable().
+			Comment("The incident it was created for, when declaring that incident without a situation"),
 	}
 }
 
@@ -89,6 +98,10 @@ func (Situation) Edges() []ent.Edge {
 		edge.To("investigation", Investigation.Type).
 			Field("investigation_id").
 			Unique(),
+		edge.From("system_analysis", SystemAnalysis.Type).
+			Ref("situation").
+			Unique().
+			Field("system_analysis_id"),
 		edge.From("observation_groups", SituationObservationGroup.Type).
 			Ref("situation"),
 		edge.From("incidents", Incident.Type).
@@ -107,6 +120,10 @@ func (Situation) Edges() []ent.Edge {
 			From("merged_into").
 			Unique().
 			Field("merged_into_id"),
+		edge.To("declared_incident", Incident.Type).
+			Field("declared_incident_id").
+			Unique().
+			Immutable(),
 	}
 }
 
@@ -119,6 +136,8 @@ func (Situation) Indexes() []ent.Index {
 		index.Fields("tenant_id", "closed_at"),
 		index.Fields("tenant_id", "investigation_id"),
 		index.Fields("tenant_id", "merged_into_id"),
+		// One situation is created for an incident declared without one.
+		index.Fields("declared_incident_id").Unique(),
 	}
 }
 
@@ -155,8 +174,9 @@ func (SituationObservationGroup) Edges() []ent.Edge {
 	}
 }
 
-// SituationObservation links an observation, such as an alert episode, to a situation. An observation can belong to
-// several situations, closed ones included, but to each only once.
+// SituationObservation links an observation, an alert episode, a watch finding or a person's report, to a
+// situation. An observation can belong to several situations, closed ones included, but to each only once. A report
+// belongs to one situation only.
 type SituationObservation struct {
 	ent.Schema
 }
@@ -174,7 +194,7 @@ func (SituationObservation) Annotations() []entschema.Annotation {
 		entsql.Annotation{Checks: map[string]string{
 			"situation_observation_observed_revision_nonnegative": "observed_revision >= 0",
 			// Each observation kind's reference is one nullable column; exactly one is set.
-			"situation_observation_exactly_one_reference": "num_nonnulls(alert_episode_id) = 1",
+			"situation_observation_exactly_one_reference": "num_nonnulls(alert_episode_id, watch_finding_id, human_report_id) = 1",
 		}},
 	}
 }
@@ -187,6 +207,12 @@ func (SituationObservation) Fields() []ent.Field {
 			Nillable().
 			Comment("A group of the same situation"),
 		field.UUID("alert_episode_id", uuid.UUID{}).
+			Optional().
+			Nillable(),
+		field.UUID("watch_finding_id", uuid.UUID{}).
+			Optional().
+			Nillable(),
+		field.UUID("human_report_id", uuid.UUID{}).
 			Optional().
 			Nillable(),
 		field.UUID("observation_source_id", uuid.UUID{}).
@@ -219,6 +245,14 @@ func (SituationObservation) Edges() []ent.Edge {
 			Ref("situation_observations").
 			Field("alert_episode_id").
 			Unique(),
+		edge.From("watch_finding", WatchFinding.Type).
+			Ref("situation_observations").
+			Field("watch_finding_id").
+			Unique(),
+		edge.From("human_report", HumanReport.Type).
+			Ref("situation_observations").
+			Field("human_report_id").
+			Unique(),
 		// A source that observations reference is kept, so the reference stays valid.
 		edge.To("observation_source", ObservationSource.Type).
 			Field("observation_source_id").
@@ -232,6 +266,10 @@ func (SituationObservation) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("tenant_id", "situation_id", "alert_episode_id").Unique(),
 		index.Fields("tenant_id", "alert_episode_id"),
+		index.Fields("tenant_id", "situation_id", "watch_finding_id").Unique(),
+		index.Fields("tenant_id", "watch_finding_id"),
+		// A report belongs to one situation; a merge moves it.
+		index.Fields("human_report_id").Unique(),
 		index.Fields("tenant_id", "observation_source_id"),
 	}
 }
@@ -351,9 +389,9 @@ func (SituationJudgment) Indexes() []ent.Index {
 	}
 }
 
-// ObservationSource is a recurring producer of situation observations, such as an alert definition, with
-// how much it may raise situations. It references its producer through the producer kind's column, and the
-// producer owns its lifecycle.
+// ObservationSource is a recurring producer of situation observations, such as an alert definition or a service
+// watch, with how much it may raise situations. It references its producer through the producer kind's column,
+// and the producer owns its lifecycle.
 type ObservationSource struct {
 	ent.Schema
 }
@@ -373,6 +411,11 @@ func (ObservationSource) Fields() []ent.Field {
 			Nillable().
 			Immutable().
 			Comment("The alert definition that owns it"),
+		field.UUID("auto_watch_definition_id", uuid.UUID{}).
+			Optional().
+			Nillable().
+			Immutable().
+			Comment("The auto watch definition that owns it"),
 		field.Enum("attention_level").
 			Values("default", "watch_only", "join_only").
 			Default("default").
@@ -399,6 +442,11 @@ func (ObservationSource) Edges() []ent.Edge {
 			Field("alert_definition_id").
 			Unique().
 			Immutable(),
+		edge.From("auto_watch_definition", AutoWatchDefinition.Type).
+			Ref("observation_source").
+			Field("auto_watch_definition_id").
+			Unique().
+			Immutable(),
 	}
 }
 
@@ -406,7 +454,158 @@ func (ObservationSource) Annotations() []entschema.Annotation {
 	return []entschema.Annotation{
 		entsql.Annotation{Checks: map[string]string{
 			// Each producer kind has its own nullable reference column; exactly one is set.
-			"observation_source_exactly_one_reference": "num_nonnulls(alert_definition_id) = 1",
+			"observation_source_exactly_one_reference": "num_nonnulls(alert_definition_id, auto_watch_definition_id) = 1",
 		}},
+	}
+}
+
+// HumanReport is a person's report that something may be wrong, observed by the one situation reporting it opened.
+// It has no observation source. It stays unfinished until its situation closes, so its situation, or the target it
+// is merged into, never closes on its own.
+type HumanReport struct {
+	ent.Schema
+}
+
+func (HumanReport) Mixin() []ent.Mixin {
+	return []ent.Mixin{
+		IDMixin{},
+		BaseMixin{},
+		TenantMixin{},
+		TimestampsMixin{},
+	}
+}
+
+func (HumanReport) Fields() []ent.Field {
+	return []ent.Field{
+		field.UUID("environment_id", uuid.UUID{}).
+			Immutable().
+			Comment("The environment the reporter says it happens in"),
+		field.UUID("service_entity_id", uuid.UUID{}).
+			Optional().
+			Nillable().
+			Comment("The service the reporter picked; an entity merge re-points it to the surviving entity"),
+		field.String("title").
+			NotEmpty().
+			Immutable(),
+		field.Text("description").
+			Optional().
+			Immutable(),
+		field.UUID("reported_by_user_id", uuid.UUID{}).
+			Optional().
+			Nillable().
+			Comment("Unset if that user was deleted"),
+		field.Time("reported_at").
+			Immutable().
+			Comment("Processing time of the report"),
+		field.String("reference").
+			Optional().
+			Nillable().
+			Immutable().
+			Comment("Identifies the request that reported it, such as a chat message, so a retry reports it once"),
+	}
+}
+
+func (HumanReport) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.To("environment", Environment.Type).
+			Field("environment_id").
+			Unique().
+			Required().
+			Immutable().
+			Annotations(entsql.OnDelete(entsql.NoAction)),
+		edge.To("service_entity", KnowledgeEntity.Type).
+			Field("service_entity_id").
+			Unique().
+			Annotations(entsql.OnDelete(entsql.NoAction)),
+		edge.To("reported_by_user", User.Type).
+			Field("reported_by_user_id").
+			Unique().
+			Annotations(entsql.OnDelete(entsql.SetNull)),
+		edge.To("observation_scope", ObservationScope.Type).
+			Unique().
+			Annotations(entsql.OnDelete(entsql.Cascade)),
+		edge.To("situation_observations", SituationObservation.Type).
+			Annotations(entsql.OnDelete(entsql.Cascade)),
+	}
+}
+
+func (HumanReport) Indexes() []ent.Index {
+	return []ent.Index{
+		index.Fields("tenant_id", "reference").Unique(),
+		index.Fields("tenant_id", "service_entity_id"),
+	}
+}
+
+// OutcomeVerification is whether production recovered after a situation, kept apart from the actions recorded
+// during it. A measured verdict is taken from a watch finding's recovery, one per watch with a finding; a stated
+// verdict is one a person states, one per situation. Rezible does not judge which action helped, and no model sets
+// the verdict.
+type OutcomeVerification struct {
+	ent.Schema
+}
+
+func (OutcomeVerification) Mixin() []ent.Mixin {
+	return []ent.Mixin{
+		IDMixin{},
+		BaseMixin{},
+		TenantMixin{},
+		TimestampsMixin{},
+	}
+}
+
+func (OutcomeVerification) Annotations() []entschema.Annotation {
+	return []entschema.Annotation{
+		entsql.Annotation{Checks: map[string]string{
+			"outcome_verification_has_source": "watch_id IS NOT NULL OR situation_id IS NOT NULL",
+		}},
+	}
+}
+
+func (OutcomeVerification) Fields() []ent.Field {
+	return []ent.Field{
+		field.UUID("watch_id", uuid.UUID{}).
+			Optional().
+			Nillable().
+			Immutable().
+			Comment("The watch the verdict is measured from; nil for a verdict a person stated"),
+		field.UUID("situation_id", uuid.UUID{}).
+			Optional().
+			Nillable().
+			Comment("The situation the verdict is about: the unmerged situation observing the watch's finding"),
+		field.String("observation_key").
+			NotEmpty().
+			Comment("Identifies the observations the verdict was computed from, so the same ones count once"),
+		field.Enum("recovery_verdict").
+			Values("recovered", "unchanged_or_worse", "unknown"),
+		field.Text("summary").
+			Optional(),
+		field.Time("evaluated_at").
+			Comment("When the verdict last changed; what newer extraction compares against"),
+	}
+}
+
+func (OutcomeVerification) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.To("watch", Watch.Type).
+			Field("watch_id").
+			Unique().
+			Immutable().
+			Annotations(entsql.OnDelete(entsql.Cascade)),
+		edge.To("situation", Situation.Type).
+			Field("situation_id").
+			Unique().
+			Annotations(entsql.OnDelete(entsql.Cascade)),
+	}
+}
+
+func (OutcomeVerification) Indexes() []ent.Index {
+	return []ent.Index{
+		index.Fields("watch_id").
+			Unique(),
+		// A situation has at most one stated verdict.
+		index.Fields("situation_id").
+			Unique().
+			Annotations(entsql.IndexWhere("watch_id IS NULL")).
+			StorageKey("outcomeverification_stated_situation"),
 	}
 }

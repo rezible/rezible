@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/google/uuid"
-
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/situation"
@@ -17,10 +16,11 @@ type situationsHandler struct {
 	situations rez.SituationService
 	briefs     rez.SituationBriefService
 	notices    rez.SituationNoticeService
+	outcomes   rez.OutcomeVerificationService
 }
 
-func newSituationsHandler(bh *baseHandler, situations rez.SituationService, briefs rez.SituationBriefService, notices rez.SituationNoticeService) *situationsHandler {
-	return &situationsHandler{baseHandler: bh, situations: situations, briefs: briefs, notices: notices}
+func newSituationsHandler(bh *baseHandler, situations rez.SituationService, briefs rez.SituationBriefService, notices rez.SituationNoticeService, outcomes rez.OutcomeVerificationService) *situationsHandler {
+	return &situationsHandler{baseHandler: bh, situations: situations, briefs: briefs, notices: notices, outcomes: outcomes}
 }
 
 // situationID resolves a situation's UUID, or its number reference to the situation's UUID.
@@ -91,6 +91,27 @@ func (h *situationsHandler) GetSituationBrief(ctx context.Context, request *oapi
 	}
 	var response oapi.GetSituationBriefResponse
 	response.Body.Data = oapi.SituationBriefFromRez(brief)
+	return &response, nil
+}
+
+func (h *situationsHandler) ReportSituation(ctx context.Context, request *oapi.ReportSituationRequest) (*oapi.ReportSituationResponse, error) {
+	attributes := request.Body.Attributes
+	params := rez.ReportSituationParams{
+		Title:           attributes.Title,
+		Description:     attributes.Description,
+		EnvironmentID:   attributes.EnvironmentId,
+		ServiceEntityID: attributes.ServiceId,
+	}
+	reported, reportErr := h.situations.ReportSituation(ctx, params)
+	if reportErr != nil {
+		return nil, oapi.Error(ctx, "failed to report situation", reportErr)
+	}
+	var response oapi.ReportSituationResponse
+	described, describeErr := h.describe(ctx, reported.ID)
+	if describeErr != nil {
+		return nil, describeErr
+	}
+	response.Body.Data = described
 	return &response, nil
 }
 
@@ -237,4 +258,66 @@ func (h *situationsHandler) ListSituationJudgments(ctx context.Context, request 
 		return nil, oapi.Error(ctx, "list situation judgments", listErr)
 	}
 	return &oapi.ListSituationJudgmentsResponse{Body: oapi.ConvertPaginatedResultBody(result, oapi.SituationJudgmentHistoryItemFromEnt)}, nil
+}
+
+func (h *situationsHandler) ListSituationActions(ctx context.Context, request *oapi.ListSituationActionsRequest) (*oapi.ListSituationActionsResponse, error) {
+	actions, listErr := h.situations.ListSituationActions(ctx, request.Id)
+	if listErr != nil {
+		return nil, oapi.Error(ctx, "list situation actions", listErr)
+	}
+	var response oapi.ListSituationActionsResponse
+	response.Body.Data = oapi.ConvertSlice(actions, oapi.SituationActionFromEnt)
+	return &response, nil
+}
+
+func (h *situationsHandler) RecordSituationAction(ctx context.Context, request *oapi.RecordSituationActionRequest) (*oapi.RecordSituationActionResponse, error) {
+	attrs := request.Body.Attributes
+	params := rez.RecordSituationActionParams{
+		Reference:        attrs.Reference,
+		Kind:             attrs.Kind,
+		Title:            attrs.Title,
+		Body:             attrs.Body,
+		OccurredAt:       attrs.OccurredAt,
+		Remedial:         attrs.Remedial,
+		SubjectEntityIDs: attrs.SubjectEntityIds,
+	}
+	recorded, recordErr := h.situations.RecordSituationAction(ctx, request.Id, params)
+	if recordErr != nil {
+		return nil, oapi.Error(ctx, "record situation action", recordErr)
+	}
+	var response oapi.RecordSituationActionResponse
+	response.Body.Data = oapi.SituationActionFromEnt(recorded)
+	return &response, nil
+}
+
+func (h *situationsHandler) MarkSituationActionRemedial(ctx context.Context, request *oapi.MarkSituationActionRemedialRequest) (*oapi.MarkSituationActionRemedialResponse, error) {
+	marked, markErr := h.situations.MarkSituationActionRemedial(ctx, request.Id, request.ActionId)
+	if markErr != nil {
+		return nil, oapi.Error(ctx, "mark situation action remedial", markErr)
+	}
+	var response oapi.MarkSituationActionRemedialResponse
+	response.Body.Data = oapi.SituationActionFromEnt(marked)
+	return &response, nil
+}
+
+func (h *situationsHandler) ListSituationOutcomes(ctx context.Context, request *oapi.ListSituationOutcomesRequest) (*oapi.ListSituationOutcomesResponse, error) {
+	listed, listErr := h.outcomes.ListSituationOutcomes(ctx, request.Id)
+	if listErr != nil {
+		return nil, oapi.Error(ctx, "list situation outcomes", listErr)
+	}
+	var response oapi.ListSituationOutcomesResponse
+	response.Body = oapi.SituationOutcomesFromRez(listed)
+	return &response, nil
+}
+
+func (h *situationsHandler) SetSituationOutcome(ctx context.Context, request *oapi.SetSituationOutcomeRequest) (*oapi.SetSituationOutcomeResponse, error) {
+	attrs := request.Body.Attributes
+	params := rez.SetSituationOutcomeParams{Verdict: attrs.RecoveryVerdict, Summary: attrs.Summary}
+	stated, setErr := h.outcomes.SetSituationOutcome(ctx, request.Id, params)
+	if setErr != nil {
+		return nil, oapi.Error(ctx, "set situation outcome", setErr)
+	}
+	var response oapi.SetSituationOutcomeResponse
+	response.Body.Data = oapi.SituationOutcomeFromEnt(stated)
+	return &response, nil
 }

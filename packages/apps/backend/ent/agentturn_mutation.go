@@ -46,6 +46,8 @@ type AgentTurnMutation struct {
 	addmodel_calls         *int
 	peak_input_tokens      *int
 	addpeak_input_tokens   *int
+	offered_tools          *[]string
+	appendoffered_tools    []string
 	clearedFields          map[string]struct{}
 	tenant                 *int
 	clearedtenant          bool
@@ -1063,6 +1065,71 @@ func (m *AgentTurnMutation) ResetPeakInputTokens() {
 	m.addpeak_input_tokens = nil
 }
 
+// SetOfferedTools sets the "offered_tools" field.
+func (m *AgentTurnMutation) SetOfferedTools(s []string) {
+	m.offered_tools = &s
+	m.appendoffered_tools = nil
+}
+
+// OfferedTools returns the value of the "offered_tools" field in the mutation.
+func (m *AgentTurnMutation) OfferedTools() (r []string, exists bool) {
+	v := m.offered_tools
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOfferedTools returns the old "offered_tools" field's value of the AgentTurn entity.
+// If the AgentTurn object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AgentTurnMutation) OldOfferedTools(ctx context.Context) (v []string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOfferedTools is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOfferedTools requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOfferedTools: %w", err)
+	}
+	return oldValue.OfferedTools, nil
+}
+
+// AppendOfferedTools adds s to the "offered_tools" field.
+func (m *AgentTurnMutation) AppendOfferedTools(s []string) {
+	m.appendoffered_tools = append(m.appendoffered_tools, s...)
+}
+
+// AppendedOfferedTools returns the list of values that were appended to the "offered_tools" field in this mutation.
+func (m *AgentTurnMutation) AppendedOfferedTools() ([]string, bool) {
+	if len(m.appendoffered_tools) == 0 {
+		return nil, false
+	}
+	return m.appendoffered_tools, true
+}
+
+// ClearOfferedTools clears the value of the "offered_tools" field.
+func (m *AgentTurnMutation) ClearOfferedTools() {
+	m.offered_tools = nil
+	m.appendoffered_tools = nil
+	m.clearedFields[agentturn.FieldOfferedTools] = struct{}{}
+}
+
+// OfferedToolsCleared returns if the "offered_tools" field was cleared in this mutation.
+func (m *AgentTurnMutation) OfferedToolsCleared() bool {
+	_, ok := m.clearedFields[agentturn.FieldOfferedTools]
+	return ok
+}
+
+// ResetOfferedTools resets all changes to the "offered_tools" field.
+func (m *AgentTurnMutation) ResetOfferedTools() {
+	m.offered_tools = nil
+	m.appendoffered_tools = nil
+	delete(m.clearedFields, agentturn.FieldOfferedTools)
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *AgentTurnMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -1252,7 +1319,7 @@ func (m *AgentTurnMutation) ResetArtifacts() {
 	m.removedartifacts = nil
 }
 
-// AddProviderReadIDs adds the "provider_reads" edge to the AgentProviderRead entity by ids.
+// AddProviderReadIDs adds the "provider_reads" edge to the ProviderRead entity by ids.
 func (m *AgentTurnMutation) AddProviderReadIDs(ids ...uuid.UUID) {
 	if m.provider_reads == nil {
 		m.provider_reads = make(map[uuid.UUID]struct{})
@@ -1262,17 +1329,17 @@ func (m *AgentTurnMutation) AddProviderReadIDs(ids ...uuid.UUID) {
 	}
 }
 
-// ClearProviderReads clears the "provider_reads" edge to the AgentProviderRead entity.
+// ClearProviderReads clears the "provider_reads" edge to the ProviderRead entity.
 func (m *AgentTurnMutation) ClearProviderReads() {
 	m.clearedprovider_reads = true
 }
 
-// ProviderReadsCleared reports if the "provider_reads" edge to the AgentProviderRead entity was cleared.
+// ProviderReadsCleared reports if the "provider_reads" edge to the ProviderRead entity was cleared.
 func (m *AgentTurnMutation) ProviderReadsCleared() bool {
 	return m.clearedprovider_reads
 }
 
-// RemoveProviderReadIDs removes the "provider_reads" edge to the AgentProviderRead entity by IDs.
+// RemoveProviderReadIDs removes the "provider_reads" edge to the ProviderRead entity by IDs.
 func (m *AgentTurnMutation) RemoveProviderReadIDs(ids ...uuid.UUID) {
 	if m.removedprovider_reads == nil {
 		m.removedprovider_reads = make(map[uuid.UUID]struct{})
@@ -1283,7 +1350,7 @@ func (m *AgentTurnMutation) RemoveProviderReadIDs(ids ...uuid.UUID) {
 	}
 }
 
-// RemovedProviderReads returns the removed IDs of the "provider_reads" edge to the AgentProviderRead entity.
+// RemovedProviderReads returns the removed IDs of the "provider_reads" edge to the ProviderRead entity.
 func (m *AgentTurnMutation) RemovedProviderReadsIDs() (ids []uuid.UUID) {
 	for id := range m.removedprovider_reads {
 		ids = append(ids, id)
@@ -1394,7 +1461,7 @@ func (m *AgentTurnMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AgentTurnMutation) Fields() []string {
-	fields := make([]string, 0, 19)
+	fields := make([]string, 0, 20)
 	if m.tenant != nil {
 		fields = append(fields, agentturn.FieldTenantID)
 	}
@@ -1452,6 +1519,9 @@ func (m *AgentTurnMutation) Fields() []string {
 	if m.peak_input_tokens != nil {
 		fields = append(fields, agentturn.FieldPeakInputTokens)
 	}
+	if m.offered_tools != nil {
+		fields = append(fields, agentturn.FieldOfferedTools)
+	}
 	return fields
 }
 
@@ -1498,6 +1568,8 @@ func (m *AgentTurnMutation) Field(name string) (ent.Value, bool) {
 		return m.ModelCalls()
 	case agentturn.FieldPeakInputTokens:
 		return m.PeakInputTokens()
+	case agentturn.FieldOfferedTools:
+		return m.OfferedTools()
 	}
 	return nil, false
 }
@@ -1545,6 +1617,8 @@ func (m *AgentTurnMutation) OldField(ctx context.Context, name string) (ent.Valu
 		return m.OldModelCalls(ctx)
 	case agentturn.FieldPeakInputTokens:
 		return m.OldPeakInputTokens(ctx)
+	case agentturn.FieldOfferedTools:
+		return m.OldOfferedTools(ctx)
 	}
 	return nil, fmt.Errorf("unknown AgentTurn field %s", name)
 }
@@ -1687,6 +1761,13 @@ func (m *AgentTurnMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetPeakInputTokens(v)
 		return nil
+	case agentturn.FieldOfferedTools:
+		v, ok := value.([]string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOfferedTools(v)
+		return nil
 	}
 	return fmt.Errorf("unknown AgentTurn field %s", name)
 }
@@ -1819,6 +1900,9 @@ func (m *AgentTurnMutation) ClearedFields() []string {
 	if m.FieldCleared(agentturn.FieldError) {
 		fields = append(fields, agentturn.FieldError)
 	}
+	if m.FieldCleared(agentturn.FieldOfferedTools) {
+		fields = append(fields, agentturn.FieldOfferedTools)
+	}
 	return fields
 }
 
@@ -1847,6 +1931,9 @@ func (m *AgentTurnMutation) ClearField(name string) error {
 		return nil
 	case agentturn.FieldError:
 		m.ClearError()
+		return nil
+	case agentturn.FieldOfferedTools:
+		m.ClearOfferedTools()
 		return nil
 	}
 	return fmt.Errorf("unknown AgentTurn nullable field %s", name)
@@ -1912,6 +1999,9 @@ func (m *AgentTurnMutation) ResetField(name string) error {
 		return nil
 	case agentturn.FieldPeakInputTokens:
 		m.ResetPeakInputTokens()
+		return nil
+	case agentturn.FieldOfferedTools:
+		m.ResetOfferedTools()
 		return nil
 	}
 	return fmt.Errorf("unknown AgentTurn field %s", name)

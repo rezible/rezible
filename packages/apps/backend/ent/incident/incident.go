@@ -53,6 +53,8 @@ const (
 	FieldResolvedAt = "resolved_at"
 	// FieldDeclaredByID holds the string denoting the declared_by_id field in the database.
 	FieldDeclaredByID = "declared_by_id"
+	// FieldSystemAnalysisID holds the string denoting the system_analysis_id field in the database.
+	FieldSystemAnalysisID = "system_analysis_id"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeSeverity holds the string denoting the severity edge name in mutations.
@@ -61,6 +63,10 @@ const (
 	EdgeType = "type"
 	// EdgeDeclaredBy holds the string denoting the declared_by edge name in mutations.
 	EdgeDeclaredBy = "declared_by"
+	// EdgeSystemAnalysis holds the string denoting the system_analysis edge name in mutations.
+	EdgeSystemAnalysis = "system_analysis"
+	// EdgeChanges holds the string denoting the changes edge name in mutations.
+	EdgeChanges = "changes"
 	// EdgeMilestones holds the string denoting the milestones edge name in mutations.
 	EdgeMilestones = "milestones"
 	// EdgeRetrospective holds the string denoting the retrospective edge name in mutations.
@@ -113,6 +119,20 @@ const (
 	DeclaredByInverseTable = "users"
 	// DeclaredByColumn is the table column denoting the declared_by relation/edge.
 	DeclaredByColumn = "declared_by_id"
+	// SystemAnalysisTable is the table that holds the system_analysis relation/edge.
+	SystemAnalysisTable = "incidents"
+	// SystemAnalysisInverseTable is the table name for the SystemAnalysis entity.
+	// It exists in this package in order to avoid circular dependency with the "systemanalysis" package.
+	SystemAnalysisInverseTable = "system_analyses"
+	// SystemAnalysisColumn is the table column denoting the system_analysis relation/edge.
+	SystemAnalysisColumn = "system_analysis_id"
+	// ChangesTable is the table that holds the changes relation/edge.
+	ChangesTable = "incident_changes"
+	// ChangesInverseTable is the table name for the IncidentChange entity.
+	// It exists in this package in order to avoid circular dependency with the "incidentchange" package.
+	ChangesInverseTable = "incident_changes"
+	// ChangesColumn is the table column denoting the changes relation/edge.
+	ChangesColumn = "incident_id"
 	// MilestonesTable is the table that holds the milestones relation/edge.
 	MilestonesTable = "incident_milestones"
 	// MilestonesInverseTable is the table name for the IncidentMilestone entity.
@@ -202,6 +222,7 @@ var Columns = []string{
 	FieldResponseState,
 	FieldResolvedAt,
 	FieldDeclaredByID,
+	FieldSystemAnalysisID,
 }
 
 var (
@@ -381,6 +402,11 @@ func ByDeclaredByID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldDeclaredByID, opts...).ToFunc()
 }
 
+// BySystemAnalysisID orders the results by the system_analysis_id field.
+func BySystemAnalysisID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSystemAnalysisID, opts...).ToFunc()
+}
+
 // ByTenantField orders the results by tenant field.
 func ByTenantField(field string, opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
@@ -406,6 +432,27 @@ func ByTypeField(field string, opts ...sql.OrderTermOption) OrderOption {
 func ByDeclaredByField(field string, opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
 		sqlgraph.OrderByNeighborTerms(s, newDeclaredByStep(), sql.OrderByField(field, opts...))
+	}
+}
+
+// BySystemAnalysisField orders the results by system_analysis field.
+func BySystemAnalysisField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newSystemAnalysisStep(), sql.OrderByField(field, opts...))
+	}
+}
+
+// ByChangesCount orders the results by changes count.
+func ByChangesCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newChangesStep(), opts...)
+	}
+}
+
+// ByChanges orders the results by changes terms.
+func ByChanges(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newChangesStep(), append([]sql.OrderTerm{term}, terms...)...)
 	}
 }
 
@@ -581,6 +628,20 @@ func newDeclaredByStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(DeclaredByInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.M2O, false, DeclaredByTable, DeclaredByColumn),
+	)
+}
+func newSystemAnalysisStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(SystemAnalysisInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2O, true, SystemAnalysisTable, SystemAnalysisColumn),
+	)
+}
+func newChangesStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(ChangesInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, true, ChangesTable, ChangesColumn),
 	)
 }
 func newMilestonesStep() *sqlgraph.Step {

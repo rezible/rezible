@@ -21,9 +21,9 @@ type Service struct {
 
 // Shutdown flushes and stops the exporters.
 func (s *Service) Shutdown(ctx context.Context) error {
-	var err error
+	var shutdownErr error
 	for i := len(s.shutdownFns) - 1; i >= 0; i-- {
-		err = errors.Join(err, s.shutdownFns[i](ctx))
+		shutdownErr = errors.Join(shutdownErr, s.shutdownFns[i](ctx))
 	}
-	return err
+	return shutdownErr
 }

@@ -8,8 +8,11 @@ import (
 	"github.com/google/uuid"
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/ent/incident"
 	"github.com/rezible/rezible/ent/integration"
+	"github.com/rezible/rezible/ent/situation"
 	slackintegration "github.com/rezible/rezible/internal/integrations/slack"
+	"github.com/rezible/rezible/pkg/frontend"
 	"github.com/rezible/rezible/pkg/messages"
 	"github.com/riverqueue/river"
 	"github.com/slack-go/slack"
@@ -18,21 +21,25 @@ import (
 
 type App struct {
 	cfg        rez.Config
+	links      frontend.Links
 	db         rez.Database
 	jobs       rez.JobService
 	orgs       rez.OrganizationService
 	incidents  rez.IncidentDetailsService
 	management rez.IncidentManagementService
+	briefs     rez.IncidentBriefService
 }
 
-func MakeApp(cfg rez.Config, db rez.Database, js rez.JobService, orgs rez.OrganizationService, incidents rez.IncidentDetailsService, management rez.IncidentManagementService) *App {
+func MakeApp(cfg rez.Config, links frontend.Links, db rez.Database, js rez.JobService, orgs rez.OrganizationService, incidents rez.IncidentDetailsService, management rez.IncidentManagementService, briefs rez.IncidentBriefService) *App {
 	return &App{
 		cfg:        cfg,
+		links:      links,
 		db:         db,
 		jobs:       js,
 		orgs:       orgs,
 		incidents:  incidents,
 		management: management,
+		briefs:     briefs,
 	}
 }
 
@@ -48,6 +55,8 @@ func (a *App) MakeMessageHandlers() []rez.MessageEventHandler {
 	return []rez.MessageEventHandler{
 		messages.NewEventHandler("slack.incidents.updated", a.onIncidentUpdated),
 		messages.NewEventHandler("slack.incidents.milestone_updated", a.onIncidentMilestoneUpdated),
+		messages.NewEventHandler("slack.incidents.situation_updated", a.onSituationUpdated),
+		messages.NewEventHandler("slack.incidents.outcome_verification_changed", a.onOutcomeVerificationChanged),
 	}
 }
 
@@ -136,6 +145,48 @@ func (a *App) onIncidentMilestoneUpdated(ctx context.Context, ev *rez.EventOnInc
 		return fmt.Errorf("insert incident milestone message job: %w", insertErr)
 	}
 	return a.insertChannelSync(ctx, ev.IncidentId)
+}
+
+// onSituationUpdated schedules a sync of each response channel whose incident the situation is linked to, since
+// the incident's brief shows what is known about it.
+func (a *App) onSituationUpdated(ctx context.Context, ev *rez.EventOnSituationUpdated) error {
+	return a.syncSituationIncidents(ctx, ev.SituationID)
+}
+
+// onOutcomeVerificationChanged schedules a sync of the channels of the incidents the verified situation is
+// linked to, since the brief shows its recovery. The sync announces nothing, so it
+// cannot trigger another.
+func (a *App) onOutcomeVerificationChanged(ctx context.Context, ev *rez.EventOnOutcomeVerificationChanged) error {
+	verification, getErr := a.db.Client(ctx).OutcomeVerification.Get(ctx, ev.OutcomeVerificationID)
+	if getErr != nil {
+		if ent.IsNotFound(getErr) {
+			return nil
+		}
+		return fmt.Errorf("get outcome verification: %w", getErr)
+	}
+	if verification.SituationID == nil {
+		return nil
+	}
+	return a.syncSituationIncidents(ctx, *verification.SituationID)
+}
+
+// syncSituationIncidents schedules a sync of each response channel whose incident the situation is linked to.
+func (a *App) syncSituationIncidents(ctx context.Context, situationID uuid.UUID) error {
+	queryIncidents := a.db.Client(ctx).Incident.Query().
+		Where(
+			incident.HasSituationsWith(situation.ID(situationID)),
+			incident.ChatChannelIDNEQ(""),
+		)
+	incidentIDs, queryErr := queryIncidents.IDs(ctx)
+	if queryErr != nil {
+		return fmt.Errorf("query incidents of situation: %w", queryErr)
+	}
+	for _, incidentID := range incidentIDs {
+		if syncErr := a.insertChannelSync(ctx, incidentID); syncErr != nil {
+			return syncErr
+		}
+	}
+	return nil
 }
 
 func (a *App) insertChannelSync(ctx context.Context, incidentID uuid.UUID) error {

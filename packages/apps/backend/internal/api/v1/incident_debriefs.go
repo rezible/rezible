@@ -2,7 +2,6 @@ package apiv1
 
 import (
 	"context"
-	"log/slog"
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
@@ -60,18 +59,17 @@ func (h *incidentDebriefsHandler) UpdateIncidentDebrief(ctx context.Context, req
 	var resp oapi.UpdateIncidentDebriefResponse
 
 	status := request.Body.Attributes.Status
-	slog.Debug("update", "status", status)
 
 	var debrief *ent.IncidentDebrief
-	var err error
+	var updateErr error
 	if status == "started" {
-		debrief, err = h.debriefs.StartDebrief(ctx, request.Id)
+		debrief, updateErr = h.debriefs.StartDebrief(ctx, request.Id)
 	} else if status == "completed" {
-		debrief, err = h.debriefs.CompleteDebrief(ctx, request.Id)
+		debrief, updateErr = h.debriefs.CompleteDebrief(ctx, request.Id)
 	}
 
-	if debrief == nil || err != nil {
-		return nil, oapi.Error(ctx, "update failed", err)
+	if debrief == nil || updateErr != nil {
+		return nil, oapi.Error(ctx, "update failed", updateErr)
 	}
 
 	resp.Body.Data = oapi.IncidentDebriefFromEnt(debrief)

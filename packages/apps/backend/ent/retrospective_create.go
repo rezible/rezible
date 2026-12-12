@@ -18,7 +18,6 @@ import (
 	"github.com/rezible/rezible/ent/incident"
 	"github.com/rezible/rezible/ent/retrospective"
 	"github.com/rezible/rezible/ent/review"
-	"github.com/rezible/rezible/ent/systemanalysis"
 	"github.com/rezible/rezible/ent/tenant"
 	"github.com/rezible/rezible/ent/user"
 )
@@ -46,12 +45,6 @@ func (_c *RetrospectiveCreate) SetIncidentID(v uuid.UUID) *RetrospectiveCreate {
 // SetDocumentID sets the "document_id" field.
 func (_c *RetrospectiveCreate) SetDocumentID(v uuid.UUID) *RetrospectiveCreate {
 	_c.mutation.SetDocumentID(v)
-	return _c
-}
-
-// SetSystemAnalysisID sets the "system_analysis_id" field.
-func (_c *RetrospectiveCreate) SetSystemAnalysisID(v uuid.UUID) *RetrospectiveCreate {
-	_c.mutation.SetSystemAnalysisID(v)
 	return _c
 }
 
@@ -186,11 +179,6 @@ func (_c *RetrospectiveCreate) AddReviews(v ...*Review) *RetrospectiveCreate {
 	return _c.AddReviewIDs(ids...)
 }
 
-// SetSystemAnalysis sets the "system_analysis" edge to the SystemAnalysis entity.
-func (_c *RetrospectiveCreate) SetSystemAnalysis(v *SystemAnalysis) *RetrospectiveCreate {
-	return _c.SetSystemAnalysisID(v.ID)
-}
-
 // Mutation returns the RetrospectiveMutation object of the builder.
 func (_c *RetrospectiveCreate) Mutation() *RetrospectiveMutation {
 	return _c.mutation
@@ -249,9 +237,6 @@ func (_c *RetrospectiveCreate) check() error {
 	if _, ok := _c.mutation.DocumentID(); !ok {
 		return &ValidationError{Name: "document_id", err: errors.New(`ent: missing required field "Retrospective.document_id"`)}
 	}
-	if _, ok := _c.mutation.SystemAnalysisID(); !ok {
-		return &ValidationError{Name: "system_analysis_id", err: errors.New(`ent: missing required field "Retrospective.system_analysis_id"`)}
-	}
 	if _, ok := _c.mutation.State(); !ok {
 		return &ValidationError{Name: "state", err: errors.New(`ent: missing required field "Retrospective.state"`)}
 	}
@@ -268,9 +253,6 @@ func (_c *RetrospectiveCreate) check() error {
 	}
 	if len(_c.mutation.DocumentIDs()) == 0 {
 		return &ValidationError{Name: "document", err: errors.New(`ent: missing required edge "Retrospective.document"`)}
-	}
-	if len(_c.mutation.SystemAnalysisIDs()) == 0 {
-		return &ValidationError{Name: "system_analysis", err: errors.New(`ent: missing required edge "Retrospective.system_analysis"`)}
 	}
 	return nil
 }
@@ -445,24 +427,6 @@ func (_c *RetrospectiveCreate) createSpec() (*Retrospective, *sqlgraph.CreateSpe
 		}
 		_spec.Edges = append(_spec.Edges, edge)
 	}
-	if nodes := _c.mutation.SystemAnalysisIDs(); len(nodes) > 0 {
-		edge := &sqlgraph.EdgeSpec{
-			Rel:     sqlgraph.M2O,
-			Inverse: false,
-			Table:   retrospective.SystemAnalysisTable,
-			Columns: []string{retrospective.SystemAnalysisColumn},
-			Bidi:    false,
-			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(systemanalysis.FieldID, field.TypeUUID),
-			},
-		}
-		edge.Schema = _c.schemaConfig.Retrospective
-		for _, k := range nodes {
-			edge.Target.Nodes = append(edge.Target.Nodes, k)
-		}
-		_node.SystemAnalysisID = nodes[0]
-		_spec.Edges = append(_spec.Edges, edge)
-	}
 	return _node, _spec
 }
 
@@ -536,18 +500,6 @@ func (u *RetrospectiveUpsert) SetDocumentID(v uuid.UUID) *RetrospectiveUpsert {
 // UpdateDocumentID sets the "document_id" field to the value that was provided on create.
 func (u *RetrospectiveUpsert) UpdateDocumentID() *RetrospectiveUpsert {
 	u.SetExcluded(retrospective.FieldDocumentID)
-	return u
-}
-
-// SetSystemAnalysisID sets the "system_analysis_id" field.
-func (u *RetrospectiveUpsert) SetSystemAnalysisID(v uuid.UUID) *RetrospectiveUpsert {
-	u.Set(retrospective.FieldSystemAnalysisID, v)
-	return u
-}
-
-// UpdateSystemAnalysisID sets the "system_analysis_id" field to the value that was provided on create.
-func (u *RetrospectiveUpsert) UpdateSystemAnalysisID() *RetrospectiveUpsert {
-	u.SetExcluded(retrospective.FieldSystemAnalysisID)
 	return u
 }
 
@@ -711,20 +663,6 @@ func (u *RetrospectiveUpsertOne) SetDocumentID(v uuid.UUID) *RetrospectiveUpsert
 func (u *RetrospectiveUpsertOne) UpdateDocumentID() *RetrospectiveUpsertOne {
 	return u.Update(func(s *RetrospectiveUpsert) {
 		s.UpdateDocumentID()
-	})
-}
-
-// SetSystemAnalysisID sets the "system_analysis_id" field.
-func (u *RetrospectiveUpsertOne) SetSystemAnalysisID(v uuid.UUID) *RetrospectiveUpsertOne {
-	return u.Update(func(s *RetrospectiveUpsert) {
-		s.SetSystemAnalysisID(v)
-	})
-}
-
-// UpdateSystemAnalysisID sets the "system_analysis_id" field to the value that was provided on create.
-func (u *RetrospectiveUpsertOne) UpdateSystemAnalysisID() *RetrospectiveUpsertOne {
-	return u.Update(func(s *RetrospectiveUpsert) {
-		s.UpdateSystemAnalysisID()
 	})
 }
 
@@ -1069,20 +1007,6 @@ func (u *RetrospectiveUpsertBulk) SetDocumentID(v uuid.UUID) *RetrospectiveUpser
 func (u *RetrospectiveUpsertBulk) UpdateDocumentID() *RetrospectiveUpsertBulk {
 	return u.Update(func(s *RetrospectiveUpsert) {
 		s.UpdateDocumentID()
-	})
-}
-
-// SetSystemAnalysisID sets the "system_analysis_id" field.
-func (u *RetrospectiveUpsertBulk) SetSystemAnalysisID(v uuid.UUID) *RetrospectiveUpsertBulk {
-	return u.Update(func(s *RetrospectiveUpsert) {
-		s.SetSystemAnalysisID(v)
-	})
-}
-
-// UpdateSystemAnalysisID sets the "system_analysis_id" field to the value that was provided on create.
-func (u *RetrospectiveUpsertBulk) UpdateSystemAnalysisID() *RetrospectiveUpsertBulk {
-	return u.Update(func(s *RetrospectiveUpsert) {
-		s.UpdateSystemAnalysisID()
 	})
 }
 

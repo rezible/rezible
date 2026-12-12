@@ -11,6 +11,7 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/ent/incident"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	kev "github.com/rezible/rezible/ent/knowledgeevidence"
 	knr "github.com/rezible/rezible/ent/knowledgerelationship"
@@ -503,12 +504,14 @@ func (s *SystemAnalysisServiceSuite) TestSetSystemAnalysisEntryCreatesSubjectsAt
 	s.Equal(2, second.Sequence)
 }
 
-// closeReview attaches a retrospective that closed secondsAgo by the database clock.
+// closeReview attaches a resolved incident whose retrospective closed secondsAgo by the database clock.
 func (s *SystemAnalysisServiceSuite) closeReview(ctx context.Context, tdb rez.Database, analysisID uuid.UUID, secondsAgo int) {
 	client := tdb.Client(ctx)
 	createIncident := client.Incident.Create().
+		SetSystemAnalysisID(analysisID).
 		SetNumber(1).
-		SetTitle("Checkout outage")
+		SetTitle("Checkout outage").
+		SetResponseState(incident.ResponseStateResolved)
 	inc, incidentErr := createIncident.Save(ctx)
 	s.Require().NoError(incidentErr)
 	doc, documentErr := client.Document.Create().SetContent([]byte{}).Save(ctx)
@@ -516,7 +519,6 @@ func (s *SystemAnalysisServiceSuite) closeReview(ctx context.Context, tdb rez.Da
 	createRetro := client.Retrospective.Create().
 		SetIncidentID(inc.ID).
 		SetDocumentID(doc.ID).
-		SetSystemAnalysisID(analysisID).
 		SetState(retrospective.StateClosed).
 		SetClosedAt(time.Now())
 	retro, retroErr := createRetro.Save(ctx)

@@ -9,6 +9,7 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/pkg/integrations"
 )
 
 func (i *Integration) MakeProviderEventQuerier(intg *ent.Integration) (rez.ProviderEventQuerier, error) {
@@ -33,16 +34,23 @@ func (q *eventQuerier) QueryProviderEvents(ctx context.Context, cursors rez.Prov
 			yield(nil, alertsErr)
 			return
 		}
+		deployments, deploymentsErr := q.scopedDeployments(ctx)
+		if deploymentsErr != nil {
+			yield(nil, deploymentsErr)
+			return
+		}
+		codeChanges := demoCodeChangeEventsAt(q.ii.intg.CreatedAt)
 		pullFuncs := []func() bool{
 			makeEventPuller(cursors, yield, sourceUsers, demoUserEvents),
 			makeEventPuller(cursors, yield, sourceTeams, demoTeamEvents),
 			makeEventPuller(cursors, yield, sourceTeamMembers, demoTeamMembershipEvents),
 			makeEventPuller(cursors, yield, sourceCodeRepos, demoCodeRepositoryEvents),
-			makeEventPuller(cursors, yield, sourceCodeChanges, demoCodeChangeEvents),
+			makeEventPuller(cursors, yield, sourceCodeChanges, codeChanges),
 			makeEventPuller(cursors, yield, sourceAlerts, alerts),
 			makeEventPuller(cursors, yield, sourceIncidents, demoIncidentEvents),
 			makeEventPuller(cursors, yield, sourceTopology, demoComponents),
 			makeEventPuller(cursors, yield, sourceTopology, demoRelationships),
+			makeEventPuller(cursors, yield, sourceDeployments, deployments),
 		}
 		for _, pullFunc := range pullFuncs {
 			if !pullFunc() {
@@ -69,9 +77,26 @@ func (q *eventQuerier) scopedAlerts(ctx context.Context) ([]alertObservedPayload
 	return alerts, nil
 }
 
+// scopedDeployments are the demo deployment reports, each in the environment scope its environment label resolves to.
+func (q *eventQuerier) scopedDeployments(ctx context.Context) ([]deploymentObservedPayload, error) {
+	deployments := demoDeploymentEventsAt(q.ii.intg.CreatedAt)
+	reported := make([]rez.ReportedEnvironmentScope, len(deployments))
+	for i, deployment := range deployments {
+		reported[i] = deployment.reportedEnvironmentScope()
+	}
+	envScopes, resolveErr := q.environments.ResolveEnvironmentScopes(ctx, q.ii.intg.ID, reported)
+	if resolveErr != nil {
+		return nil, fmt.Errorf("resolve demo deployment environment scopes: %w", resolveErr)
+	}
+	for i := range deployments {
+		deployments[i].EnvironmentScope = envScopes[i]
+	}
+	return deployments, nil
+}
+
 func makeEventPuller[P demoEventPayload](cursors rez.ProviderEventSourceCursors, yield func(*rez.ProviderEventQueryResult, error) bool, source string, payloads []P) func() bool {
 	return func() bool {
-		if cursor, shouldQuery := cursors.GetForSource(source); shouldQuery {
+		if cursor, shouldQuery := integrations.SourceCursor(cursors, source); shouldQuery {
 			for ev, evErr := range pullPayloadEvents(source, payloads, cursor) {
 				if !yield(ev, evErr) {
 					return false

@@ -54,7 +54,7 @@ type alertServiceFixture struct {
 }
 
 func (s *AlertServiceSuite) newFixture(tdb rez.Database) *alertServiceFixture {
-	knowledge, knowledgeErr := NewKnowledgeGraphIngestionService(tdb, discardedObservationNotices{})
+	knowledge, knowledgeErr := NewKnowledgeGraphIngestionService(tdb, discardedObservationNotices{}, mergingChangePoints(tdb))
 	s.Require().NoError(knowledgeErr)
 	h := &alertServiceFixture{clock: test.NewClock(alertTestStart), knowledge: knowledge}
 	jobService := mocks.NewMockJobService(s.T())
@@ -567,7 +567,7 @@ func (s *AlertServiceSuite) TestDefinitionOwnsOneObservationSource() {
 	s.Require().NoError(sourcesErr)
 	s.Len(sources, 2, "each definition has one source")
 	for _, source := range sources {
-		s.Equal(schematypes.ObservationSourceKindAlertDefinition, source.Kind())
+		s.Equal(ent.ObservationSourceKindAlertDefinition, source.Kind())
 		s.Equal(obsrc.AttentionLevelDefault, source.AttentionLevel)
 		s.Nil(source.AttentionSetAt)
 	}

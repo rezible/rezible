@@ -22,6 +22,7 @@ import (
 	"github.com/rezible/rezible/ent/situationnotice"
 	"github.com/rezible/rezible/ent/situationobservation"
 	"github.com/rezible/rezible/ent/situationobservationgroup"
+	"github.com/rezible/rezible/ent/systemanalysis"
 	"github.com/rezible/rezible/ent/tenant"
 )
 
@@ -203,6 +204,20 @@ func (_c *SituationCreate) SetNillableInvestigationID(v *uuid.UUID) *SituationCr
 	return _c
 }
 
+// SetSystemAnalysisID sets the "system_analysis_id" field.
+func (_c *SituationCreate) SetSystemAnalysisID(v uuid.UUID) *SituationCreate {
+	_c.mutation.SetSystemAnalysisID(v)
+	return _c
+}
+
+// SetNillableSystemAnalysisID sets the "system_analysis_id" field if the given value is not nil.
+func (_c *SituationCreate) SetNillableSystemAnalysisID(v *uuid.UUID) *SituationCreate {
+	if v != nil {
+		_c.SetSystemAnalysisID(*v)
+	}
+	return _c
+}
+
 // SetInvestigationNotStartedReason sets the "investigation_not_started_reason" field.
 func (_c *SituationCreate) SetInvestigationNotStartedReason(v situation.InvestigationNotStartedReason) *SituationCreate {
 	_c.mutation.SetInvestigationNotStartedReason(v)
@@ -227,6 +242,20 @@ func (_c *SituationCreate) SetMergedIntoID(v uuid.UUID) *SituationCreate {
 func (_c *SituationCreate) SetNillableMergedIntoID(v *uuid.UUID) *SituationCreate {
 	if v != nil {
 		_c.SetMergedIntoID(*v)
+	}
+	return _c
+}
+
+// SetDeclaredIncidentID sets the "declared_incident_id" field.
+func (_c *SituationCreate) SetDeclaredIncidentID(v uuid.UUID) *SituationCreate {
+	_c.mutation.SetDeclaredIncidentID(v)
+	return _c
+}
+
+// SetNillableDeclaredIncidentID sets the "declared_incident_id" field if the given value is not nil.
+func (_c *SituationCreate) SetNillableDeclaredIncidentID(v *uuid.UUID) *SituationCreate {
+	if v != nil {
+		_c.SetDeclaredIncidentID(*v)
 	}
 	return _c
 }
@@ -258,6 +287,11 @@ func (_c *SituationCreate) SetEnvironment(v *Environment) *SituationCreate {
 // SetInvestigation sets the "investigation" edge to the Investigation entity.
 func (_c *SituationCreate) SetInvestigation(v *Investigation) *SituationCreate {
 	return _c.SetInvestigationID(v.ID)
+}
+
+// SetSystemAnalysis sets the "system_analysis" edge to the SystemAnalysis entity.
+func (_c *SituationCreate) SetSystemAnalysis(v *SystemAnalysis) *SituationCreate {
+	return _c.SetSystemAnalysisID(v.ID)
 }
 
 // AddObservationGroupIDs adds the "observation_groups" edge to the SituationObservationGroup entity by IDs.
@@ -368,6 +402,11 @@ func (_c *SituationCreate) AddMergedSources(v ...*Situation) *SituationCreate {
 		ids[i] = v[i].ID
 	}
 	return _c.AddMergedSourceIDs(ids...)
+}
+
+// SetDeclaredIncident sets the "declared_incident" edge to the Incident entity.
+func (_c *SituationCreate) SetDeclaredIncident(v *Incident) *SituationCreate {
+	return _c.SetDeclaredIncidentID(v.ID)
 }
 
 // Mutation returns the SituationMutation object of the builder.
@@ -628,6 +667,24 @@ func (_c *SituationCreate) createSpec() (*Situation, *sqlgraph.CreateSpec) {
 		_node.InvestigationID = &nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
+	if nodes := _c.mutation.SystemAnalysisIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: true,
+			Table:   situation.SystemAnalysisTable,
+			Columns: []string{situation.SystemAnalysisColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(systemanalysis.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.Situation
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.SystemAnalysisID = &nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
 	if nodes := _c.mutation.ObservationGroupsIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.O2M,
@@ -763,6 +820,24 @@ func (_c *SituationCreate) createSpec() (*Situation, *sqlgraph.CreateSpec) {
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.DeclaredIncidentIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   situation.DeclaredIncidentTable,
+			Columns: []string{situation.DeclaredIncidentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(incident.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.Situation
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.DeclaredIncidentID = &nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	return _node, _spec
@@ -1009,6 +1084,24 @@ func (u *SituationUpsert) ClearInvestigationID() *SituationUpsert {
 	return u
 }
 
+// SetSystemAnalysisID sets the "system_analysis_id" field.
+func (u *SituationUpsert) SetSystemAnalysisID(v uuid.UUID) *SituationUpsert {
+	u.Set(situation.FieldSystemAnalysisID, v)
+	return u
+}
+
+// UpdateSystemAnalysisID sets the "system_analysis_id" field to the value that was provided on create.
+func (u *SituationUpsert) UpdateSystemAnalysisID() *SituationUpsert {
+	u.SetExcluded(situation.FieldSystemAnalysisID)
+	return u
+}
+
+// ClearSystemAnalysisID clears the value of the "system_analysis_id" field.
+func (u *SituationUpsert) ClearSystemAnalysisID() *SituationUpsert {
+	u.SetNull(situation.FieldSystemAnalysisID)
+	return u
+}
+
 // SetInvestigationNotStartedReason sets the "investigation_not_started_reason" field.
 func (u *SituationUpsert) SetInvestigationNotStartedReason(v situation.InvestigationNotStartedReason) *SituationUpsert {
 	u.Set(situation.FieldInvestigationNotStartedReason, v)
@@ -1070,6 +1163,9 @@ func (u *SituationUpsertOne) UpdateNewValues() *SituationUpsertOne {
 		}
 		if _, exists := u.create.mutation.EnvironmentID(); exists {
 			s.SetIgnore(situation.FieldEnvironmentID)
+		}
+		if _, exists := u.create.mutation.DeclaredIncidentID(); exists {
+			s.SetIgnore(situation.FieldDeclaredIncidentID)
 		}
 	}))
 	return u
@@ -1326,6 +1422,27 @@ func (u *SituationUpsertOne) ClearInvestigationID() *SituationUpsertOne {
 	})
 }
 
+// SetSystemAnalysisID sets the "system_analysis_id" field.
+func (u *SituationUpsertOne) SetSystemAnalysisID(v uuid.UUID) *SituationUpsertOne {
+	return u.Update(func(s *SituationUpsert) {
+		s.SetSystemAnalysisID(v)
+	})
+}
+
+// UpdateSystemAnalysisID sets the "system_analysis_id" field to the value that was provided on create.
+func (u *SituationUpsertOne) UpdateSystemAnalysisID() *SituationUpsertOne {
+	return u.Update(func(s *SituationUpsert) {
+		s.UpdateSystemAnalysisID()
+	})
+}
+
+// ClearSystemAnalysisID clears the value of the "system_analysis_id" field.
+func (u *SituationUpsertOne) ClearSystemAnalysisID() *SituationUpsertOne {
+	return u.Update(func(s *SituationUpsert) {
+		s.ClearSystemAnalysisID()
+	})
+}
+
 // SetInvestigationNotStartedReason sets the "investigation_not_started_reason" field.
 func (u *SituationUpsertOne) SetInvestigationNotStartedReason(v situation.InvestigationNotStartedReason) *SituationUpsertOne {
 	return u.Update(func(s *SituationUpsert) {
@@ -1559,6 +1676,9 @@ func (u *SituationUpsertBulk) UpdateNewValues() *SituationUpsertBulk {
 			}
 			if _, exists := b.mutation.EnvironmentID(); exists {
 				s.SetIgnore(situation.FieldEnvironmentID)
+			}
+			if _, exists := b.mutation.DeclaredIncidentID(); exists {
+				s.SetIgnore(situation.FieldDeclaredIncidentID)
 			}
 		}
 	}))
@@ -1813,6 +1933,27 @@ func (u *SituationUpsertBulk) UpdateInvestigationID() *SituationUpsertBulk {
 func (u *SituationUpsertBulk) ClearInvestigationID() *SituationUpsertBulk {
 	return u.Update(func(s *SituationUpsert) {
 		s.ClearInvestigationID()
+	})
+}
+
+// SetSystemAnalysisID sets the "system_analysis_id" field.
+func (u *SituationUpsertBulk) SetSystemAnalysisID(v uuid.UUID) *SituationUpsertBulk {
+	return u.Update(func(s *SituationUpsert) {
+		s.SetSystemAnalysisID(v)
+	})
+}
+
+// UpdateSystemAnalysisID sets the "system_analysis_id" field to the value that was provided on create.
+func (u *SituationUpsertBulk) UpdateSystemAnalysisID() *SituationUpsertBulk {
+	return u.Update(func(s *SituationUpsert) {
+		s.UpdateSystemAnalysisID()
+	})
+}
+
+// ClearSystemAnalysisID clears the value of the "system_analysis_id" field.
+func (u *SituationUpsertBulk) ClearSystemAnalysisID() *SituationUpsertBulk {
+	return u.Update(func(s *SituationUpsert) {
+		s.ClearSystemAnalysisID()
 	})
 }
 

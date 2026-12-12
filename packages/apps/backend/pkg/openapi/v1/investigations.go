@@ -134,9 +134,11 @@ type (
 
 	InvestigationReference struct {
 		Id   uuid.UUID `json:"id"`
-		Kind string    `json:"kind" enum:"knowledge_evidence,provider_read"`
+		Kind string    `json:"kind" enum:"knowledge_evidence,provider_read,operational_learning"`
 		// ProviderRead is the cited provider read; set when Kind is provider_read.
 		ProviderRead *AgentProviderRead `json:"providerRead,omitempty"`
+		// OperationalLearning is the cited learning as it was cited; set when Kind is operational_learning.
+		OperationalLearning *OperationalLearning `json:"operationalLearning,omitempty"`
 	}
 
 	FindingVersionReference struct {
@@ -268,10 +270,18 @@ func investigationReferencesFromEnt(refs ent.InvestigationOutputReferences) []In
 }
 
 func InvestigationReferenceFromEnt(ref *ent.InvestigationOutputReference) InvestigationReference {
-	if ref.AgentProviderReadID == nil {
+	if ref.OperationalLearningID != nil {
+		reference := InvestigationReference{Kind: "operational_learning", Id: *ref.OperationalLearningID}
+		if learning := ref.Edges.OperationalLearning; learning != nil {
+			converted := OperationalLearningFromEnt(learning)
+			reference.OperationalLearning = &converted
+		}
+		return reference
+	}
+	if ref.ProviderReadID == nil {
 		return InvestigationReference{Kind: "knowledge_evidence", Id: *ref.KnowledgeEvidenceID}
 	}
-	reference := InvestigationReference{Kind: "provider_read", Id: *ref.AgentProviderReadID}
+	reference := InvestigationReference{Kind: "provider_read", Id: *ref.ProviderReadID}
 	if read := ref.Edges.ProviderRead; read != nil {
 		providerRead := AgentProviderReadFromEnt(read)
 		reference.ProviderRead = &providerRead

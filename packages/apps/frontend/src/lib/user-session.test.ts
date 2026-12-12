@@ -29,7 +29,9 @@ type SessionQuery = {
 };
 
 function setup(refreshStatus = 204) {
-	const fetchRefresh = mock(async (..._args: Parameters<typeof fetch>) => new Response(null, { status: refreshStatus }));
+	const fetchRefresh = mock(
+		async (..._args: Parameters<typeof fetch>) => new Response(null, { status: refreshStatus })
+	);
 	const query: SessionQuery = runtime.proxy({
 		data: undefined,
 		error: null,
@@ -37,7 +39,7 @@ function setup(refreshStatus = 204) {
 		refetch: mock(async () => {}),
 	});
 	let checkExpiry!: () => void;
-	const page = { route: { id: "/situations" }, url: { pathname: "/situations" } };
+	const page = { route: { id: "/situations" }, url: { pathname: "/situations", search: "" } };
 	const watch = <T>(getter: () => T, callback: (value: T) => void) => {
 		runtime.render_effect(() => {
 			const value = getter();
@@ -60,6 +62,8 @@ function setup(refreshStatus = 204) {
 		"resolve",
 		"setInterval",
 		"fetch",
+		"consumeReturnLocation",
+		"recordReturnLocation",
 		`${stateCode}\nreturn UserSessionState;`
 	)(
 		runtime,
@@ -77,7 +81,9 @@ function setup(refreshStatus = 204) {
 		(callback: () => void) => {
 			checkExpiry = callback;
 		},
-		(...args: Parameters<typeof fetch>) => fetchRefresh(...args)
+		(...args: Parameters<typeof fetch>) => fetchRefresh(...args),
+		() => null,
+		() => {}
 	) as new () => UserSessionState;
 
 	let state!: UserSessionState;
@@ -160,7 +166,10 @@ describe("UserSessionState", () => {
 		checkExpiry();
 		checkExpiry();
 		expect(fetchRefresh).toHaveBeenCalledTimes(1);
-		expect(fetchRefresh.mock.calls[0]).toEqual(["/api/auth/refresh", { method: "POST", credentials: "include" }]);
+		expect(fetchRefresh.mock.calls[0]).toEqual([
+			"/api/auth/refresh",
+			{ method: "POST", credentials: "include" },
+		]);
 		await Promise.resolve();
 		await Promise.resolve();
 		expect(query.refetch).toHaveBeenCalledTimes(1);

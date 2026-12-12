@@ -172,7 +172,7 @@ func (s *DeploymentPresetSuite) TestMapsAReport() {
 			"service.name": "checkout-api",
 		},
 	}
-	s.Equal(expectedService, attrs.Service)
+	s.Equal(&expectedService, attrs.Service)
 	expectedScope := rez.EventEnvironmentScope{
 		Reported: rez.ReportedEnvironmentScope{Environment: "Production", EnvironmentField: "environment"},
 		Resolved: &rez.ResolvedEnvironmentScope{
@@ -323,7 +323,8 @@ func (s *DeploymentPresetSuite) TestDefaultsMissingTimes() {
 
 		_, decoded := s.mapAndProcess(report)
 
-		s.Equal(testReceivedAt, *decoded.Attributes.StartedAt)
+		s.Nil(decoded.Attributes.StartedAt, "an unstated start stays unset, apart from a reported one")
+		s.Equal(testReceivedAt, decoded.Event.OccurredAt, "the receive time is the event's time")
 		s.Nil(decoded.Attributes.FinishedAt)
 	})
 

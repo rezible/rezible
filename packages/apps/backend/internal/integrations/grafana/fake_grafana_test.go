@@ -52,7 +52,10 @@ func newFakeGrafana(t *testing.T) *fakeGrafana {
 
 func (f *fakeGrafana) serve(w http.ResponseWriter, r *http.Request) {
 	f.requests = append(f.requests, r)
-	response, found := f.responses[r.URL.Path]
+	response, found := f.responses[r.URL.Path+"?query="+r.URL.Query().Get("query")]
+	if !found {
+		response, found = f.responses[r.URL.Path]
+	}
 	if !found {
 		f.t.Errorf("unexpected request to %s", r.URL.Path)
 		w.WriteHeader(http.StatusNotFound)
@@ -65,6 +68,11 @@ func (f *fakeGrafana) serve(w http.ResponseWriter, r *http.Request) {
 // respond sets the response for a path under the data source proxy.
 func (f *fakeGrafana) respond(uid, path string, status int, body string) {
 	f.responses["/api/datasources/proxy/uid/"+uid+path] = fakeResponse{status: status, body: body}
+}
+
+// respondToQuery sets the response for a path under the data source proxy when its query parameter is query.
+func (f *fakeGrafana) respondToQuery(uid, path, query string, status int, body string) {
+	f.responses["/api/datasources/proxy/uid/"+uid+path+"?query="+query] = fakeResponse{status: status, body: body}
 }
 
 // onlyRequest returns the single request the fake received.
@@ -124,6 +132,21 @@ func matrixBody(t *testing.T, series ...testSeries) string {
 		result[i] = map[string]any{"metric": s.labels, "values": values}
 	}
 	return successBody(t, map[string]any{"resultType": "matrix", "result": result})
+}
+
+func vectorBody(t *testing.T, series ...map[string]any) string {
+	result := make([]map[string]any, len(series))
+	for i, s := range series {
+		labels := map[string]string{}
+		for name, value := range s {
+			if name != "value" {
+				labels[name] = value.(string)
+			}
+		}
+		value := strconv.FormatFloat(s["value"].(float64), 'f', -1, 64)
+		result[i] = map[string]any{"metric": labels, "value": []any{float64(testEnd.Unix()), value}}
+	}
+	return successBody(t, map[string]any{"resultType": "vector", "result": result})
 }
 
 func labelValuesBody(t *testing.T, values ...string) string {

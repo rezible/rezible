@@ -19,7 +19,11 @@
 	import { useIncidentView } from "../../controller.svelte";
 	import { useIncidentCollaboration } from "../../collaboration.svelte";
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
-	import { emptyReadOnlySectionText, reportSectionPrompt } from "../controller.svelte";
+	import {
+		emptyReadOnlySectionText,
+		reportSectionPrompt,
+		useIncidentReportController,
+	} from "../controller.svelte";
 	import MenuBar from "./MenuBar.svelte";
 	import { watch } from "runed";
 
@@ -33,6 +37,7 @@
 	const collab = useIncidentCollaboration();
 
 	const view = useIncidentView();
+	const report = useIncidentReportController();
 	const isEditable = $derived(!!view.documentAccess?.canEdit && collab.canEdit && collab.initialSynced);
 
 	// TODO: load this
@@ -63,6 +68,7 @@
 	const createEditor = (provider?: HocuspocusProvider) => {
 		if (editor) {
 			if (activeEditor.editor === editor) activeEditor.clear();
+			report.registerEditor(section.field);
 			editor.destroy();
 			editor = undefined;
 		}
@@ -80,6 +86,7 @@
 				activeEditor.set(editor, section.field);
 			},
 		});
+		report.registerEditor(section.field, editor);
 	};
 	watch(() => collab.provider, createEditor);
 	watch(
@@ -91,6 +98,7 @@
 	onMount(() => {
 		return () => {
 			if (!editor) return;
+			report.registerEditor(section.field);
 			if (activeEditor.editor === editor) activeEditor.clear();
 			if (!editor.isDestroyed) editor.destroy();
 		};

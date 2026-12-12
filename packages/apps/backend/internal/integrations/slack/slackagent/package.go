@@ -17,6 +17,8 @@ var Package = do.Package(
 			do.MustInvoke[rez.UserService](i),
 			do.MustInvoke[rez.AiAgentSessionService](i),
 			do.MustInvoke[rez.EventsService](i),
+			do.MustInvoke[rez.SituationService](i),
+			do.MustInvoke[rez.KnowledgeGraphQueryService](i),
 			do.MustInvoke[rezai.AiClassifyAgentThreadResponseWorkflow](i),
 		)
 		return app.MakeIntegration(do.MustInvoke[*slackintegration.AppServiceDependencies](i))

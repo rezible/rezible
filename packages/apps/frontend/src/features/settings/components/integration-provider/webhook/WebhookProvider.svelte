@@ -22,15 +22,20 @@
 		deploymentReportGeneralRules,
 		deploymentStepNotes,
 		githubActionsStep,
-		installedPresetLabel,
-		webhookIntegrationName,
 	} from "./deploymentPreset";
+	import {
+		hasPresetInstalled,
+		installedPresetLabel,
+		installedPresetSender,
+		webhookIntegrationName,
+	} from "./presets";
 	import { WebhookProviderController } from "./webhookProvider.svelte";
 
 	const ctrl = useIntegrationProviderController();
 
 	const installations = $derived(ctrl.integrations.installationsFor(webhookIntegrationName));
 	const hasInstallations = $derived(installations.length > 0);
+	const hasDeploymentInstallations = $derived(hasPresetInstalled(installations, "deployment"));
 	const canInstall = $derived(ctrl.integrations.canInstall(webhookIntegrationName));
 	const pending = $derived(ctrl.installPendingName === webhookIntegrationName);
 	const installError = $derived(ctrl.installErrorFor(webhookIntegrationName));
@@ -78,14 +83,18 @@
 			{installedPresetLabel(installation.attributes.metadata)}
 		</p>
 		<div class="flex flex-col gap-3">
-			<WebhookUrl {installation} {webhookUrls} sender="Your pipelines report deployments" />
+			<WebhookUrl
+				{installation}
+				{webhookUrls}
+				sender={installedPresetSender(installation.attributes.metadata)}
+			/>
 		</div>
 	</div>
 {/snippet}
 
 {#snippet deploymentReference()}
 	<div class="flex flex-col gap-2">
-		<h3 class="text-sm font-medium">Report format</h3>
+		<h3 class="text-sm font-medium">Deployment report format</h3>
 		{#each deploymentReportGeneralRules as rule (rule)}
 			<p class="text-sm text-muted-foreground">{rule}</p>
 		{/each}
@@ -157,10 +166,10 @@
 			{/if}
 		</div>
 
-		{#if hasInstallations}
+		{#if hasDeploymentInstallations}
 			{@render deploymentReference()}
 		{/if}
 	</Card.Content>
 </Card.Root>
 
-<WebhookUrlGenerateDialog {webhookUrls} users="Pipelines" />
+<WebhookUrlGenerateDialog {webhookUrls} users="Senders" />

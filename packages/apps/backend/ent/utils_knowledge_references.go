@@ -59,6 +59,23 @@ func ResolveKnowledgeRelationshipID(ctx context.Context, client *Client, id uuid
 	})
 }
 
+// CanonicalKnowledgeRelationshipID returns the relationship id names, following the redirect a merge left, if any,
+// without locking it. A missing relationship is returned as it is.
+func CanonicalKnowledgeRelationshipID(ctx context.Context, client *Client, id uuid.UUID) (uuid.UUID, error) {
+	return resolveKnowledgeID(id, func(id uuid.UUID) (*uuid.UUID, error) {
+		queryRelationship := client.KnowledgeRelationship.Query().
+			Where(knowledgerelationship.ID(id)).
+			Select(knowledgerelationship.FieldMergedIntoID)
+		relationship, queryErr := queryRelationship.Only(IncludeMerged(ctx))
+		if IsNotFound(queryErr) {
+			return nil, nil
+		} else if queryErr != nil {
+			return nil, queryErr
+		}
+		return relationship.MergedIntoID, nil
+	})
+}
+
 // maxKnowledgeRedirectHops bounds resolveKnowledgeID. Merges keep redirects flat, so a longer chain is corrupt
 // data, a cycle included.
 const maxKnowledgeRedirectHops = 8

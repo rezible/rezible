@@ -128,8 +128,8 @@ func (ms *MessageQueue) Run(ctx context.Context, ready chan<- struct{}) (runErr 
 		case <-runCtx.Done():
 		}
 	}()
-	if err := ms.router.Run(runCtx); err != nil {
-		return fmt.Errorf("message router: %w", err)
+	if runErr := ms.router.Run(runCtx); runErr != nil {
+		return fmt.Errorf("message router: %w", runErr)
 	}
 	return nil
 }
@@ -284,10 +284,10 @@ func (ms *MessageQueue) subscribe(ctx context.Context, handler rez.MessageEventH
 		return fmt.Errorf("subscribe topic %q: %w", topic, subscribeErr)
 	}
 
-	handleMsg := func(msg *message.Message) (err error) {
+	handleMsg := func(msg *message.Message) (handleErr error) {
 		defer func() {
 			if r := recover(); r != nil {
-				err = fmt.Errorf("subscriber handler panic: %v", r)
+				handleErr = fmt.Errorf("subscriber handler panic: %v", r)
 			}
 		}()
 

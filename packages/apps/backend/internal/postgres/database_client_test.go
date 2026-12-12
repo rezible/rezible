@@ -38,20 +38,20 @@ func TestDatabaseClientSuite(t *testing.T) {
 }
 
 func (s *DatabaseClientSuite) createTenant(ctx context.Context, client *ent.Client) error {
-	_, err := client.Tenant.Create().Save(ctx)
-	return err
+	_, createErr := client.Tenant.Create().Save(ctx)
+	return createErr
 }
 
 func (s *DatabaseClientSuite) requireCreateTenant(ctx context.Context, tdb rez.Database) {
 	client := tdb.Client(ctx)
-	_, err := client.Tenant.Create().Save(ctx)
-	s.Require().NoError(err)
+	_, createErr := client.Tenant.Create().Save(ctx)
+	s.Require().NoError(createErr)
 }
 
 func (s *DatabaseClientSuite) tenantCount(ctx context.Context, tdb rez.Database) int {
 	client := tdb.Client(ctx)
-	count, err := client.Tenant.Query().Count(ctx)
-	s.Require().NoError(err)
+	count, countErr := client.Tenant.Query().Count(ctx)
+	s.Require().NoError(countErr)
 	return count
 }
 
@@ -148,8 +148,8 @@ func (s *DatabaseClientSuite) TestNestedWithTxErrorRollsBackOuterTransaction() {
 
 	ctx := execution.NewSystemContext(s.T().Context())
 	before := s.tenantCount(ctx, tdb)
-	err := tdb.WithTx(ctx, outerTx)
-	s.ErrorIs(err, expectedErr)
+	txErr := tdb.WithTx(ctx, outerTx)
+	s.ErrorIs(txErr, expectedErr)
 	s.Equal(before, s.tenantCount(ctx, tdb))
 }
 
@@ -159,17 +159,17 @@ func (s *DatabaseClientSuite) TestWithTxCommitHook() {
 	_, tdb := s.SetupTestDatabase(test.WithFreshDatabase())
 	hook := func(next ent.Committer) ent.Committer {
 		return ent.CommitFunc(func(ctx context.Context, tx *ent.Tx) error {
-			if err := next.Commit(ctx, tx); err != nil {
-				return err
+			if commitErr := next.Commit(ctx, tx); commitErr != nil {
+				return commitErr
 			}
 			committed = true
 			return nil
 		})
 	}
 
-	err := tdb.WithTx(ctx, s.createTenant, ent.WithCommitHook(hook))
+	txErr := tdb.WithTx(ctx, s.createTenant, ent.WithCommitHook(hook))
 
-	s.Require().NoError(err)
+	s.Require().NoError(txErr)
 	s.True(committed)
 }
 
@@ -179,8 +179,8 @@ func (s *DatabaseClientSuite) TestWithTxRollbackHook() {
 	_, tdb := s.SetupTestDatabase(test.WithFreshDatabase())
 	hook := func(next ent.Rollbacker) ent.Rollbacker {
 		return ent.RollbackFunc(func(ctx context.Context, tx *ent.Tx) error {
-			if err := next.Rollback(ctx, tx); err != nil {
-				return err
+			if rollbackErr := next.Rollback(ctx, tx); rollbackErr != nil {
+				return rollbackErr
 			}
 			rolledBack = true
 			return nil
@@ -192,9 +192,9 @@ func (s *DatabaseClientSuite) TestWithTxRollbackHook() {
 		return expectedErr
 	}
 
-	err := tdb.WithTx(ctx, txFn, ent.WithRollbackHook(hook))
+	txErr := tdb.WithTx(ctx, txFn, ent.WithRollbackHook(hook))
 
-	s.ErrorIs(err, expectedErr)
+	s.ErrorIs(txErr, expectedErr)
 	s.True(rolledBack)
 }
 
@@ -218,20 +218,20 @@ func (s *DatabaseClientSuite) TestWithTxRollsBackOnPanic() {
 func (s *DatabaseClientSuite) TestAcquireTxLocksRequiresTransaction() {
 	ctx, tdb := s.SetupTestDatabase(test.WithFreshDatabase())
 
-	err := tdb.AcquireTxLocks(ctx, "test", "a")
+	lockErr := tdb.AcquireTxLocks(ctx, "test", "a")
 
-	s.Require().Error(err)
-	s.Contains(err.Error(), "no active transaction")
+	s.Require().Error(lockErr)
+	s.Contains(lockErr.Error(), "no active transaction")
 }
 
 func (s *DatabaseClientSuite) TestAcquireTxLocksWorksInsideTransaction() {
 	ctx, tdb := s.SetupTestDatabase(test.WithFreshDatabase())
 
-	err := tdb.WithTx(ctx, func(txCtx context.Context, _ *ent.Client) error {
+	txErr := tdb.WithTx(ctx, func(txCtx context.Context, _ *ent.Client) error {
 		return tdb.AcquireTxLocks(txCtx, "test", "b", "a", "a")
 	})
 
-	s.Require().NoError(err)
+	s.Require().NoError(txErr)
 }
 
 func (s *DatabaseClientSuite) TestConcurrentTxLockRequestsWithOppositeInputOrderSucceed() {
@@ -376,6 +376,7 @@ func (s *DatabaseClientSuite) TestWriteReferencingAMissingRowIsNotFound() {
 	s.Require().NoError(ownerErr)
 	existing := s.createTeam(ctx, tdb)
 	createIncident := client.Incident.Create().
+		SetSystemAnalysis(client.SystemAnalysis.Create().SaveX(ctx)).
 		SetNumber(1).
 		SetTitle("incident")
 	incident, incidentErr := createIncident.Save(ctx)
@@ -421,8 +422,8 @@ func (s *DatabaseClientSuite) TestWriteReferencingAnotherTenantsRowIsNotFound() 
 	otherTeam := s.createTeam(otherCtx, tdb)
 	severity := client.IncidentSeverity.Create().SetName("sev").SetRank(1).SaveX(ctx)
 	otherSeverity := otherClient.IncidentSeverity.Create().SetName("sev").SetRank(1).SaveX(otherCtx)
-	incident := client.Incident.Create().SetNumber(1).SetTitle("incident").SaveX(ctx)
-	otherIncident := otherClient.Incident.Create().SetNumber(1).SetTitle("other").SaveX(otherCtx)
+	incident := client.Incident.Create().SetNumber(1).SetTitle("incident").SetSystemAnalysis(client.SystemAnalysis.Create().SaveX(ctx)).SaveX(ctx)
+	otherIncident := otherClient.Incident.Create().SetNumber(1).SetTitle("other").SetSystemAnalysis(otherClient.SystemAnalysis.Create().SaveX(otherCtx)).SaveX(otherCtx)
 	otherRoster := otherClient.OncallRoster.Create().SetName("roster").SetSlug(uuid.NewString()).SaveX(otherCtx)
 
 	setSeverity := client.Incident.UpdateOneID(incident.ID).SetSeverityID(otherSeverity.ID)

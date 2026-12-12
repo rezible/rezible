@@ -1,0 +1,377 @@
+<script lang="ts">
+	import RiCloseLine from "remixicon-svelte/icons/close-line";
+
+	import ErrorAlert from "$components/layout/error-alert/ErrorAlert.svelte";
+	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
+	import StatusBadge from "$components/common/status-badge/StatusBadge.svelte";
+	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
+	import { Button } from "$components/ui/button";
+	import * as Dialog from "$components/ui/dialog";
+	import { Input } from "$components/ui/input";
+	import { Label } from "$components/ui/label";
+	import * as NativeSelect from "$components/ui/native-select";
+	import * as Popover from "$components/ui/popover";
+	import { Skeleton } from "$components/ui/skeleton";
+	import { Spinner } from "$components/ui/spinner";
+	import { Textarea } from "$components/ui/textarea";
+	import WatchDetail from "$features/services/components/watch-detail/WatchDetail.svelte";
+	import { ACTION_KIND_OPTIONS } from "$features/situations/lib/outcomes";
+	import { INCIDENT_CHANGE_ROLE_OPTIONS, type IncidentChangeRole } from "$features/incidents/lib/brief";
+
+	import { IncidentBriefController } from "./brief.svelte";
+
+	const brief = new IncidentBriefController();
+	const actionDraft = $derived(brief.actionDraft);
+</script>
+
+{#snippet changeActions()}
+	<Popover.Root bind:open={brief.planningFix}>
+		<Popover.Trigger>
+			{#snippet child({ props })}
+				<Button {...props} variant="outline" size="sm">Plan a fix</Button>
+			{/snippet}
+		</Popover.Trigger>
+		<Popover.Content class="flex w-80 flex-col gap-2" align="end">
+			<p class="text-sm font-medium">Link an open proposal as the planned fix</p>
+			{#if brief.proposalsLoading}
+				<Skeleton class="h-5 w-full" />
+			{:else if brief.proposals.length}
+				<ul class="flex max-h-64 flex-col gap-1 overflow-y-auto">
+					{#each brief.proposals as proposal (proposal.id)}
+						<li>
+							<Button
+								variant="ghost"
+								size="sm"
+								class="h-auto w-full justify-start py-1 text-left whitespace-normal"
+								onclick={() => brief.planFix(proposal.id)}
+							>
+								#{proposal.attributes.number}
+								{proposal.attributes.title}
+							</Button>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="text-sm text-muted-foreground">No open proposals.</p>
+			{/if}
+		</Popover.Content>
+	</Popover.Root>
+{/snippet}
+
+{#snippet watchToggle(watchId: string)}
+	<Button
+		variant="link"
+		size="inline"
+		class="self-start text-xs"
+		aria-expanded={brief.openWatchId === watchId}
+		onclick={() => brief.toggleWatch(watchId)}
+	>
+		{brief.openWatchId === watchId ? "Hide watch" : "Show watch"}
+	</Button>
+	{#if brief.openWatchId === watchId}
+		{#if brief.openWatchLoading}
+			<Skeleton class="h-16 w-full" />
+		{:else if brief.openWatchFailed}
+			<p role="alert" class="text-sm text-muted-foreground">The watch could not be loaded.</p>
+		{:else if brief.openWatch}
+			<div class="rounded-lg border bg-card p-3">
+				<WatchDetail detail={brief.openWatch} />
+			</div>
+		{/if}
+	{/if}
+{/snippet}
+
+{#snippet actionActions()}
+	<Button variant="outline" size="sm" onclick={brief.openActionDialog}>Record action</Button>
+{/snippet}
+
+{#if brief.briefQuery.isPending}
+	<div class="flex flex-col gap-2" aria-label="Loading resolution brief">
+		<Skeleton class="h-5 w-1/2" />
+		<Skeleton class="h-5 w-2/3" />
+	</div>
+{:else if brief.briefQuery.isError}
+	<div role="alert" class="flex flex-col items-start gap-2 text-sm">
+		<p>The resolution brief could not be loaded.</p>
+		<Button variant="outline" size="sm" onclick={brief.retry}>Retry</Button>
+	</div>
+{:else}
+	<section aria-labelledby="next-checks-title" class="flex flex-col gap-3">
+		<SectionHeading id="next-checks-title" title="Next checks" count={brief.nextChecks.length} />
+		{#if brief.nextChecks.length}
+			<ol class="flex list-decimal flex-col gap-1 pl-5 text-sm">
+				{#each brief.nextChecks as check, index (index)}
+					<li>{check}</li>
+				{/each}
+			</ol>
+		{:else}
+			<p class="text-sm text-muted-foreground">Nothing left to check.</p>
+		{/if}
+	</section>
+
+	<section aria-labelledby="changes-title" class="flex flex-col gap-3">
+		<SectionHeading
+			id="changes-title"
+			title="Changes"
+			count={brief.changes.length}
+			actions={changeActions}
+		/>
+		{#if brief.changes.length}
+			<ul class="divide-y rounded-lg border bg-card">
+				{#each brief.changes as change (change.id)}
+					<li class="flex min-h-12 flex-wrap items-center gap-2 px-4 py-2">
+						<div class="flex min-w-0 flex-1 flex-col">
+							{#if change.href}
+								<a
+									class="truncate text-sm font-medium hover:underline"
+									href={change.href}
+									target="_blank"
+									rel="noreferrer"
+								>
+									{change.label}
+								</a>
+							{:else}
+								<span class="truncate text-sm font-medium">{change.label}</span>
+							{/if}
+							<span class="text-xs text-muted-foreground">{change.roleLabel}</span>
+						</div>
+						<NativeSelect.Root
+							aria-label="Role of {change.label}"
+							value={change.role}
+							disabled={brief.changePending}
+							onchange={(event) =>
+								brief.setRole(change.id, event.currentTarget.value as IncidentChangeRole)}
+						>
+							{#each INCIDENT_CHANGE_ROLE_OPTIONS as option (option.value)}
+								<NativeSelect.Option value={option.value}>{option.label}</NativeSelect.Option>
+							{/each}
+						</NativeSelect.Root>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							aria-label="Unlink {change.label}"
+							disabled={brief.changePending}
+							onclick={() => brief.removeChange(change.id)}
+						>
+							<RiCloseLine />
+						</Button>
+					</li>
+				{/each}
+			</ul>
+		{:else}
+			<p class="text-sm text-muted-foreground">No changes are linked to this incident.</p>
+		{/if}
+		{#if brief.deploymentCandidates.length}
+			<div class="flex flex-col gap-2">
+				<span class="text-xs text-muted-foreground">Deployments around a linked situation</span>
+				<ul class="flex flex-col gap-1">
+					{#each brief.deploymentCandidates as candidate (candidate.changePointId)}
+						<li class="flex flex-wrap items-center gap-2 text-sm">
+							<span class="min-w-0 truncate">{candidate.label}</span>
+							<span class="text-xs text-muted-foreground">
+								· {candidate.timing} · {candidate.situationTitle}
+							</span>
+							<Button
+								variant="link"
+								size="inline"
+								class="text-xs"
+								disabled={brief.changePending}
+								onclick={() => brief.linkDeployment(candidate.changePointId)}
+							>
+								Link as candidate
+							</Button>
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
+	</section>
+
+	{#if brief.pullRequests.length}
+		<section aria-labelledby="shipped-title" class="flex flex-col gap-3">
+			<SectionHeading
+				id="shipped-title"
+				title="Shipped pull requests"
+				count={brief.pullRequests.length}
+			/>
+			<ul class="flex flex-col gap-2">
+				{#each brief.pullRequests as pullRequest (pullRequest.id)}
+					<li class="flex flex-col gap-0.5 text-sm">
+						{#if pullRequest.href}
+							<a
+								class="font-medium wrap-anywhere hover:underline"
+								href={pullRequest.href}
+								target="_blank"
+								rel="noreferrer"
+							>
+								{pullRequest.label}
+							</a>
+						{:else}
+							<span class="font-medium wrap-anywhere">{pullRequest.label}</span>
+						{/if}
+						{#if pullRequest.files.length}
+							<span class="font-mono text-xs text-muted-foreground wrap-anywhere">
+								{pullRequest.files.join(", ")}
+								{#if pullRequest.moreFiles}
+									and {pullRequest.moreFiles} more
+								{/if}
+							</span>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
+	{#if brief.recovery.length || brief.watches.length}
+		<section aria-labelledby="recovery-title" class="flex flex-col gap-3">
+			<SectionHeading id="recovery-title" title="Recovery" />
+			<ul class="flex flex-col gap-3">
+				{#each brief.watches as watch (watch.id)}
+					<li class="flex flex-col gap-1">
+						<div class="flex flex-wrap items-center gap-2 text-sm">
+							<span class="font-medium">Watch · {watch.status}</span>
+							<span class="text-muted-foreground">· {watch.situationTitle}</span>
+						</div>
+						{@render watchToggle(watch.id)}
+					</li>
+				{/each}
+				{#each brief.recovery as row (row.id)}
+					<li class="flex flex-col gap-1">
+						<div class="flex flex-wrap items-center gap-2">
+							<StatusBadge status={row.status} />
+						</div>
+						<p class="text-xs text-muted-foreground">{row.source} · {row.situationTitle}</p>
+						{#if row.summary}
+							<p class="text-sm text-muted-foreground wrap-anywhere">{row.summary}</p>
+						{/if}
+						{#if row.watchId}
+							{@render watchToggle(row.watchId)}
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
+	{#if brief.learnings.length}
+		<section aria-labelledby="learnings-title" class="flex flex-col gap-3">
+			<SectionHeading id="learnings-title" title="Learnings" count={brief.learnings.length} />
+			{#if brief.learningsCut}
+				<p class="text-xs text-muted-foreground">More learnings apply than are listed.</p>
+			{/if}
+			<ul class="flex flex-col gap-2 text-sm">
+				{#each brief.learnings as learning (learning.id)}
+					<li class="max-w-[72ch] wrap-anywhere">{learning.body}</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
+	<section aria-labelledby="incident-actions-title" class="flex flex-col gap-3">
+		<SectionHeading
+			id="incident-actions-title"
+			title="Actions"
+			count={brief.actions.length}
+			actions={actionActions}
+		/>
+		{#if brief.actions.length}
+			<ul aria-label="Actions" class="flex flex-col gap-3">
+				{#each brief.actions as action (action.id)}
+					<li class="flex flex-col gap-1">
+						<span class="text-sm font-medium wrap-anywhere">{action.title}</span>
+						<p class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+							<span>{action.kind}</span>
+							<span aria-hidden="true">·</span>
+							<span>{action.source}</span>
+							<span aria-hidden="true">·</span>
+							<Timestamp value={action.occurredAt} />
+							{#if action.remedial}
+								<span aria-hidden="true">·</span>
+								<span>{action.remedial}</span>
+							{/if}
+						</p>
+					</li>
+				{/each}
+			</ul>
+		{:else}
+			<p class="text-sm text-muted-foreground">No actions have been recorded.</p>
+		{/if}
+	</section>
+{/if}
+
+<Dialog.Root
+	open={!!actionDraft}
+	onOpenChange={(open) => {
+		if (!open) {
+			brief.closeActionDialog();
+		}
+	}}
+>
+	<Dialog.Content class="sm:max-w-[480px]">
+		{#if actionDraft}
+			<form
+				class="flex flex-col gap-4"
+				onsubmit={(event) => {
+					event.preventDefault();
+					brief.submitAction();
+				}}
+			>
+				<Dialog.Header>
+					<Dialog.Title>Record action</Dialog.Title>
+					<Dialog.Description>
+						Record something a responder did during the incident. To credit an action with a
+						situation's recovery, record it on that situation.
+					</Dialog.Description>
+				</Dialog.Header>
+				<div class="flex flex-col gap-2">
+					<Label for="incident-action-title">What was done</Label>
+					<Input
+						id="incident-action-title"
+						maxlength={150}
+						required
+						bind:value={actionDraft.title}
+					/>
+				</div>
+				<div class="grid gap-4 sm:grid-cols-2">
+					<div class="flex flex-col gap-2">
+						<Label for="incident-action-kind">Kind</Label>
+						<NativeSelect.Root id="incident-action-kind" bind:value={actionDraft.kind}>
+							{#each ACTION_KIND_OPTIONS as option (option.value)}
+								<NativeSelect.Option value={option.value}>{option.label}</NativeSelect.Option>
+							{/each}
+						</NativeSelect.Root>
+					</div>
+					<div class="flex flex-col gap-2">
+						<Label for="incident-action-time">When</Label>
+						<Input
+							id="incident-action-time"
+							type="datetime-local"
+							required
+							bind:value={actionDraft.time}
+						/>
+					</div>
+				</div>
+				<div class="flex flex-col gap-2">
+					<Label for="incident-action-body">Details</Label>
+					<Textarea
+						id="incident-action-body"
+						rows={3}
+						placeholder="Optional"
+						bind:value={actionDraft.body}
+					/>
+				</div>
+				<ErrorAlert error={brief.actionError} dismissable={false} />
+				<Dialog.Footer>
+					<Button type="button" variant="ghost" onclick={brief.closeActionDialog}>Cancel</Button>
+					<Button type="submit" disabled={brief.recordPending}>
+						{#if brief.recordPending}
+							<Spinner data-icon="inline-start" />
+						{/if}
+						Record
+					</Button>
+				</Dialog.Footer>
+			</form>
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>

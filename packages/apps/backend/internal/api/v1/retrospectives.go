@@ -10,10 +10,13 @@ import (
 	oapi "github.com/rezible/rezible/pkg/openapi/v1"
 )
 
-type retrospectivesHandler struct{ retros rez.RetrospectiveService }
+type retrospectivesHandler struct {
+	retros rez.RetrospectiveService
+	drafts rez.RetrospectiveDraftService
+}
 
-func newRetrospectivesHandler(retros rez.RetrospectiveService) *retrospectivesHandler {
-	return &retrospectivesHandler{retros: retros}
+func newRetrospectivesHandler(retros rez.RetrospectiveService, drafts rez.RetrospectiveDraftService) *retrospectivesHandler {
+	return &retrospectivesHandler{retros: retros, drafts: drafts}
 }
 
 func (h *retrospectivesHandler) GetRetrospective(ctx context.Context, input *oapi.GetRetrospectiveRequest) (*oapi.GetRetrospectiveResponse, error) {
@@ -116,5 +119,27 @@ func (h *retrospectivesHandler) SkipRetrospective(ctx context.Context, input *oa
 	}
 	var resp oapi.SkipRetrospectiveResponse
 	resp.Body.Data = oapi.RetrospectiveFromEnt(retro)
+	return &resp, nil
+}
+
+func (h *retrospectivesHandler) GetRetrospectiveDraft(ctx context.Context, input *oapi.GetRetrospectiveDraftRequest) (*oapi.GetRetrospectiveDraftResponse, error) {
+	draft, getErr := h.drafts.GetRetrospectiveDraft(ctx, input.Id)
+	if getErr != nil {
+		return nil, oapi.Error(ctx, "failed to get retrospective draft", getErr)
+	}
+	var resp oapi.GetRetrospectiveDraftResponse
+	resp.Body.Data = oapi.RetrospectiveDraftFromRez(draft)
+	return &resp, nil
+}
+
+func (h *retrospectivesHandler) ConfirmRetrospectiveTakeaway(ctx context.Context, input *oapi.ConfirmRetrospectiveTakeawayRequest) (*oapi.ConfirmRetrospectiveTakeawayResponse, error) {
+	attrs := input.Body.Attributes
+	params := rez.ConfirmRetrospectiveTakeawayParams{LearningID: attrs.LearningId, Body: attrs.Body}
+	confirmed, confirmErr := h.drafts.ConfirmRetrospectiveTakeaway(ctx, input.Id, params)
+	if confirmErr != nil {
+		return nil, oapi.Error(ctx, "failed to confirm retrospective takeaway", confirmErr)
+	}
+	var resp oapi.ConfirmRetrospectiveTakeawayResponse
+	resp.Body.Data = oapi.RetrospectiveConfirmedTakeawayFromEnt(confirmed)
 	return &resp, nil
 }

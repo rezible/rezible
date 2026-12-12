@@ -17,6 +17,18 @@ import (
 
 const maxProviderErrorLength = 300 // runes
 
+// errReadTimeout is a read the provider did not answer in time.
+var errReadTimeout = fmt.Errorf("grafana did not respond within %s", integrations.TelemetryReadTimeout)
+
+// statusError is a response Grafana or its data source rejected.
+type statusError struct {
+	message string
+}
+
+func (e *statusError) Error() string {
+	return e.message
+}
+
 // dataSource is one Loki or Prometheus data source reached through Grafana's data source proxy.
 type dataSource struct {
 	kind string // the Grafana data source type, "loki" or "prometheus"
@@ -55,7 +67,7 @@ func (c *client) get(ctx context.Context, ds dataSource, path string, query url.
 	response, doErr := c.http.Do(request)
 	if doErr != nil {
 		if errors.Is(doErr, context.DeadlineExceeded) {
-			return fmt.Errorf("grafana did not respond within %s", integrations.TelemetryReadTimeout)
+			return errReadTimeout
 		}
 		return fmt.Errorf("request grafana: %w", doErr)
 	}
@@ -64,7 +76,7 @@ func (c *client) get(ctx context.Context, ds dataSource, path string, query url.
 	rawBody, readErr := io.ReadAll(io.LimitReader(response.Body, integrations.MaxTelemetryResponseBytes+1))
 	if readErr != nil {
 		if errors.Is(readErr, context.DeadlineExceeded) {
-			return fmt.Errorf("grafana did not respond within %s", integrations.TelemetryReadTimeout)
+			return errReadTimeout
 		}
 		return fmt.Errorf("read grafana response: %w", readErr)
 	}
@@ -92,14 +104,14 @@ func (c *client) responseError(status int, body apiResponse, decodeErr error) er
 		message = body.Message
 	}
 	if decodeErr != nil || message == "" {
-		return fmt.Errorf("grafana responded with status %d", status)
+		return &statusError{message: fmt.Sprintf("grafana responded with status %d", status)}
 	}
 	message = strings.ReplaceAll(message, c.token, "[redacted]")
 	runes := []rune(message)
 	if len(runes) > maxProviderErrorLength {
 		message = string(runes[:maxProviderErrorLength]) + "…"
 	}
-	return fmt.Errorf("grafana responded with status %d: %s", status, message)
+	return &statusError{message: fmt.Sprintf("grafana responded with status %d: %s", status, message)}
 }
 
 type explorePane struct {

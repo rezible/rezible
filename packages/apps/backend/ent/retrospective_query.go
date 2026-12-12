@@ -22,7 +22,6 @@ import (
 	"github.com/rezible/rezible/ent/predicate"
 	"github.com/rezible/rezible/ent/retrospective"
 	"github.com/rezible/rezible/ent/review"
-	"github.com/rezible/rezible/ent/systemanalysis"
 	"github.com/rezible/rezible/ent/tenant"
 	"github.com/rezible/rezible/ent/user"
 )
@@ -41,7 +40,6 @@ type RetrospectiveQuery struct {
 	withDocument          *DocumentQuery
 	withDiscussionThreads *DiscussionThreadQuery
 	withReviews           *ReviewQuery
-	withSystemAnalysis    *SystemAnalysisQuery
 	modifiers             []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
@@ -254,31 +252,6 @@ func (_q *RetrospectiveQuery) QueryReviews() *ReviewQuery {
 	return query
 }
 
-// QuerySystemAnalysis chains the current query on the "system_analysis" edge.
-func (_q *RetrospectiveQuery) QuerySystemAnalysis() *SystemAnalysisQuery {
-	query := (&SystemAnalysisClient{config: _q.config}).Query()
-	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
-		if err := _q.prepareQuery(ctx); err != nil {
-			return nil, err
-		}
-		selector := _q.sqlQuery(ctx)
-		if err := selector.Err(); err != nil {
-			return nil, err
-		}
-		step := sqlgraph.NewStep(
-			sqlgraph.From(retrospective.Table, retrospective.FieldID, selector),
-			sqlgraph.To(systemanalysis.Table, systemanalysis.FieldID),
-			sqlgraph.Edge(sqlgraph.M2O, false, retrospective.SystemAnalysisTable, retrospective.SystemAnalysisColumn),
-		)
-		schemaConfig := _q.schemaConfig
-		step.To.Schema = schemaConfig.SystemAnalysis
-		step.Edge.Schema = schemaConfig.Retrospective
-		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
-		return fromU, nil
-	}
-	return query
-}
-
 // First returns the first Retrospective entity from the query.
 // Returns a *NotFoundError when no Retrospective was found.
 func (_q *RetrospectiveQuery) First(ctx context.Context) (*Retrospective, error) {
@@ -478,7 +451,6 @@ func (_q *RetrospectiveQuery) Clone() *RetrospectiveQuery {
 		withDocument:          _q.withDocument.Clone(),
 		withDiscussionThreads: _q.withDiscussionThreads.Clone(),
 		withReviews:           _q.withReviews.Clone(),
-		withSystemAnalysis:    _q.withSystemAnalysis.Clone(),
 		// clone intermediate query.
 		sql:       _q.sql.Clone(),
 		path:      _q.path,
@@ -560,17 +532,6 @@ func (_q *RetrospectiveQuery) WithReviews(opts ...func(*ReviewQuery)) *Retrospec
 		opt(query)
 	}
 	_q.withReviews = query
-	return _q
-}
-
-// WithSystemAnalysis tells the query-builder to eager-load the nodes that are connected to
-// the "system_analysis" edge. The optional arguments are used to configure the query builder of the edge.
-func (_q *RetrospectiveQuery) WithSystemAnalysis(opts ...func(*SystemAnalysisQuery)) *RetrospectiveQuery {
-	query := (&SystemAnalysisClient{config: _q.config}).Query()
-	for _, opt := range opts {
-		opt(query)
-	}
-	_q.withSystemAnalysis = query
 	return _q
 }
 
@@ -658,7 +619,7 @@ func (_q *RetrospectiveQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([
 	var (
 		nodes       = []*Retrospective{}
 		_spec       = _q.querySpec()
-		loadedTypes = [8]bool{
+		loadedTypes = [7]bool{
 			_q.withTenant != nil,
 			_q.withOwner != nil,
 			_q.withClosedBy != nil,
@@ -666,7 +627,6 @@ func (_q *RetrospectiveQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([
 			_q.withDocument != nil,
 			_q.withDiscussionThreads != nil,
 			_q.withReviews != nil,
-			_q.withSystemAnalysis != nil,
 		}
 	)
 	_spec.ScanValues = func(columns []string) ([]any, error) {
@@ -735,12 +695,6 @@ func (_q *RetrospectiveQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([
 		if err := _q.loadReviews(ctx, query, nodes,
 			func(n *Retrospective) { n.Edges.Reviews = []*Review{} },
 			func(n *Retrospective, e *Review) { n.Edges.Reviews = append(n.Edges.Reviews, e) }); err != nil {
-			return nil, err
-		}
-	}
-	if query := _q.withSystemAnalysis; query != nil {
-		if err := _q.loadSystemAnalysis(ctx, query, nodes, nil,
-			func(n *Retrospective, e *SystemAnalysis) { n.Edges.SystemAnalysis = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -964,35 +918,6 @@ func (_q *RetrospectiveQuery) loadReviews(ctx context.Context, query *ReviewQuer
 	}
 	return nil
 }
-func (_q *RetrospectiveQuery) loadSystemAnalysis(ctx context.Context, query *SystemAnalysisQuery, nodes []*Retrospective, init func(*Retrospective), assign func(*Retrospective, *SystemAnalysis)) error {
-	ids := make([]uuid.UUID, 0, len(nodes))
-	nodeids := make(map[uuid.UUID][]*Retrospective)
-	for i := range nodes {
-		fk := nodes[i].SystemAnalysisID
-		if _, ok := nodeids[fk]; !ok {
-			ids = append(ids, fk)
-		}
-		nodeids[fk] = append(nodeids[fk], nodes[i])
-	}
-	if len(ids) == 0 {
-		return nil
-	}
-	query.Where(systemanalysis.IDIn(ids...))
-	neighbors, err := query.All(ctx)
-	if err != nil {
-		return err
-	}
-	for _, n := range neighbors {
-		nodes, ok := nodeids[n.ID]
-		if !ok {
-			return fmt.Errorf(`unexpected foreign-key "system_analysis_id" returned %v`, n.ID)
-		}
-		for i := range nodes {
-			assign(nodes[i], n)
-		}
-	}
-	return nil
-}
 
 func (_q *RetrospectiveQuery) sqlCount(ctx context.Context) (int, error) {
 	_spec := _q.querySpec()
@@ -1038,9 +963,6 @@ func (_q *RetrospectiveQuery) querySpec() *sqlgraph.QuerySpec {
 		}
 		if _q.withDocument != nil {
 			_spec.Node.AddColumnOnce(retrospective.FieldDocumentID)
-		}
-		if _q.withSystemAnalysis != nil {
-			_spec.Node.AddColumnOnce(retrospective.FieldSystemAnalysisID)
 		}
 	}
 	if ps := _q.predicates; len(ps) > 0 {

@@ -17,15 +17,23 @@ import (
 	"github.com/rezible/rezible/pkg/execution"
 )
 
+// aiAgentInvoker is one agent the catalogue invokes turns of.
+type aiAgentInvoker interface {
+	Config() rez.AiAgentConfig
+	DecodeSessionInput([]byte) (rez.AiInput, error)
+	MakeInitialTurnInput(context.Context, *ent.AgentSession) (*rez.AiAgentTurnInput, error)
+	Invoke(context.Context, rez.InvokeAiAgentTurnParams) (*rez.AiAgentInvocationResult, error)
+}
+
 // AgentCatalogue holds the application's agents, defined on an initialized AiRuntime.
 type AgentCatalogue struct {
 	runtime *AiRuntime
-	agents  map[string]rez.AiAgentInvoker
+	agents  map[string]aiAgentInvoker
 }
 
 // NewAgentCatalogue defines the application's agents. The AI runtime is initialized first because the agents'
 // services can depend on workflows defined on it.
-func NewAgentCatalogue(runtime *AiRuntime, chat *ChatAgent, investigation *InvestigationAgent) (*AgentCatalogue, error) {
+func NewAgentCatalogue(runtime *AiRuntime, chat *ChatAgent, investigation *InvestigationAgent, learningExtractor *LearningExtractorAgent) (*AgentCatalogue, error) {
 	c, catalogueErr := newAgentCatalogue(runtime)
 	if catalogueErr != nil {
 		return nil, catalogueErr
@@ -36,6 +44,9 @@ func NewAgentCatalogue(runtime *AiRuntime, chat *ChatAgent, investigation *Inves
 	if registerErr := c.register(investigation); registerErr != nil {
 		return nil, fmt.Errorf("register investigation agent: %w", registerErr)
 	}
+	if registerErr := c.register(learningExtractor); registerErr != nil {
+		return nil, fmt.Errorf("register learning extractor agent: %w", registerErr)
+	}
 	return c, nil
 }
 
@@ -43,7 +54,7 @@ func newAgentCatalogue(runtime *AiRuntime) (*AgentCatalogue, error) {
 	if runtime.gk == nil {
 		return nil, fmt.Errorf("AI runtime is not initialized")
 	}
-	return &AgentCatalogue{runtime: runtime, agents: make(map[string]rez.AiAgentInvoker)}, nil
+	return &AgentCatalogue{runtime: runtime, agents: make(map[string]aiAgentInvoker)}, nil
 }
 
 func (c *AgentCatalogue) GetConfigs() []rez.AiAgentConfig {
@@ -54,14 +65,14 @@ func (c *AgentCatalogue) GetConfigs() []rez.AiAgentConfig {
 	return agents
 }
 
-func (c *AgentCatalogue) getAgent(name string) (rez.AiAgentInvoker, error) {
+func (c *AgentCatalogue) getAgent(name string) (aiAgentInvoker, error) {
 	if a, ok := c.agents[name]; ok {
 		return a, nil
 	}
 	return nil, fmt.Errorf("agent %q not found", name)
 }
 
-func (c *AgentCatalogue) ValidateSessionInput(name string, input []byte) (rez.ValidatingInput, error) {
+func (c *AgentCatalogue) ValidateSessionInput(name string, input []byte) (rez.AiInput, error) {
 	a, agentErr := c.getAgent(name)
 	if agentErr != nil {
 		return nil, agentErr
@@ -89,7 +100,7 @@ func (c *AgentCatalogue) InvokeAgentTurn(ctx context.Context, params rez.InvokeA
 }
 
 type (
-	agentHarness[SessionInput rez.ValidatingInput, State any] interface {
+	agentHarness[SessionInput rez.AiInput, State any] interface {
 		agentDefinition() rezai.AgentDefinition[SessionInput]
 		makeInitialTurnInput(context.Context, SessionInput) (*rez.AiAgentTurnInput, error)
 		getCustomState(context.Context, *ent.AgentSession) (*State, error)
@@ -97,11 +108,11 @@ type (
 		transformStreamChunk(context.Context, *aix.AgentStreamChunk) (*aix.AgentStreamChunk, error)
 	}
 
-	agentHarnessWithCustomFunc[SessionInput rez.ValidatingInput, State any] interface {
+	agentHarnessWithCustomFunc[SessionInput rez.AiInput, State any] interface {
 		runCustom(context.Context, aix.Responder, *aix.SessionRunner[State], *ai.Hooks) (*aix.AgentResult, error)
 	}
 
-	agentHarnessWithSystemPrompt[SessionInput rez.ValidatingInput, State any] interface {
+	agentHarnessWithSystemPrompt[SessionInput rez.AiInput, State any] interface {
 		makeSystemPrompt(context.Context, SessionInput) (string, error)
 	}
 
@@ -111,7 +122,7 @@ type (
 )
 
 // register defines the agent on the model of its setting, which Init has checked; without one, its turns fail.
-func (c *AgentCatalogue) register[SessionInput rez.ValidatingInput, State any](harness agentHarness[SessionInput, State], mwFuncs ...AgentMiddlewareConstructorFn) error {
+func (c *AgentCatalogue) register[SessionInput rez.AiInput, State any](harness agentHarness[SessionInput, State], mwFuncs ...AgentMiddlewareConstructorFn) error {
 	gk := c.runtime.gk
 	d := harness.agentDefinition()
 	modelName := c.runtime.modelFor(d.Name)
@@ -185,7 +196,7 @@ func (c *AgentCatalogue) register[SessionInput rez.ValidatingInput, State any](h
 	return nil
 }
 
-type wrappedAgent[SessionInput rez.ValidatingInput, State any] struct {
+type wrappedAgent[SessionInput rez.AiInput, State any] struct {
 	agent   *aix.Agent[State]
 	harness agentHarness[SessionInput, State]
 	config  rez.AiAgentConfig
@@ -195,7 +206,7 @@ func (w *wrappedAgent[SessionInput, State]) Config() rez.AiAgentConfig {
 	return w.config
 }
 
-func (w *wrappedAgent[SessionInput, State]) DecodeSessionInput(raw []byte) (rez.ValidatingInput, error) {
+func (w *wrappedAgent[SessionInput, State]) DecodeSessionInput(raw []byte) (rez.AiInput, error) {
 	input, validationErr := w.harness.agentDefinition().DecodeSessionInput(raw)
 	if validationErr != nil {
 		return nil, validationErr

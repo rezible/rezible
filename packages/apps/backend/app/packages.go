@@ -7,6 +7,7 @@ import (
 	"github.com/samber/do/v2"
 
 	rez "github.com/rezible/rezible"
+	"github.com/rezible/rezible/pkg/frontend"
 	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/rezible/rezible/pkg/messages"
@@ -28,6 +29,7 @@ import (
 	"github.com/rezible/rezible/internal/integrations/slack/slackincidents"
 	"github.com/rezible/rezible/internal/integrations/webhook"
 	"github.com/rezible/rezible/internal/koanf"
+	"github.com/rezible/rezible/internal/mcp"
 	"github.com/rezible/rezible/internal/postgres"
 	"github.com/rezible/rezible/internal/postgres/pgtestdb"
 	"github.com/rezible/rezible/internal/postgres/river"
@@ -48,6 +50,7 @@ func applicationPackages(ctx context.Context) Package {
 		eventprojection.Package,
 		evals.Package,
 		integrations.Package,
+		frontend.Package,
 		alertmanager.Package,
 		demoprovider.Package,
 		github.Package,
@@ -58,6 +61,7 @@ func applicationPackages(ctx context.Context) Package {
 		slackincidents.Package,
 		pkgIntegrations,
 		apiv1.Package,
+		mcp.Package,
 		oidc.Package,
 		http.Package,
 		pkgHttpGlue,
@@ -120,16 +124,7 @@ var pkgIntegrations = do.Package(
 	do.Bind[*db.SituationService, demoprovider.ObservationProcessor](),
 
 	do.Lazy(func(i do.Injector) ([]rez.IntegrationDefinition, error) {
-		return []rez.IntegrationDefinition{
-			do.MustInvoke[*alertmanager.Integration](i),
-			do.MustInvoke[*demoprovider.Integration](i),
-			do.MustInvoke[*github.Integration](i),
-			do.MustInvoke[*grafana.Integration](i),
-			do.MustInvoke[*slackagent.Integration](i),
-			do.MustInvoke[*slackincidents.Integration](i),
-			do.MustInvoke[*webhook.Integration](i),
-			do.MustInvoke[*evals.Integration](i),
-		}, nil
+		return integrationDefinitions(i), nil
 	}),
 
 	// Event processors have no dependencies, so the pipeline can be built before the integrations that use it.
@@ -146,8 +141,23 @@ var pkgIntegrations = do.Package(
 	}),
 )
 
+// integrationDefinitions are the integrations the application registers.
+func integrationDefinitions(i do.Injector) []rez.IntegrationDefinition {
+	return []rez.IntegrationDefinition{
+		do.MustInvoke[*alertmanager.Integration](i),
+		do.MustInvoke[*demoprovider.Integration](i),
+		do.MustInvoke[*github.Integration](i),
+		do.MustInvoke[*grafana.Integration](i),
+		do.MustInvoke[*slackagent.Integration](i),
+		do.MustInvoke[*slackincidents.Integration](i),
+		do.MustInvoke[*webhook.Integration](i),
+		do.MustInvoke[*evals.Integration](i),
+	}
+}
+
 var pkgHttpGlue = do.Package(
 	do.Bind[*oidc.UserAuthProvider, http.UserAuthProvider](),
+	do.Bind[*mcp.Server, http.MCPHandler](),
 
 	do.Lazy(func(i do.Injector) (http.WebhookHandlers, error) {
 		return do.MustInvoke[*integrations.Registry](i).GetAvailableWebhookHandlers(), nil

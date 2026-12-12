@@ -44,8 +44,8 @@ func TestExtractIntegrationOptionsFromToken(t *testing.T) {
 		},
 	}
 
-	options, err := intg.makeInstallationTargetOptions(installations)
-	require.NoError(t, err)
+	options, optionsErr := intg.makeInstallationTargetOptions(installations)
+	require.NoError(t, optionsErr)
 	require.Len(t, options, 1)
 	assert.Equal(t, "789", options[0].Config.InstallationTargetRef().ResourceRef)
 	assert.Equal(t, "myorg", options[0].DisplayName)
@@ -54,9 +54,9 @@ func TestExtractIntegrationOptionsFromToken(t *testing.T) {
 func TestExtractIntegrationOptionsFromToken_NoInstallations(t *testing.T) {
 	intg := &Integration{}
 
-	_, err := intg.makeInstallationTargetOptions(nil)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "no valid github app installations")
+	_, optionsErr := intg.makeInstallationTargetOptions(nil)
+	require.Error(t, optionsErr)
+	assert.Contains(t, optionsErr.Error(), "no valid github app installations")
 }
 
 func TestExtractIntegrationOptionsFromToken_MultipleInstallations(t *testing.T) {
@@ -65,8 +65,8 @@ func TestExtractIntegrationOptionsFromToken_MultipleInstallations(t *testing.T) 
 		{ID: new(int64(1)), Account: &github.User{ID: new(int64(101)), Login: new("org-one")}},
 		{ID: new(int64(2)), Account: &github.User{ID: new(int64(102)), Login: new("org-two")}},
 	}
-	options, err := intg.makeInstallationTargetOptions(installations)
-	require.NoError(t, err)
+	options, optionsErr := intg.makeInstallationTargetOptions(installations)
+	require.NoError(t, optionsErr)
 	require.Len(t, options, 2)
 	assert.Equal(t, "101", options[0].Config.InstallationTargetRef().ResourceRef)
 	assert.Equal(t, "102", options[1].Config.InstallationTargetRef().ResourceRef)

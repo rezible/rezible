@@ -43,6 +43,8 @@ type SituationMutation struct {
 	clearedenvironment               bool
 	investigation                    *uuid.UUID
 	clearedinvestigation             bool
+	system_analysis                  *uuid.UUID
+	clearedsystem_analysis           bool
 	observation_groups               map[uuid.UUID]struct{}
 	removedobservation_groups        map[uuid.UUID]struct{}
 	clearedobservation_groups        bool
@@ -66,6 +68,8 @@ type SituationMutation struct {
 	merged_sources                   map[uuid.UUID]struct{}
 	removedmerged_sources            map[uuid.UUID]struct{}
 	clearedmerged_sources            bool
+	declared_incident                *uuid.UUID
+	cleareddeclared_incident         bool
 	done                             bool
 	oldValue                         func(context.Context) (*Situation, error)
 	predicates                       []predicate.Situation
@@ -839,6 +843,55 @@ func (m *SituationMutation) ResetInvestigationID() {
 	delete(m.clearedFields, situation.FieldInvestigationID)
 }
 
+// SetSystemAnalysisID sets the "system_analysis_id" field.
+func (m *SituationMutation) SetSystemAnalysisID(u uuid.UUID) {
+	m.system_analysis = &u
+}
+
+// SystemAnalysisID returns the value of the "system_analysis_id" field in the mutation.
+func (m *SituationMutation) SystemAnalysisID() (r uuid.UUID, exists bool) {
+	v := m.system_analysis
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSystemAnalysisID returns the old "system_analysis_id" field's value of the Situation entity.
+// If the Situation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SituationMutation) OldSystemAnalysisID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSystemAnalysisID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSystemAnalysisID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSystemAnalysisID: %w", err)
+	}
+	return oldValue.SystemAnalysisID, nil
+}
+
+// ClearSystemAnalysisID clears the value of the "system_analysis_id" field.
+func (m *SituationMutation) ClearSystemAnalysisID() {
+	m.system_analysis = nil
+	m.clearedFields[situation.FieldSystemAnalysisID] = struct{}{}
+}
+
+// SystemAnalysisIDCleared returns if the "system_analysis_id" field was cleared in this mutation.
+func (m *SituationMutation) SystemAnalysisIDCleared() bool {
+	_, ok := m.clearedFields[situation.FieldSystemAnalysisID]
+	return ok
+}
+
+// ResetSystemAnalysisID resets all changes to the "system_analysis_id" field.
+func (m *SituationMutation) ResetSystemAnalysisID() {
+	m.system_analysis = nil
+	delete(m.clearedFields, situation.FieldSystemAnalysisID)
+}
+
 // SetInvestigationNotStartedReason sets the "investigation_not_started_reason" field.
 func (m *SituationMutation) SetInvestigationNotStartedReason(snsr situation.InvestigationNotStartedReason) {
 	m.investigation_not_started_reason = &snsr
@@ -937,6 +990,55 @@ func (m *SituationMutation) ResetMergedIntoID() {
 	delete(m.clearedFields, situation.FieldMergedIntoID)
 }
 
+// SetDeclaredIncidentID sets the "declared_incident_id" field.
+func (m *SituationMutation) SetDeclaredIncidentID(u uuid.UUID) {
+	m.declared_incident = &u
+}
+
+// DeclaredIncidentID returns the value of the "declared_incident_id" field in the mutation.
+func (m *SituationMutation) DeclaredIncidentID() (r uuid.UUID, exists bool) {
+	v := m.declared_incident
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDeclaredIncidentID returns the old "declared_incident_id" field's value of the Situation entity.
+// If the Situation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SituationMutation) OldDeclaredIncidentID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDeclaredIncidentID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDeclaredIncidentID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDeclaredIncidentID: %w", err)
+	}
+	return oldValue.DeclaredIncidentID, nil
+}
+
+// ClearDeclaredIncidentID clears the value of the "declared_incident_id" field.
+func (m *SituationMutation) ClearDeclaredIncidentID() {
+	m.declared_incident = nil
+	m.clearedFields[situation.FieldDeclaredIncidentID] = struct{}{}
+}
+
+// DeclaredIncidentIDCleared returns if the "declared_incident_id" field was cleared in this mutation.
+func (m *SituationMutation) DeclaredIncidentIDCleared() bool {
+	_, ok := m.clearedFields[situation.FieldDeclaredIncidentID]
+	return ok
+}
+
+// ResetDeclaredIncidentID resets all changes to the "declared_incident_id" field.
+func (m *SituationMutation) ResetDeclaredIncidentID() {
+	m.declared_incident = nil
+	delete(m.clearedFields, situation.FieldDeclaredIncidentID)
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *SituationMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -1016,6 +1118,33 @@ func (m *SituationMutation) InvestigationIDs() (ids []uuid.UUID) {
 func (m *SituationMutation) ResetInvestigation() {
 	m.investigation = nil
 	m.clearedinvestigation = false
+}
+
+// ClearSystemAnalysis clears the "system_analysis" edge to the SystemAnalysis entity.
+func (m *SituationMutation) ClearSystemAnalysis() {
+	m.clearedsystem_analysis = true
+	m.clearedFields[situation.FieldSystemAnalysisID] = struct{}{}
+}
+
+// SystemAnalysisCleared reports if the "system_analysis" edge to the SystemAnalysis entity was cleared.
+func (m *SituationMutation) SystemAnalysisCleared() bool {
+	return m.SystemAnalysisIDCleared() || m.clearedsystem_analysis
+}
+
+// SystemAnalysisIDs returns the "system_analysis" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// SystemAnalysisID instead. It exists only for internal usage by the builders.
+func (m *SituationMutation) SystemAnalysisIDs() (ids []uuid.UUID) {
+	if id := m.system_analysis; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetSystemAnalysis resets all changes to the "system_analysis" edge.
+func (m *SituationMutation) ResetSystemAnalysis() {
+	m.system_analysis = nil
+	m.clearedsystem_analysis = false
 }
 
 // AddObservationGroupIDs adds the "observation_groups" edge to the SituationObservationGroup entity by ids.
@@ -1423,6 +1552,33 @@ func (m *SituationMutation) ResetMergedSources() {
 	m.removedmerged_sources = nil
 }
 
+// ClearDeclaredIncident clears the "declared_incident" edge to the Incident entity.
+func (m *SituationMutation) ClearDeclaredIncident() {
+	m.cleareddeclared_incident = true
+	m.clearedFields[situation.FieldDeclaredIncidentID] = struct{}{}
+}
+
+// DeclaredIncidentCleared reports if the "declared_incident" edge to the Incident entity was cleared.
+func (m *SituationMutation) DeclaredIncidentCleared() bool {
+	return m.DeclaredIncidentIDCleared() || m.cleareddeclared_incident
+}
+
+// DeclaredIncidentIDs returns the "declared_incident" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// DeclaredIncidentID instead. It exists only for internal usage by the builders.
+func (m *SituationMutation) DeclaredIncidentIDs() (ids []uuid.UUID) {
+	if id := m.declared_incident; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetDeclaredIncident resets all changes to the "declared_incident" edge.
+func (m *SituationMutation) ResetDeclaredIncident() {
+	m.declared_incident = nil
+	m.cleareddeclared_incident = false
+}
+
 // Where appends a list predicates to the SituationMutation builder.
 func (m *SituationMutation) Where(ps ...predicate.Situation) {
 	m.predicates = append(m.predicates, ps...)
@@ -1457,7 +1613,7 @@ func (m *SituationMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *SituationMutation) Fields() []string {
-	fields := make([]string, 0, 17)
+	fields := make([]string, 0, 19)
 	if m.tenant != nil {
 		fields = append(fields, situation.FieldTenantID)
 	}
@@ -1503,11 +1659,17 @@ func (m *SituationMutation) Fields() []string {
 	if m.investigation != nil {
 		fields = append(fields, situation.FieldInvestigationID)
 	}
+	if m.system_analysis != nil {
+		fields = append(fields, situation.FieldSystemAnalysisID)
+	}
 	if m.investigation_not_started_reason != nil {
 		fields = append(fields, situation.FieldInvestigationNotStartedReason)
 	}
 	if m.merged_into != nil {
 		fields = append(fields, situation.FieldMergedIntoID)
+	}
+	if m.declared_incident != nil {
+		fields = append(fields, situation.FieldDeclaredIncidentID)
 	}
 	return fields
 }
@@ -1547,10 +1709,14 @@ func (m *SituationMutation) Field(name string) (ent.Value, bool) {
 		return m.CloseReason()
 	case situation.FieldInvestigationID:
 		return m.InvestigationID()
+	case situation.FieldSystemAnalysisID:
+		return m.SystemAnalysisID()
 	case situation.FieldInvestigationNotStartedReason:
 		return m.InvestigationNotStartedReason()
 	case situation.FieldMergedIntoID:
 		return m.MergedIntoID()
+	case situation.FieldDeclaredIncidentID:
+		return m.DeclaredIncidentID()
 	}
 	return nil, false
 }
@@ -1590,10 +1756,14 @@ func (m *SituationMutation) OldField(ctx context.Context, name string) (ent.Valu
 		return m.OldCloseReason(ctx)
 	case situation.FieldInvestigationID:
 		return m.OldInvestigationID(ctx)
+	case situation.FieldSystemAnalysisID:
+		return m.OldSystemAnalysisID(ctx)
 	case situation.FieldInvestigationNotStartedReason:
 		return m.OldInvestigationNotStartedReason(ctx)
 	case situation.FieldMergedIntoID:
 		return m.OldMergedIntoID(ctx)
+	case situation.FieldDeclaredIncidentID:
+		return m.OldDeclaredIncidentID(ctx)
 	}
 	return nil, fmt.Errorf("unknown Situation field %s", name)
 }
@@ -1708,6 +1878,13 @@ func (m *SituationMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetInvestigationID(v)
 		return nil
+	case situation.FieldSystemAnalysisID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSystemAnalysisID(v)
+		return nil
 	case situation.FieldInvestigationNotStartedReason:
 		v, ok := value.(situation.InvestigationNotStartedReason)
 		if !ok {
@@ -1721,6 +1898,13 @@ func (m *SituationMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetMergedIntoID(v)
+		return nil
+	case situation.FieldDeclaredIncidentID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDeclaredIncidentID(v)
 		return nil
 	}
 	return fmt.Errorf("unknown Situation field %s", name)
@@ -1791,11 +1975,17 @@ func (m *SituationMutation) ClearedFields() []string {
 	if m.FieldCleared(situation.FieldInvestigationID) {
 		fields = append(fields, situation.FieldInvestigationID)
 	}
+	if m.FieldCleared(situation.FieldSystemAnalysisID) {
+		fields = append(fields, situation.FieldSystemAnalysisID)
+	}
 	if m.FieldCleared(situation.FieldInvestigationNotStartedReason) {
 		fields = append(fields, situation.FieldInvestigationNotStartedReason)
 	}
 	if m.FieldCleared(situation.FieldMergedIntoID) {
 		fields = append(fields, situation.FieldMergedIntoID)
+	}
+	if m.FieldCleared(situation.FieldDeclaredIncidentID) {
+		fields = append(fields, situation.FieldDeclaredIncidentID)
 	}
 	return fields
 }
@@ -1835,11 +2025,17 @@ func (m *SituationMutation) ClearField(name string) error {
 	case situation.FieldInvestigationID:
 		m.ClearInvestigationID()
 		return nil
+	case situation.FieldSystemAnalysisID:
+		m.ClearSystemAnalysisID()
+		return nil
 	case situation.FieldInvestigationNotStartedReason:
 		m.ClearInvestigationNotStartedReason()
 		return nil
 	case situation.FieldMergedIntoID:
 		m.ClearMergedIntoID()
+		return nil
+	case situation.FieldDeclaredIncidentID:
+		m.ClearDeclaredIncidentID()
 		return nil
 	}
 	return fmt.Errorf("unknown Situation nullable field %s", name)
@@ -1894,11 +2090,17 @@ func (m *SituationMutation) ResetField(name string) error {
 	case situation.FieldInvestigationID:
 		m.ResetInvestigationID()
 		return nil
+	case situation.FieldSystemAnalysisID:
+		m.ResetSystemAnalysisID()
+		return nil
 	case situation.FieldInvestigationNotStartedReason:
 		m.ResetInvestigationNotStartedReason()
 		return nil
 	case situation.FieldMergedIntoID:
 		m.ResetMergedIntoID()
+		return nil
+	case situation.FieldDeclaredIncidentID:
+		m.ResetDeclaredIncidentID()
 		return nil
 	}
 	return fmt.Errorf("unknown Situation field %s", name)
@@ -1906,7 +2108,7 @@ func (m *SituationMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *SituationMutation) AddedEdges() []string {
-	edges := make([]string, 0, 11)
+	edges := make([]string, 0, 13)
 	if m.tenant != nil {
 		edges = append(edges, situation.EdgeTenant)
 	}
@@ -1915,6 +2117,9 @@ func (m *SituationMutation) AddedEdges() []string {
 	}
 	if m.investigation != nil {
 		edges = append(edges, situation.EdgeInvestigation)
+	}
+	if m.system_analysis != nil {
+		edges = append(edges, situation.EdgeSystemAnalysis)
 	}
 	if m.observation_groups != nil {
 		edges = append(edges, situation.EdgeObservationGroups)
@@ -1940,6 +2145,9 @@ func (m *SituationMutation) AddedEdges() []string {
 	if m.merged_sources != nil {
 		edges = append(edges, situation.EdgeMergedSources)
 	}
+	if m.declared_incident != nil {
+		edges = append(edges, situation.EdgeDeclaredIncident)
+	}
 	return edges
 }
 
@@ -1957,6 +2165,10 @@ func (m *SituationMutation) AddedIDs(name string) []ent.Value {
 		}
 	case situation.EdgeInvestigation:
 		if id := m.investigation; id != nil {
+			return []ent.Value{*id}
+		}
+	case situation.EdgeSystemAnalysis:
+		if id := m.system_analysis; id != nil {
 			return []ent.Value{*id}
 		}
 	case situation.EdgeObservationGroups:
@@ -2005,13 +2217,17 @@ func (m *SituationMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case situation.EdgeDeclaredIncident:
+		if id := m.declared_incident; id != nil {
+			return []ent.Value{*id}
+		}
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *SituationMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 11)
+	edges := make([]string, 0, 13)
 	if m.removedobservation_groups != nil {
 		edges = append(edges, situation.EdgeObservationGroups)
 	}
@@ -2088,7 +2304,7 @@ func (m *SituationMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *SituationMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 11)
+	edges := make([]string, 0, 13)
 	if m.clearedtenant {
 		edges = append(edges, situation.EdgeTenant)
 	}
@@ -2097,6 +2313,9 @@ func (m *SituationMutation) ClearedEdges() []string {
 	}
 	if m.clearedinvestigation {
 		edges = append(edges, situation.EdgeInvestigation)
+	}
+	if m.clearedsystem_analysis {
+		edges = append(edges, situation.EdgeSystemAnalysis)
 	}
 	if m.clearedobservation_groups {
 		edges = append(edges, situation.EdgeObservationGroups)
@@ -2122,6 +2341,9 @@ func (m *SituationMutation) ClearedEdges() []string {
 	if m.clearedmerged_sources {
 		edges = append(edges, situation.EdgeMergedSources)
 	}
+	if m.cleareddeclared_incident {
+		edges = append(edges, situation.EdgeDeclaredIncident)
+	}
 	return edges
 }
 
@@ -2135,6 +2357,8 @@ func (m *SituationMutation) EdgeCleared(name string) bool {
 		return m.clearedenvironment
 	case situation.EdgeInvestigation:
 		return m.clearedinvestigation
+	case situation.EdgeSystemAnalysis:
+		return m.clearedsystem_analysis
 	case situation.EdgeObservationGroups:
 		return m.clearedobservation_groups
 	case situation.EdgeIncidents:
@@ -2151,6 +2375,8 @@ func (m *SituationMutation) EdgeCleared(name string) bool {
 		return m.clearedmerged_into
 	case situation.EdgeMergedSources:
 		return m.clearedmerged_sources
+	case situation.EdgeDeclaredIncident:
+		return m.cleareddeclared_incident
 	}
 	return false
 }
@@ -2168,8 +2394,14 @@ func (m *SituationMutation) ClearEdge(name string) error {
 	case situation.EdgeInvestigation:
 		m.ClearInvestigation()
 		return nil
+	case situation.EdgeSystemAnalysis:
+		m.ClearSystemAnalysis()
+		return nil
 	case situation.EdgeMergedInto:
 		m.ClearMergedInto()
+		return nil
+	case situation.EdgeDeclaredIncident:
+		m.ClearDeclaredIncident()
 		return nil
 	}
 	return fmt.Errorf("unknown Situation unique edge %s", name)
@@ -2187,6 +2419,9 @@ func (m *SituationMutation) ResetEdge(name string) error {
 		return nil
 	case situation.EdgeInvestigation:
 		m.ResetInvestigation()
+		return nil
+	case situation.EdgeSystemAnalysis:
+		m.ResetSystemAnalysis()
 		return nil
 	case situation.EdgeObservationGroups:
 		m.ResetObservationGroups()
@@ -2211,6 +2446,9 @@ func (m *SituationMutation) ResetEdge(name string) error {
 		return nil
 	case situation.EdgeMergedSources:
 		m.ResetMergedSources()
+		return nil
+	case situation.EdgeDeclaredIncident:
+		m.ResetDeclaredIncident()
 		return nil
 	}
 	return fmt.Errorf("unknown Situation edge %s", name)

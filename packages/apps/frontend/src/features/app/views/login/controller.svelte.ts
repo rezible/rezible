@@ -2,6 +2,7 @@ import { goto } from "$app/navigation";
 import { useUserSessionState } from "$src/lib/user-session.svelte";
 import type { ErrorDisplay } from "$lib/api";
 import { page } from "$app/state";
+import { loginUrl } from "$lib/return-location";
 import { sessionNotice } from "./sessionNotice";
 
 const loginErrorDisplayText: Record<string, string> = {
@@ -44,7 +45,7 @@ export class LoginViewController {
 
 	async doLogin() {
 		this.inFlow = true;
-		await goto("/api/auth/login");
+		await goto(loginUrl());
 	}
 
 	titleText = $derived("Authentication Required");

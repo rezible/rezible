@@ -42,8 +42,6 @@ type RetrospectiveMutation struct {
 	reviews                   map[uuid.UUID]struct{}
 	removedreviews            map[uuid.UUID]struct{}
 	clearedreviews            bool
-	system_analysis           *uuid.UUID
-	clearedsystem_analysis    bool
 	done                      bool
 	oldValue                  func(context.Context) (*Retrospective, error)
 	predicates                []predicate.Retrospective
@@ -259,42 +257,6 @@ func (m *RetrospectiveMutation) OldDocumentID(ctx context.Context) (v uuid.UUID,
 // ResetDocumentID resets all changes to the "document_id" field.
 func (m *RetrospectiveMutation) ResetDocumentID() {
 	m.document = nil
-}
-
-// SetSystemAnalysisID sets the "system_analysis_id" field.
-func (m *RetrospectiveMutation) SetSystemAnalysisID(u uuid.UUID) {
-	m.system_analysis = &u
-}
-
-// SystemAnalysisID returns the value of the "system_analysis_id" field in the mutation.
-func (m *RetrospectiveMutation) SystemAnalysisID() (r uuid.UUID, exists bool) {
-	v := m.system_analysis
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldSystemAnalysisID returns the old "system_analysis_id" field's value of the Retrospective entity.
-// If the Retrospective object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *RetrospectiveMutation) OldSystemAnalysisID(ctx context.Context) (v uuid.UUID, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldSystemAnalysisID is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldSystemAnalysisID requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldSystemAnalysisID: %w", err)
-	}
-	return oldValue.SystemAnalysisID, nil
-}
-
-// ResetSystemAnalysisID resets all changes to the "system_analysis_id" field.
-func (m *RetrospectiveMutation) ResetSystemAnalysisID() {
-	m.system_analysis = nil
 }
 
 // SetState sets the "state" field.
@@ -772,33 +734,6 @@ func (m *RetrospectiveMutation) ResetReviews() {
 	m.removedreviews = nil
 }
 
-// ClearSystemAnalysis clears the "system_analysis" edge to the SystemAnalysis entity.
-func (m *RetrospectiveMutation) ClearSystemAnalysis() {
-	m.clearedsystem_analysis = true
-	m.clearedFields[retrospective.FieldSystemAnalysisID] = struct{}{}
-}
-
-// SystemAnalysisCleared reports if the "system_analysis" edge to the SystemAnalysis entity was cleared.
-func (m *RetrospectiveMutation) SystemAnalysisCleared() bool {
-	return m.clearedsystem_analysis
-}
-
-// SystemAnalysisIDs returns the "system_analysis" edge IDs in the mutation.
-// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
-// SystemAnalysisID instead. It exists only for internal usage by the builders.
-func (m *RetrospectiveMutation) SystemAnalysisIDs() (ids []uuid.UUID) {
-	if id := m.system_analysis; id != nil {
-		ids = append(ids, *id)
-	}
-	return
-}
-
-// ResetSystemAnalysis resets all changes to the "system_analysis" edge.
-func (m *RetrospectiveMutation) ResetSystemAnalysis() {
-	m.system_analysis = nil
-	m.clearedsystem_analysis = false
-}
-
 // Where appends a list predicates to the RetrospectiveMutation builder.
 func (m *RetrospectiveMutation) Where(ps ...predicate.Retrospective) {
 	m.predicates = append(m.predicates, ps...)
@@ -833,7 +768,7 @@ func (m *RetrospectiveMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *RetrospectiveMutation) Fields() []string {
-	fields := make([]string, 0, 9)
+	fields := make([]string, 0, 8)
 	if m.tenant != nil {
 		fields = append(fields, retrospective.FieldTenantID)
 	}
@@ -842,9 +777,6 @@ func (m *RetrospectiveMutation) Fields() []string {
 	}
 	if m.document != nil {
 		fields = append(fields, retrospective.FieldDocumentID)
-	}
-	if m.system_analysis != nil {
-		fields = append(fields, retrospective.FieldSystemAnalysisID)
 	}
 	if m.state != nil {
 		fields = append(fields, retrospective.FieldState)
@@ -875,8 +807,6 @@ func (m *RetrospectiveMutation) Field(name string) (ent.Value, bool) {
 		return m.IncidentID()
 	case retrospective.FieldDocumentID:
 		return m.DocumentID()
-	case retrospective.FieldSystemAnalysisID:
-		return m.SystemAnalysisID()
 	case retrospective.FieldState:
 		return m.State()
 	case retrospective.FieldOwnerID:
@@ -902,8 +832,6 @@ func (m *RetrospectiveMutation) OldField(ctx context.Context, name string) (ent.
 		return m.OldIncidentID(ctx)
 	case retrospective.FieldDocumentID:
 		return m.OldDocumentID(ctx)
-	case retrospective.FieldSystemAnalysisID:
-		return m.OldSystemAnalysisID(ctx)
 	case retrospective.FieldState:
 		return m.OldState(ctx)
 	case retrospective.FieldOwnerID:
@@ -943,13 +871,6 @@ func (m *RetrospectiveMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetDocumentID(v)
-		return nil
-	case retrospective.FieldSystemAnalysisID:
-		v, ok := value.(uuid.UUID)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetSystemAnalysisID(v)
 		return nil
 	case retrospective.FieldState:
 		v, ok := value.(retrospective.State)
@@ -1074,9 +995,6 @@ func (m *RetrospectiveMutation) ResetField(name string) error {
 	case retrospective.FieldDocumentID:
 		m.ResetDocumentID()
 		return nil
-	case retrospective.FieldSystemAnalysisID:
-		m.ResetSystemAnalysisID()
-		return nil
 	case retrospective.FieldState:
 		m.ResetState()
 		return nil
@@ -1098,7 +1016,7 @@ func (m *RetrospectiveMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *RetrospectiveMutation) AddedEdges() []string {
-	edges := make([]string, 0, 8)
+	edges := make([]string, 0, 7)
 	if m.tenant != nil {
 		edges = append(edges, retrospective.EdgeTenant)
 	}
@@ -1119,9 +1037,6 @@ func (m *RetrospectiveMutation) AddedEdges() []string {
 	}
 	if m.reviews != nil {
 		edges = append(edges, retrospective.EdgeReviews)
-	}
-	if m.system_analysis != nil {
-		edges = append(edges, retrospective.EdgeSystemAnalysis)
 	}
 	return edges
 }
@@ -1162,17 +1077,13 @@ func (m *RetrospectiveMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
-	case retrospective.EdgeSystemAnalysis:
-		if id := m.system_analysis; id != nil {
-			return []ent.Value{*id}
-		}
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *RetrospectiveMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 8)
+	edges := make([]string, 0, 7)
 	if m.removeddiscussion_threads != nil {
 		edges = append(edges, retrospective.EdgeDiscussionThreads)
 	}
@@ -1204,7 +1115,7 @@ func (m *RetrospectiveMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *RetrospectiveMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 8)
+	edges := make([]string, 0, 7)
 	if m.clearedtenant {
 		edges = append(edges, retrospective.EdgeTenant)
 	}
@@ -1225,9 +1136,6 @@ func (m *RetrospectiveMutation) ClearedEdges() []string {
 	}
 	if m.clearedreviews {
 		edges = append(edges, retrospective.EdgeReviews)
-	}
-	if m.clearedsystem_analysis {
-		edges = append(edges, retrospective.EdgeSystemAnalysis)
 	}
 	return edges
 }
@@ -1250,8 +1158,6 @@ func (m *RetrospectiveMutation) EdgeCleared(name string) bool {
 		return m.cleareddiscussion_threads
 	case retrospective.EdgeReviews:
 		return m.clearedreviews
-	case retrospective.EdgeSystemAnalysis:
-		return m.clearedsystem_analysis
 	}
 	return false
 }
@@ -1274,9 +1180,6 @@ func (m *RetrospectiveMutation) ClearEdge(name string) error {
 		return nil
 	case retrospective.EdgeDocument:
 		m.ClearDocument()
-		return nil
-	case retrospective.EdgeSystemAnalysis:
-		m.ClearSystemAnalysis()
 		return nil
 	}
 	return fmt.Errorf("unknown Retrospective unique edge %s", name)
@@ -1306,9 +1209,6 @@ func (m *RetrospectiveMutation) ResetEdge(name string) error {
 		return nil
 	case retrospective.EdgeReviews:
 		m.ResetReviews()
-		return nil
-	case retrospective.EdgeSystemAnalysis:
-		m.ResetSystemAnalysis()
 		return nil
 	}
 	return fmt.Errorf("unknown Retrospective edge %s", name)

@@ -16,10 +16,12 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/discussionthread"
+	"github.com/rezible/rezible/ent/incident"
 	"github.com/rezible/rezible/ent/internal"
 	"github.com/rezible/rezible/ent/investigation"
 	"github.com/rezible/rezible/ent/knowledgeentity"
 	"github.com/rezible/rezible/ent/predicate"
+	"github.com/rezible/rezible/ent/situation"
 	"github.com/rezible/rezible/ent/systemanalysis"
 	"github.com/rezible/rezible/ent/systemanalysisentity"
 	"github.com/rezible/rezible/ent/systemanalysisentry"
@@ -42,6 +44,8 @@ type SystemAnalysisQuery struct {
 	withEntries               *SystemAnalysisEntryQuery
 	withDiscussionThreads     *DiscussionThreadQuery
 	withInvestigation         *InvestigationQuery
+	withSituation             *SituationQuery
+	withIncident              *IncidentQuery
 	modifiers                 []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
@@ -279,6 +283,56 @@ func (_q *SystemAnalysisQuery) QueryInvestigation() *InvestigationQuery {
 	return query
 }
 
+// QuerySituation chains the current query on the "situation" edge.
+func (_q *SystemAnalysisQuery) QuerySituation() *SituationQuery {
+	query := (&SituationClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(systemanalysis.Table, systemanalysis.FieldID, selector),
+			sqlgraph.To(situation.Table, situation.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, false, systemanalysis.SituationTable, systemanalysis.SituationColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.Situation
+		step.Edge.Schema = schemaConfig.Situation
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryIncident chains the current query on the "incident" edge.
+func (_q *SystemAnalysisQuery) QueryIncident() *IncidentQuery {
+	query := (&IncidentClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(systemanalysis.Table, systemanalysis.FieldID, selector),
+			sqlgraph.To(incident.Table, incident.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, false, systemanalysis.IncidentTable, systemanalysis.IncidentColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.Incident
+		step.Edge.Schema = schemaConfig.Incident
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
 // First returns the first SystemAnalysis entity from the query.
 // Returns a *NotFoundError when no SystemAnalysis was found.
 func (_q *SystemAnalysisQuery) First(ctx context.Context) (*SystemAnalysis, error) {
@@ -479,6 +533,8 @@ func (_q *SystemAnalysisQuery) Clone() *SystemAnalysisQuery {
 		withEntries:               _q.withEntries.Clone(),
 		withDiscussionThreads:     _q.withDiscussionThreads.Clone(),
 		withInvestigation:         _q.withInvestigation.Clone(),
+		withSituation:             _q.withSituation.Clone(),
+		withIncident:              _q.withIncident.Clone(),
 		// clone intermediate query.
 		sql:       _q.sql.Clone(),
 		path:      _q.path,
@@ -574,6 +630,28 @@ func (_q *SystemAnalysisQuery) WithInvestigation(opts ...func(*InvestigationQuer
 	return _q
 }
 
+// WithSituation tells the query-builder to eager-load the nodes that are connected to
+// the "situation" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *SystemAnalysisQuery) WithSituation(opts ...func(*SituationQuery)) *SystemAnalysisQuery {
+	query := (&SituationClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withSituation = query
+	return _q
+}
+
+// WithIncident tells the query-builder to eager-load the nodes that are connected to
+// the "incident" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *SystemAnalysisQuery) WithIncident(opts ...func(*IncidentQuery)) *SystemAnalysisQuery {
+	query := (&IncidentClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withIncident = query
+	return _q
+}
+
 // GroupBy is used to group vertices by one or more fields/columns.
 // It is often used with aggregate functions, like: count, max, mean, min, sum.
 //
@@ -658,7 +736,7 @@ func (_q *SystemAnalysisQuery) sqlAll(ctx context.Context, hooks ...queryHook) (
 	var (
 		nodes       = []*SystemAnalysis{}
 		_spec       = _q.querySpec()
-		loadedTypes = [8]bool{
+		loadedTypes = [10]bool{
 			_q.withTenant != nil,
 			_q.withScopeEntity != nil,
 			_q.withSubjectEntity != nil,
@@ -667,6 +745,8 @@ func (_q *SystemAnalysisQuery) sqlAll(ctx context.Context, hooks ...queryHook) (
 			_q.withEntries != nil,
 			_q.withDiscussionThreads != nil,
 			_q.withInvestigation != nil,
+			_q.withSituation != nil,
+			_q.withIncident != nil,
 		}
 	)
 	_spec.ScanValues = func(columns []string) ([]any, error) {
@@ -747,6 +827,18 @@ func (_q *SystemAnalysisQuery) sqlAll(ctx context.Context, hooks ...queryHook) (
 	if query := _q.withInvestigation; query != nil {
 		if err := _q.loadInvestigation(ctx, query, nodes, nil,
 			func(n *SystemAnalysis, e *Investigation) { n.Edges.Investigation = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withSituation; query != nil {
+		if err := _q.loadSituation(ctx, query, nodes, nil,
+			func(n *SystemAnalysis, e *Situation) { n.Edges.Situation = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withIncident; query != nil {
+		if err := _q.loadIncident(ctx, query, nodes, nil,
+			func(n *SystemAnalysis, e *Incident) { n.Edges.Incident = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -981,6 +1073,63 @@ func (_q *SystemAnalysisQuery) loadInvestigation(ctx context.Context, query *Inv
 	}
 	query.Where(predicate.Investigation(func(s *sql.Selector) {
 		s.Where(sql.InValues(s.C(systemanalysis.InvestigationColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.SystemAnalysisID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "system_analysis_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *SystemAnalysisQuery) loadSituation(ctx context.Context, query *SituationQuery, nodes []*SystemAnalysis, init func(*SystemAnalysis), assign func(*SystemAnalysis, *Situation)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*SystemAnalysis)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(situation.FieldSystemAnalysisID)
+	}
+	query.Where(predicate.Situation(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(systemanalysis.SituationColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.SystemAnalysisID
+		if fk == nil {
+			return fmt.Errorf(`foreign-key "system_analysis_id" is nil for node %v`, n.ID)
+		}
+		node, ok := nodeids[*fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "system_analysis_id" returned %v for node %v`, *fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *SystemAnalysisQuery) loadIncident(ctx context.Context, query *IncidentQuery, nodes []*SystemAnalysis, init func(*SystemAnalysis), assign func(*SystemAnalysis, *Incident)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*SystemAnalysis)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(incident.FieldSystemAnalysisID)
+	}
+	query.Where(predicate.Incident(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(systemanalysis.IncidentColumn), fks...))
 	}))
 	neighbors, err := query.All(ctx)
 	if err != nil {

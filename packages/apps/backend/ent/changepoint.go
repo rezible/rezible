@@ -11,6 +11,7 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/changepoint"
+	"github.com/rezible/rezible/ent/deploymentchangedetails"
 	"github.com/rezible/rezible/ent/environment"
 	"github.com/rezible/rezible/ent/environmentsegment"
 	"github.com/rezible/rezible/ent/normalizedevent"
@@ -34,15 +35,21 @@ type ChangePoint struct {
 	ProviderNamespace string `json:"provider_namespace,omitempty"`
 	// ProviderResourceRef holds the value of the "provider_resource_ref" field.
 	ProviderResourceRef string `json:"provider_resource_ref,omitempty"`
-	// The normalized event kind of its events, for example deployment or code_change.
+	// The normalized event kind of its events, for example deployment.
 	Kind string `json:"kind,omitempty"`
-	// The change point time: a deployment's latest event time, or a change's merge time.
+	// The change point time: for a deployment, its latest event time.
 	OccurredAt time.Time `json:"occurred_at,omitempty"`
 	// LatestEventID holds the value of the "latest_event_id" field.
 	LatestEventID uuid.UUID `json:"latest_event_id,omitempty"`
-	// A deployment's environment, pinned by the event that created it; nil for other kinds.
-	EnvironmentID *uuid.UUID `json:"environment_id,omitempty"`
-	// A deployment's segment, in its environment, pinned with it; nil when none was stated.
+	// When the earliest of its events was received.
+	FirstObservedAt time.Time `json:"first_observed_at,omitempty"`
+	// When the change took effect, as its source reported it.
+	EffectiveAt *time.Time `json:"effective_at,omitempty"`
+	// The change at its source.
+	ExternalURL *string `json:"external_url,omitempty"`
+	// The environment, pinned by the event that created the change point.
+	EnvironmentID uuid.UUID `json:"environment_id,omitempty"`
+	// The segment, in its environment, pinned with it; nil when none was stated.
 	EnvironmentSegmentID *uuid.UUID `json:"environment_segment_id,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the ChangePointQuery when eager-loading is set.
@@ -62,9 +69,13 @@ type ChangePointEdges struct {
 	Environment *Environment `json:"environment,omitempty"`
 	// EnvironmentSegment holds the value of the environment_segment edge.
 	EnvironmentSegment *EnvironmentSegment `json:"environment_segment,omitempty"`
+	// DeploymentDetails holds the value of the deployment_details edge.
+	DeploymentDetails *DeploymentChangeDetails `json:"deployment_details,omitempty"`
+	// ChangeLinks holds the value of the change_links edge.
+	ChangeLinks []*ChangeLink `json:"change_links,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [5]bool
+	loadedTypes [7]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -120,20 +131,40 @@ func (e ChangePointEdges) EnvironmentSegmentOrErr() (*EnvironmentSegment, error)
 	return nil, &NotLoadedError{edge: "environment_segment"}
 }
 
+// DeploymentDetailsOrErr returns the DeploymentDetails value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e ChangePointEdges) DeploymentDetailsOrErr() (*DeploymentChangeDetails, error) {
+	if e.DeploymentDetails != nil {
+		return e.DeploymentDetails, nil
+	} else if e.loadedTypes[5] {
+		return nil, &NotFoundError{label: deploymentchangedetails.Label}
+	}
+	return nil, &NotLoadedError{edge: "deployment_details"}
+}
+
+// ChangeLinksOrErr returns the ChangeLinks value or an error if the edge
+// was not loaded in eager-loading.
+func (e ChangePointEdges) ChangeLinksOrErr() ([]*ChangeLink, error) {
+	if e.loadedTypes[6] {
+		return e.ChangeLinks, nil
+	}
+	return nil, &NotLoadedError{edge: "change_links"}
+}
+
 // scanValues returns the types for scanning values from sql.Rows.
 func (*ChangePoint) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case changepoint.FieldEnvironmentID, changepoint.FieldEnvironmentSegmentID:
+		case changepoint.FieldEnvironmentSegmentID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case changepoint.FieldTenantID:
 			values[i] = new(sql.NullInt64)
-		case changepoint.FieldProvider, changepoint.FieldProviderNamespace, changepoint.FieldProviderResourceRef, changepoint.FieldKind:
+		case changepoint.FieldProvider, changepoint.FieldProviderNamespace, changepoint.FieldProviderResourceRef, changepoint.FieldKind, changepoint.FieldExternalURL:
 			values[i] = new(sql.NullString)
-		case changepoint.FieldCreatedAt, changepoint.FieldUpdatedAt, changepoint.FieldOccurredAt:
+		case changepoint.FieldCreatedAt, changepoint.FieldUpdatedAt, changepoint.FieldOccurredAt, changepoint.FieldFirstObservedAt, changepoint.FieldEffectiveAt:
 			values[i] = new(sql.NullTime)
-		case changepoint.FieldID, changepoint.FieldLatestEventID:
+		case changepoint.FieldID, changepoint.FieldLatestEventID, changepoint.FieldEnvironmentID:
 			values[i] = new(uuid.UUID)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -210,12 +241,31 @@ func (_m *ChangePoint) assignValues(columns []string, values []any) error {
 			} else if value != nil {
 				_m.LatestEventID = *value
 			}
-		case changepoint.FieldEnvironmentID:
-			if value, ok := values[i].(*sql.NullScanner); !ok {
-				return fmt.Errorf("unexpected type %T for field environment_id", values[i])
+		case changepoint.FieldFirstObservedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field first_observed_at", values[i])
 			} else if value.Valid {
-				_m.EnvironmentID = new(uuid.UUID)
-				*_m.EnvironmentID = *value.S.(*uuid.UUID)
+				_m.FirstObservedAt = value.Time
+			}
+		case changepoint.FieldEffectiveAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field effective_at", values[i])
+			} else if value.Valid {
+				_m.EffectiveAt = new(time.Time)
+				*_m.EffectiveAt = value.Time
+			}
+		case changepoint.FieldExternalURL:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field external_url", values[i])
+			} else if value.Valid {
+				_m.ExternalURL = new(string)
+				*_m.ExternalURL = value.String
+			}
+		case changepoint.FieldEnvironmentID:
+			if value, ok := values[i].(*uuid.UUID); !ok {
+				return fmt.Errorf("unexpected type %T for field environment_id", values[i])
+			} else if value != nil {
+				_m.EnvironmentID = *value
 			}
 		case changepoint.FieldEnvironmentSegmentID:
 			if value, ok := values[i].(*sql.NullScanner); !ok {
@@ -260,6 +310,16 @@ func (_m *ChangePoint) QueryEnvironment() *EnvironmentQuery {
 // QueryEnvironmentSegment queries the "environment_segment" edge of the ChangePoint entity.
 func (_m *ChangePoint) QueryEnvironmentSegment() *EnvironmentSegmentQuery {
 	return NewChangePointClient(_m.config).QueryEnvironmentSegment(_m)
+}
+
+// QueryDeploymentDetails queries the "deployment_details" edge of the ChangePoint entity.
+func (_m *ChangePoint) QueryDeploymentDetails() *DeploymentChangeDetailsQuery {
+	return NewChangePointClient(_m.config).QueryDeploymentDetails(_m)
+}
+
+// QueryChangeLinks queries the "change_links" edge of the ChangePoint entity.
+func (_m *ChangePoint) QueryChangeLinks() *ChangeLinkQuery {
+	return NewChangePointClient(_m.config).QueryChangeLinks(_m)
 }
 
 // Update returns a builder for updating this ChangePoint.
@@ -312,10 +372,21 @@ func (_m *ChangePoint) String() string {
 	builder.WriteString("latest_event_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.LatestEventID))
 	builder.WriteString(", ")
-	if v := _m.EnvironmentID; v != nil {
-		builder.WriteString("environment_id=")
-		builder.WriteString(fmt.Sprintf("%v", *v))
+	builder.WriteString("first_observed_at=")
+	builder.WriteString(_m.FirstObservedAt.Format(time.ANSIC))
+	builder.WriteString(", ")
+	if v := _m.EffectiveAt; v != nil {
+		builder.WriteString("effective_at=")
+		builder.WriteString(v.Format(time.ANSIC))
 	}
+	builder.WriteString(", ")
+	if v := _m.ExternalURL; v != nil {
+		builder.WriteString("external_url=")
+		builder.WriteString(*v)
+	}
+	builder.WriteString(", ")
+	builder.WriteString("environment_id=")
+	builder.WriteString(fmt.Sprintf("%v", _m.EnvironmentID))
 	builder.WriteString(", ")
 	if v := _m.EnvironmentSegmentID; v != nil {
 		builder.WriteString("environment_segment_id=")

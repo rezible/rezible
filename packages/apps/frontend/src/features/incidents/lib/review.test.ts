@@ -5,7 +5,6 @@ import { closedReviewLine, reviewPanelModel } from "./review";
 
 const retrospective: RetrospectiveAttributes = {
 	documentId: "doc",
-	systemAnalysisId: "analysis",
 	reportSections: [],
 	state: "in_review",
 	owner: {

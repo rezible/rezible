@@ -221,7 +221,7 @@ func (e foreignStatusError) GetStatus() int { return e.status }
 // failingSecurity rejects every request with its error.
 type failingSecurity struct{ rejectErr error }
 
-func (s failingSecurity) CreateRequestSecurityContext(http.ResponseWriter, *http.Request) (context.Context, error) {
+func (s failingSecurity) AuthenticateRequest(http.ResponseWriter, *http.Request) (context.Context, error) {
 	return nil, s.rejectErr
 }
 
@@ -235,8 +235,8 @@ type securedHandler struct {
 	security SecurityProvider
 }
 
-func (h securedHandler) CreateRequestSecurityContext(w http.ResponseWriter, r *http.Request) (context.Context, error) {
-	return h.security.CreateRequestSecurityContext(w, r)
+func (h securedHandler) AuthenticateRequest(w http.ResponseWriter, r *http.Request) (context.Context, error) {
+	return h.security.AuthenticateRequest(w, r)
 }
 
 func (h securedHandler) VerifyRequestSecurity(ctx context.Context, opts OperationSecurityOptions) error {
@@ -330,7 +330,7 @@ func TestErrorAddsAttributesToSpan(t *testing.T) {
 // cookieSecurity treats any session cookie as expired, and a request without one as anonymous.
 type cookieSecurity struct{}
 
-func (cookieSecurity) CreateRequestSecurityContext(_ http.ResponseWriter, r *http.Request) (context.Context, error) {
+func (cookieSecurity) AuthenticateRequest(_ http.ResponseWriter, r *http.Request) (context.Context, error) {
 	if _, cookieErr := r.Cookie(AppAuthSessionCookieName); cookieErr == nil {
 		return nil, errs.ErrAuthSessionExpired
 	}

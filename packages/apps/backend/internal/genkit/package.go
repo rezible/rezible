@@ -43,15 +43,19 @@ func Package(ctx context.Context) func(do.Injector) {
 				do.MustInvoke[rez.KnowledgeGraphQueryService](i),
 				do.MustInvoke[rez.SituationService](i),
 				do.MustInvoke[rez.ChangePointService](i),
+				do.MustInvoke[rez.WatchService](i),
+				do.MustInvoke[rez.ChangeProposalService](i),
 				do.MustInvoke[rez.IntegrationService](i),
-				do.MustInvoke[rez.AgentProviderReadService](i),
+				do.MustInvoke[rez.ProviderReadService](i),
 				do.MustInvoke[rez.KnowledgeProposalService](i),
 				do.MustInvoke[rez.AiAgentSessionService](i),
+				do.MustInvoke[rez.OperationalLearningService](i),
 			)
 			return NewAgentCatalogue(
 				air,
 				NewChatAgent(),
 				investigationAgent,
+				NewLearningExtractorAgent(do.MustInvoke[rez.LearningExtractionService](i)),
 			)
 		}),
 		do.Bind[*AgentCatalogue, rez.AiAgentCatalogue](),

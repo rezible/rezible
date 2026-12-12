@@ -19,6 +19,7 @@ type ProjectionService struct {
 	knowledgeQuery rez.KnowledgeGraphQueryService
 	alerts         rez.AlertService
 	changePoints   rez.ChangePointService
+	proposals      rez.ChangeProposalService
 
 	projFns map[string]rez.EventProjectorFunc
 }
@@ -33,7 +34,7 @@ func makeProjector[E any](decodeFn func(*ent.NormalizedEvent) (E, error), projFn
 	}
 }
 
-func NewProjectionService(db rez.Database, knowledge rez.KnowledgeGraphIngestionService, knowledgeQuery rez.KnowledgeGraphQueryService, users rez.UserService, incidents rez.IncidentDetailsService, alerts rez.AlertService, changePoints rez.ChangePointService) (*ProjectionService, error) {
+func NewProjectionService(db rez.Database, knowledge rez.KnowledgeGraphIngestionService, knowledgeQuery rez.KnowledgeGraphQueryService, users rez.UserService, incidents rez.IncidentDetailsService, alerts rez.AlertService, changePoints rez.ChangePointService, proposals rez.ChangeProposalService) (*ProjectionService, error) {
 	s := &ProjectionService{
 		db:             db,
 		users:          users,
@@ -42,6 +43,7 @@ func NewProjectionService(db rez.Database, knowledge rez.KnowledgeGraphIngestion
 		knowledgeQuery: knowledgeQuery,
 		alerts:         alerts,
 		changePoints:   changePoints,
+		proposals:      proposals,
 		projFns:        map[string]rez.EventProjectorFunc{},
 	}
 	s.registerProjectorFuncs()

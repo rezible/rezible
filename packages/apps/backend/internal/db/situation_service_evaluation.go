@@ -22,6 +22,7 @@ import (
 	sit "github.com/rezible/rezible/ent/situation"
 	sitjudg "github.com/rezible/rezible/ent/situationjudgment"
 	sitobs "github.com/rezible/rezible/ent/situationobservation"
+	rezai "github.com/rezible/rezible/pkg/ai"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/rezible/rezible/pkg/situations"
@@ -146,8 +147,18 @@ func (s *SituationService) loadEvaluationInput(ctx context.Context, situation *e
 		return input, nil, fmt.Errorf("query situation observations: %w", membersErr)
 	}
 	memberRefs := make([]rez.SituationObservationRef, len(members))
+	var findingIDs []uuid.UUID
 	for i, member := range members {
 		memberRefs[i] = member.Ref()
+		if member.WatchFindingID != nil {
+			findingIDs = append(findingIDs, *member.WatchFindingID)
+		}
+	}
+	// A finding raises only while its watch sends notices; the watch's state is held to the raise's commit.
+	if findings, isFindingSource := s.sources[schematypes.SituationObservationKindWatchFinding].(*WatchFindingObservationSource); isFindingSource {
+		if lockErr := findings.lockFindingWatches(ctx, client, findingIDs); lockErr != nil {
+			return input, nil, lockErr
+		}
 	}
 	observations, loadErr := s.LoadObservations(ctx, memberRefs, rez.LoadSituationObservationsOptions{History: true})
 	if loadErr != nil {
@@ -325,7 +336,7 @@ func (s *SituationService) priorOutcomes(ctx context.Context, current *ent.Situa
 	// Every source starts at zero counts, so a source without prior situations still has outcomes.
 	outcomes := make(map[uuid.UUID]schematypes.SituationPriorOutcomeFacts)
 	for _, member := range input.Members {
-		if source := member.Observation.SourceID(); source != nil {
+		if source := situations.ObservationSourceID(member.Observation.SituationObservationEnvelope); source != nil {
 			outcomes[*source] = schematypes.SituationPriorOutcomeFacts{}
 		}
 	}
@@ -420,7 +431,7 @@ func (s *SituationService) startEarly(ctx context.Context, situation *ent.Situat
 	if budgetErr != nil {
 		return fmt.Errorf("read agent token budget: %w", budgetErr)
 	}
-	if budget.Exhausted() {
+	if rezai.TokenBudgetExhausted(*budget) {
 		return nil
 	}
 	_, startErr := s.startInvestigationAutomatically(ctx, situation, now)

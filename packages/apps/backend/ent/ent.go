@@ -12,9 +12,9 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
+	"github.com/rezible/rezible/ent/agentaccesstoken"
 	"github.com/rezible/rezible/ent/agentartifact"
 	"github.com/rezible/rezible/ent/agentmessage"
-	"github.com/rezible/rezible/ent/agentproviderread"
 	"github.com/rezible/rezible/ent/agentsession"
 	"github.com/rezible/rezible/ent/agentsessionbinding"
 	"github.com/rezible/rezible/ent/agentturn"
@@ -24,8 +24,13 @@ import (
 	"github.com/rezible/rezible/ent/alertinstance"
 	"github.com/rezible/rezible/ent/alertinstanceevent"
 	"github.com/rezible/rezible/ent/alertmetrics"
+	"github.com/rezible/rezible/ent/autowatchdefinition"
+	"github.com/rezible/rezible/ent/changelink"
 	"github.com/rezible/rezible/ent/changepoint"
 	"github.com/rezible/rezible/ent/changepointinvolvement"
+	"github.com/rezible/rezible/ent/changeproposal"
+	"github.com/rezible/rezible/ent/changeproposalrevision"
+	"github.com/rezible/rezible/ent/deploymentchangedetails"
 	"github.com/rezible/rezible/ent/discussioncomment"
 	"github.com/rezible/rezible/ent/discussionthread"
 	"github.com/rezible/rezible/ent/document"
@@ -34,7 +39,9 @@ import (
 	"github.com/rezible/rezible/ent/environmentalias"
 	"github.com/rezible/rezible/ent/environmentsegment"
 	"github.com/rezible/rezible/ent/eventannotation"
+	"github.com/rezible/rezible/ent/humanreport"
 	"github.com/rezible/rezible/ent/incident"
+	"github.com/rezible/rezible/ent/incidentchange"
 	"github.com/rezible/rezible/ent/incidentdebrief"
 	"github.com/rezible/rezible/ent/incidentdebriefmessage"
 	"github.com/rezible/rezible/ent/incidentdebriefquestion"
@@ -71,6 +78,8 @@ import (
 	"github.com/rezible/rezible/ent/knowledgeproposaldecision"
 	"github.com/rezible/rezible/ent/knowledgerelationship"
 	"github.com/rezible/rezible/ent/knowledgesubjectalias"
+	"github.com/rezible/rezible/ent/learningcontradiction"
+	"github.com/rezible/rezible/ent/learningextractionrun"
 	"github.com/rezible/rezible/ent/meetingschedule"
 	"github.com/rezible/rezible/ent/meetingsession"
 	"github.com/rezible/rezible/ent/normalizedevent"
@@ -87,11 +96,17 @@ import (
 	"github.com/rezible/rezible/ent/oncallshift"
 	"github.com/rezible/rezible/ent/oncallshifthandover"
 	"github.com/rezible/rezible/ent/oncallshiftmetrics"
+	"github.com/rezible/rezible/ent/operationallearning"
+	"github.com/rezible/rezible/ent/operationallearningevidence"
+	"github.com/rezible/rezible/ent/operationallearningsubject"
 	"github.com/rezible/rezible/ent/organization"
 	"github.com/rezible/rezible/ent/organizationpreferences"
+	"github.com/rezible/rezible/ent/outcomeverification"
 	"github.com/rezible/rezible/ent/playbook"
+	"github.com/rezible/rezible/ent/providerread"
 	"github.com/rezible/rezible/ent/retrospective"
 	"github.com/rezible/rezible/ent/review"
+	"github.com/rezible/rezible/ent/reviewitem"
 	"github.com/rezible/rezible/ent/sequencecounter"
 	"github.com/rezible/rezible/ent/situation"
 	"github.com/rezible/rezible/ent/situationaction"
@@ -115,6 +130,9 @@ import (
 	"github.com/rezible/rezible/ent/user"
 	"github.com/rezible/rezible/ent/userauthsession"
 	"github.com/rezible/rezible/ent/videoconference"
+	"github.com/rezible/rezible/ent/watch"
+	"github.com/rezible/rezible/ent/watchcheckresult"
+	"github.com/rezible/rezible/ent/watchfinding"
 )
 
 // ent aliases to avoid import conflicts in user's code.
@@ -175,9 +193,9 @@ var (
 func checkColumn(t, c string) error {
 	initCheck.Do(func() {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
+			agentaccesstoken.Table:                agentaccesstoken.ValidColumn,
 			agentartifact.Table:                   agentartifact.ValidColumn,
 			agentmessage.Table:                    agentmessage.ValidColumn,
-			agentproviderread.Table:               agentproviderread.ValidColumn,
 			agentsession.Table:                    agentsession.ValidColumn,
 			agentsessionbinding.Table:             agentsessionbinding.ValidColumn,
 			agentturn.Table:                       agentturn.ValidColumn,
@@ -187,8 +205,13 @@ func checkColumn(t, c string) error {
 			alertinstance.Table:                   alertinstance.ValidColumn,
 			alertinstanceevent.Table:              alertinstanceevent.ValidColumn,
 			alertmetrics.Table:                    alertmetrics.ValidColumn,
+			autowatchdefinition.Table:             autowatchdefinition.ValidColumn,
+			changelink.Table:                      changelink.ValidColumn,
 			changepoint.Table:                     changepoint.ValidColumn,
 			changepointinvolvement.Table:          changepointinvolvement.ValidColumn,
+			changeproposal.Table:                  changeproposal.ValidColumn,
+			changeproposalrevision.Table:          changeproposalrevision.ValidColumn,
+			deploymentchangedetails.Table:         deploymentchangedetails.ValidColumn,
 			discussioncomment.Table:               discussioncomment.ValidColumn,
 			discussionthread.Table:                discussionthread.ValidColumn,
 			document.Table:                        document.ValidColumn,
@@ -197,7 +220,9 @@ func checkColumn(t, c string) error {
 			environmentalias.Table:                environmentalias.ValidColumn,
 			environmentsegment.Table:              environmentsegment.ValidColumn,
 			eventannotation.Table:                 eventannotation.ValidColumn,
+			humanreport.Table:                     humanreport.ValidColumn,
 			incident.Table:                        incident.ValidColumn,
+			incidentchange.Table:                  incidentchange.ValidColumn,
 			incidentdebrief.Table:                 incidentdebrief.ValidColumn,
 			incidentdebriefmessage.Table:          incidentdebriefmessage.ValidColumn,
 			incidentdebriefquestion.Table:         incidentdebriefquestion.ValidColumn,
@@ -234,6 +259,8 @@ func checkColumn(t, c string) error {
 			knowledgeproposaldecision.Table:       knowledgeproposaldecision.ValidColumn,
 			knowledgerelationship.Table:           knowledgerelationship.ValidColumn,
 			knowledgesubjectalias.Table:           knowledgesubjectalias.ValidColumn,
+			learningcontradiction.Table:           learningcontradiction.ValidColumn,
+			learningextractionrun.Table:           learningextractionrun.ValidColumn,
 			meetingschedule.Table:                 meetingschedule.ValidColumn,
 			meetingsession.Table:                  meetingsession.ValidColumn,
 			normalizedevent.Table:                 normalizedevent.ValidColumn,
@@ -250,11 +277,17 @@ func checkColumn(t, c string) error {
 			oncallshift.Table:                     oncallshift.ValidColumn,
 			oncallshifthandover.Table:             oncallshifthandover.ValidColumn,
 			oncallshiftmetrics.Table:              oncallshiftmetrics.ValidColumn,
+			operationallearning.Table:             operationallearning.ValidColumn,
+			operationallearningevidence.Table:     operationallearningevidence.ValidColumn,
+			operationallearningsubject.Table:      operationallearningsubject.ValidColumn,
 			organization.Table:                    organization.ValidColumn,
 			organizationpreferences.Table:         organizationpreferences.ValidColumn,
+			outcomeverification.Table:             outcomeverification.ValidColumn,
 			playbook.Table:                        playbook.ValidColumn,
+			providerread.Table:                    providerread.ValidColumn,
 			retrospective.Table:                   retrospective.ValidColumn,
 			review.Table:                          review.ValidColumn,
+			reviewitem.Table:                      reviewitem.ValidColumn,
 			sequencecounter.Table:                 sequencecounter.ValidColumn,
 			situation.Table:                       situation.ValidColumn,
 			situationaction.Table:                 situationaction.ValidColumn,
@@ -278,6 +311,9 @@ func checkColumn(t, c string) error {
 			user.Table:                            user.ValidColumn,
 			userauthsession.Table:                 userauthsession.ValidColumn,
 			videoconference.Table:                 videoconference.ValidColumn,
+			watch.Table:                           watch.ValidColumn,
+			watchcheckresult.Table:                watchcheckresult.ValidColumn,
+			watchfinding.Table:                    watchfinding.ValidColumn,
 		})
 	})
 	return columnCheck(t, c)

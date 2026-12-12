@@ -1,7 +1,10 @@
 package grafana
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -9,8 +12,14 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
+	"github.com/rezible/rezible/ent/schema/schematypes"
+	rezai "github.com/rezible/rezible/pkg/ai"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/test"
@@ -517,6 +526,8 @@ func TestAlertingRulesAreListedByName(t *testing.T) {
 		noDataSource := fake.install(map[string]any{})
 		require.EqualError(t, noDataSource.CheckMetricsAvailable(), "no metrics data source configured")
 		require.NoError(t, installed.CheckMetricsAvailable())
+		require.NotContains(t, noDataSource.Capabilities(), integrations.CapabilityWatchMetrics, "it is not offered for watches")
+		require.Contains(t, installed.Capabilities(), integrations.CapabilityWatchMetrics)
 	})
 }
 
@@ -572,5 +583,356 @@ func TestReadsAreMeasured(t *testing.T) {
 		ranges, _ := measured("query_metric_range")
 		require.EqualValues(t, 1, searches)
 		require.EqualValues(t, 1, ranges)
+	})
+}
+
+func watchDefinition(errors schematypes.WatchErrorDefinition) schematypes.WatchErrorRatioRead {
+	return schematypes.WatchErrorRatioRead{
+		RequestMetric: "http_requests_total",
+		ServiceMatchers: []schematypes.WatchLabelMatcher{
+			{Label: "service", Op: schematypes.WatchMatcherOpEq, Value: `checkout"} or up{a="`},
+			{Label: "env", Op: schematypes.WatchMatcherOpEq, Value: "production"},
+		},
+		Errors: errors,
+	}
+}
+
+var (
+	labelMatchErrors = schematypes.WatchErrorDefinition{
+		Kind:          schematypes.WatchErrorLabelMatch,
+		ErrorMatchers: []schematypes.WatchLabelMatcher{{Label: "status", Op: schematypes.WatchMatcherOpRegex, Value: "5.."}},
+	}
+	separateCounterErrors = schematypes.WatchErrorDefinition{
+		Kind:        schematypes.WatchErrorSeparateCounter,
+		ErrorMetric: "http_errors_total",
+	}
+)
+
+const (
+	watchRequestSelector      = `http_requests_total{service="checkout\"} or up{a=\"", env="production"}`
+	watchLabelErrorSelector   = `http_requests_total{service="checkout\"} or up{a=\"", env="production", status=~"5.."}`
+	watchCounterErrorSelector = `http_errors_total{service="checkout\"} or up{a=\"", env="production"}`
+)
+
+func TestVerifyWatchMetric(t *testing.T) {
+	verificationRequests := "increase(" + watchRequestSelector + "[60m])"
+	requestSeries := vectorBody(t,
+		map[string]any{"service": "checkout", "status": "200", "value": 990.0},
+		map[string]any{"service": "checkout", "status": "500", "value": 10.0},
+		map[string]any{"service": "checkout", "status": "404", "value": 0.0},
+	)
+
+	t.Run("a label_match definition verifies against matching series", func(t *testing.T) {
+		fake := newFakeGrafana(t)
+		fake.respondToQuery("prometheus", "/api/v1/query", verificationRequests, http.StatusOK, requestSeries)
+		errorQuery := "sum(increase(" + watchLabelErrorSelector + "[60m]))"
+		fake.respondToQuery("prometheus", "/api/v1/query", errorQuery, http.StatusOK, vectorBody(t, map[string]any{"value": 10.0}))
+		installed := fake.install(testSettings)
+
+		params := integrations.WatchMetricVerifyParams{Definition: watchDefinition(labelMatchErrors), End: testEnd}
+		verification, verifyErr := installed.VerifyWatchMetric(t.Context(), params)
+
+		require.NoError(t, verifyErr)
+		require.True(t, verification.Result.Verified())
+		require.Equal(t, 3, verification.Result.SeriesCount)
+		require.Equal(t, 1000.0, verification.Result.Requests)
+		require.Equal(t, 10.0, verification.Result.Errors)
+		require.Equal(t, "prometheus:prometheus", verification.Result.Datasource, "a verification names the datasource it read")
+		require.Len(t, verification.Reads, 2)
+		require.Equal(t, testEnd.Add(-time.Hour), verification.Reads[0].Start)
+	})
+
+	t.Run("a separate_counter definition verifies when its counter exists", func(t *testing.T) {
+		fake := newFakeGrafana(t)
+		fake.respondToQuery("prometheus", "/api/v1/query", verificationRequests, http.StatusOK, requestSeries)
+		fake.respond("prometheus", "/api/v1/label/__name__/values", http.StatusOK, labelValuesBody(t, "http_errors_total"))
+		errorQuery := "sum(increase(" + watchCounterErrorSelector + "[60m]))"
+		fake.respondToQuery("prometheus", "/api/v1/query", errorQuery, http.StatusOK, vectorBody(t))
+		installed := fake.install(testSettings)
+
+		params := integrations.WatchMetricVerifyParams{Definition: watchDefinition(separateCounterErrors), End: testEnd}
+		verification, verifyErr := installed.VerifyWatchMetric(t.Context(), params)
+
+		require.NoError(t, verifyErr)
+		require.True(t, verification.Result.Verified())
+		require.Zero(t, verification.Result.Errors, "an error series that does not exist yet is no errors")
+		require.Equal(t, `{__name__="http_errors_total"}`, fake.requests[1].URL.Query().Get("match[]"))
+	})
+
+	twoErrorLabels := schematypes.WatchErrorDefinition{
+		Kind: schematypes.WatchErrorLabelMatch,
+		ErrorMatchers: []schematypes.WatchLabelMatcher{
+			{Label: "status", Op: schematypes.WatchMatcherOpRegex, Value: "5.."},
+			{Label: "outcome", Op: schematypes.WatchMatcherOpEq, Value: "error"},
+		},
+	}
+	failures := map[string]struct {
+		requests string
+		names    string
+		errors   schematypes.WatchErrorDefinition
+		failure  schematypes.WatchVerificationFailure
+		detail   string
+	}{
+		"no request series": {
+			requests: vectorBody(t),
+			errors:   labelMatchErrors,
+			failure:  schematypes.WatchVerificationNoRequestSeries,
+		},
+		"only series without requests": {
+			requests: vectorBody(t, map[string]any{"status": "200", "value": 0.0}),
+			errors:   labelMatchErrors,
+			failure:  schematypes.WatchVerificationNoRequestSeries,
+		},
+		"an error label the request series lack": {
+			requests: vectorBody(t, map[string]any{"code": "200", "value": 50.0}),
+			errors:   labelMatchErrors,
+			failure:  schematypes.WatchVerificationErrorLabelAbsent,
+			detail:   "status",
+		},
+		"error labels that no one series carries together": {
+			requests: vectorBody(t,
+				map[string]any{"status": "500", "value": 50.0},
+				map[string]any{"outcome": "error", "value": 50.0},
+			),
+			errors:  twoErrorLabels,
+			failure: schematypes.WatchVerificationErrorLabelAbsent,
+			detail:  "status, outcome",
+		},
+		"a NaN sample": {
+			requests: vectorBody(t, map[string]any{"status": "200", "value": math.NaN()}),
+			errors:   labelMatchErrors,
+			failure:  schematypes.WatchVerificationInvalidSamples,
+		},
+		"an infinite sample": {
+			requests: vectorBody(t, map[string]any{"status": "200", "value": math.Inf(1)}),
+			errors:   labelMatchErrors,
+			failure:  schematypes.WatchVerificationInvalidSamples,
+		},
+		"a negative sample": {
+			requests: vectorBody(t, map[string]any{"status": "200", "value": -1.0}),
+			errors:   labelMatchErrors,
+			failure:  schematypes.WatchVerificationInvalidSamples,
+		},
+		"an unknown error metric": {
+			requests: requestSeries,
+			names:    labelValuesBody(t),
+			errors:   separateCounterErrors,
+			failure:  schematypes.WatchVerificationUnknownErrorMetric,
+			detail:   "http_errors_total",
+		},
+	}
+	for name, tc := range failures {
+		t.Run(name+" fails verification", func(t *testing.T) {
+			fake := newFakeGrafana(t)
+			fake.respondToQuery("prometheus", "/api/v1/query", verificationRequests, http.StatusOK, tc.requests)
+			if tc.names != "" {
+				fake.respond("prometheus", "/api/v1/label/__name__/values", http.StatusOK, tc.names)
+			}
+			installed := fake.install(testSettings)
+
+			params := integrations.WatchMetricVerifyParams{Definition: watchDefinition(tc.errors), End: testEnd}
+			verification, verifyErr := installed.VerifyWatchMetric(t.Context(), params)
+
+			require.NoError(t, verifyErr)
+			require.False(t, verification.Result.Verified())
+			require.Equal(t, tc.failure, verification.Result.Failure)
+			require.Equal(t, tc.detail, verification.Result.FailureDetail)
+		})
+	}
+
+	t.Run("error labels on a series without requests in the hour verify", func(t *testing.T) {
+		fake := newFakeGrafana(t)
+		healthy := vectorBody(t,
+			map[string]any{"status": "200", "value": 50.0},
+			map[string]any{"status": "500", "outcome": "error", "value": 0.0},
+		)
+		fake.respondToQuery("prometheus", "/api/v1/query", verificationRequests, http.StatusOK, healthy)
+		errorSelector := `http_requests_total{service="checkout\"} or up{a=\"", env="production", status=~"5..", outcome="error"}`
+		fake.respondToQuery("prometheus", "/api/v1/query", "sum(increase("+errorSelector+"[60m]))", http.StatusOK, vectorBody(t))
+		installed := fake.install(testSettings)
+
+		params := integrations.WatchMetricVerifyParams{Definition: watchDefinition(twoErrorLabels), End: testEnd}
+		verification, verifyErr := installed.VerifyWatchMetric(t.Context(), params)
+
+		require.NoError(t, verifyErr)
+		require.True(t, verification.Result.Verified())
+		require.Zero(t, verification.Result.Errors)
+	})
+
+	t.Run("a failed read stores a reason, never the provider's message", func(t *testing.T) {
+		fake := newFakeGrafana(t)
+		fake.respond("prometheus", "/api/v1/query", http.StatusBadRequest, `{"status":"error","error":"parse error"}`)
+		installed := fake.install(testSettings)
+
+		params := integrations.WatchMetricVerifyParams{Definition: watchDefinition(labelMatchErrors), End: testEnd}
+		verification, verifyErr := installed.VerifyWatchMetric(t.Context(), params)
+
+		require.NoError(t, verifyErr)
+		require.Equal(t, schematypes.WatchVerificationReadFailed, verification.Result.Failure)
+		require.Equal(t, string(integrations.WatchReadRejected), verification.Result.FailureDetail)
+		require.ErrorContains(t, verification.ReadErr, "parse error", "the provider's message is kept for logs")
+	})
+}
+
+func TestReadWatchBuckets(t *testing.T) {
+	start := testEnd.Add(-15 * time.Minute)
+	bucketEnd := func(n int) time.Time {
+		return start.Add(time.Duration(n) * 5 * time.Minute)
+	}
+
+	cases := map[string]struct {
+		errors     schematypes.WatchErrorDefinition
+		errorQuery string
+	}{
+		"label_match":      {labelMatchErrors, "sum(increase(" + watchLabelErrorSelector + "[5m]))"},
+		"separate_counter": {separateCounterErrors, "sum(increase(" + watchCounterErrorSelector + "[5m]))"},
+	}
+	for name, tc := range cases {
+		t.Run(name+" reads the request and error sums of each bucket", func(t *testing.T) {
+			fake := newFakeGrafana(t)
+			requestQuery := "sum(increase(" + watchRequestSelector + "[5m]))"
+			// The first bucket has requests and errors, the second requests and no error series, the third no
+			// request series.
+			requests := matrixBody(t, testSeries{points: map[time.Time]float64{bucketEnd(1): 120.5, bucketEnd(2): 80}})
+			errors := matrixBody(t, testSeries{points: map[time.Time]float64{bucketEnd(1): 6.25}})
+			fake.respondToQuery("prometheus", "/api/v1/query_range", requestQuery, http.StatusOK, requests)
+			fake.respondToQuery("prometheus", "/api/v1/query_range", tc.errorQuery, http.StatusOK, errors)
+			installed := fake.install(testSettings)
+
+			params := integrations.WatchBucketReadParams{Definition: watchDefinition(tc.errors), Datasource: "prometheus:prometheus", Start: start, End: testEnd}
+			result, readErr := installed.ReadWatchBuckets(t.Context(), params)
+
+			require.NoError(t, readErr)
+			require.Equal(t, []integrations.WatchBucketCounts{
+				{Start: start, End: bucketEnd(1), Requests: 120.5, Errors: 6.25},
+				{Start: bucketEnd(1), End: bucketEnd(2), Requests: 80},
+				{Start: bucketEnd(2), End: bucketEnd(3), Missing: true},
+			}, result.Buckets)
+			require.Len(t, fake.requests, 2)
+			for _, request := range fake.requests {
+				query := request.URL.Query()
+				require.Equal(t, formatTime(bucketEnd(1)), query.Get("start"), "each bucket is read at its end")
+				require.Equal(t, formatTime(testEnd), query.Get("end"))
+				require.Equal(t, "300", query.Get("step"))
+			}
+			require.Equal(t, requestQuery, result.RequestRead.Query)
+			require.Equal(t, tc.errorQuery, result.ErrorRead.Query)
+			require.NotEmpty(t, result.RequestRead.ExploreURL)
+		})
+	}
+
+	t.Run("an invalid count makes its bucket invalid", func(t *testing.T) {
+		fake := newFakeGrafana(t)
+		requestQuery := "sum(increase(" + watchRequestSelector + "[5m]))"
+		errorQuery := "sum(increase(" + watchLabelErrorSelector + "[5m]))"
+		requests := matrixBody(t, testSeries{points: map[time.Time]float64{bucketEnd(1): math.NaN(), bucketEnd(2): 80, bucketEnd(3): 10}})
+		errors := matrixBody(t, testSeries{points: map[time.Time]float64{bucketEnd(2): math.Inf(1)}})
+		fake.respondToQuery("prometheus", "/api/v1/query_range", requestQuery, http.StatusOK, requests)
+		fake.respondToQuery("prometheus", "/api/v1/query_range", errorQuery, http.StatusOK, errors)
+		installed := fake.install(testSettings)
+
+		params := integrations.WatchBucketReadParams{Definition: watchDefinition(labelMatchErrors), Datasource: "prometheus:prometheus", Start: start, End: testEnd}
+		result, readErr := installed.ReadWatchBuckets(t.Context(), params)
+
+		require.NoError(t, readErr)
+		require.Equal(t, []integrations.WatchBucketCounts{
+			{Start: start, End: bucketEnd(1), Invalid: true},
+			{Start: bucketEnd(1), End: bucketEnd(2), Invalid: true},
+			{Start: bucketEnd(2), End: bucketEnd(3), Requests: 10},
+		}, result.Buckets)
+	})
+
+	t.Run("a failed read returns its reads with a safe reason", func(t *testing.T) {
+		fake := newFakeGrafana(t)
+		requestQuery := "sum(increase(" + watchRequestSelector + "[5m]))"
+		fake.respondToQuery("prometheus", "/api/v1/query_range", requestQuery, http.StatusBadRequest, `{"status":"error","error":"bad query"}`)
+		installed := fake.install(testSettings)
+
+		params := integrations.WatchBucketReadParams{Definition: watchDefinition(labelMatchErrors), Datasource: "prometheus:prometheus", Start: start, End: testEnd}
+		result, readErr := installed.ReadWatchBuckets(t.Context(), params)
+
+		require.Error(t, readErr)
+		require.Equal(t, integrations.WatchReadRejected, result.FailureReason)
+		require.Equal(t, requestQuery, result.RequestRead.Query)
+		require.Nil(t, result.ErrorRead, "the error query is not sent after the request query fails")
+	})
+
+	t.Run("a read of another datasource than the verified one is refused", func(t *testing.T) {
+		fake := newFakeGrafana(t)
+		installed := fake.install(testSettings)
+		params := integrations.WatchBucketReadParams{Definition: watchDefinition(labelMatchErrors), Datasource: "prometheus:previous", Start: start, End: testEnd}
+		_, readErr := installed.ReadWatchBuckets(t.Context(), params)
+		require.ErrorIs(t, readErr, integrations.ErrWatchDatasourceChanged)
+		require.Empty(t, fake.requests)
+	})
+
+	t.Run("a range of partial buckets is refused", func(t *testing.T) {
+		installed := newFakeGrafana(t).install(testSettings)
+		params := integrations.WatchBucketReadParams{Definition: watchDefinition(labelMatchErrors), Datasource: "prometheus:prometheus", Start: start.Add(time.Minute), End: testEnd}
+		_, readErr := installed.ReadWatchBuckets(t.Context(), params)
+		require.Error(t, readErr)
+	})
+}
+
+func TestMeasureRead(t *testing.T) {
+	spans := tracetest.NewSpanRecorder()
+	previousProvider := otel.GetTracerProvider()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)))
+	t.Cleanup(func() { otel.SetTracerProvider(previousProvider) })
+	metrics := test.RecordMetrics(t)
+
+	provider := attribute.String("provider", ProviderName)
+	readSpan := func(operation string) sdktrace.ReadOnlySpan {
+		for _, span := range spans.Ended() {
+			attrs := attribute.NewSet(span.Attributes()...)
+			value, _ := attrs.Value("operation")
+			if span.Name() == "provider.read" && value.AsString() == operation {
+				return span
+			}
+		}
+		return nil
+	}
+
+	t.Run("a successful read records its duration and size on a span", func(t *testing.T) {
+		operation := attribute.String("operation", "succeeds")
+		readErr := measureRead(t.Context(), "succeeds", func(context.Context) (int, error) {
+			return 7, nil
+		})
+
+		require.NoError(t, readErr)
+		require.EqualValues(t, 1, metrics.Count("rezible.backend.provider.read.duration", provider, operation, attribute.String("outcome", "succeeded")))
+		require.EqualValues(t, 1, metrics.Count("rezible.backend.provider.read.result_size", provider, operation))
+		require.EqualValues(t, 7, metrics.Sum("rezible.backend.provider.read.result_size", provider, operation))
+		span := readSpan("succeeds")
+		require.NotNil(t, span)
+		require.Subset(t, span.Attributes(), []attribute.KeyValue{provider, operation})
+		require.Equal(t, codes.Unset, span.Status().Code)
+	})
+
+	t.Run("a failed read returns its error and records no size", func(t *testing.T) {
+		operation := attribute.String("operation", "fails")
+		providerErr := errors.New("provider unavailable")
+		readErr := measureRead(t.Context(), "fails", func(context.Context) (int, error) {
+			return 0, providerErr
+		})
+
+		require.Same(t, providerErr, readErr)
+		require.EqualValues(t, 1, metrics.Count("rezible.backend.provider.read.duration", provider, operation, attribute.String("outcome", "failed")))
+		require.Zero(t, metrics.Count("rezible.backend.provider.read.result_size", provider, operation))
+		span := readSpan("fails")
+		require.NotNil(t, span)
+		require.Equal(t, codes.Error, span.Status().Code)
+	})
+
+	t.Run("reads count towards a turn only inside its tally", func(t *testing.T) {
+		ctx, totals := rezai.WithTurnUsage(t.Context())
+		succeed := func(context.Context) (int, error) { return 1, nil }
+		fail := func(context.Context) (int, error) { return 0, errors.New("provider unavailable") }
+
+		require.NoError(t, measureRead(ctx, "in_turn", succeed))
+		require.Error(t, measureRead(ctx, "in_turn", fail))
+		require.NoError(t, measureRead(t.Context(), "outside_turn", succeed))
+
+		require.Equal(t, 2, totals().Reads)
 	})
 }

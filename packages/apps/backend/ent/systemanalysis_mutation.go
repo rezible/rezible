@@ -46,6 +46,10 @@ type SystemAnalysisMutation struct {
 	cleareddiscussion_threads     bool
 	investigation                 *uuid.UUID
 	clearedinvestigation          bool
+	situation                     *uuid.UUID
+	clearedsituation              bool
+	incident                      *uuid.UUID
+	clearedincident               bool
 	done                          bool
 	oldValue                      func(context.Context) (*SystemAnalysis, error)
 	predicates                    []predicate.SystemAnalysis
@@ -746,6 +750,84 @@ func (m *SystemAnalysisMutation) ResetInvestigation() {
 	m.clearedinvestigation = false
 }
 
+// SetSituationID sets the "situation" edge to the Situation entity by id.
+func (m *SystemAnalysisMutation) SetSituationID(id uuid.UUID) {
+	m.situation = &id
+}
+
+// ClearSituation clears the "situation" edge to the Situation entity.
+func (m *SystemAnalysisMutation) ClearSituation() {
+	m.clearedsituation = true
+}
+
+// SituationCleared reports if the "situation" edge to the Situation entity was cleared.
+func (m *SystemAnalysisMutation) SituationCleared() bool {
+	return m.clearedsituation
+}
+
+// SituationID returns the "situation" edge ID in the mutation.
+func (m *SystemAnalysisMutation) SituationID() (id uuid.UUID, exists bool) {
+	if m.situation != nil {
+		return *m.situation, true
+	}
+	return
+}
+
+// SituationIDs returns the "situation" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// SituationID instead. It exists only for internal usage by the builders.
+func (m *SystemAnalysisMutation) SituationIDs() (ids []uuid.UUID) {
+	if id := m.situation; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetSituation resets all changes to the "situation" edge.
+func (m *SystemAnalysisMutation) ResetSituation() {
+	m.situation = nil
+	m.clearedsituation = false
+}
+
+// SetIncidentID sets the "incident" edge to the Incident entity by id.
+func (m *SystemAnalysisMutation) SetIncidentID(id uuid.UUID) {
+	m.incident = &id
+}
+
+// ClearIncident clears the "incident" edge to the Incident entity.
+func (m *SystemAnalysisMutation) ClearIncident() {
+	m.clearedincident = true
+}
+
+// IncidentCleared reports if the "incident" edge to the Incident entity was cleared.
+func (m *SystemAnalysisMutation) IncidentCleared() bool {
+	return m.clearedincident
+}
+
+// IncidentID returns the "incident" edge ID in the mutation.
+func (m *SystemAnalysisMutation) IncidentID() (id uuid.UUID, exists bool) {
+	if m.incident != nil {
+		return *m.incident, true
+	}
+	return
+}
+
+// IncidentIDs returns the "incident" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// IncidentID instead. It exists only for internal usage by the builders.
+func (m *SystemAnalysisMutation) IncidentIDs() (ids []uuid.UUID) {
+	if id := m.incident; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetIncident resets all changes to the "incident" edge.
+func (m *SystemAnalysisMutation) ResetIncident() {
+	m.incident = nil
+	m.clearedincident = false
+}
+
 // Where appends a list predicates to the SystemAnalysisMutation builder.
 func (m *SystemAnalysisMutation) Where(ps ...predicate.SystemAnalysis) {
 	m.predicates = append(m.predicates, ps...)
@@ -988,7 +1070,7 @@ func (m *SystemAnalysisMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *SystemAnalysisMutation) AddedEdges() []string {
-	edges := make([]string, 0, 8)
+	edges := make([]string, 0, 10)
 	if m.tenant != nil {
 		edges = append(edges, systemanalysis.EdgeTenant)
 	}
@@ -1012,6 +1094,12 @@ func (m *SystemAnalysisMutation) AddedEdges() []string {
 	}
 	if m.investigation != nil {
 		edges = append(edges, systemanalysis.EdgeInvestigation)
+	}
+	if m.situation != nil {
+		edges = append(edges, systemanalysis.EdgeSituation)
+	}
+	if m.incident != nil {
+		edges = append(edges, systemanalysis.EdgeIncident)
 	}
 	return edges
 }
@@ -1060,13 +1148,21 @@ func (m *SystemAnalysisMutation) AddedIDs(name string) []ent.Value {
 		if id := m.investigation; id != nil {
 			return []ent.Value{*id}
 		}
+	case systemanalysis.EdgeSituation:
+		if id := m.situation; id != nil {
+			return []ent.Value{*id}
+		}
+	case systemanalysis.EdgeIncident:
+		if id := m.incident; id != nil {
+			return []ent.Value{*id}
+		}
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *SystemAnalysisMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 8)
+	edges := make([]string, 0, 10)
 	if m.removedanalysis_entities != nil {
 		edges = append(edges, systemanalysis.EdgeAnalysisEntities)
 	}
@@ -1116,7 +1212,7 @@ func (m *SystemAnalysisMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *SystemAnalysisMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 8)
+	edges := make([]string, 0, 10)
 	if m.clearedtenant {
 		edges = append(edges, systemanalysis.EdgeTenant)
 	}
@@ -1141,6 +1237,12 @@ func (m *SystemAnalysisMutation) ClearedEdges() []string {
 	if m.clearedinvestigation {
 		edges = append(edges, systemanalysis.EdgeInvestigation)
 	}
+	if m.clearedsituation {
+		edges = append(edges, systemanalysis.EdgeSituation)
+	}
+	if m.clearedincident {
+		edges = append(edges, systemanalysis.EdgeIncident)
+	}
 	return edges
 }
 
@@ -1164,6 +1266,10 @@ func (m *SystemAnalysisMutation) EdgeCleared(name string) bool {
 		return m.cleareddiscussion_threads
 	case systemanalysis.EdgeInvestigation:
 		return m.clearedinvestigation
+	case systemanalysis.EdgeSituation:
+		return m.clearedsituation
+	case systemanalysis.EdgeIncident:
+		return m.clearedincident
 	}
 	return false
 }
@@ -1183,6 +1289,12 @@ func (m *SystemAnalysisMutation) ClearEdge(name string) error {
 		return nil
 	case systemanalysis.EdgeInvestigation:
 		m.ClearInvestigation()
+		return nil
+	case systemanalysis.EdgeSituation:
+		m.ClearSituation()
+		return nil
+	case systemanalysis.EdgeIncident:
+		m.ClearIncident()
 		return nil
 	}
 	return fmt.Errorf("unknown SystemAnalysis unique edge %s", name)
@@ -1215,6 +1327,12 @@ func (m *SystemAnalysisMutation) ResetEdge(name string) error {
 		return nil
 	case systemanalysis.EdgeInvestigation:
 		m.ResetInvestigation()
+		return nil
+	case systemanalysis.EdgeSituation:
+		m.ResetSituation()
+		return nil
+	case systemanalysis.EdgeIncident:
+		m.ResetIncident()
 		return nil
 	}
 	return fmt.Errorf("unknown SystemAnalysis edge %s", name)

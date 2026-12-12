@@ -10,6 +10,7 @@
 	import { resetMode, setMode, userPrefersMode } from "mode-watcher";
 	import { resolve } from "$app/paths";
 	import { registerPageDescriptor } from "$lib/app-shell.svelte";
+	import { AgentAccessTokens } from "$features/settings/components/agent-access-tokens";
 	import { initUserSettingsController } from "./controller.svelte";
 
 	const view = initUserSettingsController();
@@ -82,5 +83,7 @@
 				</div>
 			</Card.Content>
 		</Card.Root>
+
+		<AgentAccessTokens />
 	{/if}
 </div>

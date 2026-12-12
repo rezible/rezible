@@ -4,6 +4,29 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}/v1` | (string & {});
 };
 
+export type AcceptProposedOperationalLearningAttributes = {
+    /**
+     * The proposedReplacement the person was shown
+     */
+    proposedBody: string;
+};
+
+export type AcceptProposedOperationalLearningRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: AcceptProposedOperationalLearningAttributes;
+};
+
+export type AcceptProposedOperationalLearningResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: OperationalLearning;
+};
+
 export type AddEnvironmentAliasRequestAttributes = {
     value: string;
 };
@@ -125,6 +148,19 @@ export type AddSystemAnalysisNodeResponseBody = {
      */
     readonly $schema?: string;
     data: SystemAnalysisNode;
+};
+
+export type AgentAccessToken = {
+    attributes: AgentAccessTokenAttributes;
+    id: string;
+};
+
+export type AgentAccessTokenAttributes = {
+    createdAt: string;
+    expiresAt: string;
+    lastUsedAt?: string;
+    name: string;
+    revokedAt?: string;
 };
 
 export type AgentArtifact = {
@@ -437,6 +473,177 @@ export type AttributesStruct = {
     body: string;
 };
 
+export type AutoWatchDefinition = {
+    attributes: AutoWatchDefinitionAttributes;
+    id: string;
+};
+
+export type AutoWatchDefinitionAttributes = {
+    /**
+     * What the definition's watches check
+     */
+    check: WatchCheckConfig;
+    /**
+     * When the definition stopped: an admin disabled it or its scope's environment was archived
+     */
+    disabledAt?: string;
+    mode: 'shadow' | 'notices_enabled';
+    /**
+     * Whether the definition's watches may read now: a verification holds only for the datasource it was made against
+     */
+    readEligibility: 'eligible' | 'not_verified' | 'installation_unavailable' | 'integration_removed' | 'stale_datasource';
+    /**
+     * Why the definition exists; empty when none was given
+     */
+    reasoning: string;
+    scope: WatchScope;
+    title: string;
+    /**
+     * The latest check of the current definition; absent until it is checked
+     */
+    verification?: AutoWatchVerification;
+    /**
+     * When the current definition passed; absent while the definition creates no watches
+     */
+    verifiedAt?: string;
+};
+
+export type AutoWatchLabelMatcher = {
+    label: string;
+    op: 'eq' | 'regex';
+    value: string;
+};
+
+export type AutoWatchReadEstimate = {
+    bucketMinutes: number;
+    /**
+     * Reads per deployment with no rollout time: the baseline hour and the evaluation hour
+     */
+    perDeployment: number;
+    /**
+     * Reads per bucket of recovery while a finding stays active
+     */
+    perRecoveryBucket: number;
+    /**
+     * Reads added per bucket of rollout between start and finish
+     */
+    perRolloutBucket: number;
+};
+
+export type AutoWatchVerification = {
+    checkedAt: string;
+    /**
+     * Errors over requests in the last hour; absent with no requests
+     */
+    errorRate?: number;
+    /**
+     * Errors in the last hour
+     */
+    errors: number;
+    failure?: 'no_request_series' | 'error_label_absent' | 'unknown_error_metric' | 'invalid_samples' | 'read_failed';
+    /**
+     * The absent error labels, the unknown metric, or for read_failed one of timeout, response_too_large, provider_rejected, provider_unavailable
+     */
+    failureDetail?: string;
+    /**
+     * Requests in the last hour
+     */
+    requests: number;
+    /**
+     * Request series the definition matched in the last hour
+     */
+    seriesCount: number;
+    verified: boolean;
+};
+
+export type ChangeProposal = {
+    attributes: ChangeProposalAttributes;
+    id: string;
+};
+
+export type ChangeProposalAttributes = {
+    author: string;
+    baseRef: string;
+    baseSha: string;
+    externalUrl?: string;
+    headRef: string;
+    headSha: string;
+    isDraft: boolean;
+    kind: 'pull_request';
+    /**
+     * How many runtime changes the proposal is linked to
+     */
+    linkCount: number;
+    mergeCommitSha?: string;
+    mergedAt?: string;
+    number: number;
+    repositoryEntityId: string;
+    repositoryName: string;
+    state: 'open' | 'merged' | 'closed';
+    title: string;
+    /**
+     * When the source last reported the proposal's state
+     */
+    updatedAt: string;
+};
+
+export type ChangeProposalDetail = {
+    attributes: ChangeProposalDetailAttributes;
+    id: string;
+};
+
+export type ChangeProposalDetailAttributes = {
+    author: string;
+    baseRef: string;
+    baseSha: string;
+    externalUrl?: string;
+    headRef: string;
+    headSha: string;
+    isDraft: boolean;
+    kind: 'pull_request';
+    /**
+     * How many runtime changes the proposal is linked to
+     */
+    linkCount: number;
+    links: Array<ChangeProposalLink>;
+    mergeCommitSha?: string;
+    mergedAt?: string;
+    number: number;
+    repositoryEntityId: string;
+    repositoryName: string;
+    /**
+     * In the order they were recorded
+     */
+    revisions: Array<ChangeProposalRevision>;
+    state: 'open' | 'merged' | 'closed';
+    title: string;
+    /**
+     * When the source last reported the proposal's state
+     */
+    updatedAt: string;
+};
+
+export type ChangeProposalLink = {
+    /**
+     * compare_range: PR in the deployed commit range; exact_sha: deployed merge commit; window_fallback: merged into the default branch since the previous deployment
+     */
+    matchMethod: 'compare_range' | 'exact_sha' | 'window_fallback';
+    runtimeChange: RuntimeChangeSummary;
+};
+
+export type ChangeProposalRevision = {
+    baseSha: string;
+    changedFiles: number;
+    /**
+     * The revision of the proposal's current base and head
+     */
+    current: boolean;
+    filesTruncated: boolean;
+    headSha: string;
+    id: string;
+    recordedAt: string;
+};
+
 export type ChatChannel = {
     id: string;
     isArchived: boolean;
@@ -503,6 +710,14 @@ export type CloseSituationResponseBody = {
      */
     readonly $schema?: string;
     data: Situation;
+};
+
+export type CollectionResponseBodyAgentAccessToken = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: Array<AgentAccessToken>;
 };
 
 export type CollectionResponseBodyAiAgentConfig = {
@@ -625,6 +840,14 @@ export type CollectionResponseBodyOncallRoster = {
     data: Array<OncallRoster>;
 };
 
+export type CollectionResponseBodySituationAction = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: Array<SituationAction>;
+};
+
 export type CollectionResponseBodySystemAnalysisEntry = {
     /**
      * A URL to the JSON Schema for this object.
@@ -676,12 +899,83 @@ export type CompleteOrgSetupResponseBody = {
     data: Organization;
 };
 
+export type ConfirmKnowledgeProposalAttributes = {
+    /**
+     * The mergeImpact fingerprint the confirmation was shown; empty when no merge was shown
+     */
+    expectedMergeImpact?: string;
+};
+
+export type ConfirmKnowledgeProposalRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: ConfirmKnowledgeProposalAttributes;
+};
+
 export type ConfirmKnowledgeProposalResponseBody = {
     /**
      * A URL to the JSON Schema for this object.
      */
     readonly $schema?: string;
     data: KnowledgeProposal;
+};
+
+export type ConfirmOperationalLearningResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: OperationalLearning;
+};
+
+export type ConfirmRetrospectiveTakeawayAttributes = {
+    /**
+     * The takeaway's text as shown; the learning is confirmed only when it still says this
+     */
+    body: string;
+    learningId: string;
+};
+
+export type ConfirmRetrospectiveTakeawayRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: ConfirmRetrospectiveTakeawayAttributes;
+};
+
+export type ConfirmRetrospectiveTakeawayResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: RetrospectiveConfirmedTakeaway;
+};
+
+export type CreateAgentAccessTokenAttributes = {
+    /**
+     * When the token stops working; within a year
+     */
+    expiresAt: string;
+    name: string;
+};
+
+export type CreateAgentAccessTokenRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: CreateAgentAccessTokenAttributes;
+};
+
+export type CreateAgentAccessTokenResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: CreatedAgentAccessToken;
 };
 
 export type CreateAgentSessionAttributes = {
@@ -703,6 +997,35 @@ export type CreateAgentSessionResponseBody = {
      */
     readonly $schema?: string;
     data: AgentSession;
+};
+
+export type CreateAutoWatchDefinitionRequestAttributes = {
+    check: WatchCheckConfig;
+    /**
+     * Why the definition exists
+     */
+    reasoning?: string;
+    /**
+     * At least one of the environment and the entity
+     */
+    scope: WatchScope;
+    title: string;
+};
+
+export type CreateAutoWatchDefinitionRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: CreateAutoWatchDefinitionRequestAttributes;
+};
+
+export type CreateAutoWatchDefinitionResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: AutoWatchDefinition;
 };
 
 export type CreateDiscussionCommentAttributes = {
@@ -828,7 +1151,9 @@ export type CreateEventAnnotationResponseBody = {
 };
 
 export type CreateIncidentAttributes = {
+    environmentId?: string;
     fieldSelectionIds?: Array<string>;
+    serviceId?: string;
     severityId?: string;
     situationIds?: Array<string>;
     summary?: string;
@@ -1103,6 +1428,22 @@ export type CreateOncallShiftHandoverTemplateResponseBody = {
     data: OncallShiftHandoverTemplate;
 };
 
+export type CreateOperationalLearningRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: OperationalLearningContentAttributes;
+};
+
+export type CreateOperationalLearningResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: OperationalLearning;
+};
+
 export type CreatePlaybookAttributes = {
     content: string;
     title: string;
@@ -1175,8 +1516,13 @@ export type CreateTaskAttributes = {
     description?: string;
     dueAt?: string;
     incidentId?: string;
+    kind: 'cleanup' | 'detect' | 'mitigate' | 'prevent';
     originEntryId?: string;
     state?: 'open' | 'completed' | 'cancelled';
+    /**
+     * A link to the external issue that tracks the task
+     */
+    ticketUrl?: string;
     title: string;
 };
 
@@ -1236,6 +1582,14 @@ export type CreateTeamResponseBody = {
      */
     readonly $schema?: string;
     data: Team;
+};
+
+export type CreatedAgentAccessToken = {
+    /**
+     * The token's secret, shown only in this response
+     */
+    secret: string;
+    token: AgentAccessToken;
 };
 
 export type CreatedIncident = {
@@ -1487,6 +1841,11 @@ export type ExpandKnowledgeGraphRelationshipsResponseBody = {
     data: KnowledgeGraphRelationshipsPage;
 };
 
+export type ExpandableEnvironmentAttributes = {
+    attributes?: EnvironmentAttributes;
+    id: string;
+};
+
 export type ExpandableEventAttributes = {
     attributes?: EventAttributes;
     id: string;
@@ -1547,6 +1906,33 @@ export type FindingVersionReference = {
     versionId: string;
 };
 
+export type FlagOperationalLearningAttributes = {
+    /**
+     * What the learning should say instead
+     */
+    proposedBody?: string;
+    /**
+     * Why the learning is wrong or stale
+     */
+    rationale?: string;
+};
+
+export type FlagOperationalLearningRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: FlagOperationalLearningAttributes;
+};
+
+export type FlagOperationalLearningResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: OperationalLearning;
+};
+
 export type GetAdjacentOncallShiftsResponseBody = {
     /**
      * A URL to the JSON Schema for this object.
@@ -1595,6 +1981,14 @@ export type GetAlertServiceMatchesResponseBody = {
     data: AlertServiceMatches;
 };
 
+export type GetChangeProposalResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: ChangeProposalDetail;
+};
+
 export type GetDirectMessageDeliveryResponseBody = {
     /**
      * A URL to the JSON Schema for this object.
@@ -1633,6 +2027,14 @@ export type GetEventResponseBody = {
      */
     readonly $schema?: string;
     data: Event;
+};
+
+export type GetIncidentBriefResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: IncidentBrief;
 };
 
 export type GetIncidentDebriefQuestionResponseBody = {
@@ -1891,6 +2293,14 @@ export type GetOncallShiftResponseBody = {
     data: OncallShift;
 };
 
+export type GetOperationalLearningResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: OperationalLearning;
+};
+
 export type GetOrganizationResponseBody = {
     /**
      * A URL to the JSON Schema for this object.
@@ -1907,6 +2317,14 @@ export type GetPlaybookResponseBody = {
     data: Playbook;
 };
 
+export type GetRetrospectiveDraftResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: RetrospectiveDraft;
+};
+
 export type GetRetrospectiveReportCompositionResponseBody = {
     /**
      * A URL to the JSON Schema for this object.
@@ -1921,6 +2339,14 @@ export type GetRetrospectiveResponseBody = {
      */
     readonly $schema?: string;
     data: Retrospective;
+};
+
+export type GetRuntimeChangeResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: RuntimeChangeDetail;
 };
 
 export type GetSituationBriefResponseBody = {
@@ -2003,6 +2429,14 @@ export type GetUserSessionResponseBody = {
     data: UserSession;
 };
 
+export type GetWatchResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: WatchDetail;
+};
+
 export type InboxCatalogueMatch = {
     /**
      * The kind of entity both values may name, such as service
@@ -2024,7 +2458,7 @@ export type InboxIncidentRole = {
 export type InboxItem = {
     attributes: InboxItemAttributes;
     /**
-     * The ID of the record the item is about: the incident, review or catalogue match
+     * The ID of the record the item is about: the incident, review, catalogue match or learning conflict's review item
      */
     id: string;
 };
@@ -2032,12 +2466,36 @@ export type InboxItem = {
 export type InboxItemAttributes = {
     catalogueMatch?: InboxCatalogueMatch;
     incidentRole?: InboxIncidentRole;
-    kind: 'incident_role' | 'review' | 'catalogue_match';
+    kind: 'incident_role' | 'review' | 'catalogue_match' | 'learning_conflict';
+    learningConflict?: InboxLearningConflict;
     /**
-     * When the incident opened, the review was requested or the match was proposed
+     * When the incident opened, the review was requested, the match was proposed or the conflict was opened
      */
     occurredAt: string;
     review?: InboxReview;
+};
+
+export type InboxLearningConflict = {
+    /**
+     * The engineer who flagged the learning as wrong or stale
+     */
+    flaggedByName?: string;
+    learningBody: string;
+    learningId: string;
+    /**
+     * How many contradictions of the learning are open
+     */
+    openContradictions: number;
+    subject?: InboxLearningConflictSubject;
+};
+
+export type InboxLearningConflictSubject = {
+    entityId: string;
+    /**
+     * The entity's kind, such as service or repository
+     */
+    kind: string;
+    name: string;
 };
 
 export type InboxReview = {
@@ -2069,12 +2527,60 @@ export type IncidentAttributes = {
     severity?: ExpandableIncidentSeverityAttributes;
     situations: Array<IncidentSituation>;
     summary: string;
+    systemAnalysisId: string;
     tags: Array<IncidentTag>;
     tasks: Array<Task>;
     teams: Array<IncidentTeamLink>;
     title: string;
     type?: ExpandableIncidentTypeAttributes;
     updatedAt: string;
+};
+
+export type IncidentBrief = {
+    /**
+     * Its actions and its linked situations', each once, oldest first
+     */
+    actions: Array<SituationAction>;
+    changes: Array<IncidentChange>;
+    /**
+     * Learnings its situations are evidence for, then precedents recalled for their services, each once
+     */
+    learnings: Array<LearningRef>;
+    /**
+     * Set when more learnings apply than are listed
+     */
+    learningsCut: boolean;
+    /**
+     * What to check next, most useful first
+     */
+    nextChecks: Array<string>;
+    /**
+     * Summaries of its linked situations, newest first
+     */
+    situations: Array<IncidentBriefSituation>;
+};
+
+export type IncidentBriefSituation = {
+    outcomes: Array<SituationOutcome>;
+    summary: SituationDigest;
+    /**
+     * The watches whose findings the situation observes, newest first, with their verified outcomes
+     */
+    watches: Array<WatchOutcome>;
+};
+
+export type IncidentChange = {
+    attributes: IncidentChangeAttributes;
+    id: string;
+};
+
+export type IncidentChangeAttributes = {
+    createdAt: string;
+    note: string;
+    planned: boolean;
+    proposal?: ChangeProposal;
+    role: 'candidate' | 'contributing' | 'fix';
+    runtimeChange?: RuntimeChange;
 };
 
 export type IncidentChatChannel = {
@@ -2219,6 +2725,7 @@ export type IncidentSeverityAttributes = {
 
 export type IncidentSituation = {
     closedAt?: string;
+    createdForIncident: boolean;
     id: string;
     stage: 'candidate' | 'raised' | 'closed';
     summary: string;
@@ -2527,7 +3034,8 @@ export type InvestigationNextCheck = {
 
 export type InvestigationReference = {
     id: string;
-    kind: 'knowledge_evidence' | 'provider_read';
+    kind: 'knowledge_evidence' | 'provider_read' | 'operational_learning';
+    operationalLearning?: OperationalLearning;
     providerRead?: AgentProviderRead;
 };
 
@@ -2727,7 +3235,7 @@ export type KnowledgeGraphRelationshipsPage = {
 
 export type KnowledgeGraphStateSource = {
     aliasId: string;
-    authority: 'observed' | 'declared';
+    authority: 'observed' | 'declared' | 'human';
     effectiveAt: string;
 };
 
@@ -2781,6 +3289,7 @@ export type KnowledgeProposalAttributes = {
     evidence: KnowledgeProposalEvidence;
     implies?: Array<KnowledgeProposalImplication>;
     kind: string;
+    mergeImpact?: KnowledgeProposalMergeImpact;
     origin: 'name_similarity' | 'identity_conflict';
     rationale: string;
     status: 'pending' | 'confirmed' | 'rejected';
@@ -2813,6 +3322,26 @@ export type KnowledgeProposalImplication = {
     values: Array<string>;
 };
 
+export type KnowledgeProposalMergeImpact = {
+    /**
+     * Change points naming the merged entity
+     */
+    changeInvolvements: number;
+    /**
+     * Identifies this impact; confirm-knowledge-proposal requires it
+     */
+    fingerprint: string;
+    learningSubjects: number;
+    /**
+     * The entity that becomes a redirect to the survivor
+     */
+    mergedName: string;
+    /**
+     * The entity that keeps its identity: the one Rezible saw first
+     */
+    survivorName: string;
+};
+
 export type KnowledgeProposalPerson = {
     id: string;
     name: string;
@@ -2829,6 +3358,12 @@ export type KnowledgeProposalValueEntity = {
     id: string;
 };
 
+export type LearningRef = {
+    body: string;
+    id: string;
+    kind: string;
+};
+
 export type LinkIncidentSituationRequestAttributes = {
     situationId: string;
 };
@@ -2839,6 +3374,18 @@ export type LinkIncidentSituationRequestBody = {
      */
     readonly $schema?: string;
     attributes: LinkIncidentSituationRequestAttributes;
+};
+
+export type ListAutoWatchDefinitionsResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: Array<AutoWatchDefinition>;
+    /**
+     * The metrics reads any watch costs, from the server's fixed windows
+     */
+    readEstimate: AutoWatchReadEstimate;
 };
 
 export type ListInboxItemsResponseBody = {
@@ -2867,6 +3414,30 @@ export type ListIntegrationInstallationsResponseBody = {
      */
     readonly $schema?: string;
     data: Array<IntegrationInstallation>;
+};
+
+export type ListSituationOutcomesResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: Array<SituationOutcome>;
+    /**
+     * Set only with the default_unknown source: the verdict no stored record states
+     */
+    defaultRecoveryVerdict?: 'recovered' | 'unchanged_or_worse' | 'unknown';
+    /**
+     * Where the recovery verdict comes from: measured by the situation's watch, pending until the watch decides it, stated by a responder, or unknown by default
+     */
+    recoverySource: 'measured' | 'watch_pending' | 'stated' | 'default_unknown';
+};
+
+export type MarkSituationActionRemedialResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: SituationAction;
 };
 
 export type MeetingAttendees = {
@@ -3068,6 +3639,126 @@ export type OncallShiftsAdjacent = {
     previous?: OncallShift;
 };
 
+export type OperationalLearning = {
+    attributes: OperationalLearningAttributes;
+    id: string;
+};
+
+export type OperationalLearningAttributes = {
+    applicabilityConditions?: string;
+    /**
+     * The user who wrote a human learning
+     */
+    authorUserId?: string;
+    body: string;
+    confirmedAt?: string;
+    confirmedByUserId?: string;
+    corroborationCount: number;
+    createdAt: string;
+    disputedAt?: string;
+    /**
+     * The one environment the learning applies in; absent when it applies in every environment
+     */
+    environment?: ExpandableEnvironmentAttributes;
+    evidence: Array<OperationalLearningEvidence>;
+    kind: 'caveat' | 'failure_pattern' | 'verified_resolution' | 'expected_behavior' | 'procedure' | 'note';
+    lastVerifiedAt: string;
+    /**
+     * The contradicting evidence recorded since the learning was disputed, newest first
+     */
+    openContradictions: Array<OperationalLearningContradiction>;
+    origin: 'observed' | 'inferred' | 'human';
+    /**
+     * The learning's conflict waiting for a member in Home, with the engineer's flag if it was flagged
+     */
+    pendingReview?: OperationalLearningReview;
+    playbook?: OperationalLearningPlaybook;
+    /**
+     * The text accepting the conflict's proposal would replace the learning with: the newest open contradiction's, else the flag's
+     */
+    proposedReplacement?: string;
+    retiredAt?: string;
+    retiredReason?: string;
+    status: 'active' | 'superseded' | 'retired';
+    subjects: Array<OperationalLearningSubject>;
+    supersededById?: string;
+};
+
+export type OperationalLearningContentAttributes = {
+    applicabilityConditions?: string;
+    body: string;
+    /**
+     * Limits the learning to one environment; absent applies it in every environment
+     */
+    environmentId?: string;
+    kind: 'caveat' | 'failure_pattern' | 'verified_resolution' | 'expected_behavior' | 'procedure' | 'note';
+    /**
+     * Only a procedure may link a playbook
+     */
+    playbookId?: string;
+    subjects: Array<OperationalLearningSubjectInput>;
+};
+
+export type OperationalLearningContradiction = {
+    createdAt: string;
+    evidenceIds: Array<string>;
+    id: string;
+    proposedBody?: string;
+    rationale: string;
+    sourceId: string;
+    sourceKind: 'situation' | 'outcome_verification';
+};
+
+export type OperationalLearningEvidence = {
+    citedChangePointIds: Array<string>;
+    citedProviderReadIds: Array<string>;
+    incidentReference?: string;
+    kind: 'provider_read' | 'knowledge_evidence' | 'situation' | 'incident' | 'change_point' | 'watch' | 'normalized_event';
+    observationKey: string;
+    referenceId: string;
+    situationReference?: string;
+};
+
+export type OperationalLearningHazard = {
+    id: string;
+    status: string;
+    title: string;
+};
+
+export type OperationalLearningMatch = {
+    knowledgeEntityIds: Array<string>;
+    knowledgeRelationshipIds: Array<string>;
+    specificity: 'direct' | 'dependency' | 'text';
+};
+
+export type OperationalLearningPlaybook = {
+    id: string;
+    title: string;
+};
+
+export type OperationalLearningReview = {
+    createdAt: string;
+    flagProposedBody?: string;
+    flagRationale?: string;
+    flaggedByName?: string;
+    flaggedByUserId?: string;
+    id: string;
+};
+
+export type OperationalLearningSubject = {
+    knowledgeEntityId?: string;
+    knowledgeRelationshipId?: string;
+    /**
+     * The entity's name, or the relationship's endpoints and predicate
+     */
+    label: string;
+};
+
+export type OperationalLearningSubjectInput = {
+    knowledgeEntityId?: string;
+    knowledgeRelationshipId?: string;
+};
+
 export type Organization = {
     attributes: OrganizationAttributes;
     id: string;
@@ -3126,6 +3817,15 @@ export type PaginatedResponseBodyAlertDefinition = {
      */
     readonly $schema?: string;
     data: Array<AlertDefinition>;
+    pagination: Pagination;
+};
+
+export type PaginatedResponseBodyChangeProposal = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: Array<ChangeProposal>;
     pagination: Pagination;
 };
 
@@ -3318,12 +4018,30 @@ export type PaginatedResponseBodyOncallShift = {
     pagination: Pagination;
 };
 
+export type PaginatedResponseBodyOperationalLearning = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: Array<OperationalLearning>;
+    pagination: Pagination;
+};
+
 export type PaginatedResponseBodyPlaybook = {
     /**
      * A URL to the JSON Schema for this object.
      */
     readonly $schema?: string;
     data: Array<Playbook>;
+    pagination: Pagination;
+};
+
+export type PaginatedResponseBodyRuntimeChange = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: Array<RuntimeChange>;
     pagination: Pagination;
 };
 
@@ -3408,6 +4126,15 @@ export type PaginatedResponseBodyUser = {
     pagination: Pagination;
 };
 
+export type PaginatedResponseBodyWatch = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: Array<Watch>;
+    pagination: Pagination;
+};
+
 export type Pagination = {
     page: number;
     pageSize: number;
@@ -3454,6 +4181,109 @@ export type RaiseSituationResponseBody = {
     data: Situation;
 };
 
+export type RecallOperationalMemoryAttributes = {
+    /**
+     * Keeps the learnings that apply in the environment
+     */
+    environmentId?: string;
+    /**
+     * Also recalls learnings about the entities the named entities depend on
+     */
+    includeDependencies?: boolean;
+    /**
+     * Also recalls superseded and retired learnings
+     */
+    includeInactive?: boolean;
+    kinds?: Array<'caveat' | 'failure_pattern' | 'verified_resolution' | 'expected_behavior' | 'procedure' | 'note'>;
+    knowledgeEntityIds?: Array<string>;
+    knowledgeRelationshipIds?: Array<string>;
+    /**
+     * Zero uses the default of 10
+     */
+    limit?: number;
+    /**
+     * Searches the learnings' text; alone it is the scope, otherwise it narrows the scope's matches
+     */
+    query?: string;
+};
+
+export type RecallOperationalMemoryRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: RecallOperationalMemoryAttributes;
+};
+
+export type RecallOperationalMemoryResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * Set when more learnings matched than the limit
+     */
+    cut: boolean;
+    data: Array<RecalledOperationalLearning>;
+};
+
+export type RecalledOperationalLearning = {
+    /**
+     * Tracked hazards of the learning's subject entities
+     */
+    hazards: Array<OperationalLearningHazard>;
+    learning: OperationalLearning;
+    match: OperationalLearningMatch;
+};
+
+export type RecordIncidentActionRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: RecordSituationActionAttributes;
+};
+
+export type RecordIncidentActionResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: SituationAction;
+};
+
+export type RecordSituationActionAttributes = {
+    body?: string;
+    kind: 'rollback' | 'deploy' | 'config' | 'manual' | 'other';
+    occurredAt: string;
+    /**
+     * Identifies the request, so a retry records the action once
+     */
+    reference?: string;
+    /**
+     * Recorded as a fix for the situation
+     */
+    remedial?: boolean;
+    subjectEntityIds?: Array<string>;
+    title: string;
+};
+
+export type RecordSituationActionRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: RecordSituationActionAttributes;
+};
+
+export type RecordSituationActionResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: SituationAction;
+};
+
 export type RejectKnowledgeProposalResponseBody = {
     /**
      * A URL to the JSON Schema for this object.
@@ -3488,6 +4318,35 @@ export type RenameEnvironmentSegmentResponseBody = {
      */
     readonly $schema?: string;
     data: EnvironmentSegment;
+};
+
+export type ReportSituationAttributes = {
+    description?: string;
+    /**
+     * Any active environment; when absent, the organization's only production environment
+     */
+    environmentId?: string;
+    /**
+     * The service it is about, if known
+     */
+    serviceId?: string;
+    title: string;
+};
+
+export type ReportSituationRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: ReportSituationAttributes;
+};
+
+export type ReportSituationResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: Situation;
 };
 
 export type RequestAgentTurnRequestAttributes = {
@@ -3555,6 +4414,26 @@ export type ResourcePart = {
     uri?: string;
 };
 
+export type RetireOperationalLearningAttributes = {
+    reason?: string;
+};
+
+export type RetireOperationalLearningRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: RetireOperationalLearningAttributes;
+};
+
+export type RetireOperationalLearningResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: OperationalLearning;
+};
+
 export type Retrospective = {
     attributes: RetrospectiveAttributes;
     id: string;
@@ -3570,7 +4449,54 @@ export type RetrospectiveAttributes = {
     reviews: Array<RetrospectiveReview>;
     skipReason?: string;
     state: 'draft' | 'in_review' | 'closed';
-    systemAnalysisId: string;
+};
+
+export type RetrospectiveConfirmedTakeaway = {
+    confirmedAt: string;
+    confirmedBy: ExpandableUserAttributes;
+    learningId: string;
+};
+
+export type RetrospectiveDraft = {
+    attributes: RetrospectiveDraftAttributes;
+    /**
+     * The retrospective's ID
+     */
+    id: string;
+};
+
+export type RetrospectiveDraftAttributes = {
+    blocks: Array<RetrospectiveDraftBlock>;
+    /**
+     * Always set: the draft is composed from the incident's evidence when it is read
+     */
+    built: boolean;
+    builtAt?: string;
+    confirmedTakeaways: Array<RetrospectiveConfirmedTakeaway>;
+    /**
+     * The retrospective is closed, so its takeaways are no longer confirmed here
+     */
+    frozen: boolean;
+};
+
+export type RetrospectiveDraftBlock = {
+    citations: Array<RetrospectiveDraftCitation>;
+    kind: 'timeline' | 'situation' | 'changes' | 'actions' | 'outcomes' | 'takeaway';
+    /**
+     * The learning a takeaway states
+     */
+    learningId?: string;
+    lines: Array<string>;
+    /**
+     * The field of the report section the block suggests
+     */
+    section: string;
+    title: string;
+};
+
+export type RetrospectiveDraftCitation = {
+    id: string;
+    kind: 'incident_milestone' | 'situation' | 'investigation_finding_version' | 'change_point' | 'change_proposal' | 'change_proposal_revision' | 'analysis_entry' | 'outcome_verification' | 'operational_learning';
 };
 
 export type RetrospectiveReportComposition = {
@@ -3615,6 +4541,91 @@ export type RetrySituationNoticeResponseBody = {
      */
     readonly $schema?: string;
     data: Situation;
+};
+
+export type RevokeAgentAccessTokenResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: AgentAccessToken;
+};
+
+export type RuntimeChange = {
+    attributes: RuntimeChangeAttributes;
+    id: string;
+};
+
+export type RuntimeChangeAttributes = {
+    deployment?: RuntimeChangeDeployment;
+    environmentId: string;
+    environmentName: string;
+    externalUrl?: string;
+    firstObservedAt: string;
+    kind: string;
+    /**
+     * How many proposals the change is linked to
+     */
+    linkCount: number;
+    occurredAt: string;
+    segmentName?: string;
+    subjects: Array<RuntimeChangeSubject>;
+};
+
+export type RuntimeChangeDeployment = {
+    finishedAt?: string;
+    linkageCoverage?: 'complete' | 'partial_no_previous_deploy' | 'partial_no_revision' | 'partial_uninstalled' | 'partial_truncated' | 'rollback';
+    revertsChangePointId?: string;
+    revisionSha?: string;
+    rolloutStatus: 'started' | 'succeeded' | 'failed';
+    startedAt?: string;
+    versionLabel?: string;
+};
+
+export type RuntimeChangeDetail = {
+    attributes: RuntimeChangeDetailAttributes;
+    id: string;
+};
+
+export type RuntimeChangeDetailAttributes = {
+    deployment?: RuntimeChangeDeployment;
+    environmentId: string;
+    environmentName: string;
+    externalUrl?: string;
+    firstObservedAt: string;
+    kind: string;
+    /**
+     * How many proposals the change is linked to
+     */
+    linkCount: number;
+    links: Array<RuntimeChangeLink>;
+    occurredAt: string;
+    segmentName?: string;
+    subjects: Array<RuntimeChangeSubject>;
+};
+
+export type RuntimeChangeLink = {
+    /**
+     * compare_range: PR in the deployed commit range; exact_sha: deployed merge commit; window_fallback: merged into the default branch since the previous deployment
+     */
+    matchMethod: 'compare_range' | 'exact_sha' | 'window_fallback';
+    number: number;
+    proposalId: string;
+    title: string;
+};
+
+export type RuntimeChangeSubject = {
+    displayName: string;
+    entityId: string;
+};
+
+export type RuntimeChangeSummary = {
+    environmentName: string;
+    id: string;
+    kind: string;
+    occurredAt: string;
+    rolloutStatus?: 'started' | 'succeeded' | 'failed';
+    segmentName?: string;
 };
 
 export type SelectKnowledgeGraphEntitiesResponseBody = {
@@ -3663,6 +4674,69 @@ export type SetAlertIdentityGroupLabelsResponseBody = {
      */
     readonly $schema?: string;
     data: AlertDefinition;
+};
+
+export type SetAutoWatchDefinitionEnabledRequestAttributes = {
+    enabled: boolean;
+};
+
+export type SetAutoWatchDefinitionEnabledRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: SetAutoWatchDefinitionEnabledRequestAttributes;
+};
+
+export type SetAutoWatchDefinitionEnabledResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: AutoWatchDefinition;
+};
+
+export type SetAutoWatchDefinitionModeRequestAttributes = {
+    mode: 'shadow' | 'notices_enabled';
+};
+
+export type SetAutoWatchDefinitionModeRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: SetAutoWatchDefinitionModeRequestAttributes;
+};
+
+export type SetAutoWatchDefinitionModeResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: AutoWatchDefinition;
+};
+
+export type SetIncidentChangeAttributes = {
+    changeProposalId?: string;
+    note?: string;
+    role: 'candidate' | 'contributing' | 'fix';
+    runtimeChangeId?: string;
+};
+
+export type SetIncidentChangeRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: SetIncidentChangeAttributes;
+};
+
+export type SetIncidentChangeResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: IncidentChange;
 };
 
 export type SetIntegrationDefaultEnvironmentRequestAttributes = {
@@ -3801,9 +4875,55 @@ export type SetSituationMuteResponseBody = {
     data: Situation;
 };
 
+export type SetSituationOutcomeAttributes = {
+    recoveryVerdict: 'recovered' | 'unchanged_or_worse' | 'unknown';
+    summary?: string;
+};
+
+export type SetSituationOutcomeRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: SetSituationOutcomeAttributes;
+};
+
+export type SetSituationOutcomeResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: SituationOutcome;
+};
+
 export type Situation = {
     attributes: SituationAttributes;
     id: string;
+};
+
+export type SituationAction = {
+    attributes: SituationActionAttributes;
+    id: string;
+};
+
+export type SituationActionAttributes = {
+    author?: ExpandableUserAttributes;
+    body?: string;
+    /**
+     * The deployment an observed action is
+     */
+    changePointId?: string;
+    kind: 'rollback' | 'deploy' | 'config' | 'manual' | 'other';
+    occurredAt: string;
+    origin: 'observed' | 'human';
+    remedialIntent: 'none' | 'revert' | 'human_stated';
+    subjects: Array<SituationActionSubject>;
+    title: string;
+};
+
+export type SituationActionSubject = {
+    knowledgeEntityId: string;
+    label: string;
 };
 
 export type SituationAlertFacts = {
@@ -3837,6 +4957,10 @@ export type SituationAttributes = {
      * When watching began
      */
     createdAt: string;
+    /**
+     * The incident it was created for, when that incident was declared without a situation
+     */
+    declaredIncidentId?: string;
     /**
      * The environment of every one of its observations
      */
@@ -3924,6 +5048,10 @@ export type SituationBriefDeployment = {
      * The deployment's involvement evidence on the service, to cite
      */
     latestEvidenceId: string;
+    /**
+     * How completely merged changes were attributed; empty until they were, or with no repository
+     */
+    linkageCoverage: '' | 'complete' | 'partial_no_previous_deploy' | 'partial_no_revision' | 'partial_uninstalled' | 'partial_truncated' | 'rollback';
     mergedChanges: Array<SituationBriefMergedChange>;
     mergedChangesCut: boolean;
     mergedChangesUnlinked: '' | 'no_repository' | 'repository_not_from_code_forge';
@@ -3941,10 +5069,13 @@ export type SituationBriefDeployment = {
 export type SituationBriefMergedChange = {
     author: string;
     /**
-     * The merged change's change point
+     * The merged change's proposal
      */
     id: string;
-    link: 'merge_commit' | 'merged_since_previous_deployment' | 'merged_in_lookback';
+    /**
+     * compare_range: PR in the deployed commit range; exact_sha: deployed merge commit; window_fallback: merged into the default branch since the previous deployment
+     */
+    link: 'compare_range' | 'exact_sha' | 'window_fallback';
     mergedAt: string;
     number: number;
     title: string;
@@ -3976,6 +5107,78 @@ export type SituationBriefServiceChanges = {
 
 export type SituationBriefUnseen = {
     kind: 'source_unavailable' | 'services_cut' | 'not_read';
+    text: string;
+};
+
+export type SituationDigest = {
+    /**
+     * The situation's actions, those of situations merged into it included, each once, oldest first
+     */
+    actions: Array<SituationAction>;
+    /**
+     * The situation's brief, with the same runtime changes in the same order as its page
+     */
+    brief: SituationBrief;
+    closedAt?: string;
+    findings: Array<SituationDigestFinding>;
+    /**
+     * Active learnings whose evidence is the situation
+     */
+    learnings: Array<LearningRef>;
+    /**
+     * Merged proposals linked to the brief's deployments, with the files their latest revision changed
+     */
+    proposals: Array<SituationDigestProposal>;
+    /**
+     * The investigation's latest completed report
+     */
+    report?: SituationDigestReport;
+    situation: SituationDigestHeader;
+    summary: string;
+};
+
+export type SituationDigestFinding = {
+    body: string;
+    id: string;
+    /**
+     * The evidence, provider reads and learnings the finding cites
+     */
+    references: Array<InvestigationReference>;
+    title: string;
+};
+
+export type SituationDigestHeader = {
+    environment: SituationEnvironment;
+    id: string;
+    openedAt: string;
+    reference: string;
+    segments: Array<SituationSegment>;
+    stage: string;
+    title: string;
+};
+
+export type SituationDigestProposal = {
+    baseSha: string;
+    changedFiles: Array<string>;
+    /**
+     * Set when the provider reported more changed files than are listed
+     */
+    filesCut: boolean;
+    headSha: string;
+    id: string;
+    number: number;
+    recordedAt: string;
+    title: string;
+    totalFiles: number;
+    url?: string;
+};
+
+export type SituationDigestReport = {
+    id: string;
+    /**
+     * The evidence, provider reads and learnings the report cites
+     */
+    references: Array<InvestigationReference>;
     text: string;
 };
 
@@ -4069,7 +5272,7 @@ export type SituationObservation = {
     environmentId: string;
     finishedAt?: string;
     id: string;
-    kind: 'alert_episode';
+    kind: 'alert_episode' | 'watch_finding' | 'human_report';
     /**
      * The page describing its kind-specific detail
      */
@@ -4104,6 +5307,7 @@ export type SituationObservationFacts = {
     attention_set_at?: string;
     entity_ids?: Array<string>;
     finished_at?: string;
+    human_report_id?: string;
     kind: string;
     prior_outcomes?: SituationPriorOutcomeFacts;
     ref: string;
@@ -4111,6 +5315,8 @@ export type SituationObservationFacts = {
     source_id?: string;
     started_at: string;
     title: string;
+    watch_finding?: SituationWatchFindingFacts;
+    watch_finding_id?: string;
 };
 
 export type SituationObservationGroup = {
@@ -4126,12 +5332,28 @@ export type SituationObservationGroupAttributes = {
 
 export type SituationObservationLink = {
     id: string;
-    kind: 'alert_definition';
+    kind: 'alert_definition' | 'service';
 };
 
 export type SituationObservationSource = {
     attention: ObservationSourceAttention;
     id: string;
+};
+
+export type SituationOutcome = {
+    attributes: SituationOutcomeAttributes;
+    id: string;
+};
+
+export type SituationOutcomeAttributes = {
+    evaluatedAt: string;
+    recoveryVerdict: 'recovered' | 'unchanged_or_worse' | 'unknown';
+    /**
+     * The watched service of a measured verdict
+     */
+    serviceEntityId?: string;
+    summary: string;
+    watchId?: string;
 };
 
 export type SituationPriorOutcomeFacts = {
@@ -4149,7 +5371,7 @@ export type SituationReason = {
     detail: string;
     hard: boolean;
     met: boolean;
-    reason: 'linked_incident' | 'breadth' | 'novelty' | 'persistence' | 'past_incident';
+    reason: 'linked_incident' | 'watch_finding' | 'breadth' | 'novelty' | 'persistence' | 'past_incident';
 };
 
 export type SituationRelationshipFacts = {
@@ -4178,6 +5400,10 @@ export type SituationSummaryAttributes = {
      * When watching began
      */
     createdAt: string;
+    /**
+     * The incident it was created for, when that incident was declared without a situation
+     */
+    declaredIncidentId?: string;
     /**
      * The environment of every one of its observations
      */
@@ -4212,6 +5438,17 @@ export type SituationUnconfirmedMatch = {
     proposalId: string;
     rationale: string;
     value: string;
+};
+
+export type SituationWatchFindingFacts = {
+    baseline_error_rate: number;
+    change_point_id: string;
+    confirmed_at: string;
+    latest_error_rate: number;
+    notices_enabled: boolean;
+    peak_error_rate: number;
+    status: string;
+    watch_id: string;
 };
 
 export type SkipRetrospectiveAttributes = {
@@ -4265,6 +5502,22 @@ export type SubmitInvestigationUserInputResponseBody = {
      */
     readonly $schema?: string;
     data: InvestigationUserInput;
+};
+
+export type SupersedeOperationalLearningRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: OperationalLearningContentAttributes;
+};
+
+export type SupersedeOperationalLearningResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: OperationalLearning;
 };
 
 export type SystemAnalysis = {
@@ -4371,6 +5624,7 @@ export type TaskAttributes = {
     dueAt?: string;
     externalTickets: Array<ExternalTicket>;
     incidentId?: string;
+    kind: 'cleanup' | 'detect' | 'mitigate' | 'prevent';
     ownerId?: ExpandableUserAttributes;
     state: 'open' | 'completed' | 'cancelled';
     title: string;
@@ -4430,6 +5684,35 @@ export type UnresolvedEnvironmentAlias = {
      * The normalized value; empty when the events reported no environment, or none usable as an alias
      */
     value: string;
+};
+
+export type UpdateAutoWatchDefinitionRequestAttributes = {
+    check: WatchCheckConfig;
+    /**
+     * Why the definition exists
+     */
+    reasoning?: string;
+    /**
+     * At least one of the environment and the entity
+     */
+    scope: WatchScope;
+    title: string;
+};
+
+export type UpdateAutoWatchDefinitionRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: UpdateAutoWatchDefinitionRequestAttributes;
+};
+
+export type UpdateAutoWatchDefinitionResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: AutoWatchDefinition;
 };
 
 export type UpdateDiscussionCommentAttributes = {
@@ -4971,12 +6254,12 @@ export type UpdateSystemAnalysisResponseBody = {
 };
 
 export type UpdateTaskAttributes = {
-    description: string;
-    dueAt: string;
-    originEntryId: string;
-    ownerId: string;
-    state: 'open' | 'completed' | 'cancelled';
-    title: string;
+    description?: string;
+    dueAt?: string;
+    originEntryId?: string;
+    ownerId?: string;
+    state?: 'open' | 'completed' | 'cancelled';
+    title?: string;
 };
 
 export type UpdateTaskRequestBody = {
@@ -5102,6 +6385,14 @@ export type UserSessionPreferencesProfile = {
     name: string;
 };
 
+export type VerifyAutoWatchDefinitionResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: AutoWatchDefinition;
+};
+
 export type VideoConference = {
     attributes: VideoConferenceAttributes;
     id: string;
@@ -5119,6 +6410,357 @@ export type VideoConferenceAttributes = {
     passcode?: string;
     provider: string;
     status: string;
+};
+
+export type Watch = {
+    attributes: WatchAttributes;
+    id: string;
+};
+
+export type WatchAlert = {
+    endedAt?: string;
+    episodeId: string;
+    /**
+     * When this firing started, inside the watch's windows
+     */
+    firedAt: string;
+    instanceId: string;
+    severity: string;
+    title: string;
+};
+
+export type WatchAttributes = {
+    /**
+     * The definition that created the watch; absent for a standalone watch
+     */
+    autoWatchDefinitionId?: string;
+    baseline: WatchBaseline;
+    baselineEnd: string;
+    baselineStart: string;
+    /**
+     * The change that created the watch; absent for a standalone watch
+     */
+    changePointId?: string;
+    /**
+     * The definition's check when the watch was created, with its thresholds
+     */
+    check: WatchCheckConfig;
+    /**
+     * The end of the evaluation bucket that confirms the assessment's regression; absent without one
+     */
+    confirmedAt?: string;
+    /**
+     * The deployment that created the watch; absent for a standalone watch
+     */
+    deployment?: WatchDeployment;
+    /**
+     * When the watch ends, or ended: no check starts after it. A stop brings it forward.
+     */
+    endsAt?: string;
+    evaluation: WatchEvaluationCounts;
+    evaluationEnd: string;
+    /**
+     * The evaluation end was placed without a finish and is extended once the finish arrives
+     */
+    evaluationProvisional: boolean;
+    evaluationStart: string;
+    /**
+     * When the first provider read completed
+     */
+    firstReadAt?: string;
+    /**
+     * The watch's mode when it was created
+     */
+    mode: 'shadow' | 'notices_enabled';
+    overlappingChangePointIds: Array<string>;
+    /**
+     * Provider queries the watch sent
+     */
+    readsConsumed: number;
+    /**
+     * The confirmed regression's recovery cap, after which it is unverified unless it recovered
+     */
+    recoveryEndsAt?: string;
+    /**
+     * When the regression recovered, or went unverified; absent while its recovery is watched
+     */
+    regressionFinishedAt?: string;
+    /**
+     * The scope resolved when the watch was created
+     */
+    scope: WatchScope;
+    startsAt: string;
+    /**
+     * The watch's current assessment of its results
+     */
+    status: 'watching' | 'clear' | 'regression' | 'recovered' | 'recovery_unverified' | 'unassessable';
+    /**
+     * Why the watch was stopped before its end; absent unless it was
+     */
+    stopReason?: string;
+    /**
+     * Which phases of the deployment the windows were placed from when the watch was created; absent for a standalone watch. A finish_only baseline is before the finish and may include rollout traffic.
+     */
+    windowKind?: 'start_and_finish' | 'finish_only' | 'start_only';
+};
+
+export type WatchBaseline = {
+    /**
+     * Absent with no requests
+     */
+    errorRate?: number;
+    errors: number;
+    /**
+     * Baseline buckets with counts
+     */
+    readBuckets: number;
+    requests: number;
+    scheduledBuckets: number;
+};
+
+export type WatchCheckConfig = {
+    kind: 'provider_read';
+    /**
+     * Set for a provider_read check
+     */
+    providerRead?: WatchProviderReadCheck;
+};
+
+export type WatchCheckResult = {
+    /**
+     * What the result showed when the watch assessed it
+     */
+    assessment: WatchCheckResultAssessment;
+    end: string;
+    /**
+     * The queries the provider read sent
+     */
+    evidence?: WatchCheckResultEvidence;
+    /**
+     * False for an evaluation bucket read under a provisional end the finish moved earlier; it counts toward nothing
+     */
+    inWindow: boolean;
+    phase: 'baseline' | 'evaluation' | 'recovery';
+    /**
+     * The provider read that filled the bucket; buckets of one range read share it
+     */
+    providerReadId?: string;
+    /**
+     * Why the execution failed or found no signal: a missing series, a read limit, the watch's read eligibility, or why the read failed
+     */
+    reason?: string;
+    start: string;
+    /**
+     * How the check's execution went: a failure says nothing about the signal, and no signal is a successful read that matched nothing
+     */
+    status: 'succeeded' | 'no_signal' | 'failed';
+    /**
+     * A successful execution's values
+     */
+    values?: WatchCheckValues;
+};
+
+export type WatchCheckResultAssessment = {
+    /**
+     * Why the result was not assessed: low traffic, an unavailable baseline, or the execution's reason
+     */
+    reason?: string;
+    status: 'clear' | 'qualifying' | 'recovered' | 'elevated' | 'inadequate_traffic' | 'missing' | 'error';
+};
+
+export type WatchCheckResultEvidence = {
+    datasource: string;
+    errorExploreUrl?: string;
+    errorQuery?: string;
+    requestExploreUrl?: string;
+    requestQuery?: string;
+};
+
+export type WatchCheckValues = {
+    errorRatio?: WatchErrorRatioValues;
+};
+
+export type WatchDeployment = {
+    finishedAt?: string;
+    revisionSha?: string;
+    rolloutStatus: 'started' | 'succeeded' | 'failed';
+    /**
+     * The deployment's start as recorded now; a start that arrived after the watch was created changes no window
+     */
+    startedAt?: string;
+    versionLabel?: string;
+};
+
+export type WatchDetail = {
+    alerts: Array<WatchAlert>;
+    attributes: WatchAttributes;
+    buckets: Array<WatchCheckResult>;
+    /**
+     * The regression the watch first confirmed, with its notice decision; absent until one is confirmed
+     */
+    finding?: WatchFinding;
+    id: string;
+    overlapping: Array<WatchOverlap>;
+};
+
+export type WatchErrorRatioRead = {
+    errorKind: 'label_match' | 'separate_counter';
+    /**
+     * For label_match: select the errors among the requests
+     */
+    errorMatchers: Array<AutoWatchLabelMatcher>;
+    /**
+     * For separate_counter: a counter of errors read with the service matchers
+     */
+    errorMetric: string;
+    /**
+     * A counter of handled requests
+     */
+    requestMetric: string;
+    /**
+     * Select the service in the environment
+     */
+    serviceMatchers: Array<AutoWatchLabelMatcher>;
+};
+
+export type WatchErrorRatioValues = {
+    /**
+     * Absent with no requests
+     */
+    errorRate?: number;
+    errors: number;
+    requests: number;
+};
+
+export type WatchEvaluationCounts = {
+    /**
+     * Recorded evaluation buckets whose counts were compared
+     */
+    assessableBuckets: number;
+    recordedBuckets: number;
+    scheduledBuckets: number;
+};
+
+export type WatchFinding = {
+    /**
+     * When the regression was first confirmed; a timing correction does not change it
+     */
+    confirmedAt: string;
+    id: string;
+    /**
+     * Whether the regression could open a situation when it was first confirmed
+     */
+    notice: 'allowed' | 'suppressed';
+    suppressionReason?: 'standalone_watch' | 'shadow_watch' | 'definition_disabled' | 'definition_shadow';
+};
+
+export type WatchOutcome = {
+    changePointId: string;
+    environment: SituationEnvironment;
+    id: string;
+    mode: string;
+    /**
+     * The verified outcome; absent until one is verified
+     */
+    outcome?: WatchOutcomeVerdict;
+    /**
+     * The watch's current assessment, including a confirmed regression's recovery
+     */
+    status: string;
+};
+
+export type WatchOutcomeVerdict = {
+    evaluatedAt: string;
+    recoveryVerdict: string;
+    summary: string;
+};
+
+export type WatchOverlap = {
+    /**
+     * When the overlapping deployment started, else when it finished, else where its evaluation starts
+     */
+    boundary: string;
+    changePointId: string;
+    /**
+     * Where the two watches' windows stop overlapping
+     */
+    overlapEnd: string;
+    /**
+     * Where the two watches' windows start to overlap
+     */
+    overlapStart: string;
+    /**
+     * Where the overlapping deployment is relative to this watch: before its baseline with an evaluation reaching into it, inside its baseline, inside its evaluation, or after it with a baseline reaching back into it
+     */
+    position: 'before_baseline' | 'baseline' | 'evaluation' | 'after_evaluation';
+    versionLabel?: string;
+    watchId: string;
+};
+
+export type WatchProviderReadCheck = {
+    /**
+     * The datasource a watch reads, resolved when it was created. Ignored in requests.
+     */
+    datasource?: string;
+    /**
+     * Set for an error_ratio read
+     */
+    errorRatio?: WatchErrorRatioRead;
+    /**
+     * A metrics installation that reads watch metrics
+     */
+    integrationId: string;
+    read: 'error_ratio';
+    /**
+     * Whether a watch could read when it was created; a watch that could not reads nothing. Ignored in requests.
+     */
+    readEligibility?: 'eligible' | 'not_verified' | 'installation_unavailable' | 'integration_removed' | 'stale_datasource';
+    /**
+     * How the read is judged. A watch always has them; a definition may not. Ignored in requests.
+     */
+    thresholds?: WatchThresholds;
+};
+
+export type WatchScope = {
+    /**
+     * The entity, when the scope is limited to one
+     */
+    entityId?: string;
+    /**
+     * The environment, when the scope is limited to one
+     */
+    environmentId?: string;
+};
+
+export type WatchThresholds = {
+    baselineMinutes: number;
+    bucketMinutes: number;
+    confirmationBuckets: number;
+    evaluationMinutes: number;
+    ingestionDelaySeconds: number;
+    maxReads: number;
+    minBaselineRequests: number;
+    minBucketErrors: number;
+    minBucketRequests: number;
+    /**
+     * As a fraction: 0.01 is one percentage point
+     */
+    minRateIncrease: number;
+    minRateRatio: number;
+    provisionalRolloutMinutes: number;
+    /**
+     * Consecutive recovery buckets within tolerance that recover a finding
+     */
+    recoveryBuckets: number;
+    /**
+     * How long after confirmation recovery buckets are read; a finding not recovered by then is unverified
+     */
+    recoveryCapMinutes: number;
+    recoveryRateIncrease: number;
+    /**
+     * A recovery bucket is within tolerance at most this many times the baseline rate, or the baseline rate plus recoveryRateIncrease, whichever is larger
+     */
+    recoveryRateRatio: number;
 };
 
 export type ListAgentSessionsData = {
@@ -5981,6 +7623,389 @@ export type GetAlertMetricsResponses = {
 };
 
 export type GetAlertMetricsResponse = GetAlertMetricsResponses[keyof GetAlertMetricsResponses];
+
+export type ListAutoWatchDefinitionsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Keeps the definitions whose scope names the entity
+         */
+        entityId?: string;
+        /**
+         * Keeps the definitions whose scope names the environment
+         */
+        environmentId?: string;
+    };
+    url: '/auto_watch_definitions';
+};
+
+export type ListAutoWatchDefinitionsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type ListAutoWatchDefinitionsError = ListAutoWatchDefinitionsErrors[keyof ListAutoWatchDefinitionsErrors];
+
+export type ListAutoWatchDefinitionsResponses = {
+    /**
+     * OK
+     */
+    200: ListAutoWatchDefinitionsResponseBody;
+};
+
+export type ListAutoWatchDefinitionsResponse = ListAutoWatchDefinitionsResponses[keyof ListAutoWatchDefinitionsResponses];
+
+export type CreateAutoWatchDefinitionData = {
+    body: CreateAutoWatchDefinitionRequestBody;
+    path?: never;
+    query?: never;
+    url: '/auto_watch_definitions';
+};
+
+export type CreateAutoWatchDefinitionErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type CreateAutoWatchDefinitionError = CreateAutoWatchDefinitionErrors[keyof CreateAutoWatchDefinitionErrors];
+
+export type CreateAutoWatchDefinitionResponses = {
+    /**
+     * OK
+     */
+    200: CreateAutoWatchDefinitionResponseBody;
+};
+
+export type CreateAutoWatchDefinitionResponse = CreateAutoWatchDefinitionResponses[keyof CreateAutoWatchDefinitionResponses];
+
+export type UpdateAutoWatchDefinitionData = {
+    body: UpdateAutoWatchDefinitionRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/auto_watch_definitions/{id}';
+};
+
+export type UpdateAutoWatchDefinitionErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type UpdateAutoWatchDefinitionError = UpdateAutoWatchDefinitionErrors[keyof UpdateAutoWatchDefinitionErrors];
+
+export type UpdateAutoWatchDefinitionResponses = {
+    /**
+     * OK
+     */
+    200: UpdateAutoWatchDefinitionResponseBody;
+};
+
+export type UpdateAutoWatchDefinitionResponse = UpdateAutoWatchDefinitionResponses[keyof UpdateAutoWatchDefinitionResponses];
+
+export type SetAutoWatchDefinitionEnabledData = {
+    body: SetAutoWatchDefinitionEnabledRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/auto_watch_definitions/{id}/enabled';
+};
+
+export type SetAutoWatchDefinitionEnabledErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type SetAutoWatchDefinitionEnabledError = SetAutoWatchDefinitionEnabledErrors[keyof SetAutoWatchDefinitionEnabledErrors];
+
+export type SetAutoWatchDefinitionEnabledResponses = {
+    /**
+     * OK
+     */
+    200: SetAutoWatchDefinitionEnabledResponseBody;
+};
+
+export type SetAutoWatchDefinitionEnabledResponse = SetAutoWatchDefinitionEnabledResponses[keyof SetAutoWatchDefinitionEnabledResponses];
+
+export type SetAutoWatchDefinitionModeData = {
+    body: SetAutoWatchDefinitionModeRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/auto_watch_definitions/{id}/mode';
+};
+
+export type SetAutoWatchDefinitionModeErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type SetAutoWatchDefinitionModeError = SetAutoWatchDefinitionModeErrors[keyof SetAutoWatchDefinitionModeErrors];
+
+export type SetAutoWatchDefinitionModeResponses = {
+    /**
+     * OK
+     */
+    200: SetAutoWatchDefinitionModeResponseBody;
+};
+
+export type SetAutoWatchDefinitionModeResponse = SetAutoWatchDefinitionModeResponses[keyof SetAutoWatchDefinitionModeResponses];
+
+export type VerifyAutoWatchDefinitionData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/auto_watch_definitions/{id}/verify';
+};
+
+export type VerifyAutoWatchDefinitionErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type VerifyAutoWatchDefinitionError = VerifyAutoWatchDefinitionErrors[keyof VerifyAutoWatchDefinitionErrors];
+
+export type VerifyAutoWatchDefinitionResponses = {
+    /**
+     * OK
+     */
+    200: VerifyAutoWatchDefinitionResponseBody;
+};
+
+export type VerifyAutoWatchDefinitionResponse = VerifyAutoWatchDefinitionResponses[keyof VerifyAutoWatchDefinitionResponses];
+
+export type ListChangeProposalsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        page?: number;
+        pageSize?: number;
+        state?: 'open' | 'merged' | 'closed';
+    };
+    url: '/change_proposals';
+};
+
+export type ListChangeProposalsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type ListChangeProposalsError = ListChangeProposalsErrors[keyof ListChangeProposalsErrors];
+
+export type ListChangeProposalsResponses = {
+    /**
+     * OK
+     */
+    200: PaginatedResponseBodyChangeProposal;
+};
+
+export type ListChangeProposalsResponse = ListChangeProposalsResponses[keyof ListChangeProposalsResponses];
+
+export type GetChangeProposalData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/change_proposals/{id}';
+};
+
+export type GetChangeProposalErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type GetChangeProposalError = GetChangeProposalErrors[keyof GetChangeProposalErrors];
+
+export type GetChangeProposalResponses = {
+    /**
+     * OK
+     */
+    200: GetChangeProposalResponseBody;
+};
+
+export type GetChangeProposalResponse = GetChangeProposalResponses[keyof GetChangeProposalResponses];
 
 export type ListDebriefQuestionsData = {
     body?: never;
@@ -9274,6 +11299,250 @@ export type UpdateIncidentResponses = {
 
 export type UpdateIncidentResponse = UpdateIncidentResponses[keyof UpdateIncidentResponses];
 
+export type ListIncidentActionsData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/incidents/{id}/actions';
+};
+
+export type ListIncidentActionsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type ListIncidentActionsError = ListIncidentActionsErrors[keyof ListIncidentActionsErrors];
+
+export type ListIncidentActionsResponses = {
+    /**
+     * OK
+     */
+    200: CollectionResponseBodySituationAction;
+};
+
+export type ListIncidentActionsResponse = ListIncidentActionsResponses[keyof ListIncidentActionsResponses];
+
+export type RecordIncidentActionData = {
+    body: RecordIncidentActionRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/incidents/{id}/actions';
+};
+
+export type RecordIncidentActionErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type RecordIncidentActionError = RecordIncidentActionErrors[keyof RecordIncidentActionErrors];
+
+export type RecordIncidentActionResponses = {
+    /**
+     * OK
+     */
+    200: RecordIncidentActionResponseBody;
+};
+
+export type RecordIncidentActionResponse = RecordIncidentActionResponses[keyof RecordIncidentActionResponses];
+
+export type GetIncidentBriefData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/incidents/{id}/brief';
+};
+
+export type GetIncidentBriefErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type GetIncidentBriefError = GetIncidentBriefErrors[keyof GetIncidentBriefErrors];
+
+export type GetIncidentBriefResponses = {
+    /**
+     * OK
+     */
+    200: GetIncidentBriefResponseBody;
+};
+
+export type GetIncidentBriefResponse = GetIncidentBriefResponses[keyof GetIncidentBriefResponses];
+
+export type SetIncidentChangeData = {
+    body: SetIncidentChangeRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/incidents/{id}/changes';
+};
+
+export type SetIncidentChangeErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type SetIncidentChangeError = SetIncidentChangeErrors[keyof SetIncidentChangeErrors];
+
+export type SetIncidentChangeResponses = {
+    /**
+     * OK
+     */
+    200: SetIncidentChangeResponseBody;
+};
+
+export type SetIncidentChangeResponse = SetIncidentChangeResponses[keyof SetIncidentChangeResponses];
+
+export type RemoveIncidentChangeData = {
+    body?: never;
+    path: {
+        id: string;
+        changeId: string;
+    };
+    query?: never;
+    url: '/incidents/{id}/changes/{changeId}';
+};
+
+export type RemoveIncidentChangeErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type RemoveIncidentChangeError = RemoveIncidentChangeErrors[keyof RemoveIncidentChangeErrors];
+
+export type RemoveIncidentChangeResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type RemoveIncidentChangeResponse = RemoveIncidentChangeResponses[keyof RemoveIncidentChangeResponses];
+
 export type GetIncidentUserDebriefData = {
     body?: never;
     path: {
@@ -11154,6 +13423,10 @@ export type ListKnowledgeGraphEntitiesData = {
         kind?: Array<string>;
         provider?: string;
         providerNamespace?: string;
+        /**
+         * List only withdrawn entities, so a person can restore them.
+         */
+        withdrawn?: boolean;
     };
     url: '/knowledge/entities';
 };
@@ -11584,7 +13857,7 @@ export type GetKnowledgeProposalResponses = {
 export type GetKnowledgeProposalResponse = GetKnowledgeProposalResponses[keyof GetKnowledgeProposalResponses];
 
 export type ConfirmKnowledgeProposalData = {
-    body?: never;
+    body: ConfirmKnowledgeProposalRequestBody;
     path: {
         id: string;
     };
@@ -11695,6 +13968,10 @@ export type ListKnowledgeGraphRelationshipsData = {
         entityId?: string;
         sourceEntityId?: string;
         targetEntityId?: string;
+        /**
+         * List only withdrawn relationships, so a person can restore them.
+         */
+        withdrawn?: boolean;
     };
     url: '/knowledge/relationships';
 };
@@ -13190,6 +15467,459 @@ export type GetOncallShiftMetricsResponses = {
 
 export type GetOncallShiftMetricsResponse = GetOncallShiftMetricsResponses[keyof GetOncallShiftMetricsResponses];
 
+export type ListOperationalLearningsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        page?: number;
+        pageSize?: number;
+        /**
+         * Lists the learnings about the entity
+         */
+        entityId?: string;
+        relationshipId?: string;
+        /**
+         * Lists the learnings whose evidence is the situation or the watch of one of its outcomes
+         */
+        situationId?: string;
+        /**
+         * Lists only learnings in one of the statuses; absent lists every status
+         */
+        status?: Array<'active' | 'superseded' | 'retired'>;
+    };
+    url: '/operational-learnings';
+};
+
+export type ListOperationalLearningsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type ListOperationalLearningsError = ListOperationalLearningsErrors[keyof ListOperationalLearningsErrors];
+
+export type ListOperationalLearningsResponses = {
+    /**
+     * OK
+     */
+    200: PaginatedResponseBodyOperationalLearning;
+};
+
+export type ListOperationalLearningsResponse = ListOperationalLearningsResponses[keyof ListOperationalLearningsResponses];
+
+export type CreateOperationalLearningData = {
+    body: CreateOperationalLearningRequestBody;
+    path?: never;
+    query?: never;
+    url: '/operational-learnings';
+};
+
+export type CreateOperationalLearningErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type CreateOperationalLearningError = CreateOperationalLearningErrors[keyof CreateOperationalLearningErrors];
+
+export type CreateOperationalLearningResponses = {
+    /**
+     * OK
+     */
+    200: CreateOperationalLearningResponseBody;
+};
+
+export type CreateOperationalLearningResponse = CreateOperationalLearningResponses[keyof CreateOperationalLearningResponses];
+
+export type RecallOperationalMemoryData = {
+    body: RecallOperationalMemoryRequestBody;
+    path?: never;
+    query?: never;
+    url: '/operational-learnings/recall';
+};
+
+export type RecallOperationalMemoryErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type RecallOperationalMemoryError = RecallOperationalMemoryErrors[keyof RecallOperationalMemoryErrors];
+
+export type RecallOperationalMemoryResponses = {
+    /**
+     * OK
+     */
+    200: RecallOperationalMemoryResponseBody;
+};
+
+export type RecallOperationalMemoryResponse = RecallOperationalMemoryResponses[keyof RecallOperationalMemoryResponses];
+
+export type GetOperationalLearningData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/operational-learnings/{id}';
+};
+
+export type GetOperationalLearningErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type GetOperationalLearningError = GetOperationalLearningErrors[keyof GetOperationalLearningErrors];
+
+export type GetOperationalLearningResponses = {
+    /**
+     * OK
+     */
+    200: GetOperationalLearningResponseBody;
+};
+
+export type GetOperationalLearningResponse = GetOperationalLearningResponses[keyof GetOperationalLearningResponses];
+
+export type AcceptProposedOperationalLearningData = {
+    body: AcceptProposedOperationalLearningRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/operational-learnings/{id}/accept-proposed';
+};
+
+export type AcceptProposedOperationalLearningErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type AcceptProposedOperationalLearningError = AcceptProposedOperationalLearningErrors[keyof AcceptProposedOperationalLearningErrors];
+
+export type AcceptProposedOperationalLearningResponses = {
+    /**
+     * OK
+     */
+    200: AcceptProposedOperationalLearningResponseBody;
+};
+
+export type AcceptProposedOperationalLearningResponse = AcceptProposedOperationalLearningResponses[keyof AcceptProposedOperationalLearningResponses];
+
+export type ConfirmOperationalLearningData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/operational-learnings/{id}/confirm';
+};
+
+export type ConfirmOperationalLearningErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type ConfirmOperationalLearningError = ConfirmOperationalLearningErrors[keyof ConfirmOperationalLearningErrors];
+
+export type ConfirmOperationalLearningResponses = {
+    /**
+     * OK
+     */
+    200: ConfirmOperationalLearningResponseBody;
+};
+
+export type ConfirmOperationalLearningResponse = ConfirmOperationalLearningResponses[keyof ConfirmOperationalLearningResponses];
+
+export type FlagOperationalLearningData = {
+    body: FlagOperationalLearningRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/operational-learnings/{id}/flag';
+};
+
+export type FlagOperationalLearningErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type FlagOperationalLearningError = FlagOperationalLearningErrors[keyof FlagOperationalLearningErrors];
+
+export type FlagOperationalLearningResponses = {
+    /**
+     * OK
+     */
+    200: FlagOperationalLearningResponseBody;
+};
+
+export type FlagOperationalLearningResponse = FlagOperationalLearningResponses[keyof FlagOperationalLearningResponses];
+
+export type RetireOperationalLearningData = {
+    body: RetireOperationalLearningRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/operational-learnings/{id}/retire';
+};
+
+export type RetireOperationalLearningErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type RetireOperationalLearningError = RetireOperationalLearningErrors[keyof RetireOperationalLearningErrors];
+
+export type RetireOperationalLearningResponses = {
+    /**
+     * OK
+     */
+    200: RetireOperationalLearningResponseBody;
+};
+
+export type RetireOperationalLearningResponse = RetireOperationalLearningResponses[keyof RetireOperationalLearningResponses];
+
+export type SupersedeOperationalLearningData = {
+    body: SupersedeOperationalLearningRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/operational-learnings/{id}/supersede';
+};
+
+export type SupersedeOperationalLearningErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type SupersedeOperationalLearningError = SupersedeOperationalLearningErrors[keyof SupersedeOperationalLearningErrors];
+
+export type SupersedeOperationalLearningResponses = {
+    /**
+     * OK
+     */
+    200: SupersedeOperationalLearningResponseBody;
+};
+
+export type SupersedeOperationalLearningResponse = SupersedeOperationalLearningResponses[keyof SupersedeOperationalLearningResponses];
+
 export type GetOrganizationData = {
     body?: never;
     path: {
@@ -13716,6 +16446,53 @@ export type CloseRetrospectiveResponses = {
 
 export type CloseRetrospectiveResponse = CloseRetrospectiveResponses[keyof CloseRetrospectiveResponses];
 
+export type GetRetrospectiveDraftData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/retrospectives/{id}/draft';
+};
+
+export type GetRetrospectiveDraftErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type GetRetrospectiveDraftError = GetRetrospectiveDraftErrors[keyof GetRetrospectiveDraftErrors];
+
+export type GetRetrospectiveDraftResponses = {
+    /**
+     * OK
+     */
+    200: GetRetrospectiveDraftResponseBody;
+};
+
+export type GetRetrospectiveDraftResponse = GetRetrospectiveDraftResponses[keyof GetRetrospectiveDraftResponses];
+
 export type SetRetrospectiveOwnerData = {
     body: SetRetrospectiveOwnerRequestBody;
     path: {
@@ -14121,6 +16898,153 @@ export type SkipRetrospectiveResponses = {
 
 export type SkipRetrospectiveResponse = SkipRetrospectiveResponses[keyof SkipRetrospectiveResponses];
 
+export type ConfirmRetrospectiveTakeawayData = {
+    body: ConfirmRetrospectiveTakeawayRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/retrospectives/{id}/takeaways';
+};
+
+export type ConfirmRetrospectiveTakeawayErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type ConfirmRetrospectiveTakeawayError = ConfirmRetrospectiveTakeawayErrors[keyof ConfirmRetrospectiveTakeawayErrors];
+
+export type ConfirmRetrospectiveTakeawayResponses = {
+    /**
+     * OK
+     */
+    200: ConfirmRetrospectiveTakeawayResponseBody;
+};
+
+export type ConfirmRetrospectiveTakeawayResponse = ConfirmRetrospectiveTakeawayResponses[keyof ConfirmRetrospectiveTakeawayResponses];
+
+export type ListRuntimeChangesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        page?: number;
+        pageSize?: number;
+        kind?: string;
+    };
+    url: '/runtime_changes';
+};
+
+export type ListRuntimeChangesErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type ListRuntimeChangesError = ListRuntimeChangesErrors[keyof ListRuntimeChangesErrors];
+
+export type ListRuntimeChangesResponses = {
+    /**
+     * OK
+     */
+    200: PaginatedResponseBodyRuntimeChange;
+};
+
+export type ListRuntimeChangesResponse = ListRuntimeChangesResponses[keyof ListRuntimeChangesResponses];
+
+export type GetRuntimeChangeData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/runtime_changes/{id}';
+};
+
+export type GetRuntimeChangeErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type GetRuntimeChangeError = GetRuntimeChangeErrors[keyof GetRuntimeChangeErrors];
+
+export type GetRuntimeChangeResponses = {
+    /**
+     * OK
+     */
+    200: GetRuntimeChangeResponseBody;
+};
+
+export type GetRuntimeChangeResponse = GetRuntimeChangeResponses[keyof GetRuntimeChangeResponses];
+
 export type ListSituationsData = {
     body?: never;
     path?: never;
@@ -14177,6 +17101,51 @@ export type ListSituationsResponses = {
 
 export type ListSituationsResponse = ListSituationsResponses[keyof ListSituationsResponses];
 
+export type ReportSituationData = {
+    body: ReportSituationRequestBody;
+    path?: never;
+    query?: never;
+    url: '/situations';
+};
+
+export type ReportSituationErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type ReportSituationError = ReportSituationErrors[keyof ReportSituationErrors];
+
+export type ReportSituationResponses = {
+    /**
+     * OK
+     */
+    200: ReportSituationResponseBody;
+};
+
+export type ReportSituationResponse = ReportSituationResponses[keyof ReportSituationResponses];
+
 export type GetSituationData = {
     body?: never;
     path: {
@@ -14223,6 +17192,156 @@ export type GetSituationResponses = {
 };
 
 export type GetSituationResponse = GetSituationResponses[keyof GetSituationResponses];
+
+export type ListSituationActionsData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/situations/{id}/actions';
+};
+
+export type ListSituationActionsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type ListSituationActionsError = ListSituationActionsErrors[keyof ListSituationActionsErrors];
+
+export type ListSituationActionsResponses = {
+    /**
+     * OK
+     */
+    200: CollectionResponseBodySituationAction;
+};
+
+export type ListSituationActionsResponse = ListSituationActionsResponses[keyof ListSituationActionsResponses];
+
+export type RecordSituationActionData = {
+    body: RecordSituationActionRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/situations/{id}/actions';
+};
+
+export type RecordSituationActionErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type RecordSituationActionError = RecordSituationActionErrors[keyof RecordSituationActionErrors];
+
+export type RecordSituationActionResponses = {
+    /**
+     * OK
+     */
+    200: RecordSituationActionResponseBody;
+};
+
+export type RecordSituationActionResponse = RecordSituationActionResponses[keyof RecordSituationActionResponses];
+
+export type MarkSituationActionRemedialData = {
+    body?: never;
+    path: {
+        id: string;
+        actionId: string;
+    };
+    query?: never;
+    url: '/situations/{id}/actions/{actionId}/remedial';
+};
+
+export type MarkSituationActionRemedialErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type MarkSituationActionRemedialError = MarkSituationActionRemedialErrors[keyof MarkSituationActionRemedialErrors];
+
+export type MarkSituationActionRemedialResponses = {
+    /**
+     * OK
+     */
+    200: MarkSituationActionRemedialResponseBody;
+};
+
+export type MarkSituationActionRemedialResponse = MarkSituationActionRemedialResponses[keyof MarkSituationActionRemedialResponses];
 
 export type GetSituationBriefData = {
     body?: never;
@@ -14724,6 +17843,104 @@ export type RetrySituationNoticeResponses = {
 };
 
 export type RetrySituationNoticeResponse = RetrySituationNoticeResponses[keyof RetrySituationNoticeResponses];
+
+export type SetSituationOutcomeData = {
+    body: SetSituationOutcomeRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/situations/{id}/outcome';
+};
+
+export type SetSituationOutcomeErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type SetSituationOutcomeError = SetSituationOutcomeErrors[keyof SetSituationOutcomeErrors];
+
+export type SetSituationOutcomeResponses = {
+    /**
+     * OK
+     */
+    200: SetSituationOutcomeResponseBody;
+};
+
+export type SetSituationOutcomeResponse = SetSituationOutcomeResponses[keyof SetSituationOutcomeResponses];
+
+export type ListSituationOutcomesData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/situations/{id}/outcomes';
+};
+
+export type ListSituationOutcomesErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type ListSituationOutcomesError = ListSituationOutcomesErrors[keyof ListSituationOutcomesErrors];
+
+export type ListSituationOutcomesResponses = {
+    /**
+     * OK
+     */
+    200: ListSituationOutcomesResponseBody;
+};
+
+export type ListSituationOutcomesResponse = ListSituationOutcomesResponses[keyof ListSituationOutcomesResponses];
 
 export type RaiseSituationData = {
     body?: never;
@@ -16354,6 +19571,143 @@ export type GetUserSessionResponses = {
 
 export type GetUserSessionResponse = GetUserSessionResponses[keyof GetUserSessionResponses];
 
+export type ListAgentAccessTokensData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/user_session/agent-access-tokens';
+};
+
+export type ListAgentAccessTokensErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type ListAgentAccessTokensError = ListAgentAccessTokensErrors[keyof ListAgentAccessTokensErrors];
+
+export type ListAgentAccessTokensResponses = {
+    /**
+     * OK
+     */
+    200: CollectionResponseBodyAgentAccessToken;
+};
+
+export type ListAgentAccessTokensResponse = ListAgentAccessTokensResponses[keyof ListAgentAccessTokensResponses];
+
+export type CreateAgentAccessTokenData = {
+    body: CreateAgentAccessTokenRequestBody;
+    path?: never;
+    query?: never;
+    url: '/user_session/agent-access-tokens';
+};
+
+export type CreateAgentAccessTokenErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type CreateAgentAccessTokenError = CreateAgentAccessTokenErrors[keyof CreateAgentAccessTokenErrors];
+
+export type CreateAgentAccessTokenResponses = {
+    /**
+     * OK
+     */
+    200: CreateAgentAccessTokenResponseBody;
+};
+
+export type CreateAgentAccessTokenResponse = CreateAgentAccessTokenResponses[keyof CreateAgentAccessTokenResponses];
+
+export type RevokeAgentAccessTokenData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/user_session/agent-access-tokens/{id}/revoke';
+};
+
+export type RevokeAgentAccessTokenErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type RevokeAgentAccessTokenError = RevokeAgentAccessTokenErrors[keyof RevokeAgentAccessTokenErrors];
+
+export type RevokeAgentAccessTokenResponses = {
+    /**
+     * OK
+     */
+    200: RevokeAgentAccessTokenResponseBody;
+};
+
+export type RevokeAgentAccessTokenResponse = RevokeAgentAccessTokenResponses[keyof RevokeAgentAccessTokenResponses];
+
 export type ListInboxItemsData = {
     body?: never;
     path?: never;
@@ -16585,3 +19939,110 @@ export type GetUserResponses = {
 };
 
 export type GetUserResponse = GetUserResponses[keyof GetUserResponses];
+
+export type ListWatchesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        page?: number;
+        pageSize?: number;
+        /**
+         * Keeps the watches the definition created
+         */
+        autoWatchDefinitionId?: string;
+        /**
+         * Keeps the watches whose scope names the entity
+         */
+        entityId?: string;
+        /**
+         * Keeps the watches whose scope names the environment
+         */
+        environmentId?: string;
+    };
+    url: '/watches';
+};
+
+export type ListWatchesErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type ListWatchesError = ListWatchesErrors[keyof ListWatchesErrors];
+
+export type ListWatchesResponses = {
+    /**
+     * OK
+     */
+    200: PaginatedResponseBodyWatch;
+};
+
+export type ListWatchesResponse = ListWatchesResponses[keyof ListWatchesResponses];
+
+export type GetWatchData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/watches/{id}';
+};
+
+export type GetWatchErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type GetWatchError = GetWatchErrors[keyof GetWatchErrors];
+
+export type GetWatchResponses = {
+    /**
+     * OK
+     */
+    200: GetWatchResponseBody;
+};
+
+export type GetWatchResponse = GetWatchResponses[keyof GetWatchResponses];

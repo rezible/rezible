@@ -13,6 +13,7 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/environment"
+	"github.com/rezible/rezible/ent/integration"
 	intgactivity "github.com/rezible/rezible/ent/integrationactivity"
 	unresolvedalias "github.com/rezible/rezible/ent/unresolvedenvironmentalias"
 	"github.com/rezible/rezible/pkg/projections"
@@ -84,7 +85,10 @@ func (s *EnvironmentResolutionService) loadResolver(ctx context.Context, integra
 		resolver.segmentBy[env.ID] = segments
 	}
 
-	installed, getErr := client.Integration.Get(ctx, integrationID)
+	queryIntegration := client.Integration.Query().
+		Where(integration.ID(integrationID)).
+		Select(integration.FieldDefaultEnvironmentID)
+	installed, getErr := queryIntegration.Only(ctx)
 	if getErr != nil {
 		return nil, fmt.Errorf("get integration: %w", getErr)
 	}

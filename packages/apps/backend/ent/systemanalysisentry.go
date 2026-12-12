@@ -11,6 +11,7 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
+	"github.com/rezible/rezible/ent/changepoint"
 	"github.com/rezible/rezible/ent/systemanalysis"
 	"github.com/rezible/rezible/ent/systemanalysisentry"
 	"github.com/rezible/rezible/ent/tenant"
@@ -48,6 +49,14 @@ type SystemAnalysisEntry struct {
 	Version int `json:"version,omitempty"`
 	// Structured workflow-specific details that should not become core graph schema.
 	Properties map[string]interface{} `json:"properties,omitempty"`
+	// ActionKind holds the value of the "action_kind" field.
+	ActionKind *systemanalysisentry.ActionKind `json:"action_kind,omitempty"`
+	// observed: a deployment captured during the situation; human: a responder recorded it
+	ActionOrigin *systemanalysisentry.ActionOrigin `json:"action_origin,omitempty"`
+	// revert: its deployment reverts another; human_stated: a responder recorded it as a fix
+	RemedialIntent *systemanalysisentry.RemedialIntent `json:"remedial_intent,omitempty"`
+	// The deployment an observed action is; one action entry per change point in a tenant
+	ChangePointID *uuid.UUID `json:"change_point_id,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the SystemAnalysisEntryQuery when eager-loading is set.
 	Edges        SystemAnalysisEntryEdges `json:"edges"`
@@ -68,9 +77,11 @@ type SystemAnalysisEntryEdges struct {
 	OriginTasks []*Task `json:"origin_tasks,omitempty"`
 	// Reviews holds the value of the reviews edge.
 	Reviews []*Review `json:"reviews,omitempty"`
+	// ChangePoint holds the value of the change_point edge.
+	ChangePoint *ChangePoint `json:"change_point,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [6]bool
+	loadedTypes [7]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -133,18 +144,29 @@ func (e SystemAnalysisEntryEdges) ReviewsOrErr() ([]*Review, error) {
 	return nil, &NotLoadedError{edge: "reviews"}
 }
 
+// ChangePointOrErr returns the ChangePoint value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e SystemAnalysisEntryEdges) ChangePointOrErr() (*ChangePoint, error) {
+	if e.ChangePoint != nil {
+		return e.ChangePoint, nil
+	} else if e.loadedTypes[6] {
+		return nil, &NotFoundError{label: changepoint.Label}
+	}
+	return nil, &NotLoadedError{edge: "change_point"}
+}
+
 // scanValues returns the types for scanning values from sql.Rows.
 func (*SystemAnalysisEntry) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case systemanalysisentry.FieldAuthorID:
+		case systemanalysisentry.FieldAuthorID, systemanalysisentry.FieldChangePointID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case systemanalysisentry.FieldProperties:
 			values[i] = new([]byte)
 		case systemanalysisentry.FieldTenantID, systemanalysisentry.FieldSequence, systemanalysisentry.FieldVersion:
 			values[i] = new(sql.NullInt64)
-		case systemanalysisentry.FieldReference, systemanalysisentry.FieldKind, systemanalysisentry.FieldTitle, systemanalysisentry.FieldBody:
+		case systemanalysisentry.FieldReference, systemanalysisentry.FieldKind, systemanalysisentry.FieldTitle, systemanalysisentry.FieldBody, systemanalysisentry.FieldActionKind, systemanalysisentry.FieldActionOrigin, systemanalysisentry.FieldRemedialIntent:
 			values[i] = new(sql.NullString)
 		case systemanalysisentry.FieldCreatedAt, systemanalysisentry.FieldUpdatedAt, systemanalysisentry.FieldOccurredAt:
 			values[i] = new(sql.NullTime)
@@ -254,6 +276,34 @@ func (_m *SystemAnalysisEntry) assignValues(columns []string, values []any) erro
 					return fmt.Errorf("unmarshal field properties: %w", err)
 				}
 			}
+		case systemanalysisentry.FieldActionKind:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field action_kind", values[i])
+			} else if value.Valid {
+				_m.ActionKind = new(systemanalysisentry.ActionKind)
+				*_m.ActionKind = systemanalysisentry.ActionKind(value.String)
+			}
+		case systemanalysisentry.FieldActionOrigin:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field action_origin", values[i])
+			} else if value.Valid {
+				_m.ActionOrigin = new(systemanalysisentry.ActionOrigin)
+				*_m.ActionOrigin = systemanalysisentry.ActionOrigin(value.String)
+			}
+		case systemanalysisentry.FieldRemedialIntent:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field remedial_intent", values[i])
+			} else if value.Valid {
+				_m.RemedialIntent = new(systemanalysisentry.RemedialIntent)
+				*_m.RemedialIntent = systemanalysisentry.RemedialIntent(value.String)
+			}
+		case systemanalysisentry.FieldChangePointID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field change_point_id", values[i])
+			} else if value.Valid {
+				_m.ChangePointID = new(uuid.UUID)
+				*_m.ChangePointID = *value.S.(*uuid.UUID)
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -295,6 +345,11 @@ func (_m *SystemAnalysisEntry) QueryOriginTasks() *TaskQuery {
 // QueryReviews queries the "reviews" edge of the SystemAnalysisEntry entity.
 func (_m *SystemAnalysisEntry) QueryReviews() *ReviewQuery {
 	return NewSystemAnalysisEntryClient(_m.config).QueryReviews(_m)
+}
+
+// QueryChangePoint queries the "change_point" edge of the SystemAnalysisEntry entity.
+func (_m *SystemAnalysisEntry) QueryChangePoint() *ChangePointQuery {
+	return NewSystemAnalysisEntryClient(_m.config).QueryChangePoint(_m)
 }
 
 // Update returns a builder for updating this SystemAnalysisEntry.
@@ -364,6 +419,26 @@ func (_m *SystemAnalysisEntry) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("properties=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Properties))
+	builder.WriteString(", ")
+	if v := _m.ActionKind; v != nil {
+		builder.WriteString("action_kind=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.ActionOrigin; v != nil {
+		builder.WriteString("action_origin=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.RemedialIntent; v != nil {
+		builder.WriteString("remedial_intent=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.ChangePointID; v != nil {
+		builder.WriteString("change_point_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
 	builder.WriteByte(')')
 	return builder.String()
 }

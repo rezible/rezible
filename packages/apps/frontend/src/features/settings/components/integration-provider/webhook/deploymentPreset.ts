@@ -1,21 +1,3 @@
-export const webhookIntegrationName = "webhook";
-
-export type WebhookPreset = {
-	value: string;
-	label: string;
-};
-
-// Payload formats Rezible defines. An installation's preset is chosen when it is installed and never changes.
-export const webhookPresets: WebhookPreset[] = [{ value: "deployment", label: "Deployments" }];
-
-export const defaultWebhookPreset = "deployment";
-
-// An installed webhook's preset comes from its metadata. An unknown preset is shown as sent.
-export const installedPresetLabel = (metadata: Record<string, string> | undefined) => {
-	const preset = metadata?.preset ?? "";
-	return webhookPresets.find((candidate) => candidate.value === preset)?.label ?? preset;
-};
-
 export type DeploymentReportField = {
 	name: string;
 	rule: string;

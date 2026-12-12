@@ -72,6 +72,14 @@ var (
 	// conflict so the frontend shows its text.
 	ErrAgentTokenBudgetUsed = Wrap(fmt.Errorf("agent token budget used: %w", ErrConflict), CodeConflict,
 		"This organization has used its investigation budget for this month. It resets on the 1st at 00:00 UTC.")
+	// ErrAgentClassTokenBudgetUsed is a non-reactive agent's work refused because its agent used its own monthly
+	// share of the organization's token budget. Investigations and chat keep the rest.
+	ErrAgentClassTokenBudgetUsed = Wrap(fmt.Errorf("agent class token budget used: %w", ErrConflict), CodeConflict,
+		"This organization has used this month's budget for this kind of agent work. Investigations are not affected. It resets on the 1st at 00:00 UTC.")
+	// ErrAgentUserLimitReached is on-demand agent work refused because the member reached their own limit of
+	// runs at once or per day, so one member cannot use the organization's share. Callers wrap it with the
+	// limit's text.
+	ErrAgentUserLimitReached = Wrap(fmt.Errorf("agent user limit reached: %w", ErrRateLimited), CodeRateLimited, "")
 	// ErrKnowledgeSubjectMerged is a knowledge entity or relationship whose aliases an entity merge moved while
 	// the caller waited for its locks: a re-read under the locks finds them on a subject it did not lock, or finds a
 	// subject it touched redirected. Work retried against the merged graph finds the survivor.
@@ -105,21 +113,21 @@ func New(code Code, public string, attrs ...attribute.KeyValue) *Error {
 	return &Error{Code: code, Public: public, Attrs: attrs}
 }
 
-func Wrap(err error, code Code, public string, attrs ...attribute.KeyValue) *Error {
-	return &Error{Code: code, Public: public, Attrs: attrs, Err: err}
+func Wrap(cause error, code Code, public string, attrs ...attribute.KeyValue) *Error {
+	return &Error{Code: code, Public: public, Attrs: attrs, Err: cause}
 }
 
 // CodeOf returns the code of the outermost *Error in the chain, or CodeInternal if there is none.
-func CodeOf(err error) Code {
-	if e, ok := errors.AsType[*Error](err); ok {
+func CodeOf(cause error) Code {
+	if e, ok := errors.AsType[*Error](cause); ok {
 		return e.Code
 	}
 	return CodeInternal
 }
 
 // PublicMessage returns the public text of the outermost *Error in the chain, or its code's default text.
-func PublicMessage(err error) string {
-	e, ok := errors.AsType[*Error](err)
+func PublicMessage(cause error) string {
+	e, ok := errors.AsType[*Error](cause)
 	if !ok {
 		return defaultMessages[CodeInternal]
 	}

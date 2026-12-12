@@ -38,11 +38,11 @@ func NewOncallShiftsService(db rez.Database, jobSvc rez.JobService, intgs rez.In
 }
 
 func (s *OncallShiftsService) GetShiftByID(ctx context.Context, id uuid.UUID) (*ent.OncallShift, error) {
-	query := s.db.Client(ctx).OncallShift.Query().
+	return s.db.Client(ctx).OncallShift.Query().
 		Where(ocs.ID(id)).
 		WithRoster().
-		WithUser()
-	return query.Only(ctx)
+		WithUser().
+		Only(ctx)
 }
 
 func (s *OncallShiftsService) getNextShift(ctx context.Context, shift *ent.OncallShift) (*ent.OncallShift, error) {
@@ -74,13 +74,17 @@ func (s *OncallShiftsService) GetAdjacentShifts(ctx context.Context, id uuid.UUI
 	}
 
 	nextShift, nextShiftErr := s.getNextShift(ctx, shift)
-	if nextShiftErr != nil && !ent.IsNotFound(nextShiftErr) {
-		return nil, nil, fmt.Errorf("next shift: %w", nextShiftErr)
+	if nextShiftErr != nil {
+		if !ent.IsNotFound(nextShiftErr) {
+			return nil, nil, fmt.Errorf("next shift: %w", nextShiftErr)
+		}
 	}
 
 	prevShift, prevShiftErr := s.getPreviousShift(ctx, shift)
-	if prevShiftErr != nil && !ent.IsNotFound(prevShiftErr) {
-		return nil, nil, fmt.Errorf("previous shift: %w", prevShiftErr)
+	if prevShiftErr != nil {
+		if !ent.IsNotFound(prevShiftErr) {
+			return nil, nil, fmt.Errorf("previous shift: %w", prevShiftErr)
+		}
 	}
 
 	return prevShift, nextShift, nil
@@ -200,8 +204,10 @@ func (s *OncallShiftsService) GetHandoverForShift(ctx context.Context, shiftId u
 		Where(oncallshifthandover.ShiftID(shiftId)).
 		WithPinnedAnnotations().
 		Only(ctx)
-	if queryErr != nil && !ent.IsNotFound(queryErr) {
-		return nil, fmt.Errorf("failed to query shift handover: %w", queryErr)
+	if queryErr != nil {
+		if !ent.IsNotFound(queryErr) {
+			return nil, fmt.Errorf("failed to query shift handover: %w", queryErr)
+		}
 	}
 	if handover != nil {
 		return handover, nil
@@ -380,8 +386,8 @@ func (s *OncallShiftsService) periodicScanShifts(ctx context.Context, _ jobs.Sca
 }
 
 func (s *OncallShiftsService) ensureShiftHandoverSent(ctx context.Context, args jobs.EnsureShiftHandoverSent) error {
-	_, err := s.SendShiftHandover(ctx, args.ShiftId)
-	return err
+	_, sendErr := s.SendShiftHandover(ctx, args.ShiftId)
+	return sendErr
 }
 
 func (s *OncallShiftsService) ensureShiftHandoverReminderSent(ctx context.Context, args jobs.EnsureShiftHandoverReminderSent) error {

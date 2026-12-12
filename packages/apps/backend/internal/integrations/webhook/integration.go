@@ -40,7 +40,7 @@ func (i *Integration) DisplayName() string {
 }
 
 func (i *Integration) Description() string {
-	return "Receive deployment reports from your deploy pipelines"
+	return "Receive events your systems post in a preset format, such as deployment reports"
 }
 
 func (i *Integration) Provider() string {
@@ -67,7 +67,7 @@ func (i *Integration) InstallationLinks() []rez.IntegrationInstallationLink {
 	return nil
 }
 
-// DeliversProviderEvents marks the integration as sending events as they happen. Deployment pipelines post reports to the installation's webhook.
+// DeliversProviderEvents marks the integration as sending events as they happen. Senders post to the installation's webhook.
 func (i *Integration) DeliversProviderEvents() {}
 
 func (i *Integration) WebhookHandler() http.Handler {

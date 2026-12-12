@@ -123,7 +123,7 @@ func (*testLifecycle) Failed() bool {
 }
 
 func (*testLifecycle) Fatalf(format string, args ...any) {
-	panic(fatalError{err: fmt.Errorf(format, args...)})
+	panic(fatalError{cause: fmt.Errorf(format, args...)})
 }
 
 func (*testLifecycle) Helper() {}
@@ -140,10 +140,10 @@ func (l *testLifecycle) shutdown() error {
 }
 
 type fatalError struct {
-	err error
+	cause error
 }
 
-func catchFatal(action func()) (err error) {
+func catchFatal(action func()) (fatalErr error) {
 	defer func() {
 		recovered := recover()
 		if recovered == nil {
@@ -153,7 +153,7 @@ func catchFatal(action func()) (err error) {
 		if !ok {
 			panic(recovered)
 		}
-		err = failure.err
+		fatalErr = failure.cause
 	}()
 
 	action()

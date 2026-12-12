@@ -16,10 +16,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/agentartifact"
 	"github.com/rezible/rezible/ent/agentmessage"
-	"github.com/rezible/rezible/ent/agentproviderread"
 	"github.com/rezible/rezible/ent/agentsession"
 	"github.com/rezible/rezible/ent/agentsessionbinding"
 	"github.com/rezible/rezible/ent/agentturn"
+	"github.com/rezible/rezible/ent/providerread"
 	"github.com/rezible/rezible/ent/tenant"
 )
 
@@ -249,6 +249,12 @@ func (_c *AgentTurnCreate) SetNillablePeakInputTokens(v *int) *AgentTurnCreate {
 	return _c
 }
 
+// SetOfferedTools sets the "offered_tools" field.
+func (_c *AgentTurnCreate) SetOfferedTools(v []string) *AgentTurnCreate {
+	_c.mutation.SetOfferedTools(v)
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *AgentTurnCreate) SetID(v uuid.UUID) *AgentTurnCreate {
 	_c.mutation.SetID(v)
@@ -308,14 +314,14 @@ func (_c *AgentTurnCreate) AddArtifacts(v ...*AgentArtifact) *AgentTurnCreate {
 	return _c.AddArtifactIDs(ids...)
 }
 
-// AddProviderReadIDs adds the "provider_reads" edge to the AgentProviderRead entity by IDs.
+// AddProviderReadIDs adds the "provider_reads" edge to the ProviderRead entity by IDs.
 func (_c *AgentTurnCreate) AddProviderReadIDs(ids ...uuid.UUID) *AgentTurnCreate {
 	_c.mutation.AddProviderReadIDs(ids...)
 	return _c
 }
 
-// AddProviderReads adds the "provider_reads" edges to the AgentProviderRead entity.
-func (_c *AgentTurnCreate) AddProviderReads(v ...*AgentProviderRead) *AgentTurnCreate {
+// AddProviderReads adds the "provider_reads" edges to the ProviderRead entity.
+func (_c *AgentTurnCreate) AddProviderReads(v ...*ProviderRead) *AgentTurnCreate {
 	ids := make([]uuid.UUID, len(v))
 	for i := range v {
 		ids[i] = v[i].ID
@@ -613,6 +619,10 @@ func (_c *AgentTurnCreate) createSpec() (*AgentTurn, *sqlgraph.CreateSpec) {
 		_spec.SetField(agentturn.FieldPeakInputTokens, field.TypeInt, value)
 		_node.PeakInputTokens = value
 	}
+	if value, ok := _c.mutation.OfferedTools(); ok {
+		_spec.SetField(agentturn.FieldOfferedTools, field.TypeJSON, value)
+		_node.OfferedTools = value
+	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.M2O,
@@ -709,10 +719,10 @@ func (_c *AgentTurnCreate) createSpec() (*AgentTurn, *sqlgraph.CreateSpec) {
 			Columns: []string{agentturn.ProviderReadsColumn},
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(agentproviderread.FieldID, field.TypeUUID),
+				IDSpec: sqlgraph.NewFieldSpec(providerread.FieldID, field.TypeUUID),
 			},
 		}
-		edge.Schema = _c.schemaConfig.AgentProviderRead
+		edge.Schema = _c.schemaConfig.ProviderRead
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
@@ -1042,6 +1052,24 @@ func (u *AgentTurnUpsert) UpdatePeakInputTokens() *AgentTurnUpsert {
 // AddPeakInputTokens adds v to the "peak_input_tokens" field.
 func (u *AgentTurnUpsert) AddPeakInputTokens(v int) *AgentTurnUpsert {
 	u.Add(agentturn.FieldPeakInputTokens, v)
+	return u
+}
+
+// SetOfferedTools sets the "offered_tools" field.
+func (u *AgentTurnUpsert) SetOfferedTools(v []string) *AgentTurnUpsert {
+	u.Set(agentturn.FieldOfferedTools, v)
+	return u
+}
+
+// UpdateOfferedTools sets the "offered_tools" field to the value that was provided on create.
+func (u *AgentTurnUpsert) UpdateOfferedTools() *AgentTurnUpsert {
+	u.SetExcluded(agentturn.FieldOfferedTools)
+	return u
+}
+
+// ClearOfferedTools clears the value of the "offered_tools" field.
+func (u *AgentTurnUpsert) ClearOfferedTools() *AgentTurnUpsert {
+	u.SetNull(agentturn.FieldOfferedTools)
 	return u
 }
 
@@ -1400,6 +1428,27 @@ func (u *AgentTurnUpsertOne) AddPeakInputTokens(v int) *AgentTurnUpsertOne {
 func (u *AgentTurnUpsertOne) UpdatePeakInputTokens() *AgentTurnUpsertOne {
 	return u.Update(func(s *AgentTurnUpsert) {
 		s.UpdatePeakInputTokens()
+	})
+}
+
+// SetOfferedTools sets the "offered_tools" field.
+func (u *AgentTurnUpsertOne) SetOfferedTools(v []string) *AgentTurnUpsertOne {
+	return u.Update(func(s *AgentTurnUpsert) {
+		s.SetOfferedTools(v)
+	})
+}
+
+// UpdateOfferedTools sets the "offered_tools" field to the value that was provided on create.
+func (u *AgentTurnUpsertOne) UpdateOfferedTools() *AgentTurnUpsertOne {
+	return u.Update(func(s *AgentTurnUpsert) {
+		s.UpdateOfferedTools()
+	})
+}
+
+// ClearOfferedTools clears the value of the "offered_tools" field.
+func (u *AgentTurnUpsertOne) ClearOfferedTools() *AgentTurnUpsertOne {
+	return u.Update(func(s *AgentTurnUpsert) {
+		s.ClearOfferedTools()
 	})
 }
 
@@ -1925,6 +1974,27 @@ func (u *AgentTurnUpsertBulk) AddPeakInputTokens(v int) *AgentTurnUpsertBulk {
 func (u *AgentTurnUpsertBulk) UpdatePeakInputTokens() *AgentTurnUpsertBulk {
 	return u.Update(func(s *AgentTurnUpsert) {
 		s.UpdatePeakInputTokens()
+	})
+}
+
+// SetOfferedTools sets the "offered_tools" field.
+func (u *AgentTurnUpsertBulk) SetOfferedTools(v []string) *AgentTurnUpsertBulk {
+	return u.Update(func(s *AgentTurnUpsert) {
+		s.SetOfferedTools(v)
+	})
+}
+
+// UpdateOfferedTools sets the "offered_tools" field to the value that was provided on create.
+func (u *AgentTurnUpsertBulk) UpdateOfferedTools() *AgentTurnUpsertBulk {
+	return u.Update(func(s *AgentTurnUpsert) {
+		s.UpdateOfferedTools()
+	})
+}
+
+// ClearOfferedTools clears the value of the "offered_tools" field.
+func (u *AgentTurnUpsertBulk) ClearOfferedTools() *AgentTurnUpsertBulk {
+	return u.Update(func(s *AgentTurnUpsert) {
+		s.ClearOfferedTools()
 	})
 }
 

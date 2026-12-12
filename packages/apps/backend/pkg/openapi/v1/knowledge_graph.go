@@ -172,7 +172,7 @@ type (
 	// alias whose unset hides it.
 	KnowledgeGraphStateSource struct {
 		AliasId     uuid.UUID `json:"aliasId"`
-		Authority   string    `json:"authority" enum:"observed,declared"`
+		Authority   string    `json:"authority" enum:"observed,declared,human"`
 		EffectiveAt time.Time `json:"effectiveAt"`
 	}
 
@@ -364,9 +364,7 @@ func KnowledgeGraphEntityWithAliasesFromRez(e *rez.KnowledgeEntityWithAliases) K
 	parent := e.Entity.ParentClaim()
 	entity := KnowledgeGraphEntityFromEnt(e.Entity, parent)
 	if parent != nil {
-		for _, alias := range parent.Edges.Aliases {
-			entity.Attributes.ParentProviders = append(entity.Attributes.ParentProviders, alias.Provider)
-		}
+		entity.Attributes.ParentProviders = knowledgegraph.ClaimProviders(parent)
 	}
 	entity.Attributes.Aliases = make([]KnowledgeGraphEntityAlias, 0, len(e.Aliases))
 	for _, alias := range e.Aliases {
@@ -379,13 +377,10 @@ func KnowledgeGraphEntityWithAliasesFromRez(e *rez.KnowledgeEntityWithAliases) K
 		converted := KnowledgeGraphParentClaim{
 			Relationship: KnowledgeGraphRelationshipSummaryFromEnt(claim),
 			Parent:       KnowledgeGraphEntitySummary{ID: claim.SourceEntityID, OtherParentIds: []uuid.UUID{}},
-			Providers:    make([]string, 0, len(claim.Edges.Aliases)),
+			Providers:    knowledgegraph.ClaimProviders(claim),
 		}
 		if source := claim.Edges.SourceEntity; source != nil {
 			converted.Parent = KnowledgeGraphEntitySummaryFromEnt(source, source.ParentClaim())
-		}
-		for _, alias := range claim.Edges.Aliases {
-			converted.Providers = append(converted.Providers, alias.Provider)
 		}
 		entity.Attributes.OtherParentClaims = append(entity.Attributes.OtherParentClaims, converted)
 	}
@@ -548,11 +543,17 @@ func knowledgeGraphStateValue(v *schematypes.KnowledgeStateValue) *KnowledgeGrap
 	return &KnowledgeGraphStateValue{Value: v.Value, Unset: v.Unset, EffectiveAt: v.EffectiveAt}
 }
 
+// KnowledgeGraphSubjectStateFromEnt converts a subject's merged state. A subject without properties, as when none
+// was ever stated or a person unset the last one, has an empty properties object rather than null.
 func KnowledgeGraphSubjectStateFromEnt(s schematypes.KnowledgeGraphSubjectState) KnowledgeGraphSubjectState {
+	properties := s.Properties
+	if properties == nil {
+		properties = map[string]any{}
+	}
 	return KnowledgeGraphSubjectState{
 		DisplayName: s.DisplayName,
 		Description: s.Description,
-		Properties:  s.Properties,
+		Properties:  properties,
 	}
 }
 
@@ -574,6 +575,7 @@ type ListKnowledgeGraphEntitiesRequest struct {
 	Kind              []string       `query:"kind" required:"false"`
 	Provider          string         `query:"provider" required:"false"`
 	ProviderNamespace string         `query:"providerNamespace" required:"false"`
+	Withdrawn         bool           `query:"withdrawn" required:"false" doc:"List only withdrawn entities, so a person can restore them."`
 }
 type ListKnowledgeGraphEntitiesResponse PaginatedResponse[KnowledgeGraphEntity]
 
@@ -604,6 +606,7 @@ type ListKnowledgeGraphRelationshipsRequest struct {
 	EntityId       uuid.UUID `query:"entityId" required:"false"`
 	SourceEntityId uuid.UUID `query:"sourceEntityId" required:"false"`
 	TargetEntityId uuid.UUID `query:"targetEntityId" required:"false"`
+	Withdrawn      bool      `query:"withdrawn" required:"false" doc:"List only withdrawn relationships, so a person can restore them."`
 }
 type ListKnowledgeGraphRelationshipsResponse PaginatedResponse[KnowledgeGraphRelationship]
 
@@ -734,6 +737,8 @@ type (
 		CreatedAt time.Time                   `json:"createdAt"`
 		// Implies, set by get-knowledge-proposal, lists the other proposals confirming this one would settle.
 		Implies []KnowledgeProposalImplication `json:"implies,omitempty"`
+		// MergeImpact, set by get-knowledge-proposal, is what confirming would change by merging two entities.
+		MergeImpact *KnowledgeProposalMergeImpact `json:"mergeImpact,omitempty"`
 	}
 
 	KnowledgeProposalValue struct {
@@ -771,6 +776,17 @@ type (
 		ImpliedByProposalId *uuid.UUID `json:"impliedByProposalId,omitempty"`
 	}
 
+	// KnowledgeProposalMergeImpact is what merging the two entities would move to the one that survives.
+	KnowledgeProposalMergeImpact struct {
+		Fingerprint  string `json:"fingerprint" doc:"Identifies this impact; confirm-knowledge-proposal requires it"`
+		SurvivorName string `json:"survivorName" doc:"The entity that keeps its identity: the one Rezible saw first"`
+		MergedName   string `json:"mergedName" doc:"The entity that becomes a redirect to the survivor"`
+		// The rows naming the merged entity that the merge affects: each comes to name the survivor, or is
+		// consolidated into the survivor's matching row.
+		LearningSubjects   int `json:"learningSubjects"`
+		ChangeInvolvements int `json:"changeInvolvements" doc:"Change points naming the merged entity"`
+	}
+
 	KnowledgeProposalPerson struct {
 		Id   uuid.UUID `json:"id"`
 		Name string    `json:"name"`
@@ -786,6 +802,20 @@ type (
 		RejectedAt *time.Time               `json:"rejectedAt,omitempty"`
 	}
 )
+
+func KnowledgeProposalMergeImpactFromRez(preview *rez.MergeEntitiesPreview) *KnowledgeProposalMergeImpact {
+	if preview == nil {
+		return nil
+	}
+	impact := &KnowledgeProposalMergeImpact{
+		Fingerprint:        preview.Fingerprint,
+		SurvivorName:       preview.Survivor.State.DisplayName,
+		MergedName:         preview.Merged.State.DisplayName,
+		LearningSubjects:   preview.LearningSubjects,
+		ChangeInvolvements: preview.ChangeInvolvements,
+	}
+	return impact
+}
 
 func KnowledgeProposalPersonFromEnt(user *ent.User) *KnowledgeProposalPerson {
 	if user == nil {
@@ -907,6 +937,7 @@ var GetKnowledgeProposal = huma.Operation{
 	Method:      http.MethodGet,
 	Path:        "/knowledge/proposals/{id}",
 	Summary:     "Get Knowledge Proposal",
+	Description: "Gets a proposal with the other proposals confirming it would settle and what its merge would change.",
 	Tags:        knowledgeTags,
 	Errors:      ErrorCodes(),
 }
@@ -919,13 +950,16 @@ var ConfirmKnowledgeProposal = huma.Operation{
 	Method:      http.MethodPost,
 	Path:        "/knowledge/proposals/{id}/confirm",
 	Summary:     "Confirm Knowledge Proposal",
-	Description: "Confirms that the proposal's two values name one entity, and merges their entities. This can't be undone. Admins only.",
+	Description: "Confirms that the proposal's two values name one entity, and merges their entities. This can't be undone. Any member can confirm. It refuses with a conflict when what the merge changes is no longer what get-knowledge-proposal showed.",
 	Tags:        knowledgeTags,
-	Security:    ManageOrganizationSecurity,
 	Errors:      ErrorCodes(http.StatusConflict),
 }
 
-type ConfirmKnowledgeProposalRequest IdRequest
+type ConfirmKnowledgeProposalAttributes struct {
+	// ExpectedMergeImpact is the mergeImpact fingerprint get-knowledge-proposal showed, empty when it showed none.
+	ExpectedMergeImpact string `json:"expectedMergeImpact,omitempty" doc:"The mergeImpact fingerprint the confirmation was shown; empty when no merge was shown"`
+}
+type ConfirmKnowledgeProposalRequest IdRequestWithBody[ConfirmKnowledgeProposalAttributes]
 type ConfirmKnowledgeProposalResponse ItemResponse[KnowledgeProposal]
 
 var RejectKnowledgeProposal = huma.Operation{

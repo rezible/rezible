@@ -3,6 +3,7 @@ package db
 import (
 	rez "github.com/rezible/rezible"
 	rezai "github.com/rezible/rezible/pkg/ai"
+	"github.com/rezible/rezible/pkg/frontend"
 	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/samber/do/v2"
@@ -21,6 +22,8 @@ var Package = do.Package(
 	do.Lazy(func(i do.Injector) ([]rez.SituationObservationSource, error) {
 		return []rez.SituationObservationSource{
 			NewAlertEpisodeObservationSource(do.MustInvoke[rez.Database](i), do.MustInvoke[rez.Clock](i)),
+			NewWatchFindingObservationSource(do.MustInvoke[rez.Database](i)),
+			NewHumanReportObservationSource(do.MustInvoke[rez.Database](i)),
 		}, nil
 	}),
 
@@ -56,6 +59,7 @@ var Package = do.Package(
 	do.Lazy(func(i do.Injector) (*IntegrationsService, error) {
 		return NewIntegrationsService(
 			do.MustInvoke[rez.Config](i),
+			do.MustInvoke[frontend.Links](i),
 			do.MustInvoke[rez.Database](i),
 			do.MustInvoke[rez.JobService](i),
 			do.MustInvoke[rez.IntegrationInstallationLookup](i),
@@ -65,12 +69,35 @@ var Package = do.Package(
 	do.Bind[*IntegrationsService, rez.IntegrationService](),
 
 	do.Lazy(func(i do.Injector) (*ChangePointService, error) {
-		return NewChangePointService(do.MustInvoke[rez.Database](i))
+		return NewChangePointService(
+			do.MustInvoke[rez.Database](i),
+			do.MustInvoke[rez.MessageQueue](i),
+			do.MustInvoke[rez.JobService](i),
+			do.MustInvoke[rez.ChangeProposalService](i),
+		)
 	}),
 	do.Bind[*ChangePointService, rez.ChangePointService](),
 
-	do.Lazy(func(i do.Injector) ([]rez.OrganizationSeeder, error) {
-		return []rez.OrganizationSeeder{
+	do.Lazy(func(i do.Injector) (*DeploymentAttributionService, error) {
+		return NewDeploymentAttributionService(
+			do.MustInvoke[rez.Database](i),
+			do.MustInvoke[rez.MessageQueue](i),
+			do.MustInvoke[rez.IntegrationService](i),
+			do.MustInvoke[*ChangePointService](i),
+		), nil
+	}),
+
+	do.Lazy(func(i do.Injector) (*ChangeProposalService, error) {
+		return NewChangeProposalService(
+			do.MustInvoke[rez.Database](i),
+			do.MustInvoke[rez.Clock](i),
+			do.MustInvoke[rez.JobService](i),
+		), nil
+	}),
+	do.Bind[*ChangeProposalService, rez.ChangeProposalService](),
+
+	do.Lazy(func(i do.Injector) ([]OrganizationSeeder, error) {
+		return []OrganizationSeeder{
 			NewEnvironmentOrganizationSeeder(do.MustInvoke[rez.Database](i)),
 		}, nil
 	}),
@@ -78,7 +105,7 @@ var Package = do.Package(
 	do.Lazy(func(i do.Injector) (*OrganizationService, error) {
 		return NewOrganizationService(
 			do.MustInvoke[rez.Database](i),
-			do.MustInvoke[[]rez.OrganizationSeeder](i),
+			do.MustInvoke[[]OrganizationSeeder](i),
 		)
 	}),
 	do.Bind[*OrganizationService, rez.OrganizationService](),
@@ -91,6 +118,35 @@ var Package = do.Package(
 		), nil
 	}),
 	do.Bind[*EnvironmentService, rez.EnvironmentService](),
+
+	do.Lazy(func(i do.Injector) (*AutoWatchDefinitionService, error) {
+		return NewAutoWatchDefinitionService(
+			do.MustInvoke[rez.Database](i),
+			do.MustInvoke[rez.Clock](i),
+			do.MustInvoke[rez.IntegrationService](i),
+		), nil
+	}),
+	do.Bind[*AutoWatchDefinitionService, rez.AutoWatchDefinitionService](),
+
+	do.Lazy(func(i do.Injector) (*WatchService, error) {
+		return NewWatchService(
+			do.MustInvoke[rez.Database](i),
+			do.MustInvoke[rez.Clock](i),
+			do.MustInvoke[rez.JobService](i),
+			do.MustInvoke[rez.AutoWatchDefinitionService](i),
+			do.MustInvoke[rez.IntegrationService](i),
+		), nil
+	}),
+	do.Bind[*WatchService, rez.WatchService](),
+
+	do.Lazy(func(i do.Injector) (*OutcomeVerificationService, error) {
+		return NewOutcomeVerificationService(
+			do.MustInvoke[rez.Database](i),
+			do.MustInvoke[rez.Clock](i),
+			do.MustInvoke[rez.MessageQueue](i),
+		), nil
+	}),
+	do.Bind[*OutcomeVerificationService, rez.OutcomeVerificationService](),
 
 	do.Lazy(func(i do.Injector) (*EnvironmentResolutionService, error) {
 		return NewEnvironmentResolutionService(
@@ -130,10 +186,16 @@ var Package = do.Package(
 	do.Bind[*EventsService, rez.EventsService](),
 
 	do.Lazy(func(i do.Injector) (*AuthSessionService, error) {
+		mcpResource, resourceErr := do.MustInvoke[rez.Config](i).App.McpResourceUri()
+		if resourceErr != nil {
+			return nil, resourceErr
+		}
 		return NewAuthSessionService(
 			do.MustInvoke[rez.Database](i),
 			do.MustInvoke[rez.OrganizationService](i),
 			do.MustInvoke[rez.UserService](i),
+			do.MustInvoke[rez.Clock](i),
+			mcpResource,
 		)
 	}),
 	do.Bind[*AuthSessionService, rez.AuthSessionService](),
@@ -142,6 +204,7 @@ var Package = do.Package(
 		return NewIncidentDetailsService(
 			do.MustInvoke[rez.Database](i),
 			do.MustInvoke[rez.MessageQueue](i),
+			do.MustInvoke[rez.JobService](i),
 			do.MustInvoke[rez.SituationService](i),
 		)
 	}),
@@ -155,6 +218,7 @@ var Package = do.Package(
 			do.MustInvoke[rez.SituationService](i),
 			do.MustInvoke[rez.RetrospectiveService](i),
 			do.MustInvoke[rez.IncidentDetailsService](i),
+			do.MustInvoke[rez.SystemAnalysisService](i),
 		)
 	}),
 	do.Bind[*IncidentManagementService, rez.IncidentManagementService](),
@@ -201,6 +265,7 @@ var Package = do.Package(
 		return NewKnowledgeGraphIngestionService(
 			do.MustInvoke[rez.Database](i),
 			do.MustInvoke[rez.SituationObservationService](i),
+			do.MustInvoke[rez.ChangePointService](i),
 		)
 	}),
 	do.Bind[*KnowledgeGraphIngestionService, rez.KnowledgeGraphIngestionService](),
@@ -223,9 +288,24 @@ var Package = do.Package(
 			do.MustInvoke[rez.KnowledgeProposalService](i),
 			do.MustInvoke[rez.IntegrationService](i),
 			do.MustInvoke[rez.SituationService](i),
+			do.MustInvoke[rez.InvestigationOutputService](i),
+			do.MustInvoke[rez.OperationalLearningService](i),
+			do.MustInvoke[rez.KnowledgeGraphQueryService](i),
 		)
 	}),
 	do.Bind[*SituationBriefService, rez.SituationBriefService](),
+
+	do.Lazy(func(i do.Injector) (*IncidentBriefService, error) {
+		return NewIncidentBriefService(
+			do.MustInvoke[rez.Database](i),
+			do.MustInvoke[rez.IncidentDetailsService](i),
+			do.MustInvoke[rez.SituationBriefService](i),
+			do.MustInvoke[rez.OutcomeVerificationService](i),
+			do.MustInvoke[rez.WatchService](i),
+			do.MustInvoke[rez.OperationalLearningService](i),
+		)
+	}),
+	do.Bind[*IncidentBriefService, rez.IncidentBriefService](),
 
 	do.Lazy(func(i do.Injector) (*SystemAnalysisService, error) {
 		return NewSystemAnalysisService(
@@ -250,6 +330,16 @@ var Package = do.Package(
 		)
 	}),
 	do.Bind[*RetrospectiveService, rez.RetrospectiveService](),
+
+	do.Lazy(func(i do.Injector) (*RetrospectiveDraftService, error) {
+		return NewRetrospectiveDraftService(
+			do.MustInvoke[rez.Database](i),
+			do.MustInvoke[rez.Clock](i),
+			do.MustInvoke[rez.IncidentBriefService](i),
+			do.MustInvoke[rez.OperationalLearningService](i),
+		)
+	}),
+	do.Bind[*RetrospectiveDraftService, rez.RetrospectiveDraftService](),
 
 	do.Lazy(func(i do.Injector) (*InboxService, error) {
 		return NewInboxService(do.MustInvoke[rez.Database](i))
@@ -308,13 +398,13 @@ var Package = do.Package(
 	}),
 	do.Bind[*AiAgentSessionService, rez.AiAgentSessionService](),
 
-	do.Lazy(func(i do.Injector) (*AgentProviderReadService, error) {
-		return NewAgentProviderReadService(
+	do.Lazy(func(i do.Injector) (*ProviderReadService, error) {
+		return NewProviderReadService(
 			do.MustInvoke[rez.Database](i),
 			do.MustInvoke[rez.Clock](i),
 		), nil
 	}),
-	do.Bind[*AgentProviderReadService, rez.AgentProviderReadService](),
+	do.Bind[*ProviderReadService, rez.ProviderReadService](),
 
 	do.Lazy(func(i do.Injector) (*SituationService, error) {
 		return NewSituationService(
@@ -348,7 +438,7 @@ var Package = do.Package(
 	do.Lazy(func(i do.Injector) (*SituationNoticeService, error) {
 		return NewSituationNoticeService(
 			do.MustInvoke[rez.Database](i),
-			do.MustInvoke[rez.Config](i),
+			do.MustInvoke[frontend.Links](i),
 			do.MustInvoke[rez.Clock](i),
 			do.MustInvoke[rez.JobService](i),
 			do.MustInvoke[rez.SituationBriefService](i),
@@ -359,6 +449,36 @@ var Package = do.Package(
 		), nil
 	}),
 	do.Bind[*SituationNoticeService, rez.SituationNoticeService](),
+
+	do.Lazy(func(i do.Injector) (*OperationalLearningService, error) {
+		return NewOperationalLearningService(
+			do.MustInvoke[rez.Database](i),
+			do.MustInvoke[rez.Clock](i),
+			do.MustInvoke[rez.KnowledgeGraphQueryService](i),
+		), nil
+	}),
+	do.Bind[*OperationalLearningService, rez.OperationalLearningService](),
+
+	do.Lazy(func(i do.Injector) (*AgentAccessTokenService, error) {
+		return NewAgentAccessTokenService(
+			do.MustInvoke[rez.Database](i),
+			do.MustInvoke[rez.Clock](i),
+		)
+	}),
+	do.Bind[*AgentAccessTokenService, rez.AgentAccessTokenService](),
+
+	do.Lazy(func(i do.Injector) (*LearningExtractionService, error) {
+		return NewLearningExtractionService(
+			do.MustInvoke[rez.Database](i),
+			do.MustInvoke[rez.Clock](i),
+			do.MustInvoke[rez.JobService](i),
+			do.MustInvoke[rez.AiAgentSessionService](i),
+			do.MustInvoke[rez.OperationalLearningService](i),
+			do.MustInvoke[rez.OutcomeVerificationService](i),
+			do.MustInvoke[rez.SituationService](i),
+		), nil
+	}),
+	do.Bind[*LearningExtractionService, rez.LearningExtractionService](),
 
 	do.Lazy(func(i do.Injector) (*SystemHazardService, error) {
 		return NewSystemHazardService(
@@ -396,7 +516,7 @@ var Package = do.Package(
 			jobs.DefineWorker[jobs.SyncIntegrationSourceEvents](syncIntegrationEvents),
 			NewSendReviewRequestMessageWorker(
 				do.MustInvoke[rez.Database](i),
-				do.MustInvoke[rez.Config](i),
+				do.MustInvoke[frontend.Links](i),
 				do.MustInvoke[rez.IntegrationService](i),
 			),
 		}
@@ -404,10 +524,14 @@ var Package = do.Package(
 			do.MustInvoke[*AiAgentSessionService](i),
 			do.MustInvoke[*AlertService](i),
 			do.MustInvoke[*AuthSessionService](i),
+			do.MustInvoke[*DeploymentAttributionService](i),
+			do.MustInvoke[*WatchService](i),
 			do.MustInvoke[*IntegrationsService](i),
 			do.MustInvoke[*InvestigationService](i),
+			do.MustInvoke[*LearningExtractionService](i),
 			do.MustInvoke[*OncallMetricsService](i),
 			do.MustInvoke[*OncallShiftsService](i),
+			do.MustInvoke[*OutcomeVerificationService](i),
 			do.MustInvoke[*ProviderEventPipelineService](i),
 			do.MustInvoke[*SituationNoticeService](i),
 			do.MustInvoke[*SituationService](i),
@@ -419,8 +543,11 @@ var Package = do.Package(
 
 	do.Lazy(func(i do.Injector) (MessageHandlers, error) {
 		var handlers MessageHandlers
+		handlers = append(handlers, do.MustInvoke[*WatchService](i).MessageHandlers()...)
 		handlers = append(handlers, do.MustInvoke[*InvestigationService](i).MessageHandlers()...)
+		handlers = append(handlers, do.MustInvoke[*LearningExtractionService](i).MessageHandlers()...)
 		handlers = append(handlers, do.MustInvoke[*SituationNoticeService](i).MessageHandlers()...)
+		handlers = append(handlers, do.MustInvoke[*SituationService](i).MessageHandlers()...)
 		return handlers, nil
 	}),
 )

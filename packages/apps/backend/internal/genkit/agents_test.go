@@ -18,7 +18,7 @@ import (
 	"github.com/rezible/rezible/pkg/errs"
 )
 
-func (s *AiRuntimeSuite) makeAgentSession(ctx context.Context, svc *AgentCatalogue, tdb rez.Database, name string, sessInput rez.ValidatingInput) *ent.AgentSession {
+func (s *AiRuntimeSuite) makeAgentSession(ctx context.Context, svc *AgentCatalogue, tdb rez.Database, name string, sessInput rez.AiInput) *ent.AgentSession {
 	sessInputJson, sessInputJsonErr := json.Marshal(sessInput)
 	s.Require().NoError(sessInputJsonErr)
 
@@ -452,7 +452,8 @@ func (s *AiRuntimeSuite) TestTurnUsageAddsEveryModelCall() {
 	s.Require().NoError(invokeErr)
 	s.Require().NoError(result.Error)
 
-	s.Equal(rezai.TurnUsage{Model: model.Name, InputTokens: 300, CachedInputTokens: 180, OutputTokens: 42, ModelCalls: 2, PeakInputTokens: 200}, totals())
+	s.Equal(rezai.TurnUsage{Model: model.Name, InputTokens: 300, CachedInputTokens: 180, OutputTokens: 42, ModelCalls: 2, PeakInputTokens: 200,
+		OfferedTools: []string{checkTool.Name()}}, totals(), "the model calls' offered tools are recorded with their usage")
 }
 
 func makeTestAgent[S any](msg *ai.Message) *testAgent[S] {

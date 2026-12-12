@@ -136,8 +136,8 @@ func (ms *MessageQueue) restoreMessageContext(msg *message.Message) error {
 
 func (ms *MessageQueue) restoreMessageAccessScope(fn message.HandlerFunc) message.HandlerFunc {
 	return func(msg *message.Message) ([]*message.Message, error) {
-		if err := ms.restoreMessageContext(msg); err != nil {
-			return nil, err
+		if restoreErr := ms.restoreMessageContext(msg); restoreErr != nil {
+			return nil, restoreErr
 		}
 		return fn(msg)
 	}

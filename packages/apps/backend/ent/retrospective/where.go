@@ -72,11 +72,6 @@ func DocumentID(v uuid.UUID) predicate.Retrospective {
 	return predicate.Retrospective(sql.FieldEQ(FieldDocumentID, v))
 }
 
-// SystemAnalysisID applies equality check predicate on the "system_analysis_id" field. It's identical to SystemAnalysisIDEQ.
-func SystemAnalysisID(v uuid.UUID) predicate.Retrospective {
-	return predicate.Retrospective(sql.FieldEQ(FieldSystemAnalysisID, v))
-}
-
 // OwnerID applies equality check predicate on the "owner_id" field. It's identical to OwnerIDEQ.
 func OwnerID(v uuid.UUID) predicate.Retrospective {
 	return predicate.Retrospective(sql.FieldEQ(FieldOwnerID, v))
@@ -155,26 +150,6 @@ func DocumentIDIn(vs ...uuid.UUID) predicate.Retrospective {
 // DocumentIDNotIn applies the NotIn predicate on the "document_id" field.
 func DocumentIDNotIn(vs ...uuid.UUID) predicate.Retrospective {
 	return predicate.Retrospective(sql.FieldNotIn(FieldDocumentID, vs...))
-}
-
-// SystemAnalysisIDEQ applies the EQ predicate on the "system_analysis_id" field.
-func SystemAnalysisIDEQ(v uuid.UUID) predicate.Retrospective {
-	return predicate.Retrospective(sql.FieldEQ(FieldSystemAnalysisID, v))
-}
-
-// SystemAnalysisIDNEQ applies the NEQ predicate on the "system_analysis_id" field.
-func SystemAnalysisIDNEQ(v uuid.UUID) predicate.Retrospective {
-	return predicate.Retrospective(sql.FieldNEQ(FieldSystemAnalysisID, v))
-}
-
-// SystemAnalysisIDIn applies the In predicate on the "system_analysis_id" field.
-func SystemAnalysisIDIn(vs ...uuid.UUID) predicate.Retrospective {
-	return predicate.Retrospective(sql.FieldIn(FieldSystemAnalysisID, vs...))
-}
-
-// SystemAnalysisIDNotIn applies the NotIn predicate on the "system_analysis_id" field.
-func SystemAnalysisIDNotIn(vs ...uuid.UUID) predicate.Retrospective {
-	return predicate.Retrospective(sql.FieldNotIn(FieldSystemAnalysisID, vs...))
 }
 
 // StateEQ applies the EQ predicate on the "state" field.
@@ -577,35 +552,6 @@ func HasReviewsWith(preds ...predicate.Review) predicate.Retrospective {
 		schemaConfig := internal.SchemaConfigFromContext(s.Context())
 		step.To.Schema = schemaConfig.Review
 		step.Edge.Schema = schemaConfig.Review
-		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
-			for _, p := range preds {
-				p(s)
-			}
-		})
-	})
-}
-
-// HasSystemAnalysis applies the HasEdge predicate on the "system_analysis" edge.
-func HasSystemAnalysis() predicate.Retrospective {
-	return predicate.Retrospective(func(s *sql.Selector) {
-		step := sqlgraph.NewStep(
-			sqlgraph.From(Table, FieldID),
-			sqlgraph.Edge(sqlgraph.M2O, false, SystemAnalysisTable, SystemAnalysisColumn),
-		)
-		schemaConfig := internal.SchemaConfigFromContext(s.Context())
-		step.To.Schema = schemaConfig.SystemAnalysis
-		step.Edge.Schema = schemaConfig.Retrospective
-		sqlgraph.HasNeighbors(s, step)
-	})
-}
-
-// HasSystemAnalysisWith applies the HasEdge predicate on the "system_analysis" edge with a given conditions (other predicates).
-func HasSystemAnalysisWith(preds ...predicate.SystemAnalysis) predicate.Retrospective {
-	return predicate.Retrospective(func(s *sql.Selector) {
-		step := newSystemAnalysisStep()
-		schemaConfig := internal.SchemaConfigFromContext(s.Context())
-		step.To.Schema = schemaConfig.SystemAnalysis
-		step.Edge.Schema = schemaConfig.Retrospective
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
 				p(s)

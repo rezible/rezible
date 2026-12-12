@@ -47,18 +47,35 @@ func (s *ProjectionServiceSuite) ingestionService(tdb rez.Database) *db.Knowledg
 		Insert(mock.Anything, mock.Anything, mock.Anything).
 		Return(&rivertype.JobInsertResult{Job: &rivertype.JobRow{}}, nil).
 		Maybe()
+	jobService.EXPECT().
+		InsertMany(mock.Anything, mock.Anything).
+		Return(nil, nil).
+		Maybe()
 	clock := test.NewClock(time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC))
-	knowledge, knowledgeErr := db.NewKnowledgeGraphIngestionService(tdb, db.NewSituationObservationService(clock, jobService))
+	// An entity merge only reconciles deployments' rollbacks, and schedules their attribution, through the change
+	// point service, which publishes nothing.
+	changePoints, changePointsErr := db.NewChangePointService(tdb, nil, jobService, db.NewChangeProposalService(tdb, clock, jobService))
+	s.Require().NoError(changePointsErr)
+	knowledge, knowledgeErr := db.NewKnowledgeGraphIngestionService(tdb, db.NewSituationObservationService(clock, jobService), changePoints)
 	s.Require().NoError(knowledgeErr)
 	return knowledge
 }
 
 func (s *ProjectionServiceSuite) projectionService(tdb rez.Database) *ProjectionService {
+	msgs := mocks.NewMockMessageQueue(s.T())
+	msgs.EXPECT().
+		Publish(mock.Anything, mock.Anything).
+		Return(nil).
+		Maybe()
+	return s.projectionServiceWith(tdb, msgs)
+}
+
+func (s *ProjectionServiceSuite) projectionServiceWith(tdb rez.Database, msgs rez.MessageQueue) *ProjectionService {
 	users, usersErr := db.NewUserService(tdb, mocks.NewMockOrganizationService(s.T()))
 	s.Require().NoError(usersErr)
 
 	// Observing an incident publishes nothing and touches no situation.
-	incidents, incidentsErr := db.NewIncidentDetailsService(tdb, mocks.NewMockMessageQueue(s.T()), mocks.NewMockSituationService(s.T()))
+	incidents, incidentsErr := db.NewIncidentDetailsService(tdb, mocks.NewMockMessageQueue(s.T()), mocks.NewMockJobService(s.T()), mocks.NewMockSituationService(s.T()))
 	s.Require().NoError(incidentsErr)
 
 	knowledge := s.ingestionService(tdb)
@@ -69,19 +86,21 @@ func (s *ProjectionServiceSuite) projectionService(tdb rez.Database) *Projection
 	jobService := mocks.NewMockJobService(s.T())
 	jobService.EXPECT().
 		Insert(mock.Anything, mock.Anything, mock.Anything).
-		Return(&rivertype.JobInsertResult{
-			Job: &rivertype.JobRow{
-				ID: 1,
-			},
-		}, nil).
+		Return(&rivertype.JobInsertResult{Job: &rivertype.JobRow{ID: 1}}, nil).
+		Maybe()
+	// Recording deployments and merged proposals schedules their attribution, which these tests do not run.
+	jobService.EXPECT().
+		InsertMany(mock.Anything, mock.Anything).
+		Return(nil, nil).
 		Maybe()
 	clock := test.NewClock(time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC))
 	alerts, alertsErr := db.NewAlertService(rez.DefaultConfig().Alerts, clock, tdb, jobService, db.NewSituationObservationService(clock, jobService))
 	s.Require().NoError(alertsErr)
 
-	changePoints, changePointsErr := db.NewChangePointService(tdb)
+	proposals := db.NewChangeProposalService(tdb, clock, jobService)
+	changePoints, changePointsErr := db.NewChangePointService(tdb, msgs, jobService, proposals)
 	s.Require().NoError(changePointsErr)
-	service, serviceErr := NewProjectionService(tdb, knowledge, knowledgeQuery, users, incidents, alerts, changePoints)
+	service, serviceErr := NewProjectionService(tdb, knowledge, knowledgeQuery, users, incidents, alerts, changePoints, proposals)
 	s.Require().NoError(serviceErr)
 
 	return service

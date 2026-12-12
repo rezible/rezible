@@ -14,6 +14,7 @@ import {
 	originLabel,
 	possibleMatchesByEntity,
 	proposalValueViews,
+	mergeImpactView,
 	proposalStatusView,
 	proposalView,
 	rationaleParts,
@@ -59,28 +60,36 @@ const proposal = (
 });
 
 describe("proposal status", () => {
-	test("an admin can confirm or reject a pending proposal", () => {
-		expect(proposalStatusView("pending", true)).toEqual({
+	test("any member can confirm or reject a pending proposal", () => {
+		expect(proposalStatusView("pending")).toEqual({
 			label: "Proposed match",
 			tone: "pending",
 			actions: ["confirm", "reject"],
 		});
 	});
 
-	test("an admin can still confirm a rejected proposal", () => {
-		expect(proposalStatusView("rejected", true)).toMatchObject({
+	test("a rejected proposal can still be confirmed", () => {
+		expect(proposalStatusView("rejected")).toMatchObject({
 			tone: "rejected",
 			actions: ["confirm"],
 		});
 	});
 
-	test("a member can only reject", () => {
-		expect(proposalStatusView("pending", false).actions).toEqual(["reject"]);
-		expect(proposalStatusView("rejected", false).actions).toEqual([]);
-	});
-
 	test("a confirmed proposal is final", () => {
-		expect(proposalStatusView("confirmed", true)).toMatchObject({ tone: "confirmed", actions: [] });
+		expect(proposalStatusView("confirmed")).toMatchObject({ tone: "confirmed", actions: [] });
+	});
+});
+
+describe("merge impact", () => {
+	test("counts only what moves", () => {
+		const view = mergeImpactView({
+			fingerprint: "shown",
+			survivorName: "checkout-api",
+			mergedName: "checkout",
+			learningSubjects: 2,
+			changeInvolvements: 0,
+		});
+		expect(view.moves).toEqual(["2 learnings about it"]);
 	});
 });
 
@@ -240,13 +249,11 @@ describe("origin", () => {
 
 describe("proposal view", () => {
 	test("shows the entity once when both values already belong to it", () => {
-		expect(proposalView(proposal("confirmed", ["entity-a", "entity-a"]), true, now).sharedEntity).toEqual(
-			{
-				kind: "service",
-				aliases: [],
-			}
-		);
-		expect(proposalView(proposal("pending"), true, now).sharedEntity).toBeUndefined();
+		expect(proposalView(proposal("confirmed", ["entity-a", "entity-a"]), now).sharedEntity).toEqual({
+			kind: "service",
+			aliases: [],
+		});
+		expect(proposalView(proposal("pending"), now).sharedEntity).toBeUndefined();
 	});
 
 	test("shows the values in the rationale as code", () => {

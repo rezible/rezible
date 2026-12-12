@@ -13,7 +13,6 @@ import (
 	"github.com/rezible/rezible/ent/document"
 	"github.com/rezible/rezible/ent/incident"
 	"github.com/rezible/rezible/ent/retrospective"
-	"github.com/rezible/rezible/ent/systemanalysis"
 	"github.com/rezible/rezible/ent/tenant"
 	"github.com/rezible/rezible/ent/user"
 )
@@ -29,8 +28,6 @@ type Retrospective struct {
 	IncidentID uuid.UUID `json:"incident_id,omitempty"`
 	// DocumentID holds the value of the "document_id" field.
 	DocumentID uuid.UUID `json:"document_id,omitempty"`
-	// SystemAnalysisID holds the value of the "system_analysis_id" field.
-	SystemAnalysisID uuid.UUID `json:"system_analysis_id,omitempty"`
 	// State holds the value of the "state" field.
 	State retrospective.State `json:"state,omitempty"`
 	// OwnerID holds the value of the "owner_id" field.
@@ -63,11 +60,9 @@ type RetrospectiveEdges struct {
 	DiscussionThreads []*DiscussionThread `json:"discussion_threads,omitempty"`
 	// Reviews holds the value of the reviews edge.
 	Reviews []*Review `json:"reviews,omitempty"`
-	// SystemAnalysis holds the value of the system_analysis edge.
-	SystemAnalysis *SystemAnalysis `json:"system_analysis,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [8]bool
+	loadedTypes [7]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -143,17 +138,6 @@ func (e RetrospectiveEdges) ReviewsOrErr() ([]*Review, error) {
 	return nil, &NotLoadedError{edge: "reviews"}
 }
 
-// SystemAnalysisOrErr returns the SystemAnalysis value or an error if the edge
-// was not loaded in eager-loading, or loaded but was not found.
-func (e RetrospectiveEdges) SystemAnalysisOrErr() (*SystemAnalysis, error) {
-	if e.SystemAnalysis != nil {
-		return e.SystemAnalysis, nil
-	} else if e.loadedTypes[7] {
-		return nil, &NotFoundError{label: systemanalysis.Label}
-	}
-	return nil, &NotLoadedError{edge: "system_analysis"}
-}
-
 // scanValues returns the types for scanning values from sql.Rows.
 func (*Retrospective) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
@@ -167,7 +151,7 @@ func (*Retrospective) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullString)
 		case retrospective.FieldClosedAt:
 			values[i] = new(sql.NullTime)
-		case retrospective.FieldID, retrospective.FieldIncidentID, retrospective.FieldDocumentID, retrospective.FieldSystemAnalysisID:
+		case retrospective.FieldID, retrospective.FieldIncidentID, retrospective.FieldDocumentID:
 			values[i] = new(uuid.UUID)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -207,12 +191,6 @@ func (_m *Retrospective) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field document_id", values[i])
 			} else if value != nil {
 				_m.DocumentID = *value
-			}
-		case retrospective.FieldSystemAnalysisID:
-			if value, ok := values[i].(*uuid.UUID); !ok {
-				return fmt.Errorf("unexpected type %T for field system_analysis_id", values[i])
-			} else if value != nil {
-				_m.SystemAnalysisID = *value
 			}
 		case retrospective.FieldState:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -296,11 +274,6 @@ func (_m *Retrospective) QueryReviews() *ReviewQuery {
 	return NewRetrospectiveClient(_m.config).QueryReviews(_m)
 }
 
-// QuerySystemAnalysis queries the "system_analysis" edge of the Retrospective entity.
-func (_m *Retrospective) QuerySystemAnalysis() *SystemAnalysisQuery {
-	return NewRetrospectiveClient(_m.config).QuerySystemAnalysis(_m)
-}
-
 // Update returns a builder for updating this Retrospective.
 // Note that you need to call Retrospective.Unwrap() before calling this method if this Retrospective
 // was returned from a transaction, and the transaction was committed or rolled back.
@@ -332,9 +305,6 @@ func (_m *Retrospective) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("document_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.DocumentID))
-	builder.WriteString(", ")
-	builder.WriteString("system_analysis_id=")
-	builder.WriteString(fmt.Sprintf("%v", _m.SystemAnalysisID))
 	builder.WriteString(", ")
 	builder.WriteString("state=")
 	builder.WriteString(fmt.Sprintf("%v", _m.State))

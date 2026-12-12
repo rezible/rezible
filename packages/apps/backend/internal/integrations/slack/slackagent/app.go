@@ -27,6 +27,8 @@ type App struct {
 	users         rez.UserService
 	agents        rez.AiAgentSessionService
 	events        rez.EventsService
+	situations    rez.SituationService
+	knowledge     rez.KnowledgeGraphQueryService
 
 	responseClassifier rezai.AiClassifyAgentThreadResponseWorkflow
 }
@@ -35,7 +37,7 @@ type AppSuite struct {
 	test.Suite
 }
 
-func MakeApp(cfg rez.Config, db rez.Database, jobSvc rez.JobService, installations rez.IntegrationInstallationLookup, users rez.UserService, agents rez.AiAgentSessionService, events rez.EventsService, responseClassifier rezai.AiClassifyAgentThreadResponseWorkflow) *App {
+func MakeApp(cfg rez.Config, db rez.Database, jobSvc rez.JobService, installations rez.IntegrationInstallationLookup, users rez.UserService, agents rez.AiAgentSessionService, events rez.EventsService, situations rez.SituationService, knowledge rez.KnowledgeGraphQueryService, responseClassifier rezai.AiClassifyAgentThreadResponseWorkflow) *App {
 	return &App{
 		db:                 db,
 		cfg:                cfg,
@@ -44,6 +46,8 @@ func MakeApp(cfg rez.Config, db rez.Database, jobSvc rez.JobService, installatio
 		users:              users,
 		agents:             agents,
 		events:             events,
+		situations:         situations,
+		knowledge:          knowledge,
 		responseClassifier: responseClassifier,
 	}
 }

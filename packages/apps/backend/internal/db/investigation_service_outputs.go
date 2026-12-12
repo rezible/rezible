@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"entgo.io/ent/dialect/sql"
 	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/google/uuid"
 
@@ -23,7 +24,6 @@ import (
 	rezai "github.com/rezible/rezible/pkg/ai"
 	"github.com/rezible/rezible/pkg/errs"
 
-	apr "github.com/rezible/rezible/ent/agentproviderread"
 	at "github.com/rezible/rezible/ent/agentturn"
 	invf "github.com/rezible/rezible/ent/investigationfinding"
 	invfv "github.com/rezible/rezible/ent/investigationfindingversion"
@@ -33,7 +33,8 @@ import (
 	invor "github.com/rezible/rezible/ent/investigationoutputreference"
 	invr "github.com/rezible/rezible/ent/investigationreport"
 	invui "github.com/rezible/rezible/ent/investigationuserinput"
-	ke "github.com/rezible/rezible/ent/knowledgeevidence"
+	provread "github.com/rezible/rezible/ent/providerread"
+	sit "github.com/rezible/rezible/ent/situation"
 )
 
 const investigationAnswerKeyPrefix = "answer:"
@@ -84,11 +85,12 @@ func (s *InvestigationService) PublishInvestigationReport(ctx context.Context, s
 				invr.Fingerprint(fingerprint),
 			)
 		existingID, queryErr := queryExisting.OnlyID(ctx)
-		if queryErr == nil {
+		if queryErr != nil {
+			if !ent.IsNotFound(queryErr) {
+				return nil, fmt.Errorf("find repeated investigation report: %w", queryErr)
+			}
+		} else {
 			return s.getInvestigationReport(ctx, existingID)
-		}
-		if !ent.IsNotFound(queryErr) {
-			return nil, fmt.Errorf("find repeated investigation report: %w", queryErr)
 		}
 
 		createReport := tx.InvestigationReport.Create().
@@ -104,9 +106,10 @@ func (s *InvestigationService) PublishInvestigationReport(ctx context.Context, s
 		}
 
 		reportRef := investigationOutputRef{
-			analysisID:     current.SystemAnalysisID,
-			agentSessionID: current.AgentSessionID,
-			reportID:       &created.ID,
+			investigationID: current.ID,
+			analysisID:      current.SystemAnalysisID,
+			agentSessionID:  current.AgentSessionID,
+			reportID:        &created.ID,
 		}
 		if referenceErr := s.saveInvestigationEvidenceIDs(ctx, reportRef, evidenceIDs, params.CitedItems); referenceErr != nil {
 			return nil, referenceErr
@@ -190,11 +193,12 @@ func (s *InvestigationService) PublishInvestigationFinding(ctx context.Context, 
 		queryExisting := tx.InvestigationFindingVersion.Query().
 			Where(s.makeFindingVersionPreds(turn.ID, fingerprint, invf.InvestigationID(current.ID))...)
 		existingID, queryErr := queryExisting.OnlyID(ctx)
-		if queryErr == nil {
+		if queryErr != nil {
+			if !ent.IsNotFound(queryErr) {
+				return nil, fmt.Errorf("find repeated investigation finding: %w", queryErr)
+			}
+		} else {
 			return s.getFindingVersion(ctx, current.ID, existingID)
-		}
-		if !ent.IsNotFound(queryErr) {
-			return nil, fmt.Errorf("find repeated investigation finding: %w", queryErr)
 		}
 		stable, stableErr := s.findOrCreateInvestigationFinding(ctx, current.ID, params.Key, nil)
 		if stableErr != nil {
@@ -213,6 +217,7 @@ func (s *InvestigationService) PublishInvestigationFinding(ctx context.Context, 
 		}
 
 		findingRef := investigationOutputRef{
+			investigationID:  current.ID,
 			analysisID:       current.SystemAnalysisID,
 			agentSessionID:   current.AgentSessionID,
 			findingVersionID: &created.ID,
@@ -247,10 +252,10 @@ func (s *InvestigationService) PublishInvestigationAnswer(ctx context.Context, s
 		assignedQuery := tx.InvestigationUserInput.Query().
 			Where(invui.InvestigationID(current.ID), invui.AgentTurnID(turn.ID))
 		userInput, assignedErr := assignedQuery.Only(ctx)
-		if ent.IsNotFound(assignedErr) {
-			return nil, fmt.Errorf("%w: this turn has no assigned user question", errs.ErrInvalidInput)
-		}
 		if assignedErr != nil {
+			if ent.IsNotFound(assignedErr) {
+				return nil, fmt.Errorf("%w: this turn has no assigned user question", errs.ErrInvalidInput)
+			}
 			return nil, fmt.Errorf("load assigned investigation question: %w", assignedErr)
 		}
 
@@ -278,11 +283,12 @@ func (s *InvestigationService) PublishInvestigationAnswer(ctx context.Context, s
 		queryExisting := tx.InvestigationFindingVersion.Query().
 			Where(s.makeFindingVersionPreds(turn.ID, fingerprint, findingPred)...)
 		existingID, queryErr := queryExisting.OnlyID(ctx)
-		if queryErr == nil {
+		if queryErr != nil {
+			if !ent.IsNotFound(queryErr) {
+				return nil, fmt.Errorf("find repeated investigation answer: %w", queryErr)
+			}
+		} else {
 			return s.getFindingVersion(ctx, current.ID, existingID)
-		}
-		if !ent.IsNotFound(queryErr) {
-			return nil, fmt.Errorf("find repeated investigation answer: %w", queryErr)
 		}
 		inputID := userInput.ID
 		stable, stableErr := s.findOrCreateInvestigationFinding(ctx, current.ID, key, &inputID)
@@ -302,6 +308,7 @@ func (s *InvestigationService) PublishInvestigationAnswer(ctx context.Context, s
 		}
 
 		findingRef := investigationOutputRef{
+			investigationID:  current.ID,
 			analysisID:       current.SystemAnalysisID,
 			agentSessionID:   current.AgentSessionID,
 			findingVersionID: &created.ID,
@@ -360,11 +367,12 @@ func (s *InvestigationService) PublishInvestigationHypothesis(ctx context.Contex
 				invhv.HasHypothesisWith(invh.InvestigationID(current.ID), invh.Key(params.Key)),
 			)
 		existingID, queryErr := queryExisting.OnlyID(ctx)
-		if queryErr == nil {
+		if queryErr != nil {
+			if !ent.IsNotFound(queryErr) {
+				return nil, fmt.Errorf("find repeated investigation hypothesis: %w", queryErr)
+			}
+		} else {
 			return s.getHypothesisVersion(ctx, current.ID, existingID)
-		}
-		if !ent.IsNotFound(queryErr) {
-			return nil, fmt.Errorf("find repeated investigation hypothesis: %w", queryErr)
 		}
 
 		stable, stableErr := s.findOrCreateInvestigationHypothesis(ctx, current.ID, params.Key)
@@ -385,6 +393,7 @@ func (s *InvestigationService) PublishInvestigationHypothesis(ctx context.Contex
 		}
 
 		hypRef := investigationOutputRef{
+			investigationID:     current.ID,
 			analysisID:          current.SystemAnalysisID,
 			agentSessionID:      current.AgentSessionID,
 			hypothesisVersionID: &created.ID,
@@ -408,34 +417,32 @@ func (s *InvestigationService) GetInvestigationReport(ctx context.Context, param
 		return nil, fmt.Errorf("%w: report selection must be latest or completed", errs.ErrInvalidInput)
 	}
 
-	queryReports := s.investigationReportsQuery(ctx).
-		Where(invr.InvestigationID(params.InvestigationID))
-	reports, queryErr := queryReports.All(ctx)
+	eligibleTurn := at.StatusNEQ(at.StatusQueued)
+	if selection == rez.InvestigationReportSelectionCompleted {
+		eligibleTurn = at.StatusEQ(at.StatusCompleted)
+	}
+	queryReport := s.investigationReportsQuery(ctx).
+		Where(
+			invr.InvestigationID(params.InvestigationID),
+			invr.HasAgentTurnWith(eligibleTurn),
+		).
+		Order(
+			invr.ByAgentTurnField(at.FieldSequence, sql.OrderDesc()),
+			invr.ByCreatedAt(sql.OrderDesc()),
+			invr.ByID(sql.OrderDesc()),
+		)
+	report, queryErr := queryReport.First(ctx)
 	if queryErr != nil {
-		return nil, fmt.Errorf("list investigation report publications: %w", queryErr)
-	}
-	eligible := make([]*ent.InvestigationReport, 0, len(reports))
-	for _, report := range reports {
-		turn := report.Edges.AgentTurn
-		if turn == nil || turn.Status == at.StatusQueued {
-			continue
+		if !ent.IsNotFound(queryErr) {
+			return nil, fmt.Errorf("query investigation report: %w", queryErr)
 		}
-		if selection == rez.InvestigationReportSelectionCompleted && turn.Status != at.StatusCompleted {
-			continue
-		}
-		eligible = append(eligible, report)
-	}
-	sort.Slice(eligible, func(i, j int) bool {
-		return s.outputPublicationNewer(eligible[i].Edges.AgentTurn, eligible[i].CreatedAt, eligible[i].ID, eligible[j].Edges.AgentTurn, eligible[j].CreatedAt, eligible[j].ID)
-	})
-	if len(eligible) == 0 {
 		// No report is an answer only for an investigation the caller can read.
 		if _, parentErr := s.db.Client(ctx).Investigation.Get(ctx, params.InvestigationID); parentErr != nil {
 			return nil, fmt.Errorf("get investigation for report: %w", parentErr)
 		}
 		return nil, nil
 	}
-	return eligible[0], nil
+	return report, nil
 }
 
 func (s *InvestigationService) GetInvestigationFindingVersion(ctx context.Context, investigationID, versionID uuid.UUID) (*ent.InvestigationFindingVersion, error) {
@@ -544,20 +551,21 @@ func (s *InvestigationService) ListInvestigationHypotheses(ctx context.Context, 
 }
 
 // orderOutputReferences orders references by what they cite, loading cited provider reads with their subject
-// and integration.
+// and integration, and cited operational learnings as they were cited.
 func (s *InvestigationService) orderOutputReferences(q *ent.InvestigationOutputReferenceQuery) {
-	q.Order(invor.ByKnowledgeEvidenceID(), invor.ByAgentProviderReadID()).
-		WithProviderRead(func(q *ent.AgentProviderReadQuery) {
+	q.Order(invor.ByKnowledgeEvidenceID(), invor.ByProviderReadID(), invor.ByOperationalLearningID()).
+		WithOperationalLearning().
+		WithProviderRead(func(q *ent.ProviderReadQuery) {
 			q.Select(
-				apr.FieldAgentSessionID,
-				apr.FieldToolName,
-				apr.FieldSubjectEntityID,
-				apr.FieldInput,
-				apr.FieldStatus,
-				apr.FieldIntegrationID,
-				apr.FieldRead,
-				apr.FieldHighlight,
-				apr.FieldHighlightPrunedAt,
+				provread.FieldAgentSessionID,
+				provread.FieldToolName,
+				provread.FieldSubjectEntityID,
+				provread.FieldInput,
+				provread.FieldStatus,
+				provread.FieldIntegrationID,
+				provread.FieldRead,
+				provread.FieldHighlight,
+				provread.FieldHighlightPrunedAt,
 			).
 				WithSubjectEntity().
 				WithIntegration()
@@ -604,9 +612,10 @@ func (s *InvestigationService) getFindingVersion(ctx context.Context, investigat
 	queryVersion := s.findingVersionsQuery(ctx, current).
 		Where(invfv.ID(versionID), invfv.HasFindingWith(invf.InvestigationID(investigationID)))
 	version, queryErr := queryVersion.Only(ctx)
-	if ent.IsNotFound(queryErr) {
-		return nil, fmt.Errorf("%w: investigation finding version not found", errs.ErrNotFound)
-	} else if queryErr != nil {
+	if queryErr != nil {
+		if ent.IsNotFound(queryErr) {
+			return nil, fmt.Errorf("%w: investigation finding version not found", errs.ErrNotFound)
+		}
 		return nil, fmt.Errorf("load investigation finding version: %w", queryErr)
 	}
 	return version, nil
@@ -623,9 +632,10 @@ func (s *InvestigationService) getHypothesisVersion(ctx context.Context, investi
 	queryVersion := s.hypothesisVersionsQuery(ctx).
 		Where(invhv.ID(versionID), invhv.HasHypothesisWith(invh.InvestigationID(investigationID)))
 	version, queryErr := queryVersion.Only(ctx)
-	if ent.IsNotFound(queryErr) {
-		return nil, fmt.Errorf("%w: investigation hypothesis version not found", errs.ErrNotFound)
-	} else if queryErr != nil {
+	if queryErr != nil {
+		if ent.IsNotFound(queryErr) {
+			return nil, fmt.Errorf("%w: investigation hypothesis version not found", errs.ErrNotFound)
+		}
 		return nil, fmt.Errorf("load investigation hypothesis version: %w", queryErr)
 	}
 	return version, nil
@@ -670,9 +680,12 @@ func (s *InvestigationService) findOrCreateInvestigationFinding(ctx context.Cont
 		queryExisting := s.db.Client(ctx).InvestigationFinding.Query().
 			Where(invf.InvestigationID(invId), invf.Key(key))
 		existing, queryExistingErr := queryExisting.Only(ctx)
-		if queryExistingErr != nil && !ent.IsNotFound(queryExistingErr) {
-			return nil, fmt.Errorf("load investigation finding identity: %w", queryExistingErr)
-		} else if existing != nil {
+		if queryExistingErr != nil {
+			if !ent.IsNotFound(queryExistingErr) {
+				return nil, fmt.Errorf("load investigation finding identity: %w", queryExistingErr)
+			}
+		}
+		if existing != nil {
 			if inputID == nil && existing.UserInputID != nil || inputID != nil && (existing.UserInputID == nil || *existing.UserInputID != *inputID) {
 				return nil, fmt.Errorf("%w: finding identity is already bound to another user input", errs.ErrConflict)
 			}
@@ -700,9 +713,12 @@ func (s *InvestigationService) findOrCreateInvestigationHypothesis(ctx context.C
 		queryHypothesis := tx.InvestigationHypothesis.Query().
 			Where(invh.InvestigationID(invId), invh.Key(key))
 		existing, queryErr := queryHypothesis.Only(ctx)
-		if queryErr != nil && !ent.IsNotFound(queryErr) {
-			return nil, fmt.Errorf("load investigation hypothesis identity: %w", queryErr)
-		} else if existing != nil {
+		if queryErr != nil {
+			if !ent.IsNotFound(queryErr) {
+				return nil, fmt.Errorf("load investigation hypothesis identity: %w", queryErr)
+			}
+		}
+		if existing != nil {
 			return existing, nil
 		}
 		createHypothesis := tx.InvestigationHypothesis.Create().
@@ -821,37 +837,41 @@ func (p *investigationOutputFingerprintPayload) Fingerprint() (string, error) {
 }
 
 type investigationOutputRef struct {
-	analysisID     uuid.UUID
-	agentSessionID uuid.UUID
+	investigationID uuid.UUID
+	analysisID      uuid.UUID
+	agentSessionID  uuid.UUID
 
 	reportID            *uuid.UUID
 	findingVersionID    *uuid.UUID
 	hypothesisVersionID *uuid.UUID
 }
 
-// saveInvestigationEvidenceIDs saves the citations. IDs that are provider reads of the investigation's agent
-// session cite those reads, which must have succeeded, and their cited items are merged into their highlights;
-// every other ID must be knowledge evidence, whose subject is included in the investigation's analysis. Provider
-// reads are not graph subjects, so they add nothing to it.
+// saveInvestigationEvidenceIDs saves the citations once the citation validator accepts them for the
+// investigation's agent session and situations. Cited items of a provider read are merged into its highlight.
+// The subject of cited knowledge evidence is included in the investigation's analysis; provider reads are not
+// graph subjects, so they add nothing to it.
 func (s *InvestigationService) saveInvestigationEvidenceIDs(ctx context.Context, ref investigationOutputRef, ids []uuid.UUID, citedItems map[uuid.UUID][]schematypes.ProviderReadItem) error {
 	if len(ids) == 0 {
 		return nil
 	}
 	client := s.db.Client(ctx)
-	queryReads := client.AgentProviderRead.Query().
-		Where(apr.IDIn(ids...))
-	reads, readsErr := queryReads.All(ctx)
-	if readsErr != nil {
-		return fmt.Errorf("load cited provider reads: %w", readsErr)
+	querySituations := client.Situation.Query().
+		Where(sit.InvestigationID(ref.investigationID))
+	situationIDs, situationsErr := querySituations.IDs(ctx)
+	if situationsErr != nil {
+		return fmt.Errorf("load investigation situations: %w", situationsErr)
+	}
+	scope := citationScope{agentSessionID: ref.agentSessionID, situationIDs: situationIDs}
+	resolved, resolveErr := s.citations.resolve(ctx, scope, ids)
+	if resolveErr != nil {
+		return resolveErr
+	}
+	learningIDs := mapset.NewSet[uuid.UUID]()
+	for _, learning := range resolved.learnings {
+		learningIDs.Add(learning.ID)
 	}
 	providerReadIDs := mapset.NewSet[uuid.UUID]()
-	for _, read := range reads {
-		if read.AgentSessionID != ref.agentSessionID {
-			return fmt.Errorf("%w: provider read %s was made by another agent session", errs.ErrInvalidInput, read.ID)
-		}
-		if read.Status != apr.StatusSucceeded {
-			return fmt.Errorf("%w: provider read %s has status %s, so it cannot be cited; cite only provider reads that returned a result", errs.ErrInvalidInput, read.ID, read.Status)
-		}
+	for _, read := range resolved.providerReads {
 		providerReadIDs.Add(read.ID)
 		if items := citedItems[read.ID]; len(items) > 0 {
 			highlight := make([]schematypes.ProviderReadItem, 0, rezai.MaxProviderReadHighlight)
@@ -864,20 +884,14 @@ func (s *InvestigationService) saveInvestigationEvidenceIDs(ctx context.Context,
 					highlight = append(highlight, item)
 				}
 			}
-			updateHighlight := client.AgentProviderRead.UpdateOne(read).
+			updateHighlight := client.ProviderRead.UpdateOne(read).
 				SetHighlight(highlight)
 			if updateErr := updateHighlight.Exec(ctx); updateErr != nil {
 				return fmt.Errorf("save provider read highlight: %w", updateErr)
 			}
 		}
 	}
-	evidenceIDs := make([]uuid.UUID, 0, len(ids))
-	for _, id := range ids {
-		if !providerReadIDs.Contains(id) {
-			evidenceIDs = append(evidenceIDs, id)
-		}
-	}
-	if includeErr := s.includeCitedEvidenceSubjects(ctx, ref.analysisID, evidenceIDs); includeErr != nil {
+	if includeErr := s.includeCitedEvidenceSubjects(ctx, ref.analysisID, resolved.evidence); includeErr != nil {
 		return includeErr
 	}
 
@@ -887,7 +901,9 @@ func (s *InvestigationService) saveInvestigationEvidenceIDs(ctx context.Context,
 			c.SetNillableFindingVersionID(ref.findingVersionID)
 			c.SetNillableHypothesisVersionID(ref.hypothesisVersionID)
 			if providerReadIDs.Contains(ids[i]) {
-				c.SetAgentProviderReadID(ids[i])
+				c.SetProviderReadID(ids[i])
+			} else if learningIDs.Contains(ids[i]) {
+				c.SetOperationalLearningID(ids[i])
 			} else {
 				c.SetKnowledgeEvidenceID(ids[i])
 			}
@@ -895,33 +911,19 @@ func (s *InvestigationService) saveInvestigationEvidenceIDs(ctx context.Context,
 		Exec(ctx)
 }
 
-// includeCitedEvidenceSubjects checks that each ID is knowledge evidence and includes its subject in the analysis.
-func (s *InvestigationService) includeCitedEvidenceSubjects(ctx context.Context, analysisID uuid.UUID, ids []uuid.UUID) error {
-	if len(ids) == 0 {
+// includeCitedEvidenceSubjects includes the subjects of the cited evidence in the analysis.
+func (s *InvestigationService) includeCitedEvidenceSubjects(ctx context.Context, analysisID uuid.UUID, evidence []*ent.KnowledgeEvidence) error {
+	if len(evidence) == 0 {
 		return nil
 	}
-	queryEvidence := s.db.Client(ctx).KnowledgeEvidence.Query().
-		Where(ke.IDIn(ids...)).
-		WithSubjectAlias()
-	evidence, evidenceErr := queryEvidence.All(ctx)
-	if evidenceErr != nil {
-		return fmt.Errorf("load cited evidence: %w", evidenceErr)
-	}
 	include := rez.IncludeSystemAnalysisSubjectsParams{AnalysisId: analysisID}
-	cited := mapset.NewSet[uuid.UUID]()
 	for _, item := range evidence {
-		cited.Add(item.ID)
 		alias := item.Edges.SubjectAlias
 		if alias.EntityID != nil {
 			include.EntityIds = append(include.EntityIds, *alias.EntityID)
 		}
 		if alias.RelationshipID != nil {
 			include.RelationshipIds = append(include.RelationshipIds, *alias.RelationshipID)
-		}
-	}
-	for _, id := range ids {
-		if !cited.Contains(id) {
-			return fmt.Errorf("%w: %s is not knowledge evidence or a provider read of this investigation", errs.ErrInvalidInput, id)
 		}
 	}
 	if includeErr := s.analyses.IncludeSystemAnalysisSubjects(ctx, include); includeErr != nil {

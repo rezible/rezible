@@ -54,6 +54,8 @@ export type LinkedSituationView = {
 	href: string;
 	status: StatusPresentation;
 	closedAt: string | undefined;
+	/** Set on the situation reported when the incident was declared without one. */
+	createdForIncident: boolean;
 	/** The latest investigation conclusion, when one exists. */
 	conclusion: string | undefined;
 	reportHref: string | undefined;
@@ -211,6 +213,7 @@ class IncidentOverviewController {
 				href: resolve("/situations/[ref]/[[view=situationView]]", { ref: situation.id }),
 				status: situationStageStatus(situation.stage),
 				closedAt: situation.closedAt,
+				createdForIncident: situation.createdForIncident,
 				conclusion,
 				reportHref,
 			};

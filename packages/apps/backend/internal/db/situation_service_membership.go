@@ -15,6 +15,7 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	inc "github.com/rezible/rezible/ent/incident"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	knev "github.com/rezible/rezible/ent/knowledgeevidence"
 	knr "github.com/rezible/rezible/ent/knowledgerelationship"
@@ -96,7 +97,7 @@ func (s *SituationService) AttachSituationObservations(ctx context.Context, para
 func (s *SituationService) createObservations(ctx context.Context, situationID uuid.UUID, groupID *uuid.UUID, refs []rez.SituationObservationRef, loaded map[rez.SituationObservationRef]rez.SituationObservation, explanation string, now time.Time) error {
 	createObservations := s.db.Client(ctx).SituationObservation.MapCreateBulk(refs, func(c *ent.SituationObservationCreate, i int) {
 		s.setObservationRef(c, refs[i]).
-			SetNillableObservationSourceID(loaded[refs[i]].SourceID()).
+			SetNillableObservationSourceID(situations.ObservationSourceID(loaded[refs[i]].SituationObservationEnvelope)).
 			SetSituationID(situationID).
 			SetNillableObservationGroupID(groupID).
 			SetAttachedAt(now).
@@ -122,11 +123,12 @@ func (s *SituationService) lowerOpenedAt(ctx context.Context, situation *ent.Sit
 	return nil
 }
 
-// observationRuntimeEntities returns the runtime entities an observation is about: the entities its events
-// observed, and the endpoints of relationships they observed, resolved to the runtime structure level.
+// observationRuntimeEntities returns the runtime entities an observation is about: the ones it names directly,
+// and the entities its events observed and the endpoints of relationships they observed, resolved to the
+// runtime structure level.
 // Evidence that an entity was deleted does not make an observation about it.
 func (s *SituationService) observationRuntimeEntities(ctx context.Context, observation rez.SituationObservation) (mapset.Set[uuid.UUID], error) {
-	runtime := mapset.NewSet[uuid.UUID]()
+	runtime := mapset.NewSet(observation.EntityIDs...)
 	if len(observation.EventIDs) == 0 {
 		return runtime, nil
 	}
@@ -337,6 +339,9 @@ func (s *SituationService) MergeSituations(ctx context.Context, params rez.Merge
 		if moveErr := s.moveObservations(ctx, source.ID, target.ID, explanation, now); moveErr != nil {
 			return nil, moveErr
 		}
+		if moveErr := s.moveDeclaredIncidentLink(ctx, source, target, now); moveErr != nil {
+			return nil, moveErr
+		}
 		if closeErr := s.closeLocked(ctx, source, sit.CloseReasonMerged, &target.ID, explanation, now, now); closeErr != nil {
 			return nil, closeErr
 		}
@@ -365,6 +370,37 @@ func (s *SituationService) MergeSituations(ctx context.Context, params rez.Merge
 		}
 		return s.GetSituation(ctx, sit.ID(target.ID))
 	})
+}
+
+// moveDeclaredIncidentLink moves the link to the incident the source was created for to the target, so the
+// incident keeps an open situation. The target is linked as linking does, which raises it.
+func (s *SituationService) moveDeclaredIncidentLink(ctx context.Context, source, target *ent.Situation, now time.Time) error {
+	if source.DeclaredIncidentID == nil {
+		return nil
+	}
+	incidentID := *source.DeclaredIncidentID
+	client := s.db.Client(ctx)
+	queryLinked := client.Situation.Query().
+		Where(sit.ID(source.ID), sit.HasIncidentsWith(inc.ID(incidentID)))
+	linked, linkedErr := queryLinked.Exist(ctx)
+	if linkedErr != nil {
+		return fmt.Errorf("check declared incident link: %w", linkedErr)
+	}
+	if !linked {
+		return nil
+	}
+	unlinkSource := client.Situation.UpdateOneID(source.ID).
+		RemoveIncidentIDs(incidentID)
+	if unlinkErr := unlinkSource.Exec(ctx); unlinkErr != nil {
+		return fmt.Errorf("unlink merged situation incident: %w", unlinkErr)
+	}
+	if linkErr := s.linkIncidentLocked(ctx, target, incidentID, now); linkErr != nil {
+		return linkErr
+	}
+	if publishErr := s.msgs.Publish(ctx, rez.EventOnIncidentUpdated{IncidentId: incidentID}); publishErr != nil {
+		return fmt.Errorf("publish incident updated: %w", publishErr)
+	}
+	return nil
 }
 
 // moveObservations moves the source's observations to the target as attachments made now; the reset

@@ -129,8 +129,8 @@ func (h *eventsHandler) UpdateEventAnnotation(ctx context.Context, request *oapi
 func (h *eventsHandler) DeleteEventAnnotation(ctx context.Context, request *oapi.DeleteEventAnnotationRequest) (*oapi.DeleteEventAnnotationResponse, error) {
 	var resp oapi.DeleteEventAnnotationResponse
 
-	if err := h.events.DeleteAnnotation(ctx, request.Id); err != nil {
-		return nil, oapi.Error(ctx, "failed to archive annotation", err)
+	if deleteErr := h.events.DeleteAnnotation(ctx, request.Id); deleteErr != nil {
+		return nil, oapi.Error(ctx, "failed to archive annotation", deleteErr)
 	}
 
 	return &resp, nil

@@ -143,3 +143,31 @@ The `main` branch uses `app.dev.rezible.com`, `api.dev.rezible.com`, and
 `documents.dev.rezible.com`. Other branches prefix those hosts with the workspace
 ID. Run workspace setup after switching branches, then reload the environment
 and restart application services to update their aliases.
+
+## Demo data
+
+Run `just backend::run setup-demo` on a fresh workspace database to install the
+demo integration and seed sample data with no live external providers or model
+calls.
+
+The demo seeds the existing checkout incident, situation, and retrospective
+separately from one recent `Search API` production deployment story (`v2.4.1842`,
+attributed to demo PR `#1842` by exact merge SHA through the queued attribution
+job, which finishes during `setup-demo` or once the backend starts). Inspect the
+deployment story in two places:
+
+- **Search API service page** — open **System → Map**, select **Search API**, and
+  follow **Deployment watches** in the inspector:
+  - **Deployment watches → Deployment reports** shows the completed `Production`
+    (`Shadow`) error-rate report for `v2.4.1842` confirming a regression over its
+    scripted baseline and evaluation buckets.
+  - **Before changing** and **Learnings** show the scoped operational learning
+    for `Search API` (`internal/search/**`). Select **Cited watch report** under
+    **Before changing** (or **Deployment watch report** on the learning's page)
+    to open the watch report evidence inline.
+- **System → Changes**:
+  - **Proposals** lists merged `#1842 PR #1842 Tune search enrichment retry policy`;
+    opening it shows **Linked runtime changes** → `Deployment to Production (succeeded)`
+    matched by **Exact merge SHA**, which opens the runtime change detail.
+  - **Runtime changes** lists the `Search API` `v2.4.1842` deployment in
+    `Production` with its linked proposal count.

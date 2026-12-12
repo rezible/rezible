@@ -53,6 +53,10 @@ func (a *App) onMentionEvent(ctx context.Context, cw *slackintegration.ClientWra
 	if lookupErr != nil {
 		return fmt.Errorf("lookup mentioning user: %w", lookupErr)
 	}
+	cleanedText := strings.TrimSpace(mentionRe.ReplaceAllString(data.Text, ""))
+	if command, isCommand := a.readRecordActionCommand(cleanedText); isCommand {
+		return a.recordMentionedAction(userCtx, cw, data, command)
+	}
 	userID, _ := execution.GetContext(userCtx).UserID()
 	return a.onAgentMentionedByUser(ctx, userID, cw, data)
 }
@@ -60,16 +64,21 @@ func (a *App) onMentionEvent(ctx context.Context, cw *slackintegration.ClientWra
 // replyUnknownMentioningUser tells the Slack user who mentioned the app, and only them, that Rezible does
 // not know them yet.
 func (a *App) replyUnknownMentioningUser(ctx context.Context, cw *slackintegration.ClientWrapper, data *slackevents.AppMentionEvent) error {
+	return a.replyEphemeral(ctx, cw, data, slackintegration.UnknownUserText)
+}
+
+// replyEphemeral answers the mention in its thread, visibly only to the user who mentioned the app.
+func (a *App) replyEphemeral(ctx context.Context, cw *slackintegration.ClientWrapper, data *slackevents.AppMentionEvent, text string) error {
 	threadTs := data.ThreadTimeStamp
 	if threadTs == "" {
 		threadTs = data.TimeStamp
 	}
 	reply := []slack.MsgOption{
-		slack.MsgOptionText(slackintegration.UnknownUserText, false),
+		slack.MsgOptionText(text, false),
 		slack.MsgOptionTS(threadTs),
 	}
 	if _, replyErr := cw.PostEphemeralMessage(ctx, data.Channel, data.User, reply...); replyErr != nil {
-		return fmt.Errorf("reply to unknown mentioning user: %w", replyErr)
+		return fmt.Errorf("reply to mentioning user: %w", replyErr)
 	}
 	return nil
 }

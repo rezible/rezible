@@ -30,6 +30,13 @@ export default defineConfig(({ command }) => {
 			strictPort: true,
 			allowedHosts: appHostname ? [appHostname] : [],
 			proxy: {
+				// The MCP endpoint rejects requests it receives on a loopback address under another host name, so
+				// its requests reach the backend under the backend's own host.
+				"^/api/mcp(\\?.*)?$": {
+					target: `http://localhost:${process.env.BACKEND_PORT}`,
+					changeOrigin: true,
+					rewrite: (path) => path.replace(/^\/api/, ""),
+				},
 				"/api": {
 					target: `http://localhost:${process.env.BACKEND_PORT}`,
 					rewrite: (path) => path.replace(/^\/api/, ""),

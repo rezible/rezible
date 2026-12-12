@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/ent/incident"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	knr "github.com/rezible/rezible/ent/knowledgerelationship"
 	"github.com/rezible/rezible/ent/predicate"
@@ -422,12 +423,28 @@ func (s *SystemAnalysisService) SetSystemAnalysisEntry(ctx context.Context, id u
 			if params.Reference != nil {
 				mut.SetReference(*params.Reference)
 			}
+			if params.AuthorID != nil {
+				mut.SetAuthorID(*params.AuthorID)
+			}
+			if action := params.Action; action != nil {
+				mut.SetActionOrigin(action.Origin)
+				if action.ChangePointID != nil {
+					mut.SetChangePointID(*action.ChangePointID)
+				}
+			}
 		}
 		mut.SetKind(params.Kind)
 		mut.SetTitle(params.Title)
 		mut.SetBody(params.Body)
 		if params.OccurredAt != nil {
 			mut.SetOccurredAt(*params.OccurredAt)
+		}
+		if action := params.Action; action != nil {
+			if params.Kind != sae.KindAction || params.OccurredAt == nil {
+				return nil, fmt.Errorf("%w: intervention details need an action with an occurrence time", errs.ErrInvalidInput)
+			}
+			mut.SetActionKind(action.Kind)
+			mut.SetRemedialIntent(action.RemedialIntent)
 		}
 
 		if mutErr := s.validateMutationFields(mut, sae.FieldAnalysisID); mutErr != nil {
@@ -445,8 +462,10 @@ func (s *SystemAnalysisService) SetSystemAnalysisEntry(ctx context.Context, id u
 			querySameTime := tx.SystemAnalysisEntry.Query().
 				Where(sae.AnalysisID(analysisID), sae.OccurredAt(occurredAt))
 			count, countErr := querySameTime.Count(ctx)
-			if countErr != nil && !ent.IsNotFound(countErr) {
-				return nil, fmt.Errorf("query same entry times: %w", countErr)
+			if countErr != nil {
+				if !ent.IsNotFound(countErr) {
+					return nil, fmt.Errorf("query same entry times: %w", countErr)
+				}
 			}
 			sequence = count + 1
 		}
@@ -610,7 +629,9 @@ func (s *SystemAnalysisService) DeleteSystemAnalysisEntrySubject(ctx context.Con
 	})
 }
 
-// This pre-write check uses the transaction's database clock, matching document persistence.
+// ensureAnalysisWritable refuses a write to the analysis of a resolved incident whose review closed before the
+// grace period. A reopened incident's response writes to the same analysis while its review stays closed. This
+// pre-write check uses the transaction's database clock, matching document persistence.
 func (s *SystemAnalysisService) ensureAnalysisWritable(ctx context.Context, analysis predicate.SystemAnalysis) error {
 	client := s.db.Client(ctx)
 	now, clockErr := client.DatabaseTimestamp(ctx)
@@ -619,7 +640,10 @@ func (s *SystemAnalysisService) ensureAnalysisWritable(ctx context.Context, anal
 	}
 	query := client.Retrospective.Query().
 		Where(
-			retrospective.HasSystemAnalysisWith(analysis),
+			retrospective.HasIncidentWith(
+				incident.HasSystemAnalysisWith(analysis),
+				incident.ResponseStateEQ(incident.ResponseStateResolved),
+			),
 			retrospective.ClosedAtLT(now.Add(-ClosedReviewGracePeriod)),
 		)
 	closed, queryErr := query.Exist(ctx)

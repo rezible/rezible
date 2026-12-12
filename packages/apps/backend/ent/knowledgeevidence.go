@@ -29,7 +29,7 @@ type KnowledgeEvidence struct {
 	EventID uuid.UUID `json:"event_id,omitempty"`
 	// Alias used to resolve a single entity or relationship.
 	SubjectAliasID uuid.UUID `json:"subject_alias_id,omitempty"`
-	// How this event affects evidence for the assertion.
+	// How this event affects evidence for the assertion: observed and deleted say whether the subject exists.
 	Kind knowledgeevidence.Kind `json:"kind,omitempty"`
 	// Domain assertion supported by this evidence (eg service_exists, team_owns_service)
 	Assertion string `json:"assertion,omitempty"`

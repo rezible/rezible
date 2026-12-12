@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/google/uuid"
@@ -20,6 +21,9 @@ import (
 	"github.com/rezible/rezible/pkg/knowledgegraph"
 	"github.com/rezible/rezible/pkg/projections"
 )
+
+// alertServiceMatchWindow is how far back SummarizeAlertServiceMatches reads.
+const alertServiceMatchWindow = 24 * time.Hour
 
 type AlertService struct {
 	cfg          rez.AlertsConfig
@@ -55,31 +59,31 @@ func (s *AlertService) ListAlerts(ctx context.Context, params rez.ListAlertsPara
 }
 
 func (s *AlertService) GetAlert(ctx context.Context, id uuid.UUID) (*ent.AlertDefinition, error) {
-	query := s.db.Client(ctx).AlertDefinition.Query().
+	return s.db.Client(ctx).AlertDefinition.Query().
 		Where(ald.ID(id)).
-		WithObservationSource()
-	return query.Only(ctx)
+		WithObservationSource().
+		Only(ctx)
 }
 
 func (s *AlertService) GetAlertEpisode(ctx context.Context, id uuid.UUID) (*ent.AlertEpisode, error) {
-	query := s.db.Client(ctx).AlertEpisode.Query().
+	return s.db.Client(ctx).AlertEpisode.Query().
 		Where(ale.ID(id)).
 		WithAlertDefinition(func(query *ent.AlertDefinitionQuery) {
 			query.WithObservationSource()
 		}).
 		WithInstances(func(query *ent.AlertInstanceQuery) {
 			query.Order(ali.ByFiredAt(), ali.ByID())
-		})
-	return query.Only(ctx)
+		}).
+		Only(ctx)
 }
 
 func (s *AlertService) GetAlertInstance(ctx context.Context, id uuid.UUID) (*ent.AlertInstance, error) {
-	query := s.db.Client(ctx).AlertInstance.Query().
+	return s.db.Client(ctx).AlertInstance.Query().
 		Where(ali.ID(id)).
 		WithEpisode(func(query *ent.AlertEpisodeQuery) {
 			query.WithAlertDefinition()
-		})
-	return query.Only(ctx)
+		}).
+		Only(ctx)
 }
 
 func (s *AlertService) GetAlertMetrics(ctx context.Context, params rez.GetAlertMetricsParams) (*ent.AlertMetrics, error) {
@@ -88,7 +92,7 @@ func (s *AlertService) GetAlertMetrics(ctx context.Context, params rez.GetAlertM
 
 func (s *AlertService) SummarizeAlertServiceMatches(ctx context.Context, integrationID uuid.UUID) (*rez.AlertServiceMatchSummary, error) {
 	now := s.clock.Now()
-	since := now.Add(-rez.AlertServiceMatchWindow)
+	since := now.Add(-alertServiceMatchWindow)
 	queryNotifications := s.db.Client(ctx).NormalizedEvent.Query().
 		Where(
 			nev.IntegrationID(integrationID),
@@ -142,10 +146,10 @@ func (s *AlertService) SummarizeAlertServiceMatches(ctx context.Context, integra
 // happens under it, so a definition changes one notification or setting at a time. It is the first lock
 // taken in its transaction.
 func (s *AlertService) lockAlertDefinition(ctx context.Context, where predicate.AlertDefinition) (*ent.AlertDefinition, error) {
-	lockDefinition := s.db.Client(ctx).AlertDefinition.Query().
+	return s.db.Client(ctx).AlertDefinition.Query().
 		Where(where).
-		ForUpdate()
-	return lockDefinition.Only(ctx)
+		ForUpdate().
+		Only(ctx)
 }
 
 func (s *AlertService) SetAlertIdentityGroupLabels(ctx context.Context, id uuid.UUID, labels []string) (*ent.AlertDefinition, error) {

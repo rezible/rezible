@@ -176,6 +176,46 @@ func (_u *SystemAnalysisEntryUpdate) ClearProperties() *SystemAnalysisEntryUpdat
 	return _u
 }
 
+// SetActionKind sets the "action_kind" field.
+func (_u *SystemAnalysisEntryUpdate) SetActionKind(v systemanalysisentry.ActionKind) *SystemAnalysisEntryUpdate {
+	_u.mutation.SetActionKind(v)
+	return _u
+}
+
+// SetNillableActionKind sets the "action_kind" field if the given value is not nil.
+func (_u *SystemAnalysisEntryUpdate) SetNillableActionKind(v *systemanalysisentry.ActionKind) *SystemAnalysisEntryUpdate {
+	if v != nil {
+		_u.SetActionKind(*v)
+	}
+	return _u
+}
+
+// ClearActionKind clears the value of the "action_kind" field.
+func (_u *SystemAnalysisEntryUpdate) ClearActionKind() *SystemAnalysisEntryUpdate {
+	_u.mutation.ClearActionKind()
+	return _u
+}
+
+// SetRemedialIntent sets the "remedial_intent" field.
+func (_u *SystemAnalysisEntryUpdate) SetRemedialIntent(v systemanalysisentry.RemedialIntent) *SystemAnalysisEntryUpdate {
+	_u.mutation.SetRemedialIntent(v)
+	return _u
+}
+
+// SetNillableRemedialIntent sets the "remedial_intent" field if the given value is not nil.
+func (_u *SystemAnalysisEntryUpdate) SetNillableRemedialIntent(v *systemanalysisentry.RemedialIntent) *SystemAnalysisEntryUpdate {
+	if v != nil {
+		_u.SetRemedialIntent(*v)
+	}
+	return _u
+}
+
+// ClearRemedialIntent clears the value of the "remedial_intent" field.
+func (_u *SystemAnalysisEntryUpdate) ClearRemedialIntent() *SystemAnalysisEntryUpdate {
+	_u.mutation.ClearRemedialIntent()
+	return _u
+}
+
 // AddSubjectIDs adds the "subjects" edge to the SystemAnalysisEntrySubject entity by IDs.
 func (_u *SystemAnalysisEntryUpdate) AddSubjectIDs(ids ...uuid.UUID) *SystemAnalysisEntryUpdate {
 	_u.mutation.AddSubjectIDs(ids...)
@@ -343,6 +383,16 @@ func (_u *SystemAnalysisEntryUpdate) check() error {
 			return &ValidationError{Name: "title", err: fmt.Errorf(`ent: validator failed for field "SystemAnalysisEntry.title": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.ActionKind(); ok {
+		if err := systemanalysisentry.ActionKindValidator(v); err != nil {
+			return &ValidationError{Name: "action_kind", err: fmt.Errorf(`ent: validator failed for field "SystemAnalysisEntry.action_kind": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.RemedialIntent(); ok {
+		if err := systemanalysisentry.RemedialIntentValidator(v); err != nil {
+			return &ValidationError{Name: "remedial_intent", err: fmt.Errorf(`ent: validator failed for field "SystemAnalysisEntry.remedial_intent": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "SystemAnalysisEntry.tenant"`)
 	}
@@ -414,6 +464,21 @@ func (_u *SystemAnalysisEntryUpdate) sqlSave(ctx context.Context) (_node int, er
 	}
 	if _u.mutation.PropertiesCleared() {
 		_spec.ClearField(systemanalysisentry.FieldProperties, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.ActionKind(); ok {
+		_spec.SetField(systemanalysisentry.FieldActionKind, field.TypeEnum, value)
+	}
+	if _u.mutation.ActionKindCleared() {
+		_spec.ClearField(systemanalysisentry.FieldActionKind, field.TypeEnum)
+	}
+	if _u.mutation.ActionOriginCleared() {
+		_spec.ClearField(systemanalysisentry.FieldActionOrigin, field.TypeEnum)
+	}
+	if value, ok := _u.mutation.RemedialIntent(); ok {
+		_spec.SetField(systemanalysisentry.FieldRemedialIntent, field.TypeEnum, value)
+	}
+	if _u.mutation.RemedialIntentCleared() {
+		_spec.ClearField(systemanalysisentry.FieldRemedialIntent, field.TypeEnum)
 	}
 	if _u.mutation.SubjectsCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -725,6 +790,46 @@ func (_u *SystemAnalysisEntryUpdateOne) ClearProperties() *SystemAnalysisEntryUp
 	return _u
 }
 
+// SetActionKind sets the "action_kind" field.
+func (_u *SystemAnalysisEntryUpdateOne) SetActionKind(v systemanalysisentry.ActionKind) *SystemAnalysisEntryUpdateOne {
+	_u.mutation.SetActionKind(v)
+	return _u
+}
+
+// SetNillableActionKind sets the "action_kind" field if the given value is not nil.
+func (_u *SystemAnalysisEntryUpdateOne) SetNillableActionKind(v *systemanalysisentry.ActionKind) *SystemAnalysisEntryUpdateOne {
+	if v != nil {
+		_u.SetActionKind(*v)
+	}
+	return _u
+}
+
+// ClearActionKind clears the value of the "action_kind" field.
+func (_u *SystemAnalysisEntryUpdateOne) ClearActionKind() *SystemAnalysisEntryUpdateOne {
+	_u.mutation.ClearActionKind()
+	return _u
+}
+
+// SetRemedialIntent sets the "remedial_intent" field.
+func (_u *SystemAnalysisEntryUpdateOne) SetRemedialIntent(v systemanalysisentry.RemedialIntent) *SystemAnalysisEntryUpdateOne {
+	_u.mutation.SetRemedialIntent(v)
+	return _u
+}
+
+// SetNillableRemedialIntent sets the "remedial_intent" field if the given value is not nil.
+func (_u *SystemAnalysisEntryUpdateOne) SetNillableRemedialIntent(v *systemanalysisentry.RemedialIntent) *SystemAnalysisEntryUpdateOne {
+	if v != nil {
+		_u.SetRemedialIntent(*v)
+	}
+	return _u
+}
+
+// ClearRemedialIntent clears the value of the "remedial_intent" field.
+func (_u *SystemAnalysisEntryUpdateOne) ClearRemedialIntent() *SystemAnalysisEntryUpdateOne {
+	_u.mutation.ClearRemedialIntent()
+	return _u
+}
+
 // AddSubjectIDs adds the "subjects" edge to the SystemAnalysisEntrySubject entity by IDs.
 func (_u *SystemAnalysisEntryUpdateOne) AddSubjectIDs(ids ...uuid.UUID) *SystemAnalysisEntryUpdateOne {
 	_u.mutation.AddSubjectIDs(ids...)
@@ -905,6 +1010,16 @@ func (_u *SystemAnalysisEntryUpdateOne) check() error {
 			return &ValidationError{Name: "title", err: fmt.Errorf(`ent: validator failed for field "SystemAnalysisEntry.title": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.ActionKind(); ok {
+		if err := systemanalysisentry.ActionKindValidator(v); err != nil {
+			return &ValidationError{Name: "action_kind", err: fmt.Errorf(`ent: validator failed for field "SystemAnalysisEntry.action_kind": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.RemedialIntent(); ok {
+		if err := systemanalysisentry.RemedialIntentValidator(v); err != nil {
+			return &ValidationError{Name: "remedial_intent", err: fmt.Errorf(`ent: validator failed for field "SystemAnalysisEntry.remedial_intent": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "SystemAnalysisEntry.tenant"`)
 	}
@@ -993,6 +1108,21 @@ func (_u *SystemAnalysisEntryUpdateOne) sqlSave(ctx context.Context) (_node *Sys
 	}
 	if _u.mutation.PropertiesCleared() {
 		_spec.ClearField(systemanalysisentry.FieldProperties, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.ActionKind(); ok {
+		_spec.SetField(systemanalysisentry.FieldActionKind, field.TypeEnum, value)
+	}
+	if _u.mutation.ActionKindCleared() {
+		_spec.ClearField(systemanalysisentry.FieldActionKind, field.TypeEnum)
+	}
+	if _u.mutation.ActionOriginCleared() {
+		_spec.ClearField(systemanalysisentry.FieldActionOrigin, field.TypeEnum)
+	}
+	if value, ok := _u.mutation.RemedialIntent(); ok {
+		_spec.SetField(systemanalysisentry.FieldRemedialIntent, field.TypeEnum, value)
+	}
+	if _u.mutation.RemedialIntentCleared() {
+		_spec.ClearField(systemanalysisentry.FieldRemedialIntent, field.TypeEnum)
 	}
 	if _u.mutation.SubjectsCleared() {
 		edge := &sqlgraph.EdgeSpec{

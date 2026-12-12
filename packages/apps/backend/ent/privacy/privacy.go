@@ -111,6 +111,30 @@ func DenyMutationOperationRule(op ent.Op) MutationRule {
 	return OnMutationOperation(rule, op)
 }
 
+// The AgentAccessTokenQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type AgentAccessTokenQueryRuleFunc func(context.Context, *ent.AgentAccessTokenQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f AgentAccessTokenQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.AgentAccessTokenQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.AgentAccessTokenQuery", q)
+}
+
+// The AgentAccessTokenMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type AgentAccessTokenMutationRuleFunc func(context.Context, *ent.AgentAccessTokenMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f AgentAccessTokenMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.AgentAccessTokenMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.AgentAccessTokenMutation", m)
+}
+
 // The AgentArtifactQueryRuleFunc type is an adapter to allow the use of ordinary
 // functions as a query rule.
 type AgentArtifactQueryRuleFunc func(context.Context, *ent.AgentArtifactQuery) error
@@ -157,30 +181,6 @@ func (f AgentMessageMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mu
 		return f(ctx, m)
 	}
 	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.AgentMessageMutation", m)
-}
-
-// The AgentProviderReadQueryRuleFunc type is an adapter to allow the use of ordinary
-// functions as a query rule.
-type AgentProviderReadQueryRuleFunc func(context.Context, *ent.AgentProviderReadQuery) error
-
-// EvalQuery return f(ctx, q).
-func (f AgentProviderReadQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
-	if q, ok := q.(*ent.AgentProviderReadQuery); ok {
-		return f(ctx, q)
-	}
-	return Denyf("ent/privacy: unexpected query type %T, expect *ent.AgentProviderReadQuery", q)
-}
-
-// The AgentProviderReadMutationRuleFunc type is an adapter to allow the use of ordinary
-// functions as a mutation rule.
-type AgentProviderReadMutationRuleFunc func(context.Context, *ent.AgentProviderReadMutation) error
-
-// EvalMutation calls f(ctx, m).
-func (f AgentProviderReadMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
-	if m, ok := m.(*ent.AgentProviderReadMutation); ok {
-		return f(ctx, m)
-	}
-	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.AgentProviderReadMutation", m)
 }
 
 // The AgentSessionQueryRuleFunc type is an adapter to allow the use of ordinary
@@ -387,6 +387,54 @@ func (f AlertMetricsQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) e
 	return Denyf("ent/privacy: unexpected query type %T, expect *ent.AlertMetricsQuery", q)
 }
 
+// The AutoWatchDefinitionQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type AutoWatchDefinitionQueryRuleFunc func(context.Context, *ent.AutoWatchDefinitionQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f AutoWatchDefinitionQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.AutoWatchDefinitionQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.AutoWatchDefinitionQuery", q)
+}
+
+// The AutoWatchDefinitionMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type AutoWatchDefinitionMutationRuleFunc func(context.Context, *ent.AutoWatchDefinitionMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f AutoWatchDefinitionMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.AutoWatchDefinitionMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.AutoWatchDefinitionMutation", m)
+}
+
+// The ChangeLinkQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type ChangeLinkQueryRuleFunc func(context.Context, *ent.ChangeLinkQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f ChangeLinkQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.ChangeLinkQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.ChangeLinkQuery", q)
+}
+
+// The ChangeLinkMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type ChangeLinkMutationRuleFunc func(context.Context, *ent.ChangeLinkMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f ChangeLinkMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.ChangeLinkMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.ChangeLinkMutation", m)
+}
+
 // The ChangePointQueryRuleFunc type is an adapter to allow the use of ordinary
 // functions as a query rule.
 type ChangePointQueryRuleFunc func(context.Context, *ent.ChangePointQuery) error
@@ -433,6 +481,78 @@ func (f ChangePointInvolvementMutationRuleFunc) EvalMutation(ctx context.Context
 		return f(ctx, m)
 	}
 	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.ChangePointInvolvementMutation", m)
+}
+
+// The ChangeProposalQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type ChangeProposalQueryRuleFunc func(context.Context, *ent.ChangeProposalQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f ChangeProposalQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.ChangeProposalQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.ChangeProposalQuery", q)
+}
+
+// The ChangeProposalMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type ChangeProposalMutationRuleFunc func(context.Context, *ent.ChangeProposalMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f ChangeProposalMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.ChangeProposalMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.ChangeProposalMutation", m)
+}
+
+// The ChangeProposalRevisionQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type ChangeProposalRevisionQueryRuleFunc func(context.Context, *ent.ChangeProposalRevisionQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f ChangeProposalRevisionQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.ChangeProposalRevisionQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.ChangeProposalRevisionQuery", q)
+}
+
+// The ChangeProposalRevisionMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type ChangeProposalRevisionMutationRuleFunc func(context.Context, *ent.ChangeProposalRevisionMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f ChangeProposalRevisionMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.ChangeProposalRevisionMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.ChangeProposalRevisionMutation", m)
+}
+
+// The DeploymentChangeDetailsQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type DeploymentChangeDetailsQueryRuleFunc func(context.Context, *ent.DeploymentChangeDetailsQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f DeploymentChangeDetailsQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.DeploymentChangeDetailsQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.DeploymentChangeDetailsQuery", q)
+}
+
+// The DeploymentChangeDetailsMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type DeploymentChangeDetailsMutationRuleFunc func(context.Context, *ent.DeploymentChangeDetailsMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f DeploymentChangeDetailsMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.DeploymentChangeDetailsMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.DeploymentChangeDetailsMutation", m)
 }
 
 // The DiscussionCommentQueryRuleFunc type is an adapter to allow the use of ordinary
@@ -627,6 +747,30 @@ func (f EventAnnotationMutationRuleFunc) EvalMutation(ctx context.Context, m ent
 	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.EventAnnotationMutation", m)
 }
 
+// The HumanReportQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type HumanReportQueryRuleFunc func(context.Context, *ent.HumanReportQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f HumanReportQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.HumanReportQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.HumanReportQuery", q)
+}
+
+// The HumanReportMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type HumanReportMutationRuleFunc func(context.Context, *ent.HumanReportMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f HumanReportMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.HumanReportMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.HumanReportMutation", m)
+}
+
 // The IncidentQueryRuleFunc type is an adapter to allow the use of ordinary
 // functions as a query rule.
 type IncidentQueryRuleFunc func(context.Context, *ent.IncidentQuery) error
@@ -649,6 +793,30 @@ func (f IncidentMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutati
 		return f(ctx, m)
 	}
 	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.IncidentMutation", m)
+}
+
+// The IncidentChangeQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type IncidentChangeQueryRuleFunc func(context.Context, *ent.IncidentChangeQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f IncidentChangeQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.IncidentChangeQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.IncidentChangeQuery", q)
+}
+
+// The IncidentChangeMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type IncidentChangeMutationRuleFunc func(context.Context, *ent.IncidentChangeMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f IncidentChangeMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.IncidentChangeMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.IncidentChangeMutation", m)
 }
 
 // The IncidentDebriefQueryRuleFunc type is an adapter to allow the use of ordinary
@@ -1515,6 +1683,54 @@ func (f KnowledgeSubjectAliasMutationRuleFunc) EvalMutation(ctx context.Context,
 	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.KnowledgeSubjectAliasMutation", m)
 }
 
+// The LearningContradictionQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type LearningContradictionQueryRuleFunc func(context.Context, *ent.LearningContradictionQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f LearningContradictionQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.LearningContradictionQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.LearningContradictionQuery", q)
+}
+
+// The LearningContradictionMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type LearningContradictionMutationRuleFunc func(context.Context, *ent.LearningContradictionMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f LearningContradictionMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.LearningContradictionMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.LearningContradictionMutation", m)
+}
+
+// The LearningExtractionRunQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type LearningExtractionRunQueryRuleFunc func(context.Context, *ent.LearningExtractionRunQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f LearningExtractionRunQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.LearningExtractionRunQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.LearningExtractionRunQuery", q)
+}
+
+// The LearningExtractionRunMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type LearningExtractionRunMutationRuleFunc func(context.Context, *ent.LearningExtractionRunMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f LearningExtractionRunMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.LearningExtractionRunMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.LearningExtractionRunMutation", m)
+}
+
 // The MeetingScheduleQueryRuleFunc type is an adapter to allow the use of ordinary
 // functions as a query rule.
 type MeetingScheduleQueryRuleFunc func(context.Context, *ent.MeetingScheduleQuery) error
@@ -1899,6 +2115,78 @@ func (f OncallShiftMetricsMutationRuleFunc) EvalMutation(ctx context.Context, m 
 	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.OncallShiftMetricsMutation", m)
 }
 
+// The OperationalLearningQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type OperationalLearningQueryRuleFunc func(context.Context, *ent.OperationalLearningQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f OperationalLearningQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.OperationalLearningQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.OperationalLearningQuery", q)
+}
+
+// The OperationalLearningMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type OperationalLearningMutationRuleFunc func(context.Context, *ent.OperationalLearningMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f OperationalLearningMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.OperationalLearningMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.OperationalLearningMutation", m)
+}
+
+// The OperationalLearningEvidenceQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type OperationalLearningEvidenceQueryRuleFunc func(context.Context, *ent.OperationalLearningEvidenceQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f OperationalLearningEvidenceQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.OperationalLearningEvidenceQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.OperationalLearningEvidenceQuery", q)
+}
+
+// The OperationalLearningEvidenceMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type OperationalLearningEvidenceMutationRuleFunc func(context.Context, *ent.OperationalLearningEvidenceMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f OperationalLearningEvidenceMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.OperationalLearningEvidenceMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.OperationalLearningEvidenceMutation", m)
+}
+
+// The OperationalLearningSubjectQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type OperationalLearningSubjectQueryRuleFunc func(context.Context, *ent.OperationalLearningSubjectQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f OperationalLearningSubjectQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.OperationalLearningSubjectQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.OperationalLearningSubjectQuery", q)
+}
+
+// The OperationalLearningSubjectMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type OperationalLearningSubjectMutationRuleFunc func(context.Context, *ent.OperationalLearningSubjectMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f OperationalLearningSubjectMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.OperationalLearningSubjectMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.OperationalLearningSubjectMutation", m)
+}
+
 // The OrganizationQueryRuleFunc type is an adapter to allow the use of ordinary
 // functions as a query rule.
 type OrganizationQueryRuleFunc func(context.Context, *ent.OrganizationQuery) error
@@ -1947,6 +2235,30 @@ func (f OrganizationPreferencesMutationRuleFunc) EvalMutation(ctx context.Contex
 	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.OrganizationPreferencesMutation", m)
 }
 
+// The OutcomeVerificationQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type OutcomeVerificationQueryRuleFunc func(context.Context, *ent.OutcomeVerificationQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f OutcomeVerificationQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.OutcomeVerificationQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.OutcomeVerificationQuery", q)
+}
+
+// The OutcomeVerificationMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type OutcomeVerificationMutationRuleFunc func(context.Context, *ent.OutcomeVerificationMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f OutcomeVerificationMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.OutcomeVerificationMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.OutcomeVerificationMutation", m)
+}
+
 // The PlaybookQueryRuleFunc type is an adapter to allow the use of ordinary
 // functions as a query rule.
 type PlaybookQueryRuleFunc func(context.Context, *ent.PlaybookQuery) error
@@ -1969,6 +2281,30 @@ func (f PlaybookMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutati
 		return f(ctx, m)
 	}
 	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.PlaybookMutation", m)
+}
+
+// The ProviderReadQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type ProviderReadQueryRuleFunc func(context.Context, *ent.ProviderReadQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f ProviderReadQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.ProviderReadQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.ProviderReadQuery", q)
+}
+
+// The ProviderReadMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type ProviderReadMutationRuleFunc func(context.Context, *ent.ProviderReadMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f ProviderReadMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.ProviderReadMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.ProviderReadMutation", m)
 }
 
 // The RetrospectiveQueryRuleFunc type is an adapter to allow the use of ordinary
@@ -2017,6 +2353,30 @@ func (f ReviewMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation
 		return f(ctx, m)
 	}
 	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.ReviewMutation", m)
+}
+
+// The ReviewItemQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type ReviewItemQueryRuleFunc func(context.Context, *ent.ReviewItemQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f ReviewItemQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.ReviewItemQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.ReviewItemQuery", q)
+}
+
+// The ReviewItemMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type ReviewItemMutationRuleFunc func(context.Context, *ent.ReviewItemMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f ReviewItemMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.ReviewItemMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.ReviewItemMutation", m)
 }
 
 // The SequenceCounterQueryRuleFunc type is an adapter to allow the use of ordinary
@@ -2571,6 +2931,78 @@ func (f VideoConferenceMutationRuleFunc) EvalMutation(ctx context.Context, m ent
 	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.VideoConferenceMutation", m)
 }
 
+// The WatchQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type WatchQueryRuleFunc func(context.Context, *ent.WatchQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f WatchQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.WatchQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.WatchQuery", q)
+}
+
+// The WatchMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type WatchMutationRuleFunc func(context.Context, *ent.WatchMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f WatchMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.WatchMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.WatchMutation", m)
+}
+
+// The WatchCheckResultQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type WatchCheckResultQueryRuleFunc func(context.Context, *ent.WatchCheckResultQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f WatchCheckResultQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.WatchCheckResultQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.WatchCheckResultQuery", q)
+}
+
+// The WatchCheckResultMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type WatchCheckResultMutationRuleFunc func(context.Context, *ent.WatchCheckResultMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f WatchCheckResultMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.WatchCheckResultMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.WatchCheckResultMutation", m)
+}
+
+// The WatchFindingQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type WatchFindingQueryRuleFunc func(context.Context, *ent.WatchFindingQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f WatchFindingQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.WatchFindingQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.WatchFindingQuery", q)
+}
+
+// The WatchFindingMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type WatchFindingMutationRuleFunc func(context.Context, *ent.WatchFindingMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f WatchFindingMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.WatchFindingMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.WatchFindingMutation", m)
+}
+
 type (
 	// Filter is the interface that wraps the Where function
 	// for filtering nodes in queries and mutations.
@@ -2606,11 +3038,11 @@ var _ QueryMutationRule = FilterFunc(nil)
 
 func queryFilter(q ent.Query) (Filter, error) {
 	switch q := q.(type) {
+	case *ent.AgentAccessTokenQuery:
+		return q.Filter(), nil
 	case *ent.AgentArtifactQuery:
 		return q.Filter(), nil
 	case *ent.AgentMessageQuery:
-		return q.Filter(), nil
-	case *ent.AgentProviderReadQuery:
 		return q.Filter(), nil
 	case *ent.AgentSessionQuery:
 		return q.Filter(), nil
@@ -2630,9 +3062,19 @@ func queryFilter(q ent.Query) (Filter, error) {
 		return q.Filter(), nil
 	case *ent.AlertMetricsQuery:
 		return q.Filter(), nil
+	case *ent.AutoWatchDefinitionQuery:
+		return q.Filter(), nil
+	case *ent.ChangeLinkQuery:
+		return q.Filter(), nil
 	case *ent.ChangePointQuery:
 		return q.Filter(), nil
 	case *ent.ChangePointInvolvementQuery:
+		return q.Filter(), nil
+	case *ent.ChangeProposalQuery:
+		return q.Filter(), nil
+	case *ent.ChangeProposalRevisionQuery:
+		return q.Filter(), nil
+	case *ent.DeploymentChangeDetailsQuery:
 		return q.Filter(), nil
 	case *ent.DiscussionCommentQuery:
 		return q.Filter(), nil
@@ -2650,7 +3092,11 @@ func queryFilter(q ent.Query) (Filter, error) {
 		return q.Filter(), nil
 	case *ent.EventAnnotationQuery:
 		return q.Filter(), nil
+	case *ent.HumanReportQuery:
+		return q.Filter(), nil
 	case *ent.IncidentQuery:
+		return q.Filter(), nil
+	case *ent.IncidentChangeQuery:
 		return q.Filter(), nil
 	case *ent.IncidentDebriefQuery:
 		return q.Filter(), nil
@@ -2724,6 +3170,10 @@ func queryFilter(q ent.Query) (Filter, error) {
 		return q.Filter(), nil
 	case *ent.KnowledgeSubjectAliasQuery:
 		return q.Filter(), nil
+	case *ent.LearningContradictionQuery:
+		return q.Filter(), nil
+	case *ent.LearningExtractionRunQuery:
+		return q.Filter(), nil
 	case *ent.MeetingScheduleQuery:
 		return q.Filter(), nil
 	case *ent.MeetingSessionQuery:
@@ -2756,15 +3206,27 @@ func queryFilter(q ent.Query) (Filter, error) {
 		return q.Filter(), nil
 	case *ent.OncallShiftMetricsQuery:
 		return q.Filter(), nil
+	case *ent.OperationalLearningQuery:
+		return q.Filter(), nil
+	case *ent.OperationalLearningEvidenceQuery:
+		return q.Filter(), nil
+	case *ent.OperationalLearningSubjectQuery:
+		return q.Filter(), nil
 	case *ent.OrganizationQuery:
 		return q.Filter(), nil
 	case *ent.OrganizationPreferencesQuery:
 		return q.Filter(), nil
+	case *ent.OutcomeVerificationQuery:
+		return q.Filter(), nil
 	case *ent.PlaybookQuery:
+		return q.Filter(), nil
+	case *ent.ProviderReadQuery:
 		return q.Filter(), nil
 	case *ent.RetrospectiveQuery:
 		return q.Filter(), nil
 	case *ent.ReviewQuery:
+		return q.Filter(), nil
+	case *ent.ReviewItemQuery:
 		return q.Filter(), nil
 	case *ent.SequenceCounterQuery:
 		return q.Filter(), nil
@@ -2812,6 +3274,12 @@ func queryFilter(q ent.Query) (Filter, error) {
 		return q.Filter(), nil
 	case *ent.VideoConferenceQuery:
 		return q.Filter(), nil
+	case *ent.WatchQuery:
+		return q.Filter(), nil
+	case *ent.WatchCheckResultQuery:
+		return q.Filter(), nil
+	case *ent.WatchFindingQuery:
+		return q.Filter(), nil
 	default:
 		return nil, Denyf("ent/privacy: unexpected query type %T for query filter", q)
 	}
@@ -2819,11 +3287,11 @@ func queryFilter(q ent.Query) (Filter, error) {
 
 func mutationFilter(m ent.Mutation) (Filter, error) {
 	switch m := m.(type) {
+	case *ent.AgentAccessTokenMutation:
+		return m.Filter(), nil
 	case *ent.AgentArtifactMutation:
 		return m.Filter(), nil
 	case *ent.AgentMessageMutation:
-		return m.Filter(), nil
-	case *ent.AgentProviderReadMutation:
 		return m.Filter(), nil
 	case *ent.AgentSessionMutation:
 		return m.Filter(), nil
@@ -2841,9 +3309,19 @@ func mutationFilter(m ent.Mutation) (Filter, error) {
 		return m.Filter(), nil
 	case *ent.AlertInstanceEventMutation:
 		return m.Filter(), nil
+	case *ent.AutoWatchDefinitionMutation:
+		return m.Filter(), nil
+	case *ent.ChangeLinkMutation:
+		return m.Filter(), nil
 	case *ent.ChangePointMutation:
 		return m.Filter(), nil
 	case *ent.ChangePointInvolvementMutation:
+		return m.Filter(), nil
+	case *ent.ChangeProposalMutation:
+		return m.Filter(), nil
+	case *ent.ChangeProposalRevisionMutation:
+		return m.Filter(), nil
+	case *ent.DeploymentChangeDetailsMutation:
 		return m.Filter(), nil
 	case *ent.DiscussionCommentMutation:
 		return m.Filter(), nil
@@ -2861,7 +3339,11 @@ func mutationFilter(m ent.Mutation) (Filter, error) {
 		return m.Filter(), nil
 	case *ent.EventAnnotationMutation:
 		return m.Filter(), nil
+	case *ent.HumanReportMutation:
+		return m.Filter(), nil
 	case *ent.IncidentMutation:
+		return m.Filter(), nil
+	case *ent.IncidentChangeMutation:
 		return m.Filter(), nil
 	case *ent.IncidentDebriefMutation:
 		return m.Filter(), nil
@@ -2935,6 +3417,10 @@ func mutationFilter(m ent.Mutation) (Filter, error) {
 		return m.Filter(), nil
 	case *ent.KnowledgeSubjectAliasMutation:
 		return m.Filter(), nil
+	case *ent.LearningContradictionMutation:
+		return m.Filter(), nil
+	case *ent.LearningExtractionRunMutation:
+		return m.Filter(), nil
 	case *ent.MeetingScheduleMutation:
 		return m.Filter(), nil
 	case *ent.MeetingSessionMutation:
@@ -2967,15 +3453,27 @@ func mutationFilter(m ent.Mutation) (Filter, error) {
 		return m.Filter(), nil
 	case *ent.OncallShiftMetricsMutation:
 		return m.Filter(), nil
+	case *ent.OperationalLearningMutation:
+		return m.Filter(), nil
+	case *ent.OperationalLearningEvidenceMutation:
+		return m.Filter(), nil
+	case *ent.OperationalLearningSubjectMutation:
+		return m.Filter(), nil
 	case *ent.OrganizationMutation:
 		return m.Filter(), nil
 	case *ent.OrganizationPreferencesMutation:
 		return m.Filter(), nil
+	case *ent.OutcomeVerificationMutation:
+		return m.Filter(), nil
 	case *ent.PlaybookMutation:
+		return m.Filter(), nil
+	case *ent.ProviderReadMutation:
 		return m.Filter(), nil
 	case *ent.RetrospectiveMutation:
 		return m.Filter(), nil
 	case *ent.ReviewMutation:
+		return m.Filter(), nil
+	case *ent.ReviewItemMutation:
 		return m.Filter(), nil
 	case *ent.SequenceCounterMutation:
 		return m.Filter(), nil
@@ -3022,6 +3520,12 @@ func mutationFilter(m ent.Mutation) (Filter, error) {
 	case *ent.UserAuthSessionMutation:
 		return m.Filter(), nil
 	case *ent.VideoConferenceMutation:
+		return m.Filter(), nil
+	case *ent.WatchMutation:
+		return m.Filter(), nil
+	case *ent.WatchCheckResultMutation:
+		return m.Filter(), nil
+	case *ent.WatchFindingMutation:
 		return m.Filter(), nil
 	default:
 		return nil, Denyf("ent/privacy: unexpected mutation type %T for mutation filter", m)

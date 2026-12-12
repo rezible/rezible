@@ -55,6 +55,8 @@ const (
 	FieldModelCalls = "model_calls"
 	// FieldPeakInputTokens holds the string denoting the peak_input_tokens field in the database.
 	FieldPeakInputTokens = "peak_input_tokens"
+	// FieldOfferedTools holds the string denoting the offered_tools field in the database.
+	FieldOfferedTools = "offered_tools"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeAgentSession holds the string denoting the agent_session edge name in mutations.
@@ -107,10 +109,10 @@ const (
 	// ArtifactsColumn is the table column denoting the artifacts relation/edge.
 	ArtifactsColumn = "last_agent_turn_id"
 	// ProviderReadsTable is the table that holds the provider_reads relation/edge.
-	ProviderReadsTable = "agent_provider_reads"
-	// ProviderReadsInverseTable is the table name for the AgentProviderRead entity.
-	// It exists in this package in order to avoid circular dependency with the "agentproviderread" package.
-	ProviderReadsInverseTable = "agent_provider_reads"
+	ProviderReadsTable = "provider_reads"
+	// ProviderReadsInverseTable is the table name for the ProviderRead entity.
+	// It exists in this package in order to avoid circular dependency with the "providerread" package.
+	ProviderReadsInverseTable = "provider_reads"
 	// ProviderReadsColumn is the table column denoting the provider_reads relation/edge.
 	ProviderReadsColumn = "agent_turn_id"
 	// BindingsTable is the table that holds the bindings relation/edge.
@@ -144,6 +146,7 @@ var Columns = []string{
 	FieldOutputTokens,
 	FieldModelCalls,
 	FieldPeakInputTokens,
+	FieldOfferedTools,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).

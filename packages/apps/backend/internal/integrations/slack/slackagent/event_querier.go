@@ -10,6 +10,7 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	slackintegration "github.com/rezible/rezible/internal/integrations/slack"
+	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/projections"
 	"github.com/slack-go/slack"
 )
@@ -43,16 +44,16 @@ func (q *eventQuerier) Integration() *ent.Integration {
 
 func (q *eventQuerier) QueryProviderEvents(ctx context.Context, cursors rez.ProviderEventSourceCursors) iter.Seq2[*rez.ProviderEventQueryResult, error] {
 	return func(yield func(*rez.ProviderEventQueryResult, error) bool) {
-		if usersCursor, ok := cursors.GetForSource(sourceUsers); ok {
-			for ev, err := range q.pullUserObservedEvents(ctx, usersCursor) {
-				if !yield(ev, err) {
+		if usersCursor, ok := integrations.SourceCursor(cursors, sourceUsers); ok {
+			for ev, pullErr := range q.pullUserObservedEvents(ctx, usersCursor) {
+				if !yield(ev, pullErr) {
 					return
 				}
 			}
 		}
-		if teamsCursor, ok := cursors.GetForSource(sourceTeams); ok {
-			for ev, err := range q.pullTeamObservedEvents(ctx, teamsCursor) {
-				if !yield(ev, err) {
+		if teamsCursor, ok := integrations.SourceCursor(cursors, sourceTeams); ok {
+			for ev, pullErr := range q.pullTeamObservedEvents(ctx, teamsCursor) {
+				if !yield(ev, pullErr) {
 					return
 				}
 			}

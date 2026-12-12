@@ -49,8 +49,8 @@ func GetAllUsersInConversation(ctx context.Context, cw *ClientWrapper, convId st
 	return allIds, nil
 }
 
-func LogSlackViewErrorResponse(logger *slog.Logger, err error, resp *slack.ViewResponse) {
-	args := []any{"error", err}
+func LogSlackViewErrorResponse(logger *slog.Logger, viewErr error, resp *slack.ViewResponse) {
+	args := []any{"error", viewErr}
 	if resp != nil {
 		args = append(args, "response_messages", resp.ResponseMetadata.Messages)
 	}

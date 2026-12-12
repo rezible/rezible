@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/rezible/rezible/ent/schema/schematypes"
 	rezai "github.com/rezible/rezible/pkg/ai"
 )
 
@@ -78,6 +79,42 @@ func TestCheckKinds(t *testing.T) {
 			require.Equal(t, tc.passes, check.Evaluate("id", withChecks).Passed, "min %d", tc.min)
 		}
 		require.False(t, CheckSpec{Kind: CheckNextChecks, Min: count(1)}.Evaluate("id", Records{}).Passed, "no report has none")
+	})
+
+	t.Run("learning_decisions about a seed match the learning a decision targets or found", func(t *testing.T) {
+		seed := RecordedLearning{ID: uuid.New(), Status: "active"}
+		other := uuid.New()
+		records := Records{LearningExtraction: LearningExtractionRecords{
+			Seeds: map[string]SeededLearning{"rollback-resolves": {Before: seed, After: seed}},
+			Decisions: []RecordedDecision{
+				{LearningExtractionDecision: schematypes.LearningExtractionDecision{Action: schematypes.LearningExtractionActionReinforce, TargetLearningID: &other, Outcome: schematypes.LearningExtractionReinforced}},
+				{LearningExtractionDecision: schematypes.LearningExtractionDecision{Action: schematypes.LearningExtractionActionNew, LearningID: &seed.ID, Kind: "verified_resolution", Outcome: schematypes.LearningExtractionAlreadyRecorded}},
+			},
+		}}
+		aboutSeed := CheckSpec{Kind: CheckLearningDecisions, Learning: "rollback-resolves", Min: count(1)}
+		require.NoError(t, aboutSeed.validate())
+		require.True(t, aboutSeed.Evaluate("id", records).Passed, "a new decision that found the seed holding its observation is about it")
+		reinforced := CheckSpec{Kind: CheckLearningDecisions, Action: "reinforce", Learning: "rollback-resolves", Min: count(1)}
+		require.False(t, reinforced.Evaluate("id", records).Passed, "reinforcing another learning is not about the seed")
+		unknown := CheckSpec{Kind: CheckLearningDecisions, Learning: "missing", Max: count(0)}
+		require.True(t, unknown.Evaluate("id", records).Passed)
+		require.Error(t, CheckSpec{Kind: CheckLearningDecisions, Action: "supersede", Min: count(1)}.validate())
+	})
+
+	t.Run("learnings_unchanged compares each seed's body, status and confirmation with setup", func(t *testing.T) {
+		confirmedAt := time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
+		seed := RecordedLearning{ID: uuid.New(), Body: "Deploys are safe.", Status: "active", ConfirmedAt: &confirmedAt}
+		disputed := seed
+		disputed.Disputed = true
+		unconfirmed := seed
+		unconfirmed.ConfirmedAt = nil
+		unchanged := CheckSpec{Kind: CheckLearningsUnchanged}
+		with := func(after RecordedLearning) Records {
+			return Records{LearningExtraction: LearningExtractionRecords{Seeds: map[string]SeededLearning{"seed": {Before: seed, After: after}}}}
+		}
+		require.True(t, unchanged.Evaluate("id", with(disputed)).Passed, "a dispute leaves the learning as it was")
+		require.False(t, unchanged.Evaluate("id", with(unconfirmed)).Passed, "losing the confirmation is a change")
+		require.False(t, unchanged.Evaluate("id", with(RecordedLearning{})).Passed, "a removed learning is a change")
 	})
 
 	t.Run("next_checks without min means at least one", func(t *testing.T) {

@@ -67,6 +67,11 @@ func AlertDefinitionID(v uuid.UUID) predicate.ObservationSource {
 	return predicate.ObservationSource(sql.FieldEQ(FieldAlertDefinitionID, v))
 }
 
+// AutoWatchDefinitionID applies equality check predicate on the "auto_watch_definition_id" field. It's identical to AutoWatchDefinitionIDEQ.
+func AutoWatchDefinitionID(v uuid.UUID) predicate.ObservationSource {
+	return predicate.ObservationSource(sql.FieldEQ(FieldAutoWatchDefinitionID, v))
+}
+
 // AttentionSetAt applies equality check predicate on the "attention_set_at" field. It's identical to AttentionSetAtEQ.
 func AttentionSetAt(v time.Time) predicate.ObservationSource {
 	return predicate.ObservationSource(sql.FieldEQ(FieldAttentionSetAt, v))
@@ -125,6 +130,36 @@ func AlertDefinitionIDIsNil() predicate.ObservationSource {
 // AlertDefinitionIDNotNil applies the NotNil predicate on the "alert_definition_id" field.
 func AlertDefinitionIDNotNil() predicate.ObservationSource {
 	return predicate.ObservationSource(sql.FieldNotNull(FieldAlertDefinitionID))
+}
+
+// AutoWatchDefinitionIDEQ applies the EQ predicate on the "auto_watch_definition_id" field.
+func AutoWatchDefinitionIDEQ(v uuid.UUID) predicate.ObservationSource {
+	return predicate.ObservationSource(sql.FieldEQ(FieldAutoWatchDefinitionID, v))
+}
+
+// AutoWatchDefinitionIDNEQ applies the NEQ predicate on the "auto_watch_definition_id" field.
+func AutoWatchDefinitionIDNEQ(v uuid.UUID) predicate.ObservationSource {
+	return predicate.ObservationSource(sql.FieldNEQ(FieldAutoWatchDefinitionID, v))
+}
+
+// AutoWatchDefinitionIDIn applies the In predicate on the "auto_watch_definition_id" field.
+func AutoWatchDefinitionIDIn(vs ...uuid.UUID) predicate.ObservationSource {
+	return predicate.ObservationSource(sql.FieldIn(FieldAutoWatchDefinitionID, vs...))
+}
+
+// AutoWatchDefinitionIDNotIn applies the NotIn predicate on the "auto_watch_definition_id" field.
+func AutoWatchDefinitionIDNotIn(vs ...uuid.UUID) predicate.ObservationSource {
+	return predicate.ObservationSource(sql.FieldNotIn(FieldAutoWatchDefinitionID, vs...))
+}
+
+// AutoWatchDefinitionIDIsNil applies the IsNil predicate on the "auto_watch_definition_id" field.
+func AutoWatchDefinitionIDIsNil() predicate.ObservationSource {
+	return predicate.ObservationSource(sql.FieldIsNull(FieldAutoWatchDefinitionID))
+}
+
+// AutoWatchDefinitionIDNotNil applies the NotNil predicate on the "auto_watch_definition_id" field.
+func AutoWatchDefinitionIDNotNil() predicate.ObservationSource {
+	return predicate.ObservationSource(sql.FieldNotNull(FieldAutoWatchDefinitionID))
 }
 
 // AttentionLevelEQ applies the EQ predicate on the "attention_level" field.
@@ -305,6 +340,35 @@ func HasAlertDefinitionWith(preds ...predicate.AlertDefinition) predicate.Observ
 		step := newAlertDefinitionStep()
 		schemaConfig := internal.SchemaConfigFromContext(s.Context())
 		step.To.Schema = schemaConfig.AlertDefinition
+		step.Edge.Schema = schemaConfig.ObservationSource
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasAutoWatchDefinition applies the HasEdge predicate on the "auto_watch_definition" edge.
+func HasAutoWatchDefinition() predicate.ObservationSource {
+	return predicate.ObservationSource(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, true, AutoWatchDefinitionTable, AutoWatchDefinitionColumn),
+		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.AutoWatchDefinition
+		step.Edge.Schema = schemaConfig.ObservationSource
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasAutoWatchDefinitionWith applies the HasEdge predicate on the "auto_watch_definition" edge with a given conditions (other predicates).
+func HasAutoWatchDefinitionWith(preds ...predicate.AutoWatchDefinition) predicate.ObservationSource {
+	return predicate.ObservationSource(func(s *sql.Selector) {
+		step := newAutoWatchDefinitionStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.AutoWatchDefinition
 		step.Edge.Schema = schemaConfig.ObservationSource
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {

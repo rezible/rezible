@@ -34,6 +34,16 @@ test("each inbox item links to where its decision is made", () => {
 	expect(
 		href({ kind: "catalogue_match", catalogueMatch: { kind: "service", valueA: "a", valueB: "b" } })
 	).toBe("/system/catalogue?proposal=item");
+	expect(
+		href({
+			kind: "learning_conflict",
+			learningConflict: {
+				learningId: "learning",
+				learningBody: "Cache is warmed.",
+				openContradictions: 1,
+			},
+		})
+	).toBe("/learnings/learning");
 });
 
 test("an incident role row names every role the member holds", () => {

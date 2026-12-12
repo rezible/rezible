@@ -49,7 +49,7 @@ type deliveryOutcome struct {
 	queued         int
 	// rejection is the field error returned to the caller with a 400.
 	rejection *fieldError
-	err       error
+	failure   error
 }
 
 func (h *webhookHandler) handleDelivery(w http.ResponseWriter, r *http.Request) {
@@ -76,7 +76,7 @@ func (h *webhookHandler) receiveDelivery(w http.ResponseWriter, r *http.Request)
 		if ent.IsNotFound(lookupErr) {
 			return deliveryOutcome{status: http.StatusNotFound}
 		}
-		return deliveryOutcome{status: http.StatusServiceUnavailable, err: lookupErr}
+		return deliveryOutcome{status: http.StatusServiceUnavailable, failure: lookupErr}
 	}
 	outcome := deliveryOutcome{installationID: intg.ID}
 	ctx := execution.NewTenantContext(r.Context(), intg.TenantID)
@@ -89,14 +89,14 @@ func (h *webhookHandler) receiveDelivery(w http.ResponseWriter, r *http.Request)
 		} else {
 			outcome.status = http.StatusBadRequest
 		}
-		outcome.err = readErr
+		outcome.failure = readErr
 		return outcome
 	}
 
 	config, configErr := decodeInstallationConfig(intg.InstallationConfig)
 	if configErr != nil {
 		outcome.status = http.StatusServiceUnavailable
-		outcome.err = configErr
+		outcome.failure = configErr
 		return outcome
 	}
 	event, mapErr := presets[config.Preset].MapDelivery(ctx, h.environments, intg.ID, body, h.clock.Now())
@@ -108,13 +108,13 @@ func (h *webhookHandler) receiveDelivery(w http.ResponseWriter, r *http.Request)
 		} else {
 			outcome.status = http.StatusServiceUnavailable
 		}
-		outcome.err = mapErr
+		outcome.failure = mapErr
 		return outcome
 	}
 
 	if ingestErr := h.events.IngestMany(ctx, []rez.ProviderEvent{*event}); ingestErr != nil {
 		outcome.status = http.StatusServiceUnavailable
-		outcome.err = ingestErr
+		outcome.failure = ingestErr
 		return outcome
 	}
 	outcome.status = http.StatusNoContent
@@ -136,8 +136,8 @@ func (h *webhookHandler) logOutcome(ctx context.Context, outcome deliveryOutcome
 	if outcome.installationID != uuid.Nil {
 		attrs = append(attrs, slog.String("integration_id", outcome.installationID.String()))
 	}
-	if outcome.err != nil {
-		attrs = append(attrs, slog.String("error", outcome.err.Error()))
+	if outcome.failure != nil {
+		attrs = append(attrs, slog.String("error", outcome.failure.Error()))
 	}
 	slog.LogAttrs(ctx, level, "webhook delivery", attrs...)
 }

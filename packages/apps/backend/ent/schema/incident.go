@@ -5,6 +5,7 @@ import (
 
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/entsql"
+	entschema "entgo.io/ent/schema"
 	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
 	"entgo.io/ent/schema/index"
@@ -42,7 +43,12 @@ func (Incident) Fields() []ent.Field {
 		field.Time("opened_at").Default(time.Now),
 		field.Enum("response_state").Values("started", "mitigated", "resolved").Default("started"),
 		field.Time("resolved_at").Optional().Nillable(),
+		// declared_by_id is set on an incident declared in Rezible, which always keeps a linked situation; an
+		// observed incident has none and may have no situation.
 		field.UUID("declared_by_id", uuid.UUID{}).Optional().Nillable(),
+		field.UUID("system_analysis_id", uuid.UUID{}).
+			Immutable().
+			Comment("Its analysis, created with it: its actions and timeline, which its retrospective reads"),
 	}
 }
 
@@ -73,6 +79,14 @@ func (Incident) Edges() []ent.Edge {
 		edge.To("declared_by", User.Type).
 			Unique().
 			Field("declared_by_id"),
+		edge.From("system_analysis", SystemAnalysis.Type).
+			Ref("incident").
+			Field("system_analysis_id").
+			Unique().
+			Required().
+			Immutable(),
+		edge.From("changes", IncidentChange.Type).
+			Ref("incident"),
 
 		edge.To("milestones", IncidentMilestone.Type),
 
@@ -94,6 +108,72 @@ func (Incident) Edges() []ent.Edge {
 		edge.To("debriefs", IncidentDebrief.Type),
 		edge.From("video_conferences", VideoConference.Type).
 			Ref("incident"),
+	}
+}
+
+// IncidentChange links an incident to a runtime change or a proposed change, as a candidate cause, a
+// contributing cause or a fix. A fix linked to a runtime change is applied; one linked to a proposal is planned.
+type IncidentChange struct {
+	ent.Schema
+}
+
+func (IncidentChange) Mixin() []ent.Mixin {
+	return []ent.Mixin{
+		IDMixin{},
+		BaseMixin{},
+		TenantMixin{},
+		TimestampsMixin{},
+	}
+}
+
+func (IncidentChange) Fields() []ent.Field {
+	return []ent.Field{
+		field.UUID("incident_id", uuid.UUID{}).Immutable(),
+		field.Enum("role").Values("candidate", "contributing", "fix"),
+		field.UUID("change_point_id", uuid.UUID{}).Optional().Nillable().Immutable(),
+		field.UUID("change_proposal_id", uuid.UUID{}).Optional().Nillable().Immutable(),
+		field.Text("note").Optional(),
+	}
+}
+
+func (IncidentChange) Annotations() []entschema.Annotation {
+	return []entschema.Annotation{
+		entsql.Annotation{Checks: map[string]string{
+			"incident_change_exactly_one_change": "num_nonnulls(change_point_id, change_proposal_id) = 1",
+		}},
+	}
+}
+
+func (IncidentChange) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.To("incident", Incident.Type).
+			Field("incident_id").
+			Unique().
+			Required().
+			Immutable(),
+		edge.To("change_point", ChangePoint.Type).
+			Field("change_point_id").
+			Unique().
+			Immutable().
+			Annotations(entsql.OnDelete(entsql.Cascade)),
+		edge.To("change_proposal", ChangeProposal.Type).
+			Field("change_proposal_id").
+			Unique().
+			Immutable().
+			Annotations(entsql.OnDelete(entsql.Cascade)),
+	}
+}
+
+func (IncidentChange) Indexes() []ent.Index {
+	return []ent.Index{
+		// A change is linked to an incident once, in one role.
+		index.Fields("incident_id", "change_point_id").
+			Unique().
+			Annotations(entsql.IndexWhere("change_point_id IS NOT NULL")),
+		index.Fields("incident_id", "change_proposal_id").
+			Unique().
+			Annotations(entsql.IndexWhere("change_proposal_id IS NOT NULL")),
+		index.Fields("tenant_id", "change_point_id"),
 	}
 }
 

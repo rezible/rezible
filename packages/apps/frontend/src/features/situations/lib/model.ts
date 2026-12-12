@@ -12,11 +12,12 @@ import { markdownSummary } from "$components/rich-text-view/markdown-summary";
 import type { Component } from "svelte";
 import RiAlarmWarningLine from "remixicon-svelte/icons/alarm-warning-line";
 import RiPulseLine from "remixicon-svelte/icons/pulse-line";
+import RiUserVoiceLine from "remixicon-svelte/icons/user-voice-line";
 
 export type SourceRecord = {
 	key: string;
 	id: string;
-	type: "Event" | "Alert episode";
+	type: "Event" | "Alert episode" | "Watch finding" | "Person's report";
 	title: string;
 	source: string;
 	time: FormattedTime;
@@ -41,6 +42,8 @@ function observationLinkLabel(link: SituationObservationLink) {
 	switch (link.kind) {
 		case "alert_definition":
 			return "Open signal";
+		case "service":
+			return "Open watches";
 	}
 }
 
@@ -48,6 +51,10 @@ function observationType(kind: SituationObservation["kind"]): SourceRecord["type
 	switch (kind) {
 		case "alert_episode":
 			return "Alert episode";
+		case "watch_finding":
+			return "Watch finding";
+		case "human_report":
+			return "Person's report";
 	}
 }
 
@@ -91,6 +98,9 @@ export function sourceMeta(record: SourceRecord): string {
 export function sourceIcon(record: SourceRecord): Component {
 	if (record.type === "Event") {
 		return RiPulseLine;
+	}
+	if (record.type === "Person's report") {
+		return RiUserVoiceLine;
 	}
 	return RiAlarmWarningLine;
 }

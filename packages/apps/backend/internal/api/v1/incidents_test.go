@@ -41,6 +41,7 @@ func (j noJudge) Run(context.Context, rezai.SituationJudgeInput) (rezai.Situatio
 func (s *IncidentsHandlerSuite) createResolvedIncident(ctx context.Context, client *ent.Client) *ent.Incident {
 	severity := client.IncidentSeverity.Create().SetName("SEV-1").SetRank(1).SaveX(ctx)
 	return client.Incident.Create().
+		SetSystemAnalysis(client.SystemAnalysis.Create().SaveX(ctx)).
 		SetNumber(1).
 		SetTitle("API outage").
 		SetSeverityID(severity.ID).
@@ -53,13 +54,13 @@ func (s *IncidentsHandlerSuite) TestGetIncidentByReference() {
 	_, tdb := s.SetupTestDatabase()
 	ctx, identity := s.NewIdentity(tdb, "a")
 	client := tdb.Client(ctx)
-	client.Incident.Create().SetNumber(1).SetTitle("First").ExecX(ctx)
-	second := client.Incident.Create().SetNumber(2).SetTitle("Second").SaveX(ctx)
-	details, detailsErr := db.NewIncidentDetailsService(tdb, mocks.NewMockMessageQueue(s.T()), mocks.NewMockSituationService(s.T()))
+	client.Incident.Create().SetNumber(1).SetTitle("First").SetSystemAnalysis(client.SystemAnalysis.Create().SaveX(ctx)).ExecX(ctx)
+	second := client.Incident.Create().SetNumber(2).SetTitle("Second").SetSystemAnalysis(client.SystemAnalysis.Create().SaveX(ctx)).SaveX(ctx)
+	details, detailsErr := db.NewIncidentDetailsService(tdb, mocks.NewMockMessageQueue(s.T()), mocks.NewMockJobService(s.T()), mocks.NewMockSituationService(s.T()))
 	s.Require().NoError(detailsErr)
 
 	api := newUserAPI(s.T(), identity.Session)
-	huma.Register(api, oapi.GetIncident, newIncidentsHandler(nil, details, nil).GetIncident)
+	huma.Register(api, oapi.GetIncident, newIncidentsHandler(nil, details, nil, nil).GetIncident)
 
 	for _, key := range []string{"INC-2", "inc-2", "2", second.ID.String()} {
 		response := api.Get("/incidents/" + key)
@@ -87,9 +88,9 @@ func (s *IncidentsHandlerSuite) TestReferencesToAnotherTenantAreNotFound() {
 	s.Require().NoError(situationsErr)
 	retros, retrosErr := db.NewRetrospectiveService(tdb, jobService)
 	s.Require().NoError(retrosErr)
-	details, detailsErr := db.NewIncidentDetailsService(tdb, msgs, situations)
+	details, detailsErr := db.NewIncidentDetailsService(tdb, msgs, jobService, situations)
 	s.Require().NoError(detailsErr)
-	management, managementErr := db.NewIncidentManagementService(tdb, msgs, orgs, situations, retros, details)
+	management, managementErr := db.NewIncidentManagementService(tdb, msgs, orgs, situations, retros, details, nil)
 	s.Require().NoError(managementErr)
 
 	orgID := client.Organization.Query().OnlyIDX(ctx)
@@ -110,12 +111,12 @@ func (s *IncidentsHandlerSuite) TestReferencesToAnotherTenantAreNotFound() {
 	otherUserID := otherIdentity.Session.UserID
 
 	api := newUserAPI(s.T(), identity.Session)
-	incidents := newIncidentsHandler(nil, details, management)
+	incidents := newIncidentsHandler(nil, details, management, nil)
 	huma.Register(api, oapi.GetIncident, incidents.GetIncident)
 	huma.Register(api, oapi.UpdateIncident, incidents.UpdateIncident)
 	huma.Register(api, oapi.CreateIncidentRoleAssignment, incidents.CreateIncidentRoleAssignment)
 	huma.Register(api, oapi.LinkIncidentSituation, incidents.LinkIncidentSituation)
-	huma.Register(api, oapi.SetRetrospectiveOwner, newRetrospectivesHandler(retros).SetRetrospectiveOwner)
+	huma.Register(api, oapi.SetRetrospectiveOwner, newRetrospectivesHandler(retros, nil).SetRetrospectiveOwner)
 
 	attributes := func(attrs map[string]any) map[string]any { return map[string]any{"attributes": attrs} }
 	for name, call := range map[string]func() *httptest.ResponseRecorder{

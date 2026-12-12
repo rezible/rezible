@@ -105,9 +105,9 @@ export type UnseenState =
 const MAX_NEXT_CHECKS = 3;
 
 const MERGED_CHANGE_LINK_LABELS: Record<SituationBriefMergedChange["link"], string> = {
-	merge_commit: "Deployed commit",
-	merged_since_previous_deployment: "Merged since the previous deployment",
-	merged_in_lookback: "Merged in the 7 days before; no previous deployment",
+	compare_range: "PR in deployed commit range",
+	exact_sha: "Deployed commit",
+	window_fallback: "Merged since the previous deployment",
 };
 
 /** Only the same environment scope is a match; a deployment that may overlap is never worded as one. */

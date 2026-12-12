@@ -5,9 +5,8 @@ import {
 	deploymentReportGeneralRules,
 	deploymentStepNotes,
 	githubActionsStep,
-	installedPresetLabel,
-	webhookPresets,
 } from "./deploymentPreset";
+import { installedPresetLabel, installedPresetSender, webhookPresets } from "./presets";
 
 // Components load as inert stubs in unit tests and there is no rendering harness. These tests check the
 // content WebhookProvider.svelte renders, and source-wiring checks confirm the component's markup uses it;
@@ -22,13 +21,20 @@ const ruleFor = (name: string) => {
 
 describe("webhook presets", () => {
 	test("the only preset is Deployments", () => {
-		expect(webhookPresets).toEqual([{ value: "deployment", label: "Deployments" }]);
+		expect(webhookPresets.map((preset) => [preset.value, preset.label])).toEqual([
+			["deployment", "Deployments"],
+		]);
 	});
 
 	test("an installation is labelled with the preset in its metadata", () => {
 		expect(installedPresetLabel({ preset: "deployment" })).toBe("Deployments");
 		expect(installedPresetLabel({ preset: "incident" })).toBe("incident");
 		expect(installedPresetLabel(undefined)).toBe("");
+	});
+
+	test("an installation's URL names the sender of its preset", () => {
+		expect(installedPresetSender({ preset: "deployment" })).toBe("Your pipelines report deployments");
+		expect(installedPresetSender({ preset: "incident" })).toBe("Your systems post events");
 	});
 });
 
@@ -147,5 +153,6 @@ describe("WebhookProvider.svelte source wiring", () => {
 		expect(component).toContain("{githubActionsStep}");
 		expect(component).toContain("{#each deploymentStepNotes as note (note)}");
 		expect(component).toContain("{@render deploymentReference()}");
+		expect(component).toContain('hasPresetInstalled(installations, "deployment")');
 	});
 });

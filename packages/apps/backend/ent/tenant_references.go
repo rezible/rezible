@@ -7,7 +7,6 @@ import (
 
 	"github.com/rezible/rezible/ent/agentartifact"
 	"github.com/rezible/rezible/ent/agentmessage"
-	"github.com/rezible/rezible/ent/agentproviderread"
 	"github.com/rezible/rezible/ent/agentsession"
 	"github.com/rezible/rezible/ent/agentsessionbinding"
 	"github.com/rezible/rezible/ent/agentturn"
@@ -16,8 +15,13 @@ import (
 	"github.com/rezible/rezible/ent/alertfeedback"
 	"github.com/rezible/rezible/ent/alertinstance"
 	"github.com/rezible/rezible/ent/alertinstanceevent"
+	"github.com/rezible/rezible/ent/autowatchdefinition"
+	"github.com/rezible/rezible/ent/changelink"
 	"github.com/rezible/rezible/ent/changepoint"
 	"github.com/rezible/rezible/ent/changepointinvolvement"
+	"github.com/rezible/rezible/ent/changeproposal"
+	"github.com/rezible/rezible/ent/changeproposalrevision"
+	"github.com/rezible/rezible/ent/deploymentchangedetails"
 	"github.com/rezible/rezible/ent/discussioncomment"
 	"github.com/rezible/rezible/ent/discussionthread"
 	"github.com/rezible/rezible/ent/document"
@@ -26,7 +30,9 @@ import (
 	"github.com/rezible/rezible/ent/environmentalias"
 	"github.com/rezible/rezible/ent/environmentsegment"
 	"github.com/rezible/rezible/ent/eventannotation"
+	"github.com/rezible/rezible/ent/humanreport"
 	"github.com/rezible/rezible/ent/incident"
+	"github.com/rezible/rezible/ent/incidentchange"
 	"github.com/rezible/rezible/ent/incidentdebrief"
 	"github.com/rezible/rezible/ent/incidentdebriefmessage"
 	"github.com/rezible/rezible/ent/incidentdebriefquestion"
@@ -61,6 +67,8 @@ import (
 	"github.com/rezible/rezible/ent/knowledgeproposaldecision"
 	"github.com/rezible/rezible/ent/knowledgerelationship"
 	"github.com/rezible/rezible/ent/knowledgesubjectalias"
+	"github.com/rezible/rezible/ent/learningcontradiction"
+	"github.com/rezible/rezible/ent/learningextractionrun"
 	"github.com/rezible/rezible/ent/meetingschedule"
 	"github.com/rezible/rezible/ent/meetingsession"
 	"github.com/rezible/rezible/ent/normalizedevent"
@@ -77,11 +85,16 @@ import (
 	"github.com/rezible/rezible/ent/oncallshift"
 	"github.com/rezible/rezible/ent/oncallshifthandover"
 	"github.com/rezible/rezible/ent/oncallshiftmetrics"
+	"github.com/rezible/rezible/ent/operationallearning"
+	"github.com/rezible/rezible/ent/operationallearningevidence"
+	"github.com/rezible/rezible/ent/operationallearningsubject"
 	"github.com/rezible/rezible/ent/organization"
 	"github.com/rezible/rezible/ent/organizationpreferences"
 	"github.com/rezible/rezible/ent/playbook"
+	"github.com/rezible/rezible/ent/providerread"
 	"github.com/rezible/rezible/ent/retrospective"
 	"github.com/rezible/rezible/ent/review"
+	"github.com/rezible/rezible/ent/reviewitem"
 	"github.com/rezible/rezible/ent/situation"
 	"github.com/rezible/rezible/ent/situationaction"
 	"github.com/rezible/rezible/ent/situationjudgment"
@@ -101,7 +114,21 @@ import (
 	"github.com/rezible/rezible/ent/ticket"
 	"github.com/rezible/rezible/ent/user"
 	"github.com/rezible/rezible/ent/videoconference"
+	"github.com/rezible/rezible/ent/watch"
+	"github.com/rezible/rezible/ent/watchcheckresult"
+	"github.com/rezible/rezible/ent/watchfinding"
 )
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
+func (m *AgentAccessTokenMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.UserIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, user.Label, len(ids), m.Client().User.Query().Where(user.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
 // that is missing or belongs to another tenant.
@@ -129,32 +156,6 @@ func (m *AgentMessageMutation) CheckTenantReferences(ctx context.Context) error 
 	}
 	if ids := m.AgentTurnIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, agentturn.Label, len(ids), m.Client().AgentTurn.Query().Where(agentturn.IDIn(ids...))); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
-// that is missing or belongs to another tenant.
-func (m *AgentProviderReadMutation) CheckTenantReferences(ctx context.Context) error {
-	if ids := m.AgentSessionIDs(); len(ids) > 0 {
-		if err := checkTenantReference(ctx, agentsession.Label, len(ids), m.Client().AgentSession.Query().Where(agentsession.IDIn(ids...))); err != nil {
-			return err
-		}
-	}
-	if ids := m.AgentTurnIDs(); len(ids) > 0 {
-		if err := checkTenantReference(ctx, agentturn.Label, len(ids), m.Client().AgentTurn.Query().Where(agentturn.IDIn(ids...))); err != nil {
-			return err
-		}
-	}
-	if ids := m.SubjectEntityIDs(); len(ids) > 0 {
-		if err := checkTenantReference(ctx, knowledgeentity.Label, len(ids), m.Client().KnowledgeEntity.Query().Where(knowledgeentity.IDIn(ids...))); err != nil {
-			return err
-		}
-	}
-	if ids := m.IntegrationIDs(); len(ids) > 0 {
-		if err := checkTenantReference(ctx, integration.Label, len(ids), m.Client().Integration.Query().Where(integration.IDIn(ids...))); err != nil {
 			return err
 		}
 	}
@@ -237,7 +238,7 @@ func (m *AgentTurnMutation) CheckTenantReferences(ctx context.Context) error {
 		}
 	}
 	if ids := m.ProviderReadsIDs(); len(ids) > 0 {
-		if err := checkTenantReference(ctx, agentproviderread.Label, len(ids), m.Client().AgentProviderRead.Query().Where(agentproviderread.IDIn(ids...))); err != nil {
+		if err := checkTenantReference(ctx, providerread.Label, len(ids), m.Client().ProviderRead.Query().Where(providerread.IDIn(ids...))); err != nil {
 			return err
 		}
 	}
@@ -361,6 +362,43 @@ func (m *AlertInstanceEventMutation) CheckTenantReferences(ctx context.Context) 
 
 // CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
 // that is missing or belongs to another tenant.
+func (m *AutoWatchDefinitionMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.EnvironmentIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, environment.Label, len(ids), m.Client().Environment.Query().Where(environment.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.KnowledgeEntityIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, knowledgeentity.Label, len(ids), m.Client().KnowledgeEntity.Query().Where(knowledgeentity.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ObservationSourceIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, observationsource.Label, len(ids), m.Client().ObservationSource.Query().Where(observationsource.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
+func (m *ChangeLinkMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.ChangePointIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, changepoint.Label, len(ids), m.Client().ChangePoint.Query().Where(changepoint.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ChangeProposalIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, changeproposal.Label, len(ids), m.Client().ChangeProposal.Query().Where(changeproposal.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
 func (m *ChangePointMutation) CheckTenantReferences(ctx context.Context) error {
 	if ids := m.LatestEventIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, normalizedevent.Label, len(ids), m.Client().NormalizedEvent.Query().Where(normalizedevent.IDIn(ids...))); err != nil {
@@ -382,6 +420,16 @@ func (m *ChangePointMutation) CheckTenantReferences(ctx context.Context) error {
 			return err
 		}
 	}
+	if ids := m.DeploymentDetailsIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, deploymentchangedetails.Label, len(ids), m.Client().DeploymentChangeDetails.Query().Where(deploymentchangedetails.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ChangeLinksIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, changelink.Label, len(ids), m.Client().ChangeLink.Query().Where(changelink.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -400,6 +448,69 @@ func (m *ChangePointInvolvementMutation) CheckTenantReferences(ctx context.Conte
 	}
 	if ids := m.EvidenceIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, knowledgeevidence.Label, len(ids), m.Client().KnowledgeEvidence.Query().Where(knowledgeevidence.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
+func (m *ChangeProposalMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.LatestEventIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, normalizedevent.Label, len(ids), m.Client().NormalizedEvent.Query().Where(normalizedevent.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.RepoEntityIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, knowledgeentity.Label, len(ids), m.Client().KnowledgeEntity.Query().Where(knowledgeentity.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.RevisionsIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, changeproposalrevision.Label, len(ids), m.Client().ChangeProposalRevision.Query().Where(changeproposalrevision.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ChangeLinksIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, changelink.Label, len(ids), m.Client().ChangeLink.Query().Where(changelink.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
+func (m *ChangeProposalRevisionMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.ChangeProposalIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, changeproposal.Label, len(ids), m.Client().ChangeProposal.Query().Where(changeproposal.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.RepositoryEvidenceIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, knowledgeevidence.Label, len(ids), m.Client().KnowledgeEvidence.Query().Where(knowledgeevidence.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
+func (m *DeploymentChangeDetailsMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.ChangePointIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, changepoint.Label, len(ids), m.Client().ChangePoint.Query().Where(changepoint.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.RepoEntityIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, knowledgeentity.Label, len(ids), m.Client().KnowledgeEntity.Query().Where(knowledgeentity.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.RevertsChangePointIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, changepoint.Label, len(ids), m.Client().ChangePoint.Query().Where(changepoint.IDIn(ids...))); err != nil {
 			return err
 		}
 	}
@@ -606,6 +717,37 @@ func (m *EventAnnotationMutation) CheckTenantReferences(ctx context.Context) err
 
 // CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
 // that is missing or belongs to another tenant.
+func (m *HumanReportMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.EnvironmentIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, environment.Label, len(ids), m.Client().Environment.Query().Where(environment.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ServiceEntityIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, knowledgeentity.Label, len(ids), m.Client().KnowledgeEntity.Query().Where(knowledgeentity.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ReportedByUserIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, user.Label, len(ids), m.Client().User.Query().Where(user.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ObservationScopeIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, observationscope.Label, len(ids), m.Client().ObservationScope.Query().Where(observationscope.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.SituationObservationsIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, situationobservation.Label, len(ids), m.Client().SituationObservation.Query().Where(situationobservation.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
 func (m *IncidentMutation) CheckTenantReferences(ctx context.Context) error {
 	if ids := m.SeverityIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, incidentseverity.Label, len(ids), m.Client().IncidentSeverity.Query().Where(incidentseverity.IDIn(ids...))); err != nil {
@@ -619,6 +761,16 @@ func (m *IncidentMutation) CheckTenantReferences(ctx context.Context) error {
 	}
 	if ids := m.DeclaredByIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, user.Label, len(ids), m.Client().User.Query().Where(user.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.SystemAnalysisIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, systemanalysis.Label, len(ids), m.Client().SystemAnalysis.Query().Where(systemanalysis.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ChangesIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, incidentchange.Label, len(ids), m.Client().IncidentChange.Query().Where(incidentchange.IDIn(ids...))); err != nil {
 			return err
 		}
 	}
@@ -674,6 +826,27 @@ func (m *IncidentMutation) CheckTenantReferences(ctx context.Context) error {
 	}
 	if ids := m.IncidentLinksIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, incidentlink.Label, len(ids), m.Client().IncidentLink.Query().Where(incidentlink.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
+func (m *IncidentChangeMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.IncidentIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, incident.Label, len(ids), m.Client().Incident.Query().Where(incident.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ChangePointIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, changepoint.Label, len(ids), m.Client().ChangePoint.Query().Where(changepoint.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ChangeProposalIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, changeproposal.Label, len(ids), m.Client().ChangeProposal.Query().Where(changeproposal.IDIn(ids...))); err != nil {
 			return err
 		}
 	}
@@ -1185,7 +1358,12 @@ func (m *InvestigationOutputReferenceMutation) CheckTenantReferences(ctx context
 		}
 	}
 	if ids := m.ProviderReadIDs(); len(ids) > 0 {
-		if err := checkTenantReference(ctx, agentproviderread.Label, len(ids), m.Client().AgentProviderRead.Query().Where(agentproviderread.IDIn(ids...))); err != nil {
+		if err := checkTenantReference(ctx, providerread.Label, len(ids), m.Client().ProviderRead.Query().Where(providerread.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.OperationalLearningIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, operationallearning.Label, len(ids), m.Client().OperationalLearning.Query().Where(operationallearning.IDIn(ids...))); err != nil {
 			return err
 		}
 	}
@@ -1393,6 +1571,38 @@ func (m *KnowledgeSubjectAliasMutation) CheckTenantReferences(ctx context.Contex
 
 // CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
 // that is missing or belongs to another tenant.
+func (m *LearningContradictionMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.LearningIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, operationallearning.Label, len(ids), m.Client().OperationalLearning.Query().Where(operationallearning.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ExtractionRunIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, learningextractionrun.Label, len(ids), m.Client().LearningExtractionRun.Query().Where(learningextractionrun.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
+func (m *LearningExtractionRunMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.AgentTurnIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, agentturn.Label, len(ids), m.Client().AgentTurn.Query().Where(agentturn.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ContradictionsIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, learningcontradiction.Label, len(ids), m.Client().LearningContradiction.Query().Where(learningcontradiction.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
 func (m *MeetingScheduleMutation) CheckTenantReferences(ctx context.Context) error {
 	if ids := m.OwningTeamIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, team.Label, len(ids), m.Client().Team.Query().Where(team.IDIn(ids...))); err != nil {
@@ -1474,6 +1684,16 @@ func (m *ObservationScopeMutation) CheckTenantReferences(ctx context.Context) er
 			return err
 		}
 	}
+	if ids := m.WatchFindingIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, watchfinding.Label, len(ids), m.Client().WatchFinding.Query().Where(watchfinding.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.HumanReportIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, humanreport.Label, len(ids), m.Client().HumanReport.Query().Where(humanreport.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
 	if ids := m.EntitiesIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, observationscopeentity.Label, len(ids), m.Client().ObservationScopeEntity.Query().Where(observationscopeentity.IDIn(ids...))); err != nil {
 			return err
@@ -1508,6 +1728,11 @@ func (m *ObservationSourceMutation) CheckTenantReferences(ctx context.Context) e
 	}
 	if ids := m.AlertDefinitionIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, alertdefinition.Label, len(ids), m.Client().AlertDefinition.Query().Where(alertdefinition.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.AutoWatchDefinitionIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, autowatchdefinition.Label, len(ids), m.Client().AutoWatchDefinition.Query().Where(autowatchdefinition.IDIn(ids...))); err != nil {
 			return err
 		}
 	}
@@ -1664,6 +1889,129 @@ func (m *OncallShiftMetricsMutation) CheckTenantReferences(ctx context.Context) 
 
 // CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
 // that is missing or belongs to another tenant.
+func (m *OperationalLearningMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.EnvironmentIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, environment.Label, len(ids), m.Client().Environment.Query().Where(environment.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.PlaybookIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, playbook.Label, len(ids), m.Client().Playbook.Query().Where(playbook.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.AuthorIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, user.Label, len(ids), m.Client().User.Query().Where(user.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.SupersededByIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, operationallearning.Label, len(ids), m.Client().OperationalLearning.Query().Where(operationallearning.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.RetiredByIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, user.Label, len(ids), m.Client().User.Query().Where(user.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ConfirmedByIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, user.Label, len(ids), m.Client().User.Query().Where(user.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.SubjectsIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, operationallearningsubject.Label, len(ids), m.Client().OperationalLearningSubject.Query().Where(operationallearningsubject.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.EvidenceIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, operationallearningevidence.Label, len(ids), m.Client().OperationalLearningEvidence.Query().Where(operationallearningevidence.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ContradictionsIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, learningcontradiction.Label, len(ids), m.Client().LearningContradiction.Query().Where(learningcontradiction.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ReviewItemsIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, reviewitem.Label, len(ids), m.Client().ReviewItem.Query().Where(reviewitem.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
+func (m *OperationalLearningEvidenceMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.LearningIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, operationallearning.Label, len(ids), m.Client().OperationalLearning.Query().Where(operationallearning.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ProviderReadIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, providerread.Label, len(ids), m.Client().ProviderRead.Query().Where(providerread.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.KnowledgeEvidenceIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, knowledgeevidence.Label, len(ids), m.Client().KnowledgeEvidence.Query().Where(knowledgeevidence.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.SituationIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, situation.Label, len(ids), m.Client().Situation.Query().Where(situation.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.IncidentIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, incident.Label, len(ids), m.Client().Incident.Query().Where(incident.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ChangePointIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, changepoint.Label, len(ids), m.Client().ChangePoint.Query().Where(changepoint.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.WatchIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, watch.Label, len(ids), m.Client().Watch.Query().Where(watch.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.NormalizedEventIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, normalizedevent.Label, len(ids), m.Client().NormalizedEvent.Query().Where(normalizedevent.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
+func (m *OperationalLearningSubjectMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.LearningIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, operationallearning.Label, len(ids), m.Client().OperationalLearning.Query().Where(operationallearning.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.KnowledgeEntityIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, knowledgeentity.Label, len(ids), m.Client().KnowledgeEntity.Query().Where(knowledgeentity.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.KnowledgeRelationshipIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, knowledgerelationship.Label, len(ids), m.Client().KnowledgeRelationship.Query().Where(knowledgerelationship.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
 func (m *OrganizationMutation) CheckTenantReferences(ctx context.Context) error {
 	if ids := m.PreferencesIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, organizationpreferences.Label, len(ids), m.Client().OrganizationPreferences.Query().Where(organizationpreferences.IDIn(ids...))); err != nil {
@@ -1686,9 +2034,51 @@ func (m *OrganizationPreferencesMutation) CheckTenantReferences(ctx context.Cont
 
 // CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
 // that is missing or belongs to another tenant.
+func (m *OutcomeVerificationMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.WatchIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, watch.Label, len(ids), m.Client().Watch.Query().Where(watch.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.SituationIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, situation.Label, len(ids), m.Client().Situation.Query().Where(situation.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
 func (m *PlaybookMutation) CheckTenantReferences(ctx context.Context) error {
 	if ids := m.AlertDefinitionsIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, alertdefinition.Label, len(ids), m.Client().AlertDefinition.Query().Where(alertdefinition.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
+func (m *ProviderReadMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.AgentSessionIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, agentsession.Label, len(ids), m.Client().AgentSession.Query().Where(agentsession.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.AgentTurnIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, agentturn.Label, len(ids), m.Client().AgentTurn.Query().Where(agentturn.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.SubjectEntityIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, knowledgeentity.Label, len(ids), m.Client().KnowledgeEntity.Query().Where(knowledgeentity.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.IntegrationIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, integration.Label, len(ids), m.Client().Integration.Query().Where(integration.IDIn(ids...))); err != nil {
 			return err
 		}
 	}
@@ -1728,11 +2118,6 @@ func (m *RetrospectiveMutation) CheckTenantReferences(ctx context.Context) error
 			return err
 		}
 	}
-	if ids := m.SystemAnalysisIDs(); len(ids) > 0 {
-		if err := checkTenantReference(ctx, systemanalysis.Label, len(ids), m.Client().SystemAnalysis.Query().Where(systemanalysis.IDIn(ids...))); err != nil {
-			return err
-		}
-	}
 	return nil
 }
 
@@ -1769,6 +2154,27 @@ func (m *ReviewMutation) CheckTenantReferences(ctx context.Context) error {
 
 // CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
 // that is missing or belongs to another tenant.
+func (m *ReviewItemMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.LearningIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, operationallearning.Label, len(ids), m.Client().OperationalLearning.Query().Where(operationallearning.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.FlaggedByIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, user.Label, len(ids), m.Client().User.Query().Where(user.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ResolvedByIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, user.Label, len(ids), m.Client().User.Query().Where(user.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
 func (m *SequenceCounterMutation) CheckTenantReferences(ctx context.Context) error {
 	return nil
 }
@@ -1783,6 +2189,11 @@ func (m *SituationMutation) CheckTenantReferences(ctx context.Context) error {
 	}
 	if ids := m.InvestigationIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, investigation.Label, len(ids), m.Client().Investigation.Query().Where(investigation.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.SystemAnalysisIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, systemanalysis.Label, len(ids), m.Client().SystemAnalysis.Query().Where(systemanalysis.IDIn(ids...))); err != nil {
 			return err
 		}
 	}
@@ -1823,6 +2234,11 @@ func (m *SituationMutation) CheckTenantReferences(ctx context.Context) error {
 	}
 	if ids := m.MergedSourcesIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, situation.Label, len(ids), m.Client().Situation.Query().Where(situation.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.DeclaredIncidentIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, incident.Label, len(ids), m.Client().Incident.Query().Where(incident.IDIn(ids...))); err != nil {
 			return err
 		}
 	}
@@ -1890,6 +2306,16 @@ func (m *SituationObservationMutation) CheckTenantReferences(ctx context.Context
 			return err
 		}
 	}
+	if ids := m.WatchFindingIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, watchfinding.Label, len(ids), m.Client().WatchFinding.Query().Where(watchfinding.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.HumanReportIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, humanreport.Label, len(ids), m.Client().HumanReport.Query().Where(humanreport.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
 	if ids := m.ObservationSourceIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, observationsource.Label, len(ids), m.Client().ObservationSource.Query().Where(observationsource.IDIn(ids...))); err != nil {
 			return err
@@ -1952,6 +2378,16 @@ func (m *SystemAnalysisMutation) CheckTenantReferences(ctx context.Context) erro
 			return err
 		}
 	}
+	if ids := m.SituationIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, situation.Label, len(ids), m.Client().Situation.Query().Where(situation.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.IncidentIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, incident.Label, len(ids), m.Client().Incident.Query().Where(incident.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -1996,6 +2432,11 @@ func (m *SystemAnalysisEntryMutation) CheckTenantReferences(ctx context.Context)
 	}
 	if ids := m.ReviewsIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, review.Label, len(ids), m.Client().Review.Query().Where(review.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ChangePointIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, changepoint.Label, len(ids), m.Client().ChangePoint.Query().Where(changepoint.IDIn(ids...))); err != nil {
 			return err
 		}
 	}
@@ -2293,6 +2734,79 @@ func (m *VideoConferenceMutation) CheckTenantReferences(ctx context.Context) err
 	}
 	if ids := m.MeetingSessionIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, meetingsession.Label, len(ids), m.Client().MeetingSession.Query().Where(meetingsession.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
+func (m *WatchMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.ChangePointIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, changepoint.Label, len(ids), m.Client().ChangePoint.Query().Where(changepoint.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.AutoWatchDefinitionIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, autowatchdefinition.Label, len(ids), m.Client().AutoWatchDefinition.Query().Where(autowatchdefinition.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.EnvironmentIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, environment.Label, len(ids), m.Client().Environment.Query().Where(environment.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.KnowledgeEntityIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, knowledgeentity.Label, len(ids), m.Client().KnowledgeEntity.Query().Where(knowledgeentity.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.CheckResultsIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, watchcheckresult.Label, len(ids), m.Client().WatchCheckResult.Query().Where(watchcheckresult.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.FindingIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, watchfinding.Label, len(ids), m.Client().WatchFinding.Query().Where(watchfinding.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
+func (m *WatchCheckResultMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.WatchIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, watch.Label, len(ids), m.Client().Watch.Query().Where(watch.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ProviderReadIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, providerread.Label, len(ids), m.Client().ProviderRead.Query().Where(providerread.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
+func (m *WatchFindingMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.WatchIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, watch.Label, len(ids), m.Client().Watch.Query().Where(watch.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ObservationScopeIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, observationscope.Label, len(ids), m.Client().ObservationScope.Query().Where(observationscope.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.SituationObservationsIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, situationobservation.Label, len(ids), m.Client().SituationObservation.Query().Where(situationobservation.IDIn(ids...))); err != nil {
 			return err
 		}
 	}

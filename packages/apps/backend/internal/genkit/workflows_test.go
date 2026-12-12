@@ -8,7 +8,6 @@ import (
 
 	gkai "github.com/firebase/genkit/go/ai"
 	"github.com/google/uuid"
-	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	rezai "github.com/rezible/rezible/pkg/ai"
 	"github.com/rezible/rezible/pkg/execution"
@@ -212,7 +211,7 @@ func (s *AiRuntimeSuite) TestDefineWorkflowRejectsDuplicateNames() {
 	s.Require().ErrorContains(secondErr, "already defined")
 }
 
-var _ rez.AiWorkflow[testWorkflowInput, testWorkflowOutput] = (*Workflow[testWorkflowInput, testWorkflowOutput])(nil)
+var _ rezai.AiWorkflow[testWorkflowInput, testWorkflowOutput] = (*Workflow[testWorkflowInput, testWorkflowOutput])(nil)
 
 func (s *AiRuntimeSuite) TestJudgeSituationCandidateWorkflowAcceptsFactsAndRejectsMalformedAnswers() {
 	ctx := execution.NewSystemContext(s.T().Context())

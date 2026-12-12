@@ -15,6 +15,7 @@ var Package = do.Package(
 			do.MustInvoke[rez.IncidentDetailsService](i),
 			do.MustInvoke[rez.AlertService](i),
 			do.MustInvoke[rez.ChangePointService](i),
+			do.MustInvoke[rez.ChangeProposalService](i),
 		)
 	}),
 	do.Bind[*ProjectionService, rez.EventProjectionService](),

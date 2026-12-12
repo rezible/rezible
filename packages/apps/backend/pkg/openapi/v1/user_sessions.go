@@ -11,6 +11,8 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/user"
+	"github.com/rezible/rezible/pkg/learnings"
+	"github.com/rezible/rezible/pkg/openapi"
 )
 
 type UserSessionsHandler interface {
@@ -19,6 +21,10 @@ type UserSessionsHandler interface {
 	UpdateUserSessionPreferences(context.Context, *UpdateUserSessionPreferencesRequest) (*UpdateUserSessionPreferencesResponse, error)
 
 	ListInboxItems(context.Context, *ListInboxItemsRequest) (*ListInboxItemsResponse, error)
+
+	ListAgentAccessTokens(context.Context, *ListAgentAccessTokensRequest) (*ListAgentAccessTokensResponse, error)
+	CreateAgentAccessToken(context.Context, *CreateAgentAccessTokenRequest) (*CreateAgentAccessTokenResponse, error)
+	RevokeAgentAccessToken(context.Context, *RevokeAgentAccessTokenRequest) (*RevokeAgentAccessTokenResponse, error)
 }
 
 func (o operations) RegisterUserSessions(api huma.API) {
@@ -27,6 +33,10 @@ func (o operations) RegisterUserSessions(api huma.API) {
 	huma.Register(api, UpdateUserSessionPreferences, o.UpdateUserSessionPreferences)
 
 	huma.Register(api, ListInboxItems, o.ListInboxItems)
+
+	huma.Register(api, ListAgentAccessTokens, o.ListAgentAccessTokens)
+	huma.Register(api, CreateAgentAccessToken, o.CreateAgentAccessToken)
+	huma.Register(api, RevokeAgentAccessToken, o.RevokeAgentAccessToken)
 }
 
 func (o operations) RegisterUserSessionEnums(api huma.API) {
@@ -56,17 +66,18 @@ type (
 	}
 
 	InboxItem struct {
-		Id         uuid.UUID           `json:"id" doc:"The ID of the record the item is about: the incident, review or catalogue match"`
+		Id         uuid.UUID           `json:"id" doc:"The ID of the record the item is about: the incident, review, catalogue match or learning conflict's review item"`
 		Attributes InboxItemAttributes `json:"attributes"`
 	}
 
 	// InboxItemAttributes describe one thing waiting for the member. The field named after the kind is set.
 	InboxItemAttributes struct {
-		Kind           string               `json:"kind" enum:"incident_role,review,catalogue_match"`
-		OccurredAt     time.Time            `json:"occurredAt" doc:"When the incident opened, the review was requested or the match was proposed"`
-		IncidentRole   *InboxIncidentRole   `json:"incidentRole,omitempty"`
-		Review         *InboxReview         `json:"review,omitempty"`
-		CatalogueMatch *InboxCatalogueMatch `json:"catalogueMatch,omitempty"`
+		Kind             string                 `json:"kind" enum:"incident_role,review,catalogue_match,learning_conflict"`
+		OccurredAt       time.Time              `json:"occurredAt" doc:"When the incident opened, the review was requested, the match was proposed or the conflict was opened"`
+		IncidentRole     *InboxIncidentRole     `json:"incidentRole,omitempty"`
+		Review           *InboxReview           `json:"review,omitempty"`
+		CatalogueMatch   *InboxCatalogueMatch   `json:"catalogueMatch,omitempty"`
+		LearningConflict *InboxLearningConflict `json:"learningConflict,omitempty"`
 	}
 
 	InboxIncidentRole struct {
@@ -85,6 +96,22 @@ type (
 		Kind   string `json:"kind" doc:"The kind of entity both values may name, such as service"`
 		ValueA string `json:"valueA"`
 		ValueB string `json:"valueB"`
+	}
+
+	InboxLearningConflict struct {
+		LearningId         uuid.UUID `json:"learningId"`
+		LearningBody       string    `json:"learningBody"`
+		FlaggedByName      *string   `json:"flaggedByName,omitempty" doc:"The engineer who flagged the learning as wrong or stale"`
+		OpenContradictions int       `json:"openContradictions" doc:"How many contradictions of the learning are open"`
+		// Subject names what the learning is about: its first service or repository subject, else its first entity
+		// subject.
+		Subject *InboxLearningConflictSubject `json:"subject,omitempty"`
+	}
+
+	InboxLearningConflictSubject struct {
+		EntityId uuid.UUID `json:"entityId"`
+		Kind     string    `json:"kind" doc:"The entity's kind, such as service or repository"`
+		Name     string    `json:"name"`
 	}
 )
 
@@ -141,8 +168,49 @@ func InboxItemFromRez(item *rez.InboxItem) InboxItem {
 			ValueA: proposal.ValueA,
 			ValueB: proposal.ValueB,
 		}
+	case rez.InboxItemKindLearningConflict:
+		id = item.ReviewItem.ID
+		attrs.LearningConflict = inboxLearningConflictFromEnt(item.ReviewItem)
 	}
 	return InboxItem{Id: id, Attributes: attrs}
+}
+
+func inboxLearningConflictFromEnt(item *ent.ReviewItem) *InboxLearningConflict {
+	conflict := &InboxLearningConflict{LearningId: item.OperationalLearningID}
+	if flagger := item.Edges.FlaggedBy; flagger != nil {
+		name := cmp.Or(flagger.Name, flagger.Email)
+		conflict.FlaggedByName = &name
+	}
+	learning := item.Edges.Learning
+	if learning == nil {
+		return conflict
+	}
+	conflict.LearningBody = learning.Body
+	for _, contradiction := range learning.Edges.Contradictions {
+		if learnings.ContradictionOpen(learning.DisputedAt, contradiction.CreatedAt) {
+			conflict.OpenContradictions++
+		}
+	}
+	var entities []*ent.KnowledgeEntity
+	for _, subject := range learning.Edges.Subjects {
+		if entity := subject.Edges.KnowledgeEntity; entity != nil {
+			entities = append(entities, entity)
+		}
+	}
+	var subject *ent.KnowledgeEntity
+	for _, entity := range entities {
+		if entity.Kind == "service" || entity.Kind == "repository" {
+			subject = entity
+			break
+		}
+	}
+	if subject == nil && len(entities) > 0 {
+		subject = entities[0]
+	}
+	if subject != nil {
+		conflict.Subject = &InboxLearningConflictSubject{EntityId: subject.ID, Kind: subject.Kind, Name: subject.State.DisplayName}
+	}
+	return conflict
 }
 
 // Operations
@@ -210,3 +278,82 @@ type ListInboxItemsResponse struct {
 		More bool        `json:"more" doc:"More items wait than the limit allows"`
 	}
 }
+
+type (
+	AgentAccessToken struct {
+		Id         uuid.UUID                  `json:"id"`
+		Attributes AgentAccessTokenAttributes `json:"attributes"`
+	}
+
+	AgentAccessTokenAttributes struct {
+		Name       string     `json:"name"`
+		CreatedAt  time.Time  `json:"createdAt"`
+		ExpiresAt  time.Time  `json:"expiresAt"`
+		RevokedAt  *time.Time `json:"revokedAt,omitempty"`
+		LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
+	}
+
+	CreatedAgentAccessToken struct {
+		Token  AgentAccessToken `json:"token"`
+		Secret string           `json:"secret" doc:"The token's secret, shown only in this response"`
+	}
+
+	CreateAgentAccessTokenAttributes struct {
+		Name      string    `json:"name" minLength:"1" maxLength:"100"`
+		ExpiresAt time.Time `json:"expiresAt" doc:"When the token stops working; within a year"`
+	}
+)
+
+func AgentAccessTokenFromEnt(token *ent.AgentAccessToken) AgentAccessToken {
+	return AgentAccessToken{
+		Id: token.ID,
+		Attributes: AgentAccessTokenAttributes{
+			Name:       token.Name,
+			CreatedAt:  token.CreatedAt,
+			ExpiresAt:  token.ExpiresAt,
+			RevokedAt:  token.RevokedAt,
+			LastUsedAt: token.LastUsedAt,
+		},
+	}
+}
+
+var agentAccessTokensTags = []string{"Agent Access Tokens"}
+
+var ListAgentAccessTokens = openapi.Operation{
+	OperationID: "list-agent-access-tokens",
+	Method:      http.MethodGet,
+	Path:        "/user_session/agent-access-tokens",
+	Summary:     "List Agent Access Tokens",
+	Description: "Lists the requesting user's agent access tokens, newest first.",
+	Tags:        agentAccessTokensTags,
+	Errors:      ErrorCodes(),
+}
+
+type ListAgentAccessTokensRequest EmptyRequest
+type ListAgentAccessTokensResponse CollectionResponse[AgentAccessToken]
+
+var CreateAgentAccessToken = openapi.Operation{
+	OperationID: "create-agent-access-token",
+	Method:      http.MethodPost,
+	Path:        "/user_session/agent-access-tokens",
+	Summary:     "Create Agent Access Token",
+	Description: "Creates a token a coding agent uses to read operational memory and situation summaries over MCP as the requesting user. The secret is returned once.",
+	Tags:        agentAccessTokensTags,
+	Errors:      ErrorCodes(),
+}
+
+type CreateAgentAccessTokenRequest RequestWithBodyAttributes[CreateAgentAccessTokenAttributes]
+type CreateAgentAccessTokenResponse ItemResponse[CreatedAgentAccessToken]
+
+var RevokeAgentAccessToken = openapi.Operation{
+	OperationID: "revoke-agent-access-token",
+	Method:      http.MethodPost,
+	Path:        "/user_session/agent-access-tokens/{id}/revoke",
+	Summary:     "Revoke Agent Access Token",
+	Description: "Revokes one of the requesting user's tokens. Calls made with it are rejected from then on.",
+	Tags:        agentAccessTokensTags,
+	Errors:      ErrorCodes(),
+}
+
+type RevokeAgentAccessTokenRequest IdRequest
+type RevokeAgentAccessTokenResponse ItemResponse[AgentAccessToken]

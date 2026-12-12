@@ -5,13 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/google/go-github/v84/github"
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
-	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	"github.com/rezible/rezible/pkg/projections"
 )
 
@@ -32,8 +30,8 @@ func (p *eventProcessor) process() (ent.NormalizedEvents, error) {
 	switch p.event.ProviderEventSource {
 	case sourcePushEvent:
 		return p.processPushEvent()
-	case sourcePullEvent:
-		return p.processPullRequest()
+	case sourcePullRequestState:
+		return p.processPullRequestState()
 	case sourceRepositories:
 		return p.processRepoObserved()
 	default:
@@ -43,8 +41,8 @@ func (p *eventProcessor) process() (ent.NormalizedEvents, error) {
 
 func (p *eventProcessor) processPushEvent() (ent.NormalizedEvents, error) {
 	var event github.PushEvent
-	if err := json.Unmarshal(p.event.Attributes, &event); err != nil {
-		return nil, fmt.Errorf("unmarshal push event: %w", err)
+	if decodeErr := json.Unmarshal(p.event.Attributes, &event); decodeErr != nil {
+		return nil, fmt.Errorf("unmarshal push event: %w", decodeErr)
 	}
 	if event.GetAfter() == zeroSHA {
 		return nil, nil
@@ -57,20 +55,9 @@ func (p *eventProcessor) processPushEvent() (ent.NormalizedEvents, error) {
 	if headCommit := event.GetHeadCommit(); headCommit != nil && !headCommit.GetTimestamp().Time.IsZero() {
 		occurredAt = headCommit.GetTimestamp().Time
 	}
-	repositoryObservation := projections.EntityObservation{
-		Ref: rez.ProviderResourceRef{
-			Provider:          ProviderName,
-			ProviderNamespace: p.event.ProviderNamespace,
-			ResourceRef:       strconv.FormatInt(repository.GetID(), 10),
-		},
-		Category:          kne.CategoryCode,
-		Kind:              "repository",
-		DisplayName:       repository.GetFullName(),
-		Properties:        map[string]any{"url": repository.GetHTMLURL()},
-		LinkingAttributes: projections.RepositoryLinkingAttributes(repository.GetFullName()),
-	}
+	// A push is kept as source evidence of the repository; it records no proposal.
 	attrs := projections.CodeChangeEventAttributes{
-		Repository:  repositoryObservation,
+		Repository:  p.repositoryObservation(repository.GetID(), repository.GetFullName(), repository.GetHTMLURL()),
 		DisplayName: event.GetRef(),
 	}
 	encodedAttrs, encodeErr := projections.EncodeAttributes(attrs)
@@ -91,74 +78,10 @@ func (p *eventProcessor) processPushEvent() (ent.NormalizedEvents, error) {
 	return ent.NormalizedEvents{result}, nil
 }
 
-// processPullRequest records merges only: a pull request opened, edited or closed without merging is not a
-// change.
-func (p *eventProcessor) processPullRequest() (ent.NormalizedEvents, error) {
-	var event github.PullRequestEvent
-	if unmarshalErr := json.Unmarshal(p.event.Attributes, &event); unmarshalErr != nil {
-		return nil, fmt.Errorf("unmarshal pull request event: %w", unmarshalErr)
-	}
-	repository := event.GetRepo()
-	pullRequest := event.GetPullRequest()
-	if repository == nil || repository.GetID() == 0 || pullRequest == nil {
-		return nil, fmt.Errorf("pull request event missing repository or pull request")
-	}
-	if event.GetAction() != "closed" || !pullRequest.GetMerged() {
-		return nil, nil
-	}
-	mergedAt := pullRequest.GetMergedAt().Time
-	mergeCommitSha := strings.ToLower(pullRequest.GetMergeCommitSHA())
-	if mergedAt.IsZero() || mergeCommitSha == "" {
-		return nil, fmt.Errorf("merged pull request missing merge time or merge commit")
-	}
-	baseRef := pullRequest.GetBase().GetRef()
-	repositoryObservation := projections.EntityObservation{
-		Ref: rez.ProviderResourceRef{
-			Provider:          ProviderName,
-			ProviderNamespace: p.event.ProviderNamespace,
-			ResourceRef:       strconv.FormatInt(repository.GetID(), 10),
-		},
-		Category:          kne.CategoryCode,
-		Kind:              "repository",
-		DisplayName:       repository.GetFullName(),
-		Properties:        map[string]any{"url": repository.GetHTMLURL()},
-		LinkingAttributes: projections.RepositoryLinkingAttributes(repository.GetFullName()),
-	}
-	attrs := projections.CodeChangeEventAttributes{
-		Repository:  repositoryObservation,
-		DisplayName: pullRequest.GetTitle(),
-		Merge: &projections.CodeChangeMerge{
-			MergedAt:          mergedAt,
-			MergeCommitSha:    mergeCommitSha,
-			BaseRef:           baseRef,
-			IntoDefaultBranch: baseRef != "" && baseRef == repository.GetDefaultBranch(),
-			Number:            pullRequest.GetNumber(),
-			URL:               pullRequest.GetHTMLURL(),
-			AuthorLogin:       pullRequest.GetUser().GetLogin(),
-		},
-	}
-	encodedAttrs, encodeErr := projections.EncodeAttributes(attrs)
-	if encodeErr != nil {
-		return nil, fmt.Errorf("encode pull request attributes: %w", encodeErr)
-	}
-	result := &ent.NormalizedEvent{
-		Provider:            ProviderName,
-		ProviderNamespace:   p.event.ProviderNamespace,
-		ProviderResourceRef: fmt.Sprintf("change:%d:pr:%d", repository.GetID(), pullRequest.GetNumber()),
-		ProviderEventSource: p.event.ProviderEventSource,
-		ProviderEventRef:    p.event.ProviderEventRef,
-		Kind:                projections.KindCodeChange,
-		OccurredAt:          mergedAt,
-		ReceivedAt:          p.event.ReceivedAt,
-		Attributes:          encodedAttrs,
-	}
-	return ent.NormalizedEvents{result}, nil
-}
-
 func (p *eventProcessor) processRepoObserved() (ent.NormalizedEvents, error) {
 	var payload githubRepositoryObservedPayload
-	if err := json.Unmarshal(p.event.Attributes, &payload); err != nil {
-		return nil, fmt.Errorf("unmarshal repository observed event: %w", err)
+	if decodeErr := json.Unmarshal(p.event.Attributes, &payload); decodeErr != nil {
+		return nil, fmt.Errorf("unmarshal repository observed event: %w", decodeErr)
 	}
 	if payload.FullName == "" || payload.ID == 0 {
 		return nil, fmt.Errorf("repository observed payload missing repository identity")

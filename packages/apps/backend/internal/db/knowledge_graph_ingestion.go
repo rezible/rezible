@@ -25,6 +25,7 @@ import (
 	knr "github.com/rezible/rezible/ent/knowledgerelationship"
 	ksa "github.com/rezible/rezible/ent/knowledgesubjectalias"
 	"github.com/rezible/rezible/pkg/errs"
+	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/knowledgegraph"
 	"github.com/rezible/rezible/pkg/projections"
 )
@@ -32,10 +33,11 @@ import (
 type KnowledgeGraphIngestionService struct {
 	db           rez.Database
 	observations rez.SituationObservationService
+	changePoints rez.ChangePointService
 }
 
-func NewKnowledgeGraphIngestionService(db rez.Database, observations rez.SituationObservationService) (*KnowledgeGraphIngestionService, error) {
-	return &KnowledgeGraphIngestionService{db: db, observations: observations}, nil
+func NewKnowledgeGraphIngestionService(db rez.Database, observations rez.SituationObservationService, changePoints rez.ChangePointService) (*KnowledgeGraphIngestionService, error) {
+	return &KnowledgeGraphIngestionService{db: db, observations: observations, changePoints: changePoints}, nil
 }
 
 func (s *KnowledgeGraphIngestionService) IngestEvidence(ctx context.Context, event *ent.NormalizedEvent, refs ...rez.KnowledgeEvidenceRef) error {
@@ -132,7 +134,8 @@ func (s *KnowledgeGraphIngestionService) makeAliasQuery(ctx context.Context, ref
 		ksa.ProviderResourceRef(ref.ResourceRef),
 	)
 	return s.db.Client(ctx).KnowledgeSubjectAlias.Query().
-		Where(preds...).Where(refPred)
+		Where(preds...).
+		Where(refPred)
 }
 
 var knowledgeSubjectAliasUniqueColumns = sql.ConflictColumns(
@@ -155,8 +158,10 @@ func (s *KnowledgeGraphIngestionService) ensureAlias(ctx context.Context, ref re
 		}
 		return alias, nil
 	}
-	if queryErr != nil && !ent.IsNotFound(queryErr) {
-		return nil, fmt.Errorf("load subject alias: %w", queryErr)
+	if queryErr != nil {
+		if !ent.IsNotFound(queryErr) {
+			return nil, fmt.Errorf("load subject alias: %w", queryErr)
+		}
 	}
 	create := s.db.Client(ctx).KnowledgeSubjectAlias.Create().
 		SetProvider(ref.Provider).
@@ -183,7 +188,7 @@ func (s *KnowledgeGraphIngestionService) ensureAlias(ctx context.Context, ref re
 }
 
 func (s *KnowledgeGraphIngestionService) lookupExistingEntityAlias(ctx context.Context, ref rez.KnowledgeEntityRef) (*resolvedSubjectAlias, error) {
-	if refErr := ref.ProviderResourceRef.Validate(); refErr != nil {
+	if refErr := integrations.ValidateResourceRef(ref.ProviderResourceRef); refErr != nil {
 		return nil, fmt.Errorf("resource ref: %w", refErr)
 	}
 	// The entity is loaded after the alias, so a merge that committed in between leaves it a redirect, which
@@ -191,10 +196,10 @@ func (s *KnowledgeGraphIngestionService) lookupExistingEntityAlias(ctx context.C
 	queryAlias := s.makeAliasQuery(ctx, ref.ProviderResourceRef).
 		WithEntity()
 	alias, queryErr := queryAlias.Only(ent.IncludeMerged(ctx))
-	if ent.IsNotFound(queryErr) {
-		return nil, nil
-	}
 	if queryErr != nil {
+		if ent.IsNotFound(queryErr) {
+			return nil, nil
+		}
 		return nil, fmt.Errorf("query entity alias: %w", queryErr)
 	}
 	if alias.SubjectKind != ksa.SubjectKindEntity {
@@ -324,6 +329,16 @@ func (s *KnowledgeGraphIngestionService) resolveEntityFromRef(ctx context.Contex
 			return nil, conflictErr
 		}
 		linkingValues = unconflicted
+	} else if ref.EntityID != uuid.Nil {
+		entityID, existingErr := s.lockExistingEntity(ctx, ref)
+		if existingErr != nil {
+			return nil, existingErr
+		}
+		alias, aliasErr := s.ensureAlias(ctx, ref.ProviderResourceRef, authority, ksa.SubjectKindEntity, entityID, uuid.Nil)
+		if aliasErr != nil {
+			return nil, fmt.Errorf("ensure entity alias: %w", aliasErr)
+		}
+		resolvedAlias = &resolvedSubjectAlias{aliasId: alias.ID, subjectId: entityID}
 	} else {
 		existingValues, valuesQueryErr = s.queryLinkingAttributes(ctx, linkingValues)
 		if valuesQueryErr != nil {
@@ -381,6 +396,23 @@ func (s *KnowledgeGraphIngestionService) resolveEntityFromRef(ctx context.Contex
 	return resolvedAlias, nil
 }
 
+// lockExistingEntity locks the entity a ref names by ID, following any redirect a merge left, and checks that it is
+// of the ref's category and kind.
+func (s *KnowledgeGraphIngestionService) lockExistingEntity(ctx context.Context, ref rez.KnowledgeEntityRef) (uuid.UUID, error) {
+	entityID, lockErr := s.lockResolvedEntity(ctx, ref.EntityID)
+	if lockErr != nil {
+		return uuid.Nil, lockErr
+	}
+	entity, entityErr := s.db.Client(ctx).KnowledgeEntity.Get(ctx, entityID)
+	if entityErr != nil {
+		return uuid.Nil, fmt.Errorf("load entity: %w", entityErr)
+	}
+	if entity.Category != ref.Category || entity.Kind != ref.Kind {
+		return uuid.Nil, fmt.Errorf("%w: entity is %q/%q, evidence expects %q/%q", errs.ErrConflict, entity.Category, entity.Kind, ref.Category, ref.Kind)
+	}
+	return entityID, nil
+}
+
 // lockResolvedEntity key-share locks an existing entity's row before anything is written for it, and returns the
 // entity to write for, following any redirect a merge left. Evidence references the alias, not the entity, so this
 // lock rather than a foreign key keeps the entity from being merged away until the projection commits.
@@ -413,6 +445,26 @@ func (s *KnowledgeGraphIngestionService) lookupExistingRelationshipAlias(ctx con
 		return nil, &invalidRelationshipRefError{schematypes.SkippedEvidenceReasonTopologyMismatch, fmt.Errorf("%w: relationship alias identifies different topology", errs.ErrConflict)}
 	}
 	return &resolvedSubjectAlias{aliasId: alias.ID, subjectId: rel.ID}, nil
+}
+
+// lookupExistingEndpoint resolves a relationship endpoint through its existing alias, or, when no alias holds its
+// resource ref and the ref names an entity, to that entity, whose category it checks. The caller locks it.
+func (s *KnowledgeGraphIngestionService) lookupExistingEndpoint(ctx context.Context, ref rez.KnowledgeEntityRef) (*resolvedSubjectAlias, error) {
+	existing, lookupErr := s.lookupExistingEntityAlias(ctx, ref)
+	if lookupErr != nil || existing != nil || ref.EntityID == uuid.Nil {
+		return existing, lookupErr
+	}
+	entity, entityErr := s.db.Client(ctx).KnowledgeEntity.Get(ent.IncludeMerged(ctx), ref.EntityID)
+	if entityErr != nil {
+		if ent.IsNotFound(entityErr) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("load endpoint entity: %w", entityErr)
+	}
+	if entity.Category != ref.Category || entity.Kind != ref.Kind {
+		return nil, fmt.Errorf("%w: entity is %q/%q, evidence expects %q/%q", errs.ErrConflict, entity.Category, entity.Kind, ref.Category, ref.Kind)
+	}
+	return &resolvedSubjectAlias{subjectId: entity.ID}, nil
 }
 
 var knowledgeRelationshipUniqueColumns = sql.ConflictColumns(
@@ -475,7 +527,7 @@ func (s *KnowledgeGraphIngestionService) resolveSubjectAliasFromRef(ctx context.
 		return s.resolveEntityFromRef(ctx, *ref.Entity, authority)
 	}
 
-	if refErr := ref.Relationship.ProviderResourceRef.Validate(); refErr != nil {
+	if refErr := integrations.ValidateResourceRef(ref.Relationship.ProviderResourceRef); refErr != nil {
 		return nil, fmt.Errorf("validate resource ref: %w", refErr)
 	}
 
@@ -492,14 +544,14 @@ func (s *KnowledgeGraphIngestionService) resolveSubjectAliasFromRef(ctx context.
 			return nil, fmt.Errorf("target: %w", errNoExistingEndpointEntityAlias)
 		}
 	} else {
-		source, endpointErr = s.lookupExistingEntityAlias(ctx, ref.Relationship.Source)
+		source, endpointErr = s.lookupExistingEndpoint(ctx, ref.Relationship.Source)
 		if endpointErr != nil {
 			return nil, fmt.Errorf("source: %w", endpointErr)
 		}
 		if source == nil {
 			return nil, fmt.Errorf("source: %w", errNoExistingEndpointEntityAlias)
 		}
-		target, endpointErr = s.lookupExistingEntityAlias(ctx, ref.Relationship.Target)
+		target, endpointErr = s.lookupExistingEndpoint(ctx, ref.Relationship.Target)
 		if endpointErr != nil {
 			return nil, fmt.Errorf("target: %w", endpointErr)
 		}
@@ -807,7 +859,7 @@ func (k *knowledgeEntityIdentityLockKeys) addEntity(ref rez.KnowledgeEntityRef) 
 		// uncommitted name and neither would propose the match. Locking on the stem serializes them, so the
 		// later one sees the earlier one's name.
 		if attribute == projections.LinkingAttributeServiceName {
-			if stem := projections.ServiceNameStem(value); stem != "" {
+			if stem := knowledgegraph.ServiceNameStem(value); stem != "" {
 				k.keys = append(k.keys, k.makeKey("service_name_stem", stem))
 			}
 		}

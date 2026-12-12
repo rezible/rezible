@@ -3,6 +3,7 @@
 	import { initSituationsListController } from "./controller.svelte";
 	import Filters from "$features/situations/components/situation-filters/SituationFilters.svelte";
 	import Row from "$features/situations/components/situation-row/SituationRow.svelte";
+	import ReportSituationDialog from "$features/situations/components/report-situation-dialog";
 	import { Button } from "$components/ui/button";
 	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
 	import IntegrationsLink from "$components/common/integrations-link/IntegrationsLink.svelte";
@@ -13,8 +14,12 @@
 
 	const controller = initSituationsListController();
 
-	registerPageDescriptor(() => ({ title: "Situations" }));
+	registerPageDescriptor(() => ({ title: "Situations", pageActions: actions }));
 </script>
+
+{#snippet actions()}
+	<ReportSituationDialog />
+{/snippet}
 
 {#snippet filters()}
 	<Filters
@@ -55,7 +60,7 @@
 				{:else}
 					<EmptyState
 						message={controller.activeStatus.emptyMessage}
-						detail="Situations open from the alerts that connected alert sources send."
+						detail="Situations open from the alerts that connected alert sources send, or when someone reports one."
 					>
 						{#snippet actions()}
 							<IntegrationsLink />

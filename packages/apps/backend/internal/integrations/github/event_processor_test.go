@@ -10,6 +10,7 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/ent/schema/schematypes"
 	"github.com/rezible/rezible/pkg/projections"
 	"github.com/rezible/rezible/test"
 )
@@ -52,29 +53,35 @@ func (s *EventProcessorSuite) processTestEvents(source string, payload any) ent.
 	return normalized
 }
 
-// checkoutPullRequestEvent is pull request 7 of Acme/Checkout, whose default branch is main.
-func checkoutPullRequestEvent(action string, merged bool) github.PullRequestEvent {
+// checkoutPullRequestState is pull request 7 of Acme/Checkout, whose default branch is main, as fetched.
+func checkoutPullRequestState(merged bool) pullRequestStatePayload {
 	pullRequest := &github.PullRequest{
-		Number:    github.Ptr(7),
-		Title:     github.Ptr("Raise checkout timeout"),
-		HTMLURL:   github.Ptr("https://github.com/Acme/Checkout/pull/7"),
-		CreatedAt: &github.Timestamp{Time: testReceivedAt.Add(-time.Hour)},
-		Merged:    github.Ptr(merged),
-		Base:      &github.PullRequestBranch{Ref: github.Ptr("main")},
-		User:      &github.User{Login: github.Ptr("octocat")},
+		Number:       github.Ptr(7),
+		State:        github.Ptr("open"),
+		Title:        github.Ptr("Raise checkout timeout"),
+		HTMLURL:      github.Ptr("https://github.com/Acme/Checkout/pull/7"),
+		Merged:       github.Ptr(merged),
+		Base:         &github.PullRequestBranch{Ref: github.Ptr("main"), SHA: github.Ptr("BASE1")},
+		Head:         &github.PullRequestBranch{Ref: github.Ptr("timeout"), SHA: github.Ptr("HEAD1")},
+		User:         &github.User{Login: github.Ptr("octocat")},
+		ChangedFiles: github.Ptr(1),
 	}
 	if merged {
+		pullRequest.State = github.Ptr("closed")
 		pullRequest.MergedAt = &github.Timestamp{Time: testReceivedAt.Add(-time.Minute)}
 		pullRequest.MergeCommitSHA = github.Ptr("4F1C0D9E8B7A6F5E4D3C2B1A09F8E7D6C5B4A392")
 	}
-	return github.PullRequestEvent{
-		Action: github.Ptr(action),
-		Repo: &github.Repository{
+	return pullRequestStatePayload{
+		Repository: &github.Repository{
 			ID:            github.Ptr(int64(42)),
 			FullName:      github.Ptr("Acme/Checkout"),
 			DefaultBranch: github.Ptr("main"),
 		},
 		PullRequest: pullRequest,
+		FetchedAt:   testReceivedAt,
+		Files: []pullRequestFile{
+			{Filename: "api/timeout.go", Status: "modified", Additions: 3, Deletions: 1},
+		},
 	}
 }
 
@@ -96,72 +103,84 @@ func (s *EventProcessorSuite) TestPushObservesRepositoryByFullName() {
 	s.Require().Equal(checkoutLinkingValues, attrs.Repository.LinkingAttributes)
 }
 
-func (s *EventProcessorSuite) TestPullRequestObservesRepositoryByFullName() {
-	pullRequest := checkoutPullRequestEvent("closed", true)
-
-	encoded := s.processTestEvent(sourcePullEvent, pullRequest)
+func (s *EventProcessorSuite) TestPullRequestStateObservesRepositoryByFullName() {
+	encoded := s.processTestEvent(sourcePullRequestState, checkoutPullRequestState(true))
 
 	var attrs projections.CodeChangeEventAttributes
 	s.Require().NoError(json.Unmarshal(encoded, &attrs))
 	s.Require().Equal(checkoutLinkingValues, attrs.Repository.LinkingAttributes)
 }
 
-func (s *EventProcessorSuite) TestPullRequestMergeIsRecorded() {
-	s.Run("a merge records the merge fields", func() {
-		pullRequest := checkoutPullRequestEvent("closed", true)
-
-		normalized := s.processTestEvents(sourcePullEvent, pullRequest)
-
+func (s *EventProcessorSuite) TestPullRequestStateRecordsProposal() {
+	decode := func(payload pullRequestStatePayload) (*ent.NormalizedEvent, *projections.CodeChangeProposal) {
+		normalized := s.processTestEvents(sourcePullRequestState, payload)
 		s.Require().Len(normalized, 1)
-		event := normalized[0]
-		s.Require().Equal("change:42:pr:7", event.ProviderResourceRef)
-		s.Require().Equal(testReceivedAt.Add(-time.Minute), event.OccurredAt)
-
 		var attrs projections.CodeChangeEventAttributes
-		s.Require().NoError(json.Unmarshal(event.Attributes, &attrs))
-		s.Require().Equal("Raise checkout timeout", attrs.DisplayName)
-		expected := &projections.CodeChangeMerge{
-			MergedAt:          testReceivedAt.Add(-time.Minute),
-			MergeCommitSha:    "4f1c0d9e8b7a6f5e4d3c2b1a09f8e7d6c5b4a392",
-			BaseRef:           "main",
-			IntoDefaultBranch: true,
+		s.Require().NoError(json.Unmarshal(normalized[0].Attributes, &attrs))
+		s.Require().NotNil(attrs.Proposal)
+		return normalized[0], attrs.Proposal
+	}
+
+	s.Run("a merged pull request records its merge", func() {
+		event, proposal := decode(checkoutPullRequestState(true))
+
+		s.Equal("change:42:pr:7", event.ProviderResourceRef)
+		s.Equal(testReceivedAt, event.OccurredAt, "the state is as of its fetch")
+		mergedAt := testReceivedAt.Add(-time.Minute)
+		expected := &projections.CodeChangeProposal{
+			Kind:              projections.ProposalKindPullRequest,
+			State:             projections.ProposalStateMerged,
 			Number:            7,
+			Title:             "Raise checkout timeout",
+			Author:            "octocat",
+			BaseRef:           "main",
+			BaseSha:           "base1",
+			HeadRef:           "timeout",
+			HeadSha:           "head1",
+			IntoDefaultBranch: true,
+			MergeCommitSha:    "4f1c0d9e8b7a6f5e4d3c2b1a09f8e7d6c5b4a392",
+			MergedAt:          &mergedAt,
 			URL:               "https://github.com/Acme/Checkout/pull/7",
-			AuthorLogin:       "octocat",
+			ChangedFiles: schematypes.ChangedFilesSummary{
+				Files:      []schematypes.ChangedFile{{Path: "api/timeout.go", Status: schematypes.ChangedFileModified, Additions: 3, Deletions: 1}},
+				TotalFiles: 1,
+			},
 		}
-		s.Require().Equal(expected, attrs.Merge)
+		s.Equal(expected, proposal)
 	})
 
-	s.Run("a merge into another branch is not into the default branch", func() {
-		pullRequest := checkoutPullRequestEvent("closed", true)
-		pullRequest.PullRequest.Base.Ref = github.Ptr("release-1")
+	s.Run("an open draft into another branch", func() {
+		payload := checkoutPullRequestState(false)
+		payload.PullRequest.Draft = github.Ptr(true)
+		payload.PullRequest.Base.Ref = github.Ptr("release-1")
 
-		encoded := s.processTestEvent(sourcePullEvent, pullRequest)
+		_, proposal := decode(payload)
 
-		var attrs projections.CodeChangeEventAttributes
-		s.Require().NoError(json.Unmarshal(encoded, &attrs))
-		s.Require().Equal("release-1", attrs.Merge.BaseRef)
-		s.Require().False(attrs.Merge.IntoDefaultBranch)
+		s.Equal(projections.ProposalStateOpen, proposal.State)
+		s.True(proposal.IsDraft)
+		s.False(proposal.IntoDefaultBranch)
+		s.Empty(proposal.MergeCommitSha)
+		s.Nil(proposal.MergedAt)
 	})
 
-	notChanges := []struct {
-		name   string
-		action string
-		merged bool
-	}{
-		{name: "opened", action: "opened", merged: false},
-		{name: "edited after merging", action: "edited", merged: true},
-		{name: "closed without merging", action: "closed", merged: false},
-	}
-	for _, tc := range notChanges {
-		s.Run(tc.name+" is not a change", func() {
-			pullRequest := checkoutPullRequestEvent(tc.action, tc.merged)
+	s.Run("closed without merging", func() {
+		payload := checkoutPullRequestState(false)
+		payload.PullRequest.State = github.Ptr("closed")
 
-			normalized := s.processTestEvents(sourcePullEvent, pullRequest)
+		_, proposal := decode(payload)
 
-			s.Require().Empty(normalized)
-		})
-	}
+		s.Equal(projections.ProposalStateClosed, proposal.State)
+	})
+
+	s.Run("more changed files than listed is truncated", func() {
+		payload := checkoutPullRequestState(false)
+		payload.PullRequest.ChangedFiles = github.Ptr(400)
+
+		_, proposal := decode(payload)
+
+		s.Equal(400, proposal.ChangedFiles.TotalFiles)
+		s.True(proposal.ChangedFiles.Truncated)
+	})
 }
 
 func (s *EventProcessorSuite) TestRepositorySyncObservesRepositoryByFullName() {

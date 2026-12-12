@@ -88,13 +88,13 @@ func MakePeriodicIntervalJob[A JobArgs](interval time.Duration, opts *PeriodicJo
 
 var ErrRetryable = errors.New("retryable job failure")
 
-func MarkRetryableError(err error) error {
-	if err == nil {
+func MarkRetryableError(cause error) error {
+	if cause == nil {
 		return ErrRetryable
 	}
-	return fmt.Errorf("%w: %w", ErrRetryable, err)
+	return fmt.Errorf("%w: %w", ErrRetryable, cause)
 }
 
-func IsRetryableError(err error) bool {
-	return errors.Is(err, ErrRetryable)
+func IsRetryableError(cause error) bool {
+	return errors.Is(cause, ErrRetryable)
 }

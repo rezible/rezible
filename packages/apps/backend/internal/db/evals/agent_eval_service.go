@@ -13,7 +13,9 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	agtm "github.com/rezible/rezible/ent/agentmessage"
 	at "github.com/rezible/rezible/ent/agentturn"
+	rezai "github.com/rezible/rezible/pkg/ai"
 	"github.com/rezible/rezible/pkg/execution"
 	"github.com/rezible/rezible/pkg/projections"
 )
@@ -51,6 +53,8 @@ func NewAgentEvalService(
 	observations rez.SituationObservationService,
 	situations rez.SituationService,
 	investigations rez.InvestigationService,
+	learnings rez.OperationalLearningService,
+	extractions rez.LearningExtractionService,
 ) *AgentEvalService {
 	return &AgentEvalService{
 		db:                  db,
@@ -66,6 +70,9 @@ func NewAgentEvalService(
 			observations:   observations,
 			situations:     situations,
 			investigations: investigations,
+			learnings:      learnings,
+			extractions:    extractions,
+			clock:          clock,
 		}),
 	}
 }
@@ -375,12 +382,16 @@ func (r *agentRun) recordTurns(ctx context.Context) error {
 	return failure
 }
 
-// collect records the session's turns, the tokens they used by model, and what the agent produced.
+// collect records the session's turns with the tools each was offered and its tool calls, the tokens they used
+// by model, and what the agent produced.
 func (r *agentRun) collect(ctx context.Context) error {
 	queryTurns := r.service.db.Client(ctx).AgentTurn.Query().
 		Where(at.AgentSessionID(r.sessionID)).
 		Order(ent.Asc(at.FieldSequence)).
-		WithProviderReads()
+		WithProviderReads().
+		WithMessages(func(query *ent.AgentMessageQuery) {
+			query.Order(ent.Asc(agtm.FieldSequence))
+		})
 	turns, turnsErr := queryTurns.All(ctx)
 	if turnsErr != nil {
 		return fmt.Errorf("query turns: %w", turnsErr)
@@ -398,7 +409,13 @@ func (r *agentRun) collect(ctx context.Context) error {
 			Reads:             len(turn.Edges.ProviderReads),
 			ModelCalls:        turn.ModelCalls,
 			PeakInputTokens:   turn.PeakInputTokens,
+			OfferedTools:      append([]string{}, turn.OfferedTools...),
 		}
+		messages := make(turnMessages, len(turn.Edges.Messages))
+		for index, message := range turn.Edges.Messages {
+			messages[index] = rezai.GenkitMessage(message)
+		}
+		recorded.ToolCalls = messages.toolCalls()
 		if turn.FinishedAt != nil {
 			recorded.DurationMilliseconds = turn.FinishedAt.Sub(turn.CreatedAt).Milliseconds()
 		}

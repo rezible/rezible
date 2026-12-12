@@ -64,8 +64,9 @@ type LinkedIncident struct {
 }
 
 // CloseableAt is the earliest time the situation may close given its data, even if already past. It is nil
-// while something without a deadline keeps it open: an unresolved incident, or unfinished evidence in a
-// raised situation. A candidate's age counts from when watching began, not from an old provider start.
+// while something without a deadline keeps it open: an unresolved incident, unfinished evidence in a raised
+// situation, or a person's report, which finishes only when its situation closes. A candidate's age counts from
+// when watching began, not from an old provider start.
 func (in *EvaluationInput) CloseableAt() *time.Time {
 	var latest time.Time
 	for _, incident := range in.Incidents {
@@ -80,7 +81,7 @@ func (in *EvaluationInput) CloseableAt() *time.Time {
 			latest = later(later(latest, *member.Observation.FinishedAt), member.AttachedAt)
 		}
 		closeableAt = latest.Add(SituationQuietPeriod)
-	} else if in.Raised {
+	} else if in.Raised || in.reported() {
 		return nil
 	} else {
 		closeableAt = in.CreatedAt.Add(CandidateMaxAge)
@@ -91,6 +92,14 @@ func (in *EvaluationInput) CloseableAt() *time.Time {
 	return &closeableAt
 }
 
+// reported reports whether a person's report is one of its observations. A merge can move a report into a
+// candidate.
+func (in *EvaluationInput) reported() bool {
+	return slices.ContainsFunc(in.Members, func(member Member) bool {
+		return member.Observation.Ref.Kind() == schematypes.SituationObservationKindHumanReport
+	})
+}
+
 func (in *EvaluationInput) finished() bool {
 	return !slices.ContainsFunc(in.Members, func(member Member) bool {
 		return member.Observation.FinishedAt == nil
@@ -98,16 +107,31 @@ func (in *EvaluationInput) finished() bool {
 }
 
 // CloseReason is why the situation closes automatically. A muted situation is dismissed, even a candidate
-// reaching its maximum age.
+// reaching its maximum age. A raised situation stabilized, unless its observations finished only by a watch
+// reaching its recovery cap unrecovered: it expired, since nothing was seen to recover.
 func (in *EvaluationInput) CloseReason() sit.CloseReason {
 	switch {
 	case in.Muted:
 		return sit.CloseReasonDismissed
-	case !in.Raised:
+	case !in.Raised, in.recoveryUnverified():
 		return sit.CloseReasonExpired
 	default:
 		return sit.CloseReasonStabilized
 	}
+}
+
+// recoveryUnverified reports whether every observation is a watch finding, none recovered, and one went
+// unverified.
+func (in *EvaluationInput) recoveryUnverified() bool {
+	unverified := false
+	for _, member := range in.Members {
+		watch := member.Observation.WatchFinding
+		if watch == nil || watch.Status == schematypes.WatchStatusRecovered {
+			return false
+		}
+		unverified = unverified || watch.Status == schematypes.WatchStatusRecoveryUnverified
+	}
+	return unverified
 }
 
 // JudgmentStands reports whether the latest judgment decides facts with this fingerprint: it judged the same
@@ -201,7 +225,7 @@ func (in *EvaluationInput) NextDeadline() *time.Time {
 
 // priorOutcomes are the prior outcomes of the observation's source; nil without a source or outcomes.
 func (in *EvaluationInput) priorOutcomes(observation rez.SituationObservation) *schematypes.SituationPriorOutcomeFacts {
-	sourceID := observation.SourceID()
+	sourceID := ObservationSourceID(observation.SituationObservationEnvelope)
 	if sourceID == nil {
 		return nil
 	}
@@ -234,7 +258,7 @@ func (in *EvaluationInput) Facts() schematypes.SituationFacts {
 			SituationObservationRef: observation.Ref,
 			Kind:                    kind,
 			Title:                   observation.Title,
-			SourceID:                observation.SourceID(),
+			SourceID:                ObservationSourceID(observation.SituationObservationEnvelope),
 			Seeding:                 Seeds(observation),
 			Attention:               string(observation.Attention),
 			AttentionSetAt:          observation.AttentionSetAt,
@@ -242,6 +266,7 @@ func (in *EvaluationInput) Facts() schematypes.SituationFacts {
 			FinishedAt:              observation.FinishedAt,
 			PriorOutcomes:           in.priorOutcomes(observation),
 			Alert:                   observation.Alert,
+			WatchFinding:            observation.WatchFinding,
 		}
 		if in.Context != nil {
 			observationFacts.EntityIDs = slices.SortedFunc(slices.Values(in.Context.ObservationEntityIDs[observation.Ref]), compareIDs)

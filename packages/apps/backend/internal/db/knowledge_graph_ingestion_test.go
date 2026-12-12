@@ -55,14 +55,20 @@ func (discardedObservationNotices) NotifyStructureChanged(context.Context) error
 	return nil
 }
 
+// mergingChangePoints is the change point service of an ingestion service whose test records no deployment
+// through it. An entity merge only reconciles deployments' rollbacks, which publishes nothing.
+func mergingChangePoints(tdb rez.Database) *ChangePointService {
+	return &ChangePointService{db: tdb}
+}
+
 func (s *KnowledgeGraphIngestionServiceSuite) makeService(tdb rez.Database) *KnowledgeGraphIngestionService {
-	service, serviceErr := NewKnowledgeGraphIngestionService(tdb, discardedObservationNotices{})
+	service, serviceErr := NewKnowledgeGraphIngestionService(tdb, discardedObservationNotices{}, mergingChangePoints(tdb))
 	s.Require().NoError(serviceErr)
 	return service
 }
 
 func (s *KnowledgeGraphIngestionServiceSuite) createEvent(ctx context.Context, tdb rez.Database, resourceRef string, occurredAt time.Time) *ent.NormalizedEvent {
-	event, err := tdb.Client(ctx).NormalizedEvent.Create().
+	event, createErr := tdb.Client(ctx).NormalizedEvent.Create().
 		SetProvider("test").
 		SetProviderNamespace("knowledge-graph-tests").
 		SetProviderResourceRef(resourceRef).
@@ -74,7 +80,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) createEvent(ctx context.Context, t
 		SetReceivedAt(occurredAt).
 		SetAttributes([]byte(`{}`)).
 		Save(ctx)
-	s.Require().NoError(err)
+	s.Require().NoError(createErr)
 	return event
 }
 
@@ -132,8 +138,8 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestKnowledgeSubjectAliasCannotMap
 	}
 	event := s.createEvent(ctx, tdb, "event:shared-resource", evidence.EffectiveAt)
 	s.Require().Error(secondAliasErr)
-	err := service.IngestEvidence(ctx, event, evidence)
-	s.Require().NoError(err)
+	ingestErr := service.IngestEvidence(ctx, event, evidence)
+	s.Require().NoError(ingestErr)
 	evidenceQuery := client.KnowledgeEvidence.Query()
 	s.Equal(1, evidenceQuery.CountX(ctx))
 }

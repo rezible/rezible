@@ -27,6 +27,7 @@ func (s *DocumentsServiceSuite) TestClosedReviewSessionIsReadOnly() {
 	analysis, analysisErr := client.SystemAnalysis.Create().Save(ctx)
 	s.Require().NoError(analysisErr)
 	createIncident := client.Incident.Create().
+		SetSystemAnalysisID(analysis.ID).
 		SetNumber(1).
 		SetTitle("Checkout outage")
 	inc, incidentErr := createIncident.Save(ctx)
@@ -34,7 +35,6 @@ func (s *DocumentsServiceSuite) TestClosedReviewSessionIsReadOnly() {
 	createRetro := client.Retrospective.Create().
 		SetIncidentID(inc.ID).
 		SetDocumentID(doc.ID).
-		SetSystemAnalysisID(analysis.ID).
 		SetState(retrospective.StateDraft)
 	retro, retroErr := createRetro.Save(ctx)
 	s.Require().NoError(retroErr)

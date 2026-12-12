@@ -5,6 +5,7 @@ import type {
 	KnowledgeProposalDecision,
 	KnowledgeProposalEvidence,
 	KnowledgeProposalImplication,
+	KnowledgeProposalMergeImpact,
 	KnowledgeProposalValue,
 } from "$lib/api";
 import { formatTime } from "$lib/time";
@@ -90,6 +91,7 @@ export type ConfirmQuestion = {
 
 export type EntityRowView = {
 	id: string;
+	category: string;
 	displayName: string;
 	values: string[];
 	aliases: AliasView[];
@@ -97,20 +99,13 @@ export type EntityRowView = {
 	possibleMatchProposalId?: string;
 };
 
-/**
- * The label and the decisions a person can make for a proposal in its current status. Only admins can confirm,
- * because confirming can merge entities and can't be undone.
- */
-export function proposalStatusView(
-	status: KnowledgeProposal["attributes"]["status"],
-	canConfirm: boolean
-): ProposalStatusView {
-	const confirm: ProposalAction[] = canConfirm ? ["confirm"] : [];
+/** The label and the decisions any member can make for a proposal in its current status. */
+export function proposalStatusView(status: KnowledgeProposal["attributes"]["status"]): ProposalStatusView {
 	if (status === "pending") {
-		return { label: "Proposed match", tone: "pending", actions: [...confirm, "reject"] };
+		return { label: "Proposed match", tone: "pending", actions: ["confirm", "reject"] };
 	}
 	if (status === "rejected") {
-		return { label: "Rejected", tone: "rejected", actions: confirm };
+		return { label: "Rejected", tone: "rejected", actions: ["confirm"] };
 	}
 	return { label: "Confirmed", tone: "confirmed", actions: [] };
 }
@@ -210,17 +205,13 @@ function sharedEntity(proposal: KnowledgeProposal, now: number): ProposalView["s
 	return { kind: proposal.attributes.kind, aliases: aliasViews(first.aliases, now) };
 }
 
-export function proposalView(
-	proposal: KnowledgeProposal,
-	canConfirm: boolean,
-	now = Date.now()
-): ProposalView {
+export function proposalView(proposal: KnowledgeProposal, now = Date.now()): ProposalView {
 	const attributes = proposal.attributes;
 	const created = formatTime(attributes.createdAt, now);
 	return {
 		id: proposal.id,
 		label: attributes.values.map((value) => value.value).join(" and "),
-		status: proposalStatusView(attributes.status, canConfirm),
+		status: proposalStatusView(attributes.status),
 		values: proposalValueViews(attributes.values, now),
 		sharedEntity: sharedEntity(proposal, now),
 		rationale: rationaleParts(attributes.rationale),
@@ -259,6 +250,36 @@ export function impliedProposalViews(
 	});
 }
 
+export type MergeImpactView = {
+	/** Which entity survives and which becomes a redirect to it. */
+	survivor: string;
+	/** The records that move to the survivor, counted; empty when none do. */
+	moves: string[];
+};
+
+function counted(count: number, singular: string, plural: string): string | undefined {
+	if (count === 0) {
+		return undefined;
+	}
+	if (count === 1) {
+		return `1 ${singular}`;
+	}
+	return `${count} ${plural}`;
+}
+
+/** What confirming a proposal's merge changes, as the confirmation dialog lists it. */
+export function mergeImpactView(impact: KnowledgeProposalMergeImpact): MergeImpactView {
+	const moves = [
+		counted(impact.learningSubjects, "learning about it", "learnings about it"),
+		counted(impact.changeInvolvements, "change link", "change links"),
+	].filter((move): move is string => move !== undefined);
+
+	return {
+		survivor: `${impact.mergedName} becomes part of ${impact.survivorName}.`,
+		moves,
+	};
+}
+
 /** The proposal naming each entity, by entity ID, from a list of pending proposals; the last listed wins. */
 export function possibleMatchesByEntity(proposals: KnowledgeProposal[]): Map<string, string> {
 	const matches = new Map<string, string>();
@@ -286,6 +307,7 @@ export function entityRowView(
 	}
 	return {
 		id: entity.id,
+		category: attributes.category,
 		displayName,
 		values,
 		aliases: aliasViews(attributes.aliases, now),

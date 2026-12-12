@@ -16,11 +16,16 @@ type KnowledgeGraphSubjectState struct {
 	DisplayName string         `json:"display_name,omitempty"`
 	Description string         `json:"description,omitempty"`
 	Properties  map[string]any `json:"properties"`
+	// UnsetDisplayName and UnsetDescription state that the subject has none. A property is unset by stating it
+	// nil. Only evidence sets these; a merged subject state never does.
+	UnsetDisplayName bool `json:"unset_display_name,omitempty"`
+	UnsetDescription bool `json:"unset_description,omitempty"`
 }
 
-// IsEmpty reports whether the state has no display name, description or properties.
+// IsEmpty reports whether the state states nothing.
 func (s KnowledgeGraphSubjectState) IsEmpty() bool {
-	return s.DisplayName == "" && s.Description == "" && len(s.Properties) == 0
+	return s.DisplayName == "" && s.Description == "" && len(s.Properties) == 0 &&
+		!s.UnsetDisplayName && !s.UnsetDescription
 }
 
 // KnowledgeEvidenceKey orders evidence on one alias: by effective time, then event ID. Evidence is unique per
@@ -35,8 +40,8 @@ func (k KnowledgeEvidenceKey) Compare(other KnowledgeEvidenceKey) int {
 	return cmp.Or(k.EffectiveAt.Compare(other.EffectiveAt), bytes.Compare(k.EventID[:], other.EventID[:]))
 }
 
-// KnowledgeStateValue is one field of an alias's state: a value, or a tombstone when Unset, with the key of
-// the evidence that stated it.
+// KnowledgeStateValue is one field of an alias's state: a value, or a tombstone when Unset, with the key of the
+// evidence that stated it.
 type KnowledgeStateValue struct {
 	Value any  `json:"value,omitempty"`
 	Unset bool `json:"unset,omitempty"`

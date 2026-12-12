@@ -31,11 +31,11 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/agentmessage"
-	apr "github.com/rezible/rezible/ent/agentproviderread"
 	asb "github.com/rezible/rezible/ent/agentsessionbinding"
 	at "github.com/rezible/rezible/ent/agentturn"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	"github.com/rezible/rezible/ent/predicate"
+	provread "github.com/rezible/rezible/ent/providerread"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	rezai "github.com/rezible/rezible/pkg/ai"
 	"github.com/rezible/rezible/pkg/errs"
@@ -86,7 +86,7 @@ func (s *AiAgentSessionServiceSuite) newAgentSessionFixture() (context.Context, 
 	}
 }
 
-func (s *AiAgentSessionServiceSuite) createAgentSession(ctx context.Context, tdb rez.Database, input rez.ValidatingInput) *ent.AgentSession {
+func (s *AiAgentSessionServiceSuite) createAgentSession(ctx context.Context, tdb rez.Database, input rez.AiInput) *ent.AgentSession {
 	inputJson, jsonErr := json.Marshal(input)
 	s.Require().NoError(jsonErr)
 
@@ -456,7 +456,7 @@ func (s *AiAgentSessionServiceSuite) TestRequestAgentTurnValidatesInputAndComple
 	inputMsg, inputMsgErr := h.tdb.Client(ctx).AgentTurn.QueryInputMessage(turn).Only(ctx)
 	s.Require().NoError(inputMsgErr)
 	s.Equal(agentmessage.RoleUser, inputMsg.Role)
-	s.Equal("follow up", inputMsg.MakeGenkitMessage().Text())
+	s.Equal("follow up", rezai.GenkitMessage(inputMsg).Text())
 }
 
 func (s *AiAgentSessionServiceSuite) requestBoundTurn(ctx context.Context, h *agentSessionFixture, sessionID uuid.UUID, ref rez.ProviderResourceRef) (*ent.AgentTurn, error) {
@@ -478,7 +478,7 @@ func (s *AiAgentSessionServiceSuite) countSessionTurns(ctx context.Context, h *a
 func (s *AiAgentSessionServiceSuite) turnInputText(ctx context.Context, h *agentSessionFixture, turn *ent.AgentTurn) string {
 	inputMessage, inputErr := h.tdb.Client(ctx).AgentTurn.QueryInputMessage(turn).Only(ctx)
 	s.Require().NoError(inputErr)
-	return inputMessage.MakeGenkitMessage().Text()
+	return rezai.GenkitMessage(inputMessage).Text()
 }
 
 func (s *AiAgentSessionServiceSuite) TestCreateAgentSessionBindsFirstTurn() {
@@ -726,7 +726,7 @@ func (s *AiAgentSessionServiceSuite) TestWorkerPersistsSuccessfulResultAndPublis
 	turnResult := &rez.AiAgentInvocationResult{
 		State: rez.AiAgentTurnState{
 			Messages: []*ai.Message{
-				initialTurn.Edges.Messages[0].MakeGenkitMessage(),
+				rezai.GenkitMessage(initialTurn.Edges.Messages[0]),
 				initialReply,
 				followUpInput,
 				followUpReply,
@@ -781,8 +781,8 @@ func (s *AiAgentSessionServiceSuite) TestWorkerPersistsSuccessfulResultAndPublis
 	turnMsgs, queryMsgsErr := queryTurnMessages.All(ctx)
 	s.Require().NoError(queryMsgsErr)
 	s.Require().Len(turnMsgs, 2)
-	s.Equal("baz", turnMsgs[0].MakeGenkitMessage().Text())
-	s.Equal("done", turnMsgs[1].MakeGenkitMessage().Text())
+	s.Equal("baz", rezai.GenkitMessage(turnMsgs[0]).Text())
+	s.Equal("done", rezai.GenkitMessage(turnMsgs[1]).Text())
 	s.Equal(3, turnMsgs[0].Sequence)
 	s.Equal(4, turnMsgs[1].Sequence)
 
@@ -1113,6 +1113,21 @@ func (s *AiAgentSessionServiceSuite) TestAbortAgentTurnIsIdempotent() {
 	s.Equal(at.StatusAborted, abortedAgain.Status)
 }
 
+func (s *AiAgentSessionServiceSuite) TestRetryAgentTurnRefusesALearningExtractionTurn() {
+	ctx, h := s.newAgentSessionFixture()
+	session := s.createAgentSession(ctx, h.tdb, testAgentInput{})
+	h.tdb.Client(ctx).AgentSession.UpdateOne(session).SetAgentName(rezai.LearningExtractorAgentName).ExecX(ctx)
+	failed := s.createAgentTurn(ctx, h.tdb, session, agentTurnSeed{
+		riverJobID:   811,
+		status:       at.StatusFailed,
+		error:        fmt.Errorf("failed"),
+		finishReason: string(aix.AgentFinishReasonFailed),
+	})
+
+	_, retryErr := h.service.RetryAgentTurn(ctx, failed.ID)
+	s.Require().ErrorIs(retryErr, errs.ErrConflict, "an extraction run decides once for its evidence")
+}
+
 func (s *AiAgentSessionServiceSuite) TestRetryAgentTurnRequeuesSameTurnAndClearsTerminalState() {
 	ctx, h := s.newAgentSessionFixture()
 	session := s.createAgentSession(ctx, h.tdb, testAgentInput{})
@@ -1202,7 +1217,7 @@ func (s *AiAgentSessionServiceSuite) newFailedTurnFixture(ctx context.Context, h
 		worker:   worker,
 		runtime:  runtime,
 		session:  session,
-		history:  []*ai.Message{root.Edges.Messages[0].MakeGenkitMessage(), rootReply},
+		history:  []*ai.Message{rezai.GenkitMessage(root.Edges.Messages[0]), rootReply},
 		turn:     turn,
 		input:    input,
 		toolCall: ai.NewModelMessage(ai.NewToolRequestPart(call)),
@@ -1235,7 +1250,7 @@ func (s *AiAgentSessionServiceSuite) turnMessageTexts(ctx context.Context, tdb r
 	s.Require().NoError(queryErr)
 	texts := make([]string, len(msgs))
 	for i, m := range msgs {
-		msg := m.MakeGenkitMessage()
+		msg := rezai.GenkitMessage(m)
 		texts[i] = string(msg.Role) + ":" + msg.Text()
 		for _, part := range msg.Content {
 			if part.ToolRequest != nil {
@@ -1397,8 +1412,8 @@ func (s *AiAgentSessionServiceSuite) TestTurnEndFailsUnfinishedProviderReads() {
 	service, serviceErr := createService.Save(ctx)
 	s.Require().NoError(serviceErr)
 	integrationID := createTestIntegration(ctx, s.Require(), h.tdb, "installation-1").ID
-	createRead := func(turn *ent.AgentTurn, status apr.Status) *ent.AgentProviderRead {
-		create := h.tdb.Client(ctx).AgentProviderRead.Create().
+	createRead := func(turn *ent.AgentTurn, status provread.Status) *ent.ProviderRead {
+		create := h.tdb.Client(ctx).ProviderRead.Create().
 			SetAgentSessionID(turn.AgentSessionID).
 			SetAgentTurnID(turn.ID).
 			SetToolName(rezai.SearchLogsTool.Name()).
@@ -1410,11 +1425,11 @@ func (s *AiAgentSessionServiceSuite) TestTurnEndFailsUnfinishedProviderReads() {
 		s.Require().NoError(createErr)
 		return read
 	}
-	requireReadStatus := func(read *ent.AgentProviderRead, status apr.Status, turn *ent.AgentTurn) {
-		saved, getErr := h.tdb.Client(ctx).AgentProviderRead.Get(ctx, read.ID)
+	requireReadStatus := func(read *ent.ProviderRead, status provread.Status, turn *ent.AgentTurn) {
+		saved, getErr := h.tdb.Client(ctx).ProviderRead.Get(ctx, read.ID)
 		s.Require().NoError(getErr)
 		s.Equal(status, saved.Status)
-		if status == apr.StatusFailed {
+		if status == provread.StatusFailed {
 			s.Require().NotNil(saved.Error)
 			s.Equal(unfinishedProviderReadError, *saved.Error)
 			s.Require().NotNil(saved.FinishedAt)
@@ -1425,8 +1440,8 @@ func (s *AiAgentSessionServiceSuite) TestTurnEndFailsUnfinishedProviderReads() {
 
 	// A turn cut off by the tool iteration limit fails the reads it left running and keeps those that finished.
 	f := s.newFailedTurnFixture(ctx, h, 961)
-	limitedRunning := createRead(f.turn, apr.StatusRunning)
-	limitedSucceeded := createRead(f.turn, apr.StatusSucceeded)
+	limitedRunning := createRead(f.turn, provread.StatusRunning)
+	limitedSucceeded := createRead(f.turn, provread.StatusSucceeded)
 	limited := &rez.AiAgentInvocationResult{
 		FinishReason: aix.AgentFinishReasonFailed,
 		Error:        status.Errorf(ai.ErrMaxTurnsExceeded, "exceeded maximum tool call iterations (%d)", 1),
@@ -1439,8 +1454,8 @@ func (s *AiAgentSessionServiceSuite) TestTurnEndFailsUnfinishedProviderReads() {
 	limitedTurn, limitedTurnErr := h.tdb.Client(ctx).AgentTurn.Get(ctx, f.turn.ID)
 	s.Require().NoError(limitedTurnErr)
 	s.Require().Equal(at.StatusFailed, limitedTurn.Status)
-	requireReadStatus(limitedRunning, apr.StatusFailed, limitedTurn)
-	requireReadStatus(limitedSucceeded, apr.StatusSucceeded, limitedTurn)
+	requireReadStatus(limitedRunning, provread.StatusFailed, limitedTurn)
+	requireReadStatus(limitedSucceeded, provread.StatusSucceeded, limitedTurn)
 
 	// An aborted turn fails the reads it left running.
 	session := s.createAgentSession(ctx, h.tdb, testAgentInput{})
@@ -1449,14 +1464,14 @@ func (s *AiAgentSessionServiceSuite) TestTurnEndFailsUnfinishedProviderReads() {
 		status:     at.StatusRunning,
 		startedAt:  new(time.Now().UTC()),
 	})
-	abortedRunning := createRead(abortedTurn, apr.StatusRunning)
+	abortedRunning := createRead(abortedTurn, provread.StatusRunning)
 	h.jobs.EXPECT().
 		Cancel(mock.Anything, int64(971)).
 		Return(nil).
 		Once()
 	aborted, abortErr := h.service.AbortAgentTurn(ctx, abortedTurn.ID)
 	s.Require().NoError(abortErr)
-	requireReadStatus(abortedRunning, apr.StatusFailed, aborted)
+	requireReadStatus(abortedRunning, provread.StatusFailed, aborted)
 }
 
 func (s *AiAgentSessionServiceSuite) TestRetryingOlderTurnKeepsSequencesAndHistoryOrder() {
@@ -1546,7 +1561,7 @@ func (s *AiAgentSessionServiceSuite) TestRetryingOlderTurnKeepsSequencesAndHisto
 	s.Require().NoError(listErr)
 	listedTexts := make([]string, len(listed.Data))
 	for i, m := range listed.Data {
-		listedTexts[i] = m.MakeGenkitMessage().Text()
+		listedTexts[i] = rezai.GenkitMessage(m).Text()
 	}
 	s.Equal([]string{"a", "a step", "a reply", "b", "b reply", "c", "c reply"}, listedTexts)
 }
@@ -1617,7 +1632,7 @@ func (s *AiAgentSessionServiceSuite) TestEarlierTurnsLargeToolResultsAreCompacte
 
 	stored, storedErr := h.tdb.Client(ctx).AgentMessage.Get(ctx, rootResults.ID)
 	s.Require().NoError(storedErr)
-	s.Equal(large("read-1"), stored.MakeGenkitMessage().Content[0].ToolResponse.Output, "the earlier turn's stored result is unchanged")
+	s.Equal(large("read-1"), rezai.GenkitMessage(stored).Content[0].ToolResponse.Output, "the earlier turn's stored result is unchanged")
 	s.Equal(
 		[]string{"user:check again", "model:request:logs-2", "tool:response:logs-2", "model:done"},
 		s.turnMessageTexts(ctx, h.tdb, turn),
@@ -1660,15 +1675,15 @@ func (s *AiAgentSessionServiceSuite) TestPruneTranscriptsPastRetention() {
 	service, serviceErr := createService.Save(ctx)
 	s.Require().NoError(serviceErr)
 	integrationID := createTestIntegration(ctx, s.Require(), h.tdb, "installation-1").ID
-	createRead := func(highlight []schematypes.ProviderReadItem) *ent.AgentProviderRead {
-		create := client.AgentProviderRead.Create().
+	createRead := func(highlight []schematypes.ProviderReadItem) *ent.ProviderRead {
+		create := client.ProviderRead.Create().
 			SetAgentSessionID(expired.ID).
 			SetAgentTurnID(expiredTurn.ID).
 			SetToolName(rezai.SearchLogsTool.Name()).
 			SetSubjectEntityID(service.ID).
 			SetIntegrationID(integrationID).
 			SetInput([]byte(`{}`)).
-			SetStatus(apr.StatusSucceeded)
+			SetStatus(provread.StatusSucceeded)
 		if highlight != nil {
 			create.SetHighlight(highlight)
 		}
@@ -1709,11 +1724,11 @@ func (s *AiAgentSessionServiceSuite) TestPruneTranscriptsPastRetention() {
 	keptTurn, keptTurnErr := client.AgentTurn.Get(ctx, expiredTurn.ID)
 	s.Require().NoError(keptTurnErr)
 	s.Equal(1200, keptTurn.InputTokens, "the turn and its usage stay")
-	prunedRead, prunedReadErr := client.AgentProviderRead.Get(ctx, citedRead.ID)
+	prunedRead, prunedReadErr := client.ProviderRead.Get(ctx, citedRead.ID)
 	s.Require().NoError(prunedReadErr)
 	s.Empty(prunedRead.Highlight)
 	s.NotNil(prunedRead.HighlightPrunedAt)
-	keptRead, keptReadErr := client.AgentProviderRead.Get(ctx, uncitedRead.ID)
+	keptRead, keptReadErr := client.ProviderRead.Get(ctx, uncitedRead.ID)
 	s.Require().NoError(keptReadErr)
 	s.Nil(keptRead.HighlightPrunedAt, "a read that cited no items had nothing removed")
 
@@ -1728,7 +1743,12 @@ func (s *AiAgentSessionServiceSuite) TestPruneTranscriptsPastRetention() {
 // recordTurnUsage stores a completed turn of a new session whose attempt started at startedAt and used the
 // tokens. Package tests that need the organization's budget used record agentTokenBudget.
 func recordTurnUsage(ctx context.Context, require *require.Assertions, tdb rez.Database, startedAt time.Time, inputTokens, cachedInputTokens, outputTokens int) {
-	session, sessionErr := tdb.Client(ctx).AgentSession.Create().SetAgentName("test-agent").Save(ctx)
+	recordAgentTurnUsage(ctx, require, tdb, "test-agent", startedAt, inputTokens, cachedInputTokens, outputTokens)
+}
+
+// recordAgentTurnUsage is recordTurnUsage for a session of the named agent.
+func recordAgentTurnUsage(ctx context.Context, require *require.Assertions, tdb rez.Database, agentName string, startedAt time.Time, inputTokens, cachedInputTokens, outputTokens int) {
+	session, sessionErr := tdb.Client(ctx).AgentSession.Create().SetAgentName(agentName).Save(ctx)
 	require.NoError(sessionErr)
 	createTurn := tdb.Client(ctx).AgentTurn.Create().
 		SetAgentSessionID(session.ID).
@@ -1764,7 +1784,7 @@ func (s *AiAgentSessionServiceSuite) TestAgentTokenBudgetCountsThisMonthsTurnsOf
 	s.Equal(1100, budget.UsedTokens, "input, cached part included, and output of this month's turns")
 	s.Equal(monthStart, budget.PeriodStart)
 	s.Equal(monthStart.AddDate(0, 1, 0), budget.ResetsAt)
-	s.False(budget.Exhausted())
+	s.False(rezai.TokenBudgetExhausted(*budget))
 }
 
 func (s *AiAgentSessionServiceSuite) TestAgentWorkIsRefusedAtTheBudget() {
@@ -1821,6 +1841,28 @@ func (s *AiAgentSessionServiceSuite) TestAgentWorkIsRefusedAtTheBudget() {
 		Once()
 	_, otherErr := h.service.CreateAgentSession(otherCtx, rez.CreateAiAgentSessionParams{AgentName: "test-agent", Input: testAgentInput{}})
 	s.NoError(otherErr, "another organization's budget is its own")
+}
+
+func (s *AiAgentSessionServiceSuite) TestNonReactiveAgentIsRefusedAtItsOwnCap() {
+	ctx, h := s.newAgentSessionFixture()
+	recordAgentTurnUsage(ctx, s.Require(), h.tdb, rezai.LearningExtractorAgentName, time.Now(), nonReactiveAgentTokenBudgets[rezai.LearningExtractorAgentName], 0, 0)
+
+	_, refusedErr := h.service.CreateAgentSession(ctx, rez.CreateAiAgentSessionParams{AgentName: rezai.LearningExtractorAgentName, Input: testAgentInput{}})
+	s.ErrorIs(refusedErr, errs.ErrAgentClassTokenBudgetUsed)
+	s.NotErrorIs(refusedErr, errs.ErrAgentTokenBudgetUsed, "the organization's budget is not used")
+
+	h.jobs.EXPECT().
+		Insert(mock.Anything, mock.IsType(jobs.InvokeAgentTurn{}), mock.Anything).
+		Return(makeJobInsertResult(3031), nil).
+		Times(2)
+	for _, agentName := range []string{rezai.InvestigationAgent.Name, rezai.ChatAgent.Name} {
+		_, createErr := h.service.CreateAgentSession(ctx, rez.CreateAiAgentSessionParams{AgentName: agentName, Input: testAgentInput{}})
+		s.NoError(createErr, "%s has its own budget", agentName)
+	}
+
+	recordTurnUsage(ctx, s.Require(), h.tdb, time.Now(), agentTokenBudget, 0, 0)
+	_, investigationErr := h.service.CreateAgentSession(ctx, rez.CreateAiAgentSessionParams{AgentName: rezai.InvestigationAgent.Name, Input: testAgentInput{}})
+	s.ErrorIs(investigationErr, errs.ErrAgentTokenBudgetUsed, "the organization's budget bounds every agent")
 }
 
 func (s *AiAgentSessionServiceSuite) TestTurnRetriedInALaterMonthCountsItsRetry() {
@@ -1914,4 +1956,87 @@ func (s *AiAgentSessionServiceSuite) TestThirdRunningTurnOfAnOrganizationWaits()
 		Return(nil).
 		Once()
 	s.Require().NoError(worker.Work(otherCtx, makeAgentTurnJob(other, 1)), "another organization's turn is not held")
+}
+
+func (s *AiAgentSessionServiceSuite) TestRunningNonReactiveTurnLeavesTheOtherForReactiveAgents() {
+	ctx, h := s.newAgentSessionFixture()
+	runtime := mocks.NewMockAiAgentCatalogue(s.T())
+	worker, workerErr := NewInvokeAgentTurnWorker(rez.AiConfig{}, h.tdb, h.msgs, runtime, nil)
+	s.Require().NoError(workerErr)
+	namedSession := func(agentName string) *ent.AgentSession {
+		session, createErr := h.tdb.Client(ctx).AgentSession.Create().SetAgentName(agentName).Save(ctx)
+		s.Require().NoError(createErr)
+		return session
+	}
+	startedAt := time.Now()
+	s.createAgentTurn(ctx, h.tdb, namedSession(rezai.LearningExtractorAgentName), agentTurnSeed{status: at.StatusRunning, startedAt: &startedAt})
+	extraction := s.createAgentTurn(ctx, h.tdb, namedSession(rezai.LearningExtractorAgentName), agentTurnSeed{riverJobID: 3041, status: at.StatusQueued})
+	investigation := s.createAgentTurn(ctx, h.tdb, namedSession(rezai.InvestigationAgent.Name), agentTurnSeed{riverJobID: 3042, status: at.StatusQueued})
+
+	waitErr := worker.Work(ctx, makeAgentTurnJob(extraction, 1))
+	s.ErrorIs(waitErr, &river.JobSnoozeError{}, "a second non-reactive turn waits")
+	stillQueued, queuedErr := h.service.GetAgentTurn(ctx, extraction.ID)
+	s.Require().NoError(queuedErr)
+	s.Equal(at.StatusQueued, stillQueued.Status)
+
+	runtime.EXPECT().
+		InvokeAgentTurn(mock.Anything, mock.Anything).
+		Return(&rez.AiAgentInvocationResult{Response: ai.NewModelTextMessage("done"), FinishReason: aix.AgentFinishReasonStop}, nil).
+		Once()
+	h.msgs.EXPECT().
+		Publish(mock.Anything, mock.IsType(&rezai.EventOnAgentTurnFinished{})).
+		Return(nil).
+		Once()
+	s.Require().NoError(worker.Work(ctx, makeAgentTurnJob(investigation, 1)))
+	finished, finishedErr := h.service.GetAgentTurn(ctx, investigation.ID)
+	s.Require().NoError(finishedErr)
+	s.Equal(at.StatusCompleted, finished.Status, "the investigation turn runs beside the non-reactive one")
+}
+
+func (s *AiAgentSessionServiceSuite) TestNonReactiveTurnQueuedUnderBudgetIsRefusedWhenClaimedOverIt() {
+	ctx, h := s.newAgentSessionFixture()
+	runtime := mocks.NewMockAiAgentCatalogue(s.T())
+	worker, workerErr := NewInvokeAgentTurnWorker(rez.AiConfig{}, h.tdb, h.msgs, runtime, h.service)
+	s.Require().NoError(workerErr)
+	h.jobs.EXPECT().
+		Insert(mock.Anything, mock.IsType(jobs.InvokeAgentTurn{}), mock.Anything).
+		Return(makeJobInsertResult(3051), nil).
+		Once()
+	params := rez.CreateAiAgentSessionParams{AgentName: rezai.LearningExtractorAgentName, Input: testAgentInput{}}
+	session, createErr := h.service.CreateAgentSession(ctx, params)
+	s.Require().NoError(createErr, "the session is created under its agent's cap")
+	queued, queuedErr := h.service.GetLatestTurnForSession(ctx, session.ID)
+	s.Require().NoError(queuedErr)
+	// Another extraction used the rest of the cap before this turn's claim.
+	recordAgentTurnUsage(ctx, s.Require(), h.tdb, rezai.LearningExtractorAgentName, time.Now(), nonReactiveAgentTokenBudgets[rezai.LearningExtractorAgentName], 0, 0)
+
+	s.Require().NoError(worker.Work(ctx, makeAgentTurnJob(queued, 1)), "the agent is not invoked")
+	refused, refusedErr := h.service.GetAgentTurn(ctx, queued.ID)
+	s.Require().NoError(refusedErr)
+	s.Equal(at.StatusFailed, refused.Status, "another attempt would be refused the same way")
+	s.Equal(rezai.AgentTurnFinishReasonBudget, refused.FinishReason)
+	s.Require().NotNil(refused.Error)
+	s.Equal(errs.ErrAgentClassTokenBudgetUsed.Error(), *refused.Error)
+	s.Zero(refused.InputTokens)
+}
+
+func (s *AiAgentSessionServiceSuite) TestRetriedAttemptKeepsEarlierAttemptsOfferedTools() {
+	ctx, h := s.newAgentSessionFixture()
+	worker, workerErr := NewInvokeAgentTurnWorker(rez.AiConfig{}, h.tdb, h.msgs, nil, h.service)
+	s.Require().NoError(workerErr)
+	turn := s.createAgentTurn(ctx, h.tdb, s.createAgentSession(ctx, h.tdb, testAgentInput{}), agentTurnSeed{status: at.StatusRunning})
+	attempt := func(usage rezai.TurnUsage) {
+		current, getErr := h.tdb.Client(ctx).AgentTurn.Get(ctx, turn.ID)
+		s.Require().NoError(getErr)
+		s.Require().NoError(worker.addAttemptUsage(h.tdb.Client(ctx), current, usage).Exec(ctx))
+	}
+
+	attempt(rezai.TurnUsage{ModelCalls: 1, OfferedTools: []string{"read_entity", "read_signal_metric"}})
+	attempt(rezai.TurnUsage{})
+	attempt(rezai.TurnUsage{ModelCalls: 1, OfferedTools: []string{"publish_investigation_answer", "read_entity"}})
+
+	saved, getErr := h.tdb.Client(ctx).AgentTurn.Get(ctx, turn.ID)
+	s.Require().NoError(getErr)
+	s.Equal([]string{"publish_investigation_answer", "read_entity", "read_signal_metric"}, saved.OfferedTools,
+		"the kept messages' calls stay among the turn's offered tools")
 }

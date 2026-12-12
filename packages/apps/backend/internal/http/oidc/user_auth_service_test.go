@@ -2,8 +2,11 @@ package oidc
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -58,6 +61,113 @@ func TestLogoutDeletesSession(t *testing.T) {
 			require.Len(t, cookies, 1)
 			require.Equal(t, oapi.AppAuthSessionCookieName, cookies[0].Name)
 			require.Negative(t, cookies[0].MaxAge)
+		})
+	}
+}
+
+func newTestLoginProvider(t *testing.T) (*UserAuthProvider, string) {
+	t.Helper()
+	var issuer string
+	oidcServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/.well-known/openid-configuration" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		require.NoError(t, json.NewEncoder(w).Encode(map[string]any{
+			"issuer":                 issuer,
+			"authorization_endpoint": issuer + "/authorize",
+			"token_endpoint":         issuer + "/token",
+			"jwks_uri":               issuer + "/jwks",
+		}))
+	}))
+	t.Cleanup(oidcServer.Close)
+	issuer = oidcServer.URL
+
+	cfg := rez.DefaultConfig()
+	cfg.App.FrontendDomain = "rezible.test"
+	cfg.App.ApiDomain = "api.rezible.test"
+	cfg.HttpServer.Auth.SessionSecret = []byte(strings.Repeat("s", 32))
+	cfg.HttpServer.Auth.Oidc.Issuer = issuer
+	cfg.HttpServer.Auth.Oidc.ClientID = "rezible-client"
+	cfg.HttpServer.Auth.Oidc.ClientSecret = "rezible-secret"
+
+	provider, providerErr := NewUserAuthProvider(cfg, nil, oapi.NewAppAuthSessionCookie("/api"))
+	require.NoError(t, providerErr)
+	return provider, issuer
+}
+
+func TestLoginPreservesSafeReturnToAcrossRetries(t *testing.T) {
+	provider, issuer := newTestLoginProvider(t)
+	handler := provider.MakeAuthHandler()
+	destination := "/system/changes?proposal=11111111-1111-1111-1111-111111111111"
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		request := httptest.NewRequest(http.MethodGet, "/login?return_to="+url.QueryEscape(destination), nil)
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, request)
+
+		require.Equal(t, http.StatusFound, recorder.Code, "attempt %d", attempt)
+		location := recorder.Header().Get("Location")
+		require.True(t, strings.HasPrefix(location, issuer+"/authorize?"), "attempt %d redirects to provider, got %q", attempt, location)
+
+		var flowCookie *http.Cookie
+		for _, cookie := range recorder.Result().Cookies() {
+			if cookie.Name == authFlowCookieName {
+				flowCookie = cookie
+			}
+		}
+		require.NotNil(t, flowCookie, "attempt %d sets auth flow cookie", attempt)
+
+		var state AuthFlowState
+		require.NoError(t, provider.oidc.codec.decode(flowCookie.Value, &state))
+		require.Equal(t, destination, state.ReturnTo, "attempt %d preserves the proposal query parameter", attempt)
+	}
+}
+
+func TestLoginRejectsUnsafeReturnToAtHttpBoundary(t *testing.T) {
+	provider, _ := newTestLoginProvider(t)
+	handler := provider.MakeAuthHandler()
+
+	unsafeDestinations := []string{
+		"//evil.example/path",
+		"///evil.example/path",
+		"/\\evil.example/path",
+		"\\/evil.example",
+		"https://evil.example/system/changes",
+		"javascript:alert(1)",
+		"system/changes",
+		"/\t/evil.example",
+		"/\r\nLocation: https://evil.example",
+		"/api",
+		"/api/",
+		"/api/auth/logout",
+		"/api/v1/proposals",
+		"/API/auth/logout",
+		"/login",
+		"/login/",
+		"/login/callback?code=123",
+		"/login?flow=true",
+		"/system/../api/auth/logout",
+		"/./login",
+		"/%2f/evil.example",
+		"/%5cevil.example",
+		"/api%2fauth/logout",
+		"/%2e%2e/api/auth/logout",
+		"/system//changes",
+	}
+
+	for _, destination := range unsafeDestinations {
+		t.Run(destination, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodGet, "/login?return_to="+url.QueryEscape(destination), nil)
+			recorder := httptest.NewRecorder()
+			handler.ServeHTTP(recorder, request)
+
+			require.Equal(t, http.StatusFound, recorder.Code)
+			require.Equal(t, "/login?error=create_redirect", recorder.Header().Get("Location"))
+			for _, cookie := range recorder.Result().Cookies() {
+				require.NotEqual(t, authFlowCookieName, cookie.Name, "unsafe return_to must not start an auth flow")
+			}
 		})
 	}
 }

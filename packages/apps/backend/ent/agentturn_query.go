@@ -17,12 +17,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/agentartifact"
 	"github.com/rezible/rezible/ent/agentmessage"
-	"github.com/rezible/rezible/ent/agentproviderread"
 	"github.com/rezible/rezible/ent/agentsession"
 	"github.com/rezible/rezible/ent/agentsessionbinding"
 	"github.com/rezible/rezible/ent/agentturn"
 	"github.com/rezible/rezible/ent/internal"
 	"github.com/rezible/rezible/ent/predicate"
+	"github.com/rezible/rezible/ent/providerread"
 	"github.com/rezible/rezible/ent/tenant"
 )
 
@@ -38,7 +38,7 @@ type AgentTurnQuery struct {
 	withInputMessage  *AgentMessageQuery
 	withMessages      *AgentMessageQuery
 	withArtifacts     *AgentArtifactQuery
-	withProviderReads *AgentProviderReadQuery
+	withProviderReads *ProviderReadQuery
 	withBindings      *AgentSessionBindingQuery
 	modifiers         []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
@@ -203,8 +203,8 @@ func (_q *AgentTurnQuery) QueryArtifacts() *AgentArtifactQuery {
 }
 
 // QueryProviderReads chains the current query on the "provider_reads" edge.
-func (_q *AgentTurnQuery) QueryProviderReads() *AgentProviderReadQuery {
-	query := (&AgentProviderReadClient{config: _q.config}).Query()
+func (_q *AgentTurnQuery) QueryProviderReads() *ProviderReadQuery {
+	query := (&ProviderReadClient{config: _q.config}).Query()
 	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
 		if err := _q.prepareQuery(ctx); err != nil {
 			return nil, err
@@ -215,12 +215,12 @@ func (_q *AgentTurnQuery) QueryProviderReads() *AgentProviderReadQuery {
 		}
 		step := sqlgraph.NewStep(
 			sqlgraph.From(agentturn.Table, agentturn.FieldID, selector),
-			sqlgraph.To(agentproviderread.Table, agentproviderread.FieldID),
+			sqlgraph.To(providerread.Table, providerread.FieldID),
 			sqlgraph.Edge(sqlgraph.O2M, false, agentturn.ProviderReadsTable, agentturn.ProviderReadsColumn),
 		)
 		schemaConfig := _q.schemaConfig
-		step.To.Schema = schemaConfig.AgentProviderRead
-		step.Edge.Schema = schemaConfig.AgentProviderRead
+		step.To.Schema = schemaConfig.ProviderRead
+		step.Edge.Schema = schemaConfig.ProviderRead
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
 	}
@@ -515,8 +515,8 @@ func (_q *AgentTurnQuery) WithArtifacts(opts ...func(*AgentArtifactQuery)) *Agen
 
 // WithProviderReads tells the query-builder to eager-load the nodes that are connected to
 // the "provider_reads" edge. The optional arguments are used to configure the query builder of the edge.
-func (_q *AgentTurnQuery) WithProviderReads(opts ...func(*AgentProviderReadQuery)) *AgentTurnQuery {
-	query := (&AgentProviderReadClient{config: _q.config}).Query()
+func (_q *AgentTurnQuery) WithProviderReads(opts ...func(*ProviderReadQuery)) *AgentTurnQuery {
+	query := (&ProviderReadClient{config: _q.config}).Query()
 	for _, opt := range opts {
 		opt(query)
 	}
@@ -686,8 +686,8 @@ func (_q *AgentTurnQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Ag
 	}
 	if query := _q.withProviderReads; query != nil {
 		if err := _q.loadProviderReads(ctx, query, nodes,
-			func(n *AgentTurn) { n.Edges.ProviderReads = []*AgentProviderRead{} },
-			func(n *AgentTurn, e *AgentProviderRead) { n.Edges.ProviderReads = append(n.Edges.ProviderReads, e) }); err != nil {
+			func(n *AgentTurn) { n.Edges.ProviderReads = []*ProviderRead{} },
+			func(n *AgentTurn, e *ProviderRead) { n.Edges.ProviderReads = append(n.Edges.ProviderReads, e) }); err != nil {
 			return nil, err
 		}
 	}
@@ -854,7 +854,7 @@ func (_q *AgentTurnQuery) loadArtifacts(ctx context.Context, query *AgentArtifac
 	}
 	return nil
 }
-func (_q *AgentTurnQuery) loadProviderReads(ctx context.Context, query *AgentProviderReadQuery, nodes []*AgentTurn, init func(*AgentTurn), assign func(*AgentTurn, *AgentProviderRead)) error {
+func (_q *AgentTurnQuery) loadProviderReads(ctx context.Context, query *ProviderReadQuery, nodes []*AgentTurn, init func(*AgentTurn), assign func(*AgentTurn, *ProviderRead)) error {
 	fks := make([]driver.Value, 0, len(nodes))
 	nodeids := make(map[uuid.UUID]*AgentTurn)
 	for i := range nodes {
@@ -865,9 +865,9 @@ func (_q *AgentTurnQuery) loadProviderReads(ctx context.Context, query *AgentPro
 		}
 	}
 	if len(query.ctx.Fields) > 0 {
-		query.ctx.AppendFieldOnce(agentproviderread.FieldAgentTurnID)
+		query.ctx.AppendFieldOnce(providerread.FieldAgentTurnID)
 	}
-	query.Where(predicate.AgentProviderRead(func(s *sql.Selector) {
+	query.Where(predicate.ProviderRead(func(s *sql.Selector) {
 		s.Where(sql.InValues(s.C(agentturn.ProviderReadsColumn), fks...))
 	}))
 	neighbors, err := query.All(ctx)
@@ -876,9 +876,12 @@ func (_q *AgentTurnQuery) loadProviderReads(ctx context.Context, query *AgentPro
 	}
 	for _, n := range neighbors {
 		fk := n.AgentTurnID
-		node, ok := nodeids[fk]
+		if fk == nil {
+			return fmt.Errorf(`foreign-key "agent_turn_id" is nil for node %v`, n.ID)
+		}
+		node, ok := nodeids[*fk]
 		if !ok {
-			return fmt.Errorf(`unexpected referenced foreign-key "agent_turn_id" returned %v for node %v`, fk, n.ID)
+			return fmt.Errorf(`unexpected referenced foreign-key "agent_turn_id" returned %v for node %v`, *fk, n.ID)
 		}
 		assign(node, n)
 	}

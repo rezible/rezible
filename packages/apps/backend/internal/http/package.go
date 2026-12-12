@@ -16,6 +16,7 @@ var Package = do.Package(
 			do.MustInvoke[rez.Config](i),
 			do.MustInvoke[UserAuthProvider](i),
 			do.MustInvoke[oapiv1.API](i),
+			do.MustInvoke[MCPHandler](i),
 			do.MustInvoke[WebhookHandlers](i),
 			do.MustInvoke[HealthCheckFunc](i),
 			do.MustInvoke[ReadyCheckFunc](i),

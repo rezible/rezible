@@ -1,6 +1,8 @@
 <script lang="ts">
 	import ClosedReviewBanner from "../review/ClosedReviewBanner.svelte";
 	import ReviewPanel from "../review/ReviewPanel.svelte";
+	import ReviewDraft from "./review-draft/ReviewDraft.svelte";
+	import FollowUpTasks from "./follow-up-tasks/FollowUpTasks.svelte";
 	import RetrospectiveEmptyState from "../retrospective-empty-state/RetrospectiveEmptyState.svelte";
 	import "./styles.css";
 	import { useIncidentView } from "$features/incidents/views/incident";
@@ -99,19 +101,23 @@
 							</div>
 						</div>
 
-						<aside class="rounded-lg border border-border bg-card p-5">
+						<aside class="flex flex-col gap-6 rounded-lg border border-border bg-card p-5">
 							<ReviewPanel />
-							<h2 class="mt-6 font-semibold">In this report</h2>
-							<nav class="mt-4 flex flex-col gap-3">
-								{#each report.sections as section (section.field)}
-									<a
-										href={`#${section.field}`}
-										class="text-sm text-muted-foreground hover:text-foreground"
-									>
-										{section.title}
-									</a>
-								{/each}
-							</nav>
+							<ReviewDraft />
+							<FollowUpTasks />
+							<div class="flex flex-col gap-4">
+								<h2 class="font-semibold">In this report</h2>
+								<nav class="flex flex-col gap-3">
+									{#each report.sections as section (section.field)}
+										<a
+											href={`#${section.field}`}
+											class="text-sm text-muted-foreground hover:text-foreground"
+										>
+											{section.title}
+										</a>
+									{/each}
+								</nav>
+							</div>
 						</aside>
 					</div>
 				{/if}

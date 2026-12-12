@@ -16,21 +16,43 @@ import (
 	"github.com/rezible/rezible/ent"
 	obsrc "github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/schema/schematypes"
+	sit "github.com/rezible/rezible/ent/situation"
 )
 
 // AlertFactsMaxInstances is the most active instances, with labels, described in an alert observation's facts.
 const AlertFactsMaxInstances = 5
 
+// ObservationSourceID is the ID of the observation source that produced the observation, nil for a one-off
+// observation.
+func ObservationSourceID(envelope rez.SituationObservationEnvelope) *uuid.UUID {
+	if envelope.Source == nil {
+		return nil
+	}
+	return &envelope.Source.ID
+}
+
 // Seeds reports whether the observation may start a candidate: its severity is not info and its source's
-// attention is not join-only.
+// attention is not join-only. A watch finding seeds only while its watch sends notices and still
+// confirms its regression; a finding a correction no longer confirms stays on a situation it joined. A person's
+// report never seeds: its reporter raised its situation, so it is no input to automatic raise reasons, and it
+// cannot be another seeding source for a watch-only observation.
 func Seeds(observation rez.SituationObservation) bool {
+	if observation.Ref.Kind() == schematypes.SituationObservationKindHumanReport {
+		return false
+	}
+	if watch := observation.WatchFinding; watch != nil && (!watch.NoticesEnabled || !watch.Status.Confirmed()) {
+		return false
+	}
 	return observation.Severity != schematypes.SignalSeverityInfo && observation.Attention != obsrc.AttentionLevelJoinOnly
 }
 
 // EligibleAt reports whether the observation may still be placed: it has not finished more than OneHopWindow
 // before now. An observation that resolved but has not finished, such as an episode in its flap grace, is
-// eligible.
+// eligible. A watch finding its watch no longer confirms is not placed.
 func EligibleAt(observation rez.SituationObservation, now time.Time) bool {
+	if watch := observation.WatchFinding; watch != nil && !watch.Status.Confirmed() {
+		return false
+	}
 	return observation.FinishedAt == nil || now.Sub(*observation.FinishedAt) <= OneHopWindow
 }
 
@@ -115,4 +137,9 @@ func ObservedSegments(
 		observed[entityID] = sorted
 	}
 	return observed
+}
+
+// ClosedUnmerged reports whether the situation was closed rather than merged into another.
+func ClosedUnmerged(situation *ent.Situation) bool {
+	return situation.ClosedAt != nil && (situation.CloseReason == nil || *situation.CloseReason != sit.CloseReasonMerged)
 }

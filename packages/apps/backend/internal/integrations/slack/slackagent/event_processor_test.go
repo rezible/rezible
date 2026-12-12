@@ -18,21 +18,21 @@ func TestAppSuite(t *testing.T) {
 }
 
 func (s *AppSuite) TestProcessUserEventUsesNativeUserResourceRef() {
-	events, err := EventProcessor{}.ProcessProviderEvent(context.Background(), rez.ProviderEvent{
+	events, processErr := EventProcessor{}.ProcessProviderEvent(context.Background(), rez.ProviderEvent{
 		ProviderNamespace:   "workspace",
 		ProviderEventSource: sourceUsers,
 		ProviderEventRef:    "event-1",
 		ReceivedAt:          time.Now().UTC(),
 		Attributes:          json.RawMessage(`{"slack_id":"U123","name":"Alice","email":"alice@example.com"}`),
 	})
-	s.Require().NoError(err)
+	s.Require().NoError(processErr)
 	s.Require().Len(events, 1)
 	s.Require().Equal("U123", events[0].ProviderResourceRef)
 	s.Require().Equal(projections.KindUser, events[0].Kind)
 }
 
 func (s *AppSuite) TestProcessTeamMembershipEventUsesTypedResourceRef() {
-	events, err := EventProcessor{}.ProcessProviderEvent(context.Background(), rez.ProviderEvent{
+	events, processErr := EventProcessor{}.ProcessProviderEvent(context.Background(), rez.ProviderEvent{
 		ProviderNamespace:   "workspace",
 		ProviderEventSource: sourceTeamMemberships,
 		ProviderEventRef:    "event-1",
@@ -42,7 +42,7 @@ func (s *AppSuite) TestProcessTeamMembershipEventUsesTypedResourceRef() {
 			"user":{"slack_id":"U123","name":"Alice","email":"alice@example.com"}
 		}`),
 	})
-	s.Require().NoError(err)
+	s.Require().NoError(processErr)
 	s.Require().Len(events, 1)
 	s.Require().Equal("membership:S123:U123", events[0].ProviderResourceRef)
 	s.Require().Equal(projections.KindTeamMembership, events[0].Kind)

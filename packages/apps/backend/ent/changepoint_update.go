@@ -12,8 +12,10 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
+	"github.com/rezible/rezible/ent/changelink"
 	"github.com/rezible/rezible/ent/changepoint"
 	"github.com/rezible/rezible/ent/changepointinvolvement"
+	"github.com/rezible/rezible/ent/deploymentchangedetails"
 	"github.com/rezible/rezible/ent/internal"
 	"github.com/rezible/rezible/ent/normalizedevent"
 	"github.com/rezible/rezible/ent/predicate"
@@ -81,6 +83,60 @@ func (_u *ChangePointUpdate) SetNillableLatestEventID(v *uuid.UUID) *ChangePoint
 	return _u
 }
 
+// SetFirstObservedAt sets the "first_observed_at" field.
+func (_u *ChangePointUpdate) SetFirstObservedAt(v time.Time) *ChangePointUpdate {
+	_u.mutation.SetFirstObservedAt(v)
+	return _u
+}
+
+// SetNillableFirstObservedAt sets the "first_observed_at" field if the given value is not nil.
+func (_u *ChangePointUpdate) SetNillableFirstObservedAt(v *time.Time) *ChangePointUpdate {
+	if v != nil {
+		_u.SetFirstObservedAt(*v)
+	}
+	return _u
+}
+
+// SetEffectiveAt sets the "effective_at" field.
+func (_u *ChangePointUpdate) SetEffectiveAt(v time.Time) *ChangePointUpdate {
+	_u.mutation.SetEffectiveAt(v)
+	return _u
+}
+
+// SetNillableEffectiveAt sets the "effective_at" field if the given value is not nil.
+func (_u *ChangePointUpdate) SetNillableEffectiveAt(v *time.Time) *ChangePointUpdate {
+	if v != nil {
+		_u.SetEffectiveAt(*v)
+	}
+	return _u
+}
+
+// ClearEffectiveAt clears the value of the "effective_at" field.
+func (_u *ChangePointUpdate) ClearEffectiveAt() *ChangePointUpdate {
+	_u.mutation.ClearEffectiveAt()
+	return _u
+}
+
+// SetExternalURL sets the "external_url" field.
+func (_u *ChangePointUpdate) SetExternalURL(v string) *ChangePointUpdate {
+	_u.mutation.SetExternalURL(v)
+	return _u
+}
+
+// SetNillableExternalURL sets the "external_url" field if the given value is not nil.
+func (_u *ChangePointUpdate) SetNillableExternalURL(v *string) *ChangePointUpdate {
+	if v != nil {
+		_u.SetExternalURL(*v)
+	}
+	return _u
+}
+
+// ClearExternalURL clears the value of the "external_url" field.
+func (_u *ChangePointUpdate) ClearExternalURL() *ChangePointUpdate {
+	_u.mutation.ClearExternalURL()
+	return _u
+}
+
 // SetLatestEvent sets the "latest_event" edge to the NormalizedEvent entity.
 func (_u *ChangePointUpdate) SetLatestEvent(v *NormalizedEvent) *ChangePointUpdate {
 	return _u.SetLatestEventID(v.ID)
@@ -99,6 +155,40 @@ func (_u *ChangePointUpdate) AddInvolvement(v ...*ChangePointInvolvement) *Chang
 		ids[i] = v[i].ID
 	}
 	return _u.AddInvolvementIDs(ids...)
+}
+
+// SetDeploymentDetailsID sets the "deployment_details" edge to the DeploymentChangeDetails entity by ID.
+func (_u *ChangePointUpdate) SetDeploymentDetailsID(id uuid.UUID) *ChangePointUpdate {
+	_u.mutation.SetDeploymentDetailsID(id)
+	return _u
+}
+
+// SetNillableDeploymentDetailsID sets the "deployment_details" edge to the DeploymentChangeDetails entity by ID if the given value is not nil.
+func (_u *ChangePointUpdate) SetNillableDeploymentDetailsID(id *uuid.UUID) *ChangePointUpdate {
+	if id != nil {
+		_u = _u.SetDeploymentDetailsID(*id)
+	}
+	return _u
+}
+
+// SetDeploymentDetails sets the "deployment_details" edge to the DeploymentChangeDetails entity.
+func (_u *ChangePointUpdate) SetDeploymentDetails(v *DeploymentChangeDetails) *ChangePointUpdate {
+	return _u.SetDeploymentDetailsID(v.ID)
+}
+
+// AddChangeLinkIDs adds the "change_links" edge to the ChangeLink entity by IDs.
+func (_u *ChangePointUpdate) AddChangeLinkIDs(ids ...uuid.UUID) *ChangePointUpdate {
+	_u.mutation.AddChangeLinkIDs(ids...)
+	return _u
+}
+
+// AddChangeLinks adds the "change_links" edges to the ChangeLink entity.
+func (_u *ChangePointUpdate) AddChangeLinks(v ...*ChangeLink) *ChangePointUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddChangeLinkIDs(ids...)
 }
 
 // Mutation returns the ChangePointMutation object of the builder.
@@ -131,6 +221,33 @@ func (_u *ChangePointUpdate) RemoveInvolvement(v ...*ChangePointInvolvement) *Ch
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveInvolvementIDs(ids...)
+}
+
+// ClearDeploymentDetails clears the "deployment_details" edge to the DeploymentChangeDetails entity.
+func (_u *ChangePointUpdate) ClearDeploymentDetails() *ChangePointUpdate {
+	_u.mutation.ClearDeploymentDetails()
+	return _u
+}
+
+// ClearChangeLinks clears all "change_links" edges to the ChangeLink entity.
+func (_u *ChangePointUpdate) ClearChangeLinks() *ChangePointUpdate {
+	_u.mutation.ClearChangeLinks()
+	return _u
+}
+
+// RemoveChangeLinkIDs removes the "change_links" edge to ChangeLink entities by IDs.
+func (_u *ChangePointUpdate) RemoveChangeLinkIDs(ids ...uuid.UUID) *ChangePointUpdate {
+	_u.mutation.RemoveChangeLinkIDs(ids...)
+	return _u
+}
+
+// RemoveChangeLinks removes "change_links" edges to ChangeLink entities.
+func (_u *ChangePointUpdate) RemoveChangeLinks(v ...*ChangeLink) *ChangePointUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveChangeLinkIDs(ids...)
 }
 
 // Save executes the query and returns the number of nodes affected by the update operation.
@@ -183,6 +300,9 @@ func (_u *ChangePointUpdate) check() error {
 	if _u.mutation.LatestEventCleared() && len(_u.mutation.LatestEventIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "ChangePoint.latest_event"`)
 	}
+	if _u.mutation.EnvironmentCleared() && len(_u.mutation.EnvironmentIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "ChangePoint.environment"`)
+	}
 	return nil
 }
 
@@ -212,6 +332,21 @@ func (_u *ChangePointUpdate) sqlSave(ctx context.Context) (_node int, err error)
 	}
 	if value, ok := _u.mutation.OccurredAt(); ok {
 		_spec.SetField(changepoint.FieldOccurredAt, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.FirstObservedAt(); ok {
+		_spec.SetField(changepoint.FieldFirstObservedAt, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.EffectiveAt(); ok {
+		_spec.SetField(changepoint.FieldEffectiveAt, field.TypeTime, value)
+	}
+	if _u.mutation.EffectiveAtCleared() {
+		_spec.ClearField(changepoint.FieldEffectiveAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.ExternalURL(); ok {
+		_spec.SetField(changepoint.FieldExternalURL, field.TypeString, value)
+	}
+	if _u.mutation.ExternalURLCleared() {
+		_spec.ClearField(changepoint.FieldExternalURL, field.TypeString)
 	}
 	if _u.mutation.LatestEventCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -287,6 +422,85 @@ func (_u *ChangePointUpdate) sqlSave(ctx context.Context) (_node int, err error)
 			},
 		}
 		edge.Schema = _u.schemaConfig.ChangePointInvolvement
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.DeploymentDetailsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   changepoint.DeploymentDetailsTable,
+			Columns: []string{changepoint.DeploymentDetailsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(deploymentchangedetails.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.DeploymentChangeDetails
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.DeploymentDetailsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   changepoint.DeploymentDetailsTable,
+			Columns: []string{changepoint.DeploymentDetailsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(deploymentchangedetails.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.DeploymentChangeDetails
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.ChangeLinksCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   changepoint.ChangeLinksTable,
+			Columns: []string{changepoint.ChangeLinksColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(changelink.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.ChangeLink
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedChangeLinksIDs(); len(nodes) > 0 && !_u.mutation.ChangeLinksCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   changepoint.ChangeLinksTable,
+			Columns: []string{changepoint.ChangeLinksColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(changelink.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.ChangeLink
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ChangeLinksIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   changepoint.ChangeLinksTable,
+			Columns: []string{changepoint.ChangeLinksColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(changelink.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.ChangeLink
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
@@ -364,6 +578,60 @@ func (_u *ChangePointUpdateOne) SetNillableLatestEventID(v *uuid.UUID) *ChangePo
 	return _u
 }
 
+// SetFirstObservedAt sets the "first_observed_at" field.
+func (_u *ChangePointUpdateOne) SetFirstObservedAt(v time.Time) *ChangePointUpdateOne {
+	_u.mutation.SetFirstObservedAt(v)
+	return _u
+}
+
+// SetNillableFirstObservedAt sets the "first_observed_at" field if the given value is not nil.
+func (_u *ChangePointUpdateOne) SetNillableFirstObservedAt(v *time.Time) *ChangePointUpdateOne {
+	if v != nil {
+		_u.SetFirstObservedAt(*v)
+	}
+	return _u
+}
+
+// SetEffectiveAt sets the "effective_at" field.
+func (_u *ChangePointUpdateOne) SetEffectiveAt(v time.Time) *ChangePointUpdateOne {
+	_u.mutation.SetEffectiveAt(v)
+	return _u
+}
+
+// SetNillableEffectiveAt sets the "effective_at" field if the given value is not nil.
+func (_u *ChangePointUpdateOne) SetNillableEffectiveAt(v *time.Time) *ChangePointUpdateOne {
+	if v != nil {
+		_u.SetEffectiveAt(*v)
+	}
+	return _u
+}
+
+// ClearEffectiveAt clears the value of the "effective_at" field.
+func (_u *ChangePointUpdateOne) ClearEffectiveAt() *ChangePointUpdateOne {
+	_u.mutation.ClearEffectiveAt()
+	return _u
+}
+
+// SetExternalURL sets the "external_url" field.
+func (_u *ChangePointUpdateOne) SetExternalURL(v string) *ChangePointUpdateOne {
+	_u.mutation.SetExternalURL(v)
+	return _u
+}
+
+// SetNillableExternalURL sets the "external_url" field if the given value is not nil.
+func (_u *ChangePointUpdateOne) SetNillableExternalURL(v *string) *ChangePointUpdateOne {
+	if v != nil {
+		_u.SetExternalURL(*v)
+	}
+	return _u
+}
+
+// ClearExternalURL clears the value of the "external_url" field.
+func (_u *ChangePointUpdateOne) ClearExternalURL() *ChangePointUpdateOne {
+	_u.mutation.ClearExternalURL()
+	return _u
+}
+
 // SetLatestEvent sets the "latest_event" edge to the NormalizedEvent entity.
 func (_u *ChangePointUpdateOne) SetLatestEvent(v *NormalizedEvent) *ChangePointUpdateOne {
 	return _u.SetLatestEventID(v.ID)
@@ -382,6 +650,40 @@ func (_u *ChangePointUpdateOne) AddInvolvement(v ...*ChangePointInvolvement) *Ch
 		ids[i] = v[i].ID
 	}
 	return _u.AddInvolvementIDs(ids...)
+}
+
+// SetDeploymentDetailsID sets the "deployment_details" edge to the DeploymentChangeDetails entity by ID.
+func (_u *ChangePointUpdateOne) SetDeploymentDetailsID(id uuid.UUID) *ChangePointUpdateOne {
+	_u.mutation.SetDeploymentDetailsID(id)
+	return _u
+}
+
+// SetNillableDeploymentDetailsID sets the "deployment_details" edge to the DeploymentChangeDetails entity by ID if the given value is not nil.
+func (_u *ChangePointUpdateOne) SetNillableDeploymentDetailsID(id *uuid.UUID) *ChangePointUpdateOne {
+	if id != nil {
+		_u = _u.SetDeploymentDetailsID(*id)
+	}
+	return _u
+}
+
+// SetDeploymentDetails sets the "deployment_details" edge to the DeploymentChangeDetails entity.
+func (_u *ChangePointUpdateOne) SetDeploymentDetails(v *DeploymentChangeDetails) *ChangePointUpdateOne {
+	return _u.SetDeploymentDetailsID(v.ID)
+}
+
+// AddChangeLinkIDs adds the "change_links" edge to the ChangeLink entity by IDs.
+func (_u *ChangePointUpdateOne) AddChangeLinkIDs(ids ...uuid.UUID) *ChangePointUpdateOne {
+	_u.mutation.AddChangeLinkIDs(ids...)
+	return _u
+}
+
+// AddChangeLinks adds the "change_links" edges to the ChangeLink entity.
+func (_u *ChangePointUpdateOne) AddChangeLinks(v ...*ChangeLink) *ChangePointUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddChangeLinkIDs(ids...)
 }
 
 // Mutation returns the ChangePointMutation object of the builder.
@@ -414,6 +716,33 @@ func (_u *ChangePointUpdateOne) RemoveInvolvement(v ...*ChangePointInvolvement) 
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveInvolvementIDs(ids...)
+}
+
+// ClearDeploymentDetails clears the "deployment_details" edge to the DeploymentChangeDetails entity.
+func (_u *ChangePointUpdateOne) ClearDeploymentDetails() *ChangePointUpdateOne {
+	_u.mutation.ClearDeploymentDetails()
+	return _u
+}
+
+// ClearChangeLinks clears all "change_links" edges to the ChangeLink entity.
+func (_u *ChangePointUpdateOne) ClearChangeLinks() *ChangePointUpdateOne {
+	_u.mutation.ClearChangeLinks()
+	return _u
+}
+
+// RemoveChangeLinkIDs removes the "change_links" edge to ChangeLink entities by IDs.
+func (_u *ChangePointUpdateOne) RemoveChangeLinkIDs(ids ...uuid.UUID) *ChangePointUpdateOne {
+	_u.mutation.RemoveChangeLinkIDs(ids...)
+	return _u
+}
+
+// RemoveChangeLinks removes "change_links" edges to ChangeLink entities.
+func (_u *ChangePointUpdateOne) RemoveChangeLinks(v ...*ChangeLink) *ChangePointUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveChangeLinkIDs(ids...)
 }
 
 // Where appends a list predicates to the ChangePointUpdate builder.
@@ -479,6 +808,9 @@ func (_u *ChangePointUpdateOne) check() error {
 	if _u.mutation.LatestEventCleared() && len(_u.mutation.LatestEventIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "ChangePoint.latest_event"`)
 	}
+	if _u.mutation.EnvironmentCleared() && len(_u.mutation.EnvironmentIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "ChangePoint.environment"`)
+	}
 	return nil
 }
 
@@ -525,6 +857,21 @@ func (_u *ChangePointUpdateOne) sqlSave(ctx context.Context) (_node *ChangePoint
 	}
 	if value, ok := _u.mutation.OccurredAt(); ok {
 		_spec.SetField(changepoint.FieldOccurredAt, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.FirstObservedAt(); ok {
+		_spec.SetField(changepoint.FieldFirstObservedAt, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.EffectiveAt(); ok {
+		_spec.SetField(changepoint.FieldEffectiveAt, field.TypeTime, value)
+	}
+	if _u.mutation.EffectiveAtCleared() {
+		_spec.ClearField(changepoint.FieldEffectiveAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.ExternalURL(); ok {
+		_spec.SetField(changepoint.FieldExternalURL, field.TypeString, value)
+	}
+	if _u.mutation.ExternalURLCleared() {
+		_spec.ClearField(changepoint.FieldExternalURL, field.TypeString)
 	}
 	if _u.mutation.LatestEventCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -600,6 +947,85 @@ func (_u *ChangePointUpdateOne) sqlSave(ctx context.Context) (_node *ChangePoint
 			},
 		}
 		edge.Schema = _u.schemaConfig.ChangePointInvolvement
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.DeploymentDetailsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   changepoint.DeploymentDetailsTable,
+			Columns: []string{changepoint.DeploymentDetailsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(deploymentchangedetails.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.DeploymentChangeDetails
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.DeploymentDetailsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   changepoint.DeploymentDetailsTable,
+			Columns: []string{changepoint.DeploymentDetailsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(deploymentchangedetails.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.DeploymentChangeDetails
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.ChangeLinksCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   changepoint.ChangeLinksTable,
+			Columns: []string{changepoint.ChangeLinksColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(changelink.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.ChangeLink
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedChangeLinksIDs(); len(nodes) > 0 && !_u.mutation.ChangeLinksCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   changepoint.ChangeLinksTable,
+			Columns: []string{changepoint.ChangeLinksColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(changelink.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.ChangeLink
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ChangeLinksIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   changepoint.ChangeLinksTable,
+			Columns: []string{changepoint.ChangeLinksColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(changelink.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.ChangeLink
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}

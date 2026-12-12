@@ -16,11 +16,13 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/alertepisode"
+	"github.com/rezible/rezible/ent/humanreport"
 	"github.com/rezible/rezible/ent/internal"
 	"github.com/rezible/rezible/ent/observationscope"
 	"github.com/rezible/rezible/ent/observationscopeentity"
 	"github.com/rezible/rezible/ent/predicate"
 	"github.com/rezible/rezible/ent/tenant"
+	"github.com/rezible/rezible/ent/watchfinding"
 )
 
 // ObservationScopeQuery is the builder for querying ObservationScope entities.
@@ -32,6 +34,8 @@ type ObservationScopeQuery struct {
 	predicates       []predicate.ObservationScope
 	withTenant       *TenantQuery
 	withAlertEpisode *AlertEpisodeQuery
+	withWatchFinding *WatchFindingQuery
+	withHumanReport  *HumanReportQuery
 	withEntities     *ObservationScopeEntityQuery
 	modifiers        []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
@@ -113,6 +117,56 @@ func (_q *ObservationScopeQuery) QueryAlertEpisode() *AlertEpisodeQuery {
 		)
 		schemaConfig := _q.schemaConfig
 		step.To.Schema = schemaConfig.AlertEpisode
+		step.Edge.Schema = schemaConfig.ObservationScope
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryWatchFinding chains the current query on the "watch_finding" edge.
+func (_q *ObservationScopeQuery) QueryWatchFinding() *WatchFindingQuery {
+	query := (&WatchFindingClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(observationscope.Table, observationscope.FieldID, selector),
+			sqlgraph.To(watchfinding.Table, watchfinding.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, true, observationscope.WatchFindingTable, observationscope.WatchFindingColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.WatchFinding
+		step.Edge.Schema = schemaConfig.ObservationScope
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryHumanReport chains the current query on the "human_report" edge.
+func (_q *ObservationScopeQuery) QueryHumanReport() *HumanReportQuery {
+	query := (&HumanReportClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(observationscope.Table, observationscope.FieldID, selector),
+			sqlgraph.To(humanreport.Table, humanreport.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, true, observationscope.HumanReportTable, observationscope.HumanReportColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.HumanReport
 		step.Edge.Schema = schemaConfig.ObservationScope
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -339,6 +393,8 @@ func (_q *ObservationScopeQuery) Clone() *ObservationScopeQuery {
 		predicates:       append([]predicate.ObservationScope{}, _q.predicates...),
 		withTenant:       _q.withTenant.Clone(),
 		withAlertEpisode: _q.withAlertEpisode.Clone(),
+		withWatchFinding: _q.withWatchFinding.Clone(),
+		withHumanReport:  _q.withHumanReport.Clone(),
 		withEntities:     _q.withEntities.Clone(),
 		// clone intermediate query.
 		sql:       _q.sql.Clone(),
@@ -366,6 +422,28 @@ func (_q *ObservationScopeQuery) WithAlertEpisode(opts ...func(*AlertEpisodeQuer
 		opt(query)
 	}
 	_q.withAlertEpisode = query
+	return _q
+}
+
+// WithWatchFinding tells the query-builder to eager-load the nodes that are connected to
+// the "watch_finding" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *ObservationScopeQuery) WithWatchFinding(opts ...func(*WatchFindingQuery)) *ObservationScopeQuery {
+	query := (&WatchFindingClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withWatchFinding = query
+	return _q
+}
+
+// WithHumanReport tells the query-builder to eager-load the nodes that are connected to
+// the "human_report" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *ObservationScopeQuery) WithHumanReport(opts ...func(*HumanReportQuery)) *ObservationScopeQuery {
+	query := (&HumanReportClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withHumanReport = query
 	return _q
 }
 
@@ -464,9 +542,11 @@ func (_q *ObservationScopeQuery) sqlAll(ctx context.Context, hooks ...queryHook)
 	var (
 		nodes       = []*ObservationScope{}
 		_spec       = _q.querySpec()
-		loadedTypes = [3]bool{
+		loadedTypes = [5]bool{
 			_q.withTenant != nil,
 			_q.withAlertEpisode != nil,
+			_q.withWatchFinding != nil,
+			_q.withHumanReport != nil,
 			_q.withEntities != nil,
 		}
 	)
@@ -502,6 +582,18 @@ func (_q *ObservationScopeQuery) sqlAll(ctx context.Context, hooks ...queryHook)
 	if query := _q.withAlertEpisode; query != nil {
 		if err := _q.loadAlertEpisode(ctx, query, nodes, nil,
 			func(n *ObservationScope, e *AlertEpisode) { n.Edges.AlertEpisode = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withWatchFinding; query != nil {
+		if err := _q.loadWatchFinding(ctx, query, nodes, nil,
+			func(n *ObservationScope, e *WatchFinding) { n.Edges.WatchFinding = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withHumanReport; query != nil {
+		if err := _q.loadHumanReport(ctx, query, nodes, nil,
+			func(n *ObservationScope, e *HumanReport) { n.Edges.HumanReport = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -576,6 +668,70 @@ func (_q *ObservationScopeQuery) loadAlertEpisode(ctx context.Context, query *Al
 	}
 	return nil
 }
+func (_q *ObservationScopeQuery) loadWatchFinding(ctx context.Context, query *WatchFindingQuery, nodes []*ObservationScope, init func(*ObservationScope), assign func(*ObservationScope, *WatchFinding)) error {
+	ids := make([]uuid.UUID, 0, len(nodes))
+	nodeids := make(map[uuid.UUID][]*ObservationScope)
+	for i := range nodes {
+		if nodes[i].WatchFindingID == nil {
+			continue
+		}
+		fk := *nodes[i].WatchFindingID
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(watchfinding.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "watch_finding_id" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
+func (_q *ObservationScopeQuery) loadHumanReport(ctx context.Context, query *HumanReportQuery, nodes []*ObservationScope, init func(*ObservationScope), assign func(*ObservationScope, *HumanReport)) error {
+	ids := make([]uuid.UUID, 0, len(nodes))
+	nodeids := make(map[uuid.UUID][]*ObservationScope)
+	for i := range nodes {
+		if nodes[i].HumanReportID == nil {
+			continue
+		}
+		fk := *nodes[i].HumanReportID
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(humanreport.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "human_report_id" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
 func (_q *ObservationScopeQuery) loadEntities(ctx context.Context, query *ObservationScopeEntityQuery, nodes []*ObservationScope, init func(*ObservationScope), assign func(*ObservationScope, *ObservationScopeEntity)) error {
 	fks := make([]driver.Value, 0, len(nodes))
 	nodeids := make(map[uuid.UUID]*ObservationScope)
@@ -642,6 +798,12 @@ func (_q *ObservationScopeQuery) querySpec() *sqlgraph.QuerySpec {
 		}
 		if _q.withAlertEpisode != nil {
 			_spec.Node.AddColumnOnce(observationscope.FieldAlertEpisodeID)
+		}
+		if _q.withWatchFinding != nil {
+			_spec.Node.AddColumnOnce(observationscope.FieldWatchFindingID)
+		}
+		if _q.withHumanReport != nil {
+			_spec.Node.AddColumnOnce(observationscope.FieldHumanReportID)
 		}
 	}
 	if ps := _q.predicates; len(ps) > 0 {

@@ -6,11 +6,14 @@ import {
 	getIncidentMetadataOptions,
 	getIncidentOptions,
 	getSituationQueryKey,
+	listEnvironmentsOptions,
 	listIncidentsQueryKey,
+	listKnowledgeGraphEntitiesOptions,
 	type ApiError,
 	type Incident,
 	type SituationSummary,
 } from "$lib/api";
+import { defaultReportEnvironmentId } from "$features/situations/lib/report";
 import { useUserSessionState } from "$lib/user-session.svelte";
 import { createMutation, createQueries, createQuery, useQueryClient } from "@tanstack/svelte-query";
 import { Context } from "runed";
@@ -25,6 +28,8 @@ import {
 const DECLARE_PARAM = "declare";
 
 export type ExistingIncident = { title: string; href: string };
+
+type ServiceOption = { id: string; name: string };
 
 export const declareSituationFrom = (situation: SituationSummary): DeclareSituation => ({
 	id: situation.id,
@@ -63,6 +68,53 @@ export class IncidentCreateDialogController {
 	private linkedIncidentQueries = createQueries(() => ({
 		queries: this.linkedIncidentIds.map((id) => getIncidentOptions({ path: { id } })),
 	}));
+
+	/** Without a linked situation, the declaration reports one in this environment, about this service. */
+	reportsSituation = $derived(this.form.situations.length === 0);
+	// The environment the declarer picked, empty when they cleared it; undefined until they pick.
+	private pickedEnvironmentId = $state<string>();
+	private environmentsQuery = createQuery(() => ({
+		...listEnvironmentsOptions(),
+		enabled: this.open && this.reportsSituation,
+	}));
+	environments = $derived(this.environmentsQuery.data?.data ?? []);
+	environmentId = $derived(this.pickedEnvironmentId ?? defaultReportEnvironmentId(this.environments));
+	serviceId = $state("");
+	// Services are found by name, since a tenant can have more than one page of them.
+	serviceSearch = $state("");
+	private servicesQuery = createQuery(() => ({
+		...listKnowledgeGraphEntitiesOptions({
+			query: {
+				category: ["container"],
+				kind: ["service"],
+				search: this.serviceSearch.trim() || undefined,
+				pageSize: 50,
+			},
+		}),
+		enabled: this.open && this.reportsSituation,
+	}));
+	// The picked service stays selectable when the search no longer finds it.
+	private pickedService = $state<ServiceOption>();
+	serviceOptions = $derived.by(() => {
+		const options: ServiceOption[] = [];
+		for (const service of this.servicesQuery.data?.data ?? []) {
+			options.push({ id: service.id, name: service.attributes.displayName });
+		}
+		const picked = this.pickedService;
+		if (picked && !options.some((option) => option.id === picked.id)) {
+			options.unshift(picked);
+		}
+		return options;
+	});
+
+	pickEnvironment = (environmentId: string) => {
+		this.pickedEnvironmentId = environmentId;
+	};
+
+	pickService = (serviceId: string) => {
+		this.serviceId = serviceId;
+		this.pickedService = this.serviceOptions.find((option) => option.id === serviceId);
+	};
 
 	createMut = createMutation(() => ({
 		...createIncidentMutation(),
@@ -162,11 +214,20 @@ export class IncidentCreateDialogController {
 		if (!this.parsedForm?.success) {
 			return;
 		}
-		this.createMut.mutate({ body: { attributes: this.parsedForm.data } });
+		const attributes = { ...this.parsedForm.data };
+		if (this.reportsSituation) {
+			attributes.environmentId = this.environmentId || undefined;
+			attributes.serviceId = this.serviceId || undefined;
+		}
+		this.createMut.mutate({ body: { attributes } });
 	};
 
 	private reset() {
 		this.form = getEmptyCreateIncidentForm();
+		this.pickedEnvironmentId = undefined;
+		this.serviceId = "";
+		this.serviceSearch = "";
+		this.pickedService = undefined;
 		this.error = undefined;
 		this.submitted = false;
 	}

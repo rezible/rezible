@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/rezible/rezible/ent"
-	apr "github.com/rezible/rezible/ent/agentproviderread"
+	provread "github.com/rezible/rezible/ent/providerread"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	rezai "github.com/rezible/rezible/pkg/ai"
 )
@@ -16,17 +16,17 @@ import (
 func TestAgentProviderReadFromEnt(t *testing.T) {
 	earliest := time.Date(2026, 10, 15, 9, 57, 0, 0, time.UTC)
 	value := 12.0
-	read := &ent.AgentProviderRead{
+	read := &ent.ProviderRead{
 		ID:       uuid.New(),
 		ToolName: rezai.SearchLogsTool.Name(),
-		Status:   apr.StatusSucceeded,
+		Status:   provread.StatusSucceeded,
 		Input:    []byte(`{"start":"2026-10-15T09:00:00Z","end":"2026-10-15T10:00:00Z"}`),
 		Read:     []byte(`{"query":"{service=\"checkout-api\"}","source_url":"https://logs.example/explore","limits":[]}`),
 		Highlight: []schematypes.ProviderReadItem{
 			{Ref: "1", Time: time.Date(2026, 10, 15, 9, 59, 0, 0, time.UTC), Text: "upstream timeout", Labels: map[string]string{"pod": "a"}, Count: 3, Earliest: &earliest},
 			{Ref: "4", Time: time.Date(2026, 10, 15, 9, 50, 0, 0, time.UTC), Value: &value},
 		},
-		Edges: ent.AgentProviderReadEdges{
+		Edges: ent.ProviderReadEdges{
 			SubjectEntity: &ent.KnowledgeEntity{State: schematypes.KnowledgeGraphSubjectState{DisplayName: "checkout-api"}},
 			Integration:   &ent.Integration{Provider: "provider-a", DisplayName: "Provider A"},
 		},
@@ -53,9 +53,9 @@ func TestAgentProviderReadFromEnt(t *testing.T) {
 	require.Empty(t, attrs.Highlight[1].Labels)
 
 	t.Run("a read whose input left the range to defaults takes it from the read", func(t *testing.T) {
-		metricRead := &ent.AgentProviderRead{
+		metricRead := &ent.ProviderRead{
 			ToolName: rezai.ReadSignalMetricTool.Name(),
-			Status:   apr.StatusFailed,
+			Status:   provread.StatusFailed,
 			Input:    []byte(`{"signal":"7c1b0f57-2b1a-4d39-9a51-2b7c3d4e5f60"}`),
 			Read:     []byte(`{"query":"errors > 0.05","start":"2026-10-15T08:50:00Z","end":"2026-10-15T10:00:00Z","limits":[]}`),
 		}

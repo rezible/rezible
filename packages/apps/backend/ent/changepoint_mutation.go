@@ -29,6 +29,9 @@ type ChangePointMutation struct {
 	provider_resource_ref      *string
 	kind                       *string
 	occurred_at                *time.Time
+	first_observed_at          *time.Time
+	effective_at               *time.Time
+	external_url               *string
 	clearedFields              map[string]struct{}
 	tenant                     *int
 	clearedtenant              bool
@@ -41,6 +44,11 @@ type ChangePointMutation struct {
 	clearedenvironment         bool
 	environment_segment        *uuid.UUID
 	clearedenvironment_segment bool
+	deployment_details         *uuid.UUID
+	cleareddeployment_details  bool
+	change_links               map[uuid.UUID]struct{}
+	removedchange_links        map[uuid.UUID]struct{}
+	clearedchange_links        bool
 	done                       bool
 	oldValue                   func(context.Context) (*ChangePoint, error)
 	predicates                 []predicate.ChangePoint
@@ -474,6 +482,140 @@ func (m *ChangePointMutation) ResetLatestEventID() {
 	m.latest_event = nil
 }
 
+// SetFirstObservedAt sets the "first_observed_at" field.
+func (m *ChangePointMutation) SetFirstObservedAt(t time.Time) {
+	m.first_observed_at = &t
+}
+
+// FirstObservedAt returns the value of the "first_observed_at" field in the mutation.
+func (m *ChangePointMutation) FirstObservedAt() (r time.Time, exists bool) {
+	v := m.first_observed_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFirstObservedAt returns the old "first_observed_at" field's value of the ChangePoint entity.
+// If the ChangePoint object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ChangePointMutation) OldFirstObservedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFirstObservedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFirstObservedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFirstObservedAt: %w", err)
+	}
+	return oldValue.FirstObservedAt, nil
+}
+
+// ResetFirstObservedAt resets all changes to the "first_observed_at" field.
+func (m *ChangePointMutation) ResetFirstObservedAt() {
+	m.first_observed_at = nil
+}
+
+// SetEffectiveAt sets the "effective_at" field.
+func (m *ChangePointMutation) SetEffectiveAt(t time.Time) {
+	m.effective_at = &t
+}
+
+// EffectiveAt returns the value of the "effective_at" field in the mutation.
+func (m *ChangePointMutation) EffectiveAt() (r time.Time, exists bool) {
+	v := m.effective_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEffectiveAt returns the old "effective_at" field's value of the ChangePoint entity.
+// If the ChangePoint object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ChangePointMutation) OldEffectiveAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEffectiveAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEffectiveAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEffectiveAt: %w", err)
+	}
+	return oldValue.EffectiveAt, nil
+}
+
+// ClearEffectiveAt clears the value of the "effective_at" field.
+func (m *ChangePointMutation) ClearEffectiveAt() {
+	m.effective_at = nil
+	m.clearedFields[changepoint.FieldEffectiveAt] = struct{}{}
+}
+
+// EffectiveAtCleared returns if the "effective_at" field was cleared in this mutation.
+func (m *ChangePointMutation) EffectiveAtCleared() bool {
+	_, ok := m.clearedFields[changepoint.FieldEffectiveAt]
+	return ok
+}
+
+// ResetEffectiveAt resets all changes to the "effective_at" field.
+func (m *ChangePointMutation) ResetEffectiveAt() {
+	m.effective_at = nil
+	delete(m.clearedFields, changepoint.FieldEffectiveAt)
+}
+
+// SetExternalURL sets the "external_url" field.
+func (m *ChangePointMutation) SetExternalURL(s string) {
+	m.external_url = &s
+}
+
+// ExternalURL returns the value of the "external_url" field in the mutation.
+func (m *ChangePointMutation) ExternalURL() (r string, exists bool) {
+	v := m.external_url
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExternalURL returns the old "external_url" field's value of the ChangePoint entity.
+// If the ChangePoint object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ChangePointMutation) OldExternalURL(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExternalURL is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExternalURL requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExternalURL: %w", err)
+	}
+	return oldValue.ExternalURL, nil
+}
+
+// ClearExternalURL clears the value of the "external_url" field.
+func (m *ChangePointMutation) ClearExternalURL() {
+	m.external_url = nil
+	m.clearedFields[changepoint.FieldExternalURL] = struct{}{}
+}
+
+// ExternalURLCleared returns if the "external_url" field was cleared in this mutation.
+func (m *ChangePointMutation) ExternalURLCleared() bool {
+	_, ok := m.clearedFields[changepoint.FieldExternalURL]
+	return ok
+}
+
+// ResetExternalURL resets all changes to the "external_url" field.
+func (m *ChangePointMutation) ResetExternalURL() {
+	m.external_url = nil
+	delete(m.clearedFields, changepoint.FieldExternalURL)
+}
+
 // SetEnvironmentID sets the "environment_id" field.
 func (m *ChangePointMutation) SetEnvironmentID(u uuid.UUID) {
 	m.environment = &u
@@ -491,7 +633,7 @@ func (m *ChangePointMutation) EnvironmentID() (r uuid.UUID, exists bool) {
 // OldEnvironmentID returns the old "environment_id" field's value of the ChangePoint entity.
 // If the ChangePoint object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *ChangePointMutation) OldEnvironmentID(ctx context.Context) (v *uuid.UUID, err error) {
+func (m *ChangePointMutation) OldEnvironmentID(ctx context.Context) (v uuid.UUID, err error) {
 	if !m.op.Is(OpUpdateOne) {
 		return v, errors.New("OldEnvironmentID is only allowed on UpdateOne operations")
 	}
@@ -505,22 +647,9 @@ func (m *ChangePointMutation) OldEnvironmentID(ctx context.Context) (v *uuid.UUI
 	return oldValue.EnvironmentID, nil
 }
 
-// ClearEnvironmentID clears the value of the "environment_id" field.
-func (m *ChangePointMutation) ClearEnvironmentID() {
-	m.environment = nil
-	m.clearedFields[changepoint.FieldEnvironmentID] = struct{}{}
-}
-
-// EnvironmentIDCleared returns if the "environment_id" field was cleared in this mutation.
-func (m *ChangePointMutation) EnvironmentIDCleared() bool {
-	_, ok := m.clearedFields[changepoint.FieldEnvironmentID]
-	return ok
-}
-
 // ResetEnvironmentID resets all changes to the "environment_id" field.
 func (m *ChangePointMutation) ResetEnvironmentID() {
 	m.environment = nil
-	delete(m.clearedFields, changepoint.FieldEnvironmentID)
 }
 
 // SetEnvironmentSegmentID sets the "environment_segment_id" field.
@@ -688,7 +817,7 @@ func (m *ChangePointMutation) ClearEnvironment() {
 
 // EnvironmentCleared reports if the "environment" edge to the Environment entity was cleared.
 func (m *ChangePointMutation) EnvironmentCleared() bool {
-	return m.EnvironmentIDCleared() || m.clearedenvironment
+	return m.clearedenvironment
 }
 
 // EnvironmentIDs returns the "environment" edge IDs in the mutation.
@@ -734,6 +863,99 @@ func (m *ChangePointMutation) ResetEnvironmentSegment() {
 	m.clearedenvironment_segment = false
 }
 
+// SetDeploymentDetailsID sets the "deployment_details" edge to the DeploymentChangeDetails entity by id.
+func (m *ChangePointMutation) SetDeploymentDetailsID(id uuid.UUID) {
+	m.deployment_details = &id
+}
+
+// ClearDeploymentDetails clears the "deployment_details" edge to the DeploymentChangeDetails entity.
+func (m *ChangePointMutation) ClearDeploymentDetails() {
+	m.cleareddeployment_details = true
+}
+
+// DeploymentDetailsCleared reports if the "deployment_details" edge to the DeploymentChangeDetails entity was cleared.
+func (m *ChangePointMutation) DeploymentDetailsCleared() bool {
+	return m.cleareddeployment_details
+}
+
+// DeploymentDetailsID returns the "deployment_details" edge ID in the mutation.
+func (m *ChangePointMutation) DeploymentDetailsID() (id uuid.UUID, exists bool) {
+	if m.deployment_details != nil {
+		return *m.deployment_details, true
+	}
+	return
+}
+
+// DeploymentDetailsIDs returns the "deployment_details" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// DeploymentDetailsID instead. It exists only for internal usage by the builders.
+func (m *ChangePointMutation) DeploymentDetailsIDs() (ids []uuid.UUID) {
+	if id := m.deployment_details; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetDeploymentDetails resets all changes to the "deployment_details" edge.
+func (m *ChangePointMutation) ResetDeploymentDetails() {
+	m.deployment_details = nil
+	m.cleareddeployment_details = false
+}
+
+// AddChangeLinkIDs adds the "change_links" edge to the ChangeLink entity by ids.
+func (m *ChangePointMutation) AddChangeLinkIDs(ids ...uuid.UUID) {
+	if m.change_links == nil {
+		m.change_links = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.change_links[ids[i]] = struct{}{}
+	}
+}
+
+// ClearChangeLinks clears the "change_links" edge to the ChangeLink entity.
+func (m *ChangePointMutation) ClearChangeLinks() {
+	m.clearedchange_links = true
+}
+
+// ChangeLinksCleared reports if the "change_links" edge to the ChangeLink entity was cleared.
+func (m *ChangePointMutation) ChangeLinksCleared() bool {
+	return m.clearedchange_links
+}
+
+// RemoveChangeLinkIDs removes the "change_links" edge to the ChangeLink entity by IDs.
+func (m *ChangePointMutation) RemoveChangeLinkIDs(ids ...uuid.UUID) {
+	if m.removedchange_links == nil {
+		m.removedchange_links = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.change_links, ids[i])
+		m.removedchange_links[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedChangeLinks returns the removed IDs of the "change_links" edge to the ChangeLink entity.
+func (m *ChangePointMutation) RemovedChangeLinksIDs() (ids []uuid.UUID) {
+	for id := range m.removedchange_links {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ChangeLinksIDs returns the "change_links" edge IDs in the mutation.
+func (m *ChangePointMutation) ChangeLinksIDs() (ids []uuid.UUID) {
+	for id := range m.change_links {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetChangeLinks resets all changes to the "change_links" edge.
+func (m *ChangePointMutation) ResetChangeLinks() {
+	m.change_links = nil
+	m.clearedchange_links = false
+	m.removedchange_links = nil
+}
+
 // Where appends a list predicates to the ChangePointMutation builder.
 func (m *ChangePointMutation) Where(ps ...predicate.ChangePoint) {
 	m.predicates = append(m.predicates, ps...)
@@ -768,7 +990,7 @@ func (m *ChangePointMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ChangePointMutation) Fields() []string {
-	fields := make([]string, 0, 11)
+	fields := make([]string, 0, 14)
 	if m.tenant != nil {
 		fields = append(fields, changepoint.FieldTenantID)
 	}
@@ -795,6 +1017,15 @@ func (m *ChangePointMutation) Fields() []string {
 	}
 	if m.latest_event != nil {
 		fields = append(fields, changepoint.FieldLatestEventID)
+	}
+	if m.first_observed_at != nil {
+		fields = append(fields, changepoint.FieldFirstObservedAt)
+	}
+	if m.effective_at != nil {
+		fields = append(fields, changepoint.FieldEffectiveAt)
+	}
+	if m.external_url != nil {
+		fields = append(fields, changepoint.FieldExternalURL)
 	}
 	if m.environment != nil {
 		fields = append(fields, changepoint.FieldEnvironmentID)
@@ -828,6 +1059,12 @@ func (m *ChangePointMutation) Field(name string) (ent.Value, bool) {
 		return m.OccurredAt()
 	case changepoint.FieldLatestEventID:
 		return m.LatestEventID()
+	case changepoint.FieldFirstObservedAt:
+		return m.FirstObservedAt()
+	case changepoint.FieldEffectiveAt:
+		return m.EffectiveAt()
+	case changepoint.FieldExternalURL:
+		return m.ExternalURL()
 	case changepoint.FieldEnvironmentID:
 		return m.EnvironmentID()
 	case changepoint.FieldEnvironmentSegmentID:
@@ -859,6 +1096,12 @@ func (m *ChangePointMutation) OldField(ctx context.Context, name string) (ent.Va
 		return m.OldOccurredAt(ctx)
 	case changepoint.FieldLatestEventID:
 		return m.OldLatestEventID(ctx)
+	case changepoint.FieldFirstObservedAt:
+		return m.OldFirstObservedAt(ctx)
+	case changepoint.FieldEffectiveAt:
+		return m.OldEffectiveAt(ctx)
+	case changepoint.FieldExternalURL:
+		return m.OldExternalURL(ctx)
 	case changepoint.FieldEnvironmentID:
 		return m.OldEnvironmentID(ctx)
 	case changepoint.FieldEnvironmentSegmentID:
@@ -935,6 +1178,27 @@ func (m *ChangePointMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetLatestEventID(v)
 		return nil
+	case changepoint.FieldFirstObservedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFirstObservedAt(v)
+		return nil
+	case changepoint.FieldEffectiveAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEffectiveAt(v)
+		return nil
+	case changepoint.FieldExternalURL:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExternalURL(v)
+		return nil
 	case changepoint.FieldEnvironmentID:
 		v, ok := value.(uuid.UUID)
 		if !ok {
@@ -982,8 +1246,11 @@ func (m *ChangePointMutation) AddField(name string, value ent.Value) error {
 // mutation.
 func (m *ChangePointMutation) ClearedFields() []string {
 	var fields []string
-	if m.FieldCleared(changepoint.FieldEnvironmentID) {
-		fields = append(fields, changepoint.FieldEnvironmentID)
+	if m.FieldCleared(changepoint.FieldEffectiveAt) {
+		fields = append(fields, changepoint.FieldEffectiveAt)
+	}
+	if m.FieldCleared(changepoint.FieldExternalURL) {
+		fields = append(fields, changepoint.FieldExternalURL)
 	}
 	if m.FieldCleared(changepoint.FieldEnvironmentSegmentID) {
 		fields = append(fields, changepoint.FieldEnvironmentSegmentID)
@@ -1002,8 +1269,11 @@ func (m *ChangePointMutation) FieldCleared(name string) bool {
 // error if the field is not defined in the schema.
 func (m *ChangePointMutation) ClearField(name string) error {
 	switch name {
-	case changepoint.FieldEnvironmentID:
-		m.ClearEnvironmentID()
+	case changepoint.FieldEffectiveAt:
+		m.ClearEffectiveAt()
+		return nil
+	case changepoint.FieldExternalURL:
+		m.ClearExternalURL()
 		return nil
 	case changepoint.FieldEnvironmentSegmentID:
 		m.ClearEnvironmentSegmentID()
@@ -1043,6 +1313,15 @@ func (m *ChangePointMutation) ResetField(name string) error {
 	case changepoint.FieldLatestEventID:
 		m.ResetLatestEventID()
 		return nil
+	case changepoint.FieldFirstObservedAt:
+		m.ResetFirstObservedAt()
+		return nil
+	case changepoint.FieldEffectiveAt:
+		m.ResetEffectiveAt()
+		return nil
+	case changepoint.FieldExternalURL:
+		m.ResetExternalURL()
+		return nil
 	case changepoint.FieldEnvironmentID:
 		m.ResetEnvironmentID()
 		return nil
@@ -1055,7 +1334,7 @@ func (m *ChangePointMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *ChangePointMutation) AddedEdges() []string {
-	edges := make([]string, 0, 5)
+	edges := make([]string, 0, 7)
 	if m.tenant != nil {
 		edges = append(edges, changepoint.EdgeTenant)
 	}
@@ -1070,6 +1349,12 @@ func (m *ChangePointMutation) AddedEdges() []string {
 	}
 	if m.environment_segment != nil {
 		edges = append(edges, changepoint.EdgeEnvironmentSegment)
+	}
+	if m.deployment_details != nil {
+		edges = append(edges, changepoint.EdgeDeploymentDetails)
+	}
+	if m.change_links != nil {
+		edges = append(edges, changepoint.EdgeChangeLinks)
 	}
 	return edges
 }
@@ -1100,15 +1385,28 @@ func (m *ChangePointMutation) AddedIDs(name string) []ent.Value {
 		if id := m.environment_segment; id != nil {
 			return []ent.Value{*id}
 		}
+	case changepoint.EdgeDeploymentDetails:
+		if id := m.deployment_details; id != nil {
+			return []ent.Value{*id}
+		}
+	case changepoint.EdgeChangeLinks:
+		ids := make([]ent.Value, 0, len(m.change_links))
+		for id := range m.change_links {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *ChangePointMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 5)
+	edges := make([]string, 0, 7)
 	if m.removedinvolvement != nil {
 		edges = append(edges, changepoint.EdgeInvolvement)
+	}
+	if m.removedchange_links != nil {
+		edges = append(edges, changepoint.EdgeChangeLinks)
 	}
 	return edges
 }
@@ -1123,13 +1421,19 @@ func (m *ChangePointMutation) RemovedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case changepoint.EdgeChangeLinks:
+		ids := make([]ent.Value, 0, len(m.removedchange_links))
+		for id := range m.removedchange_links {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *ChangePointMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 5)
+	edges := make([]string, 0, 7)
 	if m.clearedtenant {
 		edges = append(edges, changepoint.EdgeTenant)
 	}
@@ -1144,6 +1448,12 @@ func (m *ChangePointMutation) ClearedEdges() []string {
 	}
 	if m.clearedenvironment_segment {
 		edges = append(edges, changepoint.EdgeEnvironmentSegment)
+	}
+	if m.cleareddeployment_details {
+		edges = append(edges, changepoint.EdgeDeploymentDetails)
+	}
+	if m.clearedchange_links {
+		edges = append(edges, changepoint.EdgeChangeLinks)
 	}
 	return edges
 }
@@ -1162,6 +1472,10 @@ func (m *ChangePointMutation) EdgeCleared(name string) bool {
 		return m.clearedenvironment
 	case changepoint.EdgeEnvironmentSegment:
 		return m.clearedenvironment_segment
+	case changepoint.EdgeDeploymentDetails:
+		return m.cleareddeployment_details
+	case changepoint.EdgeChangeLinks:
+		return m.clearedchange_links
 	}
 	return false
 }
@@ -1181,6 +1495,9 @@ func (m *ChangePointMutation) ClearEdge(name string) error {
 		return nil
 	case changepoint.EdgeEnvironmentSegment:
 		m.ClearEnvironmentSegment()
+		return nil
+	case changepoint.EdgeDeploymentDetails:
+		m.ClearDeploymentDetails()
 		return nil
 	}
 	return fmt.Errorf("unknown ChangePoint unique edge %s", name)
@@ -1204,6 +1521,12 @@ func (m *ChangePointMutation) ResetEdge(name string) error {
 		return nil
 	case changepoint.EdgeEnvironmentSegment:
 		m.ResetEnvironmentSegment()
+		return nil
+	case changepoint.EdgeDeploymentDetails:
+		m.ResetDeploymentDetails()
+		return nil
+	case changepoint.EdgeChangeLinks:
+		m.ResetChangeLinks()
 		return nil
 	}
 	return fmt.Errorf("unknown ChangePoint edge %s", name)

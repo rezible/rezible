@@ -58,26 +58,26 @@ func (s *AuthSessionServiceSuite) newServices() (*AuthSessionService, *UserServi
 	_, database := s.SetupTestDatabase()
 	organizations, _ := NewOrganizationService(database, nil)
 	users, _ := NewUserService(database, organizations)
-	sessions, _ := NewAuthSessionService(database, organizations, users)
+	sessions, _ := NewAuthSessionService(database, organizations, users, test.NewClock(time.Now()), testMcpResource)
 	return sessions, users
 }
 
 func (s *AuthSessionServiceSuite) signIn(sessions *AuthSessionService, orgID, userID string, role user.Role) *ent.UserAuthSession {
-	sess, err := sessions.CreateFromUserAuthResponse(s.T().Context(), &rez.UserAuthProviderSession{
+	sess, createErr := sessions.CreateFromUserAuthResponse(s.T().Context(), &rez.UserAuthProviderSession{
 		User:         ent.User{Email: userID + "@example.com", Name: userID, AuthProviderID: userID},
 		Org:          ent.Organization{Name: orgID, AuthProviderID: orgID},
 		Role:         role,
 		RefreshToken: "refresh-" + userID,
 		ExpiresAt:    time.Now().Add(time.Hour),
 	})
-	s.Require().NoError(err)
+	s.Require().NoError(createErr)
 	return sess
 }
 
 func (s *AuthSessionServiceSuite) userRole(users *UserService, sess *ent.UserAuthSession) user.Role {
 	ctx := execution.NewTenantContext(s.T().Context(), sess.TenantID)
-	usr, err := users.Get(ctx, user.ID(sess.UserID))
-	s.Require().NoError(err)
+	usr, getErr := users.Get(ctx, user.ID(sess.UserID))
+	s.Require().NoError(getErr)
 	return usr.Role
 }
 
@@ -94,8 +94,8 @@ func (s *AuthSessionServiceSuite) TestSigningInTakesTheProviderRole() {
 	s.Equal(asAdmin.UserID, asMember.UserID)
 	s.Equal(user.RoleMember, s.userRole(users, asMember))
 
-	loaded, err := sessions.LookupSession(s.T().Context(), asAdmin.ID)
-	s.Require().NoError(err)
+	loaded, lookupErr := sessions.LookupSession(s.T().Context(), asAdmin.ID)
+	s.Require().NoError(lookupErr)
 	s.Equal(userauthsession.RoleAdmin, loaded.Role)
 	s.True(execution.GetContext(execution.NewUserContext(s.T().Context(), loaded)).HasScope(execution.ScopeOrganizationManage))
 	s.False(execution.GetContext(execution.NewUserContext(s.T().Context(), asMember)).HasScope(execution.ScopeOrganizationManage))
@@ -248,4 +248,27 @@ func (s *AuthSessionServiceSuite) TestDeleteExpiredSessionsKeepsCurrentSessions(
 	s.True(ent.IsNotFound(expiredErr))
 	_, currentErr := sessions.LookupSession(s.T().Context(), current.ID)
 	s.NoError(currentErr)
+}
+
+func (s *AuthSessionServiceSuite) TestDeactivatedUserIsRejected() {
+	_, tdb := s.SetupTestDatabase()
+	ctx, identity := s.NewIdentity(tdb, "Leaver")
+	clock := test.NewClock(time.Now())
+	tokens, tokensErr := NewAgentAccessTokenService(tdb, clock)
+	s.Require().NoError(tokensErr)
+	sessions, sessionsErr := NewAuthSessionService(tdb, nil, nil, clock, testMcpResource)
+	s.Require().NoError(sessionsErr)
+	params := rez.CreateAgentAccessTokenParams{Name: "laptop", ExpiresAt: clock.Now().Add(24 * time.Hour)}
+	created, createErr := tokens.CreateAgentAccessToken(ctx, params)
+	s.Require().NoError(createErr)
+
+	tenantCtx := execution.NewTenantContext(s.T().Context(), identity.Session.TenantID)
+	deactivate := tdb.Client(tenantCtx).User.UpdateOneID(identity.Session.UserID).
+		SetDeactivatedAt(clock.Now())
+	s.Require().NoError(deactivate.Exec(tenantCtx))
+
+	_, tokenErr := sessions.CreateForToken(s.T().Context(), created.Secret)
+	s.ErrorIs(tokenErr, errs.ErrAuthSessionInvalid)
+	_, lookupErr := sessions.LookupSession(s.T().Context(), identity.Session.ID)
+	s.True(ent.IsNotFound(lookupErr))
 }

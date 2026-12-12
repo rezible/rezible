@@ -268,7 +268,7 @@ func (InvestigationOutputReference) Mixin() []ent.Mixin {
 func (InvestigationOutputReference) Annotations() []schema.Annotation {
 	return []schema.Annotation{entsql.Annotation{Checks: map[string]string{
 		"investigation_output_reference_exactly_one_owner":  "num_nonnulls(report_id, finding_version_id, hypothesis_version_id) = 1",
-		"investigation_output_reference_exactly_one_target": "num_nonnulls(knowledge_evidence_id, agent_provider_read_id) = 1",
+		"investigation_output_reference_exactly_one_target": "num_nonnulls(knowledge_evidence_id, provider_read_id, operational_learning_id) = 1",
 	}}}
 }
 
@@ -278,7 +278,8 @@ func (InvestigationOutputReference) Fields() []ent.Field {
 		field.UUID("finding_version_id", uuid.UUID{}).Optional().Nillable().Immutable(),
 		field.UUID("hypothesis_version_id", uuid.UUID{}).Optional().Nillable().Immutable(),
 		field.UUID("knowledge_evidence_id", uuid.UUID{}).Optional().Nillable().Immutable(),
-		field.UUID("agent_provider_read_id", uuid.UUID{}).Optional().Nillable().Immutable(),
+		field.UUID("provider_read_id", uuid.UUID{}).Optional().Nillable().Immutable(),
+		field.UUID("operational_learning_id", uuid.UUID{}).Optional().Nillable().Immutable(),
 	}
 }
 
@@ -312,10 +313,15 @@ func (InvestigationOutputReference) Edges() []ent.Edge {
 			Immutable().
 			Field("knowledge_evidence_id").
 			Annotations(entsql.OnDelete(entsql.NoAction)),
-		edge.To("provider_read", AgentProviderRead.Type).
+		edge.To("provider_read", ProviderRead.Type).
 			Unique().
 			Immutable().
-			Field("agent_provider_read_id").
+			Field("provider_read_id").
+			Annotations(entsql.OnDelete(entsql.NoAction)),
+		edge.To("operational_learning", OperationalLearning.Type).
+			Unique().
+			Immutable().
+			Field("operational_learning_id").
 			Annotations(entsql.OnDelete(entsql.NoAction)),
 	}
 }

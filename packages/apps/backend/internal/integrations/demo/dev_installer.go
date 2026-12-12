@@ -1,27 +1,38 @@
 package demoprovider
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
+	"slices"
 	"time"
 
+	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/google/uuid"
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/alertepisode"
 	"github.com/rezible/rezible/ent/alertinstance"
 	"github.com/rezible/rezible/ent/alertinstanceevent"
+	awd "github.com/rezible/rezible/ent/autowatchdefinition"
+	cp "github.com/rezible/rezible/ent/changepoint"
 	"github.com/rezible/rezible/ent/incident"
 	"github.com/rezible/rezible/ent/incidentimpact"
 	"github.com/rezible/rezible/ent/incidentmilestone"
 	"github.com/rezible/rezible/ent/incidentrole"
 	ksa "github.com/rezible/rezible/ent/knowledgesubjectalias"
 	"github.com/rezible/rezible/ent/normalizedevent"
+	ol "github.com/rezible/rezible/ent/operationallearning"
+	ole "github.com/rezible/rezible/ent/operationallearningevidence"
 	"github.com/rezible/rezible/ent/predicate"
+	"github.com/rezible/rezible/ent/schema/schematypes"
 	"github.com/rezible/rezible/ent/situation"
 	"github.com/rezible/rezible/ent/situationobservation"
 	sae "github.com/rezible/rezible/ent/systemanalysisentity"
+	wch "github.com/rezible/rezible/ent/watch"
 	"github.com/rezible/rezible/pkg/execution"
+	"github.com/rezible/rezible/pkg/projections"
 )
 
 // ObservationProcessor places a recorded observation into situations, as the process-situation-observation
@@ -31,19 +42,22 @@ type ObservationProcessor interface {
 }
 
 type Seeder struct {
-	integrations   rez.IntegrationService
-	db             rez.Database
-	knowledge      rez.KnowledgeGraphQueryService
-	orgs           rez.OrganizationService
-	incidents      rez.IncidentDetailsService
-	management     rez.IncidentManagementService
-	retrospectives rez.RetrospectiveService
-	systemAnalysis rez.SystemAnalysisService
-	events         rez.EventsService
-	situations     rez.SituationService
-	observations   ObservationProcessor
-	ingester       rez.ProviderEventIngester
-	environments   rez.EnvironmentResolver
+	integrations     rez.IntegrationService
+	db               rez.Database
+	knowledge        rez.KnowledgeGraphQueryService
+	orgs             rez.OrganizationService
+	incidents        rez.IncidentDetailsService
+	management       rez.IncidentManagementService
+	retrospectives   rez.RetrospectiveService
+	systemAnalysis   rez.SystemAnalysisService
+	events           rez.EventsService
+	situations       rez.SituationService
+	observations     ObservationProcessor
+	ingester         rez.ProviderEventIngester
+	environments     rez.EnvironmentResolver
+	watchDefinitions rez.AutoWatchDefinitionService
+	watches          rez.WatchService
+	learnings        rez.OperationalLearningService
 }
 
 func NewSeeder(
@@ -60,21 +74,27 @@ func NewSeeder(
 	observations ObservationProcessor,
 	ingester rez.ProviderEventIngester,
 	environments rez.EnvironmentResolver,
+	watchDefinitions rez.AutoWatchDefinitionService,
+	watches rez.WatchService,
+	learnings rez.OperationalLearningService,
 ) *Seeder {
 	return &Seeder{
-		integrations:   integrations,
-		db:             db,
-		knowledge:      knowledge,
-		orgs:           orgs,
-		incidents:      incidents,
-		management:     management,
-		retrospectives: retrospectives,
-		systemAnalysis: systemAnalysis,
-		events:         events,
-		situations:     situations,
-		observations:   observations,
-		ingester:       ingester,
-		environments:   environments,
+		integrations:     integrations,
+		db:               db,
+		knowledge:        knowledge,
+		orgs:             orgs,
+		incidents:        incidents,
+		management:       management,
+		retrospectives:   retrospectives,
+		systemAnalysis:   systemAnalysis,
+		events:           events,
+		situations:       situations,
+		observations:     observations,
+		ingester:         ingester,
+		environments:     environments,
+		watchDefinitions: watchDefinitions,
+		watches:          watches,
+		learnings:        learnings,
 	}
 }
 
@@ -84,37 +104,43 @@ func (s *Seeder) Seed(ctx context.Context) error {
 		return fmt.Errorf("install demo integration: %w", installErr)
 	}
 	ds := &dataSeeder{
-		ingester:       s.ingester,
-		installation:   installation.Integration(),
-		db:             s.db,
-		knowledge:      s.knowledge,
-		orgs:           s.orgs,
-		incidents:      s.incidents,
-		management:     s.management,
-		retrospectives: s.retrospectives,
-		systemAnalysis: s.systemAnalysis,
-		events:         s.events,
-		situations:     s.situations,
-		observations:   s.observations,
-		environments:   s.environments,
+		ingester:         s.ingester,
+		installation:     installation.Integration(),
+		db:               s.db,
+		knowledge:        s.knowledge,
+		orgs:             s.orgs,
+		incidents:        s.incidents,
+		management:       s.management,
+		retrospectives:   s.retrospectives,
+		systemAnalysis:   s.systemAnalysis,
+		events:           s.events,
+		situations:       s.situations,
+		observations:     s.observations,
+		environments:     s.environments,
+		watchDefinitions: s.watchDefinitions,
+		watches:          s.watches,
+		learnings:        s.learnings,
 	}
 	return ds.seedData(ctx)
 }
 
 type dataSeeder struct {
-	ingester       rez.ProviderEventIngester
-	environments   rez.EnvironmentResolver
-	installation   *ent.Integration
-	db             rez.Database
-	knowledge      rez.KnowledgeGraphQueryService
-	orgs           rez.OrganizationService
-	incidents      rez.IncidentDetailsService
-	management     rez.IncidentManagementService
-	retrospectives rez.RetrospectiveService
-	systemAnalysis rez.SystemAnalysisService
-	events         rez.EventsService
-	situations     rez.SituationService
-	observations   ObservationProcessor
+	ingester         rez.ProviderEventIngester
+	environments     rez.EnvironmentResolver
+	installation     *ent.Integration
+	db               rez.Database
+	knowledge        rez.KnowledgeGraphQueryService
+	orgs             rez.OrganizationService
+	incidents        rez.IncidentDetailsService
+	management       rez.IncidentManagementService
+	retrospectives   rez.RetrospectiveService
+	systemAnalysis   rez.SystemAnalysisService
+	events           rez.EventsService
+	situations       rez.SituationService
+	observations     ObservationProcessor
+	watchDefinitions rez.AutoWatchDefinitionService
+	watches          rez.WatchService
+	learnings        rez.OperationalLearningService
 }
 
 func (d *dataSeeder) seedData(ctx context.Context) error {
@@ -161,6 +187,10 @@ func (d *dataSeeder) seedData(ctx context.Context) error {
 
 	if retrospectiveErr := d.createRetrospective(ctx, inc); retrospectiveErr != nil {
 		return retrospectiveErr
+	}
+
+	if deploymentErr := d.seedDeploymentStory(ctx); deploymentErr != nil {
+		return deploymentErr
 	}
 
 	return nil
@@ -222,11 +252,15 @@ func (d *dataSeeder) lookupAlias(ctx context.Context, resourceRef string) (*ent.
 		},
 	}
 	aliases, queryErr := d.knowledge.ListSubjectAliases(ctx, params)
-	if queryErr != nil && !ent.IsNotFound(queryErr) {
-		return nil, fmt.Errorf("lookup demo knowledge alias %q: %w", resourceRef, queryErr)
-	} else if len(aliases.Data) == 0 {
+	if queryErr != nil {
+		if !ent.IsNotFound(queryErr) {
+			return nil, fmt.Errorf("lookup demo knowledge alias %q: %w", resourceRef, queryErr)
+		}
+	}
+	if len(aliases.Data) == 0 {
 		return nil, nil
-	} else if len(aliases.Data) > 1 {
+	}
+	if len(aliases.Data) > 1 {
 		return nil, fmt.Errorf("multiple demo knowledge aliases found for %q", resourceRef)
 	}
 	return aliases.Data[0], nil
@@ -250,11 +284,12 @@ func (d *dataSeeder) lookupIncident(ctx context.Context, resourceID string) (*en
 func (d *dataSeeder) ensureIncidentRole(ctx context.Context, name string) (*ent.IncidentRole, error) {
 	roleQuery := d.db.Client(ctx).IncidentRole.Query().Where(incidentrole.Name(name))
 	role, queryErr := roleQuery.Only(ctx)
-	if queryErr == nil {
+	if queryErr != nil {
+		if !ent.IsNotFound(queryErr) {
+			return nil, fmt.Errorf("lookup demo incident role %q: %w", name, queryErr)
+		}
+	} else {
 		return role, nil
-	}
-	if !ent.IsNotFound(queryErr) {
-		return nil, fmt.Errorf("lookup demo incident role %q: %w", name, queryErr)
 	}
 	created, createErr := d.db.Client(ctx).IncidentRole.Create().SetName(name).Save(ctx)
 	if createErr != nil {
@@ -447,13 +482,12 @@ func (d *dataSeeder) createRetrospective(ctx context.Context, inc *ent.Incident)
 		return fmt.Errorf("demo relationship alias %q was not found", "demo:relationship:checkout_service:calls:search_api")
 	}
 
-	retro, createRetroErr := d.retrospectives.CreateForIncident(ctx, inc.ID)
-	if createRetroErr != nil {
+	if _, createRetroErr := d.retrospectives.CreateForIncident(ctx, inc.ID); createRetroErr != nil {
 		return fmt.Errorf("create demo retrospective: %w", createRetroErr)
 	}
 
 	includeSubjectsParams := rez.IncludeSystemAnalysisSubjectsParams{
-		AnalysisId:      retro.SystemAnalysisID,
+		AnalysisId:      inc.SystemAnalysisID,
 		EntityIds:       []uuid.UUID{*checkoutAlias.EntityID, *searchAlias.EntityID},
 		RelationshipIds: []uuid.UUID{*callsAlias.RelationshipID},
 	}
@@ -463,7 +497,7 @@ func (d *dataSeeder) createRetrospective(ctx context.Context, inc *ent.Incident)
 
 	listEntitiesParams := rez.ListSystemAnalysisEntitiesParams{
 		Predicates: []predicate.SystemAnalysisEntity{
-			sae.AnalysisID(retro.SystemAnalysisID),
+			sae.AnalysisID(inc.SystemAnalysisID),
 		},
 	}
 	analysisEntities, listEntitiesErr := d.systemAnalysis.ListSystemAnalysisEntities(ctx, listEntitiesParams)
@@ -527,6 +561,189 @@ func (d *dataSeeder) positionEntity(ctx context.Context, entities []*ent.SystemA
 	}
 	if _, setEntityErr := d.systemAnalysis.SetSystemAnalysisEntity(ctx, analysisEntity.ID, setPosition); setEntityErr != nil {
 		return fmt.Errorf("position demo retrospective graph entity: %w", setEntityErr)
+	}
+	return nil
+}
+
+const (
+	demoSearchAPILearningBody          = "Increasing search enrichment retry concurrency raises Search API 5xx error rates against Elasticsearch Catalog under normal storefront traffic."
+	demoSearchAPILearningApplicability = "changes touch search enrichment retry or query handling in Search API"
+)
+
+// seedDeploymentStory configures Search API's shadow watch in Production, records and reads the completed
+// regression watch through the existing watch service entrypoints so the watch and provider read IDs
+// exist before setup-demo exits, and records a scoped learning citing that watch. Proposal attribution runs
+// through the queued attribute-deployment-changes job.
+func (d *dataSeeder) seedDeploymentStory(ctx context.Context) error {
+	searchAPIID, searchErr := d.lookupEntityID(ctx, componentRef("search_api"))
+	if searchErr != nil {
+		return searchErr
+	}
+
+	queryDeployment := d.db.Client(ctx).ChangePoint.Query().
+		Where(
+			cp.Kind(projections.KindDeployment),
+			cp.Provider(ProviderName),
+			cp.ProviderNamespace(integrationName),
+			cp.ProviderResourceRef(demoSearchAPIDeploymentRef),
+		)
+	deployment, deploymentErr := queryDeployment.Only(ctx)
+	if deploymentErr != nil {
+		return fmt.Errorf("find demo search api deployment: %w", deploymentErr)
+	}
+
+	definition, definitionErr := d.ensureSearchAPIShadowWatch(ctx, searchAPIID, deployment.EnvironmentID)
+	if definitionErr != nil {
+		return definitionErr
+	}
+	if definition == nil {
+		return nil
+	}
+	if recordErr := d.watches.CreateWatches(ctx, deployment.ID); recordErr != nil {
+		return fmt.Errorf("record demo watch: %w", recordErr)
+	}
+
+	queryWatch := d.db.Client(ctx).Watch.Query().
+		Where(
+			wch.ChangePointID(deployment.ID),
+			wch.AutoWatchDefinitionID(definition.ID),
+		)
+	watch, watchErr := queryWatch.Only(ctx)
+	if watchErr != nil {
+		return fmt.Errorf("find demo watch: %w", watchErr)
+	}
+	// The seeder reads once, so it records a failed read as its last attempt would.
+	if readErr := d.watches.RunWatchChecks(ctx, watch.ID, true); readErr != nil {
+		return fmt.Errorf("run demo watch checks: %w", readErr)
+	}
+
+	detail, detailErr := d.watches.GetWatch(ctx, watch.ID)
+	if detailErr != nil {
+		return fmt.Errorf("load demo watch: %w", detailErr)
+	}
+	if !detail.Watch.Status.Confirmed() {
+		return fmt.Errorf("demo watch status = %s, want a confirmed regression", detail.Watch.Status)
+	}
+
+	readIDSet := mapset.NewSet[uuid.UUID]()
+	for _, bucket := range detail.Watch.Edges.CheckResults {
+		if bucket.ProviderReadID != nil {
+			readIDSet.Add(*bucket.ProviderReadID)
+		}
+	}
+	citedReadIDs := readIDSet.ToSlice()
+	slices.SortFunc(citedReadIDs, func(a, b uuid.UUID) int {
+		return bytes.Compare(a[:], b[:])
+	})
+
+	return d.ensureDeploymentLearning(ctx, searchAPIID, deployment, detail.Watch, citedReadIDs)
+}
+
+func (d *dataSeeder) lookupEntityID(ctx context.Context, resourceRef string) (uuid.UUID, error) {
+	alias, aliasErr := d.lookupAlias(ctx, resourceRef)
+	if aliasErr != nil {
+		return uuid.Nil, aliasErr
+	}
+	if alias == nil || alias.SubjectKind != ksa.SubjectKindEntity || alias.EntityID == nil {
+		return uuid.Nil, fmt.Errorf("demo entity alias %q was not found", resourceRef)
+	}
+	return *alias.EntityID, nil
+}
+
+func (d *dataSeeder) ensureSearchAPIShadowWatch(ctx context.Context, searchAPIID, environmentID uuid.UUID) (*ent.AutoWatchDefinition, error) {
+	listParams := rez.ListAutoWatchDefinitionsParams{EntityID: &searchAPIID, EnvironmentID: &environmentID}
+	existing, listErr := d.watchDefinitions.ListAutoWatchDefinitions(ctx, listParams)
+	if listErr != nil {
+		return nil, fmt.Errorf("list demo search api watches: %w", listErr)
+	}
+	for _, definition := range existing {
+		if definition.DisabledAt != nil {
+			continue
+		}
+		if d.isReusableDemoWatch(definition) {
+			return definition, nil
+		}
+		slog.WarnContext(ctx, "skipping demo watch story; Search API already has an active production watch",
+			"auto_watch_definition_id", definition.ID)
+		return nil, nil
+	}
+
+	errorRatio := demoSearchAPIErrorRatio()
+	params := rez.CreateAutoWatchDefinitionParams{
+		Title:     "Search API error rate in production",
+		Reasoning: "Search API deployments have regressed its error rate before.",
+		Scope:     rez.WatchScopeParams{EnvironmentID: &environmentID, EntityID: &searchAPIID},
+		Check: schematypes.WatchCheckConfig{
+			Kind: schematypes.WatchCheckProviderRead,
+			ProviderRead: &schematypes.WatchProviderReadCheck{
+				IntegrationID: d.installation.ID,
+				Read:          schematypes.WatchReadErrorRatio,
+				ErrorRatio:    &errorRatio,
+			},
+		},
+	}
+	created, createErr := d.watchDefinitions.CreateAutoWatchDefinition(ctx, params)
+	if createErr != nil {
+		return nil, fmt.Errorf("create demo search api watch: %w", createErr)
+	}
+	if created.VerifiedAt == nil {
+		return nil, fmt.Errorf("demo search api watch did not verify: %s", created.Verification.Failure)
+	}
+	return created, nil
+}
+
+func (d *dataSeeder) isReusableDemoWatch(definition *ent.AutoWatchDefinition) bool {
+	read := definition.Check.ProviderRead
+	if read == nil || read.IntegrationID != d.installation.ID || read.ErrorRatio == nil {
+		return false
+	}
+	if definition.Mode != awd.ModeShadow || definition.VerifiedAt == nil {
+		return false
+	}
+	return matchesDemoSearchAPISeries(*read.ErrorRatio)
+}
+
+func (d *dataSeeder) ensureDeploymentLearning(
+	ctx context.Context,
+	searchAPIID uuid.UUID,
+	deployment *ent.ChangePoint,
+	watch *ent.Watch,
+	citedReadIDs []uuid.UUID,
+) error {
+	queryExisting := d.db.Client(ctx).OperationalLearning.Query().
+		Where(ol.HasEvidenceWith(ole.WatchID(watch.ID)))
+	exists, existsErr := queryExisting.Exist(ctx)
+	if existsErr != nil {
+		return fmt.Errorf("check demo deployment learning: %w", existsErr)
+	}
+	if exists {
+		return nil
+	}
+
+	// This learning cites a hand-seeded shadow watch regression with no OutcomeVerification, so it uses a
+	// demo-scoped key rather than the recovery outcome verification key format.
+	params := rez.CreateOperationalLearningParams{
+		Origin: ol.OriginObserved,
+		OperationalLearningContent: rez.OperationalLearningContent{
+			Kind:                    ol.KindFailurePattern,
+			Body:                    demoSearchAPILearningBody,
+			EnvironmentID:           &deployment.EnvironmentID,
+			ApplicabilityConditions: demoSearchAPILearningApplicability,
+			Subjects: []rez.OperationalLearningSubjectRef{
+				{EntityID: &searchAPIID},
+			},
+		},
+		Evidence: []rez.OperationalLearningEvidenceRef{
+			{
+				ObservationKey:       "demo:watch:" + watch.ID.String(),
+				WatchID:              &watch.ID,
+				CitedProviderReadIDs: citedReadIDs,
+				CitedChangePointIDs:  []uuid.UUID{deployment.ID},
+			},
+		},
+	}
+	if _, createErr := d.learnings.CreateOperationalLearning(ctx, params); createErr != nil {
+		return fmt.Errorf("create demo deployment learning: %w", createErr)
 	}
 	return nil
 }

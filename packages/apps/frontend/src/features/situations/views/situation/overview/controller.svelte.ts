@@ -18,6 +18,7 @@ import { whyPanelState } from "$features/situations/lib/why";
 import { briefSections, environmentLabel } from "$features/situations/lib/brief";
 import type { InvestigationOffer } from "../controller.svelte";
 import { SituationNoticesController } from "./situationNotices.svelte";
+import { SituationOutcomesController } from "./situationOutcomes.svelte";
 
 export type UnderstandingState =
 	| { kind: "loading" }
@@ -56,8 +57,10 @@ export class SituationOverviewController {
 		() => this.pageController.situation,
 		(situation) => this.pageController.applySituation(situation)
 	);
+	outcomes = new SituationOutcomesController();
 
 	situationAttributes = $derived(this.pageController.situation?.attributes);
+	situationId = $derived(this.pageController.situation?.id);
 	headerFacts = $derived(this.getHeaderFacts());
 	environment = $derived(environmentLabel(this.pageController.briefLoad));
 	why = $derived(this.situationAttributes ? whyPanelState(this.situationAttributes) : undefined);
@@ -110,6 +113,11 @@ export class SituationOverviewController {
 
 	get linkedIncidents() {
 		return this.pageController.linkedIncidents;
+	}
+
+	/** The incident the situation was reported for, when it was declared without one. */
+	get declaredIncidentId() {
+		return this.pageController.situation?.attributes.declaredIncidentId;
 	}
 
 	get linkedIncidentsLoading() {

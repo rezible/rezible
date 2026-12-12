@@ -15,6 +15,7 @@ import (
 	iuis "github.com/rezible/rezible/ent/integrationuserinstallstate"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/execution"
+	"github.com/rezible/rezible/pkg/frontend"
 	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/rezible/rezible/test"
@@ -48,7 +49,7 @@ func (s *IntegrationsServiceSuite) newService(tdb rez.Database, reg *integration
 	installations, installationsErr := NewIntegrationInstallationsService(tdb)
 	s.Require().NoError(installationsErr)
 
-	svc, serviceErr := NewIntegrationsService(s.Config(), tdb, jobs, installations, reg)
+	svc, serviceErr := NewIntegrationsService(s.Config(), frontend.NewLinks(s.Config().App), tdb, jobs, installations, reg)
 	s.Require().NoError(serviceErr)
 
 	return svc
@@ -101,7 +102,7 @@ func (s *IntegrationsServiceSuite) TestGetInstalledIntegrationReportsMissingAsNo
 	installations, installationsErr := NewIntegrationInstallationsService(tdb)
 	s.Require().NoError(installationsErr)
 	jobs := mocks.NewMockJobService(s.T())
-	svc, serviceErr := NewIntegrationsService(s.Config(), tdb, jobs, installations, s.newRegistry())
+	svc, serviceErr := NewIntegrationsService(s.Config(), frontend.NewLinks(s.Config().App), tdb, jobs, installations, s.newRegistry())
 	s.Require().NoError(serviceErr)
 
 	_, getErr := svc.GetInstalledIntegration(ctx, uuid.New())
@@ -220,7 +221,7 @@ func (s *IntegrationsServiceSuite) TestUserInstallationTargetsAreEncryptedAtRest
 	i := &testIntegration{}
 	installations, installationsErr := NewIntegrationInstallationsService(tdb)
 	s.Require().NoError(installationsErr)
-	svc, serviceErr := NewIntegrationsService(s.Config(), tdb, mocks.NewMockJobService(s.T()), installations, s.newRegistry(i))
+	svc, serviceErr := NewIntegrationsService(s.Config(), frontend.NewLinks(s.Config().App), tdb, mocks.NewMockJobService(s.T()), installations, s.newRegistry(i))
 	s.Require().NoError(serviceErr)
 	_, stateErr := svc.makeUserOAuthInstallationState(ctx, identity.Session.UserID, i.Name())
 	s.Require().NoError(stateErr)
@@ -472,7 +473,7 @@ func (s *IntegrationsServiceSuite) TestScheduledSyncQueuesOneSyncPerDeclaringIns
 	s.Require().NoError(installationsErr)
 	declaring := &scheduledSyncTestIntegration{testIntegration: testIntegration{name: "provider-a"}, sources: []string{"services"}}
 	undeclared := &testIntegration{name: "provider-b"}
-	svc, serviceErr := NewIntegrationsService(s.Config(), tdb, jobSvc, installations, s.newRegistry(declaring, undeclared))
+	svc, serviceErr := NewIntegrationsService(s.Config(), frontend.NewLinks(s.Config().App), tdb, jobSvc, installations, s.newRegistry(declaring, undeclared))
 	s.Require().NoError(serviceErr)
 
 	first := s.installTestIntegration(firstCtx, svc, declaring, "first.example.com")

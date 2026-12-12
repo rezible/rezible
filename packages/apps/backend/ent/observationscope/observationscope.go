@@ -18,6 +18,10 @@ const (
 	FieldTenantID = "tenant_id"
 	// FieldAlertEpisodeID holds the string denoting the alert_episode_id field in the database.
 	FieldAlertEpisodeID = "alert_episode_id"
+	// FieldWatchFindingID holds the string denoting the watch_finding_id field in the database.
+	FieldWatchFindingID = "watch_finding_id"
+	// FieldHumanReportID holds the string denoting the human_report_id field in the database.
+	FieldHumanReportID = "human_report_id"
 	// FieldRevision holds the string denoting the revision field in the database.
 	FieldRevision = "revision"
 	// FieldBroad holds the string denoting the broad field in the database.
@@ -26,6 +30,10 @@ const (
 	EdgeTenant = "tenant"
 	// EdgeAlertEpisode holds the string denoting the alert_episode edge name in mutations.
 	EdgeAlertEpisode = "alert_episode"
+	// EdgeWatchFinding holds the string denoting the watch_finding edge name in mutations.
+	EdgeWatchFinding = "watch_finding"
+	// EdgeHumanReport holds the string denoting the human_report edge name in mutations.
+	EdgeHumanReport = "human_report"
 	// EdgeEntities holds the string denoting the entities edge name in mutations.
 	EdgeEntities = "entities"
 	// Table holds the table name of the observationscope in the database.
@@ -44,6 +52,20 @@ const (
 	AlertEpisodeInverseTable = "alert_episodes"
 	// AlertEpisodeColumn is the table column denoting the alert_episode relation/edge.
 	AlertEpisodeColumn = "alert_episode_id"
+	// WatchFindingTable is the table that holds the watch_finding relation/edge.
+	WatchFindingTable = "observation_scopes"
+	// WatchFindingInverseTable is the table name for the WatchFinding entity.
+	// It exists in this package in order to avoid circular dependency with the "watchfinding" package.
+	WatchFindingInverseTable = "watch_findings"
+	// WatchFindingColumn is the table column denoting the watch_finding relation/edge.
+	WatchFindingColumn = "watch_finding_id"
+	// HumanReportTable is the table that holds the human_report relation/edge.
+	HumanReportTable = "observation_scopes"
+	// HumanReportInverseTable is the table name for the HumanReport entity.
+	// It exists in this package in order to avoid circular dependency with the "humanreport" package.
+	HumanReportInverseTable = "human_reports"
+	// HumanReportColumn is the table column denoting the human_report relation/edge.
+	HumanReportColumn = "human_report_id"
 	// EntitiesTable is the table that holds the entities relation/edge.
 	EntitiesTable = "observation_scope_entities"
 	// EntitiesInverseTable is the table name for the ObservationScopeEntity entity.
@@ -58,6 +80,8 @@ var Columns = []string{
 	FieldID,
 	FieldTenantID,
 	FieldAlertEpisodeID,
+	FieldWatchFindingID,
+	FieldHumanReportID,
 	FieldRevision,
 	FieldBroad,
 }
@@ -104,6 +128,16 @@ func ByAlertEpisodeID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAlertEpisodeID, opts...).ToFunc()
 }
 
+// ByWatchFindingID orders the results by the watch_finding_id field.
+func ByWatchFindingID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldWatchFindingID, opts...).ToFunc()
+}
+
+// ByHumanReportID orders the results by the human_report_id field.
+func ByHumanReportID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldHumanReportID, opts...).ToFunc()
+}
+
 // ByRevision orders the results by the revision field.
 func ByRevision(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldRevision, opts...).ToFunc()
@@ -125,6 +159,20 @@ func ByTenantField(field string, opts ...sql.OrderTermOption) OrderOption {
 func ByAlertEpisodeField(field string, opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
 		sqlgraph.OrderByNeighborTerms(s, newAlertEpisodeStep(), sql.OrderByField(field, opts...))
+	}
+}
+
+// ByWatchFindingField orders the results by watch_finding field.
+func ByWatchFindingField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newWatchFindingStep(), sql.OrderByField(field, opts...))
+	}
+}
+
+// ByHumanReportField orders the results by human_report field.
+func ByHumanReportField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newHumanReportStep(), sql.OrderByField(field, opts...))
 	}
 }
 
@@ -153,6 +201,20 @@ func newAlertEpisodeStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(AlertEpisodeInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2O, true, AlertEpisodeTable, AlertEpisodeColumn),
+	)
+}
+func newWatchFindingStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(WatchFindingInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2O, true, WatchFindingTable, WatchFindingColumn),
+	)
+}
+func newHumanReportStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(HumanReportInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2O, true, HumanReportTable, HumanReportColumn),
 	)
 }
 func newEntitiesStep() *sqlgraph.Step {

@@ -22,8 +22,10 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/ent/incident"
 	"github.com/rezible/rezible/ent/predicate"
 	"github.com/rezible/rezible/pkg/execution"
+	"github.com/rezible/rezible/pkg/frontend"
 	"github.com/rezible/rezible/test"
 	"github.com/rezible/rezible/test/mocks"
 )
@@ -140,12 +142,23 @@ func (s *AppSuite) newApp(db rez.Database, jobs rez.JobService, orgs rez.Organiz
 	s.T().Cleanup(server.Close)
 	cfg := s.Config()
 	cfg.Integrations.Slack.ApiUrl = server.URL + "/"
-	return MakeApp(cfg, db, jobs, orgs, incidents, management), fake
+	briefs := mocks.NewMockIncidentBriefService(s.T())
+	briefs.EXPECT().
+		GetIncidentBrief(mock.Anything, mock.Anything).
+		RunAndReturn(func(ctx context.Context, id uuid.UUID) (*rez.IncidentBrief, error) {
+			inc, incidentErr := incidents.GetIncident(ctx, incident.ID(id))
+			if incidentErr != nil {
+				return nil, incidentErr
+			}
+			return &rez.IncidentBrief{Incident: inc}, nil
+		}).
+		Maybe()
+	return MakeApp(cfg, frontend.NewLinks(cfg.App), db, jobs, orgs, incidents, management, briefs), fake
 }
 
 func (s *AppSuite) TestMessagesKeepTheReferenceOfALongTitle() {
 	inc := &ent.Incident{ID: uuid.New(), Number: 12, Title: strings.Repeat("Checkout errors ", 100)}
-	messages := incidentMessages{inc: inc, incidentUrl: &url.URL{Scheme: "https", Host: "app.test"}}
+	messages := incidentMessages{inc: inc, incidentUrl: "https://app.test"}
 	for prefix, options := range map[string][]slack.MsgOption{
 		"Incident declared: INC-12 · Checkout errors": messages.announcementMessageOptions(),
 		"Incident details: INC-12 · Checkout errors":  messages.detailsMessageOptions(),
@@ -331,6 +344,7 @@ func (s *AppSuite) newChannelJob() *channelJob {
 func (s *AppSuite) TestTakenChannelNameGetsTheNextFreeName() {
 	job := s.newChannelJob()
 	createOther := job.db.Client(job.ctx).Incident.Create().
+		SetSystemAnalysis(job.db.Client(job.ctx).SystemAnalysis.Create().SaveX(job.ctx)).
 		SetNumber(3).
 		SetTitle("Earlier incident").
 		SetChatChannelID("C0CLAIMED")

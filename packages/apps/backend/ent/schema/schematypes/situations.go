@@ -10,26 +10,42 @@ import (
 // SituationObservationKind is what a situation observation is of.
 type SituationObservationKind string
 
-const SituationObservationKindAlertEpisode SituationObservationKind = "alert_episode"
-
-// ObservationSourceKind is what kind of producer owns an observation source.
-type ObservationSourceKind string
-
-const ObservationSourceKindAlertDefinition ObservationSourceKind = "alert_definition"
+const (
+	SituationObservationKindAlertEpisode SituationObservationKind = "alert_episode"
+	SituationObservationKindWatchFinding SituationObservationKind = "watch_finding"
+	SituationObservationKindHumanReport  SituationObservationKind = "human_report"
+)
 
 // SituationObservationRef names what one observation is of, with one field per observation kind mirroring
 // the observation's reference columns. A valid reference sets exactly one field. It is comparable, so it keys
 // maps.
 type SituationObservationRef struct {
 	AlertEpisodeID uuid.UUID `json:"alert_episode_id,omitzero"`
+	WatchFindingID uuid.UUID `json:"watch_finding_id,omitzero"`
+	HumanReportID  uuid.UUID `json:"human_report_id,omitzero"`
 }
 
 // Kind is the kind of the one field set, or empty for a reference that is not valid.
 func (r SituationObservationRef) Kind() SituationObservationKind {
-	if r.AlertEpisodeID != uuid.Nil {
-		return SituationObservationKindAlertEpisode
+	var kind SituationObservationKind
+	set := 0
+	for _, field := range []struct {
+		id   uuid.UUID
+		kind SituationObservationKind
+	}{
+		{r.AlertEpisodeID, SituationObservationKindAlertEpisode},
+		{r.WatchFindingID, SituationObservationKindWatchFinding},
+		{r.HumanReportID, SituationObservationKindHumanReport},
+	} {
+		if field.id != uuid.Nil {
+			kind = field.kind
+			set++
+		}
 	}
-	return ""
+	if set != 1 {
+		return ""
+	}
+	return kind
 }
 
 // ID is the ID of what the reference names within its kind, or nil for a reference that is not valid.
@@ -37,6 +53,10 @@ func (r SituationObservationRef) ID() uuid.UUID {
 	switch r.Kind() {
 	case SituationObservationKindAlertEpisode:
 		return r.AlertEpisodeID
+	case SituationObservationKindWatchFinding:
+		return r.WatchFindingID
+	case SituationObservationKindHumanReport:
+		return r.HumanReportID
 	}
 	return uuid.Nil
 }
@@ -44,8 +64,8 @@ func (r SituationObservationRef) ID() uuid.UUID {
 // String is "<kind>:<id>", a stable key and order for the reference, or empty for one that is not valid.
 func (r SituationObservationRef) String() string {
 	switch kind := r.Kind(); kind {
-	case SituationObservationKindAlertEpisode:
-		return string(kind) + ":" + r.AlertEpisodeID.String()
+	case SituationObservationKindAlertEpisode, SituationObservationKindWatchFinding, SituationObservationKindHumanReport:
+		return string(kind) + ":" + r.ID().String()
 	}
 	return ""
 }
@@ -133,6 +153,7 @@ type SituationRaiseReason string
 
 const (
 	SituationRaiseReasonLinkedIncident SituationRaiseReason = "linked_incident"
+	SituationRaiseReasonWatchFinding   SituationRaiseReason = "watch_finding"
 	SituationRaiseReasonBreadth        SituationRaiseReason = "breadth"
 	SituationRaiseReasonNovelty        SituationRaiseReason = "novelty"
 	SituationRaiseReasonPersistence    SituationRaiseReason = "persistence"
@@ -179,6 +200,29 @@ type SituationObservationFacts struct {
 	EntityIDs []uuid.UUID `json:"entity_ids,omitempty"`
 	// Alert describes an alert episode.
 	Alert *SituationAlertFacts `json:"alert,omitempty"`
+	// WatchFinding describes a watch finding.
+	WatchFinding *SituationWatchFindingFacts `json:"watch_finding,omitempty"`
+}
+
+// SituationWatchFindingFacts describe a watch finding from its watch's current assessment and stored
+// results.
+type SituationWatchFindingFacts struct {
+	WatchID       uuid.UUID `json:"watch_id"`
+	ChangePointID uuid.UUID `json:"change_point_id"`
+	// Status is the watch's current assessment: regression while recovery is watched, recovered or
+	// recovery_unverified once decided, or another status when a timing correction no longer confirms it.
+	Status WatchStatus `json:"status"`
+	// ConfirmedAt is when the regression was first confirmed, which a timing correction does not change.
+	ConfirmedAt time.Time `json:"confirmed_at"`
+	// NoticesEnabled is true while the finding's watch is active with notices enabled. A finding of a watch since
+	// disabled or switched back to shadow stays visible but raises nothing.
+	NoticesEnabled bool `json:"notices_enabled"`
+	// BaselineErrorRate is the baseline hour's errors over requests.
+	BaselineErrorRate float64 `json:"baseline_error_rate"`
+	// PeakErrorRate is the highest error rate of an assessed evaluation or recovery bucket.
+	PeakErrorRate float64 `json:"peak_error_rate"`
+	// LatestErrorRate is the error rate of the newest assessed bucket.
+	LatestErrorRate float64 `json:"latest_error_rate"`
 }
 
 // SituationIncidentFacts describe one linked incident.

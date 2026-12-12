@@ -11,7 +11,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/humatest"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/mock"
-	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
@@ -22,8 +22,17 @@ import (
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	"github.com/rezible/rezible/pkg/errs"
 	oapi "github.com/rezible/rezible/pkg/openapi/v1"
+	"github.com/rezible/rezible/test"
 	"github.com/rezible/rezible/test/mocks"
 )
+
+type KnowledgeGraphHandlerSuite struct {
+	test.Suite
+}
+
+func TestKnowledgeGraphHandlerSuite(t *testing.T) {
+	suite.Run(t, &KnowledgeGraphHandlerSuite{Suite: test.NewSuite()})
+}
 
 // knowledgeFixture is a service named `checkout` by one alias and `checkout-api` by another, which a pending
 // proposal says may be one.
@@ -120,128 +129,156 @@ func (f *knowledgeFixture) proposalWithValues() *rez.KnowledgeProposalWithValues
 	}
 }
 
-func TestListKnowledgeProposals(t *testing.T) {
+func (s *KnowledgeGraphHandlerSuite) TestListKnowledgeProposals() {
 	f := newKnowledgeFixture()
-	proposals := mocks.NewMockKnowledgeProposalService(t)
+	proposals := mocks.NewMockKnowledgeProposalService(s.T())
 	proposals.EXPECT().ListProposalsWithValues(mock.Anything, mock.Anything).
 		RunAndReturn(func(_ context.Context, params rez.ListProposalsParams) (*ent.ListResult[rez.KnowledgeProposalWithValues], error) {
-			require.Equal(t, []kp.Status{kp.StatusPending, kp.StatusRejected}, params.Statuses)
-			require.Equal(t, []uuid.UUID{f.checkout.ID, f.checkoutAPI.ID}, params.EntityIDs)
+			s.Require().Equal([]kp.Status{kp.StatusPending, kp.StatusRejected}, params.Statuses)
+			s.Require().Equal([]uuid.UUID{f.checkout.ID, f.checkoutAPI.ID}, params.EntityIDs)
 			listed := []*rez.KnowledgeProposalWithValues{f.proposalWithValues()}
 			return &ent.ListResult[rez.KnowledgeProposalWithValues]{Data: listed, Total: 1}, nil
 		})
-	_, api := humatest.New(t)
+	_, api := humatest.New(s.T())
 	handler := newKnowledgeGraphHandler(nil, nil, proposals)
 	huma.Register(api, oapi.ListKnowledgeProposals, handler.ListKnowledgeProposals)
 
 	response := api.Get("/knowledge/proposals?status=pending,rejected&entityId=" + f.checkout.ID.String() + "," + f.checkoutAPI.ID.String())
 
-	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	s.Require().Equal(http.StatusOK, response.Code, response.Body.String())
 	var body oapi.ListKnowledgeProposalsResponse
-	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &body.Body))
-	require.Len(t, body.Body.Data, 1)
+	s.Require().NoError(json.Unmarshal(response.Body.Bytes(), &body.Body))
+	s.Require().Len(body.Body.Data, 1)
 	values := body.Body.Data[0].Attributes.Values
-	require.Len(t, values, 2)
-	require.Equal(t, "checkout", values[0].Value)
-	require.Equal(t, f.checkout.ID, values[0].Entity.Id)
-	require.Equal(t, "Provider B", values[0].Entity.Aliases[0].IntegrationDisplayName)
-	require.Equal(t, f.checkoutAPI.ID, values[1].Entity.Id)
-	require.Empty(t, body.Body.Data[0].Attributes.Implies)
+	s.Require().Len(values, 2)
+	s.Require().Equal("checkout", values[0].Value)
+	s.Require().Equal(f.checkout.ID, values[0].Entity.Id)
+	s.Require().Equal("Provider B", values[0].Entity.Aliases[0].IntegrationDisplayName)
+	s.Require().Equal(f.checkoutAPI.ID, values[1].Entity.Id)
+	s.Require().Empty(body.Body.Data[0].Attributes.Implies)
 
-	t.Run("an unknown status", func(t *testing.T) {
+	s.Run("an unknown status", func() {
 		invalid := api.Get("/knowledge/proposals?status=maybe")
 
-		require.Equal(t, http.StatusUnprocessableEntity, invalid.Code, invalid.Body.String())
+		s.Require().Equal(http.StatusUnprocessableEntity, invalid.Code, invalid.Body.String())
 	})
 }
 
-func TestGetKnowledgeProposal(t *testing.T) {
+func (s *KnowledgeGraphHandlerSuite) TestGetKnowledgeProposal() {
 	f := newKnowledgeFixture()
-	proposals := mocks.NewMockKnowledgeProposalService(t)
+	proposals := mocks.NewMockKnowledgeProposalService(s.T())
 	proposals.EXPECT().GetProposalWithValues(mock.Anything, f.proposal.ID).Return(f.proposalWithValues(), nil)
-	proposals.EXPECT().ListImpliedProposals(mock.Anything, f.proposal).Return([]*ent.KnowledgeProposal{f.rejected}, nil)
-	_, api := humatest.New(t)
+	merged := &ent.KnowledgeEntity{ID: uuid.New(), State: f.checkout.State}
+	merged.State.DisplayName = "checkout-svc"
+	preview := &rez.MergeEntitiesPreview{
+		Survivor:         f.checkout,
+		Merged:           merged,
+		LearningSubjects: 2,
+		ImpliedProposals: []*ent.KnowledgeProposal{f.rejected},
+	}
+	proposals.EXPECT().PreviewMerge(mock.Anything, f.proposal).Return(preview, nil)
+	_, api := humatest.New(s.T())
 	handler := newKnowledgeGraphHandler(nil, nil, proposals)
 	huma.Register(api, oapi.GetKnowledgeProposal, handler.GetKnowledgeProposal)
 
 	response := api.Get("/knowledge/proposals/" + f.proposal.ID.String())
 
-	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	s.Require().Equal(http.StatusOK, response.Code, response.Body.String())
 	var body oapi.GetKnowledgeProposalResponse
-	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &body.Body))
+	s.Require().NoError(json.Unmarshal(response.Body.Bytes(), &body.Body))
 	attrs := body.Body.Data.Attributes
-	require.Equal(t, "pending", attrs.Status)
-	require.Equal(t, "name_similarity", attrs.Origin)
-	require.Equal(t, f.proposal.Rationale, attrs.Rationale)
+	s.Require().Equal("pending", attrs.Status)
+	s.Require().Equal("name_similarity", attrs.Origin)
+	s.Require().Equal(f.proposal.Rationale, attrs.Rationale)
 
-	require.Len(t, attrs.Values, 2)
-	require.Equal(t, "checkout", attrs.Values[0].Entity.DisplayName)
-	require.Equal(t, "checkout", attrs.Values[0].Entity.Aliases[0].Name)
-	require.Equal(t, f.recordedAt, *attrs.Values[0].Entity.Aliases[0].LastRecordedAt)
-	require.Equal(t, "Provider A", attrs.Values[1].Entity.Aliases[0].IntegrationDisplayName)
+	s.Require().Len(attrs.Values, 2)
+	s.Require().Equal("checkout", attrs.Values[0].Entity.DisplayName)
+	s.Require().Equal("checkout", attrs.Values[0].Entity.Aliases[0].Name)
+	s.Require().Equal(f.recordedAt, *attrs.Values[0].Entity.Aliases[0].LastRecordedAt)
+	s.Require().Equal("Provider A", attrs.Values[1].Entity.Aliases[0].IntegrationDisplayName)
 
 	evidence := attrs.Evidence
-	require.Equal(t, f.proposal.Edges.Evidence.ID, evidence.Id)
-	require.Equal(t, f.checkout.ID, *evidence.SubjectEntityId)
-	require.Equal(t, "Provider B", evidence.IntegrationDisplayName)
-	require.Equal(t, "deployment:checkout", evidence.ResourceRef)
-	require.Equal(t, "deployment_observed", evidence.Assertion)
-	require.Equal(t, f.recordedAt, evidence.EffectiveAt)
-	require.Equal(t, "checkout", evidence.DisplayName)
+	s.Require().Equal(f.proposal.Edges.Evidence.ID, evidence.Id)
+	s.Require().Equal(f.checkout.ID, *evidence.SubjectEntityId)
+	s.Require().Equal("Provider B", evidence.IntegrationDisplayName)
+	s.Require().Equal("deployment:checkout", evidence.ResourceRef)
+	s.Require().Equal("deployment_observed", evidence.Assertion)
+	s.Require().Equal(f.recordedAt, evidence.EffectiveAt)
+	s.Require().Equal("checkout", evidence.DisplayName)
 
-	require.Len(t, attrs.Implies, 1)
+	s.Require().Len(attrs.Implies, 1)
 	implied := attrs.Implies[0]
-	require.Equal(t, f.rejected.ID, implied.Id)
-	require.Equal(t, []string{"checkout", "checkout-svc"}, implied.Values)
-	require.Equal(t, "rejected", implied.Status)
-	require.Equal(t, f.member.ID, implied.RejectedBy.Id)
-	require.Equal(t, f.recordedAt, *implied.RejectedAt)
+	s.Require().Equal(f.rejected.ID, implied.Id)
+	s.Require().Equal([]string{"checkout", "checkout-svc"}, implied.Values)
+	s.Require().Equal("rejected", implied.Status)
+	s.Require().Equal(f.member.ID, implied.RejectedBy.Id)
+	s.Require().Equal(f.recordedAt, *implied.RejectedAt)
+
+	impact := attrs.MergeImpact
+	s.Require().NotNil(impact)
+	s.Require().Equal("checkout", impact.SurvivorName)
+	s.Require().Equal("checkout-svc", impact.MergedName)
+	s.Require().Equal(2, impact.LearningSubjects)
 }
 
-func TestConfirmKnowledgeProposalConflict(t *testing.T) {
+func (s *KnowledgeGraphHandlerSuite) TestConfirmKnowledgeProposalConflict() {
 	f := newKnowledgeFixture()
-	proposals := mocks.NewMockKnowledgeProposalService(t)
+	proposals := mocks.NewMockKnowledgeProposalService(s.T())
 	refused := errs.Wrap(errs.ErrConflict, errs.CodeConflict, "This proposal is already confirmed.")
-	proposals.EXPECT().ConfirmProposal(mock.Anything, f.proposal.ID).Return(nil, refused)
-	_, api := humatest.New(t)
+	proposals.EXPECT().ConfirmProposal(mock.Anything, f.proposal.ID, "shown").Return(nil, refused)
+	_, api := humatest.New(s.T())
 	handler := newKnowledgeGraphHandler(nil, nil, proposals)
 	huma.Register(api, oapi.ConfirmKnowledgeProposal, handler.ConfirmKnowledgeProposal)
 
-	response := api.Post("/knowledge/proposals/" + f.proposal.ID.String() + "/confirm")
+	response := api.Post("/knowledge/proposals/"+f.proposal.ID.String()+"/confirm",
+		map[string]any{"attributes": map[string]any{"expectedMergeImpact": "shown"}})
 
-	require.Equal(t, http.StatusConflict, response.Code, response.Body.String())
-	require.Contains(t, response.Body.String(), "This proposal is already confirmed.")
+	s.Require().Equal(http.StatusConflict, response.Code, response.Body.String())
+	s.Require().Contains(response.Body.String(), "This proposal is already confirmed.")
 }
 
-func TestListKnowledgeGraphEntitiesSearchAndAliases(t *testing.T) {
+func (s *KnowledgeGraphHandlerSuite) TestListKnowledgeGraphEntitiesSearchAndAliases() {
 	f := newKnowledgeFixture()
-	aliases := mocks.NewMockKnowledgeEntityAliasService(t)
+	aliases := mocks.NewMockKnowledgeEntityAliasService(s.T())
 	aliases.EXPECT().ListEntitiesWithAliases(mock.Anything, mock.Anything).
 		RunAndReturn(func(_ context.Context, params rez.ListKnowledgeEntitiesParams) (*ent.ListResult[rez.KnowledgeEntityWithAliases], error) {
-			require.Equal(t, "check", params.Search)
-			require.True(t, params.WithLinkingAttributes)
+			s.Require().Equal("check", params.Search)
+			s.Require().True(params.WithLinkingAttributes)
 			listed := []*rez.KnowledgeEntityWithAliases{f.withAliases(f.checkout, "provider-b", "Provider B", "checkout")}
 			return &ent.ListResult[rez.KnowledgeEntityWithAliases]{Data: listed, Total: 1}, nil
 		})
-	_, api := humatest.New(t)
+	_, api := humatest.New(s.T())
 	handler := newKnowledgeGraphHandler(nil, aliases, nil)
 	huma.Register(api, oapi.ListKnowledgeGraphEntities, handler.ListKnowledgeGraphEntities)
 
 	response := api.Get("/knowledge/entities?search=check")
 
-	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	s.Require().Equal(http.StatusOK, response.Code, response.Body.String())
 	var body oapi.ListKnowledgeGraphEntitiesResponse
-	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &body.Body))
-	require.Len(t, body.Body.Data, 1)
+	s.Require().NoError(json.Unmarshal(response.Body.Bytes(), &body.Body))
+	s.Require().Len(body.Body.Data, 1)
 	attrs := body.Body.Data[0].Attributes
-	require.Equal(t, "checkout", attrs.DisplayName)
-	require.Equal(t, []oapi.KnowledgeGraphLinkingAttribute{{Attribute: "service.name", Value: "checkout"}}, attrs.LinkingAttributes)
-	require.Len(t, attrs.Aliases, 1)
-	require.NotEqual(t, uuid.Nil, attrs.Aliases[0].Id)
-	require.Equal(t, "entity", attrs.Aliases[0].Attributes.Kind)
-	require.Equal(t, "provider-b", attrs.Aliases[0].Attributes.ResourceRef.Provider)
-	require.Equal(t, "service:checkout", attrs.Aliases[0].Attributes.ResourceRef.ResourceRef)
-	require.Equal(t, "Provider B", attrs.Aliases[0].IntegrationDisplayName)
-	require.Equal(t, "provider-b", attrs.Aliases[0].Provider)
-	require.Equal(t, "checkout", attrs.Aliases[0].Name)
+	s.Require().Equal("checkout", attrs.DisplayName)
+	s.Require().Equal([]oapi.KnowledgeGraphLinkingAttribute{{Attribute: "service.name", Value: "checkout"}}, attrs.LinkingAttributes)
+	s.Require().Len(attrs.Aliases, 1)
+	s.Require().NotEqual(uuid.Nil, attrs.Aliases[0].Id)
+	s.Require().Equal("entity", attrs.Aliases[0].Attributes.Kind)
+	s.Require().Equal("provider-b", attrs.Aliases[0].Attributes.ResourceRef.Provider)
+	s.Require().Equal("service:checkout", attrs.Aliases[0].Attributes.ResourceRef.ResourceRef)
+	s.Require().Equal("Provider B", attrs.Aliases[0].IntegrationDisplayName)
+	s.Require().Equal("provider-b", attrs.Aliases[0].Provider)
+	s.Require().Equal("checkout", attrs.Aliases[0].Name)
+
+	var raw struct {
+		Data []struct {
+			Attributes struct {
+				State struct {
+					Properties map[string]any `json:"properties"`
+				} `json:"state"`
+			} `json:"attributes"`
+		} `json:"data"`
+	}
+	s.Require().NoError(json.Unmarshal(response.Body.Bytes(), &raw))
+	s.Require().Len(raw.Data, 1)
+	s.NotNil(raw.Data[0].Attributes.State.Properties, "clients read an entity's properties as an object: %s", response.Body.String())
 }

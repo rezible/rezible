@@ -15,6 +15,7 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/ent/environment"
 	"github.com/rezible/rezible/ent/incident"
 	"github.com/rezible/rezible/internal/integrations/slack"
 )
@@ -44,6 +45,17 @@ func (a *App) makeIncidentDetailsModalView(ctx context.Context, meta *incidentDe
 	}
 
 	builder := &incidentDetailsModalViewBuilder{incident: curr}
+	if curr == nil {
+		// A declaration without a situation reports one in the environment picked here.
+		queryEnvironments := a.db.Client(ctx).Environment.Query().
+			Where(environment.ArchivedAtIsNil()).
+			Order(environment.ByDisplayName())
+		environments, environmentsErr := queryEnvironments.All(ctx)
+		if environmentsErr != nil {
+			return nil, fmt.Errorf("list environments: %w", environmentsErr)
+		}
+		builder.environments = environments
+	}
 	blockSet := builder.Build(incMeta)
 
 	jsonMetadata, jsonErr := json.Marshal(meta)
@@ -73,12 +85,17 @@ func (a *App) makeIncidentDetailsModalView(ctx context.Context, meta *incidentDe
 type incidentDetailsModalViewBuilder struct {
 	blocks   []slack.Block
 	incident *ent.Incident
+	// environments are offered when declaring, for the situation created for the incident.
+	environments []*ent.Environment
 }
 
 func (b *incidentDetailsModalViewBuilder) Build(im *rez.IncidentMetadata) slack.Blocks {
 	b.blocks = make([]slack.Block, 0)
 	b.makeTitleInput()
 	b.makeSummaryInput()
+	if len(b.environments) > 0 {
+		b.makeEnvironmentSelect()
+	}
 	if len(im.Severities) > 0 {
 		b.makeSeveritySelect(im.Severities)
 	}
@@ -103,6 +120,8 @@ var (
 	incidentModalSeverityIds = slackintegration.BlockActionIds{Block: "incident_severity", Input: "severity_select"}
 	incidentModalTypeIds     = slackintegration.BlockActionIds{Block: "incident_type", Input: "type_select"}
 	incidentModalTagIds      = slackintegration.BlockActionIds{Block: "incident_tags", Input: "tags_select"}
+	// incidentModalEnvironmentIds is where the situation created for a declared incident happens.
+	incidentModalEnvironmentIds = slackintegration.BlockActionIds{Block: "incident_environment", Input: "environment_select"}
 )
 
 const incidentModalFieldInputPrefix = "incident_field_select_"
@@ -187,6 +206,38 @@ func (b *incidentDetailsModalViewBuilder) makeSummaryInput() {
 	}
 	block := slack.NewInputBlock(incidentModalSummaryIds.Block, slackintegration.PlainTextBlock("Summary"), nil, summaryInput)
 	b.blocks = append(b.blocks, block.WithOptional(true))
+}
+
+// makeEnvironmentSelect offers the active environments, starting with the only production one when there is
+// exactly one.
+func (b *incidentDetailsModalViewBuilder) makeEnvironmentSelect() {
+	options := make([]*slack.OptionBlockObject, len(b.environments))
+	var production []*slack.OptionBlockObject
+	for i, env := range b.environments {
+		options[i] = slack.NewOptionBlockObject(env.ID.String(), optionText(env.DisplayName), nil)
+		if env.IsProduction {
+			production = append(production, options[i])
+		}
+	}
+	environmentSelect := slack.NewOptionsSelectBlockElement(slack.OptTypeStatic, nil, incidentModalEnvironmentIds.Input, options...)
+	if len(production) == 1 {
+		environmentSelect.WithInitialOption(production[0])
+	}
+	hint := slackintegration.PlainTextBlock("Where it is happening. A situation is opened there for the incident.")
+	block := slack.NewInputBlock(incidentModalEnvironmentIds.Block, slackintegration.PlainTextBlock("Environment"), hint, environmentSelect)
+	b.blocks = append(b.blocks, block.WithOptional(true))
+}
+
+// incidentDetailsModalEnvironment is the environment picked when declaring, or nil.
+func incidentDetailsModalEnvironment(state *slack.ViewState) *uuid.UUID {
+	if slackintegration.GetViewStateBlockAction(state, incidentModalEnvironmentIds) == nil {
+		return nil
+	}
+	environmentID, parseErr := uuid.Parse(incidentModalEnvironmentIds.GetStateSelectedValue(state))
+	if parseErr != nil {
+		return nil
+	}
+	return &environmentID
 }
 
 func (b *incidentDetailsModalViewBuilder) makeOpenMilestoneModalButton() {

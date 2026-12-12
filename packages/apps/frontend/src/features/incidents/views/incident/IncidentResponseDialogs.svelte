@@ -39,7 +39,19 @@
 		{/if}
 		<div class="flex flex-col gap-2">
 			<Label for="incident-milestone-time">Time</Label>
-			<Input id="incident-milestone-time" type="datetime-local" bind:value={milestone.time} />
+			<Input
+				id="incident-milestone-time"
+				type="datetime-local"
+				min={milestone.reopens?.minTime}
+				aria-invalid={!!response.milestoneTimeError}
+				aria-describedby={response.milestoneTimeError ? "incident-milestone-time-error" : undefined}
+				bind:value={milestone.time}
+			/>
+			{#if response.milestoneTimeError}
+				<p id="incident-milestone-time-error" class="text-destructive text-sm">
+					{response.milestoneTimeError}
+				</p>
+			{/if}
 		</div>
 		<div class="flex flex-col gap-2">
 			<Label for="incident-milestone-description">Description</Label>

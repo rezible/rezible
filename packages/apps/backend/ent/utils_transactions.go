@@ -73,8 +73,8 @@ func WithCommitHook(h CommitHook) TxOption {
 func WithAfterCommitFunc(fn func()) TxOption {
 	return WithCommitHook(func(next Committer) Committer {
 		return CommitFunc(func(ctx context.Context, tx *Tx) error {
-			if err := next.Commit(ctx, tx); err != nil {
-				return err
+			if commitErr := next.Commit(ctx, tx); commitErr != nil {
+				return commitErr
 			}
 			fn()
 			return nil

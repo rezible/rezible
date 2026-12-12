@@ -21,6 +21,7 @@ import (
 	"github.com/rezible/rezible/ent/review"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/execution"
+	"github.com/rezible/rezible/pkg/frontend"
 	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/jobs"
 )
@@ -45,7 +46,8 @@ func (s *RetrospectiveService) GetRetrospective(ctx context.Context, p predicate
 		WithOwner().
 		WithClosedBy().
 		WithReviews(func(q *ent.ReviewQuery) {
-			q.WithReviewer().Order(review.ByCreatedAt(), review.ByID())
+			q.WithReviewer().
+				Order(review.ByCreatedAt(), review.ByID())
 		}).
 		Only(ctx)
 }
@@ -62,11 +64,12 @@ func (s *RetrospectiveService) CreateForIncident(ctx context.Context, incidentID
 		}
 		queryExisting := tx.Retrospective.Query().Where(retrospective.IncidentID(incidentID))
 		existing, queryErr := queryExisting.Only(txCtx)
-		if queryErr == nil {
+		if queryErr != nil {
+			if !ent.IsNotFound(queryErr) {
+				return nil, fmt.Errorf("get incident retrospective: %w", queryErr)
+			}
+		} else {
 			return existing, nil
-		}
-		if !ent.IsNotFound(queryErr) {
-			return nil, fmt.Errorf("get incident retrospective: %w", queryErr)
 		}
 		if inc.ResponseState != incident.ResponseStateResolved {
 			return nil, fmt.Errorf("%w: incident must be resolved before starting a retrospective", errs.ErrConflict)
@@ -80,17 +83,11 @@ func (s *RetrospectiveService) CreateForIncident(ctx context.Context, incidentID
 			return nil, fmt.Errorf("create doc: %w", createDocErr)
 		}
 
-		analysis, createAnalysisErr := tx.SystemAnalysis.Create().Save(txCtx)
-		if createAnalysisErr != nil {
-			return nil, fmt.Errorf("create system analysis: %w", createAnalysisErr)
-		}
-
 		createRetro := tx.Retrospective.Create().
 			SetIncidentID(inc.ID).
 			SetDocument(createdDoc).
 			SetState(retrospective.StateDraft).
-			SetNillableOwnerID(inc.DeclaredByID).
-			SetSystemAnalysisID(analysis.ID)
+			SetNillableOwnerID(inc.DeclaredByID)
 		created, createRetroErr := createRetro.Save(txCtx)
 		if createRetroErr != nil {
 			return nil, fmt.Errorf("create retrospective: %w", createRetroErr)
@@ -126,7 +123,7 @@ func (s *RetrospectiveService) transition(ctx context.Context, id uuid.UUID, cha
 			return nil, getErr
 		}
 		if retro.State == retrospective.StateClosed {
-			return nil, errs.New(errs.CodeConflict, "This retrospective is closed.")
+			return nil, errRetrospectiveClosed
 		}
 		if changeErr := change(ctx, tx, retro, actor); changeErr != nil {
 			return nil, changeErr
@@ -341,15 +338,15 @@ func (s *RetrospectiveService) closeLocked(ctx context.Context, tx *ent.Client, 
 
 // The worker holds its own dependencies: integrations depend on RetrospectiveService, so the service can't
 // depend on IntegrationService.
-func NewSendReviewRequestMessageWorker(db rez.Database, cfg rez.Config, integrationService rez.IntegrationService) jobs.WorkerDefinition {
-	worker := &sendReviewRequestMessageWorker{db: db, cfg: cfg, integrations: integrationService}
+func NewSendReviewRequestMessageWorker(db rez.Database, links frontend.Links, integrationService rez.IntegrationService) jobs.WorkerDefinition {
+	worker := &sendReviewRequestMessageWorker{db: db, links: links, integrations: integrationService}
 	return jobs.DefineWorker[jobs.SendReviewRequestMessage](worker)
 }
 
 type sendReviewRequestMessageWorker struct {
 	river.WorkerDefaults[jobs.SendReviewRequestMessage]
 	db           rez.Database
-	cfg          rez.Config
+	links        frontend.Links
 	integrations rez.IntegrationService
 }
 
@@ -360,8 +357,10 @@ func (w *sendReviewRequestMessageWorker) Work(ctx context.Context, job *river.Jo
 	}
 	update := w.db.Client(ctx).Review.UpdateOneID(job.Args.ReviewID).
 		SetMessageFailedAt(time.Now())
-	if updateErr := update.Exec(ctx); updateErr != nil && !ent.IsNotFound(updateErr) {
-		return errors.Join(sendErr, updateErr)
+	if updateErr := update.Exec(ctx); updateErr != nil {
+		if !ent.IsNotFound(updateErr) {
+			return errors.Join(sendErr, updateErr)
+		}
 	}
 	return sendErr // The job middleware logs the final failure once.
 }
@@ -373,10 +372,10 @@ func (w *sendReviewRequestMessageWorker) send(ctx context.Context, args jobs.Sen
 		WithReviewer().
 		WithRetrospective(func(q *ent.RetrospectiveQuery) { q.WithIncident() })
 	r, getErr := query.Only(ctx)
-	if ent.IsNotFound(getErr) {
-		return nil
-	}
 	if getErr != nil {
+		if ent.IsNotFound(getErr) {
+			return nil
+		}
 		return getErr
 	}
 	retro := r.Edges.Retrospective
@@ -388,14 +387,10 @@ func (w *sendReviewRequestMessageWorker) send(ctx context.Context, args jobs.Sen
 		slog.DebugContext(ctx, "incident archived, not sending review request", "review_id", r.ID)
 		return nil
 	}
-	link, linkErr := w.cfg.App.GetFrontendUrl("incidents", inc.Reference(), "report")
-	if linkErr != nil {
-		return linkErr
-	}
 	message := integrations.DirectMessage{
 		// Attribute the request to the person who made it, even after an ownership handover.
 		Text:    fmt.Sprintf("%s asked you to review the retrospective for %s %q.", r.Edges.Requester.Name, inc.Reference(), inc.Title),
-		LinkURL: link.String(), LinkLabel: "Open the review",
+		LinkURL: w.links.IncidentReport(inc), LinkLabel: "Open the review",
 	}
 	senders, listErr := integrations.ListDirectMessageSenders(ctx, w.integrations)
 	if listErr != nil {

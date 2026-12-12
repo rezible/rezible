@@ -14,6 +14,7 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/alertdefinition"
+	"github.com/rezible/rezible/ent/autowatchdefinition"
 	"github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/tenant"
 	"github.com/rezible/rezible/ent/user"
@@ -43,6 +44,20 @@ func (_c *ObservationSourceCreate) SetAlertDefinitionID(v uuid.UUID) *Observatio
 func (_c *ObservationSourceCreate) SetNillableAlertDefinitionID(v *uuid.UUID) *ObservationSourceCreate {
 	if v != nil {
 		_c.SetAlertDefinitionID(*v)
+	}
+	return _c
+}
+
+// SetAutoWatchDefinitionID sets the "auto_watch_definition_id" field.
+func (_c *ObservationSourceCreate) SetAutoWatchDefinitionID(v uuid.UUID) *ObservationSourceCreate {
+	_c.mutation.SetAutoWatchDefinitionID(v)
+	return _c
+}
+
+// SetNillableAutoWatchDefinitionID sets the "auto_watch_definition_id" field if the given value is not nil.
+func (_c *ObservationSourceCreate) SetNillableAutoWatchDefinitionID(v *uuid.UUID) *ObservationSourceCreate {
+	if v != nil {
+		_c.SetAutoWatchDefinitionID(*v)
 	}
 	return _c
 }
@@ -116,6 +131,11 @@ func (_c *ObservationSourceCreate) SetAttentionSetByUser(v *User) *ObservationSo
 // SetAlertDefinition sets the "alert_definition" edge to the AlertDefinition entity.
 func (_c *ObservationSourceCreate) SetAlertDefinition(v *AlertDefinition) *ObservationSourceCreate {
 	return _c.SetAlertDefinitionID(v.ID)
+}
+
+// SetAutoWatchDefinition sets the "auto_watch_definition" edge to the AutoWatchDefinition entity.
+func (_c *ObservationSourceCreate) SetAutoWatchDefinition(v *AutoWatchDefinition) *ObservationSourceCreate {
+	return _c.SetAutoWatchDefinitionID(v.ID)
 }
 
 // Mutation returns the ObservationSourceMutation object of the builder.
@@ -284,6 +304,24 @@ func (_c *ObservationSourceCreate) createSpec() (*ObservationSource, *sqlgraph.C
 		_node.AlertDefinitionID = &nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
+	if nodes := _c.mutation.AutoWatchDefinitionIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: true,
+			Table:   observationsource.AutoWatchDefinitionTable,
+			Columns: []string{observationsource.AutoWatchDefinitionColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(autowatchdefinition.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.ObservationSource
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.AutoWatchDefinitionID = &nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
 	return _node, _spec
 }
 
@@ -406,6 +444,9 @@ func (u *ObservationSourceUpsertOne) UpdateNewValues() *ObservationSourceUpsertO
 		}
 		if _, exists := u.create.mutation.AlertDefinitionID(); exists {
 			s.SetIgnore(observationsource.FieldAlertDefinitionID)
+		}
+		if _, exists := u.create.mutation.AutoWatchDefinitionID(); exists {
+			s.SetIgnore(observationsource.FieldAutoWatchDefinitionID)
 		}
 	}))
 	return u
@@ -682,6 +723,9 @@ func (u *ObservationSourceUpsertBulk) UpdateNewValues() *ObservationSourceUpsert
 			}
 			if _, exists := b.mutation.AlertDefinitionID(); exists {
 				s.SetIgnore(observationsource.FieldAlertDefinitionID)
+			}
+			if _, exists := b.mutation.AutoWatchDefinitionID(); exists {
+				s.SetIgnore(observationsource.FieldAutoWatchDefinitionID)
 			}
 		}
 	}))

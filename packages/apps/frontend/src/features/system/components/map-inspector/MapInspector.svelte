@@ -1,8 +1,11 @@
 <script lang="ts">
+	import { resolve } from "$app/paths";
 	import * as Alert from "$components/ui/alert";
 	import { Badge } from "$components/ui/badge";
 	import { Button } from "$components/ui/button";
 	import { Separator } from "$components/ui/separator";
+	import { OperationalLearnings } from "$features/learnings/components/operational-learnings";
+	import type { LearningSubject } from "$features/learnings/lib/form";
 	import type { MapSelection } from "$features/system/lib/system-map/presentation";
 	import { buildInspectionItems, resolveInspection, type MapInspectorItem } from "./inspection";
 	import {
@@ -21,6 +24,26 @@
 	const items = $derived(buildInspectionItems(graph));
 	const relationshipCount = $derived(graph.relationships.length + graph.unresolvedRelationships.length);
 	const countsText = $derived(loadedCountsText(graph.entities.length, relationshipCount));
+	// A service links to its page, where its watch definitions are set up.
+	const servicePath = $derived.by(() => {
+		const entity = inspectionView?.entity;
+		if (!entity || entity.kind !== "service") {
+			return undefined;
+		}
+		return resolve("/system/services/[id]", { id: entity.id });
+	});
+	// Learnings are written about the selected entity or relationship.
+	const learningSubject = $derived.by((): LearningSubject | undefined => {
+		const entity = inspectionView?.entity;
+		if (entity) {
+			return { kind: "entity", id: entity.id };
+		}
+		const relationship = inspectionView?.relationship;
+		if (relationship) {
+			return { kind: "relationship", id: relationship.id };
+		}
+		return undefined;
+	});
 	const isPartial = $derived(
 		graph.enumeration.stopReason !== "exhausted" || graph.unresolvedRelationships.length > 0
 	);
@@ -143,6 +166,11 @@
 							<dd>Stale: no source observes it any more</dd>
 						{/if}
 					</dl>
+					{#if servicePath}
+						<a class="text-xs underline-offset-4 hover:underline" href={servicePath}>
+							Watch definitions
+						</a>
+					{/if}
 					{#if inspectionView.structureFacts.length > 0}
 						<ul class="flex flex-col gap-1 text-xs" aria-label="Structure">
 							{#each inspectionView.structureFacts as fact (fact)}
@@ -245,6 +273,11 @@
 							The selected subject is not supplied in this graph.
 						</Alert.Description>
 					</Alert.Root>
+				{/if}
+				{#if learningSubject}
+					{#key `${learningSubject.kind}:${learningSubject.id}`}
+						<OperationalLearnings subject={learningSubject} />
+					{/key}
 				{/if}
 			</section>
 		</div>

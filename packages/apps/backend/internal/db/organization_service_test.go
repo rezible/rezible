@@ -60,6 +60,7 @@ func (s *OrganizationsServiceSuite) TestTurningOffIncidentManagementNeedsNoUnres
 	s.Require().NoError(enableErr)
 
 	createIncident := client.Incident.Create().
+		SetSystemAnalysis(client.SystemAnalysis.Create().SaveX(tenantCtx)).
 		SetNumber(1).
 		SetTitle("Checkout errors")
 	unresolved, createErr := createIncident.Save(tenantCtx)

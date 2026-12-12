@@ -11,11 +11,13 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/alertepisode"
+	"github.com/rezible/rezible/ent/humanreport"
 	"github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/situation"
 	"github.com/rezible/rezible/ent/situationobservation"
 	"github.com/rezible/rezible/ent/situationobservationgroup"
 	"github.com/rezible/rezible/ent/tenant"
+	"github.com/rezible/rezible/ent/watchfinding"
 )
 
 // SituationObservation is the model entity for the SituationObservation schema.
@@ -31,6 +33,10 @@ type SituationObservation struct {
 	ObservationGroupID *uuid.UUID `json:"observation_group_id,omitempty"`
 	// AlertEpisodeID holds the value of the "alert_episode_id" field.
 	AlertEpisodeID *uuid.UUID `json:"alert_episode_id,omitempty"`
+	// WatchFindingID holds the value of the "watch_finding_id" field.
+	WatchFindingID *uuid.UUID `json:"watch_finding_id,omitempty"`
+	// HumanReportID holds the value of the "human_report_id" field.
+	HumanReportID *uuid.UUID `json:"human_report_id,omitempty"`
 	// The source that produced the observed occurrence; unset for one-off observations
 	ObservationSourceID *uuid.UUID `json:"observation_source_id,omitempty"`
 	// Processing time of attachment
@@ -55,11 +61,15 @@ type SituationObservationEdges struct {
 	ObservationGroup *SituationObservationGroup `json:"observation_group,omitempty"`
 	// AlertEpisode holds the value of the alert_episode edge.
 	AlertEpisode *AlertEpisode `json:"alert_episode,omitempty"`
+	// WatchFinding holds the value of the watch_finding edge.
+	WatchFinding *WatchFinding `json:"watch_finding,omitempty"`
+	// HumanReport holds the value of the human_report edge.
+	HumanReport *HumanReport `json:"human_report,omitempty"`
 	// ObservationSource holds the value of the observation_source edge.
 	ObservationSource *ObservationSource `json:"observation_source,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [5]bool
+	loadedTypes [7]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -106,12 +116,34 @@ func (e SituationObservationEdges) AlertEpisodeOrErr() (*AlertEpisode, error) {
 	return nil, &NotLoadedError{edge: "alert_episode"}
 }
 
+// WatchFindingOrErr returns the WatchFinding value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e SituationObservationEdges) WatchFindingOrErr() (*WatchFinding, error) {
+	if e.WatchFinding != nil {
+		return e.WatchFinding, nil
+	} else if e.loadedTypes[4] {
+		return nil, &NotFoundError{label: watchfinding.Label}
+	}
+	return nil, &NotLoadedError{edge: "watch_finding"}
+}
+
+// HumanReportOrErr returns the HumanReport value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e SituationObservationEdges) HumanReportOrErr() (*HumanReport, error) {
+	if e.HumanReport != nil {
+		return e.HumanReport, nil
+	} else if e.loadedTypes[5] {
+		return nil, &NotFoundError{label: humanreport.Label}
+	}
+	return nil, &NotLoadedError{edge: "human_report"}
+}
+
 // ObservationSourceOrErr returns the ObservationSource value or an error if the edge
 // was not loaded in eager-loading, or loaded but was not found.
 func (e SituationObservationEdges) ObservationSourceOrErr() (*ObservationSource, error) {
 	if e.ObservationSource != nil {
 		return e.ObservationSource, nil
-	} else if e.loadedTypes[4] {
+	} else if e.loadedTypes[6] {
 		return nil, &NotFoundError{label: observationsource.Label}
 	}
 	return nil, &NotLoadedError{edge: "observation_source"}
@@ -122,7 +154,7 @@ func (*SituationObservation) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case situationobservation.FieldObservationGroupID, situationobservation.FieldAlertEpisodeID, situationobservation.FieldObservationSourceID:
+		case situationobservation.FieldObservationGroupID, situationobservation.FieldAlertEpisodeID, situationobservation.FieldWatchFindingID, situationobservation.FieldHumanReportID, situationobservation.FieldObservationSourceID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case situationobservation.FieldTenantID, situationobservation.FieldObservedRevision:
 			values[i] = new(sql.NullInt64)
@@ -178,6 +210,20 @@ func (_m *SituationObservation) assignValues(columns []string, values []any) err
 			} else if value.Valid {
 				_m.AlertEpisodeID = new(uuid.UUID)
 				*_m.AlertEpisodeID = *value.S.(*uuid.UUID)
+			}
+		case situationobservation.FieldWatchFindingID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field watch_finding_id", values[i])
+			} else if value.Valid {
+				_m.WatchFindingID = new(uuid.UUID)
+				*_m.WatchFindingID = *value.S.(*uuid.UUID)
+			}
+		case situationobservation.FieldHumanReportID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field human_report_id", values[i])
+			} else if value.Valid {
+				_m.HumanReportID = new(uuid.UUID)
+				*_m.HumanReportID = *value.S.(*uuid.UUID)
 			}
 		case situationobservation.FieldObservationSourceID:
 			if value, ok := values[i].(*sql.NullScanner); !ok {
@@ -237,6 +283,16 @@ func (_m *SituationObservation) QueryAlertEpisode() *AlertEpisodeQuery {
 	return NewSituationObservationClient(_m.config).QueryAlertEpisode(_m)
 }
 
+// QueryWatchFinding queries the "watch_finding" edge of the SituationObservation entity.
+func (_m *SituationObservation) QueryWatchFinding() *WatchFindingQuery {
+	return NewSituationObservationClient(_m.config).QueryWatchFinding(_m)
+}
+
+// QueryHumanReport queries the "human_report" edge of the SituationObservation entity.
+func (_m *SituationObservation) QueryHumanReport() *HumanReportQuery {
+	return NewSituationObservationClient(_m.config).QueryHumanReport(_m)
+}
+
 // QueryObservationSource queries the "observation_source" edge of the SituationObservation entity.
 func (_m *SituationObservation) QueryObservationSource() *ObservationSourceQuery {
 	return NewSituationObservationClient(_m.config).QueryObservationSource(_m)
@@ -278,6 +334,16 @@ func (_m *SituationObservation) String() string {
 	builder.WriteString(", ")
 	if v := _m.AlertEpisodeID; v != nil {
 		builder.WriteString("alert_episode_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.WatchFindingID; v != nil {
+		builder.WriteString("watch_finding_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.HumanReportID; v != nil {
+		builder.WriteString("human_report_id=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
 	builder.WriteString(", ")

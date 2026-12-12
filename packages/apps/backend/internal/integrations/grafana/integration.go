@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	rez "github.com/rezible/rezible"
@@ -18,7 +19,7 @@ const (
 	integrationName = "grafana"
 )
 
-var capabilities = []string{"logs", "metrics"}
+var capabilities = []string{"logs", "metrics", integrations.CapabilityWatchMetrics}
 
 type Integration struct {
 	clock      rez.Clock
@@ -113,7 +114,12 @@ func (ii *InstalledIntegration) Config() rez.IntegrationInstallationConfig {
 	return ii.config
 }
 
+// Capabilities omits watch metrics while no metrics data source is configured, so the installation is not
+// offered for watches it cannot read.
 func (ii *InstalledIntegration) Capabilities() []string {
+	if ii.CheckMetricsAvailable() != nil {
+		return slices.DeleteFunc(slices.Clone(capabilities), func(c string) bool { return c == integrations.CapabilityWatchMetrics })
+	}
 	return capabilities
 }
 

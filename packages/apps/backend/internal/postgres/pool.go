@@ -53,8 +53,8 @@ func MakePgxPool(ctx context.Context, cfg rez.PostgresConfig, admin bool) (*Conn
 		return nil, fmt.Errorf("parse: %w", parseErr)
 	}
 	parsedCfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
-		_, err := conn.Exec(ctx, fmt.Sprintf("SET search_path TO %s, %s", migrations.SchemaName, river.SchemaName))
-		return err
+		_, execErr := conn.Exec(ctx, fmt.Sprintf("SET search_path TO %s, %s", migrations.SchemaName, river.SchemaName))
+		return execErr
 	}
 	pool, poolErr := pgxpool.NewWithConfig(ctx, parsedCfg)
 	if poolErr != nil {

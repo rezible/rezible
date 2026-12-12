@@ -43,6 +43,14 @@ const (
 	FieldVersion = "version"
 	// FieldProperties holds the string denoting the properties field in the database.
 	FieldProperties = "properties"
+	// FieldActionKind holds the string denoting the action_kind field in the database.
+	FieldActionKind = "action_kind"
+	// FieldActionOrigin holds the string denoting the action_origin field in the database.
+	FieldActionOrigin = "action_origin"
+	// FieldRemedialIntent holds the string denoting the remedial_intent field in the database.
+	FieldRemedialIntent = "remedial_intent"
+	// FieldChangePointID holds the string denoting the change_point_id field in the database.
+	FieldChangePointID = "change_point_id"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeAnalysis holds the string denoting the analysis edge name in mutations.
@@ -55,6 +63,8 @@ const (
 	EdgeOriginTasks = "origin_tasks"
 	// EdgeReviews holds the string denoting the reviews edge name in mutations.
 	EdgeReviews = "reviews"
+	// EdgeChangePoint holds the string denoting the change_point edge name in mutations.
+	EdgeChangePoint = "change_point"
 	// Table holds the table name of the systemanalysisentry in the database.
 	Table = "system_analysis_entries"
 	// TenantTable is the table that holds the tenant relation/edge.
@@ -99,6 +109,13 @@ const (
 	ReviewsInverseTable = "reviews"
 	// ReviewsColumn is the table column denoting the reviews relation/edge.
 	ReviewsColumn = "analysis_entry_id"
+	// ChangePointTable is the table that holds the change_point relation/edge.
+	ChangePointTable = "system_analysis_entries"
+	// ChangePointInverseTable is the table name for the ChangePoint entity.
+	// It exists in this package in order to avoid circular dependency with the "changepoint" package.
+	ChangePointInverseTable = "change_points"
+	// ChangePointColumn is the table column denoting the change_point relation/edge.
+	ChangePointColumn = "change_point_id"
 )
 
 // Columns holds all SQL columns for systemanalysisentry fields.
@@ -117,6 +134,10 @@ var Columns = []string{
 	FieldBody,
 	FieldVersion,
 	FieldProperties,
+	FieldActionKind,
+	FieldActionOrigin,
+	FieldRemedialIntent,
+	FieldChangePointID,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -177,6 +198,79 @@ func KindValidator(k Kind) error {
 		return nil
 	default:
 		return fmt.Errorf("systemanalysisentry: invalid enum value for kind field: %q", k)
+	}
+}
+
+// ActionKind defines the type for the "action_kind" enum field.
+type ActionKind string
+
+// ActionKind values.
+const (
+	ActionKindRollback ActionKind = "rollback"
+	ActionKindDeploy   ActionKind = "deploy"
+	ActionKindConfig   ActionKind = "config"
+	ActionKindManual   ActionKind = "manual"
+	ActionKindOther    ActionKind = "other"
+)
+
+func (ak ActionKind) String() string {
+	return string(ak)
+}
+
+// ActionKindValidator is a validator for the "action_kind" field enum values. It is called by the builders before save.
+func ActionKindValidator(ak ActionKind) error {
+	switch ak {
+	case ActionKindRollback, ActionKindDeploy, ActionKindConfig, ActionKindManual, ActionKindOther:
+		return nil
+	default:
+		return fmt.Errorf("systemanalysisentry: invalid enum value for action_kind field: %q", ak)
+	}
+}
+
+// ActionOrigin defines the type for the "action_origin" enum field.
+type ActionOrigin string
+
+// ActionOrigin values.
+const (
+	ActionOriginObserved ActionOrigin = "observed"
+	ActionOriginHuman    ActionOrigin = "human"
+)
+
+func (ao ActionOrigin) String() string {
+	return string(ao)
+}
+
+// ActionOriginValidator is a validator for the "action_origin" field enum values. It is called by the builders before save.
+func ActionOriginValidator(ao ActionOrigin) error {
+	switch ao {
+	case ActionOriginObserved, ActionOriginHuman:
+		return nil
+	default:
+		return fmt.Errorf("systemanalysisentry: invalid enum value for action_origin field: %q", ao)
+	}
+}
+
+// RemedialIntent defines the type for the "remedial_intent" enum field.
+type RemedialIntent string
+
+// RemedialIntent values.
+const (
+	RemedialIntentNone        RemedialIntent = "none"
+	RemedialIntentRevert      RemedialIntent = "revert"
+	RemedialIntentHumanStated RemedialIntent = "human_stated"
+)
+
+func (ri RemedialIntent) String() string {
+	return string(ri)
+}
+
+// RemedialIntentValidator is a validator for the "remedial_intent" field enum values. It is called by the builders before save.
+func RemedialIntentValidator(ri RemedialIntent) error {
+	switch ri {
+	case RemedialIntentNone, RemedialIntentRevert, RemedialIntentHumanStated:
+		return nil
+	default:
+		return fmt.Errorf("systemanalysisentry: invalid enum value for remedial_intent field: %q", ri)
 	}
 }
 
@@ -248,6 +342,26 @@ func ByVersion(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldVersion, opts...).ToFunc()
 }
 
+// ByActionKind orders the results by the action_kind field.
+func ByActionKind(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldActionKind, opts...).ToFunc()
+}
+
+// ByActionOrigin orders the results by the action_origin field.
+func ByActionOrigin(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldActionOrigin, opts...).ToFunc()
+}
+
+// ByRemedialIntent orders the results by the remedial_intent field.
+func ByRemedialIntent(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRemedialIntent, opts...).ToFunc()
+}
+
+// ByChangePointID orders the results by the change_point_id field.
+func ByChangePointID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldChangePointID, opts...).ToFunc()
+}
+
 // ByTenantField orders the results by tenant field.
 func ByTenantField(field string, opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
@@ -310,6 +424,13 @@ func ByReviews(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
 		sqlgraph.OrderByNeighborTerms(s, newReviewsStep(), append([]sql.OrderTerm{term}, terms...)...)
 	}
 }
+
+// ByChangePointField orders the results by change_point field.
+func ByChangePointField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newChangePointStep(), sql.OrderByField(field, opts...))
+	}
+}
 func newTenantStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
@@ -352,6 +473,13 @@ func newReviewsStep() *sqlgraph.Step {
 		sqlgraph.Edge(sqlgraph.O2M, true, ReviewsTable, ReviewsColumn),
 	)
 }
+func newChangePointStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(ChangePointInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.M2O, false, ChangePointTable, ChangePointColumn),
+	)
+}
 
 // KindValues contains all permitted values. Treat this slice as read-only.
 var KindValues = []string{
@@ -361,4 +489,26 @@ var KindValues = []string{
 	"action",
 	"finding",
 	"recommendation",
+}
+
+// ActionKindValues contains all permitted values. Treat this slice as read-only.
+var ActionKindValues = []string{
+	"rollback",
+	"deploy",
+	"config",
+	"manual",
+	"other",
+}
+
+// ActionOriginValues contains all permitted values. Treat this slice as read-only.
+var ActionOriginValues = []string{
+	"observed",
+	"human",
+}
+
+// RemedialIntentValues contains all permitted values. Treat this slice as read-only.
+var RemedialIntentValues = []string{
+	"none",
+	"revert",
+	"human_stated",
 }

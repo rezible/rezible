@@ -26,6 +26,11 @@ type EvalTarget struct {
 var agentEvaluationProfile = do.Package(
 	testDatabaseProfile,
 	noPeriodicJobsProfile,
+	agentEvaluationOverrides,
+)
+
+// agentEvaluationOverrides are what agent evaluation changes in an application already on a test database.
+var agentEvaluationOverrides = do.Package(
 	override(func(i do.Injector) (*evals.Integration, error) {
 		return evals.NewIntegration(do.MustInvoke[rez.Clock](i), true), nil
 	}),

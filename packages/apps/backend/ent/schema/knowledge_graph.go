@@ -350,7 +350,7 @@ func (KnowledgeEvidence) Fields() []ent.Field {
 
 		field.Enum("kind").Immutable().
 			Values("observed", "deleted").
-			Comment("How this event affects evidence for the assertion."),
+			Comment("How this event affects evidence for the assertion: observed and deleted say whether the subject exists."),
 
 		field.String("assertion").NotEmpty().Immutable().
 			Comment("Domain assertion supported by this evidence (eg service_exists, team_owns_service)"),

@@ -83,6 +83,22 @@ type (
 		ModelCalls           int    `json:"model_calls"`
 		PeakInputTokens      int    `json:"peak_input_tokens"`
 		DurationMilliseconds int64  `json:"duration_ms"`
+		// OfferedTools are the tools the turn's latest attempt offered the model.
+		OfferedTools []string `json:"offered_tools"`
+		// ToolCalls are the turn's tool calls in the order the model made them.
+		ToolCalls []ToolCall `json:"tool_calls"`
+	}
+
+	// ToolCall is one tool call: what the model sent and what the tool returned, an error included.
+	ToolCall struct {
+		Tool   string `json:"tool"`
+		Ref    string `json:"ref,omitempty"`
+		Input  any    `json:"input"`
+		Output any    `json:"output,omitempty"`
+		// Content is the text the tool returned beside its output.
+		Content []string `json:"content,omitempty"`
+		// Answered is whether the turn's messages hold the tool's response.
+		Answered bool `json:"answered"`
 	}
 
 	RunError struct {

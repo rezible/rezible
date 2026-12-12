@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -15,7 +17,9 @@ import (
 	"github.com/ThreeDotsLabs/watermill/message"
 	"github.com/ThreeDotsLabs/watermill/message/router/middleware"
 	"github.com/firebase/genkit/go/ai"
+	"github.com/google/go-github/v84/github"
 	"github.com/jackc/pgx/v5"
+	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivertype"
@@ -26,7 +30,7 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/internal/genkit"
-	"github.com/rezible/rezible/internal/http"
+	internalhttp "github.com/rezible/rezible/internal/http"
 	"github.com/rezible/rezible/internal/postgres"
 	"github.com/rezible/rezible/internal/postgres/migrations"
 	"github.com/rezible/rezible/internal/watermill"
@@ -51,6 +55,10 @@ type appTestOptions struct {
 	ModelAction ai.ModelActionFunc[any]
 	// DebugMode runs the application in debug mode, which makes the demo integration available.
 	DebugMode bool
+	// Evaluation prepares the application for agent evaluation scenarios, as the evals command does.
+	Evaluation bool
+	// Integrations are registered beside the application's own, for stubbed providers.
+	Integrations []rez.IntegrationDefinition
 }
 
 type appHarness struct {
@@ -180,6 +188,14 @@ func (s *BackendSuite) newAppHarness(options appTestOptions) *appHarness {
 		overrideValue[messages.Transport](transport),
 		noPeriodicJobsProfile,
 	)
+	if options.Evaluation {
+		testProfile = do.Package(testProfile, agentEvaluationOverrides)
+	}
+	if len(options.Integrations) > 0 {
+		testProfile = do.Package(testProfile, override(func(i do.Injector) ([]rez.IntegrationDefinition, error) {
+			return append(integrationDefinitions(i), options.Integrations...), nil
+		}))
+	}
 	app = NewApplication(testProfile)
 	_, initErr := app.Init(ctx, false)
 	s.Require().NoError(initErr, "initialize application")
@@ -219,7 +235,7 @@ func (s *BackendSuite) newAppHarness(options appTestOptions) *appHarness {
 	api, apiErr := app.invoke[oapiv1.API]()
 	s.Require().NoError(apiErr, "resolve application v1 API")
 
-	server, serverErr := app.invoke[*http.Server]()
+	server, serverErr := app.invoke[*internalhttp.Server]()
 	s.Require().NoError(serverErr, "resolve application HTTP server")
 
 	httpBasePath := app.mustInvoke[rez.Config]().HttpServer.BasePath
@@ -412,4 +428,170 @@ func (ah *appHarness) IngestNow(ctx context.Context, event rez.ProviderEvent) {
 		ah.suite.Require().NoError(ingester.ProjectNormalizedEvent(ctx, eventID, false), "project normalized event %s", eventID)
 	}
 	ah.Settle(ctx)
+}
+
+// agentToken creates an agent access token for the identity through the session API.
+func (ah *appHarness) agentToken(identity test.Identity) oapiv1.CreatedAgentAccessToken {
+	ah.suite.T().Helper()
+	create := ah.API(identity).Operation[oapiv1.CreateAgentAccessTokenRequest, oapiv1.CreateAgentAccessTokenResponse](oapiv1.CreateAgentAccessToken)
+	var createRequest oapiv1.CreateAgentAccessTokenRequest
+	createRequest.Body.Attributes = oapiv1.CreateAgentAccessTokenAttributes{Name: "agent", ExpiresAt: time.Now().Add(24 * time.Hour)}
+	return create.Call(ah.suite.T().Context(), createRequest).Body.Data
+}
+
+// bearerTransport sends every request with the agent access token.
+type bearerTransport struct {
+	secret string
+}
+
+func (t bearerTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	request = request.Clone(request.Context())
+	request.Header.Set("Authorization", "Bearer "+t.secret)
+	return http.DefaultTransport.RoundTrip(request)
+}
+
+// agentEndpoints serves the application over HTTP, for clients that call it as coding agents do.
+type agentEndpoints struct {
+	ah     *appHarness
+	server *httptest.Server
+	base   string
+}
+
+func (ah *appHarness) agentEndpoints() *agentEndpoints {
+	server, serverErr := ah.app.invoke[*internalhttp.Server]()
+	ah.suite.Require().NoError(serverErr)
+	served := httptest.NewServer(server.Handler())
+	ah.suite.T().Cleanup(served.Close)
+	return &agentEndpoints{ah: ah, server: served, base: served.URL + ah.app.mustInvoke[rez.Config]().HttpServer.BasePath}
+}
+
+// get requests the path with the token and returns the response status.
+func (e *agentEndpoints) get(ctx context.Context, secret, path string) int {
+	request, requestErr := http.NewRequestWithContext(ctx, http.MethodGet, e.base+path, nil)
+	e.ah.suite.Require().NoError(requestErr)
+	client := &http.Client{Transport: bearerTransport{secret: secret}}
+	response, responseErr := client.Do(request)
+	e.ah.suite.Require().NoError(responseErr)
+	defer response.Body.Close()
+	return response.StatusCode
+}
+
+// callTool calls the MCP tool as a coding agent with the token would.
+func (e *agentEndpoints) callTool(ctx context.Context, secret, tool string, arguments any) (*sdkmcp.CallToolResult, error) {
+	client := sdkmcp.NewClient(&sdkmcp.Implementation{Name: "app-test-agent", Version: "1"}, nil)
+	transport := &sdkmcp.StreamableClientTransport{
+		Endpoint:   e.base + "/mcp",
+		HTTPClient: &http.Client{Transport: bearerTransport{secret: secret}},
+		MaxRetries: -1,
+	}
+	session, connectErr := client.Connect(ctx, transport, nil)
+	if connectErr != nil {
+		return nil, connectErr
+	}
+	defer session.Close()
+	return session.CallTool(ctx, &sdkmcp.CallToolParams{Name: tool, Arguments: arguments})
+}
+
+// taggedIntroduction decodes the introduction a user message of the request wraps in the tag; nil for a request
+// without one, such as another agent's turn.
+func taggedIntroduction[T any](request *ai.ModelRequest, tag string) (*T, error) {
+	open, closing := "<"+tag+">", "</"+tag+">"
+	for _, message := range request.Messages {
+		if message.Role != ai.RoleUser {
+			continue
+		}
+		text := message.Text()
+		start, end := strings.Index(text, open), strings.Index(text, closing)
+		if start < 0 || end < start {
+			continue
+		}
+		var decoded T
+		if decodeErr := json.Unmarshal([]byte(text[start+len(open):end]), &decoded); decodeErr != nil {
+			return nil, fmt.Errorf("decode the %s introduction: %w", tag, decodeErr)
+		}
+		return &decoded, nil
+	}
+	return nil, nil
+}
+
+// stubIntegration is the definition of a stub provider registered beside the application's own. A test embeds it
+// and supplies GetInstalledIntegration.
+type stubIntegration struct {
+	name         string
+	displayName  string
+	capabilities []string
+}
+
+func (i stubIntegration) Name() string                                         { return i.name }
+func (i stubIntegration) Provider() string                                     { return i.name }
+func (i stubIntegration) DisplayName() string                                  { return i.displayName }
+func (i stubIntegration) Description() string                                  { return "Scripted provider." }
+func (i stubIntegration) Capabilities() []string                               { return i.capabilities }
+func (i stubIntegration) IsAvailable() (bool, error)                           { return true, nil }
+func (i stubIntegration) MaxInstalls() *int                                    { return nil }
+func (i stubIntegration) OAuthInstallRequired() bool                           { return false }
+func (i stubIntegration) InstallationLinks() []rez.IntegrationInstallationLink { return nil }
+func (i stubIntegration) ValidateUserSettings([]byte) error                    { return nil }
+func (i stubIntegration) ValidateInstallationConfig([]byte) (rez.IntegrationInstallationConfig, error) {
+	return nil, nil
+}
+
+// pullRequestState is the fetched state of a pull request against acme/monorepo's main branch.
+type pullRequestState struct {
+	Number int
+	Title  string
+	// MergedAt is when the pull request merged; zero while it is open.
+	MergedAt time.Time
+	Files    []string
+}
+
+// ingestPullRequest ingests the pull request's fetched state from the forge installation with the namespace.
+func (ah *appHarness) ingestPullRequest(ctx context.Context, namespace string, state pullRequestState) {
+	ah.suite.T().Helper()
+	pullRequest := &github.PullRequest{
+		Number:       new(state.Number),
+		Title:        new(state.Title),
+		State:        new("open"),
+		Merged:       new(false),
+		Base:         &github.PullRequestBranch{Ref: new("main"), SHA: new(fmt.Sprintf("%040x", 0xba5e00+state.Number))},
+		Head:         &github.PullRequestBranch{Ref: new(fmt.Sprintf("change-%d", state.Number)), SHA: new(fmt.Sprintf("%040x", 0xbeef00+state.Number))},
+		User:         &github.User{Login: new("dev")},
+		HTMLURL:      new(fmt.Sprintf("https://github.com/acme/monorepo/pull/%d", state.Number)),
+		ChangedFiles: new(len(state.Files)),
+	}
+	eventRef := fmt.Sprintf("pr-%d-open", state.Number)
+	if !state.MergedAt.IsZero() {
+		pullRequest.State = new("closed")
+		pullRequest.Merged = new(true)
+		pullRequest.MergedAt = &github.Timestamp{Time: state.MergedAt}
+		pullRequest.MergeCommitSHA = new(fmt.Sprintf("%040x", 0xabc000+state.Number))
+		eventRef = fmt.Sprintf("pr-%d-merged", state.Number)
+	}
+	files := make([]map[string]any, len(state.Files))
+	for index, file := range state.Files {
+		files[index] = map[string]any{"filename": file, "status": "modified", "additions": 1, "deletions": 1}
+	}
+	payload := map[string]any{
+		"repository": &github.Repository{
+			ID:            new(int64(4242)),
+			Name:          new("monorepo"),
+			FullName:      new("acme/monorepo"),
+			DefaultBranch: new("main"),
+			HTMLURL:       new("https://github.com/acme/monorepo"),
+			Owner:         &github.User{Login: new("acme")},
+		},
+		"pull_request": pullRequest,
+		"files":        files,
+		"fetched_at":   ah.clock.Now(),
+	}
+	attributes, encodeErr := json.Marshal(payload)
+	ah.suite.Require().NoError(encodeErr)
+	ah.IngestNow(ctx, rez.ProviderEvent{
+		Provider:            "github",
+		ProviderNamespace:   namespace,
+		ProviderEventSource: "pull_request_state",
+		ProviderEventRef:    eventRef,
+		ReceivedAt:          ah.clock.Now(),
+		Attributes:          attributes,
+	})
 }

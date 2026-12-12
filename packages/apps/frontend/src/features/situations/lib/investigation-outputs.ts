@@ -4,8 +4,10 @@ import type {
 	InvestigationHypothesis,
 	InvestigationReference,
 	InvestigationReportAttributes,
+	OperationalLearning,
 } from "$lib/api";
 import type { StatusPresentation } from "$components/common/status-badge/status";
+import { learningHealth, learningKindLabel, learningScopeLabel } from "$features/learnings/lib/learning";
 import { markdownSummary } from "$components/rich-text-view/markdown-summary";
 import { hypothesisStatus, invalidatedStatus, provisionalStatus } from "./status";
 
@@ -16,7 +18,32 @@ export type CitationView = {
 	number: number;
 	/** Set when the citation is a provider read rather than knowledge evidence. */
 	providerRead: ProviderReadView | undefined;
+	/** Set when the citation is an operational learning. */
+	learning: LearningCitationView | undefined;
 };
+
+/** A cited learning as it read when it was cited, and its health now. */
+export type LearningCitationView = {
+	id: string;
+	/** Only an active learning can be flagged as wrong or stale. */
+	flaggable: boolean;
+	kind: string;
+	body: string;
+	scope: string;
+	health: StatusPresentation;
+};
+
+function learningCitationView(learning: OperationalLearning): LearningCitationView {
+	const attributes = learning.attributes;
+	return {
+		id: learning.id,
+		flaggable: attributes.status === "active",
+		kind: learningKindLabel(attributes.kind),
+		body: attributes.body,
+		scope: learningScopeLabel(attributes),
+		health: learningHealth(attributes),
+	};
+}
 
 /** What a cited provider read read, and where to open it. */
 export type ProviderReadView = {
@@ -209,7 +236,11 @@ export function citationViews(
 		if (reference.kind === "provider_read" && reference.providerRead) {
 			providerRead = providerReadView(reference.providerRead);
 		}
-		views.set(reference.id, { id: reference.id, number, providerRead });
+		let learning: LearningCitationView | undefined;
+		if (reference.kind === "operational_learning" && reference.operationalLearning) {
+			learning = learningCitationView(reference.operationalLearning);
+		}
+		views.set(reference.id, { id: reference.id, number, providerRead, learning });
 	}
 	return [...views.values()].sort((first, second) => first.number - second.number);
 }

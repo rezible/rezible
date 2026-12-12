@@ -21,5 +21,7 @@ export function observationLinkHref(link: SituationObservationLink) {
 	switch (link.kind) {
 		case "alert_definition":
 			return resolve("/signals/[id]/[[view=signalView]]", { id: link.id });
+		case "service":
+			return resolve("/system/services/[id]", { id: link.id });
 	}
 }

@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"sync"
 
@@ -21,6 +22,8 @@ type TurnUsage struct {
 	// ModelCalls is how many model calls the attempt made; PeakInputTokens is the largest input of any one.
 	ModelCalls      int
 	PeakInputTokens int
+	// OfferedTools are the names of the tools the attempt's model calls were offered, sorted.
+	OfferedTools []string
 }
 
 // turnTally collects one attempt's usage. Tool calls run concurrently, so it is locked.
@@ -49,6 +52,9 @@ func WithTurnUsage(ctx context.Context) (_ context.Context, totals func() TurnUs
 		if usage := call.Response.Usage; usage != nil {
 			AddModelUsage(callCtx, call.Model, usage.InputTokens, usage.CachedContentTokens, usage.OutputTokens+usage.ThoughtsTokens)
 		}
+		if request := call.Response.Request; request != nil {
+			addOfferedTools(callCtx, request.Tools)
+		}
 	}
 	ctx = tracing.WithInstrumentation(ctx, aix.Observer{ModelDone: countModelCall})
 	return context.WithValue(ctx, turnTallyKey{}, tally), totals
@@ -74,6 +80,21 @@ func AddModelUsage(ctx context.Context, model string, inputTokens, cachedInputTo
 		u.OutputTokens += outputTokens
 		u.ModelCalls++
 		u.PeakInputTokens = max(u.PeakInputTokens, inputTokens)
+	})
+}
+
+// addOfferedTools adds the names of the tools a model call was offered to the tally in ctx.
+func addOfferedTools(ctx context.Context, tools []*ai.ToolDefinition) {
+	if len(tools) == 0 {
+		return
+	}
+	addTurnUsage(ctx, func(u *TurnUsage) {
+		for _, definition := range tools {
+			if !slices.Contains(u.OfferedTools, definition.Name) {
+				u.OfferedTools = append(u.OfferedTools, definition.Name)
+			}
+		}
+		slices.Sort(u.OfferedTools)
 	})
 }
 

@@ -12,6 +12,7 @@ import { onMount, tick } from "svelte";
 import { beforeNavigate, goto } from "$app/navigation";
 import type { RouteId } from "$app/types";
 import { resolve } from "$app/paths";
+import { consumeReturnLocation, recordReturnLocation } from "$lib/return-location";
 
 type ParsedUserSession = Omit<UserSession, "expiresAt"> & { expiresAt: ZonedDateTime };
 
@@ -48,40 +49,7 @@ const getAuthRedirect = (routeId: RouteId | null, isAuthenticated: boolean, isSe
 		return resolve("/settings/integrations");
 	}
 
-	return isLoginRoute ? consumeReturnLocation() : null;
-};
-
-/**
- * Safe return-location storage for authentication recovery.
- *
- * The last valid product location is kept in sessionStorage so a user who
- * re-authenticates mid-session lands back where they were. Stored locations
- * are validated before use; anything invalid or unsafe falls back to the
- * dashboard.
- */
-const returnLocationSessionStorageKey = "rezible.return-location";
-
-const isSafeReturnLocation = (location: string | null): location is string => {
-	if (!location) return false;
-	if (!location.startsWith("/") || location.startsWith("//")) return false;
-	if (location.startsWith("/api/") || location.startsWith("/login")) return false;
-	return true;
-};
-
-const recordReturnLocation = (pathname: string | null) => {
-	if (!isSafeReturnLocation(pathname)) return;
-	try {
-		sessionStorage.setItem(returnLocationSessionStorageKey, pathname);
-	} catch {}
-};
-
-const consumeReturnLocation = (): string => {
-	try {
-		const stored = sessionStorage.getItem(returnLocationSessionStorageKey);
-		sessionStorage.removeItem(returnLocationSessionStorageKey);
-		if (isSafeReturnLocation(stored)) return stored;
-	} catch {} // storage unavailable; the dashboard fallback applies
-	return DefaultRoute;
+	return isLoginRoute ? (consumeReturnLocation() ?? DefaultRoute) : null;
 };
 
 export class UserSessionState {
@@ -105,7 +73,10 @@ export class UserSessionState {
 	isAuthenticated = $derived(!!this.session);
 	isSetup = $derived(this.isAuthenticated && !this.org?.attributes.setupRequired);
 	private isReady = $derived(this.isAuthenticated && this.isSetup);
-	private returnLocation = $derived(this.isReady ? page.url.pathname : null);
+	// A signed-out visit is kept too, so a link opened before signing in, with its query, is returned to.
+	private returnLocation = $derived(
+		this.loaded && (this.isReady || !this.isAuthenticated) ? page.url.pathname + page.url.search : null
+	);
 
 	constructor() {
 		this.trackHadSession();

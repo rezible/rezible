@@ -51,6 +51,10 @@
 		{observationCount}
 		{observationCount === 1 ? "observation" : "observations"}
 	</span>
+	{#if attributes.declaredIncidentId}
+		<span aria-hidden="true">·</span>
+		<span>Created for an incident</span>
+	{/if}
 	{#if linkedIncidentCount > 0}
 		<span aria-hidden="true">·</span>
 		<span class="tabular-nums">

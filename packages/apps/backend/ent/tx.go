@@ -12,12 +12,12 @@ import (
 // Tx is a transactional client that is created by calling Client.Tx().
 type Tx struct {
 	config
+	// AgentAccessToken is the client for interacting with the AgentAccessToken builders.
+	AgentAccessToken *AgentAccessTokenClient
 	// AgentArtifact is the client for interacting with the AgentArtifact builders.
 	AgentArtifact *AgentArtifactClient
 	// AgentMessage is the client for interacting with the AgentMessage builders.
 	AgentMessage *AgentMessageClient
-	// AgentProviderRead is the client for interacting with the AgentProviderRead builders.
-	AgentProviderRead *AgentProviderReadClient
 	// AgentSession is the client for interacting with the AgentSession builders.
 	AgentSession *AgentSessionClient
 	// AgentSessionBinding is the client for interacting with the AgentSessionBinding builders.
@@ -36,10 +36,20 @@ type Tx struct {
 	AlertInstanceEvent *AlertInstanceEventClient
 	// AlertMetrics is the client for interacting with the AlertMetrics builders.
 	AlertMetrics *AlertMetricsClient
+	// AutoWatchDefinition is the client for interacting with the AutoWatchDefinition builders.
+	AutoWatchDefinition *AutoWatchDefinitionClient
+	// ChangeLink is the client for interacting with the ChangeLink builders.
+	ChangeLink *ChangeLinkClient
 	// ChangePoint is the client for interacting with the ChangePoint builders.
 	ChangePoint *ChangePointClient
 	// ChangePointInvolvement is the client for interacting with the ChangePointInvolvement builders.
 	ChangePointInvolvement *ChangePointInvolvementClient
+	// ChangeProposal is the client for interacting with the ChangeProposal builders.
+	ChangeProposal *ChangeProposalClient
+	// ChangeProposalRevision is the client for interacting with the ChangeProposalRevision builders.
+	ChangeProposalRevision *ChangeProposalRevisionClient
+	// DeploymentChangeDetails is the client for interacting with the DeploymentChangeDetails builders.
+	DeploymentChangeDetails *DeploymentChangeDetailsClient
 	// DiscussionComment is the client for interacting with the DiscussionComment builders.
 	DiscussionComment *DiscussionCommentClient
 	// DiscussionThread is the client for interacting with the DiscussionThread builders.
@@ -56,8 +66,12 @@ type Tx struct {
 	EnvironmentSegment *EnvironmentSegmentClient
 	// EventAnnotation is the client for interacting with the EventAnnotation builders.
 	EventAnnotation *EventAnnotationClient
+	// HumanReport is the client for interacting with the HumanReport builders.
+	HumanReport *HumanReportClient
 	// Incident is the client for interacting with the Incident builders.
 	Incident *IncidentClient
+	// IncidentChange is the client for interacting with the IncidentChange builders.
+	IncidentChange *IncidentChangeClient
 	// IncidentDebrief is the client for interacting with the IncidentDebrief builders.
 	IncidentDebrief *IncidentDebriefClient
 	// IncidentDebriefMessage is the client for interacting with the IncidentDebriefMessage builders.
@@ -130,6 +144,10 @@ type Tx struct {
 	KnowledgeRelationship *KnowledgeRelationshipClient
 	// KnowledgeSubjectAlias is the client for interacting with the KnowledgeSubjectAlias builders.
 	KnowledgeSubjectAlias *KnowledgeSubjectAliasClient
+	// LearningContradiction is the client for interacting with the LearningContradiction builders.
+	LearningContradiction *LearningContradictionClient
+	// LearningExtractionRun is the client for interacting with the LearningExtractionRun builders.
+	LearningExtractionRun *LearningExtractionRunClient
 	// MeetingSchedule is the client for interacting with the MeetingSchedule builders.
 	MeetingSchedule *MeetingScheduleClient
 	// MeetingSession is the client for interacting with the MeetingSession builders.
@@ -162,16 +180,28 @@ type Tx struct {
 	OncallShiftHandover *OncallShiftHandoverClient
 	// OncallShiftMetrics is the client for interacting with the OncallShiftMetrics builders.
 	OncallShiftMetrics *OncallShiftMetricsClient
+	// OperationalLearning is the client for interacting with the OperationalLearning builders.
+	OperationalLearning *OperationalLearningClient
+	// OperationalLearningEvidence is the client for interacting with the OperationalLearningEvidence builders.
+	OperationalLearningEvidence *OperationalLearningEvidenceClient
+	// OperationalLearningSubject is the client for interacting with the OperationalLearningSubject builders.
+	OperationalLearningSubject *OperationalLearningSubjectClient
 	// Organization is the client for interacting with the Organization builders.
 	Organization *OrganizationClient
 	// OrganizationPreferences is the client for interacting with the OrganizationPreferences builders.
 	OrganizationPreferences *OrganizationPreferencesClient
+	// OutcomeVerification is the client for interacting with the OutcomeVerification builders.
+	OutcomeVerification *OutcomeVerificationClient
 	// Playbook is the client for interacting with the Playbook builders.
 	Playbook *PlaybookClient
+	// ProviderRead is the client for interacting with the ProviderRead builders.
+	ProviderRead *ProviderReadClient
 	// Retrospective is the client for interacting with the Retrospective builders.
 	Retrospective *RetrospectiveClient
 	// Review is the client for interacting with the Review builders.
 	Review *ReviewClient
+	// ReviewItem is the client for interacting with the ReviewItem builders.
+	ReviewItem *ReviewItemClient
 	// SequenceCounter is the client for interacting with the SequenceCounter builders.
 	SequenceCounter *SequenceCounterClient
 	// Situation is the client for interacting with the Situation builders.
@@ -218,6 +248,12 @@ type Tx struct {
 	UserAuthSession *UserAuthSessionClient
 	// VideoConference is the client for interacting with the VideoConference builders.
 	VideoConference *VideoConferenceClient
+	// Watch is the client for interacting with the Watch builders.
+	Watch *WatchClient
+	// WatchCheckResult is the client for interacting with the WatchCheckResult builders.
+	WatchCheckResult *WatchCheckResultClient
+	// WatchFinding is the client for interacting with the WatchFinding builders.
+	WatchFinding *WatchFindingClient
 
 	// lazily loaded.
 	client     *Client
@@ -349,9 +385,9 @@ func (tx *Tx) Client() *Client {
 }
 
 func (tx *Tx) init() {
+	tx.AgentAccessToken = NewAgentAccessTokenClient(tx.config)
 	tx.AgentArtifact = NewAgentArtifactClient(tx.config)
 	tx.AgentMessage = NewAgentMessageClient(tx.config)
-	tx.AgentProviderRead = NewAgentProviderReadClient(tx.config)
 	tx.AgentSession = NewAgentSessionClient(tx.config)
 	tx.AgentSessionBinding = NewAgentSessionBindingClient(tx.config)
 	tx.AgentTurn = NewAgentTurnClient(tx.config)
@@ -361,8 +397,13 @@ func (tx *Tx) init() {
 	tx.AlertInstance = NewAlertInstanceClient(tx.config)
 	tx.AlertInstanceEvent = NewAlertInstanceEventClient(tx.config)
 	tx.AlertMetrics = NewAlertMetricsClient(tx.config)
+	tx.AutoWatchDefinition = NewAutoWatchDefinitionClient(tx.config)
+	tx.ChangeLink = NewChangeLinkClient(tx.config)
 	tx.ChangePoint = NewChangePointClient(tx.config)
 	tx.ChangePointInvolvement = NewChangePointInvolvementClient(tx.config)
+	tx.ChangeProposal = NewChangeProposalClient(tx.config)
+	tx.ChangeProposalRevision = NewChangeProposalRevisionClient(tx.config)
+	tx.DeploymentChangeDetails = NewDeploymentChangeDetailsClient(tx.config)
 	tx.DiscussionComment = NewDiscussionCommentClient(tx.config)
 	tx.DiscussionThread = NewDiscussionThreadClient(tx.config)
 	tx.Document = NewDocumentClient(tx.config)
@@ -371,7 +412,9 @@ func (tx *Tx) init() {
 	tx.EnvironmentAlias = NewEnvironmentAliasClient(tx.config)
 	tx.EnvironmentSegment = NewEnvironmentSegmentClient(tx.config)
 	tx.EventAnnotation = NewEventAnnotationClient(tx.config)
+	tx.HumanReport = NewHumanReportClient(tx.config)
 	tx.Incident = NewIncidentClient(tx.config)
+	tx.IncidentChange = NewIncidentChangeClient(tx.config)
 	tx.IncidentDebrief = NewIncidentDebriefClient(tx.config)
 	tx.IncidentDebriefMessage = NewIncidentDebriefMessageClient(tx.config)
 	tx.IncidentDebriefQuestion = NewIncidentDebriefQuestionClient(tx.config)
@@ -408,6 +451,8 @@ func (tx *Tx) init() {
 	tx.KnowledgeProposalDecision = NewKnowledgeProposalDecisionClient(tx.config)
 	tx.KnowledgeRelationship = NewKnowledgeRelationshipClient(tx.config)
 	tx.KnowledgeSubjectAlias = NewKnowledgeSubjectAliasClient(tx.config)
+	tx.LearningContradiction = NewLearningContradictionClient(tx.config)
+	tx.LearningExtractionRun = NewLearningExtractionRunClient(tx.config)
 	tx.MeetingSchedule = NewMeetingScheduleClient(tx.config)
 	tx.MeetingSession = NewMeetingSessionClient(tx.config)
 	tx.NormalizedEvent = NewNormalizedEventClient(tx.config)
@@ -424,11 +469,17 @@ func (tx *Tx) init() {
 	tx.OncallShift = NewOncallShiftClient(tx.config)
 	tx.OncallShiftHandover = NewOncallShiftHandoverClient(tx.config)
 	tx.OncallShiftMetrics = NewOncallShiftMetricsClient(tx.config)
+	tx.OperationalLearning = NewOperationalLearningClient(tx.config)
+	tx.OperationalLearningEvidence = NewOperationalLearningEvidenceClient(tx.config)
+	tx.OperationalLearningSubject = NewOperationalLearningSubjectClient(tx.config)
 	tx.Organization = NewOrganizationClient(tx.config)
 	tx.OrganizationPreferences = NewOrganizationPreferencesClient(tx.config)
+	tx.OutcomeVerification = NewOutcomeVerificationClient(tx.config)
 	tx.Playbook = NewPlaybookClient(tx.config)
+	tx.ProviderRead = NewProviderReadClient(tx.config)
 	tx.Retrospective = NewRetrospectiveClient(tx.config)
 	tx.Review = NewReviewClient(tx.config)
+	tx.ReviewItem = NewReviewItemClient(tx.config)
 	tx.SequenceCounter = NewSequenceCounterClient(tx.config)
 	tx.Situation = NewSituationClient(tx.config)
 	tx.SituationAction = NewSituationActionClient(tx.config)
@@ -452,6 +503,9 @@ func (tx *Tx) init() {
 	tx.User = NewUserClient(tx.config)
 	tx.UserAuthSession = NewUserAuthSessionClient(tx.config)
 	tx.VideoConference = NewVideoConferenceClient(tx.config)
+	tx.Watch = NewWatchClient(tx.config)
+	tx.WatchCheckResult = NewWatchCheckResultClient(tx.config)
+	tx.WatchFinding = NewWatchFindingClient(tx.config)
 }
 
 // txDriver wraps the given dialect.Tx with a nop dialect.Driver implementation.
@@ -461,7 +515,7 @@ func (tx *Tx) init() {
 // of them in order to commit or rollback the transaction.
 //
 // If a closed transaction is embedded in one of the generated entities, and the entity
-// applies a query, for example: AgentArtifact.QueryXXX(), the query will be executed
+// applies a query, for example: AgentAccessToken.QueryXXX(), the query will be executed
 // through the driver which created this transaction.
 //
 // Note that txDriver is not goroutine safe.

@@ -56,6 +56,9 @@ func TestDecideCorrelation(t *testing.T) {
 	info := rez.SituationObservation{SituationObservationEnvelope: rez.SituationObservationEnvelope{Severity: schematypes.SignalSeverityInfo, Attention: obsrc.AttentionLevelDefault}}
 	joinOnly := rez.SituationObservation{SituationObservationEnvelope: rez.SituationObservationEnvelope{Severity: schematypes.SignalSeverityCritical, Attention: obsrc.AttentionLevelJoinOnly}}
 	broadEntities := []string{"checkout", "payments", "search", "cart", "fleet"}
+	finding := seeding
+	finding.Severity = schematypes.SignalSeverityWarning
+	finding.WatchFinding = &schematypes.SituationWatchFindingFacts{Status: schematypes.WatchStatusRegression, NoticesEnabled: true}
 
 	cases := []struct {
 		name          string
@@ -213,6 +216,21 @@ func TestDecideCorrelation(t *testing.T) {
 			entities:    []string{"checkout"},
 			situations:  []testSituation{{name: "s1", active: true, matching: []string{"checkout"}}},
 			want:        "s1", wantKind: MatchKindSharedEntity,
+		},
+		{
+			name:        "a watch finding joins a situation sharing its service",
+			observation: finding,
+			entities:    []string{"checkout"},
+			situations:  []testSituation{{name: "s1", raised: true, active: true, matching: []string{"checkout"}}},
+			want:        "s1", wantKind: MatchKindSharedEntity,
+		},
+		{
+			name:          "a watch finding never joins a neighbour's situation",
+			observation:   finding,
+			entities:      []string{"search"},
+			relationships: []testRelationship{{name: "r1", source: "checkout", predicate: "calls", target: "search"}},
+			situations:    []testSituation{{name: "s1", active: true, matching: []string{"checkout"}}},
+			want:          "seed", wantKind: MatchKindSeed,
 		},
 		{name: "an info observation never starts a candidate", observation: info, entities: []string{"checkout"}, want: ""},
 		{name: "a join-only observation never starts a candidate", observation: joinOnly, entities: []string{"checkout"}, want: ""},

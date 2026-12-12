@@ -18,16 +18,16 @@ import {
 	type KnowledgeProposal,
 } from "$lib/api";
 import { createPaginatedQuery } from "$lib/api/queryPaginator.svelte";
-import { useUserSessionState } from "$lib/user-session.svelte";
 import {
 	confirmQuestion,
 	entityRowView,
 	impliedProposalViews,
+	mergeImpactView,
 	possibleMatchesByEntity,
 	proposalView,
 } from "$features/system/lib/catalogue/proposals";
 
-export const catalogueTabs = ["services", "repositories"] as const;
+export const catalogueTabs = ["services", "withdrawn"] as const;
 export type CatalogueTab = (typeof catalogueTabs)[number];
 
 const catalogueParamsSchema = z.object({
@@ -38,9 +38,13 @@ const catalogueParamsSchema = z.object({
 const isCatalogueTab = (value: string): value is CatalogueTab =>
 	(catalogueTabs as readonly string[]).includes(value);
 
-const tabEntityFilters: Record<CatalogueTab, { category: ["container" | "code"]; kind: [string] }> = {
+// Withdrawn entities of any category are listed together.
+const tabEntityFilters: Record<
+	CatalogueTab,
+	{ category?: ["container"]; kind?: [string]; withdrawn?: true }
+> = {
 	services: { category: ["container"], kind: ["service"] },
-	repositories: { category: ["code"], kind: ["repository"] },
+	withdrawn: { withdrawn: true },
 };
 
 /** Proposals shown in each list on the page; the rest are counted. */
@@ -51,10 +55,6 @@ const URL_WRITE_DEBOUNCE_MS = 300;
 
 export class CatalogueController {
 	private queryClient = useQueryClient();
-	private session = useUserSessionState();
-
-	canConfirm = $derived(this.session.isAdmin);
-
 	constructor() {
 		onMount(() => {
 			return () => this.catalogueParams.cleanup();
@@ -107,7 +107,7 @@ export class CatalogueController {
 		if (!proposal) {
 			return undefined;
 		}
-		return proposalView(proposal, this.canConfirm);
+		return proposalView(proposal);
 	});
 
 	pendingProposals = createPaginatedQuery({
@@ -119,9 +119,7 @@ export class CatalogueController {
 	});
 
 	pendingQuery = $derived(this.pendingProposals.query);
-	pendingViews = $derived(
-		(this.pendingQuery.data?.data ?? []).map((proposal) => proposalView(proposal, this.canConfirm))
-	);
+	pendingViews = $derived((this.pendingQuery.data?.data ?? []).map((proposal) => proposalView(proposal)));
 	pendingTotal = $derived(this.pendingQuery.data?.pagination.total ?? 0);
 
 	showRejected = $state(false);
@@ -137,9 +135,7 @@ export class CatalogueController {
 	});
 
 	rejectedQuery = $derived(this.rejectedProposals.query);
-	rejectedViews = $derived(
-		(this.rejectedQuery.data?.data ?? []).map((proposal) => proposalView(proposal, this.canConfirm))
-	);
+	rejectedViews = $derived((this.rejectedQuery.data?.data ?? []).map((proposal) => proposalView(proposal)));
 	rejectedTotal = $derived(this.rejectedQuery.data?.pagination.total ?? 0);
 
 	get search(): string {
@@ -165,6 +161,7 @@ export class CatalogueController {
 	entitiesQuery = $derived(this.entities.query);
 
 	filtered = $derived(this.committedSearch !== "");
+	showsWithdrawn = $derived(this.committed.tab === "withdrawn");
 
 	clearFilter = () => {
 		this.search = "";
@@ -174,8 +171,8 @@ export class CatalogueController {
 		if (this.filtered) {
 			return "Nothing matches the filter.";
 		}
-		if (this.committed.tab === "repositories") {
-			return "No repositories yet.";
+		if (this.committed.tab === "withdrawn") {
+			return "Nothing is withdrawn.";
 		}
 		return "No services yet.";
 	});
@@ -236,6 +233,13 @@ export class CatalogueController {
 		this.confirmCandidate ? confirmQuestion(this.confirmCandidate) : undefined
 	);
 	confirmCandidateImplies = $derived(impliedProposalViews(this.confirmCandidate?.attributes.implies ?? []));
+	confirmCandidateImpact = $derived.by(() => {
+		const impact = this.confirmCandidate?.attributes.mergeImpact;
+		if (!impact) {
+			return undefined;
+		}
+		return mergeImpactView(impact);
+	});
 
 	requestConfirm = (proposalId: string) => {
 		this.confirmCandidateId = proposalId;
@@ -258,7 +262,12 @@ export class CatalogueController {
 
 		this.confirmError = undefined;
 		try {
-			await this.confirmMutation.mutateAsync({ path: { id: proposal.id } });
+			// The server refuses the merge if what it changes is no longer what the dialog shows.
+			const expectedMergeImpact = proposal.attributes.mergeImpact?.fingerprint ?? "";
+			await this.confirmMutation.mutateAsync({
+				path: { id: proposal.id },
+				body: { attributes: { expectedMergeImpact } },
+			});
 		} catch (error) {
 			this.confirmError = error as ApiError;
 			await this.refreshAfterConflict(proposal.id, this.confirmError);

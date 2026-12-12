@@ -344,3 +344,72 @@ func (SendReviewRequestMessage) Kind() string { return "send-review-request-mess
 func (SendReviewRequestMessage) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{MaxAttempts: 3, UniqueOpts: river.UniqueOpts{ByArgs: true}}
 }
+
+// RunWatchChecks records a watch's results due by DueAt, the due time of its next unrecorded bucket or of an
+// assessment deadline, reassesses the watch, and schedules the next. It is unique by args, so scheduling one due time again is one job. A
+// failed provider read is retried until the last attempt, which records it.
+type RunWatchChecks struct {
+	WatchID uuid.UUID `json:"watch_id" river:"unique"`
+	DueAt   time.Time `json:"due_at" river:"unique"`
+}
+
+func (RunWatchChecks) Kind() string {
+	return "run-watch-checks"
+}
+
+func (RunWatchChecks) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{
+		MaxAttempts: 3,
+		UniqueOpts: river.UniqueOpts{
+			ByArgs:  true,
+			ByState: UniqueStateNonCompleted,
+		},
+	}
+}
+
+// VerifyWatchOutcome computes the outcome verification of a watch whose assessment settled the regression its
+// allowed finding reported, from stored state.
+// It is not unique: a verification dropped while another runs could miss a situation linked meanwhile, and
+// recomputing is idempotent.
+type VerifyWatchOutcome struct {
+	WatchID uuid.UUID `json:"watch_id"`
+}
+
+func (VerifyWatchOutcome) Kind() string {
+	return "verify-watch-outcome"
+}
+
+// StartLearningExtraction starts an extraction run's extractor session, now or, for a run deferred until its
+// agent's budget resets, at DueAt. A deferred run's start is unique by args, so it is scheduled once per reset. An
+// immediate start is not unique: a run reset or retried while its earlier start job is still running needs a new
+// one, and a start finding the run no longer pending does nothing.
+type StartLearningExtraction struct {
+	RunID uuid.UUID `json:"run_id" river:"unique"`
+	DueAt time.Time `json:"due_at" river:"unique"`
+}
+
+func (StartLearningExtraction) Kind() string {
+	return "start-learning-extraction"
+}
+
+func (a StartLearningExtraction) InsertOpts() river.InsertOpts {
+	if a.DueAt.IsZero() {
+		return river.InsertOpts{}
+	}
+	return river.InsertOpts{
+		UniqueOpts: river.UniqueOpts{
+			ByArgs:  true,
+			ByState: UniqueStateNonCompleted,
+		},
+	}
+}
+
+// AttributeDeploymentChanges recomputes a deployment's ChangeLink rows from stored state. It is not unique: an
+// attribution dropped while another runs could miss a proposal recorded meanwhile, and recomputing is idempotent.
+type AttributeDeploymentChanges struct {
+	ChangePointID uuid.UUID `json:"change_point_id"`
+}
+
+func (AttributeDeploymentChanges) Kind() string {
+	return "attribute-deployment-changes"
+}

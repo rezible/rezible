@@ -73,19 +73,19 @@ func (s *ProjectionService) handleUserEvent(ctx context.Context, e *projections.
 func (s *ProjectionService) setUserFromProjection(ctx context.Context, knowledgeEntityId uuid.UUID, attrs projections.UserEventAttributes) (uuid.UUID, error) {
 	client := s.db.Client(ctx)
 	linked, linkedErr := client.User.Query().Where(user.KnowledgeEntityID(knowledgeEntityId)).Only(ctx)
-	if linkedErr != nil && !ent.IsNotFound(linkedErr) {
-		return uuid.Nil, fmt.Errorf("query user by knowledge entity: %w", linkedErr)
-	}
-	if ent.IsNotFound(linkedErr) {
+	if linkedErr != nil {
+		if !ent.IsNotFound(linkedErr) {
+			return uuid.Nil, fmt.Errorf("query user by knowledge entity: %w", linkedErr)
+		}
 		linked = nil
 	}
 
 	if attrs.Email != "" {
 		emailOwner, emailErr := client.User.Query().Where(user.Email(attrs.Email)).Only(ctx)
-		if emailErr != nil && !ent.IsNotFound(emailErr) {
-			return uuid.Nil, fmt.Errorf("query user by email: %w", emailErr)
-		}
-		if ent.IsNotFound(emailErr) {
+		if emailErr != nil {
+			if !ent.IsNotFound(emailErr) {
+				return uuid.Nil, fmt.Errorf("query user by email: %w", emailErr)
+			}
 			emailOwner = nil
 		}
 		if emailOwner != nil {

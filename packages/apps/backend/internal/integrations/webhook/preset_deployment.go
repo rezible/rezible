@@ -180,7 +180,8 @@ func (m *reportMapper) mapReport() (*deploymentReport, error) {
 	attrs := projections.DeploymentEventAttributes{
 		ExternalID: externalID,
 		Status:     status,
-		Service:    m.serviceObservation(serviceValue, serviceName),
+		// The service is part of the deployment's identity, so every report names it.
+		Service: m.serviceObservation(serviceValue, serviceName),
 		EnvironmentScope: rez.EventEnvironmentScope{
 			Reported: rez.ReportedEnvironmentScope{
 				Environment:      environmentValue,
@@ -261,8 +262,8 @@ func (m *reportMapper) status() (string, error) {
 	}
 }
 
-func (m *reportMapper) serviceObservation(value string, name string) projections.EntityObservation {
-	return projections.EntityObservation{
+func (m *reportMapper) serviceObservation(value string, name string) *projections.EntityObservation {
+	return &projections.EntityObservation{
 		Ref: rez.ProviderResourceRef{
 			Provider:          ProviderName,
 			ProviderNamespace: m.namespace,
@@ -336,7 +337,7 @@ func (m *reportMapper) details(attrs *projections.DeploymentEventAttributes) err
 	return nil
 }
 
-// times reads started_at and finished_at, defaulting the one the status implies to the receive time.
+// times reads started_at and finished_at, defaulting finished_at of a finished report to the receive time.
 func (m *reportMapper) times(attrs *projections.DeploymentEventAttributes) error {
 	startedAt, startedErr := m.time("started_at")
 	if startedErr != nil {
@@ -354,17 +355,16 @@ func (m *reportMapper) times(attrs *projections.DeploymentEventAttributes) error
 	if attrs.Finished() && finishedAt == nil {
 		finishedAt = &receivedAt
 	}
-	if !attrs.Finished() && startedAt == nil {
-		startedAt = &receivedAt
-	}
-	// Checked after defaults, so a start later than the receive time that stands in for finished_at is
-	// rejected rather than dropped.
+	// Checked after the finish default, so a start later than the receive time that stands in for finished_at
+	// is rejected rather than dropped.
 	if startedAt != nil && finishedAt != nil && finishedAt.Before(*startedAt) {
 		if finishedSent {
 			return &fieldError{field: "finished_at", reason: "must not be before started_at"}
 		}
 		return &fieldError{field: "started_at", reason: "must not be after the time the report is received, which stands in for the missing finished_at"}
 	}
+	// A start the report does not state stays unset: the projection tells the receive time of a start report
+	// apart from a reported start.
 	attrs.StartedAt = startedAt
 	attrs.FinishedAt = finishedAt
 	return nil

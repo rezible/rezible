@@ -10,16 +10,17 @@ import (
 
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
+	"entgo.io/ent/dialect/sql/sqljson"
 	"entgo.io/ent/schema/field"
 	"github.com/firebase/genkit/go/ai/exp"
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/agentartifact"
 	"github.com/rezible/rezible/ent/agentmessage"
-	"github.com/rezible/rezible/ent/agentproviderread"
 	"github.com/rezible/rezible/ent/agentsessionbinding"
 	"github.com/rezible/rezible/ent/agentturn"
 	"github.com/rezible/rezible/ent/internal"
 	"github.com/rezible/rezible/ent/predicate"
+	"github.com/rezible/rezible/ent/providerread"
 )
 
 // AgentTurnUpdate is the builder for updating AgentTurn entities.
@@ -316,6 +317,24 @@ func (_u *AgentTurnUpdate) AddPeakInputTokens(v int) *AgentTurnUpdate {
 	return _u
 }
 
+// SetOfferedTools sets the "offered_tools" field.
+func (_u *AgentTurnUpdate) SetOfferedTools(v []string) *AgentTurnUpdate {
+	_u.mutation.SetOfferedTools(v)
+	return _u
+}
+
+// AppendOfferedTools appends value to the "offered_tools" field.
+func (_u *AgentTurnUpdate) AppendOfferedTools(v []string) *AgentTurnUpdate {
+	_u.mutation.AppendOfferedTools(v)
+	return _u
+}
+
+// ClearOfferedTools clears the value of the "offered_tools" field.
+func (_u *AgentTurnUpdate) ClearOfferedTools() *AgentTurnUpdate {
+	_u.mutation.ClearOfferedTools()
+	return _u
+}
+
 // SetInputMessage sets the "input_message" edge to the AgentMessage entity.
 func (_u *AgentTurnUpdate) SetInputMessage(v *AgentMessage) *AgentTurnUpdate {
 	return _u.SetInputMessageID(v.ID)
@@ -351,14 +370,14 @@ func (_u *AgentTurnUpdate) AddArtifacts(v ...*AgentArtifact) *AgentTurnUpdate {
 	return _u.AddArtifactIDs(ids...)
 }
 
-// AddProviderReadIDs adds the "provider_reads" edge to the AgentProviderRead entity by IDs.
+// AddProviderReadIDs adds the "provider_reads" edge to the ProviderRead entity by IDs.
 func (_u *AgentTurnUpdate) AddProviderReadIDs(ids ...uuid.UUID) *AgentTurnUpdate {
 	_u.mutation.AddProviderReadIDs(ids...)
 	return _u
 }
 
-// AddProviderReads adds the "provider_reads" edges to the AgentProviderRead entity.
-func (_u *AgentTurnUpdate) AddProviderReads(v ...*AgentProviderRead) *AgentTurnUpdate {
+// AddProviderReads adds the "provider_reads" edges to the ProviderRead entity.
+func (_u *AgentTurnUpdate) AddProviderReads(v ...*ProviderRead) *AgentTurnUpdate {
 	ids := make([]uuid.UUID, len(v))
 	for i := range v {
 		ids[i] = v[i].ID
@@ -434,20 +453,20 @@ func (_u *AgentTurnUpdate) RemoveArtifacts(v ...*AgentArtifact) *AgentTurnUpdate
 	return _u.RemoveArtifactIDs(ids...)
 }
 
-// ClearProviderReads clears all "provider_reads" edges to the AgentProviderRead entity.
+// ClearProviderReads clears all "provider_reads" edges to the ProviderRead entity.
 func (_u *AgentTurnUpdate) ClearProviderReads() *AgentTurnUpdate {
 	_u.mutation.ClearProviderReads()
 	return _u
 }
 
-// RemoveProviderReadIDs removes the "provider_reads" edge to AgentProviderRead entities by IDs.
+// RemoveProviderReadIDs removes the "provider_reads" edge to ProviderRead entities by IDs.
 func (_u *AgentTurnUpdate) RemoveProviderReadIDs(ids ...uuid.UUID) *AgentTurnUpdate {
 	_u.mutation.RemoveProviderReadIDs(ids...)
 	return _u
 }
 
-// RemoveProviderReads removes "provider_reads" edges to AgentProviderRead entities.
-func (_u *AgentTurnUpdate) RemoveProviderReads(v ...*AgentProviderRead) *AgentTurnUpdate {
+// RemoveProviderReads removes "provider_reads" edges to ProviderRead entities.
+func (_u *AgentTurnUpdate) RemoveProviderReads(v ...*ProviderRead) *AgentTurnUpdate {
 	ids := make([]uuid.UUID, len(v))
 	for i := range v {
 		ids[i] = v[i].ID
@@ -652,6 +671,17 @@ func (_u *AgentTurnUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.AddedPeakInputTokens(); ok {
 		_spec.AddField(agentturn.FieldPeakInputTokens, field.TypeInt, value)
 	}
+	if value, ok := _u.mutation.OfferedTools(); ok {
+		_spec.SetField(agentturn.FieldOfferedTools, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedOfferedTools(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, agentturn.FieldOfferedTools, value)
+		})
+	}
+	if _u.mutation.OfferedToolsCleared() {
+		_spec.ClearField(agentturn.FieldOfferedTools, field.TypeJSON)
+	}
 	if _u.mutation.InputMessageCleared() {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.M2O,
@@ -787,10 +817,10 @@ func (_u *AgentTurnUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 			Columns: []string{agentturn.ProviderReadsColumn},
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(agentproviderread.FieldID, field.TypeUUID),
+				IDSpec: sqlgraph.NewFieldSpec(providerread.FieldID, field.TypeUUID),
 			},
 		}
-		edge.Schema = _u.schemaConfig.AgentProviderRead
+		edge.Schema = _u.schemaConfig.ProviderRead
 		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
 	}
 	if nodes := _u.mutation.RemovedProviderReadsIDs(); len(nodes) > 0 && !_u.mutation.ProviderReadsCleared() {
@@ -801,10 +831,10 @@ func (_u *AgentTurnUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 			Columns: []string{agentturn.ProviderReadsColumn},
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(agentproviderread.FieldID, field.TypeUUID),
+				IDSpec: sqlgraph.NewFieldSpec(providerread.FieldID, field.TypeUUID),
 			},
 		}
-		edge.Schema = _u.schemaConfig.AgentProviderRead
+		edge.Schema = _u.schemaConfig.ProviderRead
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
@@ -818,10 +848,10 @@ func (_u *AgentTurnUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 			Columns: []string{agentturn.ProviderReadsColumn},
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(agentproviderread.FieldID, field.TypeUUID),
+				IDSpec: sqlgraph.NewFieldSpec(providerread.FieldID, field.TypeUUID),
 			},
 		}
-		edge.Schema = _u.schemaConfig.AgentProviderRead
+		edge.Schema = _u.schemaConfig.ProviderRead
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
@@ -1179,6 +1209,24 @@ func (_u *AgentTurnUpdateOne) AddPeakInputTokens(v int) *AgentTurnUpdateOne {
 	return _u
 }
 
+// SetOfferedTools sets the "offered_tools" field.
+func (_u *AgentTurnUpdateOne) SetOfferedTools(v []string) *AgentTurnUpdateOne {
+	_u.mutation.SetOfferedTools(v)
+	return _u
+}
+
+// AppendOfferedTools appends value to the "offered_tools" field.
+func (_u *AgentTurnUpdateOne) AppendOfferedTools(v []string) *AgentTurnUpdateOne {
+	_u.mutation.AppendOfferedTools(v)
+	return _u
+}
+
+// ClearOfferedTools clears the value of the "offered_tools" field.
+func (_u *AgentTurnUpdateOne) ClearOfferedTools() *AgentTurnUpdateOne {
+	_u.mutation.ClearOfferedTools()
+	return _u
+}
+
 // SetInputMessage sets the "input_message" edge to the AgentMessage entity.
 func (_u *AgentTurnUpdateOne) SetInputMessage(v *AgentMessage) *AgentTurnUpdateOne {
 	return _u.SetInputMessageID(v.ID)
@@ -1214,14 +1262,14 @@ func (_u *AgentTurnUpdateOne) AddArtifacts(v ...*AgentArtifact) *AgentTurnUpdate
 	return _u.AddArtifactIDs(ids...)
 }
 
-// AddProviderReadIDs adds the "provider_reads" edge to the AgentProviderRead entity by IDs.
+// AddProviderReadIDs adds the "provider_reads" edge to the ProviderRead entity by IDs.
 func (_u *AgentTurnUpdateOne) AddProviderReadIDs(ids ...uuid.UUID) *AgentTurnUpdateOne {
 	_u.mutation.AddProviderReadIDs(ids...)
 	return _u
 }
 
-// AddProviderReads adds the "provider_reads" edges to the AgentProviderRead entity.
-func (_u *AgentTurnUpdateOne) AddProviderReads(v ...*AgentProviderRead) *AgentTurnUpdateOne {
+// AddProviderReads adds the "provider_reads" edges to the ProviderRead entity.
+func (_u *AgentTurnUpdateOne) AddProviderReads(v ...*ProviderRead) *AgentTurnUpdateOne {
 	ids := make([]uuid.UUID, len(v))
 	for i := range v {
 		ids[i] = v[i].ID
@@ -1297,20 +1345,20 @@ func (_u *AgentTurnUpdateOne) RemoveArtifacts(v ...*AgentArtifact) *AgentTurnUpd
 	return _u.RemoveArtifactIDs(ids...)
 }
 
-// ClearProviderReads clears all "provider_reads" edges to the AgentProviderRead entity.
+// ClearProviderReads clears all "provider_reads" edges to the ProviderRead entity.
 func (_u *AgentTurnUpdateOne) ClearProviderReads() *AgentTurnUpdateOne {
 	_u.mutation.ClearProviderReads()
 	return _u
 }
 
-// RemoveProviderReadIDs removes the "provider_reads" edge to AgentProviderRead entities by IDs.
+// RemoveProviderReadIDs removes the "provider_reads" edge to ProviderRead entities by IDs.
 func (_u *AgentTurnUpdateOne) RemoveProviderReadIDs(ids ...uuid.UUID) *AgentTurnUpdateOne {
 	_u.mutation.RemoveProviderReadIDs(ids...)
 	return _u
 }
 
-// RemoveProviderReads removes "provider_reads" edges to AgentProviderRead entities.
-func (_u *AgentTurnUpdateOne) RemoveProviderReads(v ...*AgentProviderRead) *AgentTurnUpdateOne {
+// RemoveProviderReads removes "provider_reads" edges to ProviderRead entities.
+func (_u *AgentTurnUpdateOne) RemoveProviderReads(v ...*ProviderRead) *AgentTurnUpdateOne {
 	ids := make([]uuid.UUID, len(v))
 	for i := range v {
 		ids[i] = v[i].ID
@@ -1545,6 +1593,17 @@ func (_u *AgentTurnUpdateOne) sqlSave(ctx context.Context) (_node *AgentTurn, er
 	if value, ok := _u.mutation.AddedPeakInputTokens(); ok {
 		_spec.AddField(agentturn.FieldPeakInputTokens, field.TypeInt, value)
 	}
+	if value, ok := _u.mutation.OfferedTools(); ok {
+		_spec.SetField(agentturn.FieldOfferedTools, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedOfferedTools(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, agentturn.FieldOfferedTools, value)
+		})
+	}
+	if _u.mutation.OfferedToolsCleared() {
+		_spec.ClearField(agentturn.FieldOfferedTools, field.TypeJSON)
+	}
 	if _u.mutation.InputMessageCleared() {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.M2O,
@@ -1680,10 +1739,10 @@ func (_u *AgentTurnUpdateOne) sqlSave(ctx context.Context) (_node *AgentTurn, er
 			Columns: []string{agentturn.ProviderReadsColumn},
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(agentproviderread.FieldID, field.TypeUUID),
+				IDSpec: sqlgraph.NewFieldSpec(providerread.FieldID, field.TypeUUID),
 			},
 		}
-		edge.Schema = _u.schemaConfig.AgentProviderRead
+		edge.Schema = _u.schemaConfig.ProviderRead
 		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
 	}
 	if nodes := _u.mutation.RemovedProviderReadsIDs(); len(nodes) > 0 && !_u.mutation.ProviderReadsCleared() {
@@ -1694,10 +1753,10 @@ func (_u *AgentTurnUpdateOne) sqlSave(ctx context.Context) (_node *AgentTurn, er
 			Columns: []string{agentturn.ProviderReadsColumn},
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(agentproviderread.FieldID, field.TypeUUID),
+				IDSpec: sqlgraph.NewFieldSpec(providerread.FieldID, field.TypeUUID),
 			},
 		}
-		edge.Schema = _u.schemaConfig.AgentProviderRead
+		edge.Schema = _u.schemaConfig.ProviderRead
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
@@ -1711,10 +1770,10 @@ func (_u *AgentTurnUpdateOne) sqlSave(ctx context.Context) (_node *AgentTurn, er
 			Columns: []string{agentturn.ProviderReadsColumn},
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(agentproviderread.FieldID, field.TypeUUID),
+				IDSpec: sqlgraph.NewFieldSpec(providerread.FieldID, field.TypeUUID),
 			},
 		}
-		edge.Schema = _u.schemaConfig.AgentProviderRead
+		edge.Schema = _u.schemaConfig.ProviderRead
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}

@@ -90,7 +90,8 @@ func TestAliasStateOrderIndependence(t *testing.T) {
 		}
 		for range 6 {
 			rng.Shuffle(len(evidence), func(i, j int) { evidence[i], evidence[j] = evidence[j], evidence[i] })
-			require.Equal(t, rebuilt, applyInOrder(evidence...), "%+v", evidence)
+			applied := applyInOrder(evidence...)
+			require.Equal(t, rebuilt, applied, "%+v", evidence)
 		}
 	}
 }

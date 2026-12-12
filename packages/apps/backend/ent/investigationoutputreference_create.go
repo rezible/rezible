@@ -12,12 +12,13 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
-	"github.com/rezible/rezible/ent/agentproviderread"
 	"github.com/rezible/rezible/ent/investigationfindingversion"
 	"github.com/rezible/rezible/ent/investigationhypothesisversion"
 	"github.com/rezible/rezible/ent/investigationoutputreference"
 	"github.com/rezible/rezible/ent/investigationreport"
 	"github.com/rezible/rezible/ent/knowledgeevidence"
+	"github.com/rezible/rezible/ent/operationallearning"
+	"github.com/rezible/rezible/ent/providerread"
 	"github.com/rezible/rezible/ent/tenant"
 )
 
@@ -91,16 +92,30 @@ func (_c *InvestigationOutputReferenceCreate) SetNillableKnowledgeEvidenceID(v *
 	return _c
 }
 
-// SetAgentProviderReadID sets the "agent_provider_read_id" field.
-func (_c *InvestigationOutputReferenceCreate) SetAgentProviderReadID(v uuid.UUID) *InvestigationOutputReferenceCreate {
-	_c.mutation.SetAgentProviderReadID(v)
+// SetProviderReadID sets the "provider_read_id" field.
+func (_c *InvestigationOutputReferenceCreate) SetProviderReadID(v uuid.UUID) *InvestigationOutputReferenceCreate {
+	_c.mutation.SetProviderReadID(v)
 	return _c
 }
 
-// SetNillableAgentProviderReadID sets the "agent_provider_read_id" field if the given value is not nil.
-func (_c *InvestigationOutputReferenceCreate) SetNillableAgentProviderReadID(v *uuid.UUID) *InvestigationOutputReferenceCreate {
+// SetNillableProviderReadID sets the "provider_read_id" field if the given value is not nil.
+func (_c *InvestigationOutputReferenceCreate) SetNillableProviderReadID(v *uuid.UUID) *InvestigationOutputReferenceCreate {
 	if v != nil {
-		_c.SetAgentProviderReadID(*v)
+		_c.SetProviderReadID(*v)
+	}
+	return _c
+}
+
+// SetOperationalLearningID sets the "operational_learning_id" field.
+func (_c *InvestigationOutputReferenceCreate) SetOperationalLearningID(v uuid.UUID) *InvestigationOutputReferenceCreate {
+	_c.mutation.SetOperationalLearningID(v)
+	return _c
+}
+
+// SetNillableOperationalLearningID sets the "operational_learning_id" field if the given value is not nil.
+func (_c *InvestigationOutputReferenceCreate) SetNillableOperationalLearningID(v *uuid.UUID) *InvestigationOutputReferenceCreate {
+	if v != nil {
+		_c.SetOperationalLearningID(*v)
 	}
 	return _c
 }
@@ -144,23 +159,14 @@ func (_c *InvestigationOutputReferenceCreate) SetKnowledgeEvidence(v *KnowledgeE
 	return _c.SetKnowledgeEvidenceID(v.ID)
 }
 
-// SetProviderReadID sets the "provider_read" edge to the AgentProviderRead entity by ID.
-func (_c *InvestigationOutputReferenceCreate) SetProviderReadID(id uuid.UUID) *InvestigationOutputReferenceCreate {
-	_c.mutation.SetProviderReadID(id)
-	return _c
-}
-
-// SetNillableProviderReadID sets the "provider_read" edge to the AgentProviderRead entity by ID if the given value is not nil.
-func (_c *InvestigationOutputReferenceCreate) SetNillableProviderReadID(id *uuid.UUID) *InvestigationOutputReferenceCreate {
-	if id != nil {
-		_c = _c.SetProviderReadID(*id)
-	}
-	return _c
-}
-
-// SetProviderRead sets the "provider_read" edge to the AgentProviderRead entity.
-func (_c *InvestigationOutputReferenceCreate) SetProviderRead(v *AgentProviderRead) *InvestigationOutputReferenceCreate {
+// SetProviderRead sets the "provider_read" edge to the ProviderRead entity.
+func (_c *InvestigationOutputReferenceCreate) SetProviderRead(v *ProviderRead) *InvestigationOutputReferenceCreate {
 	return _c.SetProviderReadID(v.ID)
+}
+
+// SetOperationalLearning sets the "operational_learning" edge to the OperationalLearning entity.
+func (_c *InvestigationOutputReferenceCreate) SetOperationalLearning(v *OperationalLearning) *InvestigationOutputReferenceCreate {
+	return _c.SetOperationalLearningID(v.ID)
 }
 
 // Mutation returns the InvestigationOutputReferenceMutation object of the builder.
@@ -353,14 +359,32 @@ func (_c *InvestigationOutputReferenceCreate) createSpec() (*InvestigationOutput
 			Columns: []string{investigationoutputreference.ProviderReadColumn},
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(agentproviderread.FieldID, field.TypeUUID),
+				IDSpec: sqlgraph.NewFieldSpec(providerread.FieldID, field.TypeUUID),
 			},
 		}
 		edge.Schema = _c.schemaConfig.InvestigationOutputReference
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
-		_node.AgentProviderReadID = &nodes[0]
+		_node.ProviderReadID = &nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.OperationalLearningIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   investigationoutputreference.OperationalLearningTable,
+			Columns: []string{investigationoutputreference.OperationalLearningColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(operationallearning.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.InvestigationOutputReference
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.OperationalLearningID = &nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	return _node, _spec
@@ -447,8 +471,11 @@ func (u *InvestigationOutputReferenceUpsertOne) UpdateNewValues() *Investigation
 		if _, exists := u.create.mutation.KnowledgeEvidenceID(); exists {
 			s.SetIgnore(investigationoutputreference.FieldKnowledgeEvidenceID)
 		}
-		if _, exists := u.create.mutation.AgentProviderReadID(); exists {
-			s.SetIgnore(investigationoutputreference.FieldAgentProviderReadID)
+		if _, exists := u.create.mutation.ProviderReadID(); exists {
+			s.SetIgnore(investigationoutputreference.FieldProviderReadID)
+		}
+		if _, exists := u.create.mutation.OperationalLearningID(); exists {
+			s.SetIgnore(investigationoutputreference.FieldOperationalLearningID)
 		}
 	}))
 	return u
@@ -679,8 +706,11 @@ func (u *InvestigationOutputReferenceUpsertBulk) UpdateNewValues() *Investigatio
 			if _, exists := b.mutation.KnowledgeEvidenceID(); exists {
 				s.SetIgnore(investigationoutputreference.FieldKnowledgeEvidenceID)
 			}
-			if _, exists := b.mutation.AgentProviderReadID(); exists {
-				s.SetIgnore(investigationoutputreference.FieldAgentProviderReadID)
+			if _, exists := b.mutation.ProviderReadID(); exists {
+				s.SetIgnore(investigationoutputreference.FieldProviderReadID)
+			}
+			if _, exists := b.mutation.OperationalLearningID(); exists {
+				s.SetIgnore(investigationoutputreference.FieldOperationalLearningID)
 			}
 		}
 	}))

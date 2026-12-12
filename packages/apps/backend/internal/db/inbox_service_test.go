@@ -16,6 +16,7 @@ import (
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	ke "github.com/rezible/rezible/ent/knowledgeevidence"
 	kp "github.com/rezible/rezible/ent/knowledgeproposal"
+	ol "github.com/rezible/rezible/ent/operationallearning"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	"github.com/rezible/rezible/ent/userauthsession"
 	"github.com/rezible/rezible/pkg/execution"
@@ -63,6 +64,7 @@ func (s *InboxServiceSuite) userContext(ctx context.Context, u *ent.User, role u
 
 func (s *InboxServiceSuite) createIncident(f *inboxFixture, number int, state incident.ResponseState, openedAt time.Time) *ent.Incident {
 	createIncident := f.tdb.Client(f.ctx).Incident.Create().
+		SetSystemAnalysis(f.tdb.Client(f.ctx).SystemAnalysis.Create().SaveX(f.ctx)).
 		SetNumber(number).
 		SetTitle("Incident " + uuid.NewString()).
 		SetResponseState(state).
@@ -97,7 +99,7 @@ func (s *InboxServiceSuite) requestReview(f *inboxFixture, inc *ent.Incident, ow
 
 // proposeMatch observes two services with similar names, which Rezible proposes may be one service.
 func (s *InboxServiceSuite) proposeMatch(ctx context.Context, tdb rez.Database, nameA, nameB string) *ent.KnowledgeProposal {
-	ingestion, ingestionErr := NewKnowledgeGraphIngestionService(tdb, discardedObservationNotices{})
+	ingestion, ingestionErr := NewKnowledgeGraphIngestionService(tdb, discardedObservationNotices{}, mergingChangePoints(tdb))
 	s.Require().NoError(ingestionErr)
 	for i, name := range []string{nameA, nameB} {
 		now := time.Now().UTC()
@@ -156,6 +158,8 @@ func inboxItemIDs(items []*rez.InboxItem) []uuid.UUID {
 			ids[i] = item.Review.Edges.Retrospective.Edges.Incident.ID
 		case rez.InboxItemKindCatalogueMatch:
 			ids[i] = item.Proposal.ID
+		case rez.InboxItemKindLearningConflict:
+			ids[i] = item.ReviewItem.OperationalLearningID
 		}
 	}
 	return ids
@@ -184,29 +188,59 @@ func (s *InboxServiceSuite) TestListsWhatWaitsForTheMember() {
 	rejected := s.proposeMatch(f.ctx, f.tdb, "payments-api", "payments")
 	f.tdb.Client(f.ctx).KnowledgeProposal.UpdateOne(rejected).SetStatus(kp.StatusRejected).ExecX(f.ctx)
 
+	memberCtx := s.userContext(f.ctx, f.member, userauthsession.RoleMember)
+	otherCtx := s.userContext(f.ctx, f.other, userauthsession.RoleMember)
+	learnings := NewOperationalLearningService(f.tdb, test.NewClock(now), &KnowledgeGraphQueryService{db: f.tdb})
+	checkout := f.tdb.Client(f.ctx).KnowledgeEntity.Query().FirstIDX(f.ctx)
+	writeLearning := func(body string) *ent.OperationalLearning {
+		params := rez.CreateOperationalLearningParams{
+			Origin: ol.OriginHuman,
+			OperationalLearningContent: rez.OperationalLearningContent{
+				Kind:     ol.KindCaveat,
+				Body:     body,
+				Subjects: []rez.OperationalLearningSubjectRef{{EntityID: &checkout}},
+			},
+		}
+		learning, createErr := learnings.CreateOperationalLearning(memberCtx, params)
+		s.Require().NoError(createErr)
+		return learning
+	}
+	flagged := writeLearning("Checkout's cache is warmed on deploy.")
+	_, flagErr := learnings.FlagOperationalLearning(otherCtx, rez.FlagOperationalLearningParams{ID: flagged.ID, Rationale: "No longer warmed."})
+	s.Require().NoError(flagErr)
+	resolved := writeLearning("Checkout pages the payments team.")
+	_, resolvedFlagErr := learnings.FlagOperationalLearning(otherCtx, rez.FlagOperationalLearningParams{ID: resolved.ID})
+	s.Require().NoError(resolvedFlagErr)
+	_, confirmErr := learnings.ConfirmOperationalLearning(memberCtx, resolved.ID)
+	s.Require().NoError(confirmErr)
+	writeLearning("Checkout retries twice.")
+
 	svc, svcErr := NewInboxService(f.tdb)
 	s.Require().NoError(svcErr)
-	memberCtx := s.userContext(f.ctx, f.member, userauthsession.RoleMember)
 
 	all := s.list(memberCtx, svc, 25)
-	s.Equal([]uuid.UUID{newerRole.ID, olderRole.ID, reviewed.ID, match.ID}, inboxItemIDs(all))
+	s.Equal([]uuid.UUID{newerRole.ID, olderRole.ID, reviewed.ID, flagged.ID, match.ID}, inboxItemIDs(all),
+		"only the pending conflict is listed, before the catalogue matches")
 	s.Len(all[0].Incident.Edges.RoleAssignments, 2, "the incident carries every role the member holds")
+	conflict := all[3].ReviewItem
+	s.Equal(f.other.ID, conflict.Edges.FlaggedBy.ID)
+	s.Require().NotNil(conflict.Edges.Learning)
+	s.Equal(checkout, *conflict.Edges.Learning.Edges.Subjects[0].KnowledgeEntityID)
 
 	s.Run("the limit keeps the first items", func() {
 		limited := s.list(memberCtx, svc, 3)
 		s.Equal([]uuid.UUID{newerRole.ID, olderRole.ID, reviewed.ID}, inboxItemIDs(limited))
 	})
 
-	s.Run("the other member sees their own role and review, and the same match", func() {
-		otherCtx := s.userContext(f.ctx, f.other, userauthsession.RoleMember)
+	s.Run("the other member sees their own role and review, and the same match and conflict", func() {
 		items := s.list(otherCtx, svc, 25)
-		s.Equal([]uuid.UUID{othersRole.ID, reviewedByOther.ID, match.ID}, inboxItemIDs(items))
+		s.Equal([]uuid.UUID{othersRole.ID, reviewedByOther.ID, flagged.ID, match.ID}, inboxItemIDs(items))
 	})
 
 	s.Run("another organization's items are not listed", func() {
 		otherOrgCtx, _ := s.NewIdentity(f.tdb, "Other organization")
 		s.proposeMatch(otherOrgCtx, f.tdb, "search-api", "search")
 		items := s.list(memberCtx, svc, 25)
-		s.Len(items, 4)
+		s.Len(items, 5)
 	})
 }

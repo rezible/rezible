@@ -3,7 +3,6 @@ package apiv1
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -417,7 +416,6 @@ func (h *incidentMetadataHandler) ListIncidentFields(ctx context.Context, reques
 	if queryErr != nil {
 		return nil, oapi.Error(ctx, "Failed to query incident fields", queryErr)
 	}
-	slog.Debug("ListIncidentFields", "res", res)
 
 	resp.Body.Data = make([]oapi.IncidentField, len(res))
 	for i, field := range res {
@@ -512,8 +510,8 @@ func (h *incidentMetadataHandler) updateIncidentFieldOptions(ctx context.Context
 			Where(incfo.And(
 				incfo.IncidentFieldID(fieldId),
 				incfo.TypeNEQ(reqType)))
-		if _, err := deleteOthers.Exec(ctx); err != nil {
-			return oapi.Error(ctx, "Failed to delete existing options", err)
+		if _, deleteErr := deleteOthers.Exec(ctx); deleteErr != nil {
+			return oapi.Error(ctx, "Failed to delete existing options", deleteErr)
 		}
 	}
 

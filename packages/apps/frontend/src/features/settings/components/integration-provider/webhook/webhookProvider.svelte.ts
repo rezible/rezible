@@ -1,6 +1,6 @@
 import type { IntegrationProviderController } from "../controller.svelte";
 
-import { defaultWebhookPreset, webhookIntegrationName, webhookPresets } from "./deploymentPreset";
+import { defaultWebhookPreset, webhookIntegrationName, webhookPresets } from "./presets";
 
 type ProviderInstaller = Pick<IntegrationProviderController, "install">;
 

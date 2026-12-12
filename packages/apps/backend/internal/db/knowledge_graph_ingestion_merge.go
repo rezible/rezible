@@ -10,10 +10,12 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	cpi "github.com/rezible/rezible/ent/changepointinvolvement"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	kela "github.com/rezible/rezible/ent/knowledgeentitylinkingattribute"
 	knr "github.com/rezible/rezible/ent/knowledgerelationship"
 	ksa "github.com/rezible/rezible/ent/knowledgesubjectalias"
+	ols "github.com/rezible/rezible/ent/operationallearningsubject"
 	"github.com/rezible/rezible/ent/predicate"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/knowledgegraph"
@@ -35,14 +37,26 @@ func (s *KnowledgeGraphIngestionService) MergeEntities(ctx context.Context, para
 			return nil, lockErr
 		}
 		if len(entities) == 1 {
+			if params.Precondition != nil {
+				if preconditionErr := params.Precondition(ctx, nil); preconditionErr != nil {
+					return nil, preconditionErr
+				}
+			}
 			return &rez.MergeEntitiesResult{SurvivorID: entities[0].ID}, nil
 		}
-		survivor, other := entities[0], entities[1]
-		if other.CreatedAt.Before(survivor.CreatedAt) {
-			survivor, other = other, survivor
-		}
+		m := newKnowledgeEntityMerge(tx, proposal.ID, entities[0], entities[1])
+		survivor, other := m.survivor, m.other
 		if kindErr := checkMergeableKinds(survivor, other); kindErr != nil {
 			return nil, kindErr
+		}
+		if params.Precondition != nil {
+			preview, previewErr := m.preview(ctx)
+			if previewErr != nil {
+				return nil, previewErr
+			}
+			if preconditionErr := params.Precondition(ctx, preview); preconditionErr != nil {
+				return nil, preconditionErr
+			}
 		}
 
 		// Clearing the parent flags around the two entities writes is_parent, so it holds the tenant's structure
@@ -52,12 +66,13 @@ func (s *KnowledgeGraphIngestionService) MergeEntities(ctx context.Context, para
 		if lockErr := s.db.AcquireTxLocks(ctx, knowledgeStructureLockNamespace, "tenant"); lockErr != nil {
 			return nil, fmt.Errorf("lock knowledge structure: %w", lockErr)
 		}
-		m := &knowledgeEntityMerge{
-			tx:         tx,
-			proposalID: proposal.ID,
-			survivor:   survivor,
-			other:      other,
-			refresh:    newSubjectRefresh(),
+		// The merge moves the other's deployments into the survivor's histories, which can change which
+		// deployments of those histories revert another. Recording a rollout key-share locks its service and
+		// repository, so with both entities locked FOR UPDATE no deployment of either is recorded until the merge
+		// commits, and the deployments read here are all the other has.
+		moved, movedErr := s.changePoints.ListEntityDeploymentIDs(ctx, other.ID)
+		if movedErr != nil {
+			return nil, fmt.Errorf("list merged deployments: %w", movedErr)
 		}
 		if mergeErr := m.run(ctx); mergeErr != nil {
 			return nil, mergeErr
@@ -65,8 +80,29 @@ func (s *KnowledgeGraphIngestionService) MergeEntities(ctx context.Context, para
 		if refreshErr := s.flush(ctx, m.refresh); refreshErr != nil {
 			return nil, fmt.Errorf("refresh merged subjects: %w", refreshErr)
 		}
+		if reconcileErr := s.changePoints.ReconcileMovedDeployments(ctx, moved); reconcileErr != nil {
+			return nil, fmt.Errorf("reconcile merged deployments: %w", reconcileErr)
+		}
 		return &rez.MergeEntitiesResult{SurvivorID: survivor.ID, Merged: true}, nil
 	})
+}
+
+func (s *KnowledgeGraphIngestionService) PreviewMergeEntities(ctx context.Context, entityIDs [2]uuid.UUID) (*rez.MergeEntitiesPreview, error) {
+	if entityIDs[0] == entityIDs[1] {
+		return nil, nil
+	}
+	client := s.db.Client(ctx)
+	entities, queryErr := client.KnowledgeEntity.Query().
+		Where(kne.IDIn(entityIDs[:]...)).
+		All(ctx)
+	if queryErr != nil {
+		return nil, fmt.Errorf("query merging entities: %w", queryErr)
+	}
+	if len(entities) != 2 {
+		return nil, fmt.Errorf("%w: knowledge entity", errs.ErrNotFound)
+	}
+	m := newKnowledgeEntityMerge(client, uuid.Nil, entities[0], entities[1])
+	return m.preview(ctx)
 }
 
 // lockMergingEntities locks the entities holding the proposal's names FOR UPDATE, in ID order, which blocks every
@@ -140,6 +176,45 @@ type knowledgeEntityMerge struct {
 	refresh    *subjectRefresh
 }
 
+// newKnowledgeEntityMerge merges the two entities into the one created first, or with the lower ID when both were
+// created at once.
+func newKnowledgeEntityMerge(tx *ent.Client, proposalID uuid.UUID, a, b *ent.KnowledgeEntity) *knowledgeEntityMerge {
+	survivor, other := a, b
+	if other.CreatedAt.Before(survivor.CreatedAt) ||
+		(other.CreatedAt.Equal(survivor.CreatedAt) && other.ID.String() < survivor.ID.String()) {
+		survivor, other = other, survivor
+	}
+	return &knowledgeEntityMerge{
+		tx:         tx,
+		proposalID: proposalID,
+		survivor:   survivor,
+		other:      other,
+		refresh:    newSubjectRefresh(),
+	}
+}
+
+// preview counts the rows referring to the other entity that run would re-point, without changing anything.
+func (m *knowledgeEntityMerge) preview(ctx context.Context) (*rez.MergeEntitiesPreview, error) {
+	preview := &rez.MergeEntitiesPreview{Survivor: m.survivor, Merged: m.other}
+	countSubjects := m.tx.OperationalLearningSubject.Query().
+		Where(ols.KnowledgeEntityID(m.other.ID))
+	subjects, subjectsErr := countSubjects.Count(ctx)
+	if subjectsErr != nil {
+		return nil, fmt.Errorf("count learning subjects: %w", subjectsErr)
+	}
+	preview.LearningSubjects = subjects
+
+	// Involvements name aliases, which the merge moves to the survivor.
+	pointInvolvements, pointErr := m.tx.ChangePointInvolvement.Query().
+		Where(cpi.HasSubjectAliasWith(ksa.EntityID(m.other.ID))).
+		Count(ctx)
+	if pointErr != nil {
+		return nil, fmt.Errorf("count change point involvements: %w", pointErr)
+	}
+	preview.ChangeInvolvements = pointInvolvements
+	return preview, nil
+}
+
 func (m *knowledgeEntityMerge) run(ctx context.Context) error {
 	if clearErr := m.clearParentClaims(ctx); clearErr != nil {
 		return fmt.Errorf("clear parent claims: %w", clearErr)
@@ -208,10 +283,10 @@ func (m *knowledgeEntityMerge) clearParentClaims(ctx context.Context) error {
 		m.refresh.relationships.Add(relationship.ID)
 		m.refresh.placements.Add(relationship.TargetEntityID)
 	}
-	clearFlags := m.tx.KnowledgeRelationship.Update().
+	return m.tx.KnowledgeRelationship.Update().
 		Where(knr.IDIn(ids...)).
-		SetIsParent(false)
-	return clearFlags.Exec(ctx)
+		SetIsParent(false).
+		Exec(ctx)
 }
 
 // knowledgeRelationshipKey is a relationship's identity under its unique index.

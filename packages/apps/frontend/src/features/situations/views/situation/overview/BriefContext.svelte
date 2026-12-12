@@ -30,6 +30,9 @@
 							variant="inline"
 						/>
 						<StatusBadge status={incidentSeverityStatus(incident.attributes.severity)} />
+						{#if incident.id === controller.declaredIncidentId}
+							<span class="text-xs text-muted-foreground">Created for this incident</span>
+						{/if}
 					</div>
 				</li>
 			{/each}

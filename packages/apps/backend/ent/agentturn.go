@@ -61,6 +61,8 @@ type AgentTurn struct {
 	ModelCalls int `json:"model_calls,omitempty"`
 	// PeakInputTokens holds the value of the "peak_input_tokens" field.
 	PeakInputTokens int `json:"peak_input_tokens,omitempty"`
+	// OfferedTools holds the value of the "offered_tools" field.
+	OfferedTools []string `json:"offered_tools,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the AgentTurnQuery when eager-loading is set.
 	Edges        AgentTurnEdges `json:"edges"`
@@ -80,7 +82,7 @@ type AgentTurnEdges struct {
 	// Artifacts holds the value of the artifacts edge.
 	Artifacts []*AgentArtifact `json:"artifacts,omitempty"`
 	// ProviderReads holds the value of the provider_reads edge.
-	ProviderReads []*AgentProviderRead `json:"provider_reads,omitempty"`
+	ProviderReads []*ProviderRead `json:"provider_reads,omitempty"`
 	// Bindings holds the value of the bindings edge.
 	Bindings []*AgentSessionBinding `json:"bindings,omitempty"`
 	// loadedTypes holds the information for reporting if a
@@ -141,7 +143,7 @@ func (e AgentTurnEdges) ArtifactsOrErr() ([]*AgentArtifact, error) {
 
 // ProviderReadsOrErr returns the ProviderReads value or an error if the edge
 // was not loaded in eager-loading.
-func (e AgentTurnEdges) ProviderReadsOrErr() ([]*AgentProviderRead, error) {
+func (e AgentTurnEdges) ProviderReadsOrErr() ([]*ProviderRead, error) {
 	if e.loadedTypes[5] {
 		return e.ProviderReads, nil
 	}
@@ -164,7 +166,7 @@ func (*AgentTurn) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case agentturn.FieldInputMessageID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
-		case agentturn.FieldInputToolResume:
+		case agentturn.FieldInputToolResume, agentturn.FieldOfferedTools:
 			values[i] = new([]byte)
 		case agentturn.FieldTenantID, agentturn.FieldSequence, agentturn.FieldRiverJobID, agentturn.FieldInputTokens, agentturn.FieldCachedInputTokens, agentturn.FieldOutputTokens, agentturn.FieldModelCalls, agentturn.FieldPeakInputTokens:
 			values[i] = new(sql.NullInt64)
@@ -315,6 +317,14 @@ func (_m *AgentTurn) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.PeakInputTokens = int(value.Int64)
 			}
+		case agentturn.FieldOfferedTools:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field offered_tools", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.OfferedTools); err != nil {
+					return fmt.Errorf("unmarshal field offered_tools: %w", err)
+				}
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -354,7 +364,7 @@ func (_m *AgentTurn) QueryArtifacts() *AgentArtifactQuery {
 }
 
 // QueryProviderReads queries the "provider_reads" edge of the AgentTurn entity.
-func (_m *AgentTurn) QueryProviderReads() *AgentProviderReadQuery {
+func (_m *AgentTurn) QueryProviderReads() *ProviderReadQuery {
 	return NewAgentTurnClient(_m.config).QueryProviderReads(_m)
 }
 
@@ -450,6 +460,9 @@ func (_m *AgentTurn) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("peak_input_tokens=")
 	builder.WriteString(fmt.Sprintf("%v", _m.PeakInputTokens))
+	builder.WriteString(", ")
+	builder.WriteString("offered_tools=")
+	builder.WriteString(fmt.Sprintf("%v", _m.OfferedTools))
 	builder.WriteByte(')')
 	return builder.String()
 }

@@ -34,6 +34,9 @@ type SystemAnalysisEntryMutation struct {
 	version             *int
 	addversion          *int
 	properties          *map[string]interface{}
+	action_kind         *systemanalysisentry.ActionKind
+	action_origin       *systemanalysisentry.ActionOrigin
+	remedial_intent     *systemanalysisentry.RemedialIntent
 	clearedFields       map[string]struct{}
 	tenant              *int
 	clearedtenant       bool
@@ -50,6 +53,8 @@ type SystemAnalysisEntryMutation struct {
 	reviews             map[uuid.UUID]struct{}
 	removedreviews      map[uuid.UUID]struct{}
 	clearedreviews      bool
+	change_point        *uuid.UUID
+	clearedchange_point bool
 	done                bool
 	oldValue            func(context.Context) (*SystemAnalysisEntry, error)
 	predicates          []predicate.SystemAnalysisEntry
@@ -732,6 +737,202 @@ func (m *SystemAnalysisEntryMutation) ResetProperties() {
 	delete(m.clearedFields, systemanalysisentry.FieldProperties)
 }
 
+// SetActionKind sets the "action_kind" field.
+func (m *SystemAnalysisEntryMutation) SetActionKind(sk systemanalysisentry.ActionKind) {
+	m.action_kind = &sk
+}
+
+// ActionKind returns the value of the "action_kind" field in the mutation.
+func (m *SystemAnalysisEntryMutation) ActionKind() (r systemanalysisentry.ActionKind, exists bool) {
+	v := m.action_kind
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldActionKind returns the old "action_kind" field's value of the SystemAnalysisEntry entity.
+// If the SystemAnalysisEntry object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SystemAnalysisEntryMutation) OldActionKind(ctx context.Context) (v *systemanalysisentry.ActionKind, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldActionKind is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldActionKind requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldActionKind: %w", err)
+	}
+	return oldValue.ActionKind, nil
+}
+
+// ClearActionKind clears the value of the "action_kind" field.
+func (m *SystemAnalysisEntryMutation) ClearActionKind() {
+	m.action_kind = nil
+	m.clearedFields[systemanalysisentry.FieldActionKind] = struct{}{}
+}
+
+// ActionKindCleared returns if the "action_kind" field was cleared in this mutation.
+func (m *SystemAnalysisEntryMutation) ActionKindCleared() bool {
+	_, ok := m.clearedFields[systemanalysisentry.FieldActionKind]
+	return ok
+}
+
+// ResetActionKind resets all changes to the "action_kind" field.
+func (m *SystemAnalysisEntryMutation) ResetActionKind() {
+	m.action_kind = nil
+	delete(m.clearedFields, systemanalysisentry.FieldActionKind)
+}
+
+// SetActionOrigin sets the "action_origin" field.
+func (m *SystemAnalysisEntryMutation) SetActionOrigin(so systemanalysisentry.ActionOrigin) {
+	m.action_origin = &so
+}
+
+// ActionOrigin returns the value of the "action_origin" field in the mutation.
+func (m *SystemAnalysisEntryMutation) ActionOrigin() (r systemanalysisentry.ActionOrigin, exists bool) {
+	v := m.action_origin
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldActionOrigin returns the old "action_origin" field's value of the SystemAnalysisEntry entity.
+// If the SystemAnalysisEntry object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SystemAnalysisEntryMutation) OldActionOrigin(ctx context.Context) (v *systemanalysisentry.ActionOrigin, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldActionOrigin is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldActionOrigin requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldActionOrigin: %w", err)
+	}
+	return oldValue.ActionOrigin, nil
+}
+
+// ClearActionOrigin clears the value of the "action_origin" field.
+func (m *SystemAnalysisEntryMutation) ClearActionOrigin() {
+	m.action_origin = nil
+	m.clearedFields[systemanalysisentry.FieldActionOrigin] = struct{}{}
+}
+
+// ActionOriginCleared returns if the "action_origin" field was cleared in this mutation.
+func (m *SystemAnalysisEntryMutation) ActionOriginCleared() bool {
+	_, ok := m.clearedFields[systemanalysisentry.FieldActionOrigin]
+	return ok
+}
+
+// ResetActionOrigin resets all changes to the "action_origin" field.
+func (m *SystemAnalysisEntryMutation) ResetActionOrigin() {
+	m.action_origin = nil
+	delete(m.clearedFields, systemanalysisentry.FieldActionOrigin)
+}
+
+// SetRemedialIntent sets the "remedial_intent" field.
+func (m *SystemAnalysisEntryMutation) SetRemedialIntent(si systemanalysisentry.RemedialIntent) {
+	m.remedial_intent = &si
+}
+
+// RemedialIntent returns the value of the "remedial_intent" field in the mutation.
+func (m *SystemAnalysisEntryMutation) RemedialIntent() (r systemanalysisentry.RemedialIntent, exists bool) {
+	v := m.remedial_intent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRemedialIntent returns the old "remedial_intent" field's value of the SystemAnalysisEntry entity.
+// If the SystemAnalysisEntry object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SystemAnalysisEntryMutation) OldRemedialIntent(ctx context.Context) (v *systemanalysisentry.RemedialIntent, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRemedialIntent is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRemedialIntent requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRemedialIntent: %w", err)
+	}
+	return oldValue.RemedialIntent, nil
+}
+
+// ClearRemedialIntent clears the value of the "remedial_intent" field.
+func (m *SystemAnalysisEntryMutation) ClearRemedialIntent() {
+	m.remedial_intent = nil
+	m.clearedFields[systemanalysisentry.FieldRemedialIntent] = struct{}{}
+}
+
+// RemedialIntentCleared returns if the "remedial_intent" field was cleared in this mutation.
+func (m *SystemAnalysisEntryMutation) RemedialIntentCleared() bool {
+	_, ok := m.clearedFields[systemanalysisentry.FieldRemedialIntent]
+	return ok
+}
+
+// ResetRemedialIntent resets all changes to the "remedial_intent" field.
+func (m *SystemAnalysisEntryMutation) ResetRemedialIntent() {
+	m.remedial_intent = nil
+	delete(m.clearedFields, systemanalysisentry.FieldRemedialIntent)
+}
+
+// SetChangePointID sets the "change_point_id" field.
+func (m *SystemAnalysisEntryMutation) SetChangePointID(u uuid.UUID) {
+	m.change_point = &u
+}
+
+// ChangePointID returns the value of the "change_point_id" field in the mutation.
+func (m *SystemAnalysisEntryMutation) ChangePointID() (r uuid.UUID, exists bool) {
+	v := m.change_point
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldChangePointID returns the old "change_point_id" field's value of the SystemAnalysisEntry entity.
+// If the SystemAnalysisEntry object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SystemAnalysisEntryMutation) OldChangePointID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldChangePointID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldChangePointID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldChangePointID: %w", err)
+	}
+	return oldValue.ChangePointID, nil
+}
+
+// ClearChangePointID clears the value of the "change_point_id" field.
+func (m *SystemAnalysisEntryMutation) ClearChangePointID() {
+	m.change_point = nil
+	m.clearedFields[systemanalysisentry.FieldChangePointID] = struct{}{}
+}
+
+// ChangePointIDCleared returns if the "change_point_id" field was cleared in this mutation.
+func (m *SystemAnalysisEntryMutation) ChangePointIDCleared() bool {
+	_, ok := m.clearedFields[systemanalysisentry.FieldChangePointID]
+	return ok
+}
+
+// ResetChangePointID resets all changes to the "change_point_id" field.
+func (m *SystemAnalysisEntryMutation) ResetChangePointID() {
+	m.change_point = nil
+	delete(m.clearedFields, systemanalysisentry.FieldChangePointID)
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *SystemAnalysisEntryMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -975,6 +1176,33 @@ func (m *SystemAnalysisEntryMutation) ResetReviews() {
 	m.removedreviews = nil
 }
 
+// ClearChangePoint clears the "change_point" edge to the ChangePoint entity.
+func (m *SystemAnalysisEntryMutation) ClearChangePoint() {
+	m.clearedchange_point = true
+	m.clearedFields[systemanalysisentry.FieldChangePointID] = struct{}{}
+}
+
+// ChangePointCleared reports if the "change_point" edge to the ChangePoint entity was cleared.
+func (m *SystemAnalysisEntryMutation) ChangePointCleared() bool {
+	return m.ChangePointIDCleared() || m.clearedchange_point
+}
+
+// ChangePointIDs returns the "change_point" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// ChangePointID instead. It exists only for internal usage by the builders.
+func (m *SystemAnalysisEntryMutation) ChangePointIDs() (ids []uuid.UUID) {
+	if id := m.change_point; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetChangePoint resets all changes to the "change_point" edge.
+func (m *SystemAnalysisEntryMutation) ResetChangePoint() {
+	m.change_point = nil
+	m.clearedchange_point = false
+}
+
 // Where appends a list predicates to the SystemAnalysisEntryMutation builder.
 func (m *SystemAnalysisEntryMutation) Where(ps ...predicate.SystemAnalysisEntry) {
 	m.predicates = append(m.predicates, ps...)
@@ -1009,7 +1237,7 @@ func (m *SystemAnalysisEntryMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *SystemAnalysisEntryMutation) Fields() []string {
-	fields := make([]string, 0, 13)
+	fields := make([]string, 0, 17)
 	if m.tenant != nil {
 		fields = append(fields, systemanalysisentry.FieldTenantID)
 	}
@@ -1049,6 +1277,18 @@ func (m *SystemAnalysisEntryMutation) Fields() []string {
 	if m.properties != nil {
 		fields = append(fields, systemanalysisentry.FieldProperties)
 	}
+	if m.action_kind != nil {
+		fields = append(fields, systemanalysisentry.FieldActionKind)
+	}
+	if m.action_origin != nil {
+		fields = append(fields, systemanalysisentry.FieldActionOrigin)
+	}
+	if m.remedial_intent != nil {
+		fields = append(fields, systemanalysisentry.FieldRemedialIntent)
+	}
+	if m.change_point != nil {
+		fields = append(fields, systemanalysisentry.FieldChangePointID)
+	}
 	return fields
 }
 
@@ -1083,6 +1323,14 @@ func (m *SystemAnalysisEntryMutation) Field(name string) (ent.Value, bool) {
 		return m.Version()
 	case systemanalysisentry.FieldProperties:
 		return m.Properties()
+	case systemanalysisentry.FieldActionKind:
+		return m.ActionKind()
+	case systemanalysisentry.FieldActionOrigin:
+		return m.ActionOrigin()
+	case systemanalysisentry.FieldRemedialIntent:
+		return m.RemedialIntent()
+	case systemanalysisentry.FieldChangePointID:
+		return m.ChangePointID()
 	}
 	return nil, false
 }
@@ -1118,6 +1366,14 @@ func (m *SystemAnalysisEntryMutation) OldField(ctx context.Context, name string)
 		return m.OldVersion(ctx)
 	case systemanalysisentry.FieldProperties:
 		return m.OldProperties(ctx)
+	case systemanalysisentry.FieldActionKind:
+		return m.OldActionKind(ctx)
+	case systemanalysisentry.FieldActionOrigin:
+		return m.OldActionOrigin(ctx)
+	case systemanalysisentry.FieldRemedialIntent:
+		return m.OldRemedialIntent(ctx)
+	case systemanalysisentry.FieldChangePointID:
+		return m.OldChangePointID(ctx)
 	}
 	return nil, fmt.Errorf("unknown SystemAnalysisEntry field %s", name)
 }
@@ -1218,6 +1474,34 @@ func (m *SystemAnalysisEntryMutation) SetField(name string, value ent.Value) err
 		}
 		m.SetProperties(v)
 		return nil
+	case systemanalysisentry.FieldActionKind:
+		v, ok := value.(systemanalysisentry.ActionKind)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetActionKind(v)
+		return nil
+	case systemanalysisentry.FieldActionOrigin:
+		v, ok := value.(systemanalysisentry.ActionOrigin)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetActionOrigin(v)
+		return nil
+	case systemanalysisentry.FieldRemedialIntent:
+		v, ok := value.(systemanalysisentry.RemedialIntent)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRemedialIntent(v)
+		return nil
+	case systemanalysisentry.FieldChangePointID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetChangePointID(v)
+		return nil
 	}
 	return fmt.Errorf("unknown SystemAnalysisEntry field %s", name)
 }
@@ -1290,6 +1574,18 @@ func (m *SystemAnalysisEntryMutation) ClearedFields() []string {
 	if m.FieldCleared(systemanalysisentry.FieldProperties) {
 		fields = append(fields, systemanalysisentry.FieldProperties)
 	}
+	if m.FieldCleared(systemanalysisentry.FieldActionKind) {
+		fields = append(fields, systemanalysisentry.FieldActionKind)
+	}
+	if m.FieldCleared(systemanalysisentry.FieldActionOrigin) {
+		fields = append(fields, systemanalysisentry.FieldActionOrigin)
+	}
+	if m.FieldCleared(systemanalysisentry.FieldRemedialIntent) {
+		fields = append(fields, systemanalysisentry.FieldRemedialIntent)
+	}
+	if m.FieldCleared(systemanalysisentry.FieldChangePointID) {
+		fields = append(fields, systemanalysisentry.FieldChangePointID)
+	}
 	return fields
 }
 
@@ -1318,6 +1614,18 @@ func (m *SystemAnalysisEntryMutation) ClearField(name string) error {
 		return nil
 	case systemanalysisentry.FieldProperties:
 		m.ClearProperties()
+		return nil
+	case systemanalysisentry.FieldActionKind:
+		m.ClearActionKind()
+		return nil
+	case systemanalysisentry.FieldActionOrigin:
+		m.ClearActionOrigin()
+		return nil
+	case systemanalysisentry.FieldRemedialIntent:
+		m.ClearRemedialIntent()
+		return nil
+	case systemanalysisentry.FieldChangePointID:
+		m.ClearChangePointID()
 		return nil
 	}
 	return fmt.Errorf("unknown SystemAnalysisEntry nullable field %s", name)
@@ -1366,13 +1674,25 @@ func (m *SystemAnalysisEntryMutation) ResetField(name string) error {
 	case systemanalysisentry.FieldProperties:
 		m.ResetProperties()
 		return nil
+	case systemanalysisentry.FieldActionKind:
+		m.ResetActionKind()
+		return nil
+	case systemanalysisentry.FieldActionOrigin:
+		m.ResetActionOrigin()
+		return nil
+	case systemanalysisentry.FieldRemedialIntent:
+		m.ResetRemedialIntent()
+		return nil
+	case systemanalysisentry.FieldChangePointID:
+		m.ResetChangePointID()
+		return nil
 	}
 	return fmt.Errorf("unknown SystemAnalysisEntry field %s", name)
 }
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *SystemAnalysisEntryMutation) AddedEdges() []string {
-	edges := make([]string, 0, 6)
+	edges := make([]string, 0, 7)
 	if m.tenant != nil {
 		edges = append(edges, systemanalysisentry.EdgeTenant)
 	}
@@ -1390,6 +1710,9 @@ func (m *SystemAnalysisEntryMutation) AddedEdges() []string {
 	}
 	if m.reviews != nil {
 		edges = append(edges, systemanalysisentry.EdgeReviews)
+	}
+	if m.change_point != nil {
+		edges = append(edges, systemanalysisentry.EdgeChangePoint)
 	}
 	return edges
 }
@@ -1428,13 +1751,17 @@ func (m *SystemAnalysisEntryMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case systemanalysisentry.EdgeChangePoint:
+		if id := m.change_point; id != nil {
+			return []ent.Value{*id}
+		}
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *SystemAnalysisEntryMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 6)
+	edges := make([]string, 0, 7)
 	if m.removedsubjects != nil {
 		edges = append(edges, systemanalysisentry.EdgeSubjects)
 	}
@@ -1475,7 +1802,7 @@ func (m *SystemAnalysisEntryMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *SystemAnalysisEntryMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 6)
+	edges := make([]string, 0, 7)
 	if m.clearedtenant {
 		edges = append(edges, systemanalysisentry.EdgeTenant)
 	}
@@ -1493,6 +1820,9 @@ func (m *SystemAnalysisEntryMutation) ClearedEdges() []string {
 	}
 	if m.clearedreviews {
 		edges = append(edges, systemanalysisentry.EdgeReviews)
+	}
+	if m.clearedchange_point {
+		edges = append(edges, systemanalysisentry.EdgeChangePoint)
 	}
 	return edges
 }
@@ -1513,6 +1843,8 @@ func (m *SystemAnalysisEntryMutation) EdgeCleared(name string) bool {
 		return m.clearedorigin_tasks
 	case systemanalysisentry.EdgeReviews:
 		return m.clearedreviews
+	case systemanalysisentry.EdgeChangePoint:
+		return m.clearedchange_point
 	}
 	return false
 }
@@ -1529,6 +1861,9 @@ func (m *SystemAnalysisEntryMutation) ClearEdge(name string) error {
 		return nil
 	case systemanalysisentry.EdgeAuthor:
 		m.ClearAuthor()
+		return nil
+	case systemanalysisentry.EdgeChangePoint:
+		m.ClearChangePoint()
 		return nil
 	}
 	return fmt.Errorf("unknown SystemAnalysisEntry unique edge %s", name)
@@ -1555,6 +1890,9 @@ func (m *SystemAnalysisEntryMutation) ResetEdge(name string) error {
 		return nil
 	case systemanalysisentry.EdgeReviews:
 		m.ResetReviews()
+		return nil
+	case systemanalysisentry.EdgeChangePoint:
+		m.ResetChangePoint()
 		return nil
 	}
 	return fmt.Errorf("unknown SystemAnalysisEntry edge %s", name)

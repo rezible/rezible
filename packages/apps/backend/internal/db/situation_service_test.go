@@ -12,13 +12,17 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
+	"encoding/json"
+	"fmt"
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/agentturn"
 	ale "github.com/rezible/rezible/ent/alertepisode"
 	ali "github.com/rezible/rezible/ent/alertinstance"
 	aie "github.com/rezible/rezible/ent/alertinstanceevent"
+	cprop "github.com/rezible/rezible/ent/changeproposal"
 	"github.com/rezible/rezible/ent/environment"
+	hr "github.com/rezible/rezible/ent/humanreport"
 	im "github.com/rezible/rezible/ent/incidentmilestone"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	knev "github.com/rezible/rezible/ent/knowledgeevidence"
@@ -27,11 +31,17 @@ import (
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	sit "github.com/rezible/rezible/ent/situation"
 	sitact "github.com/rezible/rezible/ent/situationaction"
+	sitobs "github.com/rezible/rezible/ent/situationobservation"
 	sae "github.com/rezible/rezible/ent/systemanalysisentry"
 	saes "github.com/rezible/rezible/ent/systemanalysisentrysubject"
+	"github.com/rezible/rezible/ent/userauthsession"
+	"github.com/rezible/rezible/internal/db/eventprojection"
 	rezai "github.com/rezible/rezible/pkg/ai"
 	"github.com/rezible/rezible/pkg/errs"
+	"github.com/rezible/rezible/pkg/execution"
 	"github.com/rezible/rezible/pkg/jobs"
+	"github.com/rezible/rezible/pkg/knowledgegraph"
+	"github.com/rezible/rezible/pkg/projections"
 	"github.com/rezible/rezible/pkg/situations"
 	"github.com/rezible/rezible/test"
 	"github.com/rezible/rezible/test/mocks"
@@ -71,6 +81,10 @@ type situationServiceFixture struct {
 	situationUpdates []rez.EventOnSituationUpdated
 	// turnUpdates are the published agent turn updates, not yet delivered.
 	turnUpdates []rezai.AgentTurnUpdated
+	// incidentUpdates are the incidents the situation service announced as updated.
+	incidentUpdates []uuid.UUID
+	jobs            rez.JobService
+	analyses        rez.SystemAnalysisService
 }
 
 func (s *SituationServiceSuite) newFixture(tdb rez.Database) *situationServiceFixture {
@@ -107,12 +121,14 @@ func (s *SituationServiceSuite) newFixture(tdb rez.Database) *situationServiceFi
 		Maybe()
 	knowledgeQuery, queryServiceErr := NewKnowledgeGraphQueryService(tdb)
 	s.Require().NoError(queryServiceErr)
-	knowledge, knowledgeErr := NewKnowledgeGraphIngestionService(tdb, NewSituationObservationService(h.clock, jobService))
+	knowledge, knowledgeErr := NewKnowledgeGraphIngestionService(tdb, NewSituationObservationService(h.clock, jobService), mergingChangePoints(tdb))
 	s.Require().NoError(knowledgeErr)
 	analysisService, analysisServiceErr := NewSystemAnalysisService(tdb, knowledgeQuery)
 	s.Require().NoError(analysisServiceErr)
 
 	h.knowledge = knowledge
+	h.jobs = jobService
+	h.analyses = analysisService
 	alerts, alertsErr := NewAlertService(rez.DefaultConfig().Alerts, h.clock, tdb, jobService, NewSituationObservationService(h.clock, jobService))
 	s.Require().NoError(alertsErr)
 	messageQueue := mocks.NewMockMessageQueue(s.T())
@@ -124,6 +140,8 @@ func (s *SituationServiceSuite) newFixture(tdb rez.Database) *situationServiceFi
 				h.situationUpdates = append(h.situationUpdates, update)
 			case rezai.AgentTurnUpdated:
 				h.turnUpdates = append(h.turnUpdates, update)
+			case rez.EventOnIncidentUpdated:
+				h.incidentUpdates = append(h.incidentUpdates, update.IncidentId)
 			}
 			return nil
 		}).
@@ -132,7 +150,7 @@ func (s *SituationServiceSuite) newFixture(tdb rez.Database) *situationServiceFi
 	s.Require().NoError(agentServiceErr)
 	investigations := NewInvestigationService(tdb, agentService, jobService, messageQueue, analysisService)
 	h.agents = agentService
-	situationService, situationServiceErr := NewSituationService(rez.SituationsConfig{}, tdb, h.clock, jobService, messageQueue, investigations, agentService, analysisService, knowledgeQuery, offJudge{t: s.T()}, []rez.SituationObservationSource{NewAlertEpisodeObservationSource(tdb, h.clock)})
+	situationService, situationServiceErr := NewSituationService(rez.SituationsConfig{}, tdb, h.clock, jobService, messageQueue, investigations, agentService, analysisService, knowledgeQuery, offJudge{t: s.T()}, []rez.SituationObservationSource{NewAlertEpisodeObservationSource(tdb, h.clock), NewWatchFindingObservationSource(tdb), NewHumanReportObservationSource(tdb)})
 	s.Require().NoError(situationServiceErr)
 	h.alerts = alerts
 	h.situations = situationService
@@ -160,6 +178,71 @@ func (s *SituationServiceSuite) testEvent(ctx context.Context, tdb rez.Database,
 	event, eventErr := createEvent.Save(ctx)
 	s.Require().NoError(eventErr)
 	return event
+}
+
+// changeProposal projects an open pull request to the checkout repository, as the event pipeline does.
+func (s *SituationServiceSuite) changeProposal(ctx context.Context, tdb rez.Database, h *situationServiceFixture, number int, title string) *ent.ChangeProposal {
+	repositoryRef := "repository:" + projections.NormalizeRepositoryFullName("Acme/Checkout")
+	attributes := projections.CodeChangeEventAttributes{
+		Repository: projections.EntityObservation{
+			Ref:         rez.ProviderResourceRef{Provider: "test", ProviderNamespace: "situations", ResourceRef: repositoryRef},
+			Category:    kne.CategoryCode,
+			Kind:        knowledgegraph.EntityKindRepository,
+			DisplayName: "Acme/Checkout",
+		},
+		DisplayName: title,
+		Proposal: &projections.CodeChangeProposal{
+			Kind:              projections.ProposalKindPullRequest,
+			State:             projections.ProposalStateOpen,
+			Number:            number,
+			Title:             title,
+			BaseRef:           "main",
+			BaseSha:           "base",
+			HeadRef:           "timeout",
+			HeadSha:           "head",
+			IntoDefaultBranch: true,
+		},
+	}
+	encoded, encodeErr := json.Marshal(attributes)
+	s.Require().NoError(encodeErr)
+	createEvent := tdb.Client(ctx).NormalizedEvent.Create().
+		SetProvider("test").
+		SetProviderNamespace("situations").
+		SetProviderResourceRef(fmt.Sprintf("change:%s:pr:%d", repositoryRef, number)).
+		SetProviderEventSource("pull_request_state").
+		SetProviderEventRef(uuid.NewString()).
+		SetKind(projections.KindCodeChange).
+		SetOccurredAt(h.clock.Now()).
+		SetLastOccurredAt(h.clock.Now()).
+		SetReceivedAt(h.clock.Now()).
+		SetAttributes(encoded)
+	event, eventErr := createEvent.Save(ctx)
+	s.Require().NoError(eventErr)
+
+	jobService := mocks.NewMockJobService(s.T())
+	jobService.EXPECT().
+		Insert(mock.Anything, mock.Anything, mock.Anything).
+		Return(&rivertype.JobInsertResult{Job: &rivertype.JobRow{}}, nil).
+		Maybe()
+	knowledgeQuery, knowledgeQueryErr := NewKnowledgeGraphQueryService(tdb)
+	s.Require().NoError(knowledgeQueryErr)
+	proposals := NewChangeProposalService(tdb, h.clock, jobService)
+	projection, projectionErr := eventprojection.NewProjectionService(tdb, h.knowledge, knowledgeQuery, nil, nil, h.alerts, nil, proposals)
+	s.Require().NoError(projectionErr)
+	projector, isProjected := projection.GetEventProjectorFunc(event)
+	s.Require().True(isProjected)
+	// The pipeline projects each event in a transaction.
+	projectErr := tdb.WithTx(ctx, func(ctx context.Context, _ *ent.Client) error {
+		_, projectorErr := projector(ctx, event)
+		return projectorErr
+	})
+	s.Require().NoError(projectErr)
+
+	proposal, queryErr := tdb.Client(ctx).ChangeProposal.Query().
+		Where(cprop.Number(number)).
+		Only(ctx)
+	s.Require().NoError(queryErr)
+	return proposal
 }
 
 func (s *SituationServiceSuite) observed(at time.Time, subject rez.KnowledgeSubjectRef) rez.KnowledgeEvidenceRef {
@@ -484,6 +567,167 @@ func (s *SituationServiceSuite) TestLifecycleVerbs() {
 	s.ErrorIs(closedMuteErr, errs.ErrConflict)
 }
 
+// knownEntity records the entity as observed and returns its ID.
+func (s *SituationServiceSuite) knownEntity(ctx context.Context, tdb rez.Database, h *situationServiceFixture, ref rez.KnowledgeEntityRef) uuid.UUID {
+	event := s.testEvent(ctx, tdb, ref.ProviderResourceRef.ResourceRef, situationTestStart)
+	s.Require().NoError(h.knowledge.IngestEvidence(ctx, event, s.observed(situationTestStart, rez.KnowledgeSubjectRef{Entity: &ref})))
+	return s.entityID(ctx, h, ref)
+}
+
+// serviceRef references a service entity.
+func (s *SituationServiceSuite) serviceRef(name string) rez.KnowledgeEntityRef {
+	ref := s.entityRef(kne.CategoryContainer, name)
+	ref.Kind = knowledgegraph.EntityKindService
+	return ref
+}
+
+// report reports a situation about the service, if any, in the only production environment.
+func (s *SituationServiceSuite) report(ctx context.Context, h *situationServiceFixture, title string, serviceID *uuid.UUID) *ent.Situation {
+	reported, reportErr := h.situations.ReportSituation(ctx, rez.ReportSituationParams{Title: title, ServiceEntityID: serviceID})
+	s.Require().NoError(reportErr)
+	return reported
+}
+
+func (s *SituationServiceSuite) TestReportingASituationRaisesIt() {
+	_, tdb := s.SetupTestDatabase()
+	ctx, identity := s.NewIdentity(tdb, "responder")
+	h := s.newFixture(tdb)
+	checkoutID := s.knownEntity(ctx, tdb, h, s.serviceRef("checkout"))
+	reference := "chat:message:1"
+	params := rez.ReportSituationParams{
+		Title:           "Checkout is slow",
+		Description:     "Customers say checkout hangs\nsince noon",
+		ServiceEntityID: &checkoutID,
+		Reference:       &reference,
+	}
+	reported, reportErr := h.situations.ReportSituation(ctx, params)
+	s.Require().NoError(reportErr)
+
+	s.Equal(s.ProductionEnvironmentID(ctx, tdb), reported.EnvironmentID, "without an environment, the only production one")
+	s.NotNil(reported.RaisedAt)
+	s.NotNil(reported.InvestigationID, "its investigation starts")
+	s.Equal(sitact.ActionRaised, s.lastAction(reported).Action)
+	s.Equal(identity.Session.UserID, *s.lastAction(reported).UserID, "the reporter raised it")
+	s.Require().Len(reported.Edges.Observations, 1)
+	s.Nil(reported.Edges.Observations[0].ObservationSourceID, "a report has no observation source")
+	s.True(s.entities(ctx, h, reported)[checkoutID], "a report is about its service")
+	described, describeErr := h.situations.DescribeSituation(ctx, reported.ID)
+	s.Require().NoError(describeErr)
+	envelope := described.Observations[0].Envelope
+	s.False(envelope.Active, "a report never holds correlation open")
+	s.Nil(envelope.FinishedAt)
+	s.Equal("Customers say checkout hangs", envelope.Summary)
+
+	again, againErr := h.situations.ReportSituation(ctx, params)
+	s.Require().NoError(againErr)
+	s.Equal(reported.ID, again.ID, "a retry returns the first report's situation")
+	reports, countErr := tdb.Client(ctx).HumanReport.Query().Where(hr.Reference(reference)).Count(ctx)
+	s.Require().NoError(countErr)
+	s.Equal(1, reports)
+
+	s.Run("any active environment may be picked", func() {
+		stagingID := s.stagingEnvironment(ctx, tdb)
+		staging, stagingErr := h.situations.ReportSituation(ctx, rez.ReportSituationParams{Title: "Staging is down", EnvironmentID: &stagingID})
+		s.Require().NoError(stagingErr)
+		s.Equal(stagingID, staging.EnvironmentID, "a passive environment is allowed")
+	})
+
+	s.Run("the place and service must be valid", func() {
+		archive := tdb.Client(ctx).Environment.Create().
+			SetDisplayName("Old").
+			SetIsProduction(false).
+			SetWatchMode(environment.WatchModeWatched).
+			SetArchivedAt(h.clock.Now())
+		archived, archiveErr := archive.Save(ctx)
+		s.Require().NoError(archiveErr)
+		queueID := s.knownEntity(ctx, tdb, h, s.entityRef(kne.CategoryContainer, "queue"))
+		createProduction := tdb.Client(ctx).Environment.Create().
+			SetDisplayName("Production EU").
+			SetIsProduction(true).
+			SetWatchMode(environment.WatchModeWatched)
+		s.Require().NoError(createProduction.Exec(ctx))
+		cases := map[string]rez.ReportSituationParams{
+			"an archived environment":                {Title: "Old", EnvironmentID: &archived.ID},
+			"an entity that is not a service":        {Title: "Queue", EnvironmentID: &reported.EnvironmentID, ServiceEntityID: &queueID},
+			"no environment with several production": {Title: "Somewhere"},
+		}
+		for name, invalid := range cases {
+			_, invalidErr := h.situations.ReportSituation(ctx, invalid)
+			s.Equal(errs.CodeInvalidInput, errs.CodeOf(invalidErr), name)
+			s.NotEmpty(errs.PublicMessage(invalidErr), name)
+		}
+	})
+}
+
+func (s *SituationServiceSuite) TestAReportedSituationClosesOnlyByAPerson() {
+	_, tdb := s.SetupTestDatabase()
+	ctx, _ := s.NewIdentity(tdb, "responder")
+	h := s.newFixture(tdb)
+	reported := s.report(ctx, h, "Checkout is slow", nil)
+
+	h.clock.Advance(situations.CandidateMaxAge + time.Hour)
+	open, deadline := s.evaluate(ctx, h, reported.ID)
+	s.Nil(open.ClosedAt, "a report does not finish on its own")
+	s.Nil(deadline)
+
+	s.Run("a merge target keeps it open past its quiet period", func() {
+		resolvedEpisode := s.alertEpisode(ctx, tdb, h, "checkout-errors", 5)
+		s.resolve(ctx, tdb, h, "checkout-errors", 5, 10)
+		raisedTarget := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {resolvedEpisode}})
+		_, raiseErr := h.situations.RaiseSituation(ctx, raisedTarget.ID, rez.RaiseSituationParams{StartInvestigation: true})
+		s.Require().NoError(raiseErr)
+		s.evaluate(ctx, h, raisedTarget.ID)
+		candidateTarget := s.create(ctx, h, map[string][]uuid.UUID{"Payments": {s.alertEpisode(ctx, tdb, h, "payment-errors", 5)}})
+		second := s.report(ctx, h, "Payments are failing", nil)
+		for sourceID, targetID := range map[uuid.UUID]uuid.UUID{reported.ID: raisedTarget.ID, second.ID: candidateTarget.ID} {
+			_, mergeErr := h.situations.MergeSituations(ctx, rez.MergeSituationsParams{SourceID: sourceID, TargetID: targetID})
+			s.Require().NoError(mergeErr)
+		}
+
+		h.clock.Advance(situations.CandidateMaxAge + time.Hour)
+		for name, id := range map[string]uuid.UUID{"a raised target": raisedTarget.ID, "a candidate target": candidateTarget.ID} {
+			target, _ := s.evaluate(ctx, h, id)
+			s.Nil(target.ClosedAt, name)
+		}
+		queryMoved := tdb.Client(ctx).SituationObservation.Query().
+			Where(sitobs.SituationID(raisedTarget.ID), sitobs.HumanReportIDNotNil())
+		moved, movedErr := queryMoved.Only(ctx)
+		s.Require().NoError(movedErr)
+		s.NotZero(moved.ObservedRevision, "the target's investigation sees the moved report")
+
+		closed, closeErr := h.situations.CloseSituation(ctx, raisedTarget.ID, rez.CloseSituationParams{})
+		s.Require().NoError(closeErr)
+		described, describeErr := h.situations.DescribeSituation(ctx, closed.ID)
+		s.Require().NoError(describeErr)
+		for _, observation := range described.Observations {
+			s.Require().NotNil(observation.Envelope.FinishedAt)
+		}
+		reportRef := rez.SituationObservationRef{HumanReportID: *reported.Edges.Observations[0].HumanReportID}
+		envelopes, loadErr := h.situations.LoadObservationEnvelopes(ctx, []rez.SituationObservationRef{reportRef})
+		s.Require().NoError(loadErr)
+		s.True(closed.ClosedAt.Equal(*envelopes[reportRef].FinishedAt), "a report finishes when a person closes its situation")
+	})
+}
+
+func (s *SituationServiceSuite) TestAReportHoldsCorrelationOnlyWithinTheActivityWindow() {
+	_, tdb := s.SetupTestDatabase()
+	ctx, _ := s.NewIdentity(tdb, "responder")
+	h := s.newFixture(tdb)
+	checkout := s.serviceRef("checkout")
+	payments := s.serviceRef("payments")
+	checkoutReport := s.report(ctx, h, "Checkout is slow", new(s.knownEntity(ctx, tdb, h, checkout)))
+	paymentsReport := s.report(ctx, h, "Payments are failing", new(s.knownEntity(ctx, tdb, h, payments)))
+
+	joining := s.alertEpisode(ctx, tdb, h, "checkout-errors", 25, checkout)
+	s.processNotified(ctx, h)
+	s.Equal(checkoutReport.ID, s.placed(ctx, tdb, h, joining)[0].ID, "an alert on the reported service joins the report")
+
+	h.clock.Advance(situations.SharedEntityWindow + time.Hour)
+	late := s.alertEpisode(ctx, tdb, h, "payment-errors", 7*60+30, payments)
+	s.processNotified(ctx, h)
+	s.NotEqual(paymentsReport.ID, s.placed(ctx, tdb, h, late)[0].ID, "a report past the activity window pulls in nothing")
+}
+
 func (s *SituationServiceSuite) TestStartingAnInvestigationDoesNotRaise() {
 	ctx, tdb := s.SetupTestDatabase()
 	h := s.newFixture(tdb)
@@ -551,6 +795,34 @@ func (s *SituationServiceSuite) TestPersonsRaiseOverBudgetStartsNoInvestigation(
 
 	_, startErr := h.situations.RaiseSituation(ctx, alreadyRaised.ID, rez.RaiseSituationParams{StartInvestigation: true})
 	s.ErrorIs(startErr, errs.ErrAgentTokenBudgetUsed, "a raise that would only start the investigation is refused")
+}
+
+func (s *SituationServiceSuite) TestActionCaptureAndInvestigationShareTheSituationAnalysis() {
+	ctx, tdb := s.SetupTestDatabase()
+	h := s.newFixture(tdb)
+	situation := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {s.alertEpisode(ctx, tdb, h, "checkout-errors", 25)}})
+	recordTurnUsage(ctx, s.Require(), tdb, time.Now(), agentTokenBudget, 0, 0)
+	raised, raiseErr := h.situations.RaiseSituation(ctx, situation.ID, rez.RaiseSituationParams{StartInvestigation: true})
+	s.Require().NoError(raiseErr)
+	s.Require().Nil(raised.InvestigationID, "the budget delays the investigation")
+
+	// Action capture resolves the analysis through the same path, before the investigation starts.
+	analysisID, analysisErr := h.situations.situationAnalysis(ctx, situation.ID)
+	s.Require().NoError(analysisErr)
+	again, againErr := h.situations.situationAnalysis(ctx, situation.ID)
+	s.Require().NoError(againErr)
+	s.Equal(analysisID, again, "a later capture uses the same analysis")
+
+	clearUsage := tdb.Client(ctx).AgentTurn.Update().
+		SetInputTokens(0)
+	s.Require().NoError(clearUsage.Exec(ctx))
+	started, startErr := h.situations.StartSituationInvestigation(ctx, situation.ID)
+	s.Require().NoError(startErr)
+	s.Require().NotNil(started.InvestigationID)
+	s.Equal(&analysisID, started.SystemAnalysisID)
+	investigation, investigationErr := tdb.Client(ctx).Investigation.Get(ctx, *started.InvestigationID)
+	s.Require().NoError(investigationErr)
+	s.Equal(analysisID, investigation.SystemAnalysisID, "the investigation uses the situation's analysis")
 }
 
 func (s *SituationServiceSuite) TestClosingRecordsAPersonsClose() {
@@ -651,11 +923,11 @@ func (s *SituationServiceSuite) newIncidents(ctx context.Context, tdb rez.Databa
 		Maybe()
 	retrospectives, retrospectivesErr := NewRetrospectiveService(tdb, nil)
 	s.Require().NoError(retrospectivesErr)
-	details, detailsErr := NewIncidentDetailsService(tdb, msgs, h.situations)
+	details, detailsErr := NewIncidentDetailsService(tdb, msgs, h.jobs, h.situations)
 	s.Require().NoError(detailsErr)
 	orgs, orgsErr := NewOrganizationService(tdb, nil)
 	s.Require().NoError(orgsErr)
-	management, managementErr := NewIncidentManagementService(tdb, msgs, orgs, h.situations, retrospectives, details)
+	management, managementErr := NewIncidentManagementService(tdb, msgs, orgs, h.situations, retrospectives, details, h.analyses)
 	s.Require().NoError(managementErr)
 
 	client := tdb.Client(ctx)
@@ -665,8 +937,7 @@ func (s *SituationServiceSuite) newIncidents(ctx context.Context, tdb rez.Databa
 		m.SetEnableIncidentManagement(true)
 	})
 	s.Require().NoError(enableErr)
-	declarerID, declarerErr := client.User.Query().FirstID(ctx)
-	s.Require().NoError(declarerErr)
+	declarerCtx, declarerID := s.declarer(ctx, tdb)
 
 	declare := func(situationIDs ...uuid.UUID) *ent.Incident {
 		params := rez.DeclareIncidentParams{
@@ -674,11 +945,26 @@ func (s *SituationServiceSuite) newIncidents(ctx context.Context, tdb rez.Databa
 			SituationIDs: situationIDs,
 			DeclaredByID: declarerID,
 		}
-		declared, declareErr := management.Declare(ctx, params)
+		// Linking existing situations runs without a user, as a link from a system flow does; reporting the
+		// incident's own situation needs the declarer.
+		declareCtx := ctx
+		if len(situationIDs) == 0 {
+			declareCtx = declarerCtx
+		}
+		declared, declareErr := management.Declare(declareCtx, params)
 		s.Require().NoError(declareErr)
 		return declared
 	}
 	return details, management, declare
+}
+
+// declarer acts as the tenant's first user, who declares the helpers' incidents.
+func (s *SituationServiceSuite) declarer(ctx context.Context, tdb rez.Database) (context.Context, uuid.UUID) {
+	declarerID, declarerErr := tdb.Client(ctx).User.Query().FirstID(ctx)
+	s.Require().NoError(declarerErr)
+	tenantID, _ := execution.GetContext(ctx).TenantID()
+	session := &ent.UserAuthSession{UserID: declarerID, TenantID: tenantID, Role: userauthsession.RoleMember}
+	return execution.NewUserContext(ctx, session), declarerID
 }
 
 func (s *SituationServiceSuite) TestIncidentLinks() {
@@ -701,6 +987,10 @@ func (s *SituationServiceSuite) TestIncidentLinks() {
 	s.Require().Len(listed.Data[0].Situation.Edges.Incidents, 1)
 	s.Equal(linked.ID, listed.Data[0].Situation.Edges.Incidents[0].ID)
 
+	onlyErr := incidents.UnlinkSituation(ctx, linked.ID, candidate.ID)
+	s.Equal(errs.CodeConflict, errs.CodeOf(onlyErr), "a declared incident keeps a situation")
+	other := s.create(ctx, h, map[string][]uuid.UUID{"Payments": {s.alertEpisode(ctx, tdb, h, "payment-errors", 5)}})
+	s.Require().NoError(incidents.LinkSituation(ctx, linked.ID, other.ID))
 	s.Require().NoError(incidents.UnlinkSituation(ctx, linked.ID, candidate.ID))
 	unlinked, unlinkedErr := h.situations.GetSituation(ctx, sit.ID(candidate.ID))
 	s.Require().NoError(unlinkedErr)
@@ -1074,7 +1364,7 @@ func (s *SituationServiceSuite) TestInvestigationAnalysisDeduplicatesSubjects() 
 func (s *SituationServiceSuite) TestSystemHazardRetirementAndRiskAssessmentRevisions() {
 	ctx, tdb := s.SetupTestDatabase()
 
-	knowledge, knowledgeServiceErr := NewKnowledgeGraphIngestionService(tdb, discardedObservationNotices{})
+	knowledge, knowledgeServiceErr := NewKnowledgeGraphIngestionService(tdb, discardedObservationNotices{}, mergingChangePoints(tdb))
 	s.Require().NoError(knowledgeServiceErr)
 
 	hazards, hazardServiceErr := NewSystemHazardService(tdb, knowledge)

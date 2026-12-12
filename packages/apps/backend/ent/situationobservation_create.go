@@ -14,11 +14,13 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/alertepisode"
+	"github.com/rezible/rezible/ent/humanreport"
 	"github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/situation"
 	"github.com/rezible/rezible/ent/situationobservation"
 	"github.com/rezible/rezible/ent/situationobservationgroup"
 	"github.com/rezible/rezible/ent/tenant"
+	"github.com/rezible/rezible/ent/watchfinding"
 )
 
 // SituationObservationCreate is the builder for creating a SituationObservation entity.
@@ -65,6 +67,34 @@ func (_c *SituationObservationCreate) SetAlertEpisodeID(v uuid.UUID) *SituationO
 func (_c *SituationObservationCreate) SetNillableAlertEpisodeID(v *uuid.UUID) *SituationObservationCreate {
 	if v != nil {
 		_c.SetAlertEpisodeID(*v)
+	}
+	return _c
+}
+
+// SetWatchFindingID sets the "watch_finding_id" field.
+func (_c *SituationObservationCreate) SetWatchFindingID(v uuid.UUID) *SituationObservationCreate {
+	_c.mutation.SetWatchFindingID(v)
+	return _c
+}
+
+// SetNillableWatchFindingID sets the "watch_finding_id" field if the given value is not nil.
+func (_c *SituationObservationCreate) SetNillableWatchFindingID(v *uuid.UUID) *SituationObservationCreate {
+	if v != nil {
+		_c.SetWatchFindingID(*v)
+	}
+	return _c
+}
+
+// SetHumanReportID sets the "human_report_id" field.
+func (_c *SituationObservationCreate) SetHumanReportID(v uuid.UUID) *SituationObservationCreate {
+	_c.mutation.SetHumanReportID(v)
+	return _c
+}
+
+// SetNillableHumanReportID sets the "human_report_id" field if the given value is not nil.
+func (_c *SituationObservationCreate) SetNillableHumanReportID(v *uuid.UUID) *SituationObservationCreate {
+	if v != nil {
+		_c.SetHumanReportID(*v)
 	}
 	return _c
 }
@@ -149,6 +179,16 @@ func (_c *SituationObservationCreate) SetObservationGroup(v *SituationObservatio
 // SetAlertEpisode sets the "alert_episode" edge to the AlertEpisode entity.
 func (_c *SituationObservationCreate) SetAlertEpisode(v *AlertEpisode) *SituationObservationCreate {
 	return _c.SetAlertEpisodeID(v.ID)
+}
+
+// SetWatchFinding sets the "watch_finding" edge to the WatchFinding entity.
+func (_c *SituationObservationCreate) SetWatchFinding(v *WatchFinding) *SituationObservationCreate {
+	return _c.SetWatchFindingID(v.ID)
+}
+
+// SetHumanReport sets the "human_report" edge to the HumanReport entity.
+func (_c *SituationObservationCreate) SetHumanReport(v *HumanReport) *SituationObservationCreate {
+	return _c.SetHumanReportID(v.ID)
 }
 
 // SetObservationSource sets the "observation_source" edge to the ObservationSource entity.
@@ -353,6 +393,42 @@ func (_c *SituationObservationCreate) createSpec() (*SituationObservation, *sqlg
 		_node.AlertEpisodeID = &nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
+	if nodes := _c.mutation.WatchFindingIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   situationobservation.WatchFindingTable,
+			Columns: []string{situationobservation.WatchFindingColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(watchfinding.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.SituationObservation
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.WatchFindingID = &nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.HumanReportIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   situationobservation.HumanReportTable,
+			Columns: []string{situationobservation.HumanReportColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(humanreport.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.SituationObservation
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.HumanReportID = &nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
 	if nodes := _c.mutation.ObservationSourceIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.M2O,
@@ -468,6 +544,42 @@ func (u *SituationObservationUpsert) UpdateAlertEpisodeID() *SituationObservatio
 // ClearAlertEpisodeID clears the value of the "alert_episode_id" field.
 func (u *SituationObservationUpsert) ClearAlertEpisodeID() *SituationObservationUpsert {
 	u.SetNull(situationobservation.FieldAlertEpisodeID)
+	return u
+}
+
+// SetWatchFindingID sets the "watch_finding_id" field.
+func (u *SituationObservationUpsert) SetWatchFindingID(v uuid.UUID) *SituationObservationUpsert {
+	u.Set(situationobservation.FieldWatchFindingID, v)
+	return u
+}
+
+// UpdateWatchFindingID sets the "watch_finding_id" field to the value that was provided on create.
+func (u *SituationObservationUpsert) UpdateWatchFindingID() *SituationObservationUpsert {
+	u.SetExcluded(situationobservation.FieldWatchFindingID)
+	return u
+}
+
+// ClearWatchFindingID clears the value of the "watch_finding_id" field.
+func (u *SituationObservationUpsert) ClearWatchFindingID() *SituationObservationUpsert {
+	u.SetNull(situationobservation.FieldWatchFindingID)
+	return u
+}
+
+// SetHumanReportID sets the "human_report_id" field.
+func (u *SituationObservationUpsert) SetHumanReportID(v uuid.UUID) *SituationObservationUpsert {
+	u.Set(situationobservation.FieldHumanReportID, v)
+	return u
+}
+
+// UpdateHumanReportID sets the "human_report_id" field to the value that was provided on create.
+func (u *SituationObservationUpsert) UpdateHumanReportID() *SituationObservationUpsert {
+	u.SetExcluded(situationobservation.FieldHumanReportID)
+	return u
+}
+
+// ClearHumanReportID clears the value of the "human_report_id" field.
+func (u *SituationObservationUpsert) ClearHumanReportID() *SituationObservationUpsert {
+	u.SetNull(situationobservation.FieldHumanReportID)
 	return u
 }
 
@@ -626,6 +738,48 @@ func (u *SituationObservationUpsertOne) UpdateAlertEpisodeID() *SituationObserva
 func (u *SituationObservationUpsertOne) ClearAlertEpisodeID() *SituationObservationUpsertOne {
 	return u.Update(func(s *SituationObservationUpsert) {
 		s.ClearAlertEpisodeID()
+	})
+}
+
+// SetWatchFindingID sets the "watch_finding_id" field.
+func (u *SituationObservationUpsertOne) SetWatchFindingID(v uuid.UUID) *SituationObservationUpsertOne {
+	return u.Update(func(s *SituationObservationUpsert) {
+		s.SetWatchFindingID(v)
+	})
+}
+
+// UpdateWatchFindingID sets the "watch_finding_id" field to the value that was provided on create.
+func (u *SituationObservationUpsertOne) UpdateWatchFindingID() *SituationObservationUpsertOne {
+	return u.Update(func(s *SituationObservationUpsert) {
+		s.UpdateWatchFindingID()
+	})
+}
+
+// ClearWatchFindingID clears the value of the "watch_finding_id" field.
+func (u *SituationObservationUpsertOne) ClearWatchFindingID() *SituationObservationUpsertOne {
+	return u.Update(func(s *SituationObservationUpsert) {
+		s.ClearWatchFindingID()
+	})
+}
+
+// SetHumanReportID sets the "human_report_id" field.
+func (u *SituationObservationUpsertOne) SetHumanReportID(v uuid.UUID) *SituationObservationUpsertOne {
+	return u.Update(func(s *SituationObservationUpsert) {
+		s.SetHumanReportID(v)
+	})
+}
+
+// UpdateHumanReportID sets the "human_report_id" field to the value that was provided on create.
+func (u *SituationObservationUpsertOne) UpdateHumanReportID() *SituationObservationUpsertOne {
+	return u.Update(func(s *SituationObservationUpsert) {
+		s.UpdateHumanReportID()
+	})
+}
+
+// ClearHumanReportID clears the value of the "human_report_id" field.
+func (u *SituationObservationUpsertOne) ClearHumanReportID() *SituationObservationUpsertOne {
+	return u.Update(func(s *SituationObservationUpsert) {
+		s.ClearHumanReportID()
 	})
 }
 
@@ -959,6 +1113,48 @@ func (u *SituationObservationUpsertBulk) UpdateAlertEpisodeID() *SituationObserv
 func (u *SituationObservationUpsertBulk) ClearAlertEpisodeID() *SituationObservationUpsertBulk {
 	return u.Update(func(s *SituationObservationUpsert) {
 		s.ClearAlertEpisodeID()
+	})
+}
+
+// SetWatchFindingID sets the "watch_finding_id" field.
+func (u *SituationObservationUpsertBulk) SetWatchFindingID(v uuid.UUID) *SituationObservationUpsertBulk {
+	return u.Update(func(s *SituationObservationUpsert) {
+		s.SetWatchFindingID(v)
+	})
+}
+
+// UpdateWatchFindingID sets the "watch_finding_id" field to the value that was provided on create.
+func (u *SituationObservationUpsertBulk) UpdateWatchFindingID() *SituationObservationUpsertBulk {
+	return u.Update(func(s *SituationObservationUpsert) {
+		s.UpdateWatchFindingID()
+	})
+}
+
+// ClearWatchFindingID clears the value of the "watch_finding_id" field.
+func (u *SituationObservationUpsertBulk) ClearWatchFindingID() *SituationObservationUpsertBulk {
+	return u.Update(func(s *SituationObservationUpsert) {
+		s.ClearWatchFindingID()
+	})
+}
+
+// SetHumanReportID sets the "human_report_id" field.
+func (u *SituationObservationUpsertBulk) SetHumanReportID(v uuid.UUID) *SituationObservationUpsertBulk {
+	return u.Update(func(s *SituationObservationUpsert) {
+		s.SetHumanReportID(v)
+	})
+}
+
+// UpdateHumanReportID sets the "human_report_id" field to the value that was provided on create.
+func (u *SituationObservationUpsertBulk) UpdateHumanReportID() *SituationObservationUpsertBulk {
+	return u.Update(func(s *SituationObservationUpsert) {
+		s.UpdateHumanReportID()
+	})
+}
+
+// ClearHumanReportID clears the value of the "human_report_id" field.
+func (u *SituationObservationUpsertBulk) ClearHumanReportID() *SituationObservationUpsertBulk {
+	return u.Update(func(s *SituationObservationUpsert) {
+		s.ClearHumanReportID()
 	})
 }
 

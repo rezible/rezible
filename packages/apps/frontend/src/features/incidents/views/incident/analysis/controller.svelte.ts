@@ -80,7 +80,7 @@ export class IncidentAnalysisController {
 		void this.systemAnalysis.refreshEntries();
 		if (this.selectedEntryId) void this.selectedEntryQuery.refetch();
 	});
-	canEdit = $derived(this.incident.documentAccess?.canEdit ?? false);
+	canEdit = $derived(this.incident.analysisCanEdit);
 
 	contextMenu = $state.raw<ContextMenuProps>({});
 

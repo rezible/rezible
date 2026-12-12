@@ -13,6 +13,7 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/incident"
+	"github.com/rezible/rezible/ent/incidentchange"
 	"github.com/rezible/rezible/ent/incidentdebrief"
 	"github.com/rezible/rezible/ent/incidentfieldoption"
 	"github.com/rezible/rezible/ent/incidentimpact"
@@ -281,6 +282,21 @@ func (_u *IncidentUpdate) SetDeclaredBy(v *User) *IncidentUpdate {
 	return _u.SetDeclaredByID(v.ID)
 }
 
+// AddChangeIDs adds the "changes" edge to the IncidentChange entity by IDs.
+func (_u *IncidentUpdate) AddChangeIDs(ids ...uuid.UUID) *IncidentUpdate {
+	_u.mutation.AddChangeIDs(ids...)
+	return _u
+}
+
+// AddChanges adds the "changes" edges to the IncidentChange entity.
+func (_u *IncidentUpdate) AddChanges(v ...*IncidentChange) *IncidentUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddChangeIDs(ids...)
+}
+
 // AddMilestoneIDs adds the "milestones" edge to the IncidentMilestone entity by IDs.
 func (_u *IncidentUpdate) AddMilestoneIDs(ids ...uuid.UUID) *IncidentUpdate {
 	_u.mutation.AddMilestoneIDs(ids...)
@@ -471,6 +487,27 @@ func (_u *IncidentUpdate) ClearType() *IncidentUpdate {
 func (_u *IncidentUpdate) ClearDeclaredBy() *IncidentUpdate {
 	_u.mutation.ClearDeclaredBy()
 	return _u
+}
+
+// ClearChanges clears all "changes" edges to the IncidentChange entity.
+func (_u *IncidentUpdate) ClearChanges() *IncidentUpdate {
+	_u.mutation.ClearChanges()
+	return _u
+}
+
+// RemoveChangeIDs removes the "changes" edge to IncidentChange entities by IDs.
+func (_u *IncidentUpdate) RemoveChangeIDs(ids ...uuid.UUID) *IncidentUpdate {
+	_u.mutation.RemoveChangeIDs(ids...)
+	return _u
+}
+
+// RemoveChanges removes "changes" edges to IncidentChange entities.
+func (_u *IncidentUpdate) RemoveChanges(v ...*IncidentChange) *IncidentUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveChangeIDs(ids...)
 }
 
 // ClearMilestones clears all "milestones" edges to the IncidentMilestone entity.
@@ -741,6 +778,9 @@ func (_u *IncidentUpdate) check() error {
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "Incident.tenant"`)
 	}
+	if _u.mutation.SystemAnalysisCleared() && len(_u.mutation.SystemAnalysisIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "Incident.system_analysis"`)
+	}
 	return nil
 }
 
@@ -904,6 +944,54 @@ func (_u *IncidentUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 			},
 		}
 		edge.Schema = _u.schemaConfig.Incident
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.ChangesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   incident.ChangesTable,
+			Columns: []string{incident.ChangesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(incidentchange.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.IncidentChange
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedChangesIDs(); len(nodes) > 0 && !_u.mutation.ChangesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   incident.ChangesTable,
+			Columns: []string{incident.ChangesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(incidentchange.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.IncidentChange
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ChangesIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   incident.ChangesTable,
+			Columns: []string{incident.ChangesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(incidentchange.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.IncidentChange
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
@@ -1681,6 +1769,21 @@ func (_u *IncidentUpdateOne) SetDeclaredBy(v *User) *IncidentUpdateOne {
 	return _u.SetDeclaredByID(v.ID)
 }
 
+// AddChangeIDs adds the "changes" edge to the IncidentChange entity by IDs.
+func (_u *IncidentUpdateOne) AddChangeIDs(ids ...uuid.UUID) *IncidentUpdateOne {
+	_u.mutation.AddChangeIDs(ids...)
+	return _u
+}
+
+// AddChanges adds the "changes" edges to the IncidentChange entity.
+func (_u *IncidentUpdateOne) AddChanges(v ...*IncidentChange) *IncidentUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddChangeIDs(ids...)
+}
+
 // AddMilestoneIDs adds the "milestones" edge to the IncidentMilestone entity by IDs.
 func (_u *IncidentUpdateOne) AddMilestoneIDs(ids ...uuid.UUID) *IncidentUpdateOne {
 	_u.mutation.AddMilestoneIDs(ids...)
@@ -1871,6 +1974,27 @@ func (_u *IncidentUpdateOne) ClearType() *IncidentUpdateOne {
 func (_u *IncidentUpdateOne) ClearDeclaredBy() *IncidentUpdateOne {
 	_u.mutation.ClearDeclaredBy()
 	return _u
+}
+
+// ClearChanges clears all "changes" edges to the IncidentChange entity.
+func (_u *IncidentUpdateOne) ClearChanges() *IncidentUpdateOne {
+	_u.mutation.ClearChanges()
+	return _u
+}
+
+// RemoveChangeIDs removes the "changes" edge to IncidentChange entities by IDs.
+func (_u *IncidentUpdateOne) RemoveChangeIDs(ids ...uuid.UUID) *IncidentUpdateOne {
+	_u.mutation.RemoveChangeIDs(ids...)
+	return _u
+}
+
+// RemoveChanges removes "changes" edges to IncidentChange entities.
+func (_u *IncidentUpdateOne) RemoveChanges(v ...*IncidentChange) *IncidentUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveChangeIDs(ids...)
 }
 
 // ClearMilestones clears all "milestones" edges to the IncidentMilestone entity.
@@ -2154,6 +2278,9 @@ func (_u *IncidentUpdateOne) check() error {
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "Incident.tenant"`)
 	}
+	if _u.mutation.SystemAnalysisCleared() && len(_u.mutation.SystemAnalysisIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "Incident.system_analysis"`)
+	}
 	return nil
 }
 
@@ -2334,6 +2461,54 @@ func (_u *IncidentUpdateOne) sqlSave(ctx context.Context) (_node *Incident, err 
 			},
 		}
 		edge.Schema = _u.schemaConfig.Incident
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.ChangesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   incident.ChangesTable,
+			Columns: []string{incident.ChangesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(incidentchange.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.IncidentChange
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedChangesIDs(); len(nodes) > 0 && !_u.mutation.ChangesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   incident.ChangesTable,
+			Columns: []string{incident.ChangesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(incidentchange.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.IncidentChange
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ChangesIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   incident.ChangesTable,
+			Columns: []string{incident.ChangesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(incidentchange.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.IncidentChange
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}

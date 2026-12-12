@@ -14,6 +14,7 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/predicate"
+	rezai "github.com/rezible/rezible/pkg/ai"
 	"github.com/rezible/rezible/pkg/errs"
 
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
@@ -47,12 +48,36 @@ func makeSetSituationEntrySubject(id uuid.UUID, kind string, role string) (strin
 
 const maxSituationEvidenceQueryPageSize = 100
 
-// createInvestigation starts the situation's investigation over a system analysis prepared from its
+// situationAnalysis returns the ID of the situation's system analysis, creating it on first use. Action
+// capture and the situation's investigation share it. Its row lock makes concurrent first uses create one.
+func (s *SituationService) situationAnalysis(ctx context.Context, situationID uuid.UUID) (uuid.UUID, error) {
+	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (uuid.UUID, error) {
+		locked, lockErr := s.lockSituations(ctx, situationID)
+		if lockErr != nil {
+			return uuid.Nil, lockErr
+		}
+		if existing := locked[situationID].SystemAnalysisID; existing != nil {
+			return *existing, nil
+		}
+		analysis, analysisErr := s.analyses.SetSystemAnalysis(ctx, uuid.Nil, func(*ent.SystemAnalysisMutation) {})
+		if analysisErr != nil {
+			return uuid.Nil, fmt.Errorf("create situation analysis: %w", analysisErr)
+		}
+		setAnalysis := tx.Situation.UpdateOneID(situationID).
+			SetSystemAnalysisID(analysis.ID)
+		if setErr := setAnalysis.Exec(ctx); setErr != nil {
+			return uuid.Nil, fmt.Errorf("set situation analysis: %w", setErr)
+		}
+		return analysis.ID, nil
+	})
+}
+
+// createInvestigation starts the situation's investigation over its system analysis, prepared from its
 // observations' events, and records that it saw each observation's current revision. startedAutomaticallyAt
 // is set when Rezible starts it on its own. Over the investigation budget it returns the budget's error before
 // preparing anything.
 func (s *SituationService) createInvestigation(ctx context.Context, situation *ent.Situation, startedAutomaticallyAt *time.Time) error {
-	if budgetErr := s.agents.CheckAgentTokenBudget(ctx); budgetErr != nil {
+	if budgetErr := s.agents.CheckAgentTokenBudget(ctx, rezai.InvestigationAgent.Name); budgetErr != nil {
 		return budgetErr
 	}
 	situationID := situation.ID
@@ -68,15 +93,16 @@ func (s *SituationService) createInvestigation(ctx context.Context, situation *e
 	for _, observation := range observations {
 		eventIDs.Append(observation.EventIDs...)
 	}
-	analysis, analysisErr := s.analyses.SetSystemAnalysis(ctx, uuid.Nil, func(*ent.SystemAnalysisMutation) {})
+	analysisID, analysisErr := s.situationAnalysis(ctx, situationID)
 	if analysisErr != nil {
-		return fmt.Errorf("create situation investigation analysis: %w", analysisErr)
+		return analysisErr
 	}
-	if prepareErr := s.prepareOrRefreshSituationAnalysis(ctx, analysis.ID, eventIDs.ToSlice()); prepareErr != nil {
+	situation.SystemAnalysisID = &analysisID
+	if prepareErr := s.prepareOrRefreshSituationAnalysis(ctx, analysisID, eventIDs.ToSlice()); prepareErr != nil {
 		return fmt.Errorf("prepare situation investigation analysis: %w", prepareErr)
 	}
 	investigationParams := rez.CreateInvestigationParams{
-		AnalysisID:             analysis.ID,
+		AnalysisID:             analysisID,
 		Query:                  defaultSituationInvestigationQuestion,
 		StartedAutomaticallyAt: startedAutomaticallyAt,
 	}
@@ -175,8 +201,10 @@ func (s *SituationService) prepareOrRefreshSituationAnalysis(ctx context.Context
 		queryEntry := s.db.Client(ctx).SystemAnalysisEntry.Query().
 			Where(sae.AnalysisID(analysisID), sae.Reference(entry.reference))
 		existingEntry, lookupErr := queryEntry.Only(ctx)
-		if lookupErr != nil && !ent.IsNotFound(lookupErr) {
-			return fmt.Errorf("lookup existing situation analysis observation: %w", lookupErr)
+		if lookupErr != nil {
+			if !ent.IsNotFound(lookupErr) {
+				return fmt.Errorf("lookup existing situation analysis observation: %w", lookupErr)
+			}
 		}
 
 		entryID := uuid.Nil

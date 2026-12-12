@@ -14,7 +14,7 @@ func TestOversizedDeliveryIsRejectedBeforeReadingInFull(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPost, "/", body)
 	recorder := httptest.NewRecorder()
 
-	newWebhookHandler("secret", nil, nil).ServeHTTP(recorder, request)
+	newWebhookHandler("secret", nil, nil, nil).ServeHTTP(recorder, request)
 
 	require.Equal(t, http.StatusRequestEntityTooLarge, recorder.Code)
 	require.Positive(t, body.Len(), "the handler read the whole body")

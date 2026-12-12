@@ -47,16 +47,22 @@ const (
 	FieldCloseReason = "close_reason"
 	// FieldInvestigationID holds the string denoting the investigation_id field in the database.
 	FieldInvestigationID = "investigation_id"
+	// FieldSystemAnalysisID holds the string denoting the system_analysis_id field in the database.
+	FieldSystemAnalysisID = "system_analysis_id"
 	// FieldInvestigationNotStartedReason holds the string denoting the investigation_not_started_reason field in the database.
 	FieldInvestigationNotStartedReason = "investigation_not_started_reason"
 	// FieldMergedIntoID holds the string denoting the merged_into_id field in the database.
 	FieldMergedIntoID = "merged_into_id"
+	// FieldDeclaredIncidentID holds the string denoting the declared_incident_id field in the database.
+	FieldDeclaredIncidentID = "declared_incident_id"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeEnvironment holds the string denoting the environment edge name in mutations.
 	EdgeEnvironment = "environment"
 	// EdgeInvestigation holds the string denoting the investigation edge name in mutations.
 	EdgeInvestigation = "investigation"
+	// EdgeSystemAnalysis holds the string denoting the system_analysis edge name in mutations.
+	EdgeSystemAnalysis = "system_analysis"
 	// EdgeObservationGroups holds the string denoting the observation_groups edge name in mutations.
 	EdgeObservationGroups = "observation_groups"
 	// EdgeIncidents holds the string denoting the incidents edge name in mutations.
@@ -73,6 +79,8 @@ const (
 	EdgeMergedInto = "merged_into"
 	// EdgeMergedSources holds the string denoting the merged_sources edge name in mutations.
 	EdgeMergedSources = "merged_sources"
+	// EdgeDeclaredIncident holds the string denoting the declared_incident edge name in mutations.
+	EdgeDeclaredIncident = "declared_incident"
 	// Table holds the table name of the situation in the database.
 	Table = "situations"
 	// TenantTable is the table that holds the tenant relation/edge.
@@ -96,6 +104,13 @@ const (
 	InvestigationInverseTable = "investigations"
 	// InvestigationColumn is the table column denoting the investigation relation/edge.
 	InvestigationColumn = "investigation_id"
+	// SystemAnalysisTable is the table that holds the system_analysis relation/edge.
+	SystemAnalysisTable = "situations"
+	// SystemAnalysisInverseTable is the table name for the SystemAnalysis entity.
+	// It exists in this package in order to avoid circular dependency with the "systemanalysis" package.
+	SystemAnalysisInverseTable = "system_analyses"
+	// SystemAnalysisColumn is the table column denoting the system_analysis relation/edge.
+	SystemAnalysisColumn = "system_analysis_id"
 	// ObservationGroupsTable is the table that holds the observation_groups relation/edge.
 	ObservationGroupsTable = "situation_observation_groups"
 	// ObservationGroupsInverseTable is the table name for the SituationObservationGroup entity.
@@ -144,6 +159,13 @@ const (
 	MergedSourcesTable = "situations"
 	// MergedSourcesColumn is the table column denoting the merged_sources relation/edge.
 	MergedSourcesColumn = "merged_into_id"
+	// DeclaredIncidentTable is the table that holds the declared_incident relation/edge.
+	DeclaredIncidentTable = "situations"
+	// DeclaredIncidentInverseTable is the table name for the Incident entity.
+	// It exists in this package in order to avoid circular dependency with the "incident" package.
+	DeclaredIncidentInverseTable = "incidents"
+	// DeclaredIncidentColumn is the table column denoting the declared_incident relation/edge.
+	DeclaredIncidentColumn = "declared_incident_id"
 )
 
 // Columns holds all SQL columns for situation fields.
@@ -164,8 +186,10 @@ var Columns = []string{
 	FieldClosedAt,
 	FieldCloseReason,
 	FieldInvestigationID,
+	FieldSystemAnalysisID,
 	FieldInvestigationNotStartedReason,
 	FieldMergedIntoID,
+	FieldDeclaredIncidentID,
 }
 
 var (
@@ -361,6 +385,11 @@ func ByInvestigationID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldInvestigationID, opts...).ToFunc()
 }
 
+// BySystemAnalysisID orders the results by the system_analysis_id field.
+func BySystemAnalysisID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSystemAnalysisID, opts...).ToFunc()
+}
+
 // ByInvestigationNotStartedReason orders the results by the investigation_not_started_reason field.
 func ByInvestigationNotStartedReason(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldInvestigationNotStartedReason, opts...).ToFunc()
@@ -369,6 +398,11 @@ func ByInvestigationNotStartedReason(opts ...sql.OrderTermOption) OrderOption {
 // ByMergedIntoID orders the results by the merged_into_id field.
 func ByMergedIntoID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldMergedIntoID, opts...).ToFunc()
+}
+
+// ByDeclaredIncidentID orders the results by the declared_incident_id field.
+func ByDeclaredIncidentID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDeclaredIncidentID, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.
@@ -389,6 +423,13 @@ func ByEnvironmentField(field string, opts ...sql.OrderTermOption) OrderOption {
 func ByInvestigationField(field string, opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
 		sqlgraph.OrderByNeighborTerms(s, newInvestigationStep(), sql.OrderByField(field, opts...))
+	}
+}
+
+// BySystemAnalysisField orders the results by system_analysis field.
+func BySystemAnalysisField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newSystemAnalysisStep(), sql.OrderByField(field, opts...))
 	}
 }
 
@@ -496,6 +537,13 @@ func ByMergedSources(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
 		sqlgraph.OrderByNeighborTerms(s, newMergedSourcesStep(), append([]sql.OrderTerm{term}, terms...)...)
 	}
 }
+
+// ByDeclaredIncidentField orders the results by declared_incident field.
+func ByDeclaredIncidentField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newDeclaredIncidentStep(), sql.OrderByField(field, opts...))
+	}
+}
 func newTenantStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
@@ -515,6 +563,13 @@ func newInvestigationStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(InvestigationInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.M2O, false, InvestigationTable, InvestigationColumn),
+	)
+}
+func newSystemAnalysisStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(SystemAnalysisInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2O, true, SystemAnalysisTable, SystemAnalysisColumn),
 	)
 }
 func newObservationGroupsStep() *sqlgraph.Step {
@@ -571,6 +626,13 @@ func newMergedSourcesStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(Table, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, false, MergedSourcesTable, MergedSourcesColumn),
+	)
+}
+func newDeclaredIncidentStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(DeclaredIncidentInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.M2O, false, DeclaredIncidentTable, DeclaredIncidentColumn),
 	)
 }
 

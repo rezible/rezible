@@ -705,7 +705,6 @@ func (p *panickingEventProjectionService) GetEventProjectorFunc(*ent.NormalizedE
 			msg = "boom"
 		}
 		panic(msg)
-		return nil, nil
 	}, true
 }
 

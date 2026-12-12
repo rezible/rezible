@@ -52,3 +52,26 @@ func TestRankParentClaims(t *testing.T) {
 		})
 	}
 }
+
+func TestMergeImpactFingerprint(t *testing.T) {
+	survivor, merged, implied, other := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	shown := MergeImpact{
+		SurvivorID:       survivor,
+		MergedID:         merged,
+		Counts:           []int{1, 0, 2, 0},
+		ImpliedProposals: []ImpliedProposal{{ID: implied, Status: "pending"}, {ID: other, Status: "rejected"}},
+	}
+	reordered := shown
+	reordered.ImpliedProposals = []ImpliedProposal{shown.ImpliedProposals[1], shown.ImpliedProposals[0]}
+	assert.Equal(t, shown.Fingerprint(), reordered.Fingerprint(), "listing order does not matter")
+
+	swapped := shown
+	swapped.SurvivorID, swapped.MergedID = merged, survivor
+	assert.NotEqual(t, shown.Fingerprint(), swapped.Fingerprint(), "another survivor is another impact")
+	recounted := shown
+	recounted.Counts = []int{1, 0, 3, 0}
+	assert.NotEqual(t, shown.Fingerprint(), recounted.Fingerprint())
+	rejectedSince := shown
+	rejectedSince.ImpliedProposals = []ImpliedProposal{{ID: implied, Status: "rejected"}, shown.ImpliedProposals[1]}
+	assert.NotEqual(t, shown.Fingerprint(), rejectedSince.Fingerprint(), "a proposal decided since is another impact")
+}

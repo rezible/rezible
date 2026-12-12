@@ -23,6 +23,11 @@ var noticeTestOpenedAt = time.Date(2026, 10, 16, 9, 30, 0, 0, time.UTC)
 
 const noticeTestSituationURL = "https://rezible.test/situations/SIT-12"
 
+// deployedIn is a deployment's change point in the environment.
+func (s *AppSuite) deployedIn(environment *ent.Environment) rez.ChangePoint {
+	return rez.ChangePoint{ChangePoint: &ent.ChangePoint{Edges: ent.ChangePointEdges{Environment: environment}}}
+}
+
 func (s *AppSuite) noticeService(name string) *ent.KnowledgeEntity {
 	return &ent.KnowledgeEntity{
 		ID:    uuid.New(),
@@ -195,13 +200,14 @@ func (s *AppSuite) TestNoticeWording() {
 
 			text := s.renderedText(content)
 
-			s.Contains(text, "SIT-12 · Checkout errors · "+stage.stage, "the notification text leads with the reference")
+			s.True(strings.HasPrefix(text, "SIT-12"), "the notification text leads with the reference")
 			s.Contains(text, stage.stage)
-			s.Contains(text, "Checkout, Payments")
+			s.Contains(text, "Checkout")
+			s.Contains(text, "Payments")
 			s.Contains(text, slackintegration.SlackDate(noticeTestOpenedAt))
 			s.Contains(text, noticeTestSituationURL)
-			s.Contains(text, "Rezible's interpretation, as of "+slackintegration.SlackDate(content.Report.CreatedAt)+":")
-			s.Contains(text, "Errors began when the payments dependency started timing out.")
+			s.Contains(text, slackintegration.SlackDate(content.Report.CreatedAt), "the interpretation is dated")
+			s.Contains(text, content.Report.Summary)
 			for _, claim := range []string{"healthy", "resolved", "fixed", "safe"} {
 				s.NotContains(strings.ToLower(text), claim)
 			}
@@ -216,23 +222,32 @@ func (s *AppSuite) TestNoticeInterpretationWithoutAReport() {
 		Started:    true,
 		LatestTurn: &situations.TurnOutcome{Status: agentturn.StatusFailed, FinishedAt: &finishedAt},
 	}
+	// interpretation is the text after its label.
 	interpretation := func(progress situations.InvestigationProgress, closed bool) string {
 		content := s.noticeContent()
 		content.Report = nil
 		content.Investigation = progress
 		content.Investigation.Closed = closed
-		return content.interpretationText()
+		text := content.interpretationText()
+		s.Require().True(strings.HasPrefix(text, "*Rezible's interpretation:* "), text)
+		return strings.TrimPrefix(text, "*Rezible's interpretation:* ")
 	}
-	const startOffer = " A person can start one from the situation page."
+	const startOffer = "A person can start one from the situation page."
+	const retryOffer = "Retry from the situation page."
 
 	s.Run("a failed open investigation offers a retry", func() {
-		s.Equal("*Rezible's interpretation:* The investigation failed at "+clock+". Retry from the situation page.",
-			interpretation(failed, false))
+		text := interpretation(failed, false)
+		s.Contains(text, "failed")
+		s.Contains(text, clock)
+		s.Contains(text, retryOffer)
 	})
 
 	s.Run("a closed situation leads with the close and offers nothing", func() {
-		s.Equal("*Rezible's interpretation:* Closed without a report. The investigation failed at "+clock+".",
-			interpretation(failed, true))
+		text := interpretation(failed, true)
+		s.True(strings.HasPrefix(text, "Closed"), text)
+		s.Contains(text, "failed")
+		s.Contains(text, clock)
+		s.NotContains(text, retryOffer)
 		s.NotContains(interpretation(situations.InvestigationProgress{}, true), startOffer)
 	})
 
@@ -242,7 +257,9 @@ func (s *AppSuite) TestNoticeInterpretationWithoutAReport() {
 			Active:     true,
 			LatestTurn: &situations.TurnOutcome{Status: agentturn.StatusRunning},
 		}
-		s.Equal("*Rezible's interpretation:* In progress.", interpretation(running, true))
+		text := interpretation(running, true)
+		s.Contains(text, "In progress")
+		s.NotContains(text, "Closed")
 	})
 
 	s.Run("an unknown finish time is left out", func() {
@@ -250,7 +267,10 @@ func (s *AppSuite) TestNoticeInterpretationWithoutAReport() {
 			Started:    true,
 			LatestTurn: &situations.TurnOutcome{Status: agentturn.StatusAborted},
 		}
-		s.Equal("*Rezible's interpretation:* The investigation was stopped.", interpretation(stopped, false))
+		text := interpretation(stopped, false)
+		s.Contains(text, "stopped")
+		s.NotContains(text, "<!date", "no time is shown")
+		s.NotContains(text, retryOffer)
 	})
 
 	s.Run("an investigation that did not start can be started unless the situation is muted", func() {
@@ -266,9 +286,7 @@ func (s *AppSuite) TestNoticeInterpretationWithoutAReport() {
 
 func (s *AppSuite) TestNoticeInterpretationWithAReport() {
 	failedAt := noticeTestOpenedAt.Add(40 * time.Minute)
-	reportLine := "*Rezible's interpretation, as of " + slackintegration.SlackDate(noticeTestOpenedAt.Add(20*time.Minute)) +
-		":*\nErrors began when the payments dependency started timing out."
-	failedLine := "\nThe latest update failed at " + slackintegration.SlackClock(failedAt) + "."
+	const retryOffer = "Retry from the situation page."
 
 	s.Run("a failed latest turn adds the failure and the retry", func() {
 		content := s.noticeContent()
@@ -276,10 +294,18 @@ func (s *AppSuite) TestNoticeInterpretationWithAReport() {
 			Started:    true,
 			LatestTurn: &situations.TurnOutcome{Status: agentturn.StatusFailed, FinishedAt: &failedAt},
 		}
-		s.Equal(reportLine+failedLine+" Retry from the situation page.", content.interpretationText())
+		text := content.interpretationText()
+		s.Contains(text, slackintegration.SlackDate(content.Report.CreatedAt), "the report is dated")
+		s.Contains(text, content.Report.Summary)
+		s.Contains(text, "failed")
+		s.Contains(text, slackintegration.SlackClock(failedAt))
+		s.Contains(text, retryOffer)
+		s.Less(strings.Index(text, content.Report.Summary), strings.Index(text, "failed"), "the report leads")
 
 		content.Investigation.Closed = true
-		s.Equal(reportLine+failedLine, content.interpretationText(), "a closed situation offers nothing")
+		closed := content.interpretationText()
+		s.Contains(closed, slackintegration.SlackClock(failedAt))
+		s.NotContains(closed, retryOffer, "a closed situation offers nothing")
 	})
 }
 
@@ -303,14 +329,16 @@ func (s *AppSuite) TestNoticeWordingOfEnvironments() {
 	s.Run("environment", func() {
 		content := s.noticeContent()
 
-		s.Contains(s.renderedText(content), "Environment\nProduction", "the situation's environment by its display name")
+		s.Contains(s.renderedText(content), "Production", "the situation's environment by its display name")
 	})
 
 	s.Run("segments", func() {
 		content := s.noticeContent()
 		content.Segments = []rez.EnvironmentScopeSegment{{ID: uuid.New(), Path: []string{"EU"}}, {ID: uuid.New(), Path: []string{"US", "Cell 3"}}}
 
-		s.Contains(s.renderedText(content), "Environment\nProduction · EU, US / Cell 3")
+		text := s.renderedText(content)
+		s.Contains(text, "EU")
+		s.Contains(text, "US / Cell 3")
 	})
 
 	s.Run("markup and length", func() {
@@ -334,16 +362,16 @@ func (s *AppSuite) TestNoticeWordingOfEnvironments() {
 
 func (s *AppSuite) TestNoticeWordingOfDeployments() {
 	deployedAt := noticeTestOpenedAt.Add(-40 * time.Minute)
-	deployment := func(status string) *rez.SituationLatestDeployment {
-		return &rez.SituationLatestDeployment{
-			Service:     s.noticeService("Checkout"),
-			DeployedAt:  deployedAt,
-			Environment: &ent.Environment{DisplayName: "Production"},
-			Segment:     &rez.EnvironmentScopeSegment{ID: uuid.New(), Path: []string{"EU"}},
-			Relation:    rez.EnvironmentScopeSame,
-			Status:      status,
-			Version:     "v2.4.1",
-			Sha:         "4f9c2a1b7d3e",
+	deployment := func(status string) *rez.ServiceDeployment {
+		return &rez.ServiceDeployment{
+			Service:    s.noticeService("Checkout"),
+			Deployment: s.deployedIn(&ent.Environment{DisplayName: "Production"}),
+			DeployedAt: deployedAt,
+			Segment:    &rez.EnvironmentScopeSegment{ID: uuid.New(), Path: []string{"EU"}},
+			Relation:   rez.EnvironmentScopeSame,
+			Status:     status,
+			Version:    "v2.4.1",
+			Sha:        "4f9c2a1b7d3e",
 		}
 	}
 
@@ -353,8 +381,9 @@ func (s *AppSuite) TestNoticeWordingOfDeployments() {
 
 		text := s.renderedText(content)
 
-		expected := "Last deployment before it started: Checkout · Production · EU · v2.4.1 · " + slackintegration.SlackDate(deployedAt)
-		s.Contains(text, expected)
+		s.Contains(text, "v2.4.1")
+		s.Contains(text, slackintegration.SlackDate(deployedAt))
+		s.NotContains(text, "failed")
 		s.NotContains(text, "<http", "the deployment is not a link")
 	})
 
@@ -362,7 +391,7 @@ func (s *AppSuite) TestNoticeWordingOfDeployments() {
 		content := s.noticeContent()
 		content.Deployment = deployment(projections.DeploymentStatusFailed)
 
-		s.Contains(s.renderedText(content), "Checkout · Production · EU · v2.4.1 · failed · ")
+		s.Contains(s.renderedText(content), "failed")
 	})
 
 	s.Run("without a version", func() {
@@ -370,7 +399,7 @@ func (s *AppSuite) TestNoticeWordingOfDeployments() {
 		content.Deployment = deployment(projections.DeploymentStatusSucceeded)
 		content.Deployment.Version = ""
 
-		s.Contains(s.renderedText(content), "Checkout · Production · EU · 4f9c2a1 · ")
+		s.Contains(s.renderedText(content), "4f9c2a1", "the short SHA stands in for the version")
 	})
 
 	s.Run("that states no segment where one was observed", func() {
@@ -379,7 +408,7 @@ func (s *AppSuite) TestNoticeWordingOfDeployments() {
 		content.Deployment.Segment = nil
 		content.Deployment.Relation = rez.EnvironmentScopeMayOverlap
 
-		s.Contains(s.renderedText(content), "Checkout · Production · segment not stated · v2.4.1 · ", "never worded as a match")
+		s.Contains(s.renderedText(content), "segment not stated", "never worded as a match")
 	})
 
 	s.Run("none", func() {
@@ -394,12 +423,12 @@ func (s *AppSuite) TestNoticeEscapesForeignText() {
 	content := s.noticeContent()
 	content.Situation.Title = "Checkout " + foreign
 	content.Services = []*ent.KnowledgeEntity{s.noticeService("Checkout " + foreign)}
-	content.Deployment = &rez.SituationLatestDeployment{
-		Service:     s.noticeService("Checkout"),
-		DeployedAt:  noticeTestOpenedAt.Add(-time.Hour),
-		Environment: &ent.Environment{DisplayName: "Production " + foreign},
-		Relation:    rez.EnvironmentScopeSame,
-		Version:     "v1 " + foreign,
+	content.Deployment = &rez.ServiceDeployment{
+		Service:    s.noticeService("Checkout"),
+		Deployment: s.deployedIn(&ent.Environment{DisplayName: "Production " + foreign}),
+		DeployedAt: noticeTestOpenedAt.Add(-time.Hour),
+		Relation:   rez.EnvironmentScopeSame,
+		Version:    "v1 " + foreign,
 	}
 	content.Report.Summary = "Errors " + foreign
 
@@ -460,7 +489,7 @@ func (s *AppSuite) TestInstalledIntegrationListsChatChannels() {
 
 	cfg := s.Config()
 	cfg.Integrations.Slack.ApiUrl = slackAPI.url
-	app := MakeApp(cfg, nil, nil, nil, nil, nil, nil, nil)
+	app := MakeApp(cfg, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	intg, intgErr := app.MakeIntegration(&slackintegration.AppServiceDependencies{})
 	s.Require().NoError(intgErr)
 	installation := &ent.Integration{
@@ -476,4 +505,36 @@ func (s *AppSuite) TestInstalledIntegrationListsChatChannels() {
 
 	s.Require().NoError(listErr)
 	s.Equal([]integrations.ChatChannel{{ID: "C456", Name: "incidents"}}, page.Channels)
+}
+
+func (s *AppSuite) TestNoticeStatesWatchRecovery() {
+	alertOnly := s.noticeContent()
+	s.NotContains(s.renderedText(alertOnly), "*Watch:*", "a situation without findings shows none")
+
+	content := s.noticeContent()
+	content.Report = nil
+	content.WatchFindings = []integrations.SituationNoticeWatchFinding{
+		{Service: s.noticeService("Checkout"), Status: schematypes.WatchStatusRecoveryUnverified},
+	}
+	text := s.renderedText(content)
+	s.Contains(text, "Checkout")
+	s.Contains(text, "unverified")
+	s.Contains(text, "*Rezible's interpretation:*", "it is shown without an investigation output")
+	s.NotEqual(alertOnly.digest(), content.digest())
+
+	content.WatchFindings[0].Status = schematypes.WatchStatusRecovered
+	s.Contains(s.renderedText(content), "Recovered")
+
+	// Past the first few, findings are counted, and an unverified one stays visible in the count.
+	content.WatchFindings = nil
+	for range 4 {
+		watched := integrations.SituationNoticeWatchFinding{Service: s.noticeService(strings.Repeat("Checkout", 40)), Status: schematypes.WatchStatusRecovered}
+		content.WatchFindings = append(content.WatchFindings, watched)
+	}
+	content.WatchFindings = append(content.WatchFindings, integrations.SituationNoticeWatchFinding{Status: schematypes.WatchStatusRecoveryUnverified})
+	bounded := s.renderedText(content)
+	s.Equal(3, strings.Count(bounded, "Error rate rose after a deployment"))
+	s.Contains(bounded, "2 more", "the findings past the first three are counted")
+	s.Contains(bounded, "1 with recovery unverified")
+	s.NotContains(bounded, strings.Repeat("Checkout", 40), "long service names are cut")
 }

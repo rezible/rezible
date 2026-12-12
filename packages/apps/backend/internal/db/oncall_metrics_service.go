@@ -98,11 +98,12 @@ func (s *OncallMetricsService) generateMetricsForShift(ctx context.Context, id u
 
 func (s *OncallMetricsService) GetShiftMetrics(ctx context.Context, shiftId uuid.UUID) (*ent.OncallShiftMetrics, error) {
 	metrics, metErr := s.queryShiftMetrics(ctx, shiftId)
-	if metErr == nil {
+	if metErr != nil {
+		if !ent.IsNotFound(metErr) {
+			return nil, fmt.Errorf("querying metrics: %w", metErr)
+		}
+	} else {
 		return metrics, nil
-	}
-	if !ent.IsNotFound(metErr) {
-		return nil, fmt.Errorf("querying metrics: %w", metErr)
 	}
 	generated, genErr := s.generateMetricsForShift(ctx, shiftId)
 	if genErr != nil {

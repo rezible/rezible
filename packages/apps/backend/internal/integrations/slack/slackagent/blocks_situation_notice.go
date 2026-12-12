@@ -10,6 +10,7 @@ import (
 
 	"github.com/slack-go/slack"
 
+	"github.com/rezible/rezible/ent/schema/schematypes"
 	sit "github.com/rezible/rezible/ent/situation"
 	slackintegration "github.com/rezible/rezible/internal/integrations/slack"
 	"github.com/rezible/rezible/pkg/environments"
@@ -31,7 +32,9 @@ const (
 	maxNoticeEnvironmentRunes = 100
 	// maxNoticeTitleRunes is Slack's limit on a header's text.
 	maxNoticeTitleRunes = 150
-	shortShaLength      = 7
+	// maxNoticeWatchFindings bounds the watch findings a notice lists; the rest are counted.
+	maxNoticeWatchFindings = 3
+	shortShaLength         = 7
 )
 
 // noticeContent is a notice's content, rendered as a Slack message.
@@ -110,12 +113,12 @@ func (c *noticeContent) deploymentText() string {
 	if deployment.Service != nil {
 		parts = append(parts, slackintegration.EscapeText(deployment.Service.State.DisplayName))
 	}
-	if deployment.Environment != nil {
+	if environment := deployment.Deployment.ChangePoint.Edges.Environment; environment != nil {
 		var segmentPath []string
 		if deployment.Segment != nil {
 			segmentPath = deployment.Segment.Path
 		}
-		envScope := environments.EnvironmentScopeLabel(deployment.Environment.DisplayName, segmentPath, deployment.Relation)
+		envScope := environments.EnvironmentScopeLabel(environment.DisplayName, segmentPath, deployment.Relation)
 		parts = append(parts, slackintegration.EscapeText(slackintegration.TruncateRunes(envScope, maxNoticeEnvironmentRunes)))
 	}
 	if deployment.Version != "" {
@@ -128,6 +131,49 @@ func (c *noticeContent) deploymentText() string {
 	}
 	parts = append(parts, slackintegration.SlackDate(deployment.DeployedAt))
 	return "Last deployment before it started: " + strings.Join(parts, " · ")
+}
+
+// watchText states the watch findings' recovery as stored, or nothing without findings. It lists the
+// first few and counts the rest, keeping how many of those have unverified recovery.
+func (c *noticeContent) watchText() string {
+	if len(c.WatchFindings) == 0 {
+		return ""
+	}
+	shown := c.WatchFindings[:min(len(c.WatchFindings), maxNoticeWatchFindings)]
+	lines := make([]string, len(shown), len(shown)+1)
+	for i, finding := range shown {
+		service := "A service"
+		if finding.Service != nil {
+			name := slackintegration.TruncateRunes(finding.Service.State.DisplayName, maxNoticeEnvironmentRunes)
+			service = slackintegration.EscapeText(name)
+		}
+		var recovery string
+		switch finding.Status {
+		case schematypes.WatchStatusRegression:
+			recovery = "Watching for recovery."
+		case schematypes.WatchStatusRecovered:
+			recovery = "Recovered: the error rate returned within tolerance."
+		case schematypes.WatchStatusRecoveryUnverified:
+			recovery = "Recovery unverified: the error rate was not seen to recover before the watch ended."
+		default:
+			recovery = "No longer confirmed after the deployment's timing was corrected."
+		}
+		lines[i] = fmt.Sprintf("Error rate rose after a deployment of %s. %s", service, recovery)
+	}
+	if hidden := c.WatchFindings[len(shown):]; len(hidden) > 0 {
+		more := fmt.Sprintf("And %d more", len(hidden))
+		unverified := 0
+		for _, finding := range hidden {
+			if finding.Status == schematypes.WatchStatusRecoveryUnverified {
+				unverified++
+			}
+		}
+		if unverified > 0 {
+			more += fmt.Sprintf(", %d with recovery unverified", unverified)
+		}
+		lines = append(lines, more+".")
+	}
+	return "*Watch:*\n" + strings.Join(lines, "\n")
 }
 
 // interpretationText shows the newest report published by a completed turn. Without one, it states what the
@@ -234,6 +280,9 @@ func (c *noticeContent) blocks() []slack.Block {
 	if c.Deployment != nil {
 		deploymentText := markdownText(c.deploymentText())
 		blocks = append(blocks, slack.NewSectionBlock(deploymentText, nil, nil))
+	}
+	if watch := c.watchText(); watch != "" {
+		blocks = append(blocks, slack.NewSectionBlock(markdownText(watch), nil, nil))
 	}
 	interpretation := markdownText(c.interpretationText())
 	blocks = append(blocks, slack.NewSectionBlock(interpretation, nil, nil))

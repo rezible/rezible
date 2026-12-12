@@ -99,12 +99,12 @@ func (s *KnowledgeGraphIngestionService) proposeIdentityConflicts(ctx context.Co
 // proposeSimilarServiceNames proposes a match between a service name new to the organization and every other
 // service's name that differs from it only by a generic term.
 func (s *KnowledgeGraphIngestionService) proposeSimilarServiceNames(ctx context.Context, ref rez.KnowledgeEntityRef, resolved *resolvedSubjectAlias, name string) error {
-	stem := projections.ServiceNameStem(name)
+	stem := knowledgegraph.ServiceNameStem(name)
 	if stem == "" {
 		return nil
 	}
 	forms := []string{stem}
-	for _, term := range projections.GenericServiceNameTerms {
+	for _, term := range knowledgegraph.GenericServiceNameTerms {
 		forms = append(forms, term+"-"+stem, stem+"-"+term)
 	}
 
@@ -122,7 +122,7 @@ func (s *KnowledgeGraphIngestionService) proposeSimilarServiceNames(ctx context.
 	}
 
 	for _, linkingAttribute := range similar {
-		reason, isSimilar := projections.SimilarServiceNames(name, linkingAttribute.Value)
+		reason, isSimilar := knowledgegraph.SimilarServiceNames(name, linkingAttribute.Value)
 		if !isSimilar {
 			continue
 		}
@@ -161,8 +161,8 @@ func (s *KnowledgeGraphIngestionService) createProposals(ctx context.Context, ev
 				SetEvidenceID(evidenceID))
 		}
 	}
-	createProposals := client.KnowledgeProposal.CreateBulk(builders...).
+	return client.KnowledgeProposal.CreateBulk(builders...).
 		OnConflict(knowledgeProposalUniqueColumns).
-		DoNothing()
-	return createProposals.Exec(ctx)
+		DoNothing().
+		Exec(ctx)
 }

@@ -68,9 +68,20 @@ function buildLargeFixture(): FixtureGraph {
 		}
 	};
 
-	add({ id: "acct-commerce-prod", category: "infrastructure", kind: "cloud_account", name: "commerce-prod" });
+	add({
+		id: "acct-commerce-prod",
+		category: "infrastructure",
+		kind: "cloud_account",
+		name: "commerce-prod",
+	});
 	for (const { id, name } of CLUSTERS) {
-		add({ id, category: "infrastructure", kind: "kubernetes_cluster", name, parentId: "acct-commerce-prod" });
+		add({
+			id,
+			category: "infrastructure",
+			kind: "kubernetes_cluster",
+			name,
+			parentId: "acct-commerce-prod",
+		});
 	}
 
 	LANDSCAPES.forEach((name) => {

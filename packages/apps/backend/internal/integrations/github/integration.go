@@ -9,6 +9,7 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/pkg/integrations"
 )
 
 const (
@@ -21,17 +22,26 @@ const (
 
 type Integration struct {
 	cfg            rez.IntegrationsConfigGithub
+	events         rez.ProviderEventPipelineService
+	installations  rez.IntegrationInstallationLookup
 	webhookHandler http.Handler
+	// newClient makes an installation's API client.
+	newClient func(ii *InstalledIntegration) (*githubClient, error)
 }
 
-func MakeIntegration(cfg rez.Config, events rez.ProviderEventPipelineService, installations rez.IntegrationInstallationLookup) (*Integration, error) {
+func MakeIntegration(cfg rez.Config, events rez.ProviderEventPipelineService, installations rez.IntegrationInstallationLookup, js rez.JobService) (*Integration, error) {
 	i := &Integration{
 		cfg:            cfg.Integrations.Github,
+		events:         events,
+		installations:  installations,
 		webhookHandler: http.NotFoundHandler(),
+	}
+	i.newClient = func(ii *InstalledIntegration) (*githubClient, error) {
+		return newAppClient(i.cfg, ii)
 	}
 
 	if i.cfg.Enabled {
-		i.webhookHandler = newWebhookHandler(i.cfg.WebhookSecret, events, installations)
+		i.webhookHandler = newWebhookHandler(i.cfg.WebhookSecret, events, installations, js)
 	}
 
 	return i, nil
@@ -103,7 +113,8 @@ func (i *Integration) decodeValidateInstallationConfig(raw []byte) (*Installatio
 }
 
 func (i *Integration) ValidateUserSettings(settings []byte) error {
-	return nil
+	_, decodeErr := integrations.DecodeUserSettings[struct{}](settings, integrations.SubmittedSettings)
+	return decodeErr
 }
 
 func (i *Integration) GetInstalledIntegration(intg *ent.Integration) (rez.InstalledIntegration, error) {
@@ -112,8 +123,9 @@ func (i *Integration) GetInstalledIntegration(intg *ent.Integration) (rez.Instal
 
 // InstalledIntegration wraps an *ent.Integration for a specific tenant installation.
 type InstalledIntegration struct {
-	intg   *ent.Integration
-	config *InstallationConfig
+	intg        *ent.Integration
+	config      *InstallationConfig
+	integration *Integration
 }
 
 func (i *Integration) newInstalledIntegration(intg *ent.Integration) (*InstalledIntegration, error) {
@@ -121,7 +133,7 @@ func (i *Integration) newInstalledIntegration(intg *ent.Integration) (*Installed
 	if cfgErr != nil {
 		return nil, fmt.Errorf("validate config: %w", cfgErr)
 	}
-	return &InstalledIntegration{intg: intg, config: cfg}, nil
+	return &InstalledIntegration{intg: intg, config: cfg, integration: i}, nil
 }
 
 func (ii *InstalledIntegration) Integration() *ent.Integration {
@@ -133,5 +145,5 @@ func (ii *InstalledIntegration) Config() rez.IntegrationInstallationConfig {
 }
 
 func (ii *InstalledIntegration) Capabilities() []string {
-	return []string{"event_sync", "code_changes", "repositories"}
+	return ii.integration.Capabilities()
 }

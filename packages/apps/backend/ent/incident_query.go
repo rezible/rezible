@@ -16,6 +16,7 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/incident"
+	"github.com/rezible/rezible/ent/incidentchange"
 	"github.com/rezible/rezible/ent/incidentdebrief"
 	"github.com/rezible/rezible/ent/incidentfieldoption"
 	"github.com/rezible/rezible/ent/incidentimpact"
@@ -29,6 +30,7 @@ import (
 	"github.com/rezible/rezible/ent/predicate"
 	"github.com/rezible/rezible/ent/retrospective"
 	"github.com/rezible/rezible/ent/situation"
+	"github.com/rezible/rezible/ent/systemanalysis"
 	"github.com/rezible/rezible/ent/tenant"
 	"github.com/rezible/rezible/ent/user"
 	"github.com/rezible/rezible/ent/videoconference"
@@ -45,6 +47,8 @@ type IncidentQuery struct {
 	withSeverity         *IncidentSeverityQuery
 	withType             *IncidentTypeQuery
 	withDeclaredBy       *UserQuery
+	withSystemAnalysis   *SystemAnalysisQuery
+	withChanges          *IncidentChangeQuery
 	withMilestones       *IncidentMilestoneQuery
 	withRetrospective    *RetrospectiveQuery
 	withRoleAssignments  *IncidentRoleAssignmentQuery
@@ -187,6 +191,56 @@ func (_q *IncidentQuery) QueryDeclaredBy() *UserQuery {
 		schemaConfig := _q.schemaConfig
 		step.To.Schema = schemaConfig.User
 		step.Edge.Schema = schemaConfig.Incident
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QuerySystemAnalysis chains the current query on the "system_analysis" edge.
+func (_q *IncidentQuery) QuerySystemAnalysis() *SystemAnalysisQuery {
+	query := (&SystemAnalysisClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(incident.Table, incident.FieldID, selector),
+			sqlgraph.To(systemanalysis.Table, systemanalysis.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, true, incident.SystemAnalysisTable, incident.SystemAnalysisColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.SystemAnalysis
+		step.Edge.Schema = schemaConfig.Incident
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryChanges chains the current query on the "changes" edge.
+func (_q *IncidentQuery) QueryChanges() *IncidentChangeQuery {
+	query := (&IncidentChangeClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(incident.Table, incident.FieldID, selector),
+			sqlgraph.To(incidentchange.Table, incidentchange.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, incident.ChangesTable, incident.ChangesColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.IncidentChange
+		step.Edge.Schema = schemaConfig.IncidentChange
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
 	}
@@ -664,6 +718,8 @@ func (_q *IncidentQuery) Clone() *IncidentQuery {
 		withSeverity:         _q.withSeverity.Clone(),
 		withType:             _q.withType.Clone(),
 		withDeclaredBy:       _q.withDeclaredBy.Clone(),
+		withSystemAnalysis:   _q.withSystemAnalysis.Clone(),
+		withChanges:          _q.withChanges.Clone(),
 		withMilestones:       _q.withMilestones.Clone(),
 		withRetrospective:    _q.withRetrospective.Clone(),
 		withRoleAssignments:  _q.withRoleAssignments.Clone(),
@@ -723,6 +779,28 @@ func (_q *IncidentQuery) WithDeclaredBy(opts ...func(*UserQuery)) *IncidentQuery
 		opt(query)
 	}
 	_q.withDeclaredBy = query
+	return _q
+}
+
+// WithSystemAnalysis tells the query-builder to eager-load the nodes that are connected to
+// the "system_analysis" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *IncidentQuery) WithSystemAnalysis(opts ...func(*SystemAnalysisQuery)) *IncidentQuery {
+	query := (&SystemAnalysisClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withSystemAnalysis = query
+	return _q
+}
+
+// WithChanges tells the query-builder to eager-load the nodes that are connected to
+// the "changes" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *IncidentQuery) WithChanges(opts ...func(*IncidentChangeQuery)) *IncidentQuery {
+	query := (&IncidentChangeClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withChanges = query
 	return _q
 }
 
@@ -931,11 +1009,13 @@ func (_q *IncidentQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Inc
 	var (
 		nodes       = []*Incident{}
 		_spec       = _q.querySpec()
-		loadedTypes = [15]bool{
+		loadedTypes = [17]bool{
 			_q.withTenant != nil,
 			_q.withSeverity != nil,
 			_q.withType != nil,
 			_q.withDeclaredBy != nil,
+			_q.withSystemAnalysis != nil,
+			_q.withChanges != nil,
 			_q.withMilestones != nil,
 			_q.withRetrospective != nil,
 			_q.withRoleAssignments != nil,
@@ -993,6 +1073,19 @@ func (_q *IncidentQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Inc
 	if query := _q.withDeclaredBy; query != nil {
 		if err := _q.loadDeclaredBy(ctx, query, nodes, nil,
 			func(n *Incident, e *User) { n.Edges.DeclaredBy = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withSystemAnalysis; query != nil {
+		if err := _q.loadSystemAnalysis(ctx, query, nodes, nil,
+			func(n *Incident, e *SystemAnalysis) { n.Edges.SystemAnalysis = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withChanges; query != nil {
+		if err := _q.loadChanges(ctx, query, nodes,
+			func(n *Incident) { n.Edges.Changes = []*IncidentChange{} },
+			func(n *Incident, e *IncidentChange) { n.Edges.Changes = append(n.Edges.Changes, e) }); err != nil {
 			return nil, err
 		}
 	}
@@ -1201,6 +1294,65 @@ func (_q *IncidentQuery) loadDeclaredBy(ctx context.Context, query *UserQuery, n
 		for i := range nodes {
 			assign(nodes[i], n)
 		}
+	}
+	return nil
+}
+func (_q *IncidentQuery) loadSystemAnalysis(ctx context.Context, query *SystemAnalysisQuery, nodes []*Incident, init func(*Incident), assign func(*Incident, *SystemAnalysis)) error {
+	ids := make([]uuid.UUID, 0, len(nodes))
+	nodeids := make(map[uuid.UUID][]*Incident)
+	for i := range nodes {
+		fk := nodes[i].SystemAnalysisID
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(systemanalysis.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "system_analysis_id" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
+func (_q *IncidentQuery) loadChanges(ctx context.Context, query *IncidentChangeQuery, nodes []*Incident, init func(*Incident), assign func(*Incident, *IncidentChange)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*Incident)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(incidentchange.FieldIncidentID)
+	}
+	query.Where(predicate.IncidentChange(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(incident.ChangesColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.IncidentID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "incident_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
 	}
 	return nil
 }
@@ -1704,6 +1856,9 @@ func (_q *IncidentQuery) querySpec() *sqlgraph.QuerySpec {
 		}
 		if _q.withDeclaredBy != nil {
 			_spec.Node.AddColumnOnce(incident.FieldDeclaredByID)
+		}
+		if _q.withSystemAnalysis != nil {
+			_spec.Node.AddColumnOnce(incident.FieldSystemAnalysisID)
 		}
 	}
 	if ps := _q.predicates; len(ps) > 0 {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	wcr "github.com/rezible/rezible/ent/watchcheckresult"
 	"maps"
 	"slices"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"github.com/rezible/rezible/pkg/knowledgegraph"
 	"github.com/rezible/rezible/pkg/projections"
 	"github.com/rezible/rezible/pkg/situations"
+	"github.com/rezible/rezible/pkg/watches"
 
 	"github.com/rezible/rezible/ent"
 	agtm "github.com/rezible/rezible/ent/agentmessage"
@@ -226,6 +228,13 @@ func (i *investigationInvocation) introduceSituation(ctx context.Context, change
 		if observation.Source != nil && observation.Source.EntityID != nil {
 			introducedObservation.Ref = i.formatRef(*observation.Source.EntityID)
 		}
+		if observation.Ref.Kind() == schematypes.SituationObservationKindWatchFinding {
+			watch, watchErr := i.introduceWatch(ctx, observation.Ref)
+			if watchErr != nil {
+				return nil, watchErr
+			}
+			introducedObservation.Watch = watch
+		}
 		introduced.Observations = append(introduced.Observations, introducedObservation)
 	}
 
@@ -271,6 +280,78 @@ func (i *investigationInvocation) introduceSituation(ctx context.Context, change
 		}
 		introduced.Entities = append(introduced.Entities, introducedEntity)
 	}
+	return introduced, nil
+}
+
+// introducedWatchRecoveryBuckets is the most recovery buckets of a watch introduced.
+const introducedWatchRecoveryBuckets = 24
+
+// introduceWatch introduces the watch of a watch finding: its baseline rate and reads, and its evaluation
+// and newest recovery buckets, each assessed one with the read it came from. Assessed buckets were read
+// successfully, so their reads can be cited through the situation's finding.
+func (i *investigationInvocation) introduceWatch(ctx context.Context, ref rez.SituationObservationRef) (*rezai.InvestigationWatch, error) {
+	observations, loadErr := i.situations.LoadObservations(ctx, []rez.SituationObservationRef{ref}, rez.LoadSituationObservationsOptions{})
+	if loadErr != nil {
+		return nil, fmt.Errorf("load watch finding: %w", loadErr)
+	}
+	facts := observations[ref].WatchFinding
+	if facts == nil {
+		return nil, nil
+	}
+	detail, detailErr := i.watches.GetWatch(ctx, facts.WatchID)
+	if detailErr != nil {
+		return nil, fmt.Errorf("get watch: %w", detailErr)
+	}
+	watch := detail.Watch
+	introduced := &rezai.InvestigationWatch{
+		DeploymentAt:      watch.EvalStart.UTC(),
+		BaselineErrorRate: facts.BaselineErrorRate,
+		BaselineReadRefs:  []string{},
+		ConfirmedAt:       facts.ConfirmedAt.UTC(),
+		Status:            string(facts.Status),
+		Buckets:           []rezai.InvestigationWatchCheckResult{},
+	}
+	var recovery []rezai.InvestigationWatchCheckResult
+	judged := watches.JudgeErrorRatio(watch.Check.Thresholds(), watch.EvalEnd, watch.Edges.CheckResults)
+	for index, bucket := range judged.Results {
+		judgment := judged.Judgments[index]
+		readRef := ""
+		if judgment.Status.Assessed() && bucket.ProviderReadID != nil {
+			readRef = i.formatRef(*bucket.ProviderReadID)
+		}
+		if bucket.Phase == wcr.PhaseBaseline {
+			if readRef != "" && !slices.Contains(introduced.BaselineReadRefs, readRef) {
+				introduced.BaselineReadRefs = append(introduced.BaselineReadRefs, readRef)
+			}
+			continue
+		}
+		// An evaluation bucket past the final end, read before an earlier finish was known, is not evidence.
+		if !judgment.InWindow {
+			continue
+		}
+		introducedBucket := rezai.InvestigationWatchCheckResult{
+			Phase:           string(bucket.Phase),
+			Start:           bucket.BucketStart.UTC(),
+			Status:          string(judgment.Status),
+			Reason:          string(judgment.Reason),
+			ProviderReadRef: readRef,
+		}
+		if values := watches.ErrorRatioValues(bucket); values != nil {
+			introducedBucket.Requests = &values.Requests
+			introducedBucket.Errors = &values.Errors
+			introducedBucket.ErrorRate = values.ErrorRate
+		}
+		if bucket.Phase == wcr.PhaseRecovery {
+			recovery = append(recovery, introducedBucket)
+			continue
+		}
+		introduced.Buckets = append(introduced.Buckets, introducedBucket)
+	}
+	if len(recovery) > introducedWatchRecoveryBuckets {
+		recovery = recovery[len(recovery)-introducedWatchRecoveryBuckets:]
+		introduced.BucketsCut = true
+	}
+	introduced.Buckets = append(introduced.Buckets, recovery...)
 	return introduced, nil
 }
 
@@ -396,6 +477,7 @@ func (i *investigationInvocation) makeTools() []ai.Tool {
 		makeDefinedTool(rezai.ReadInvestigationOutputTool, i.readOutput),
 		makeDefinedTool(rezai.ListServicesTool, i.listServices),
 		makeDefinedTool(rezai.ListChangesTool, i.listChanges),
+		makeDefinedTool(rezai.RecallOperationalMemoryTool, i.recallOperationalMemory),
 		makeDefinedTool(rezai.SearchLogsTool, i.searchLogs),
 		makeDefinedTool(rezai.CountLogsTool, i.countLogs),
 		makeDefinedTool(rezai.PublishInvestigationReportTool, i.publishReport),
@@ -418,8 +500,10 @@ func (i *investigationInvocation) checkHasAssignedQuestion(ctx context.Context) 
 		inv.ID(i.investigationID),
 		inv.HasUserInputsWith(invui.AgentTurnID(i.turnID)),
 	)
-	if lookupErr != nil && !ent.IsNotFound(lookupErr) {
-		return false, fmt.Errorf("check assigned investigation question: %w", lookupErr)
+	if lookupErr != nil {
+		if !ent.IsNotFound(lookupErr) {
+			return false, fmt.Errorf("check assigned investigation question: %w", lookupErr)
+		}
 	}
 	return lookupErr == nil, nil
 }
@@ -517,6 +601,14 @@ func (i *investigationInvocation) readEntity(ctx context.Context, input rezai.Re
 		}
 		lines = append(lines, line)
 	}
+	// Learnings are the entity's, not its relationships', so only the first page lists them.
+	if page.Page == 1 {
+		learningLines, learningsErr := i.renderEntityLearnings(ctx, entity.ID)
+		if learningsErr != nil {
+			return nil, learningsErr
+		}
+		lines = append(lines, learningLines...)
+	}
 	countLine, countErr := i.renderRecentChangesCount(ctx, entity, now)
 	if countErr != nil {
 		return nil, countErr
@@ -531,35 +623,50 @@ func (i *investigationInvocation) readEntity(ctx context.Context, input rezai.Re
 // readEntityChangesLimit is how many recent change points read_entity counts before it shows the count as cut.
 const readEntityChangesLimit = 20
 
-// renderRecentChangesCount counts a service's deployments, or a repository's merges into any branch, in the
-// last seven days up to now, so a future-dated change is not counted. Other entities have no count.
+// renderRecentChangesCount counts a service's deployments, or a repository's merged proposals, in the last seven
+// days up to now, so a future-dated change is not counted. Other entities have no count.
 func (i *investigationInvocation) renderRecentChangesCount(ctx context.Context, entity *ent.KnowledgeEntity, now time.Time) (string, error) {
-	params := rez.ListChangePointsParams{
-		EntityID:      entity.ID,
-		From:          now.Add(-7 * 24 * time.Hour),
-		FromInclusive: true,
-		To:            now,
-		ToInclusive:   true,
-		Limit:         readEntityChangesLimit,
-	}
-	label := ""
+	from := now.Add(-7 * 24 * time.Hour)
+	label, count, cut := "", 0, false
 	switch {
 	case knowledgegraph.IsService(entity.Category, entity.Kind):
-		params.Kind, params.Roles, label = projections.KindDeployment, []string{projections.AssertionDeploymentService}, "deployments_7d"
+		label = "deployments_7d"
+		params := rez.ListChangePointsParams{
+			EntityID:      entity.ID,
+			Kind:          projections.KindDeployment,
+			Roles:         []string{projections.RoleChangedSubject},
+			From:          from,
+			FromInclusive: true,
+			To:            now,
+			ToInclusive:   true,
+			Limit:         readEntityChangesLimit,
+		}
+		points, listErr := i.changePoints.ListChangePoints(ctx, params)
+		if listErr != nil {
+			return "", fmt.Errorf("count %s: %w", label, listErr)
+		}
+		count, cut = len(points.ChangePoints), points.Cut
 	case entity.Category == kne.CategoryCode && entity.Kind == knowledgegraph.EntityKindRepository:
-		params.Kind, params.Roles, label = projections.KindCodeChange, []string{projections.AssertionChangeRepository}, "merged_changes_7d"
+		label = "merged_changes_7d"
+		params := rez.CountMergedProposalsParams{
+			RepositoryEntityID: entity.ID,
+			From:               from,
+			To:                 now,
+			Limit:              readEntityChangesLimit,
+		}
+		merged, more, countErr := i.changes.CountMergedProposals(ctx, params)
+		if countErr != nil {
+			return "", fmt.Errorf("count %s: %w", label, countErr)
+		}
+		count, cut = merged, more
 	default:
 		return "", nil
 	}
-	points, listErr := i.changePoints.ListChangePoints(ctx, params)
-	if listErr != nil {
-		return "", fmt.Errorf("count %s: %w", label, listErr)
+	suffix := ""
+	if cut {
+		suffix = "+"
 	}
-	cut := ""
-	if points.Cut {
-		cut = "+"
-	}
-	return fmt.Sprintf("%s=%d%s (use list_changes)", label, len(points.ChangePoints), cut), nil
+	return fmt.Sprintf("%s=%d%s (use list_changes)", label, count, suffix), nil
 }
 
 // addEvidenceSummary adds one alias's evidence to a subject's, which may span several aliases.
@@ -913,19 +1020,12 @@ func (i *investigationInvocation) renderStructure(ctx context.Context, entity *e
 		lines = append(lines, "ancestors="+strings.Join(names, " > "))
 	}
 	if claim := entity.ParentClaim(); claim != nil {
-		providers := make([]string, len(claim.Edges.Aliases))
-		for index, alias := range claim.Edges.Aliases {
-			providers[index] = alias.Provider
-		}
-		lines = append(lines, fmt.Sprintf("parent_claim %s providers=%s", i.formatRef(claim.ID), strings.Join(providers, ",")))
+		lines = append(lines, fmt.Sprintf("parent_claim %s providers=%s", i.formatRef(claim.ID),
+			strings.Join(knowledgegraph.ClaimProviders(claim), ",")))
 	}
 	for _, claim := range claims[entityID] {
-		providers := make([]string, len(claim.Edges.Aliases))
-		for index, alias := range claim.Edges.Aliases {
-			providers[index] = alias.Provider
-		}
 		lines = append(lines, fmt.Sprintf("other_parent_claim %s providers=%s",
-			i.renderEntityName(claim.Edges.SourceEntity), strings.Join(providers, ",")))
+			i.renderEntityName(claim.Edges.SourceEntity), strings.Join(knowledgegraph.ClaimProviders(claim), ",")))
 	}
 	return lines, nil
 }

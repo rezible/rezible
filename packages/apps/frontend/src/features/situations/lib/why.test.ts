@@ -45,6 +45,29 @@ test("a candidate with a judgment shows the last assessment and keeps checking",
 	]);
 });
 
+test("a watch reason shows when the judgment recorded it", () => {
+	const watchJudgment = judgment({
+		outcome: "raise",
+		decision: "raise",
+		reasons: [
+			{
+				reason: "watch_finding",
+				met: true,
+				hard: true,
+				detail: "o1: a watch confirmed a regression.",
+			},
+		],
+		citedReasons: ["watch_finding"],
+		judge: "rules",
+	});
+	const why = whyPanelState(situation({ stage: "raised", raisedAt, latestJudgment: watchJudgment }));
+	if (why.kind !== "assessed") {
+		throw new Error(why.kind);
+	}
+	const watch = why.assessment.reasons.find((reason) => reason.key === "watch_finding");
+	expect(watch).toMatchObject({ label: "Watch", met: true, cited: true });
+});
+
 test("an automatic raise shows the recorded decision", () => {
 	const why = whyPanelState(
 		situation({

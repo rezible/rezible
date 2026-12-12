@@ -1,6 +1,7 @@
 package oidc
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -8,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -27,6 +29,7 @@ const (
 type oidcHandler struct {
 	oidcIssuer          string
 	authStateCookiePath string
+	apiPath             string
 	multiTenant         bool
 
 	codec *cookieCodec
@@ -76,10 +79,16 @@ func newOidcHandler(cfg rez.Config) (*oidcHandler, error) {
 		RedirectURL:  oauthRedirectUrl,
 	}
 
+	apiPath := strings.TrimRight(strings.ToLower(cfg.App.FrontendApiPath), "/")
+	if apiPath == "" {
+		apiPath = "/api"
+	}
+
 	return &oidcHandler{
 		codec:           codec,
 		oauthCfg:        oauthCfg,
 		oidcIssuer:      cfg.HttpServer.Auth.Oidc.Issuer,
+		apiPath:         apiPath,
 		multiTenant:     multiTenant,
 		accessTokenCfg:  &oidc.Config{ClientID: accessTokenAudience},
 		idTokenCfg:      &oidc.Config{ClientID: oauthCfg.ClientID},
@@ -121,21 +130,16 @@ func createRandomValue() string {
 var authFlowWindow = 10 * time.Minute
 
 func (h *oidcHandler) createAuthRedirect(w http.ResponseWriter, r *http.Request) (string, error) {
+	returnTo, returnErr := h.validateReturnTo(r.URL.Query().Get("return_to"))
+	if returnErr != nil {
+		return "", returnErr
+	}
 	if cfgErr := h.ensureProvider(r.Context()); cfgErr != nil {
 		return "", cfgErr
 	}
 
 	state := createRandomValue()
 	nonce := createRandomValue()
-
-	q := r.URL.Query()
-	returnTo := q.Get("return_to")
-	if returnTo == "" {
-		returnTo = "/"
-	}
-	if !strings.HasPrefix(returnTo, "/") || strings.HasPrefix(returnTo, "//") {
-		return "", fmt.Errorf("invalid return_to")
-	}
 
 	verifier := oauth2.GenerateVerifier()
 	vs := &AuthFlowState{
@@ -158,6 +162,54 @@ func (h *oidcHandler) createAuthRedirect(w http.ResponseWriter, r *http.Request)
 	}
 	opts = append(opts, h.resourceOptions...)
 	return h.oauthCfg.AuthCodeURL(state, opts...), nil
+}
+
+// validateReturnTo accepts an empty return path as "/" and ensures a non-empty return path stays within the
+// application, rejecting control characters, backslashes, ambiguous path separators or dot segments, external
+// origins, and internal API or login destinations.
+func (h *oidcHandler) validateReturnTo(raw string) (string, error) {
+	if raw == "" {
+		return "/", nil
+	}
+	for index := 0; index < len(raw); index++ {
+		ch := raw[index]
+		if ch < 0x20 || ch == 0x7f || ch == '\\' {
+			return "", fmt.Errorf("invalid return_to")
+		}
+	}
+	if !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") {
+		return "", fmt.Errorf("invalid return_to")
+	}
+	parsed, parseErr := url.Parse(raw)
+	if parseErr != nil || parsed.Scheme != "" || parsed.Host != "" || parsed.User != nil || parsed.Opaque != "" {
+		return "", fmt.Errorf("invalid return_to")
+	}
+	rawPath := raw
+	if queryOrFragment := strings.IndexAny(rawPath, "?#"); queryOrFragment >= 0 {
+		rawPath = rawPath[:queryOrFragment]
+	}
+	lowerRawPath := strings.ToLower(rawPath)
+	if strings.Contains(rawPath, "//") || strings.Contains(lowerRawPath, "%2f") || strings.Contains(lowerRawPath, "%5c") {
+		return "", fmt.Errorf("invalid return_to")
+	}
+	if !strings.HasPrefix(parsed.Path, "/") || strings.Contains(parsed.Path, "//") {
+		return "", fmt.Errorf("invalid return_to")
+	}
+	for segment := range strings.SplitSeq(parsed.Path, "/") {
+		if segment == "." || segment == ".." {
+			return "", fmt.Errorf("invalid return_to")
+		}
+	}
+	lowerPath := strings.ToLower(parsed.Path)
+	apiPrefix := cmp.Or(h.apiPath, "/api")
+	if matchesPathPrefix(lowerPath, apiPrefix) || matchesPathPrefix(lowerPath, "/login") {
+		return "", fmt.Errorf("invalid return_to")
+	}
+	return raw, nil
+}
+
+func matchesPathPrefix(path, prefix string) bool {
+	return path == prefix || strings.HasPrefix(path, prefix+"/")
 }
 
 type callbackExchangeResult struct {

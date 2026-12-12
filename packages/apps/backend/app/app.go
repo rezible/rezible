@@ -169,13 +169,18 @@ func (a *Application) RunLifecycle(ctx context.Context, svcs ...rez.LifecycleSer
 	return a.runLifecycleServices(ctx, append(a.invokeBaseLifecycleServices(), svcs...))
 }
 
+// lifecycleServiceProvider is an integration that runs a lifecycle service.
+type lifecycleServiceProvider interface {
+	LifecycleService() rez.LifecycleService
+}
+
 func (a *Application) invokeBaseLifecycleServices() []rez.LifecycleService {
 	svcs := []rez.LifecycleService{
 		a.mustInvoke[*watermill.MessageQueue](),
 		a.mustInvoke[*river.JobService](),
 	}
 	ir := a.mustInvoke[*integrations.Registry]()
-	for _, intg := range ir.All[rez.LifecycleServiceProvider]() {
+	for _, intg := range ir.All[lifecycleServiceProvider]() {
 		if ls := intg.LifecycleService(); ls != nil {
 			svcs = append(svcs, ls)
 		}

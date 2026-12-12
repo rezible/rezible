@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,6 +23,7 @@ var (
 	errIncidentManagementOff = errs.New(errs.CodeConflict, "Incident management is off for this organization.")
 	errIncidentResolved      = errs.New(errs.CodeConflict, "This incident is resolved. Its response can't change.")
 	errResolutionNotLatest   = errs.New(errs.CodeConflict, "The resolution can't be before an impact or mitigation.")
+	errResolutionMoved       = errs.New(errs.CodeConflict, "A recorded resolution can't be moved.")
 )
 
 // IncidentManagementService runs incident response: declaring, milestones and roles. Every write checks that
@@ -33,9 +35,10 @@ type IncidentManagementService struct {
 	situations     rez.SituationService
 	retrospectives rez.RetrospectiveService
 	details        rez.IncidentDetailsService
+	analyses       rez.SystemAnalysisService
 }
 
-func NewIncidentManagementService(db rez.Database, msgs rez.MessageQueue, orgs rez.OrganizationService, situations rez.SituationService, retrospectives rez.RetrospectiveService, details rez.IncidentDetailsService) (*IncidentManagementService, error) {
+func NewIncidentManagementService(db rez.Database, msgs rez.MessageQueue, orgs rez.OrganizationService, situations rez.SituationService, retrospectives rez.RetrospectiveService, details rez.IncidentDetailsService, analyses rez.SystemAnalysisService) (*IncidentManagementService, error) {
 	svc := &IncidentManagementService{
 		db:             db,
 		msgs:           msgs,
@@ -43,6 +46,7 @@ func NewIncidentManagementService(db rez.Database, msgs rez.MessageQueue, orgs r
 		situations:     situations,
 		retrospectives: retrospectives,
 		details:        details,
+		analyses:       analyses,
 	}
 	return svc, nil
 }
@@ -58,6 +62,9 @@ func (s *IncidentManagementService) checkEnabled(ctx context.Context) error {
 	return nil
 }
 
+// Declare declares the incident with its analysis and links its situations. Declared without one, the incident
+// gets a situation created for it from a report of the incident by the declarer, raised with its investigation
+// started, so every declared incident is investigated through a situation.
 func (s *IncidentManagementService) Declare(ctx context.Context, params rez.DeclareIncidentParams) (*ent.Incident, error) {
 	title := strings.TrimSpace(params.Title)
 	if title == "" {
@@ -83,8 +90,13 @@ func (s *IncidentManagementService) Declare(ctx context.Context, params rez.Decl
 		if numberErr != nil {
 			return uuid.Nil, fmt.Errorf("allocate incident number: %w", numberErr)
 		}
+		analysis, analysisErr := tx.SystemAnalysis.Create().Save(ctx)
+		if analysisErr != nil {
+			return uuid.Nil, fmt.Errorf("create incident analysis: %w", analysisErr)
+		}
 		create := tx.Incident.Create().
 			SetNumber(number).
+			SetSystemAnalysisID(analysis.ID).
 			SetTitle(title).
 			SetSummary(params.Summary).
 			SetNillableSeverityID(params.SeverityID).
@@ -98,7 +110,22 @@ func (s *IncidentManagementService) Declare(ctx context.Context, params rez.Decl
 			return uuid.Nil, fmt.Errorf("create incident: %w", createErr)
 		}
 
-		links := rez.IncidentSituationLinkChanges{Added: params.SituationIDs}
+		situationIDs := params.SituationIDs
+		if len(situationIDs) == 0 {
+			reportParams := rez.ReportSituationParams{
+				Title:              title,
+				Description:        params.Summary,
+				EnvironmentID:      params.EnvironmentID,
+				ServiceEntityID:    params.ServiceEntityID,
+				DeclaredIncidentID: &created.ID,
+			}
+			reported, reportErr := s.situations.ReportSituation(ctx, reportParams)
+			if reportErr != nil {
+				return uuid.Nil, reportErr
+			}
+			situationIDs = []uuid.UUID{reported.ID}
+		}
+		links := rez.IncidentSituationLinkChanges{Added: situationIDs}
 		if syncErr := s.situations.SyncIncidentLinks(ctx, created.ID, links); syncErr != nil {
 			return uuid.Nil, fmt.Errorf("link incident situations: %w", syncErr)
 		}
@@ -215,55 +242,78 @@ func (s *IncidentManagementService) lockIncidentMilestones(ctx context.Context, 
 	return milestones, nil
 }
 
-// checkMilestoneChange rejects a change to a resolved incident's response, and an impact or mitigation dated
-// after the resolution.
+// checkMilestoneChange keeps recorded resolutions where they are, and keeps a resolution after the impacts and
+// mitigations it resolves. A resolved incident's response changes only by an impact recorded after its
+// resolution, which reopens it.
 func (s *IncidentManagementService) checkMilestoneChange(before, after ent.IncidentMilestones) error {
-	if resolution := before.GetLatest(im.KindResolution); resolution != nil {
-		resolutions := 0
-		for _, milestone := range after {
-			if milestone.Kind == im.KindResolution {
-				resolutions++
-			}
-		}
-		if resolutions > 1 || !after.GetLatest(im.KindResolution).Timestamp.Equal(resolution.Timestamp) {
-			return errIncidentResolved
+	stateBefore, _ := s.responseState(before)
+	stateAfter, _ := s.responseState(after)
+	timestampsBefore := make(map[uuid.UUID]time.Time, len(before))
+	for _, milestone := range before {
+		timestampsBefore[milestone.ID] = milestone.Timestamp
+	}
+	var added ent.IncidentMilestones
+	for _, milestone := range after {
+		at, existed := timestampsBefore[milestone.ID]
+		if !existed {
+			added = append(added, milestone)
+		} else if milestone.Kind == im.KindResolution && !milestone.Timestamp.Equal(at) {
+			return errResolutionMoved
 		}
 	}
-	if resolution := after.GetLatest(im.KindResolution); resolution != nil {
-		latest := after.GetLatest(im.KindImpact, im.KindMitigation)
-		if latest != nil && latest.Timestamp.After(resolution.Timestamp) {
+	addsResolution := slices.ContainsFunc(added, func(milestone *ent.IncidentMilestone) bool {
+		return milestone.Kind == im.KindResolution
+	})
+
+	if stateBefore != incident.ResponseStateResolved {
+		if addsResolution && stateAfter != incident.ResponseStateResolved {
 			return errResolutionNotLatest
 		}
+		return nil
+	}
+	if addsResolution {
+		return errIncidentResolved
+	}
+	reopens := len(added) == 1 && added[0].Kind == im.KindImpact
+	if stateAfter != incident.ResponseStateResolved && !reopens {
+		return errIncidentResolved
 	}
 	return nil
 }
 
-// afterMilestoneChange stores the incident's response state, creates the retrospective when the change
-// resolves the incident, and refreshes what is shown about its linked situations, open or closed. It lets the
-// linked situations re-evaluate, and publishes the milestone.
+// afterMilestoneChange stores the incident's response state, creates the retrospective on the first resolution,
+// closes the declared situation whenever the incident becomes resolved, and refreshes every linked situation,
+// open or closed, whenever it becomes resolved or reopens. It lets the linked situations re-evaluate, and
+// publishes the milestone.
 func (s *IncidentManagementService) afterMilestoneChange(ctx context.Context, before, after ent.IncidentMilestones, milestone *ent.IncidentMilestone, created bool) error {
 	state, resolvedAt := s.responseState(after)
 	update := s.db.Client(ctx).Incident.UpdateOneID(milestone.IncidentID).
-		SetResponseState(state).
-		SetNillableResolvedAt(resolvedAt)
+		SetResponseState(state)
+	if resolvedAt == nil {
+		update.ClearResolvedAt()
+	} else {
+		update.SetResolvedAt(*resolvedAt)
+	}
 	if updateErr := update.Exec(ctx); updateErr != nil {
 		return fmt.Errorf("update incident response state: %w", updateErr)
 	}
-	if state == incident.ResponseStateResolved && before.GetLatest(im.KindResolution) == nil {
-		if _, retroErr := s.retrospectives.CreateForIncident(ctx, milestone.IncidentID); retroErr != nil {
-			return fmt.Errorf("create incident retrospective: %w", retroErr)
-		}
-		queryLinked := s.db.Client(ctx).Situation.Query().
-			Where(situation.HasIncidentsWith(incident.ID(milestone.IncidentID)))
-		linkedIDs, linkedErr := queryLinked.IDs(ctx)
-		if linkedErr != nil {
-			return fmt.Errorf("query incident situations: %w", linkedErr)
-		}
-		// Resolving lets closed situations show the resolution; evaluation may publish nothing for them.
-		for _, situationID := range linkedIDs {
-			if publishErr := s.msgs.Publish(ctx, rez.EventOnSituationUpdated{SituationID: situationID}); publishErr != nil {
-				return fmt.Errorf("publish situation update: %w", publishErr)
+	stateBefore, _ := s.responseState(before)
+	wasResolved := stateBefore == incident.ResponseStateResolved
+	isResolved := state == incident.ResponseStateResolved
+
+	if isResolved && !wasResolved {
+		if before.GetLatest(im.KindResolution) == nil {
+			if _, retroErr := s.retrospectives.CreateForIncident(ctx, milestone.IncidentID); retroErr != nil {
+				return fmt.Errorf("create incident retrospective: %w", retroErr)
 			}
+		}
+		if closeErr := s.situations.CloseDeclaredSituation(ctx, milestone.IncidentID); closeErr != nil {
+			return fmt.Errorf("close declared situation: %w", closeErr)
+		}
+	}
+	if isResolved != wasResolved {
+		if publishErr := s.republishLinkedSituations(ctx, milestone.IncidentID); publishErr != nil {
+			return publishErr
 		}
 	}
 	if syncErr := s.situations.SyncIncidentLinks(ctx, milestone.IncidentID, rez.IncidentSituationLinkChanges{}); syncErr != nil {
@@ -280,17 +330,69 @@ func (s *IncidentManagementService) afterMilestoneChange(ctx context.Context, be
 	return nil
 }
 
-// responseState is resolved once there is a resolution milestone, at its time. Otherwise the newest impact or
-// mitigation milestone decides: mitigated for a mitigation, started for an impact or when there is neither.
-func (s *IncidentManagementService) responseState(milestones ent.IncidentMilestones) (incident.ResponseState, *time.Time) {
-	if resolution := milestones.GetLatest(im.KindResolution); resolution != nil {
-		return incident.ResponseStateResolved, &resolution.Timestamp
+// republishLinkedSituations publishes an update for every situation linked to the incident, including closed
+// ones: a change of resolution lets closed situations show it; evaluation may publish nothing for them.
+func (s *IncidentManagementService) republishLinkedSituations(ctx context.Context, incidentID uuid.UUID) error {
+	queryLinked := s.db.Client(ctx).Situation.Query().
+		Where(situation.HasIncidentsWith(incident.ID(incidentID)))
+	linkedIDs, linkedErr := queryLinked.IDs(ctx)
+	if linkedErr != nil {
+		return fmt.Errorf("query incident situations: %w", linkedErr)
 	}
+	for _, situationID := range linkedIDs {
+		if publishErr := s.msgs.Publish(ctx, rez.EventOnSituationUpdated{SituationID: situationID}); publishErr != nil {
+			return fmt.Errorf("publish situation update: %w", publishErr)
+		}
+	}
+	return nil
+}
+
+// responseState is resolved at the newest resolution's time while no impact or mitigation is after it. Otherwise
+// the newest impact or mitigation decides: mitigated for a mitigation, started for an impact, which also reopens
+// a resolved incident, or when there is neither.
+func (s *IncidentManagementService) responseState(milestones ent.IncidentMilestones) (incident.ResponseState, *time.Time) {
 	latest := milestones.GetLatest(im.KindImpact, im.KindMitigation)
+	if resolution := milestones.GetLatest(im.KindResolution); resolution != nil {
+		if latest == nil || !latest.Timestamp.After(resolution.Timestamp) {
+			return incident.ResponseStateResolved, &resolution.Timestamp
+		}
+	}
 	if latest != nil && latest.Kind == im.KindMitigation {
 		return incident.ResponseStateMitigated, nil
 	}
 	return incident.ResponseStateStarted, nil
+}
+
+func (s *IncidentManagementService) RecordIncidentAction(ctx context.Context, incidentID uuid.UUID, params rez.RecordIncidentActionParams) (*ent.SystemAnalysisEntry, error) {
+	action, actionErr := newRecordedAction(ctx, params)
+	if actionErr != nil {
+		return nil, actionErr
+	}
+	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*ent.SystemAnalysisEntry, error) {
+		if enabledErr := s.checkEnabled(ctx); enabledErr != nil {
+			return nil, enabledErr
+		}
+		// The incident row lock makes a retry with the same reference wait for the first and return its entry.
+		lockIncident := tx.Incident.Query().
+			Where(incident.ID(incidentID)).
+			ForUpdate()
+		inc, lockErr := lockIncident.Only(ctx)
+		if lockErr != nil {
+			return nil, fmt.Errorf("lock incident: %w", lockErr)
+		}
+		retried, retryErr := action.retried(ctx, tx, inc.SystemAnalysisID)
+		if retryErr != nil || retried != nil {
+			return retried, retryErr
+		}
+		saved, saveErr := s.analyses.SetSystemAnalysisEntry(ctx, uuid.Nil, action.entry(inc.SystemAnalysisID))
+		if saveErr != nil {
+			return nil, fmt.Errorf("record incident action: %w", saveErr)
+		}
+		if publishErr := s.msgs.Publish(ctx, rez.EventOnIncidentUpdated{IncidentId: incidentID}); publishErr != nil {
+			return nil, fmt.Errorf("publish incident update: %w", publishErr)
+		}
+		return saved, nil
+	})
 }
 
 // SetRoleAssignment assigns the role to the user. Assigning a role the user already holds returns the existing
@@ -320,11 +422,12 @@ func (s *IncidentManagementService) SetRoleAssignment(ctx context.Context, incid
 			WithRole().
 			WithUser()
 		existing, existingErr := queryExisting.Only(ctx)
-		if existingErr == nil {
+		if existingErr != nil {
+			if !ent.IsNotFound(existingErr) {
+				return nil, fmt.Errorf("query role assignment: %w", existingErr)
+			}
+		} else {
 			return existing, nil
-		}
-		if !ent.IsNotFound(existingErr) {
-			return nil, fmt.Errorf("query role assignment: %w", existingErr)
 		}
 
 		if role.MaxAssignees != nil {

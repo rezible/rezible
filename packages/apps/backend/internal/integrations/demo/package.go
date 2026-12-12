@@ -29,6 +29,9 @@ var Package = do.Package(
 			do.MustInvoke[ObservationProcessor](i),
 			do.MustInvoke[rez.ProviderEventIngester](i),
 			do.MustInvoke[rez.EnvironmentResolver](i),
+			do.MustInvoke[rez.AutoWatchDefinitionService](i),
+			do.MustInvoke[rez.WatchService](i),
+			do.MustInvoke[rez.OperationalLearningService](i),
 		), nil
 	}),
 )

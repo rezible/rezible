@@ -43,6 +43,21 @@ func member(attached int, finished *int, activeMinutes int) Member {
 	return Member{Observation: observation, AttachedAt: at(attached)}
 }
 
+// findingMember is a watch finding attached at the minute, finished at its minute with the recovery status.
+func findingMember(attached, finished int, status schematypes.WatchStatus) Member {
+	observation := rez.SituationObservation{
+		SituationObservationEnvelope: rez.SituationObservationEnvelope{
+			Ref:        rez.SituationObservationRef{WatchFindingID: uuid.New()},
+			Source:     &rez.SituationObservationEnvelopeSource{ID: uuid.New()},
+			Severity:   schematypes.SignalSeverityWarning,
+			Attention:  obsrc.AttentionLevelDefault,
+			FinishedAt: new(at(finished)),
+		},
+		WatchFinding: &schematypes.SituationWatchFindingFacts{Status: status, NoticesEnabled: true},
+	}
+	return Member{Observation: observation, AttachedAt: at(attached)}
+}
+
 func TestFactsPriorOutcomes(t *testing.T) {
 	observed := member(-10, nil, 10)
 	unobserved := member(-9, nil, 10)
@@ -53,7 +68,7 @@ func TestFactsPriorOutcomes(t *testing.T) {
 		Now:     evaluationNow,
 		Members: []Member{observed, unobserved, sourceless},
 		PriorOutcomes: map[uuid.UUID]schematypes.SituationPriorOutcomeFacts{
-			*observed.Observation.SourceID(): outcomes,
+			*ObservationSourceID(observed.Observation.SituationObservationEnvelope): outcomes,
 		},
 	}
 
@@ -120,6 +135,27 @@ func TestCloseableAt(t *testing.T) {
 				Incidents: []LinkedIncident{resolved},
 			},
 			want:       new(at(-5).Add(SituationQuietPeriod)),
+			wantReason: sit.CloseReasonStabilized,
+		},
+		{
+			name:       "a recovered finding stabilizes after the quiet period",
+			input:      EvaluationInput{Raised: true, Members: []Member{findingMember(-60, -20, schematypes.WatchStatusRecovered)}},
+			want:       new(at(-20).Add(SituationQuietPeriod)),
+			wantReason: sit.CloseReasonStabilized,
+		},
+		{
+			name:       "a finding finished only by its recovery cap expires",
+			input:      EvaluationInput{Raised: true, Members: []Member{findingMember(-60, -20, schematypes.WatchStatusRecoveryUnverified)}},
+			want:       new(at(-20).Add(SituationQuietPeriod)),
+			wantReason: sit.CloseReasonExpired,
+		},
+		{
+			name: "an unverified finding with a resolved alert stabilizes",
+			input: EvaluationInput{Raised: true, Members: []Member{
+				findingMember(-60, -20, schematypes.WatchStatusRecoveryUnverified),
+				member(-60, new(-30), 0),
+			}},
+			want:       new(at(-20).Add(SituationQuietPeriod)),
 			wantReason: sit.CloseReasonStabilized,
 		},
 		{

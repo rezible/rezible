@@ -11,7 +11,9 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/environment"
+	"github.com/rezible/rezible/ent/userauthsession"
 	"github.com/rezible/rezible/pkg/errs"
+	"github.com/rezible/rezible/pkg/execution"
 	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/projections"
 	"github.com/rezible/rezible/test"
@@ -47,7 +49,7 @@ func (s *EnvironmentServiceSuite) TestCreateOrganizationSeedsWatchedProductionSy
 	ctx, tdb := s.SetupTestDatabase(test.WithoutSeedOrganization())
 	service := NewEnvironmentService(tdb, test.NewClock(time.Now()), &briefInstallations{})
 	seeder := NewEnvironmentOrganizationSeeder(tdb)
-	orgs, orgsErr := NewOrganizationService(tdb, []rez.OrganizationSeeder{seeder})
+	orgs, orgsErr := NewOrganizationService(tdb, []OrganizationSeeder{seeder})
 	s.Require().NoError(orgsErr)
 
 	org, orgErr := orgs.CreateOrganization(ctx, func(m *ent.OrganizationMutation) {
@@ -294,4 +296,25 @@ func (s *EnvironmentServiceSuite) TestSegmentsNestInsideTheirEnvironmentAndArchi
 	remaining, remainingErr := f.client.EnvironmentAlias.Query().Count(f.ctx)
 	s.Require().NoError(remainingErr)
 	s.Equal(3, remaining, "archiving an environment deletes its segments' aliases: production, us and c3 remain")
+}
+
+func (s *EnvironmentServiceSuite) TestArchivingTheEnvironmentDisablesItsWatches() {
+	f := newWatchFixture(&s.Suite)
+	f.deploy("d-1", "checkout", nil)
+	watch := f.define(f.serviceID("checkout"))
+	us := f.segment(nil, "US")
+	environments := NewEnvironmentService(f.tdb, test.NewClock(time.Now()), &briefInstallations{})
+
+	s.Require().NoError(environments.ArchiveEnvironmentSegment(f.ctx, us))
+	s.Nil(f.get(watch.ID).DisabledAt, "archiving a segment leaves the environment's watch running")
+
+	s.Require().NoError(environments.ArchiveEnvironment(f.ctx, f.production))
+	s.NotNil(f.get(watch.ID).DisabledAt, "archiving an environment disables its watches")
+	s.NotNil(f.get(watch.ID).Edges.ObservationSource, "a disabled watch keeps its observation source")
+
+	tenantID, _ := execution.GetContext(f.ctx).TenantID()
+	admin := execution.NewUserContext(f.ctx, &ent.UserAuthSession{UserID: uuid.New(), TenantID: tenantID, Role: userauthsession.RoleAdmin})
+	_, enableErr := f.service.SetAutoWatchDefinitionEnabled(admin, watch.ID, true)
+	s.Equal(errs.CodeInvalidInput, errs.CodeOf(enableErr), "an archived environment's watch cannot be enabled")
+	s.NotNil(f.get(watch.ID).DisabledAt)
 }

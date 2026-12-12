@@ -14,6 +14,7 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/incident"
+	"github.com/rezible/rezible/ent/incidentchange"
 	"github.com/rezible/rezible/ent/incidentdebrief"
 	"github.com/rezible/rezible/ent/incidentfieldoption"
 	"github.com/rezible/rezible/ent/incidentimpact"
@@ -25,6 +26,7 @@ import (
 	"github.com/rezible/rezible/ent/incidenttype"
 	"github.com/rezible/rezible/ent/retrospective"
 	"github.com/rezible/rezible/ent/situation"
+	"github.com/rezible/rezible/ent/systemanalysis"
 	"github.com/rezible/rezible/ent/tenant"
 	"github.com/rezible/rezible/ent/user"
 	"github.com/rezible/rezible/ent/videoconference"
@@ -266,6 +268,12 @@ func (_c *IncidentCreate) SetNillableDeclaredByID(v *uuid.UUID) *IncidentCreate 
 	return _c
 }
 
+// SetSystemAnalysisID sets the "system_analysis_id" field.
+func (_c *IncidentCreate) SetSystemAnalysisID(v uuid.UUID) *IncidentCreate {
+	_c.mutation.SetSystemAnalysisID(v)
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *IncidentCreate) SetID(v uuid.UUID) *IncidentCreate {
 	_c.mutation.SetID(v)
@@ -298,6 +306,26 @@ func (_c *IncidentCreate) SetType(v *IncidentType) *IncidentCreate {
 // SetDeclaredBy sets the "declared_by" edge to the User entity.
 func (_c *IncidentCreate) SetDeclaredBy(v *User) *IncidentCreate {
 	return _c.SetDeclaredByID(v.ID)
+}
+
+// SetSystemAnalysis sets the "system_analysis" edge to the SystemAnalysis entity.
+func (_c *IncidentCreate) SetSystemAnalysis(v *SystemAnalysis) *IncidentCreate {
+	return _c.SetSystemAnalysisID(v.ID)
+}
+
+// AddChangeIDs adds the "changes" edge to the IncidentChange entity by IDs.
+func (_c *IncidentCreate) AddChangeIDs(ids ...uuid.UUID) *IncidentCreate {
+	_c.mutation.AddChangeIDs(ids...)
+	return _c
+}
+
+// AddChanges adds the "changes" edges to the IncidentChange entity.
+func (_c *IncidentCreate) AddChanges(v ...*IncidentChange) *IncidentCreate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddChangeIDs(ids...)
 }
 
 // AddMilestoneIDs adds the "milestones" edge to the IncidentMilestone entity by IDs.
@@ -584,8 +612,14 @@ func (_c *IncidentCreate) check() error {
 			return &ValidationError{Name: "response_state", err: fmt.Errorf(`ent: validator failed for field "Incident.response_state": %w`, err)}
 		}
 	}
+	if _, ok := _c.mutation.SystemAnalysisID(); !ok {
+		return &ValidationError{Name: "system_analysis_id", err: errors.New(`ent: missing required field "Incident.system_analysis_id"`)}
+	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "Incident.tenant"`)}
+	}
+	if len(_c.mutation.SystemAnalysisIDs()) == 0 {
+		return &ValidationError{Name: "system_analysis", err: errors.New(`ent: missing required edge "Incident.system_analysis"`)}
 	}
 	return nil
 }
@@ -750,6 +784,41 @@ func (_c *IncidentCreate) createSpec() (*Incident, *sqlgraph.CreateSpec) {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
 		_node.DeclaredByID = &nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.SystemAnalysisIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: true,
+			Table:   incident.SystemAnalysisTable,
+			Columns: []string{incident.SystemAnalysisColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(systemanalysis.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.Incident
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.SystemAnalysisID = nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.ChangesIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   incident.ChangesTable,
+			Columns: []string{incident.ChangesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(incidentchange.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.IncidentChange
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	if nodes := _c.mutation.MilestonesIDs(); len(nodes) > 0 {
@@ -1227,6 +1296,9 @@ func (u *IncidentUpsertOne) UpdateNewValues() *IncidentUpsertOne {
 		if _, exists := u.create.mutation.Number(); exists {
 			s.SetIgnore(incident.FieldNumber)
 		}
+		if _, exists := u.create.mutation.SystemAnalysisID(); exists {
+			s.SetIgnore(incident.FieldSystemAnalysisID)
+		}
 	}))
 	return u
 }
@@ -1693,6 +1765,9 @@ func (u *IncidentUpsertBulk) UpdateNewValues() *IncidentUpsertBulk {
 			}
 			if _, exists := b.mutation.Number(); exists {
 				s.SetIgnore(incident.FieldNumber)
+			}
+			if _, exists := b.mutation.SystemAnalysisID(); exists {
+				s.SetIgnore(incident.FieldSystemAnalysisID)
 			}
 		}
 	}))

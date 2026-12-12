@@ -1,5 +1,44 @@
 components:
   schemas:
+    AcceptProposedOperationalLearningAttributes:
+      additionalProperties: false
+      properties:
+        proposedBody:
+          description: The proposedReplacement the person was shown
+          type: string
+      required:
+        - proposedBody
+      type: object
+    AcceptProposedOperationalLearningRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/AcceptProposedOperationalLearningRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        attributes:
+          $ref: "#/components/schemas/AcceptProposedOperationalLearningAttributes"
+      required:
+        - attributes
+      type: object
+    AcceptProposedOperationalLearningResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/AcceptProposedOperationalLearningResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/OperationalLearning"
+      required:
+        - data
+      type: object
     AddEnvironmentAliasRequestAttributes:
       additionalProperties: false
       properties:
@@ -234,6 +273,39 @@ components:
           $ref: "#/components/schemas/SystemAnalysisNode"
       required:
         - data
+      type: object
+    AgentAccessToken:
+      additionalProperties: false
+      properties:
+        attributes:
+          $ref: "#/components/schemas/AgentAccessTokenAttributes"
+        id:
+          type: string
+      required:
+        - id
+        - attributes
+      type: object
+    AgentAccessTokenAttributes:
+      additionalProperties: false
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        expiresAt:
+          format: date-time
+          type: string
+        lastUsedAt:
+          format: date-time
+          type: string
+        name:
+          type: string
+        revokedAt:
+          format: date-time
+          type: string
+      required:
+        - name
+        - createdAt
+        - expiresAt
       type: object
     AgentArtifact:
       additionalProperties: false
@@ -965,6 +1037,354 @@ components:
       required:
         - body
       type: object
+    AutoWatchDefinition:
+      additionalProperties: false
+      properties:
+        attributes:
+          $ref: "#/components/schemas/AutoWatchDefinitionAttributes"
+        id:
+          type: string
+      required:
+        - id
+        - attributes
+      type: object
+    AutoWatchDefinitionAttributes:
+      additionalProperties: false
+      properties:
+        check:
+          $ref: "#/components/schemas/WatchCheckConfig"
+          description: What the definition's watches check
+        disabledAt:
+          description: "When the definition stopped: an admin disabled it or its scope's environment was archived"
+          format: date-time
+          type: string
+        mode:
+          enum:
+            - shadow
+            - notices_enabled
+          type: string
+        readEligibility:
+          description: "Whether the definition's watches may read now: a verification holds only for the datasource it was made against"
+          enum:
+            - eligible
+            - not_verified
+            - installation_unavailable
+            - integration_removed
+            - stale_datasource
+          type: string
+        reasoning:
+          description: Why the definition exists; empty when none was given
+          type: string
+        scope:
+          $ref: "#/components/schemas/WatchScope"
+        title:
+          type: string
+        verification:
+          $ref: "#/components/schemas/AutoWatchVerification"
+          description: The latest check of the current definition; absent until it is checked
+        verifiedAt:
+          description: When the current definition passed; absent while the definition creates no watches
+          format: date-time
+          type: string
+      required:
+        - title
+        - reasoning
+        - scope
+        - mode
+        - check
+        - readEligibility
+      type: object
+    AutoWatchLabelMatcher:
+      additionalProperties: false
+      properties:
+        label:
+          type: string
+        op:
+          enum:
+            - eq
+            - regex
+          type: string
+        value:
+          type: string
+      required:
+        - label
+        - op
+        - value
+      type: object
+    AutoWatchReadEstimate:
+      additionalProperties: false
+      properties:
+        bucketMinutes:
+          format: int64
+          type: integer
+        perDeployment:
+          description: "Reads per deployment with no rollout time: the baseline hour and the evaluation hour"
+          format: int64
+          type: integer
+        perRecoveryBucket:
+          description: Reads per bucket of recovery while a finding stays active
+          format: int64
+          type: integer
+        perRolloutBucket:
+          description: Reads added per bucket of rollout between start and finish
+          format: int64
+          type: integer
+      required:
+        - perDeployment
+        - perRolloutBucket
+        - perRecoveryBucket
+        - bucketMinutes
+      type: object
+    AutoWatchVerification:
+      additionalProperties: false
+      properties:
+        checkedAt:
+          format: date-time
+          type: string
+        errorRate:
+          description: Errors over requests in the last hour; absent with no requests
+          format: double
+          type: number
+        errors:
+          description: Errors in the last hour
+          format: double
+          type: number
+        failure:
+          enum:
+            - no_request_series
+            - error_label_absent
+            - unknown_error_metric
+            - invalid_samples
+            - read_failed
+          type: string
+        failureDetail:
+          description: The absent error labels, the unknown metric, or for read_failed one of timeout, response_too_large, provider_rejected, provider_unavailable
+          type: string
+        requests:
+          description: Requests in the last hour
+          format: double
+          type: number
+        seriesCount:
+          description: Request series the definition matched in the last hour
+          format: int64
+          type: integer
+        verified:
+          type: boolean
+      required:
+        - checkedAt
+        - verified
+        - seriesCount
+        - requests
+        - errors
+      type: object
+    ChangeProposal:
+      additionalProperties: false
+      properties:
+        attributes:
+          $ref: "#/components/schemas/ChangeProposalAttributes"
+        id:
+          type: string
+      required:
+        - id
+        - attributes
+      type: object
+    ChangeProposalAttributes:
+      additionalProperties: false
+      properties:
+        author:
+          type: string
+        baseRef:
+          type: string
+        baseSha:
+          type: string
+        externalUrl:
+          type: string
+        headRef:
+          type: string
+        headSha:
+          type: string
+        isDraft:
+          type: boolean
+        kind:
+          enum:
+            - pull_request
+          type: string
+        linkCount:
+          description: How many runtime changes the proposal is linked to
+          format: int64
+          type: integer
+        mergeCommitSha:
+          type: string
+        mergedAt:
+          format: date-time
+          type: string
+        number:
+          format: int64
+          type: integer
+        repositoryEntityId:
+          type: string
+        repositoryName:
+          type: string
+        state:
+          enum:
+            - open
+            - merged
+            - closed
+          type: string
+        title:
+          type: string
+        updatedAt:
+          description: When the source last reported the proposal's state
+          format: date-time
+          type: string
+      required:
+        - kind
+        - state
+        - isDraft
+        - number
+        - title
+        - author
+        - repositoryEntityId
+        - repositoryName
+        - baseRef
+        - baseSha
+        - headRef
+        - headSha
+        - updatedAt
+        - linkCount
+      type: object
+    ChangeProposalDetail:
+      additionalProperties: false
+      properties:
+        attributes:
+          $ref: "#/components/schemas/ChangeProposalDetailAttributes"
+        id:
+          type: string
+      required:
+        - id
+        - attributes
+      type: object
+    ChangeProposalDetailAttributes:
+      additionalProperties: false
+      properties:
+        author:
+          type: string
+        baseRef:
+          type: string
+        baseSha:
+          type: string
+        externalUrl:
+          type: string
+        headRef:
+          type: string
+        headSha:
+          type: string
+        isDraft:
+          type: boolean
+        kind:
+          enum:
+            - pull_request
+          type: string
+        linkCount:
+          description: How many runtime changes the proposal is linked to
+          format: int64
+          type: integer
+        links:
+          items:
+            $ref: "#/components/schemas/ChangeProposalLink"
+          type: array
+        mergeCommitSha:
+          type: string
+        mergedAt:
+          format: date-time
+          type: string
+        number:
+          format: int64
+          type: integer
+        repositoryEntityId:
+          type: string
+        repositoryName:
+          type: string
+        revisions:
+          description: In the order they were recorded
+          items:
+            $ref: "#/components/schemas/ChangeProposalRevision"
+          type: array
+        state:
+          enum:
+            - open
+            - merged
+            - closed
+          type: string
+        title:
+          type: string
+        updatedAt:
+          description: When the source last reported the proposal's state
+          format: date-time
+          type: string
+      required:
+        - revisions
+        - links
+        - kind
+        - state
+        - isDraft
+        - number
+        - title
+        - author
+        - repositoryEntityId
+        - repositoryName
+        - baseRef
+        - baseSha
+        - headRef
+        - headSha
+        - updatedAt
+        - linkCount
+      type: object
+    ChangeProposalLink:
+      additionalProperties: false
+      properties:
+        matchMethod:
+          description: "compare_range: PR in the deployed commit range; exact_sha: deployed merge commit; window_fallback: merged into the default branch since the previous deployment"
+          enum:
+            - compare_range
+            - exact_sha
+            - window_fallback
+          type: string
+        runtimeChange:
+          $ref: "#/components/schemas/RuntimeChangeSummary"
+      required:
+        - runtimeChange
+        - matchMethod
+      type: object
+    ChangeProposalRevision:
+      additionalProperties: false
+      properties:
+        baseSha:
+          type: string
+        changedFiles:
+          format: int64
+          type: integer
+        current:
+          description: The revision of the proposal's current base and head
+          type: boolean
+        filesTruncated:
+          type: boolean
+        headSha:
+          type: string
+        id:
+          type: string
+        recordedAt:
+          format: date-time
+          type: string
+      required:
+        - id
+        - baseSha
+        - headSha
+        - recordedAt
+        - current
+        - changedFiles
+        - filesTruncated
+      type: object
     ChatChannel:
       additionalProperties: false
       properties:
@@ -1091,6 +1511,23 @@ components:
           type: string
         data:
           $ref: "#/components/schemas/Situation"
+      required:
+        - data
+      type: object
+    CollectionResponseBodyAgentAccessToken:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/CollectionResponseBodyAgentAccessToken.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          items:
+            $ref: "#/components/schemas/AgentAccessToken"
+          type: array
       required:
         - data
       type: object
@@ -1349,6 +1786,23 @@ components:
       required:
         - data
       type: object
+    CollectionResponseBodySituationAction:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/CollectionResponseBodySituationAction.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          items:
+            $ref: "#/components/schemas/SituationAction"
+          type: array
+      required:
+        - data
+      type: object
     CollectionResponseBodySystemAnalysisEntry:
       additionalProperties: false
       properties:
@@ -1448,6 +1902,28 @@ components:
       required:
         - data
       type: object
+    ConfirmKnowledgeProposalAttributes:
+      additionalProperties: false
+      properties:
+        expectedMergeImpact:
+          description: The mergeImpact fingerprint the confirmation was shown; empty when no merge was shown
+          type: string
+      type: object
+    ConfirmKnowledgeProposalRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/ConfirmKnowledgeProposalRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        attributes:
+          $ref: "#/components/schemas/ConfirmKnowledgeProposalAttributes"
+      required:
+        - attributes
+      type: object
     ConfirmKnowledgeProposalResponseBody:
       additionalProperties: false
       properties:
@@ -1460,6 +1936,108 @@ components:
           type: string
         data:
           $ref: "#/components/schemas/KnowledgeProposal"
+      required:
+        - data
+      type: object
+    ConfirmOperationalLearningResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/ConfirmOperationalLearningResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/OperationalLearning"
+      required:
+        - data
+      type: object
+    ConfirmRetrospectiveTakeawayAttributes:
+      additionalProperties: false
+      properties:
+        body:
+          description: The takeaway's text as shown; the learning is confirmed only when it still says this
+          type: string
+        learningId:
+          type: string
+      required:
+        - learningId
+        - body
+      type: object
+    ConfirmRetrospectiveTakeawayRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/ConfirmRetrospectiveTakeawayRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        attributes:
+          $ref: "#/components/schemas/ConfirmRetrospectiveTakeawayAttributes"
+      required:
+        - attributes
+      type: object
+    ConfirmRetrospectiveTakeawayResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/ConfirmRetrospectiveTakeawayResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/RetrospectiveConfirmedTakeaway"
+      required:
+        - data
+      type: object
+    CreateAgentAccessTokenAttributes:
+      additionalProperties: false
+      properties:
+        expiresAt:
+          description: When the token stops working; within a year
+          format: date-time
+          type: string
+        name:
+          maxLength: 100
+          minLength: 1
+          type: string
+      required:
+        - name
+        - expiresAt
+      type: object
+    CreateAgentAccessTokenRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/CreateAgentAccessTokenRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        attributes:
+          $ref: "#/components/schemas/CreateAgentAccessTokenAttributes"
+      required:
+        - attributes
+      type: object
+    CreateAgentAccessTokenResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/CreateAgentAccessTokenResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/CreatedAgentAccessToken"
       required:
         - data
       type: object
@@ -1503,6 +2081,57 @@ components:
           type: string
         data:
           $ref: "#/components/schemas/AgentSession"
+      required:
+        - data
+      type: object
+    CreateAutoWatchDefinitionRequestAttributes:
+      additionalProperties: false
+      properties:
+        check:
+          $ref: "#/components/schemas/WatchCheckConfig"
+        reasoning:
+          description: Why the definition exists
+          maxLength: 4000
+          type: string
+        scope:
+          $ref: "#/components/schemas/WatchScope"
+          description: At least one of the environment and the entity
+        title:
+          maxLength: 200
+          minLength: 1
+          type: string
+      required:
+        - title
+        - scope
+        - check
+      type: object
+    CreateAutoWatchDefinitionRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/CreateAutoWatchDefinitionRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        attributes:
+          $ref: "#/components/schemas/CreateAutoWatchDefinitionRequestAttributes"
+      required:
+        - attributes
+      type: object
+    CreateAutoWatchDefinitionResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/CreateAutoWatchDefinitionResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/AutoWatchDefinition"
       required:
         - data
       type: object
@@ -1751,10 +2380,14 @@ components:
     CreateIncidentAttributes:
       additionalProperties: false
       properties:
+        environmentId:
+          type: string
         fieldSelectionIds:
           items:
             type: string
           type: array
+        serviceId:
+          type: string
         severityId:
           type: string
         situationIds:
@@ -2331,6 +2964,36 @@ components:
       required:
         - data
       type: object
+    CreateOperationalLearningRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/CreateOperationalLearningRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        attributes:
+          $ref: "#/components/schemas/OperationalLearningContentAttributes"
+      required:
+        - attributes
+      type: object
+    CreateOperationalLearningResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/CreateOperationalLearningResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/OperationalLearning"
+      required:
+        - data
+      type: object
     CreatePlaybookAttributes:
       additionalProperties: false
       properties:
@@ -2488,6 +3151,13 @@ components:
           type: string
         incidentId:
           type: string
+        kind:
+          enum:
+            - cleanup
+            - detect
+            - mitigate
+            - prevent
+          type: string
         originEntryId:
           type: string
         state:
@@ -2496,10 +3166,14 @@ components:
             - completed
             - cancelled
           type: string
+        ticketUrl:
+          description: A link to the external issue that tracks the task
+          type: string
         title:
           type: string
       required:
         - title
+        - kind
       type: object
     CreateTaskRequestBody:
       additionalProperties: false
@@ -2615,6 +3289,18 @@ components:
           $ref: "#/components/schemas/Team"
       required:
         - data
+      type: object
+    CreatedAgentAccessToken:
+      additionalProperties: false
+      properties:
+        secret:
+          description: The token's secret, shown only in this response
+          type: string
+        token:
+          $ref: "#/components/schemas/AgentAccessToken"
+      required:
+        - token
+        - secret
       type: object
     CreatedIncident:
       additionalProperties: false
@@ -3124,6 +3810,16 @@ components:
       required:
         - data
       type: object
+    ExpandableEnvironmentAttributes:
+      additionalProperties: false
+      properties:
+        attributes:
+          $ref: "#/components/schemas/EnvironmentAttributes"
+        id:
+          type: string
+      required:
+        - id
+      type: object
     ExpandableEventAttributes:
       additionalProperties: false
       properties:
@@ -3246,6 +3942,48 @@ components:
         - versionId
         - relation
       type: object
+    FlagOperationalLearningAttributes:
+      additionalProperties: false
+      properties:
+        proposedBody:
+          description: What the learning should say instead
+          maxLength: 2000
+          type: string
+        rationale:
+          description: Why the learning is wrong or stale
+          maxLength: 2000
+          type: string
+      type: object
+    FlagOperationalLearningRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/FlagOperationalLearningRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        attributes:
+          $ref: "#/components/schemas/FlagOperationalLearningAttributes"
+      required:
+        - attributes
+      type: object
+    FlagOperationalLearningResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/FlagOperationalLearningResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/OperationalLearning"
+      required:
+        - data
+      type: object
     GetAdjacentOncallShiftsResponseBody:
       additionalProperties: false
       properties:
@@ -3336,6 +4074,21 @@ components:
       required:
         - data
       type: object
+    GetChangeProposalResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/GetChangeProposalResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/ChangeProposalDetail"
+      required:
+        - data
+      type: object
     GetDirectMessageDeliveryResponseBody:
       additionalProperties: false
       properties:
@@ -3408,6 +4161,21 @@ components:
           type: string
         data:
           $ref: "#/components/schemas/Event"
+      required:
+        - data
+      type: object
+    GetIncidentBriefResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/GetIncidentBriefResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/IncidentBrief"
       required:
         - data
       type: object
@@ -3893,6 +4661,21 @@ components:
       required:
         - data
       type: object
+    GetOperationalLearningResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/GetOperationalLearningResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/OperationalLearning"
+      required:
+        - data
+      type: object
     GetOrganizationResponseBody:
       additionalProperties: false
       properties:
@@ -3923,6 +4706,21 @@ components:
       required:
         - data
       type: object
+    GetRetrospectiveDraftResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/GetRetrospectiveDraftResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/RetrospectiveDraft"
+      required:
+        - data
+      type: object
     GetRetrospectiveReportCompositionResponseBody:
       additionalProperties: false
       properties:
@@ -3950,6 +4748,21 @@ components:
           type: string
         data:
           $ref: "#/components/schemas/Retrospective"
+      required:
+        - data
+      type: object
+    GetRuntimeChangeResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/GetRuntimeChangeResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/RuntimeChangeDetail"
       required:
         - data
       type: object
@@ -4103,6 +4916,21 @@ components:
       required:
         - data
       type: object
+    GetWatchResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/GetWatchResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/WatchDetail"
+      required:
+        - data
+      type: object
     InboxCatalogueMatch:
       additionalProperties: false
       properties:
@@ -4141,7 +4969,7 @@ components:
         attributes:
           $ref: "#/components/schemas/InboxItemAttributes"
         id:
-          description: "The ID of the record the item is about: the incident, review or catalogue match"
+          description: "The ID of the record the item is about: the incident, review, catalogue match or learning conflict's review item"
           type: string
       required:
         - id
@@ -4159,9 +4987,12 @@ components:
             - incident_role
             - review
             - catalogue_match
+            - learning_conflict
           type: string
+        learningConflict:
+          $ref: "#/components/schemas/InboxLearningConflict"
         occurredAt:
-          description: When the incident opened, the review was requested or the match was proposed
+          description: When the incident opened, the review was requested, the match was proposed or the conflict was opened
           format: date-time
           type: string
         review:
@@ -4169,6 +5000,42 @@ components:
       required:
         - kind
         - occurredAt
+      type: object
+    InboxLearningConflict:
+      additionalProperties: false
+      properties:
+        flaggedByName:
+          description: The engineer who flagged the learning as wrong or stale
+          type: string
+        learningBody:
+          type: string
+        learningId:
+          type: string
+        openContradictions:
+          description: How many contradictions of the learning are open
+          format: int64
+          type: integer
+        subject:
+          $ref: "#/components/schemas/InboxLearningConflictSubject"
+      required:
+        - learningId
+        - learningBody
+        - openContradictions
+      type: object
+    InboxLearningConflictSubject:
+      additionalProperties: false
+      properties:
+        entityId:
+          type: string
+        kind:
+          description: The entity's kind, such as service or repository
+          type: string
+        name:
+          type: string
+      required:
+        - entityId
+        - kind
+        - name
       type: object
     InboxReview:
       additionalProperties: false
@@ -4252,6 +5119,8 @@ components:
           type: array
         summary:
           type: string
+        systemAnalysisId:
+          type: string
         tags:
           items:
             $ref: "#/components/schemas/IncidentTag"
@@ -4279,6 +5148,7 @@ components:
         - openedAt
         - updatedAt
         - resolvedAt
+        - systemAnalysisId
         - milestones
         - tags
         - situations
@@ -4288,6 +5158,100 @@ components:
         - linkedIncidents
         - impacts
         - tasks
+      type: object
+    IncidentBrief:
+      additionalProperties: false
+      properties:
+        actions:
+          description: Its actions and its linked situations', each once, oldest first
+          items:
+            $ref: "#/components/schemas/SituationAction"
+          type: array
+        changes:
+          items:
+            $ref: "#/components/schemas/IncidentChange"
+          type: array
+        learnings:
+          description: Learnings its situations are evidence for, then precedents recalled for their services, each once
+          items:
+            $ref: "#/components/schemas/LearningRef"
+          type: array
+        learningsCut:
+          description: Set when more learnings apply than are listed
+          type: boolean
+        nextChecks:
+          description: What to check next, most useful first
+          items:
+            type: string
+          type: array
+        situations:
+          description: Summaries of its linked situations, newest first
+          items:
+            $ref: "#/components/schemas/IncidentBriefSituation"
+          type: array
+      required:
+        - situations
+        - actions
+        - changes
+        - learnings
+        - learningsCut
+        - nextChecks
+      type: object
+    IncidentBriefSituation:
+      additionalProperties: false
+      properties:
+        outcomes:
+          items:
+            $ref: "#/components/schemas/SituationOutcome"
+          type: array
+        summary:
+          $ref: "#/components/schemas/SituationDigest"
+        watches:
+          description: The watches whose findings the situation observes, newest first, with their verified outcomes
+          items:
+            $ref: "#/components/schemas/WatchOutcome"
+          type: array
+      required:
+        - summary
+        - outcomes
+        - watches
+      type: object
+    IncidentChange:
+      additionalProperties: false
+      properties:
+        attributes:
+          $ref: "#/components/schemas/IncidentChangeAttributes"
+        id:
+          type: string
+      required:
+        - id
+        - attributes
+      type: object
+    IncidentChangeAttributes:
+      additionalProperties: false
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        note:
+          type: string
+        planned:
+          type: boolean
+        proposal:
+          $ref: "#/components/schemas/ChangeProposal"
+        role:
+          enum:
+            - candidate
+            - contributing
+            - fix
+          type: string
+        runtimeChange:
+          $ref: "#/components/schemas/RuntimeChange"
+      required:
+        - role
+        - planned
+        - note
+        - createdAt
       type: object
     IncidentChatChannel:
       additionalProperties: false
@@ -4658,6 +5622,8 @@ components:
         closedAt:
           format: date-time
           type: string
+        createdForIncident:
+          type: boolean
         id:
           type: string
         stage:
@@ -4675,6 +5641,7 @@ components:
         - title
         - summary
         - stage
+        - createdForIncident
       type: object
     IncidentTag:
       additionalProperties: false
@@ -5341,7 +6308,10 @@ components:
           enum:
             - knowledge_evidence
             - provider_read
+            - operational_learning
           type: string
+        operationalLearning:
+          $ref: "#/components/schemas/OperationalLearning"
         providerRead:
           $ref: "#/components/schemas/AgentProviderRead"
       required:
@@ -6021,6 +6991,7 @@ components:
           enum:
             - observed
             - declared
+            - human
           type: string
         effectiveAt:
           format: date-time
@@ -6157,6 +7128,8 @@ components:
           type: array
         kind:
           type: string
+        mergeImpact:
+          $ref: "#/components/schemas/KnowledgeProposalMergeImpact"
         origin:
           enum:
             - name_similarity
@@ -6259,6 +7232,32 @@ components:
         - values
         - status
       type: object
+    KnowledgeProposalMergeImpact:
+      additionalProperties: false
+      properties:
+        changeInvolvements:
+          description: Change points naming the merged entity
+          format: int64
+          type: integer
+        fingerprint:
+          description: Identifies this impact; confirm-knowledge-proposal requires it
+          type: string
+        learningSubjects:
+          format: int64
+          type: integer
+        mergedName:
+          description: The entity that becomes a redirect to the survivor
+          type: string
+        survivorName:
+          description: "The entity that keeps its identity: the one Rezible saw first"
+          type: string
+      required:
+        - fingerprint
+        - survivorName
+        - mergedName
+        - learningSubjects
+        - changeInvolvements
+      type: object
     KnowledgeProposalPerson:
       additionalProperties: false
       properties:
@@ -6296,6 +7295,20 @@ components:
         - displayName
         - aliases
       type: object
+    LearningRef:
+      additionalProperties: false
+      properties:
+        body:
+          type: string
+        id:
+          type: string
+        kind:
+          type: string
+      required:
+        - id
+        - kind
+        - body
+      type: object
     LinkIncidentSituationRequestAttributes:
       additionalProperties: false
       properties:
@@ -6318,6 +7331,27 @@ components:
           $ref: "#/components/schemas/LinkIncidentSituationRequestAttributes"
       required:
         - attributes
+      type: object
+    ListAutoWatchDefinitionsResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/ListAutoWatchDefinitionsResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          items:
+            $ref: "#/components/schemas/AutoWatchDefinition"
+          type: array
+        readEstimate:
+          $ref: "#/components/schemas/AutoWatchReadEstimate"
+          description: The metrics reads any watch costs, from the server's fixed windows
+      required:
+        - data
+        - readEstimate
       type: object
     ListInboxItemsResponseBody:
       additionalProperties: false
@@ -6369,6 +7403,54 @@ components:
           items:
             $ref: "#/components/schemas/IntegrationInstallation"
           type: array
+      required:
+        - data
+      type: object
+    ListSituationOutcomesResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/ListSituationOutcomesResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          items:
+            $ref: "#/components/schemas/SituationOutcome"
+          type: array
+        defaultRecoveryVerdict:
+          description: "Set only with the default_unknown source: the verdict no stored record states"
+          enum:
+            - recovered
+            - unchanged_or_worse
+            - unknown
+          type: string
+        recoverySource:
+          description: "Where the recovery verdict comes from: measured by the situation's watch, pending until the watch decides it, stated by a responder, or unknown by default"
+          enum:
+            - measured
+            - watch_pending
+            - stated
+            - default_unknown
+          type: string
+      required:
+        - data
+        - recoverySource
+      type: object
+    MarkSituationActionRemedialResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/MarkSituationActionRemedialResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/SituationAction"
       required:
         - data
       type: object
@@ -6883,6 +7965,298 @@ components:
         previous:
           $ref: "#/components/schemas/OncallShift"
       type: object
+    OperationalLearning:
+      additionalProperties: false
+      properties:
+        attributes:
+          $ref: "#/components/schemas/OperationalLearningAttributes"
+        id:
+          type: string
+      required:
+        - id
+        - attributes
+      type: object
+    OperationalLearningAttributes:
+      additionalProperties: false
+      properties:
+        applicabilityConditions:
+          type: string
+        authorUserId:
+          description: The user who wrote a human learning
+          type: string
+        body:
+          type: string
+        confirmedAt:
+          format: date-time
+          type: string
+        confirmedByUserId:
+          type: string
+        corroborationCount:
+          format: int64
+          type: integer
+        createdAt:
+          format: date-time
+          type: string
+        disputedAt:
+          format: date-time
+          type: string
+        environment:
+          $ref: "#/components/schemas/ExpandableEnvironmentAttributes"
+          description: The one environment the learning applies in; absent when it applies in every environment
+        evidence:
+          items:
+            $ref: "#/components/schemas/OperationalLearningEvidence"
+          type: array
+        kind:
+          enum:
+            - caveat
+            - failure_pattern
+            - verified_resolution
+            - expected_behavior
+            - procedure
+            - note
+          type: string
+        lastVerifiedAt:
+          format: date-time
+          type: string
+        openContradictions:
+          description: The contradicting evidence recorded since the learning was disputed, newest first
+          items:
+            $ref: "#/components/schemas/OperationalLearningContradiction"
+          type: array
+        origin:
+          enum:
+            - observed
+            - inferred
+            - human
+          type: string
+        pendingReview:
+          $ref: "#/components/schemas/OperationalLearningReview"
+          description: The learning's conflict waiting for a member in Home, with the engineer's flag if it was flagged
+        playbook:
+          $ref: "#/components/schemas/OperationalLearningPlaybook"
+        proposedReplacement:
+          description: "The text accepting the conflict's proposal would replace the learning with: the newest open contradiction's, else the flag's"
+          type: string
+        retiredAt:
+          format: date-time
+          type: string
+        retiredReason:
+          type: string
+        status:
+          enum:
+            - active
+            - superseded
+            - retired
+          type: string
+        subjects:
+          items:
+            $ref: "#/components/schemas/OperationalLearningSubject"
+          type: array
+        supersededById:
+          type: string
+      required:
+        - kind
+        - origin
+        - body
+        - status
+        - openContradictions
+        - lastVerifiedAt
+        - corroborationCount
+        - subjects
+        - evidence
+        - createdAt
+      type: object
+    OperationalLearningContentAttributes:
+      additionalProperties: false
+      properties:
+        applicabilityConditions:
+          maxLength: 2000
+          type: string
+        body:
+          maxLength: 2000
+          minLength: 1
+          type: string
+        environmentId:
+          description: Limits the learning to one environment; absent applies it in every environment
+          type: string
+        kind:
+          enum:
+            - caveat
+            - failure_pattern
+            - verified_resolution
+            - expected_behavior
+            - procedure
+            - note
+          type: string
+        playbookId:
+          description: Only a procedure may link a playbook
+          type: string
+        subjects:
+          items:
+            $ref: "#/components/schemas/OperationalLearningSubjectInput"
+          maxItems: 10
+          type: array
+      required:
+        - kind
+        - body
+        - subjects
+      type: object
+    OperationalLearningContradiction:
+      additionalProperties: false
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        evidenceIds:
+          items:
+            type: string
+          type: array
+        id:
+          type: string
+        proposedBody:
+          type: string
+        rationale:
+          type: string
+        sourceId:
+          type: string
+        sourceKind:
+          enum:
+            - situation
+            - outcome_verification
+          type: string
+      required:
+        - id
+        - rationale
+        - evidenceIds
+        - sourceKind
+        - sourceId
+        - createdAt
+      type: object
+    OperationalLearningEvidence:
+      additionalProperties: false
+      properties:
+        citedChangePointIds:
+          items:
+            type: string
+          type: array
+        citedProviderReadIds:
+          items:
+            type: string
+          type: array
+        incidentReference:
+          type: string
+        kind:
+          enum:
+            - provider_read
+            - knowledge_evidence
+            - situation
+            - incident
+            - change_point
+            - watch
+            - normalized_event
+          type: string
+        observationKey:
+          type: string
+        referenceId:
+          type: string
+        situationReference:
+          type: string
+      required:
+        - observationKey
+        - kind
+        - referenceId
+        - citedProviderReadIds
+        - citedChangePointIds
+      type: object
+    OperationalLearningHazard:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+        title:
+          type: string
+      required:
+        - id
+        - title
+        - status
+      type: object
+    OperationalLearningMatch:
+      additionalProperties: false
+      properties:
+        knowledgeEntityIds:
+          items:
+            type: string
+          type: array
+        knowledgeRelationshipIds:
+          items:
+            type: string
+          type: array
+        specificity:
+          enum:
+            - direct
+            - dependency
+            - text
+          type: string
+      required:
+        - specificity
+        - knowledgeEntityIds
+        - knowledgeRelationshipIds
+      type: object
+    OperationalLearningPlaybook:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+      required:
+        - id
+        - title
+      type: object
+    OperationalLearningReview:
+      additionalProperties: false
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        flagProposedBody:
+          type: string
+        flagRationale:
+          type: string
+        flaggedByName:
+          type: string
+        flaggedByUserId:
+          type: string
+        id:
+          type: string
+      required:
+        - id
+        - createdAt
+      type: object
+    OperationalLearningSubject:
+      additionalProperties: false
+      properties:
+        knowledgeEntityId:
+          type: string
+        knowledgeRelationshipId:
+          type: string
+        label:
+          description: The entity's name, or the relationship's endpoints and predicate
+          type: string
+      required:
+        - label
+      type: object
+    OperationalLearningSubjectInput:
+      additionalProperties: false
+      properties:
+        knowledgeEntityId:
+          type: string
+        knowledgeRelationshipId:
+          type: string
+      type: object
     Organization:
       additionalProperties: false
       properties:
@@ -7012,6 +8386,26 @@ components:
         data:
           items:
             $ref: "#/components/schemas/AlertDefinition"
+          type: array
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+      required:
+        - data
+        - pagination
+      type: object
+    PaginatedResponseBodyChangeProposal:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/PaginatedResponseBodyChangeProposal.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          items:
+            $ref: "#/components/schemas/ChangeProposal"
           type: array
         pagination:
           $ref: "#/components/schemas/Pagination"
@@ -7439,6 +8833,26 @@ components:
         - data
         - pagination
       type: object
+    PaginatedResponseBodyOperationalLearning:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/PaginatedResponseBodyOperationalLearning.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          items:
+            $ref: "#/components/schemas/OperationalLearning"
+          type: array
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+      required:
+        - data
+        - pagination
+      type: object
     PaginatedResponseBodyPlaybook:
       additionalProperties: false
       properties:
@@ -7452,6 +8866,26 @@ components:
         data:
           items:
             $ref: "#/components/schemas/Playbook"
+          type: array
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+      required:
+        - data
+        - pagination
+      type: object
+    PaginatedResponseBodyRuntimeChange:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/PaginatedResponseBodyRuntimeChange.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          items:
+            $ref: "#/components/schemas/RuntimeChange"
           type: array
         pagination:
           $ref: "#/components/schemas/Pagination"
@@ -7639,6 +9073,26 @@ components:
         - data
         - pagination
       type: object
+    PaginatedResponseBodyWatch:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/PaginatedResponseBodyWatch.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          items:
+            $ref: "#/components/schemas/Watch"
+          type: array
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+      required:
+        - data
+        - pagination
+      type: object
     Pagination:
       additionalProperties: false
       properties:
@@ -7733,6 +9187,194 @@ components:
       required:
         - data
       type: object
+    RecallOperationalMemoryAttributes:
+      additionalProperties: false
+      properties:
+        environmentId:
+          description: Keeps the learnings that apply in the environment
+          type: string
+        includeDependencies:
+          description: Also recalls learnings about the entities the named entities depend on
+          type: boolean
+        includeInactive:
+          description: Also recalls superseded and retired learnings
+          type: boolean
+        kinds:
+          items:
+            enum:
+              - caveat
+              - failure_pattern
+              - verified_resolution
+              - expected_behavior
+              - procedure
+              - note
+            type: string
+          type: array
+        knowledgeEntityIds:
+          items:
+            type: string
+          type: array
+        knowledgeRelationshipIds:
+          items:
+            type: string
+          type: array
+        limit:
+          description: Zero uses the default of 10
+          format: int64
+          maximum: 50
+          minimum: 0
+          type: integer
+        query:
+          description: Searches the learnings' text; alone it is the scope, otherwise it narrows the scope's matches
+          type: string
+      type: object
+    RecallOperationalMemoryRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/RecallOperationalMemoryRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        attributes:
+          $ref: "#/components/schemas/RecallOperationalMemoryAttributes"
+      required:
+        - attributes
+      type: object
+    RecallOperationalMemoryResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/RecallOperationalMemoryResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        cut:
+          description: Set when more learnings matched than the limit
+          type: boolean
+        data:
+          items:
+            $ref: "#/components/schemas/RecalledOperationalLearning"
+          type: array
+      required:
+        - data
+        - cut
+      type: object
+    RecalledOperationalLearning:
+      additionalProperties: false
+      properties:
+        hazards:
+          description: Tracked hazards of the learning's subject entities
+          items:
+            $ref: "#/components/schemas/OperationalLearningHazard"
+          type: array
+        learning:
+          $ref: "#/components/schemas/OperationalLearning"
+        match:
+          $ref: "#/components/schemas/OperationalLearningMatch"
+      required:
+        - learning
+        - match
+        - hazards
+      type: object
+    RecordIncidentActionRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/RecordIncidentActionRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        attributes:
+          $ref: "#/components/schemas/RecordSituationActionAttributes"
+      required:
+        - attributes
+      type: object
+    RecordIncidentActionResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/RecordIncidentActionResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/SituationAction"
+      required:
+        - data
+      type: object
+    RecordSituationActionAttributes:
+      additionalProperties: false
+      properties:
+        body:
+          type: string
+        kind:
+          enum:
+            - rollback
+            - deploy
+            - config
+            - manual
+            - other
+          type: string
+        occurredAt:
+          format: date-time
+          type: string
+        reference:
+          description: Identifies the request, so a retry records the action once
+          type: string
+        remedial:
+          description: Recorded as a fix for the situation
+          type: boolean
+        subjectEntityIds:
+          items:
+            type: string
+          type: array
+        title:
+          minLength: 1
+          type: string
+      required:
+        - kind
+        - title
+        - occurredAt
+      type: object
+    RecordSituationActionRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/RecordSituationActionRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        attributes:
+          $ref: "#/components/schemas/RecordSituationActionAttributes"
+      required:
+        - attributes
+      type: object
+    RecordSituationActionResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/RecordSituationActionResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/SituationAction"
+      required:
+        - data
+      type: object
     RejectKnowledgeProposalResponseBody:
       additionalProperties: false
       properties:
@@ -7798,6 +9440,55 @@ components:
           type: string
         data:
           $ref: "#/components/schemas/EnvironmentSegment"
+      required:
+        - data
+      type: object
+    ReportSituationAttributes:
+      additionalProperties: false
+      properties:
+        description:
+          maxLength: 4000
+          type: string
+        environmentId:
+          description: Any active environment; when absent, the organization's only production environment
+          type: string
+        serviceId:
+          description: The service it is about, if known
+          type: string
+        title:
+          maxLength: 200
+          minLength: 1
+          type: string
+      required:
+        - title
+      type: object
+    ReportSituationRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/ReportSituationRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        attributes:
+          $ref: "#/components/schemas/ReportSituationAttributes"
+      required:
+        - attributes
+      type: object
+    ReportSituationResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/ReportSituationResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/Situation"
       required:
         - data
       type: object
@@ -7923,6 +9614,43 @@ components:
         uri:
           type: string
       type: object
+    RetireOperationalLearningAttributes:
+      additionalProperties: false
+      properties:
+        reason:
+          maxLength: 2000
+          type: string
+      type: object
+    RetireOperationalLearningRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/RetireOperationalLearningRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        attributes:
+          $ref: "#/components/schemas/RetireOperationalLearningAttributes"
+      required:
+        - attributes
+      type: object
+    RetireOperationalLearningResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/RetireOperationalLearningResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/OperationalLearning"
+      required:
+        - data
+      type: object
     Retrospective:
       additionalProperties: false
       properties:
@@ -7968,14 +9696,120 @@ components:
             - in_review
             - closed
           type: string
-        systemAnalysisId:
-          type: string
       required:
         - documentId
-        - systemAnalysisId
         - state
         - reportSections
         - reviews
+      type: object
+    RetrospectiveConfirmedTakeaway:
+      additionalProperties: false
+      properties:
+        confirmedAt:
+          format: date-time
+          type: string
+        confirmedBy:
+          $ref: "#/components/schemas/ExpandableUserAttributes"
+        learningId:
+          type: string
+      required:
+        - learningId
+        - confirmedBy
+        - confirmedAt
+      type: object
+    RetrospectiveDraft:
+      additionalProperties: false
+      properties:
+        attributes:
+          $ref: "#/components/schemas/RetrospectiveDraftAttributes"
+        id:
+          description: The retrospective's ID
+          type: string
+      required:
+        - id
+        - attributes
+      type: object
+    RetrospectiveDraftAttributes:
+      additionalProperties: false
+      properties:
+        blocks:
+          items:
+            $ref: "#/components/schemas/RetrospectiveDraftBlock"
+          type: array
+        built:
+          description: "Always set: the draft is composed from the incident's evidence when it is read"
+          type: boolean
+        builtAt:
+          format: date-time
+          type: string
+        confirmedTakeaways:
+          items:
+            $ref: "#/components/schemas/RetrospectiveConfirmedTakeaway"
+          type: array
+        frozen:
+          description: The retrospective is closed, so its takeaways are no longer confirmed here
+          type: boolean
+      required:
+        - built
+        - frozen
+        - blocks
+        - confirmedTakeaways
+      type: object
+    RetrospectiveDraftBlock:
+      additionalProperties: false
+      properties:
+        citations:
+          items:
+            $ref: "#/components/schemas/RetrospectiveDraftCitation"
+          type: array
+        kind:
+          enum:
+            - timeline
+            - situation
+            - changes
+            - actions
+            - outcomes
+            - takeaway
+          type: string
+        learningId:
+          description: The learning a takeaway states
+          type: string
+        lines:
+          items:
+            type: string
+          type: array
+        section:
+          description: The field of the report section the block suggests
+          type: string
+        title:
+          type: string
+      required:
+        - kind
+        - section
+        - title
+        - lines
+        - citations
+      type: object
+    RetrospectiveDraftCitation:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        kind:
+          enum:
+            - incident_milestone
+            - situation
+            - investigation_finding_version
+            - change_point
+            - change_proposal
+            - change_proposal_revision
+            - analysis_entry
+            - outcome_verification
+            - operational_learning
+          type: string
+      required:
+        - kind
+        - id
       type: object
     RetrospectiveReportComposition:
       additionalProperties: false
@@ -8104,6 +9938,217 @@ components:
       required:
         - data
       type: object
+    RevokeAgentAccessTokenResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/RevokeAgentAccessTokenResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/AgentAccessToken"
+      required:
+        - data
+      type: object
+    RuntimeChange:
+      additionalProperties: false
+      properties:
+        attributes:
+          $ref: "#/components/schemas/RuntimeChangeAttributes"
+        id:
+          type: string
+      required:
+        - id
+        - attributes
+      type: object
+    RuntimeChangeAttributes:
+      additionalProperties: false
+      properties:
+        deployment:
+          $ref: "#/components/schemas/RuntimeChangeDeployment"
+        environmentId:
+          type: string
+        environmentName:
+          type: string
+        externalUrl:
+          type: string
+        firstObservedAt:
+          format: date-time
+          type: string
+        kind:
+          type: string
+        linkCount:
+          description: How many proposals the change is linked to
+          format: int64
+          type: integer
+        occurredAt:
+          format: date-time
+          type: string
+        segmentName:
+          type: string
+        subjects:
+          items:
+            $ref: "#/components/schemas/RuntimeChangeSubject"
+          type: array
+      required:
+        - kind
+        - occurredAt
+        - firstObservedAt
+        - environmentId
+        - environmentName
+        - subjects
+        - linkCount
+      type: object
+    RuntimeChangeDeployment:
+      additionalProperties: false
+      properties:
+        finishedAt:
+          format: date-time
+          type: string
+        linkageCoverage:
+          enum:
+            - complete
+            - partial_no_previous_deploy
+            - partial_no_revision
+            - partial_uninstalled
+            - partial_truncated
+            - rollback
+          type: string
+        revertsChangePointId:
+          type: string
+        revisionSha:
+          type: string
+        rolloutStatus:
+          enum:
+            - started
+            - succeeded
+            - failed
+          type: string
+        startedAt:
+          format: date-time
+          type: string
+        versionLabel:
+          type: string
+      required:
+        - rolloutStatus
+      type: object
+    RuntimeChangeDetail:
+      additionalProperties: false
+      properties:
+        attributes:
+          $ref: "#/components/schemas/RuntimeChangeDetailAttributes"
+        id:
+          type: string
+      required:
+        - id
+        - attributes
+      type: object
+    RuntimeChangeDetailAttributes:
+      additionalProperties: false
+      properties:
+        deployment:
+          $ref: "#/components/schemas/RuntimeChangeDeployment"
+        environmentId:
+          type: string
+        environmentName:
+          type: string
+        externalUrl:
+          type: string
+        firstObservedAt:
+          format: date-time
+          type: string
+        kind:
+          type: string
+        linkCount:
+          description: How many proposals the change is linked to
+          format: int64
+          type: integer
+        links:
+          items:
+            $ref: "#/components/schemas/RuntimeChangeLink"
+          type: array
+        occurredAt:
+          format: date-time
+          type: string
+        segmentName:
+          type: string
+        subjects:
+          items:
+            $ref: "#/components/schemas/RuntimeChangeSubject"
+          type: array
+      required:
+        - links
+        - kind
+        - occurredAt
+        - firstObservedAt
+        - environmentId
+        - environmentName
+        - subjects
+        - linkCount
+      type: object
+    RuntimeChangeLink:
+      additionalProperties: false
+      properties:
+        matchMethod:
+          description: "compare_range: PR in the deployed commit range; exact_sha: deployed merge commit; window_fallback: merged into the default branch since the previous deployment"
+          enum:
+            - compare_range
+            - exact_sha
+            - window_fallback
+          type: string
+        number:
+          format: int64
+          type: integer
+        proposalId:
+          type: string
+        title:
+          type: string
+      required:
+        - proposalId
+        - number
+        - title
+        - matchMethod
+      type: object
+    RuntimeChangeSubject:
+      additionalProperties: false
+      properties:
+        displayName:
+          type: string
+        entityId:
+          type: string
+      required:
+        - entityId
+        - displayName
+      type: object
+    RuntimeChangeSummary:
+      additionalProperties: false
+      properties:
+        environmentName:
+          type: string
+        id:
+          type: string
+        kind:
+          type: string
+        occurredAt:
+          format: date-time
+          type: string
+        rolloutStatus:
+          enum:
+            - started
+            - succeeded
+            - failed
+          type: string
+        segmentName:
+          type: string
+      required:
+        - id
+        - kind
+        - occurredAt
+        - environmentName
+      type: object
     SelectKnowledgeGraphEntitiesResponseBody:
       additionalProperties: false
       properties:
@@ -8189,6 +10234,133 @@ components:
           type: string
         data:
           $ref: "#/components/schemas/AlertDefinition"
+      required:
+        - data
+      type: object
+    SetAutoWatchDefinitionEnabledRequestAttributes:
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+      required:
+        - enabled
+      type: object
+    SetAutoWatchDefinitionEnabledRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/SetAutoWatchDefinitionEnabledRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        attributes:
+          $ref: "#/components/schemas/SetAutoWatchDefinitionEnabledRequestAttributes"
+      required:
+        - attributes
+      type: object
+    SetAutoWatchDefinitionEnabledResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/SetAutoWatchDefinitionEnabledResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/AutoWatchDefinition"
+      required:
+        - data
+      type: object
+    SetAutoWatchDefinitionModeRequestAttributes:
+      additionalProperties: false
+      properties:
+        mode:
+          enum:
+            - shadow
+            - notices_enabled
+          type: string
+      required:
+        - mode
+      type: object
+    SetAutoWatchDefinitionModeRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/SetAutoWatchDefinitionModeRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        attributes:
+          $ref: "#/components/schemas/SetAutoWatchDefinitionModeRequestAttributes"
+      required:
+        - attributes
+      type: object
+    SetAutoWatchDefinitionModeResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/SetAutoWatchDefinitionModeResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/AutoWatchDefinition"
+      required:
+        - data
+      type: object
+    SetIncidentChangeAttributes:
+      additionalProperties: false
+      properties:
+        changeProposalId:
+          type: string
+        note:
+          type: string
+        role:
+          enum:
+            - candidate
+            - contributing
+            - fix
+          type: string
+        runtimeChangeId:
+          type: string
+      required:
+        - role
+      type: object
+    SetIncidentChangeRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/SetIncidentChangeRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        attributes:
+          $ref: "#/components/schemas/SetIncidentChangeAttributes"
+      required:
+        - attributes
+      type: object
+    SetIncidentChangeResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/SetIncidentChangeResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/IncidentChange"
       required:
         - data
       type: object
@@ -8460,6 +10632,50 @@ components:
       required:
         - data
       type: object
+    SetSituationOutcomeAttributes:
+      additionalProperties: false
+      properties:
+        recoveryVerdict:
+          enum:
+            - recovered
+            - unchanged_or_worse
+            - unknown
+          type: string
+        summary:
+          type: string
+      required:
+        - recoveryVerdict
+      type: object
+    SetSituationOutcomeRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/SetSituationOutcomeRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        attributes:
+          $ref: "#/components/schemas/SetSituationOutcomeAttributes"
+      required:
+        - attributes
+      type: object
+    SetSituationOutcomeResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/SetSituationOutcomeResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/SituationOutcome"
+      required:
+        - data
+      type: object
     Situation:
       additionalProperties: false
       properties:
@@ -8470,6 +10686,74 @@ components:
       required:
         - id
         - attributes
+      type: object
+    SituationAction:
+      additionalProperties: false
+      properties:
+        attributes:
+          $ref: "#/components/schemas/SituationActionAttributes"
+        id:
+          type: string
+      required:
+        - id
+        - attributes
+      type: object
+    SituationActionAttributes:
+      additionalProperties: false
+      properties:
+        author:
+          $ref: "#/components/schemas/ExpandableUserAttributes"
+        body:
+          type: string
+        changePointId:
+          description: The deployment an observed action is
+          type: string
+        kind:
+          enum:
+            - rollback
+            - deploy
+            - config
+            - manual
+            - other
+          type: string
+        occurredAt:
+          format: date-time
+          type: string
+        origin:
+          enum:
+            - observed
+            - human
+          type: string
+        remedialIntent:
+          enum:
+            - none
+            - revert
+            - human_stated
+          type: string
+        subjects:
+          items:
+            $ref: "#/components/schemas/SituationActionSubject"
+          type: array
+        title:
+          type: string
+      required:
+        - title
+        - occurredAt
+        - kind
+        - origin
+        - remedialIntent
+        - subjects
+      type: object
+    SituationActionSubject:
+      additionalProperties: false
+      properties:
+        knowledgeEntityId:
+          type: string
+        label:
+          type: string
+      required:
+        - knowledgeEntityId
+        - label
       type: object
     SituationAlertFacts:
       additionalProperties: false
@@ -8554,6 +10838,9 @@ components:
         createdAt:
           description: When watching began
           format: date-time
+          type: string
+        declaredIncidentId:
+          description: The incident it was created for, when that incident was declared without a situation
           type: string
         environment:
           $ref: "#/components/schemas/SituationEnvironment"
@@ -8741,6 +11028,17 @@ components:
         latestEvidenceId:
           description: The deployment's involvement evidence on the service, to cite
           type: string
+        linkageCoverage:
+          description: How completely merged changes were attributed; empty until they were, or with no repository
+          enum:
+            - ""
+            - complete
+            - partial_no_previous_deploy
+            - partial_no_revision
+            - partial_uninstalled
+            - partial_truncated
+            - rollback
+          type: string
         mergedChanges:
           items:
             $ref: "#/components/schemas/SituationBriefMergedChange"
@@ -8781,6 +11079,7 @@ components:
         - mergedChangesUnlinked
         - mergedChanges
         - mergedChangesCut
+        - linkageCoverage
       type: object
     SituationBriefMergedChange:
       additionalProperties: false
@@ -8788,13 +11087,14 @@ components:
         author:
           type: string
         id:
-          description: The merged change's change point
+          description: The merged change's proposal
           type: string
         link:
+          description: "compare_range: PR in the deployed commit range; exact_sha: deployed merge commit; window_fallback: merged into the default branch since the previous deployment"
           enum:
-            - merge_commit
-            - merged_since_previous_deployment
-            - merged_in_lookback
+            - compare_range
+            - exact_sha
+            - window_fallback
           type: string
         mergedAt:
           format: date-time
@@ -8874,6 +11174,156 @@ components:
       required:
         - kind
         - text
+      type: object
+    SituationDigest:
+      additionalProperties: false
+      properties:
+        actions:
+          description: The situation's actions, those of situations merged into it included, each once, oldest first
+          items:
+            $ref: "#/components/schemas/SituationAction"
+          type: array
+        brief:
+          $ref: "#/components/schemas/SituationBrief"
+          description: The situation's brief, with the same runtime changes in the same order as its page
+        closedAt:
+          format: date-time
+          type: string
+        findings:
+          items:
+            $ref: "#/components/schemas/SituationDigestFinding"
+          type: array
+        learnings:
+          description: Active learnings whose evidence is the situation
+          items:
+            $ref: "#/components/schemas/LearningRef"
+          type: array
+        proposals:
+          description: Merged proposals linked to the brief's deployments, with the files their latest revision changed
+          items:
+            $ref: "#/components/schemas/SituationDigestProposal"
+          type: array
+        report:
+          $ref: "#/components/schemas/SituationDigestReport"
+          description: The investigation's latest completed report
+        situation:
+          $ref: "#/components/schemas/SituationDigestHeader"
+        summary:
+          type: string
+      required:
+        - situation
+        - summary
+        - brief
+        - findings
+        - actions
+        - proposals
+        - learnings
+      type: object
+    SituationDigestFinding:
+      additionalProperties: false
+      properties:
+        body:
+          type: string
+        id:
+          type: string
+        references:
+          description: The evidence, provider reads and learnings the finding cites
+          items:
+            $ref: "#/components/schemas/InvestigationReference"
+          type: array
+        title:
+          type: string
+      required:
+        - id
+        - title
+        - body
+        - references
+      type: object
+    SituationDigestHeader:
+      additionalProperties: false
+      properties:
+        environment:
+          $ref: "#/components/schemas/SituationEnvironment"
+        id:
+          type: string
+        openedAt:
+          format: date-time
+          type: string
+        reference:
+          type: string
+        segments:
+          items:
+            $ref: "#/components/schemas/SituationSegment"
+          type: array
+        stage:
+          type: string
+        title:
+          type: string
+      required:
+        - id
+        - reference
+        - title
+        - stage
+        - openedAt
+        - environment
+        - segments
+      type: object
+    SituationDigestProposal:
+      additionalProperties: false
+      properties:
+        baseSha:
+          type: string
+        changedFiles:
+          items:
+            type: string
+          type: array
+        filesCut:
+          description: Set when the provider reported more changed files than are listed
+          type: boolean
+        headSha:
+          type: string
+        id:
+          type: string
+        number:
+          format: int64
+          type: integer
+        recordedAt:
+          format: date-time
+          type: string
+        title:
+          type: string
+        totalFiles:
+          format: int64
+          type: integer
+        url:
+          type: string
+      required:
+        - id
+        - number
+        - title
+        - baseSha
+        - headSha
+        - changedFiles
+        - filesCut
+        - totalFiles
+        - recordedAt
+      type: object
+    SituationDigestReport:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        references:
+          description: The evidence, provider reads and learnings the report cites
+          items:
+            $ref: "#/components/schemas/InvestigationReference"
+          type: array
+        text:
+          type: string
+      required:
+        - id
+        - text
+        - references
       type: object
     SituationEntityFacts:
       additionalProperties: false
@@ -9104,6 +11554,8 @@ components:
         kind:
           enum:
             - alert_episode
+            - watch_finding
+            - human_report
           type: string
         link:
           $ref: "#/components/schemas/SituationObservationLink"
@@ -9170,6 +11622,8 @@ components:
         finished_at:
           format: date-time
           type: string
+        human_report_id:
+          type: string
         kind:
           type: string
         prior_outcomes:
@@ -9184,6 +11638,10 @@ components:
           format: date-time
           type: string
         title:
+          type: string
+        watch_finding:
+          $ref: "#/components/schemas/SituationWatchFindingFacts"
+        watch_finding_id:
           type: string
       required:
         - ref
@@ -9225,6 +11683,7 @@ components:
         kind:
           enum:
             - alert_definition
+            - service
           type: string
       required:
         - kind
@@ -9240,6 +11699,41 @@ components:
       required:
         - id
         - attention
+      type: object
+    SituationOutcome:
+      additionalProperties: false
+      properties:
+        attributes:
+          $ref: "#/components/schemas/SituationOutcomeAttributes"
+        id:
+          type: string
+      required:
+        - id
+        - attributes
+      type: object
+    SituationOutcomeAttributes:
+      additionalProperties: false
+      properties:
+        evaluatedAt:
+          format: date-time
+          type: string
+        recoveryVerdict:
+          enum:
+            - recovered
+            - unchanged_or_worse
+            - unknown
+          type: string
+        serviceEntityId:
+          description: The watched service of a measured verdict
+          type: string
+        summary:
+          type: string
+        watchId:
+          type: string
+      required:
+        - recoveryVerdict
+        - summary
+        - evaluatedAt
       type: object
     SituationPriorOutcomeFacts:
       additionalProperties: false
@@ -9280,6 +11774,7 @@ components:
         reason:
           enum:
             - linked_incident
+            - watch_finding
             - breadth
             - novelty
             - persistence
@@ -9347,6 +11842,9 @@ components:
         createdAt:
           description: When watching began
           format: date-time
+          type: string
+        declaredIncidentId:
+          description: The incident it was created for, when that incident was declared without a situation
           type: string
         environment:
           $ref: "#/components/schemas/SituationEnvironment"
@@ -9434,6 +11932,39 @@ components:
         - entityId
         - displayName
         - rationale
+      type: object
+    SituationWatchFindingFacts:
+      additionalProperties: false
+      properties:
+        baseline_error_rate:
+          format: double
+          type: number
+        change_point_id:
+          type: string
+        confirmed_at:
+          format: date-time
+          type: string
+        latest_error_rate:
+          format: double
+          type: number
+        notices_enabled:
+          type: boolean
+        peak_error_rate:
+          format: double
+          type: number
+        status:
+          type: string
+        watch_id:
+          type: string
+      required:
+        - watch_id
+        - change_point_id
+        - status
+        - confirmed_at
+        - notices_enabled
+        - baseline_error_rate
+        - peak_error_rate
+        - latest_error_rate
       type: object
     SkipRetrospectiveAttributes:
       additionalProperties: false
@@ -9534,6 +12065,36 @@ components:
           type: string
         data:
           $ref: "#/components/schemas/InvestigationUserInput"
+      required:
+        - data
+      type: object
+    SupersedeOperationalLearningRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/SupersedeOperationalLearningRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        attributes:
+          $ref: "#/components/schemas/OperationalLearningContentAttributes"
+      required:
+        - attributes
+      type: object
+    SupersedeOperationalLearningResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/SupersedeOperationalLearningResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/OperationalLearning"
       required:
         - data
       type: object
@@ -9784,6 +12345,13 @@ components:
           type: array
         incidentId:
           type: string
+        kind:
+          enum:
+            - cleanup
+            - detect
+            - mitigate
+            - prevent
+          type: string
         ownerId:
           $ref: "#/components/schemas/ExpandableUserAttributes"
         state:
@@ -9800,6 +12368,7 @@ components:
       required:
         - title
         - description
+        - kind
         - state
         - createdAt
         - updatedAt
@@ -9912,6 +12481,57 @@ components:
         - sample
         - count
         - lastSeenAt
+      type: object
+    UpdateAutoWatchDefinitionRequestAttributes:
+      additionalProperties: false
+      properties:
+        check:
+          $ref: "#/components/schemas/WatchCheckConfig"
+        reasoning:
+          description: Why the definition exists
+          maxLength: 4000
+          type: string
+        scope:
+          $ref: "#/components/schemas/WatchScope"
+          description: At least one of the environment and the entity
+        title:
+          maxLength: 200
+          minLength: 1
+          type: string
+      required:
+        - title
+        - scope
+        - check
+      type: object
+    UpdateAutoWatchDefinitionRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/UpdateAutoWatchDefinitionRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        attributes:
+          $ref: "#/components/schemas/UpdateAutoWatchDefinitionRequestAttributes"
+      required:
+        - attributes
+      type: object
+    UpdateAutoWatchDefinitionResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/UpdateAutoWatchDefinitionResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/AutoWatchDefinition"
+      required:
+        - data
       type: object
     UpdateDiscussionCommentAttributes:
       additionalProperties: false
@@ -10975,13 +13595,6 @@ components:
         title:
           nullable: true
           type: string
-      required:
-        - title
-        - description
-        - ownerId
-        - state
-        - dueAt
-        - originEntryId
       type: object
     UpdateTaskRequestBody:
       additionalProperties: false
@@ -11259,6 +13872,21 @@ components:
         - name
         - email
       type: object
+    VerifyAutoWatchDefinitionResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/VerifyAutoWatchDefinitionResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/AutoWatchDefinition"
+      required:
+        - data
+      type: object
     VideoConference:
       additionalProperties: false
       properties:
@@ -11297,9 +13925,621 @@ components:
         - joinUrl
         - status
       type: object
+    Watch:
+      additionalProperties: false
+      properties:
+        attributes:
+          $ref: "#/components/schemas/WatchAttributes"
+        id:
+          type: string
+      required:
+        - id
+        - attributes
+      type: object
+    WatchAlert:
+      additionalProperties: false
+      properties:
+        endedAt:
+          format: date-time
+          type: string
+        episodeId:
+          type: string
+        firedAt:
+          description: When this firing started, inside the watch's windows
+          format: date-time
+          type: string
+        instanceId:
+          type: string
+        severity:
+          type: string
+        title:
+          type: string
+      required:
+        - instanceId
+        - episodeId
+        - title
+        - severity
+        - firedAt
+      type: object
+    WatchAttributes:
+      additionalProperties: false
+      properties:
+        autoWatchDefinitionId:
+          description: The definition that created the watch; absent for a standalone watch
+          type: string
+        baseline:
+          $ref: "#/components/schemas/WatchBaseline"
+        baselineEnd:
+          format: date-time
+          type: string
+        baselineStart:
+          format: date-time
+          type: string
+        changePointId:
+          description: The change that created the watch; absent for a standalone watch
+          type: string
+        check:
+          $ref: "#/components/schemas/WatchCheckConfig"
+          description: The definition's check when the watch was created, with its thresholds
+        confirmedAt:
+          description: The end of the evaluation bucket that confirms the assessment's regression; absent without one
+          format: date-time
+          type: string
+        deployment:
+          $ref: "#/components/schemas/WatchDeployment"
+          description: The deployment that created the watch; absent for a standalone watch
+        endsAt:
+          description: "When the watch ends, or ended: no check starts after it. A stop brings it forward."
+          format: date-time
+          type: string
+        evaluation:
+          $ref: "#/components/schemas/WatchEvaluationCounts"
+        evaluationEnd:
+          format: date-time
+          type: string
+        evaluationProvisional:
+          description: The evaluation end was placed without a finish and is extended once the finish arrives
+          type: boolean
+        evaluationStart:
+          format: date-time
+          type: string
+        firstReadAt:
+          description: When the first provider read completed
+          format: date-time
+          type: string
+        mode:
+          description: The watch's mode when it was created
+          enum:
+            - shadow
+            - notices_enabled
+          type: string
+        overlappingChangePointIds:
+          items:
+            type: string
+          type: array
+        readsConsumed:
+          description: Provider queries the watch sent
+          format: int64
+          type: integer
+        recoveryEndsAt:
+          description: The confirmed regression's recovery cap, after which it is unverified unless it recovered
+          format: date-time
+          type: string
+        regressionFinishedAt:
+          description: When the regression recovered, or went unverified; absent while its recovery is watched
+          format: date-time
+          type: string
+        scope:
+          $ref: "#/components/schemas/WatchScope"
+          description: The scope resolved when the watch was created
+        startsAt:
+          format: date-time
+          type: string
+        status:
+          description: The watch's current assessment of its results
+          enum:
+            - watching
+            - clear
+            - regression
+            - recovered
+            - recovery_unverified
+            - unassessable
+          type: string
+        stopReason:
+          description: Why the watch was stopped before its end; absent unless it was
+          type: string
+        windowKind:
+          description: Which phases of the deployment the windows were placed from when the watch was created; absent for a standalone watch. A finish_only baseline is before the finish and may include rollout traffic.
+          enum:
+            - start_and_finish
+            - finish_only
+            - start_only
+          type: string
+      required:
+        - scope
+        - startsAt
+        - mode
+        - status
+        - baselineStart
+        - baselineEnd
+        - evaluationStart
+        - evaluationEnd
+        - evaluationProvisional
+        - check
+        - overlappingChangePointIds
+        - readsConsumed
+        - baseline
+        - evaluation
+      type: object
+    WatchBaseline:
+      additionalProperties: false
+      properties:
+        errorRate:
+          description: Absent with no requests
+          format: double
+          type: number
+        errors:
+          format: double
+          type: number
+        readBuckets:
+          description: Baseline buckets with counts
+          format: int64
+          type: integer
+        requests:
+          format: double
+          type: number
+        scheduledBuckets:
+          format: int64
+          type: integer
+      required:
+        - requests
+        - errors
+        - readBuckets
+        - scheduledBuckets
+      type: object
+    WatchCheckConfig:
+      additionalProperties: false
+      properties:
+        kind:
+          enum:
+            - provider_read
+          type: string
+        providerRead:
+          $ref: "#/components/schemas/WatchProviderReadCheck"
+          description: Set for a provider_read check
+      required:
+        - kind
+      type: object
+    WatchCheckResult:
+      additionalProperties: false
+      properties:
+        assessment:
+          $ref: "#/components/schemas/WatchCheckResultAssessment"
+          description: What the result showed when the watch assessed it
+        end:
+          format: date-time
+          type: string
+        evidence:
+          $ref: "#/components/schemas/WatchCheckResultEvidence"
+          description: The queries the provider read sent
+        inWindow:
+          description: False for an evaluation bucket read under a provisional end the finish moved earlier; it counts toward nothing
+          type: boolean
+        phase:
+          enum:
+            - baseline
+            - evaluation
+            - recovery
+          type: string
+        providerReadId:
+          description: The provider read that filled the bucket; buckets of one range read share it
+          type: string
+        reason:
+          description: "Why the execution failed or found no signal: a missing series, a read limit, the watch's read eligibility, or why the read failed"
+          type: string
+        start:
+          format: date-time
+          type: string
+        status:
+          description: "How the check's execution went: a failure says nothing about the signal, and no signal is a successful read that matched nothing"
+          enum:
+            - succeeded
+            - no_signal
+            - failed
+          type: string
+        values:
+          $ref: "#/components/schemas/WatchCheckValues"
+          description: A successful execution's values
+      required:
+        - phase
+        - inWindow
+        - start
+        - end
+        - status
+        - assessment
+      type: object
+    WatchCheckResultAssessment:
+      additionalProperties: false
+      properties:
+        reason:
+          description: "Why the result was not assessed: low traffic, an unavailable baseline, or the execution's reason"
+          type: string
+        status:
+          enum:
+            - clear
+            - qualifying
+            - recovered
+            - elevated
+            - inadequate_traffic
+            - missing
+            - error
+          type: string
+      required:
+        - status
+      type: object
+    WatchCheckResultEvidence:
+      additionalProperties: false
+      properties:
+        datasource:
+          type: string
+        errorExploreUrl:
+          type: string
+        errorQuery:
+          type: string
+        requestExploreUrl:
+          type: string
+        requestQuery:
+          type: string
+      required:
+        - datasource
+      type: object
+    WatchCheckValues:
+      additionalProperties: false
+      properties:
+        errorRatio:
+          $ref: "#/components/schemas/WatchErrorRatioValues"
+      type: object
+    WatchDeployment:
+      additionalProperties: false
+      properties:
+        finishedAt:
+          format: date-time
+          type: string
+        revisionSha:
+          type: string
+        rolloutStatus:
+          enum:
+            - started
+            - succeeded
+            - failed
+          type: string
+        startedAt:
+          description: The deployment's start as recorded now; a start that arrived after the watch was created changes no window
+          format: date-time
+          type: string
+        versionLabel:
+          type: string
+      required:
+        - rolloutStatus
+      type: object
+    WatchDetail:
+      additionalProperties: false
+      properties:
+        alerts:
+          items:
+            $ref: "#/components/schemas/WatchAlert"
+          type: array
+        attributes:
+          $ref: "#/components/schemas/WatchAttributes"
+        buckets:
+          items:
+            $ref: "#/components/schemas/WatchCheckResult"
+          type: array
+        finding:
+          $ref: "#/components/schemas/WatchFinding"
+          description: The regression the watch first confirmed, with its notice decision; absent until one is confirmed
+        id:
+          type: string
+        overlapping:
+          items:
+            $ref: "#/components/schemas/WatchOverlap"
+          type: array
+      required:
+        - buckets
+        - overlapping
+        - alerts
+        - id
+        - attributes
+      type: object
+    WatchErrorRatioRead:
+      additionalProperties: false
+      properties:
+        errorKind:
+          enum:
+            - label_match
+            - separate_counter
+          type: string
+        errorMatchers:
+          description: "For label_match: select the errors among the requests"
+          items:
+            $ref: "#/components/schemas/AutoWatchLabelMatcher"
+          maxItems: 4
+          type: array
+        errorMetric:
+          description: "For separate_counter: a counter of errors read with the service matchers"
+          type: string
+        requestMetric:
+          description: A counter of handled requests
+          type: string
+        serviceMatchers:
+          description: Select the service in the environment
+          items:
+            $ref: "#/components/schemas/AutoWatchLabelMatcher"
+          maxItems: 8
+          minItems: 1
+          type: array
+      required:
+        - requestMetric
+        - serviceMatchers
+        - errorKind
+        - errorMatchers
+        - errorMetric
+      type: object
+    WatchErrorRatioValues:
+      additionalProperties: false
+      properties:
+        errorRate:
+          description: Absent with no requests
+          format: double
+          type: number
+        errors:
+          format: double
+          type: number
+        requests:
+          format: double
+          type: number
+      required:
+        - requests
+        - errors
+      type: object
+    WatchEvaluationCounts:
+      additionalProperties: false
+      properties:
+        assessableBuckets:
+          description: Recorded evaluation buckets whose counts were compared
+          format: int64
+          type: integer
+        recordedBuckets:
+          format: int64
+          type: integer
+        scheduledBuckets:
+          format: int64
+          type: integer
+      required:
+        - scheduledBuckets
+        - recordedBuckets
+        - assessableBuckets
+      type: object
+    WatchFinding:
+      additionalProperties: false
+      properties:
+        confirmedAt:
+          description: When the regression was first confirmed; a timing correction does not change it
+          format: date-time
+          type: string
+        id:
+          type: string
+        notice:
+          description: Whether the regression could open a situation when it was first confirmed
+          enum:
+            - allowed
+            - suppressed
+          type: string
+        suppressionReason:
+          enum:
+            - standalone_watch
+            - shadow_watch
+            - definition_disabled
+            - definition_shadow
+          type: string
+      required:
+        - id
+        - confirmedAt
+        - notice
+      type: object
+    WatchOutcome:
+      additionalProperties: false
+      properties:
+        changePointId:
+          type: string
+        environment:
+          $ref: "#/components/schemas/SituationEnvironment"
+        id:
+          type: string
+        mode:
+          type: string
+        outcome:
+          $ref: "#/components/schemas/WatchOutcomeVerdict"
+          description: The verified outcome; absent until one is verified
+        status:
+          description: The watch's current assessment, including a confirmed regression's recovery
+          type: string
+      required:
+        - id
+        - changePointId
+        - mode
+        - status
+        - environment
+      type: object
+    WatchOutcomeVerdict:
+      additionalProperties: false
+      properties:
+        evaluatedAt:
+          format: date-time
+          type: string
+        recoveryVerdict:
+          type: string
+        summary:
+          type: string
+      required:
+        - recoveryVerdict
+        - summary
+        - evaluatedAt
+      type: object
+    WatchOverlap:
+      additionalProperties: false
+      properties:
+        boundary:
+          description: When the overlapping deployment started, else when it finished, else where its evaluation starts
+          format: date-time
+          type: string
+        changePointId:
+          type: string
+        overlapEnd:
+          description: Where the two watches' windows stop overlapping
+          format: date-time
+          type: string
+        overlapStart:
+          description: Where the two watches' windows start to overlap
+          format: date-time
+          type: string
+        position:
+          description: "Where the overlapping deployment is relative to this watch: before its baseline with an evaluation reaching into it, inside its baseline, inside its evaluation, or after it with a baseline reaching back into it"
+          enum:
+            - before_baseline
+            - baseline
+            - evaluation
+            - after_evaluation
+          type: string
+        versionLabel:
+          type: string
+        watchId:
+          type: string
+      required:
+        - watchId
+        - changePointId
+        - boundary
+        - position
+        - overlapStart
+        - overlapEnd
+      type: object
+    WatchProviderReadCheck:
+      additionalProperties: false
+      properties:
+        datasource:
+          description: The datasource a watch reads, resolved when it was created. Ignored in requests.
+          type: string
+        errorRatio:
+          $ref: "#/components/schemas/WatchErrorRatioRead"
+          description: Set for an error_ratio read
+        integrationId:
+          description: A metrics installation that reads watch metrics
+          type: string
+        read:
+          enum:
+            - error_ratio
+          type: string
+        readEligibility:
+          description: Whether a watch could read when it was created; a watch that could not reads nothing. Ignored in requests.
+          enum:
+            - eligible
+            - not_verified
+            - installation_unavailable
+            - integration_removed
+            - stale_datasource
+          type: string
+        thresholds:
+          $ref: "#/components/schemas/WatchThresholds"
+          description: How the read is judged. A watch always has them; a definition may not. Ignored in requests.
+      required:
+        - integrationId
+        - read
+      type: object
+    WatchScope:
+      additionalProperties: false
+      properties:
+        entityId:
+          description: The entity, when the scope is limited to one
+          type: string
+        environmentId:
+          description: The environment, when the scope is limited to one
+          type: string
+      type: object
+    WatchThresholds:
+      additionalProperties: false
+      properties:
+        baselineMinutes:
+          format: int64
+          type: integer
+        bucketMinutes:
+          format: int64
+          type: integer
+        confirmationBuckets:
+          format: int64
+          type: integer
+        evaluationMinutes:
+          format: int64
+          type: integer
+        ingestionDelaySeconds:
+          format: int64
+          type: integer
+        maxReads:
+          format: int64
+          type: integer
+        minBaselineRequests:
+          format: double
+          type: number
+        minBucketErrors:
+          format: double
+          type: number
+        minBucketRequests:
+          format: double
+          type: number
+        minRateIncrease:
+          description: "As a fraction: 0.01 is one percentage point"
+          format: double
+          type: number
+        minRateRatio:
+          format: double
+          type: number
+        provisionalRolloutMinutes:
+          format: int64
+          type: integer
+        recoveryBuckets:
+          description: Consecutive recovery buckets within tolerance that recover a finding
+          format: int64
+          type: integer
+        recoveryCapMinutes:
+          description: How long after confirmation recovery buckets are read; a finding not recovered by then is unverified
+          format: int64
+          type: integer
+        recoveryRateIncrease:
+          format: double
+          type: number
+        recoveryRateRatio:
+          description: A recovery bucket is within tolerance at most this many times the baseline rate, or the baseline rate plus recoveryRateIncrease, whichever is larger
+          format: double
+          type: number
+      required:
+        - bucketMinutes
+        - baselineMinutes
+        - evaluationMinutes
+        - provisionalRolloutMinutes
+        - ingestionDelaySeconds
+        - minBaselineRequests
+        - minBucketRequests
+        - minBucketErrors
+        - minRateIncrease
+        - minRateRatio
+        - confirmationBuckets
+        - recoveryRateRatio
+        - recoveryRateIncrease
+        - recoveryBuckets
+        - recoveryCapMinutes
+        - maxReads
+      type: object
   securitySchemes:
     api-token:
-      bearerFormat: JWT
       scheme: bearer
       type: http
     app-cookie:
@@ -12429,6 +15669,514 @@ paths:
       summary: Get Alert Metrics
       tags:
         - Alerts
+  /auto_watch_definitions:
+    get:
+      description: Lists the definitions whose scope names the entity and the environment given, active ones first.
+      operationId: list-auto-watch-definitions
+      parameters:
+        - description: Keeps the definitions whose scope names the entity
+          explode: false
+          in: query
+          name: entityId
+          schema:
+            description: Keeps the definitions whose scope names the entity
+            type: string
+        - description: Keeps the definitions whose scope names the environment
+          explode: false
+          in: query
+          name: environmentId
+          schema:
+            description: Keeps the definitions whose scope names the environment
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListAutoWatchDefinitionsResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: List Auto Watch Definitions
+      tags:
+        - Watches
+    post:
+      description: Creates a shadow definition scoped to an environment, an entity or both, then verifies its metric definition against the metrics installation. Its watches read only once verified.
+      operationId: create-auto-watch-definition
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAutoWatchDefinitionRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateAutoWatchDefinitionResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - app-cookie:
+            - organization:manage
+      summary: Create an Auto Watch Definition
+      tags:
+        - Watches
+  /auto_watch_definitions/{id}:
+    patch:
+      description: Replaces an active definition's title, reasoning, scope, metrics installation and metric definition, which clears its verification, then verifies it again. A changed scope leaves the watches it already created on their scope.
+      operationId: update-auto-watch-definition
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAutoWatchDefinitionRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateAutoWatchDefinitionResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - app-cookie:
+            - organization:manage
+      summary: Update an Auto Watch Definition
+      tags:
+        - Watches
+  /auto_watch_definitions/{id}/enabled:
+    put:
+      description: Disables a definition, or enables a disabled one whose scope's environment, if any, is active and watched. Its mode is kept.
+      operationId: set-auto-watch-definition-enabled
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetAutoWatchDefinitionEnabledRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SetAutoWatchDefinitionEnabledResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - app-cookie:
+            - organization:manage
+      summary: Disable or Enable an Auto Watch Definition
+      tags:
+        - Watches
+  /auto_watch_definitions/{id}/mode:
+    post:
+      description: Switches an active definition between shadow and notices_enabled. Enabling notices needs a verified definition. Watches keep the mode they were created with.
+      operationId: set-auto-watch-definition-mode
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetAutoWatchDefinitionModeRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SetAutoWatchDefinitionModeResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - app-cookie:
+            - organization:manage
+      summary: Set an Auto Watch Definition's Mode
+      tags:
+        - Watches
+  /auto_watch_definitions/{id}/verify:
+    post:
+      description: Checks an active definition's check against its metrics installation over the last hour.
+      operationId: verify-auto-watch-definition
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerifyAutoWatchDefinitionResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - app-cookie:
+            - organization:manage
+      summary: Verify an Auto Watch Definition
+      tags:
+        - Watches
+  /change_proposals:
+    get:
+      operationId: list-change-proposals
+      parameters:
+        - explode: false
+          in: query
+          name: page
+          schema:
+            default: 1
+            format: int64
+            minimum: 1
+            type: integer
+        - explode: false
+          in: query
+          name: pageSize
+          schema:
+            default: 25
+            format: int64
+            maximum: 50
+            minimum: 1
+            type: integer
+        - explode: false
+          in: query
+          name: state
+          schema:
+            enum:
+              - open
+              - merged
+              - closed
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedResponseBodyChangeProposal"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: List Change Proposals
+      tags:
+        - Changes
+  /change_proposals/{id}:
+    get:
+      operationId: get-change-proposal
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetChangeProposalResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Get Change Proposal
+      tags:
+        - Changes
   /debrief_questions:
     get:
       operationId: list-debrief-questions
@@ -16623,6 +20371,309 @@ paths:
       summary: Update an Incident's Details
       tags:
         - Incidents
+  /incidents/{id}/actions:
+    get:
+      description: Lists the actions recorded on the incident and on its linked situations, each once, by when they were taken.
+      operationId: list-incident-actions
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionResponseBodySituationAction"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: List Incident Actions
+      tags:
+        - Incidents
+    post:
+      description: Records an action a responder took during the incident in its analysis. A retry with the same reference records it once.
+      operationId: record-incident-action
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecordIncidentActionRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordIncidentActionResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Record Incident Action
+      tags:
+        - Incidents
+  /incidents/{id}/brief:
+    get:
+      description: "Composes the incident's live resolution brief from stored state: its linked situations' summaries and outcomes, its actions, its change links and the checks to make next. It reads no provider and calls no model."
+      operationId: get-incident-brief
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetIncidentBriefResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Get Incident Brief
+      tags:
+        - Incidents
+  /incidents/{id}/changes:
+    post:
+      description: Links a runtime change or a proposed change to the incident as a candidate, contributing cause or fix, or changes the role of its link. A fix linked to a runtime change is applied, and is remedial evidence for that change's action.
+      operationId: set-incident-change
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetIncidentChangeRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SetIncidentChangeResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Link Incident Change
+      tags:
+        - Incidents
+  /incidents/{id}/changes/{changeId}:
+    delete:
+      operationId: remove-incident-change
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: changeId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Unlink Incident Change
+      tags:
+        - Incidents
   /incidents/{id}/debrief:
     get:
       operationId: get-incident-user-debrief
@@ -19049,6 +23100,13 @@ paths:
           name: providerNamespace
           schema:
             type: string
+        - description: List only withdrawn entities, so a person can restore them.
+          explode: false
+          in: query
+          name: withdrawn
+          schema:
+            description: List only withdrawn entities, so a person can restore them.
+            type: boolean
       responses:
         "200":
           content:
@@ -19604,6 +23662,7 @@ paths:
         - Knowledge Graph
   /knowledge/proposals/{id}:
     get:
+      description: Gets a proposal with the other proposals confirming it would settle and what its merge would change.
       operationId: get-knowledge-proposal
       parameters:
         - in: path
@@ -19659,7 +23718,7 @@ paths:
         - Knowledge Graph
   /knowledge/proposals/{id}/confirm:
     post:
-      description: Confirms that the proposal's two values name one entity, and merges their entities. This can't be undone. Admins only.
+      description: Confirms that the proposal's two values name one entity, and merges their entities. This can't be undone. Any member can confirm. It refuses with a conflict when what the merge changes is no longer what get-knowledge-proposal showed.
       operationId: confirm-knowledge-proposal
       parameters:
         - in: path
@@ -19667,6 +23726,12 @@ paths:
           required: true
           schema:
             type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmKnowledgeProposalRequestBody"
+        required: true
       responses:
         "200":
           content:
@@ -19716,9 +23781,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorModel"
           description: Internal Server Error
-      security:
-        - app-cookie:
-            - organization:manage
       summary: Confirm Knowledge Proposal
       tags:
         - Knowledge Graph
@@ -19826,6 +23888,13 @@ paths:
           name: targetEntityId
           schema:
             type: string
+        - description: List only withdrawn relationships, so a person can restore them.
+          explode: false
+          in: query
+          name: withdrawn
+          schema:
+            description: List only withdrawn relationships, so a person can restore them.
+            type: boolean
       responses:
         "200":
           content:
@@ -21638,6 +25707,606 @@ paths:
       summary: Get Metrics for an Oncall Shift
       tags:
         - Oncall Metrics
+  /operational-learnings:
+    get:
+      description: Lists the learnings about a knowledge entity or relationship, or extracted from a situation's outcomes, most recently verified first.
+      operationId: list-operational-learnings
+      parameters:
+        - explode: false
+          in: query
+          name: page
+          schema:
+            default: 1
+            format: int64
+            minimum: 1
+            type: integer
+        - explode: false
+          in: query
+          name: pageSize
+          schema:
+            default: 25
+            format: int64
+            maximum: 50
+            minimum: 1
+            type: integer
+        - description: Lists the learnings about the entity
+          explode: false
+          in: query
+          name: entityId
+          schema:
+            description: Lists the learnings about the entity
+            type: string
+        - explode: false
+          in: query
+          name: relationshipId
+          schema:
+            type: string
+        - description: Lists the learnings whose evidence is the situation or the watch of one of its outcomes
+          explode: false
+          in: query
+          name: situationId
+          schema:
+            description: Lists the learnings whose evidence is the situation or the watch of one of its outcomes
+            type: string
+        - description: Lists only learnings in one of the statuses; absent lists every status
+          explode: false
+          in: query
+          name: status
+          schema:
+            description: Lists only learnings in one of the statuses; absent lists every status
+            items:
+              enum:
+                - active
+                - superseded
+                - retired
+              type: string
+            type: array
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedResponseBodyOperationalLearning"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: List Operational Learnings
+      tags:
+        - Operational Learnings
+    post:
+      description: Records a human learning written, and confirmed, by the requesting user.
+      operationId: create-operational-learning
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOperationalLearningRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateOperationalLearningResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Write an Operational Learning
+      tags:
+        - Operational Learnings
+  /operational-learnings/recall:
+    post:
+      description: Returns the learnings that apply to a scope of entities and relationships, best match first.
+      operationId: recall-operational-memory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecallOperationalMemoryRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecallOperationalMemoryResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Recall Operational Memory
+      tags:
+        - Operational Learnings
+  /operational-learnings/{id}:
+    get:
+      operationId: get-operational-learning
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetOperationalLearningResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Get an Operational Learning
+      tags:
+        - Operational Learnings
+  /operational-learnings/{id}/accept-proposed:
+    post:
+      description: Supersedes an active learning with the replacement its conflict proposes, confirmed by the requesting user, and resolves its pending review. It refuses, with a conflict, a learning nothing proposed a replacement for, or whose proposal is no longer the text given.
+      operationId: accept-proposed-operational-learning
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AcceptProposedOperationalLearningRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AcceptProposedOperationalLearningResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Accept an Operational Learning's Proposed Replacement
+      tags:
+        - Operational Learnings
+  /operational-learnings/{id}/confirm:
+    post:
+      description: Records the requesting user as confirming an active learning still holds, which ends a dispute.
+      operationId: confirm-operational-learning
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfirmOperationalLearningResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Confirm an Operational Learning
+      tags:
+        - Operational Learnings
+  /operational-learnings/{id}/flag:
+    post:
+      description: Disputes an active learning a finding cited, as the requesting user, and puts it in every member's Home until a member resolves it. A learning already flagged keeps its first flag; flagging it again changes nothing.
+      operationId: flag-operational-learning
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FlagOperationalLearningRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FlagOperationalLearningResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Flag an Operational Learning as Wrong or Stale
+      tags:
+        - Operational Learnings
+  /operational-learnings/{id}/retire:
+    post:
+      description: Stops an active learning from being recalled.
+      operationId: retire-operational-learning
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RetireOperationalLearningRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetireOperationalLearningResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Retire an Operational Learning
+      tags:
+        - Operational Learnings
+  /operational-learnings/{id}/supersede:
+    post:
+      description: Replaces an active learning with a new one written by the requesting user. The superseded learning keeps its text, so citations of it still read what was cited.
+      operationId: supersede-operational-learning
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupersedeOperationalLearningRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupersedeOperationalLearningResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Supersede an Operational Learning
+      tags:
+        - Operational Learnings
   /organizations/{id}:
     get:
       operationId: get-organization
@@ -22294,6 +26963,61 @@ paths:
       summary: CloseRetrospective
       tags:
         - Retrospectives
+  /retrospectives/{id}/draft:
+    get:
+      operationId: get-retrospective-draft
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetRetrospectiveDraftResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Get the review draft assembled from the incident's evidence
+      tags:
+        - Retrospectives
   /retrospectives/{id}/owner:
     put:
       operationId: set-retrospective-owner
@@ -22817,6 +27541,200 @@ paths:
       summary: SkipRetrospective
       tags:
         - Retrospectives
+  /retrospectives/{id}/takeaways:
+    post:
+      operationId: confirm-retrospective-takeaway
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmRetrospectiveTakeawayRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfirmRetrospectiveTakeawayResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Confirm a takeaway of the review draft, confirming its learning
+      tags:
+        - Retrospectives
+  /runtime_changes:
+    get:
+      operationId: list-runtime-changes
+      parameters:
+        - explode: false
+          in: query
+          name: page
+          schema:
+            default: 1
+            format: int64
+            minimum: 1
+            type: integer
+        - explode: false
+          in: query
+          name: pageSize
+          schema:
+            default: 25
+            format: int64
+            maximum: 50
+            minimum: 1
+            type: integer
+        - explode: false
+          in: query
+          name: kind
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedResponseBodyRuntimeChange"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: List Runtime Changes
+      tags:
+        - Changes
+  /runtime_changes/{id}:
+    get:
+      operationId: get-runtime-change
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetRuntimeChangeResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Get Runtime Change
+      tags:
+        - Changes
   /situations:
     get:
       operationId: list-situations
@@ -22918,6 +27836,61 @@ paths:
       summary: List Situations
       tags:
         - Situations
+    post:
+      description: Records the current user's report and opens a situation observing it, raised by them with its investigation started.
+      operationId: report-situation
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportSituationRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportSituationResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Report Situation
+      tags:
+        - Situations
   /situations/{id}:
     get:
       operationId: get-situation
@@ -22971,6 +27944,196 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Internal Server Error
       summary: Get Situation
+      tags:
+        - Situations
+  /situations/{id}/actions:
+    get:
+      description: Lists the actions recorded during the situation, observed deployments and those responders recorded, each once, by when they were taken.
+      operationId: list-situation-actions
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionResponseBodySituationAction"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: List Situation Actions
+      tags:
+        - Situations
+    post:
+      description: Records an action a responder took during the situation. A retry with the same reference records it once.
+      operationId: record-situation-action
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecordSituationActionRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordSituationActionResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Record Situation Action
+      tags:
+        - Situations
+  /situations/{id}/actions/{actionId}/remedial:
+    post:
+      description: Records, in place, that a responder states the action was a fix.
+      operationId: mark-situation-action-remedial
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: actionId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarkSituationActionRemedialResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Mark Situation Action Remedial
       tags:
         - Situations
   /situations/{id}/brief:
@@ -23603,6 +28766,130 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Internal Server Error
       summary: Retry Situation Notice
+      tags:
+        - Situations
+  /situations/{id}/outcome:
+    put:
+      description: Records the recovery a responder states for a situation without a watch.
+      operationId: set-situation-outcome
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetSituationOutcomeRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SetSituationOutcomeResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Set Situation Outcome
+      tags:
+        - Situations
+  /situations/{id}/outcomes:
+    get:
+      description: Lists the situation's recovery verdicts, those measured from its watches then one a responder stated, with where its verdict comes from. An unwatched situation nobody stated an outcome for is unknown by default, with no stored verdict.
+      operationId: list-situation-outcomes
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListSituationOutcomesResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: List Situation Outcomes
       tags:
         - Situations
   /situations/{id}/raise:
@@ -25685,6 +30972,167 @@ paths:
       summary: Get the current User Session
       tags:
         - User Session
+  /user_session/agent-access-tokens:
+    get:
+      description: Lists the requesting user's agent access tokens, newest first.
+      operationId: list-agent-access-tokens
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectionResponseBodyAgentAccessToken"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: List Agent Access Tokens
+      tags:
+        - Agent Access Tokens
+    post:
+      description: Creates a token a coding agent uses to read operational memory and situation summaries over MCP as the requesting user. The secret is returned once.
+      operationId: create-agent-access-token
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAgentAccessTokenRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateAgentAccessTokenResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Create Agent Access Token
+      tags:
+        - Agent Access Tokens
+  /user_session/agent-access-tokens/{id}/revoke:
+    post:
+      description: Revokes one of the requesting user's tokens. Calls made with it are rejected from then on.
+      operationId: revoke-agent-access-token
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RevokeAgentAccessTokenResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Revoke Agent Access Token
+      tags:
+        - Agent Access Tokens
   /user_session/inbox:
     get:
       description: Lists what waits for the current member, up to a fixed limit.
@@ -25970,8 +31418,152 @@ paths:
       summary: Get a User
       tags:
         - Users
+  /watches:
+    get:
+      description: Lists the matching watches, latest start first, whatever they found.
+      operationId: list-watches
+      parameters:
+        - explode: false
+          in: query
+          name: page
+          schema:
+            default: 1
+            format: int64
+            minimum: 1
+            type: integer
+        - explode: false
+          in: query
+          name: pageSize
+          schema:
+            default: 25
+            format: int64
+            maximum: 50
+            minimum: 1
+            type: integer
+        - description: Keeps the watches the definition created
+          explode: false
+          in: query
+          name: autoWatchDefinitionId
+          schema:
+            description: Keeps the watches the definition created
+            type: string
+        - description: Keeps the watches whose scope names the entity
+          explode: false
+          in: query
+          name: entityId
+          schema:
+            description: Keeps the watches whose scope names the entity
+            type: string
+        - description: Keeps the watches whose scope names the environment
+          explode: false
+          in: query
+          name: environmentId
+          schema:
+            description: Keeps the watches whose scope names the environment
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedResponseBodyWatch"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: List Watches
+      tags:
+        - Watches
+  /watches/{id}:
+    get:
+      description: Gets a watch with its buckets, the deployments overlapping it and the alerts of its scope's entity that fired during its windows.
+      operationId: get-watch
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetWatchResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Get a Watch
+      tags:
+        - Watches
 security:
   - app-cookie: []
-  - api-token: []
 servers:
   - url: /v1

@@ -3,13 +3,15 @@ package db
 import (
 	"context"
 	"fmt"
-	"time"
 
-	mapset "github.com/deckarep/golang-set/v2"
+	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	cl "github.com/rezible/rezible/ent/changelink"
+	cp "github.com/rezible/rezible/ent/changepoint"
+	cprop "github.com/rezible/rezible/ent/changeproposal"
 	"github.com/rezible/rezible/ent/environment"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	ke "github.com/rezible/rezible/ent/knowledgeevidence"
@@ -21,9 +23,8 @@ import (
 )
 
 const (
-	changesMaxDeployments          = 20
-	changesMaxMergedChanges        = 20
-	changesLookbackWithoutPrevious = 7 * 24 * time.Hour
+	changesMaxDeployments   = 20
+	changesMaxMergedChanges = 20
 )
 
 func (s *ChangePointService) ListServiceChanges(ctx context.Context, params rez.ListServiceChangesParams) (*rez.ServiceChanges, error) {
@@ -42,8 +43,10 @@ func (s *ChangePointService) ListServiceChanges(ctx context.Context, params rez.
 	queryService := client.KnowledgeEntity.Query().
 		Where(kne.ID(serviceID), currentKnowledgeEntity())
 	serviceEntity, serviceErr := queryService.Only(ctx)
-	if serviceErr != nil && !ent.IsNotFound(serviceErr) {
-		return nil, fmt.Errorf("query service entity: %w", serviceErr)
+	if serviceErr != nil {
+		if !ent.IsNotFound(serviceErr) {
+			return nil, fmt.Errorf("query service entity: %w", serviceErr)
+		}
 	}
 	if serviceEntity == nil || !knowledgegraph.IsService(serviceEntity.Category, serviceEntity.Kind) {
 		return nil, fmt.Errorf("%w: %s is not a known service", errs.ErrInvalidInput, params.ServiceEntityID)
@@ -51,7 +54,7 @@ func (s *ChangePointService) ListServiceChanges(ctx context.Context, params rez.
 
 	listDeployments := rez.ListChangePointsParams{
 		EntityID:      serviceID,
-		Roles:         []string{projections.AssertionDeploymentService},
+		Roles:         []string{projections.RoleChangedSubject},
 		Kind:          projections.KindDeployment,
 		From:          params.Start,
 		FromInclusive: true,
@@ -110,6 +113,9 @@ func (s *ChangePointService) ListServiceChanges(ctx context.Context, params rez.
 		result.Limits = append(result.Limits, fmt.Sprintf("more than %d deployments in the environment in the window; listing the %d closest to its segments, then most recent", changesMaxDeployments, changesMaxDeployments))
 	}
 	result.Deployments = inEnvDeployments.Deployments
+	if params.OnlyEnvironment {
+		return result, nil
+	}
 
 	otherEnvironments := listDeployments
 	otherEnvironments.EnvironmentID = &envScope.EnvironmentID
@@ -144,15 +150,13 @@ func (s *ChangePointService) listServiceDeployments(ctx context.Context, trees *
 		if listErr != nil {
 			return nil, fmt.Errorf("deployment %s: %w", d.ChangePoint.ID, listErr)
 		}
-		if d.ChangePoint.EnvironmentID != nil {
-			tree, treeErr := trees.get(ctx, *d.ChangePoint.EnvironmentID)
-			if treeErr != nil {
-				return nil, treeErr
-			}
-			deployment.Segment = tree.Segment(d.ChangePoint.EnvironmentSegmentID)
-			if envScope != nil {
-				deployment.Relation = tree.Relate(*envScope, *d.ChangePoint.EnvironmentID, d.ChangePoint.EnvironmentSegmentID)
-			}
+		tree, treeErr := trees.get(ctx, d.ChangePoint.EnvironmentID)
+		if treeErr != nil {
+			return nil, treeErr
+		}
+		deployment.Segment = tree.Segment(d.ChangePoint.EnvironmentSegmentID)
+		if envScope != nil {
+			deployment.Relation = tree.Relate(*envScope, d.ChangePoint.EnvironmentID, d.ChangePoint.EnvironmentSegmentID)
 		}
 		listed.Deployments = append(listed.Deployments, *deployment)
 	}
@@ -160,59 +164,48 @@ func (s *ChangePointService) listServiceDeployments(ctx context.Context, trees *
 }
 
 func (s *ChangePointService) listDeploymentChanges(ctx context.Context, serviceEntityID uuid.UUID, d rez.ChangePoint) (*rez.ServiceDeployment, error) {
-	decoded, decodeErr := projections.DecodeDeploymentEvent(d.ChangePoint.Edges.LatestEvent)
-	if decodeErr != nil {
-		return nil, fmt.Errorf("decode deployment: %w", decodeErr)
+	point, details := d.ChangePoint, d.ChangePoint.Edges.DeploymentDetails
+	if details == nil {
+		return nil, fmt.Errorf("deployment %s has no details", point.ID)
 	}
-	attributes := decoded.Attributes
 	listed := &rez.ServiceDeployment{
-		Deployment: d,
-		DeployedAt: d.ChangePoint.OccurredAt,
-		Status:     attributes.Status,
-		Sha:        attributes.Sha,
-		Version:    attributes.Version,
-		URL:        attributes.URL,
+		Deployment:      d,
+		DeployedAt:      point.OccurredAt,
+		Status:          string(details.RolloutStatus),
+		LinkageCoverage: details.LinkageCoverage,
 	}
-	repositoryFullName := ""
-	if attributes.Repository != nil {
-		repositoryFullName = attributes.Repository.LinkingAttributes[projections.LinkingAttributeRepositoryFullName]
+	if details.RevisionSha != nil {
+		listed.Sha = *details.RevisionSha
 	}
-	// The previous deployment is the one to the same place, which the change point pinned when it was created.
-	listPrevious := rez.ListChangePointsParams{
-		EntityID:      serviceEntityID,
-		Roles:         []string{projections.AssertionDeploymentService},
-		Kind:          projections.KindDeployment,
-		To:            listed.DeployedAt,
-		EnvironmentID: d.ChangePoint.EnvironmentID,
-		Segments:      s.sameSegment(d.ChangePoint.EnvironmentSegmentID),
-		AttributeEquals: []rez.ChangePointAttribute{
-			{Path: projections.DeploymentStatus, Value: projections.DeploymentStatusSucceeded},
-		},
-		Limit: 1,
+	if details.VersionLabel != nil {
+		listed.Version = *details.VersionLabel
 	}
-	if repositoryFullName != "" {
-		listPrevious.AttributeEquals = append(listPrevious.AttributeEquals, rez.ChangePointAttribute{Path: projections.DeploymentRepositoryFullName, Value: repositoryFullName})
-	} else {
-		listPrevious.AttributeAbsent = append(listPrevious.AttributeAbsent, projections.DeploymentRepositoryFullName)
+	if point.ExternalURL != nil {
+		listed.URL = *point.ExternalURL
 	}
-	previous, previousErr := s.ListChangePoints(ctx, listPrevious)
+	// The previous deployment is the last succeeded one of the same service and repository, or none, to the
+	// same place, which the change point pinned when it was created.
+	history := deploymentHistory{
+		environmentID: point.EnvironmentID,
+		segmentID:     point.EnvironmentSegmentID,
+		serviceID:     serviceEntityID,
+		repositoryID:  details.RepoEntityID,
+	}
+	position := deploymentPosition{occurredAt: point.OccurredAt, id: point.ID}
+	queryPrevious := s.precedingDeploymentQuery(ctx, history, position, true).
+		Select(cp.FieldOccurredAt)
+	previous, previousErr := queryPrevious.First(ctx)
 	if previousErr != nil {
-		return nil, fmt.Errorf("list previous deployment: %w", previousErr)
-	}
-	if len(previous.ChangePoints) > 0 {
-		listed.PreviousDeployedAt = &previous.ChangePoints[0].ChangePoint.OccurredAt
-	}
-	var repositoryEntityID *uuid.UUID
-	for _, involved := range d.Involved {
-		if involved.Role == projections.AssertionDeploymentRepository {
-			repositoryEntityID = involved.Edges.SubjectAlias.EntityID
-			break
+		if !ent.IsNotFound(previousErr) {
+			return nil, fmt.Errorf("previous deployment: %w", previousErr)
 		}
+	} else {
+		listed.PreviousDeployedAt = &previous.OccurredAt
 	}
-	if repositoryEntityID == nil {
+	if details.RepoEntityID == nil {
 		return listed, nil
 	}
-	repository, repositoryErr := s.queryDeploymentRepository(ctx, *repositoryEntityID)
+	repository, repositoryErr := s.queryDeploymentRepository(ctx, *details.RepoEntityID)
 	if repositoryErr != nil {
 		return nil, fmt.Errorf("query repository: %w", repositoryErr)
 	}
@@ -220,12 +213,9 @@ func (s *ChangePointService) listDeploymentChanges(ctx context.Context, serviceE
 	listed.RepositoryName = repository.State.DisplayName
 	listed.RepositorySeenByCodeForge = len(repository.Edges.Aliases) > 0
 
-	if !listed.RepositorySeenByCodeForge {
-		return listed, nil
-	}
-	changes, cut, changesErr := s.linkMergedChanges(ctx, listed)
+	changes, cut, changesErr := s.listLinkedProposals(ctx, point.ID)
 	if changesErr != nil {
-		return nil, fmt.Errorf("link merged changes: %w", changesErr)
+		return nil, fmt.Errorf("list linked proposals: %w", changesErr)
 	}
 	listed.MergedChanges = changes
 	listed.MergedChangesCut = cut
@@ -242,109 +232,36 @@ func (s *ChangePointService) queryDeploymentRepository(ctx context.Context, repo
 		Only(ctx)
 }
 
-// linkMergedChanges lists the merged changes of the deployment's repository linked to it: merge commit
-// matches first, then merges into the default branch since the previous deployment, or within the lookback
-// when there is none. Merge commit matches are always kept; the rest fill the remaining slots. It reports
-// whether the limit cut the list.
-func (s *ChangePointService) linkMergedChanges(ctx context.Context, listed *rez.ServiceDeployment) ([]rez.LinkedMergedChange, bool, error) {
-	var linked []rez.LinkedMergedChange
-	matched := mapset.NewSet[uuid.UUID]()
-	cut := false
-
-	if listed.Sha != "" {
-		listMatches := rez.ListChangePointsParams{
-			EntityID:        *listed.RepositoryEntityID,
-			Roles:           []string{projections.AssertionChangeRepository},
-			Kind:            projections.KindCodeChange,
-			AttributeEquals: []rez.ChangePointAttribute{{Path: projections.CodeChangeMergeCommitSha, Value: listed.Sha}},
-			Limit:           changesMaxMergedChanges,
-		}
-		matches, matchesErr := s.ListChangePoints(ctx, listMatches)
-		if matchesErr != nil {
-			return nil, false, fmt.Errorf("list merge commit matches: %w", matchesErr)
-		}
-		cut = matches.Cut
-		for _, change := range matches.ChangePoints {
-			linkedChange, linkErr := s.linkedMergedChange(change, rez.MergedChangeLinkMergeCommit)
-			if linkErr != nil {
-				return nil, false, linkErr
-			}
-			linked = append(linked, *linkedChange)
-			matched.Add(change.ChangePoint.ID)
-		}
+// listLinkedProposals lists the proposals linked to the deployment, most recently merged first, each with the
+// repository evidence of its current revision, and whether the limit cut them.
+func (s *ChangePointService) listLinkedProposals(ctx context.Context, pointID uuid.UUID) ([]rez.LinkedMergedChange, bool, error) {
+	queryLinks := s.db.Client(ctx).ChangeLink.Query().
+		Where(cl.ChangePointID(pointID)).
+		WithChangeProposal(func(q *ent.ChangeProposalQuery) {
+			q.WithRevisions()
+		}).
+		Order(cl.ByChangeProposalField(cprop.FieldMergedAt, sql.OrderDesc()), cl.ByChangeProposalID()).
+		Limit(changesMaxMergedChanges + 1)
+	links, queryErr := queryLinks.All(ctx)
+	if queryErr != nil {
+		return nil, false, fmt.Errorf("query change links: %w", queryErr)
 	}
-
-	link := rez.MergedChangeLinkMergedSincePrevious
-	var mergedAfter time.Time
-	if listed.PreviousDeployedAt != nil {
-		mergedAfter = *listed.PreviousDeployedAt
-	} else {
-		link = rez.MergedChangeLinkMergedInLookback
-		mergedAfter = listed.DeployedAt.Add(-changesLookbackWithoutPrevious)
+	cut := len(links) > changesMaxMergedChanges
+	if cut {
+		links = links[:changesMaxMergedChanges]
 	}
-	// The range may hold the merge commit matches, which are listed once. Fetching as many as the limit still
-	// detects a cut: the matches take the slots they leave.
-	listSince := rez.ListChangePointsParams{
-		EntityID:        *listed.RepositoryEntityID,
-		Roles:           []string{projections.AssertionChangeRepository},
-		Kind:            projections.KindCodeChange,
-		From:            mergedAfter,
-		To:              listed.DeployedAt,
-		ToInclusive:     true,
-		AttributeEquals: []rez.ChangePointAttribute{{Path: projections.CodeChangeIntoDefaultBranch, Value: "true"}},
-		Limit:           changesMaxMergedChanges,
-	}
-	since, sinceErr := s.ListChangePoints(ctx, listSince)
-	if sinceErr != nil {
-		return nil, false, fmt.Errorf("list merged changes: %w", sinceErr)
-	}
-	if since.Cut {
-		cut = true
-	}
-	for _, change := range since.ChangePoints {
-		if matched.Contains(change.ChangePoint.ID) {
-			continue
+	linked := make([]rez.LinkedMergedChange, 0, len(links))
+	for _, link := range links {
+		proposal := link.Edges.ChangeProposal
+		revision := s.proposals.CurrentRevision(proposal)
+		if revision == nil {
+			return nil, false, fmt.Errorf("proposal %s has no current revision", proposal.ID)
 		}
-		if len(linked) == changesMaxMergedChanges {
-			cut = true
-			break
-		}
-		linkedChange, linkErr := s.linkedMergedChange(change, link)
-		if linkErr != nil {
-			return nil, false, linkErr
-		}
-		linked = append(linked, *linkedChange)
+		linked = append(linked, rez.LinkedMergedChange{
+			Proposal:             proposal,
+			RepositoryEvidenceID: revision.RepositoryEvidenceID,
+			Link:                 link.MatchMethod,
+		})
 	}
 	return linked, cut, nil
-}
-
-func (s *ChangePointService) linkedMergedChange(change rez.ChangePoint, link rez.MergedChangeLink) (*rez.LinkedMergedChange, error) {
-	decoded, decodeErr := projections.DecodeCodeChangeEvent(change.ChangePoint.Edges.LatestEvent)
-	if decodeErr != nil {
-		return nil, fmt.Errorf("decode merged change: %w", decodeErr)
-	}
-	merge := decoded.Attributes.Merge
-	if merge == nil {
-		return nil, fmt.Errorf("change point %s has no merge", change.ChangePoint.ID)
-	}
-	return &rez.LinkedMergedChange{
-		Change:            change,
-		Title:             decoded.Attributes.DisplayName,
-		MergedAt:          change.ChangePoint.OccurredAt,
-		MergeCommitSha:    merge.MergeCommitSha,
-		BaseRef:           merge.BaseRef,
-		IntoDefaultBranch: merge.IntoDefaultBranch,
-		Number:            merge.Number,
-		URL:               merge.URL,
-		Author:            merge.AuthorLogin,
-		Link:              link,
-	}, nil
-}
-
-// sameSegment selects the segment, where no segment selects only no segment.
-func (s *ChangePointService) sameSegment(segmentID *uuid.UUID) *rez.SegmentSelection {
-	if segmentID == nil {
-		return &rez.SegmentSelection{NoSegment: true}
-	}
-	return &rez.SegmentSelection{IDs: []uuid.UUID{*segmentID}}
 }

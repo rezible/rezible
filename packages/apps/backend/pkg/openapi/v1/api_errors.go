@@ -168,18 +168,18 @@ func statusCode(status int) errs.Code {
 }
 
 // Error converts err to its response and logs it once, under msg.
-func Error(ctx context.Context, msg string, err error) error {
-	model := convertStatusError(err)
-	recordError(ctx, msg, model, err)
+func Error(ctx context.Context, msg string, cause error) error {
+	model := convertStatusError(cause)
+	recordError(ctx, msg, model, cause)
 	return model
 }
 
 // recordError logs an API error once, at Error for 5xx and Debug otherwise, and adds its code and the
 // attributes of its *errs.Error to the request's span.
-func recordError(ctx context.Context, msg string, model *errorModel, err error) {
+func recordError(ctx context.Context, msg string, model *errorModel, cause error) {
 	model.logged = true
 	var attrs []attribute.KeyValue
-	if coded, isCoded := errors.AsType[*errs.Error](err); isCoded {
+	if coded, isCoded := errors.AsType[*errs.Error](cause); isCoded {
 		attrs = coded.Attrs
 	}
 	trace.SpanFromContext(ctx).SetAttributes(append([]attribute.KeyValue{attribute.String("code", string(model.Code))}, attrs...)...)
@@ -189,31 +189,31 @@ func recordError(ctx context.Context, msg string, model *errorModel, err error) 
 		logLevel = slog.LevelError
 	}
 	logArgs := []any{"status", model.Status, "code", model.Code}
-	if err != nil {
-		logArgs = append(logArgs, "error", err)
+	if cause != nil {
+		logArgs = append(logArgs, "error", cause)
 	}
 	slog.Log(execution.WithAttrs(ctx, attrs...), logLevel, msg, logArgs...)
 }
 
 // convertStatusError maps err to a response status and its public message. Nothing else from err
 // reaches the response. An errorModel, such as one from a Huma constructor, is already safe.
-func convertStatusError(err error) *errorModel {
-	if model, isModel := errors.AsType[*errorModel](err); isModel {
+func convertStatusError(cause error) *errorModel {
+	if model, isModel := errors.AsType[*errorModel](cause); isModel {
 		return model
 	}
-	if statusErr, isStatusErr := errors.AsType[huma.StatusError](err); isStatusErr {
+	if statusErr, isStatusErr := errors.AsType[huma.StatusError](cause); isStatusErr {
 		return rebuildStatusError(statusErr)
 	}
 
 	var details []error
 	switch {
-	case ent.IsNotFound(err):
-		err = errs.Wrap(err, errs.CodeNotFound, "")
-	case enumValidationErrFieldRe.MatchString(err.Error()):
-		err = errs.Wrap(err, errs.CodeInvalidInput, "")
-	case ent.IsConstraintError(err):
+	case ent.IsNotFound(cause):
+		cause = errs.Wrap(cause, errs.CodeNotFound, "")
+	case enumValidationErrFieldRe.MatchString(cause.Error()):
+		cause = errs.Wrap(cause, errs.CodeInvalidInput, "")
+	case ent.IsConstraintError(cause):
 		code := errs.CodeInvalidInput
-		if match := uniqueErrFieldRe.FindStringSubmatch(err.Error()); match != nil {
+		if match := uniqueErrFieldRe.FindStringSubmatch(cause.Error()); match != nil {
 			field := match[1]
 			if constraintMsg, found := commonConstraints[field]; found {
 				details = append(details, NewErrorDetail(constraintMsg, field, nil))
@@ -221,14 +221,14 @@ func convertStatusError(err error) *errorModel {
 				code = errs.CodeConflict
 			}
 		}
-		err = errs.Wrap(err, code, "")
+		cause = errs.Wrap(cause, code, "")
 	}
 
-	status, known := codeStatuses[errs.CodeOf(err)]
+	status, known := codeStatuses[errs.CodeOf(cause)]
 	if !known {
 		status = http.StatusInternalServerError
 	}
-	return newError(status, errs.PublicMessage(err), append(details, err)...)
+	return newError(status, errs.PublicMessage(cause), append(details, cause)...)
 }
 
 // rebuildStatusError keeps the status of a status error not built by this package, with its code's

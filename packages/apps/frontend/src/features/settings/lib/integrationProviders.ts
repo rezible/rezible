@@ -63,8 +63,9 @@ const knownProviders: Record<string, Omit<IntegrationProviderInfo, "name">> = {
 		connectionNoun: "installations",
 	},
 	webhook: {
-		displayName: "Deployment webhook",
-		description: "Deployments your pipelines report, to show what changed before an alert.",
+		displayName: "Webhook",
+		description:
+			"Events your systems post in a format Rezible defines, such as deployments from your pipelines.",
 		icon: RiWebhookLine,
 		connectionNoun: "webhooks",
 	},

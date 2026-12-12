@@ -80,9 +80,14 @@ func KnowledgeEvidenceID(v uuid.UUID) predicate.InvestigationOutputReference {
 	return predicate.InvestigationOutputReference(sql.FieldEQ(FieldKnowledgeEvidenceID, v))
 }
 
-// AgentProviderReadID applies equality check predicate on the "agent_provider_read_id" field. It's identical to AgentProviderReadIDEQ.
-func AgentProviderReadID(v uuid.UUID) predicate.InvestigationOutputReference {
-	return predicate.InvestigationOutputReference(sql.FieldEQ(FieldAgentProviderReadID, v))
+// ProviderReadID applies equality check predicate on the "provider_read_id" field. It's identical to ProviderReadIDEQ.
+func ProviderReadID(v uuid.UUID) predicate.InvestigationOutputReference {
+	return predicate.InvestigationOutputReference(sql.FieldEQ(FieldProviderReadID, v))
+}
+
+// OperationalLearningID applies equality check predicate on the "operational_learning_id" field. It's identical to OperationalLearningIDEQ.
+func OperationalLearningID(v uuid.UUID) predicate.InvestigationOutputReference {
+	return predicate.InvestigationOutputReference(sql.FieldEQ(FieldOperationalLearningID, v))
 }
 
 // TenantIDEQ applies the EQ predicate on the "tenant_id" field.
@@ -225,34 +230,64 @@ func KnowledgeEvidenceIDNotNil() predicate.InvestigationOutputReference {
 	return predicate.InvestigationOutputReference(sql.FieldNotNull(FieldKnowledgeEvidenceID))
 }
 
-// AgentProviderReadIDEQ applies the EQ predicate on the "agent_provider_read_id" field.
-func AgentProviderReadIDEQ(v uuid.UUID) predicate.InvestigationOutputReference {
-	return predicate.InvestigationOutputReference(sql.FieldEQ(FieldAgentProviderReadID, v))
+// ProviderReadIDEQ applies the EQ predicate on the "provider_read_id" field.
+func ProviderReadIDEQ(v uuid.UUID) predicate.InvestigationOutputReference {
+	return predicate.InvestigationOutputReference(sql.FieldEQ(FieldProviderReadID, v))
 }
 
-// AgentProviderReadIDNEQ applies the NEQ predicate on the "agent_provider_read_id" field.
-func AgentProviderReadIDNEQ(v uuid.UUID) predicate.InvestigationOutputReference {
-	return predicate.InvestigationOutputReference(sql.FieldNEQ(FieldAgentProviderReadID, v))
+// ProviderReadIDNEQ applies the NEQ predicate on the "provider_read_id" field.
+func ProviderReadIDNEQ(v uuid.UUID) predicate.InvestigationOutputReference {
+	return predicate.InvestigationOutputReference(sql.FieldNEQ(FieldProviderReadID, v))
 }
 
-// AgentProviderReadIDIn applies the In predicate on the "agent_provider_read_id" field.
-func AgentProviderReadIDIn(vs ...uuid.UUID) predicate.InvestigationOutputReference {
-	return predicate.InvestigationOutputReference(sql.FieldIn(FieldAgentProviderReadID, vs...))
+// ProviderReadIDIn applies the In predicate on the "provider_read_id" field.
+func ProviderReadIDIn(vs ...uuid.UUID) predicate.InvestigationOutputReference {
+	return predicate.InvestigationOutputReference(sql.FieldIn(FieldProviderReadID, vs...))
 }
 
-// AgentProviderReadIDNotIn applies the NotIn predicate on the "agent_provider_read_id" field.
-func AgentProviderReadIDNotIn(vs ...uuid.UUID) predicate.InvestigationOutputReference {
-	return predicate.InvestigationOutputReference(sql.FieldNotIn(FieldAgentProviderReadID, vs...))
+// ProviderReadIDNotIn applies the NotIn predicate on the "provider_read_id" field.
+func ProviderReadIDNotIn(vs ...uuid.UUID) predicate.InvestigationOutputReference {
+	return predicate.InvestigationOutputReference(sql.FieldNotIn(FieldProviderReadID, vs...))
 }
 
-// AgentProviderReadIDIsNil applies the IsNil predicate on the "agent_provider_read_id" field.
-func AgentProviderReadIDIsNil() predicate.InvestigationOutputReference {
-	return predicate.InvestigationOutputReference(sql.FieldIsNull(FieldAgentProviderReadID))
+// ProviderReadIDIsNil applies the IsNil predicate on the "provider_read_id" field.
+func ProviderReadIDIsNil() predicate.InvestigationOutputReference {
+	return predicate.InvestigationOutputReference(sql.FieldIsNull(FieldProviderReadID))
 }
 
-// AgentProviderReadIDNotNil applies the NotNil predicate on the "agent_provider_read_id" field.
-func AgentProviderReadIDNotNil() predicate.InvestigationOutputReference {
-	return predicate.InvestigationOutputReference(sql.FieldNotNull(FieldAgentProviderReadID))
+// ProviderReadIDNotNil applies the NotNil predicate on the "provider_read_id" field.
+func ProviderReadIDNotNil() predicate.InvestigationOutputReference {
+	return predicate.InvestigationOutputReference(sql.FieldNotNull(FieldProviderReadID))
+}
+
+// OperationalLearningIDEQ applies the EQ predicate on the "operational_learning_id" field.
+func OperationalLearningIDEQ(v uuid.UUID) predicate.InvestigationOutputReference {
+	return predicate.InvestigationOutputReference(sql.FieldEQ(FieldOperationalLearningID, v))
+}
+
+// OperationalLearningIDNEQ applies the NEQ predicate on the "operational_learning_id" field.
+func OperationalLearningIDNEQ(v uuid.UUID) predicate.InvestigationOutputReference {
+	return predicate.InvestigationOutputReference(sql.FieldNEQ(FieldOperationalLearningID, v))
+}
+
+// OperationalLearningIDIn applies the In predicate on the "operational_learning_id" field.
+func OperationalLearningIDIn(vs ...uuid.UUID) predicate.InvestigationOutputReference {
+	return predicate.InvestigationOutputReference(sql.FieldIn(FieldOperationalLearningID, vs...))
+}
+
+// OperationalLearningIDNotIn applies the NotIn predicate on the "operational_learning_id" field.
+func OperationalLearningIDNotIn(vs ...uuid.UUID) predicate.InvestigationOutputReference {
+	return predicate.InvestigationOutputReference(sql.FieldNotIn(FieldOperationalLearningID, vs...))
+}
+
+// OperationalLearningIDIsNil applies the IsNil predicate on the "operational_learning_id" field.
+func OperationalLearningIDIsNil() predicate.InvestigationOutputReference {
+	return predicate.InvestigationOutputReference(sql.FieldIsNull(FieldOperationalLearningID))
+}
+
+// OperationalLearningIDNotNil applies the NotNil predicate on the "operational_learning_id" field.
+func OperationalLearningIDNotNil() predicate.InvestigationOutputReference {
+	return predicate.InvestigationOutputReference(sql.FieldNotNull(FieldOperationalLearningID))
 }
 
 // HasTenant applies the HasEdge predicate on the "tenant" edge.
@@ -408,18 +443,47 @@ func HasProviderRead() predicate.InvestigationOutputReference {
 			sqlgraph.Edge(sqlgraph.M2O, false, ProviderReadTable, ProviderReadColumn),
 		)
 		schemaConfig := internal.SchemaConfigFromContext(s.Context())
-		step.To.Schema = schemaConfig.AgentProviderRead
+		step.To.Schema = schemaConfig.ProviderRead
 		step.Edge.Schema = schemaConfig.InvestigationOutputReference
 		sqlgraph.HasNeighbors(s, step)
 	})
 }
 
 // HasProviderReadWith applies the HasEdge predicate on the "provider_read" edge with a given conditions (other predicates).
-func HasProviderReadWith(preds ...predicate.AgentProviderRead) predicate.InvestigationOutputReference {
+func HasProviderReadWith(preds ...predicate.ProviderRead) predicate.InvestigationOutputReference {
 	return predicate.InvestigationOutputReference(func(s *sql.Selector) {
 		step := newProviderReadStep()
 		schemaConfig := internal.SchemaConfigFromContext(s.Context())
-		step.To.Schema = schemaConfig.AgentProviderRead
+		step.To.Schema = schemaConfig.ProviderRead
+		step.Edge.Schema = schemaConfig.InvestigationOutputReference
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasOperationalLearning applies the HasEdge predicate on the "operational_learning" edge.
+func HasOperationalLearning() predicate.InvestigationOutputReference {
+	return predicate.InvestigationOutputReference(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, OperationalLearningTable, OperationalLearningColumn),
+		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.OperationalLearning
+		step.Edge.Schema = schemaConfig.InvestigationOutputReference
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasOperationalLearningWith applies the HasEdge predicate on the "operational_learning" edge with a given conditions (other predicates).
+func HasOperationalLearningWith(preds ...predicate.OperationalLearning) predicate.InvestigationOutputReference {
+	return predicate.InvestigationOutputReference(func(s *sql.Selector) {
+		step := newOperationalLearningStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.OperationalLearning
 		step.Edge.Schema = schemaConfig.InvestigationOutputReference
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {

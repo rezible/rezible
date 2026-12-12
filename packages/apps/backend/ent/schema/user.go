@@ -32,6 +32,11 @@ func (User) Fields() []ent.Field {
 		field.Enum("role").
 			Values("admin", "member").
 			Default("member"),
+		// deactivated_at offboards the user: their sessions and agent access tokens are rejected. User rows are
+		// never deleted.
+		field.Time("deactivated_at").
+			Optional().
+			Nillable(),
 	}
 }
 

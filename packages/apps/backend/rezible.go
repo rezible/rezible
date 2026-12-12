@@ -3,11 +3,9 @@ package rez
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"iter"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/firebase/genkit/go/ai"
@@ -23,7 +21,11 @@ import (
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	"github.com/rezible/rezible/ent/user"
 
+	"github.com/rezible/rezible/ent/autowatchdefinition"
+	cl "github.com/rezible/rezible/ent/changelink"
+	dcd "github.com/rezible/rezible/ent/deploymentchangedetails"
 	"github.com/rezible/rezible/ent/environment"
+	"github.com/rezible/rezible/ent/incidentchange"
 	"github.com/rezible/rezible/ent/incidentmilestone"
 	ifvl "github.com/rezible/rezible/ent/investigationfindingversionlink"
 	ihv "github.com/rezible/rezible/ent/investigationhypothesisversion"
@@ -31,7 +33,10 @@ import (
 	ke "github.com/rezible/rezible/ent/knowledgeevidence"
 	kp "github.com/rezible/rezible/ent/knowledgeproposal"
 	knr "github.com/rezible/rezible/ent/knowledgerelationship"
+	ler "github.com/rezible/rezible/ent/learningextractionrun"
 	"github.com/rezible/rezible/ent/observationsource"
+	ol "github.com/rezible/rezible/ent/operationallearning"
+	ov "github.com/rezible/rezible/ent/outcomeverification"
 	"github.com/rezible/rezible/ent/review"
 	"github.com/rezible/rezible/ent/situation"
 	sae "github.com/rezible/rezible/ent/systemanalysisentry"
@@ -50,10 +55,6 @@ type (
 	ShutdownSignal interface {
 		// Context is cancelled when shutdown starts, before any lifecycle service is stopped.
 		Context() context.Context
-	}
-
-	LifecycleServiceProvider interface {
-		LifecycleService() LifecycleService
 	}
 )
 
@@ -116,19 +117,6 @@ type ProviderResourceRef struct {
 	ResourceRef       string `json:"resource_ref"`
 }
 
-func (ref ProviderResourceRef) Validate() error {
-	if strings.TrimSpace(ref.Provider) == "" {
-		return fmt.Errorf("provider is required")
-	}
-	if strings.TrimSpace(ref.ResourceRef) == "" {
-		return fmt.Errorf("resource_ref is required")
-	}
-	if ref.Provider != "rezible" && strings.TrimSpace(ref.ProviderNamespace) == "" {
-		return fmt.Errorf("provider_namespace is required for provider %q", ref.Provider)
-	}
-	return nil
-}
-
 type (
 	// KnowledgeEntityLinkingAttributes contains stable, provider-independent values that
 	// may identify the same knowledge entity across provider aliases.
@@ -141,6 +129,10 @@ type (
 		Kind                string
 		ProviderResourceRef ProviderResourceRef
 		LinkingAttributes   KnowledgeEntityLinkingAttributes
+		// EntityID names the existing entity the ref identifies when no alias holds its resource ref yet:
+		// evidence on the ref creates its alias on that entity, and a relationship endpoint resolves to it without
+		// one. Only contributions set it, to edit subjects their sources identify.
+		EntityID uuid.UUID
 	}
 
 	KnowledgeRelationshipRef struct {
@@ -184,6 +176,9 @@ type (
 		// transaction when there is one. It refuses, with ErrConflict, entities that are not services or
 		// repositories of one kind.
 		MergeEntities(context.Context, MergeEntitiesParams) (*MergeEntitiesResult, error)
+		// PreviewMergeEntities reports what MergeEntities would change merging the two entities now, without
+		// changing anything. It is nil when the two are one entity.
+		PreviewMergeEntities(ctx context.Context, entityIDs [2]uuid.UUID) (*MergeEntitiesPreview, error)
 	}
 
 	MergeEntitiesParams struct {
@@ -191,6 +186,9 @@ type (
 		ProposalID uuid.UUID
 		// EntityIDs are the two entities the caller found holding the proposal's values.
 		EntityIDs [2]uuid.UUID
+		// Precondition, when set, is checked once the entities are locked, with the preview of the merge about to
+		// run, or nil when the names are already on one entity. Its error refuses the merge.
+		Precondition func(context.Context, *MergeEntitiesPreview) error
 	}
 
 	MergeEntitiesResult struct {
@@ -198,6 +196,21 @@ type (
 		SurvivorID uuid.UUID
 		// Merged is false when the values were already on one entity, so nothing was merged.
 		Merged bool
+	}
+
+	// MergeEntitiesPreview is what merging two entities would move to the survivor.
+	MergeEntitiesPreview struct {
+		Survivor *ent.KnowledgeEntity
+		Merged   *ent.KnowledgeEntity
+		// The rows referring to the merged entity that would refer to the survivor.
+		LearningSubjects int
+		// ChangeInvolvements are the change point involvements naming the merged entity.
+		ChangeInvolvements int
+		// ImpliedProposals are the other proposals confirming would settle, with the status each is shown in, and
+		// Fingerprint identifies the preview with them. Both are set by KnowledgeProposalService.PreviewMerge;
+		// ConfirmProposal requires the fingerprint and settles only those proposals, in those statuses.
+		ImpliedProposals []*ent.KnowledgeProposal
+		Fingerprint      string
 	}
 )
 
@@ -343,6 +356,25 @@ type (
 		// ResolveRepresentatives returns, for each entity, its nearest ancestor-or-self in one of the categories,
 		// climbing at most maxDepth steps. Withdrawn entities, and those represented by nothing, are omitted.
 		ResolveRepresentatives(ctx context.Context, entityIDs []uuid.UUID, categories []kne.Category, maxDepth int) (map[uuid.UUID]uuid.UUID, error)
+		// ResolveService finds the service the ref names: by ID, or by an exact display name or linking value,
+		// ignoring case.
+		ResolveService(ctx context.Context, ref string) (*ent.KnowledgeEntity, error)
+		// ListNeighbours lists the current relationships of the entities, ordered by relationship ID, each with the
+		// neighbour one hop away, at most limit relationships (all when limit <= 0). A merged entity reads the
+		// survivor's relationships, and entities naming the same survivor are listed once.
+		ListNeighbours(ctx context.Context, entityIDs []uuid.UUID, limit int) ([]KnowledgeNeighbour, error)
+	}
+
+	// KnowledgeNeighbour is an entity's current relationship to a neighbour one hop away. A relationship between two
+	// of the listed entities is one neighbour for each of them.
+	KnowledgeNeighbour struct {
+		Relationship *ent.KnowledgeRelationship
+		// EntityID is the listed entity's ID after merge redirects.
+		EntityID  uuid.UUID
+		Neighbour *ent.KnowledgeEntity
+		// DependsOn is set when the entity depends on the neighbour and DependedOn when the neighbour depends on
+		// it: both for a mutual dependency, neither when the relationship is not a dependency.
+		DependsOn, DependedOn bool
 	}
 
 	// KnowledgeEntityAliasService reads entities' aliases with what people need to review them.
@@ -355,16 +387,6 @@ type (
 		GetEntityWithAliases(context.Context, uuid.UUID, KnowledgeEntityExpand) (*KnowledgeEntityWithAliases, error)
 	}
 
-	// AttributePath is a path into a change point's event attributes, one segment per JSON key, separated by
-	// "/". Paths are the constants pkg/projections defines next to the event attribute structs.
-	AttributePath string
-
-	// ChangePointAttribute compares the change point's attribute at Path with Value as text.
-	ChangePointAttribute struct {
-		Path  AttributePath
-		Value string
-	}
-
 	ListChangePointsParams struct {
 		// Kind is the normalized event kind, for example projections.KindDeployment. Required.
 		Kind string
@@ -372,21 +394,15 @@ type (
 		// entity's ID is resolved to the survivor first.
 		EntityID uuid.UUID
 		// Roles, when set, keeps only involvement with one of these roles, which must be roles of Kind. When
-		// empty, every role of Kind counts (projections.InvolvementAssertions(Kind)).
+		// empty, every role of Kind counts (projections.InvolvementRoles(Kind)).
 		Roles []string
 		// From and To bound the change point time. A zero time leaves that side unbounded.
 		From, To                   time.Time
 		FromInclusive, ToInclusive bool
-		// AttributeEquals compares the change point's attribute at the path with the value as text.
-		// AttributeAbsent requires the path to be missing or JSON null.
-		AttributeEquals []ChangePointAttribute
-		AttributeAbsent []AttributePath
 		// EnvironmentID, when set, keeps only change points in the environment, or with OutsideEnvironment only
 		// those in another one.
 		EnvironmentID      *uuid.UUID
 		OutsideEnvironment bool
-		// Segments, when set, keeps only change points in one of its segments, or stating none when it says so.
-		Segments *SegmentSelection
 		// RankedSegments, when set, keeps only change points matching one of the selections and orders them by
 		// the earliest matching selection before OccurredAt descending.
 		RankedSegments []SegmentSelection
@@ -395,7 +411,8 @@ type (
 	}
 
 	ChangePoint struct {
-		// ChangePoint is the row, with its latest event and environment, archived or not, loaded.
+		// ChangePoint is the row, with its latest event, environment, archived or not, and a deployment's
+		// details loaded.
 		ChangePoint *ent.ChangePoint
 		// Involvement is the change point's involvement on the queried entity, matching Roles, lowest evidence
 		// ID first. Its evidence is what to cite.
@@ -411,28 +428,98 @@ type (
 		Cut bool
 	}
 
-	// ChangePointService owns change points: provider-reported changes at a point in time, each a ChangePoint
-	// row over its latest normalized event, with that event's involvement.
+	// ChangePointService owns change points: evidence-backed runtime changes, each a ChangePoint row over its
+	// latest normalized event, with its involvement, and the ChangeLink rows attributing proposals to them.
 	ChangePointService interface {
-		// RecordChangePoint makes the event the change point's latest if it sorts after the current one
-		// (projections.ChangePointEventAfter), and replaces the change point's involvement with the event's. The
-		// event's involvement evidence must already be ingested.
-		RecordChangePoint(ctx context.Context, params RecordChangePointParams) error
+		// RecordDeployment records the event's rollout from all its received phases (projections.NewDeploymentRollout),
+		// ingesting each phase's evidence first. Until the rollout's change point exists, only a phase received in a
+		// watched environment records it, once a phase names the deployed service, pinned to that phase's
+		// environment and segment; any other phase records nothing. It reconciles which deployments of the same
+		// service, environment, segment and repository revert another, and publishes EventOnDeploymentRecorded. It
+		// schedules the attribution of the deployment's proposals (jobs.AttributeDeploymentChanges), and of every
+		// deployment whose attribution the recording can change: in the deployment's histories before and after,
+		// those following it through the next succeeded one, and those whose reverted deployment changed.
+		RecordDeployment(ctx context.Context, params RecordDeploymentParams) error
+		// ListEntityDeploymentIDs lists the deployments whose changed subject or repository is the entity.
+		ListEntityDeploymentIDs(ctx context.Context, entityID uuid.UUID) ([]uuid.UUID, error)
+		// ReconcileMovedDeployments recomputes which deployments revert another after the deployments moved into
+		// other histories, as an entity merge moves those of the merged entity into the survivor's, and schedules
+		// the attribution of the deployments that can change.
+		ReconcileMovedDeployments(ctx context.Context, pointIDs []uuid.UUID) error
 		// ListChangePoints lists change points of one kind involving the entity, newest first.
 		ListChangePoints(context.Context, ListChangePointsParams) (*ChangePoints, error)
-		// ListServiceChanges lists a service's deployments in a window with the merged changes linked to each.
+		// ListServiceChanges lists a service's deployments in a window with the merged proposals linked to each.
 		ListServiceChanges(ctx context.Context, params ListServiceChangesParams) (*ServiceChanges, error)
+		// ListRuntimeChanges lists the tenant's change points, most recent first, each with its environment,
+		// segment, deployment details, changed subjects' entities and change links.
+		ListRuntimeChanges(ctx context.Context, params ListRuntimeChangesParams) (*ent.ListResult[ent.ChangePoint], error)
+		// GetRuntimeChange gets a change point loaded as ListRuntimeChanges lists it, its links with their
+		// proposals.
+		GetRuntimeChange(ctx context.Context, id uuid.UUID) (*ent.ChangePoint, error)
 	}
 
-	RecordChangePointParams struct {
-		Event      *ent.NormalizedEvent
-		OccurredAt time.Time
-		// EnvironmentID and EnvironmentSegmentID are a deployment's place, pinned by the event that creates the change
-		// point. Other kinds have none.
-		EnvironmentID        *uuid.UUID
-		EnvironmentSegmentID *uuid.UUID
-		// UpdateOnly records the event only on an existing change point.
-		UpdateOnly bool
+	ListRuntimeChangesParams struct {
+		ent.ListParams
+		// Kind, when set, keeps only change points of the kind.
+		Kind string
+	}
+
+	ListChangeProposalsParams struct {
+		ent.ListParams
+		// State, when set, keeps only proposals in the state.
+		State string
+	}
+
+	// ChangeProposalService owns change proposals: proposed changes before rollout, each a ChangeProposal row over
+	// its latest normalized code_change event, with an immutable revision per pair of base and head revisions.
+	ChangeProposalService interface {
+		// RecordProposal makes the event the proposal's latest if it sorts after the current one, by occurred_at
+		// then event ID, and records the event's revision with the event's involvement when the proposal has no
+		// revision of the pair yet. The event's involvement evidence must already be ingested. When the proposal
+		// is merged, it schedules the attribution of the repository's deployments recorded shortly before the
+		// merge.
+		RecordProposal(ctx context.Context, event *ent.NormalizedEvent) error
+		// ListProposals lists the tenant's proposals, most recently changed first, each with its repository and
+		// change links.
+		ListProposals(ctx context.Context, params ListChangeProposalsParams) (*ent.ListResult[ent.ChangeProposal], error)
+		// GetProposal gets a proposal with its repository, its revisions in the order they were recorded, and its
+		// change links with their change points' environments and deployment details.
+		GetProposal(ctx context.Context, id uuid.UUID) (*ent.ChangeProposal, error)
+		// CountMergedProposals counts the repository's proposals merged in [From, To], up to Limit, and whether
+		// more were merged.
+		CountMergedProposals(ctx context.Context, params CountMergedProposalsParams) (int, bool, error)
+		// CurrentRevision is the proposal's revision of its current pair of base and head revisions, among its
+		// loaded revisions, or nil when they hold none. A pair the proposal returns to keeps the revision first
+		// recorded for it, so the most recently recorded revision is not necessarily the current one.
+		CurrentRevision(proposal *ent.ChangeProposal) *ent.ChangeProposalRevision
+	}
+
+	CountMergedProposalsParams struct {
+		// RepositoryEntityID is resolved to the survivor of a merge first.
+		RepositoryEntityID uuid.UUID
+		From, To           time.Time
+		Limit              int
+	}
+)
+
+type (
+	RecordDeploymentParams struct {
+		// Event is one of the rollout's deployment events.
+		Event *ent.NormalizedEvent
+		// IngestEvidence ingests a phase event's involvement evidence, in the recording's transaction.
+		IngestEvidence func(ctx context.Context, event *ent.NormalizedEvent) error
+	}
+
+	// EventOnDeploymentRecorded says that a deployment's rollout was recorded from a phase. It is published inside
+	// the writing transaction, so handlers read the deployment later.
+	EventOnDeploymentRecorded struct {
+		ChangePointID uuid.UUID
+	}
+
+	// EventOnDeploymentAttributed says that a deployment's attribution was written: its linked proposals and the
+	// deployment it reverts. It is published inside the writing transaction.
+	EventOnDeploymentAttributed struct {
+		ChangePointID uuid.UUID
 	}
 
 	ListProposalsParams struct {
@@ -457,9 +544,6 @@ type (
 		Attribute string
 		Value     string
 	}
-
-	// KnowledgeValueHolders are the entities holding linking values now. A value no entity holds is absent.
-	KnowledgeValueHolders map[KnowledgeLinkingValue]*ent.KnowledgeEntity
 
 	// KnowledgeProposalValue is one of a proposal's values, with the entity holding it now.
 	KnowledgeProposalValue struct {
@@ -486,12 +570,15 @@ type (
 		ListProposalsWithValues(context.Context, ListProposalsParams) (*ent.ListResult[KnowledgeProposalWithValues], error)
 		// GetProposalWithValues gets a proposal in any status, loaded as ListProposals loads them, with the entities holding its values.
 		GetProposalWithValues(context.Context, uuid.UUID) (*KnowledgeProposalWithValues, error)
-		// ListImpliedProposals lists the other proposals that confirming the proposal would also confirm, because
-		// the merge would put both their values on one entity. It is empty when confirming would merge nothing.
-		ListImpliedProposals(context.Context, *ent.KnowledgeProposal) ([]*ent.KnowledgeProposal, error)
+		// PreviewMerge reports what confirming the proposal would change by merging the entities holding its
+		// values now, including the other proposals it would also confirm because the merge would put both their
+		// values on one entity. It is nil when confirming would merge nothing.
+		PreviewMerge(context.Context, *ent.KnowledgeProposal) (*MergeEntitiesPreview, error)
 		// ConfirmProposal confirms a pending or rejected proposal as the user in the context, merging the two
-		// entities holding its values. Confirming is final. It returns the proposal as GetProposalWithValues does.
-		ConfirmProposal(context.Context, uuid.UUID) (*KnowledgeProposalWithValues, error)
+		// entities holding its values. Confirming is final. It refuses with ErrConflict when the merge's impact
+		// is no longer the one whose fingerprint the person was shown, empty when no merge was shown. It returns
+		// the proposal as GetProposalWithValues does.
+		ConfirmProposal(ctx context.Context, id uuid.UUID, expectedMergeImpact string) (*KnowledgeProposalWithValues, error)
 		// RejectProposal rejects a pending proposal as the user in the context. It returns the proposal as
 		// GetProposalWithValues does.
 		RejectProposal(context.Context, uuid.UUID) (*KnowledgeProposalWithValues, error)
@@ -538,12 +625,8 @@ type (
 	}
 )
 
-// Of returns the entities holding the proposal's two values, nil for a value no entity holds.
-func (h KnowledgeValueHolders) Of(p *ent.KnowledgeProposal) (a, b *ent.KnowledgeEntity) {
-	a = h[KnowledgeLinkingValue{Attribute: p.Attribute, Value: p.ValueA}]
-	b = h[KnowledgeLinkingValue{Attribute: p.Attribute, Value: p.ValueB}]
-	return a, b
-}
+func (EventOnDeploymentRecorded) MessageName() string   { return "deployment.recorded.v1" }
+func (EventOnDeploymentAttributed) MessageName() string { return "deployment.attributed.v1" }
 
 type (
 	ListSystemAnalysisEntitiesParams struct {
@@ -563,13 +646,27 @@ type (
 	}
 
 	SetSystemAnalysisEntryParams struct {
-		AnalysisID  uuid.UUID
-		Reference   *string
+		AnalysisID uuid.UUID
+		Reference  *string
+		// AuthorID is set on create only; nil for an entry Rezible wrote.
+		AuthorID    *uuid.UUID
 		Kind        sae.Kind
 		Title       string
 		Body        string
 		OccurredAt  *time.Time
 		SetSubjects []SetSystemAnalysisEntrySubjectParams
+		// Action is the intervention details of an action entry, which then needs OccurredAt.
+		Action *SystemAnalysisActionDetails
+	}
+
+	// SystemAnalysisActionDetails are what an action entry did, who recorded it, and whether recorded facts
+	// support it as a remedy. Origin and ChangePointID are set on create only.
+	SystemAnalysisActionDetails struct {
+		Kind           sae.ActionKind
+		Origin         sae.ActionOrigin
+		RemedialIntent sae.RemedialIntent
+		// ChangePointID is the deployment an observed action is.
+		ChangePointID *uuid.UUID
 	}
 
 	SetSystemAnalysisEntrySubjectParams struct {
@@ -638,10 +735,6 @@ type (
 
 	ProviderEventProcessorRegistry map[string]ProviderEventProcessor
 
-	NormalizedEventProjector interface {
-		ProjectEvent(context.Context, *ent.NormalizedEvent) ([]ProjectedEntityRef, error)
-	}
-
 	ProjectedEntityRef struct {
 		Kind string
 		Id   uuid.UUID
@@ -686,11 +779,6 @@ type (
 )
 
 type ProviderEventSourceCursors map[string]string
-
-func (c ProviderEventSourceCursors) GetForSource(source string) (string, bool) {
-	sc, ok := c[source]
-	return sc, ok || len(c) == 0
-}
 
 type (
 	IntegrationDefinition interface {
@@ -858,17 +946,11 @@ type (
 	OrganizationService interface {
 		Get(context.Context, predicate.Organization) (*ent.Organization, error)
 		// CreateOrganization creates the organization in the context's tenant and runs each configured
-		// OrganizationSeeder in the same transaction.
+		// organization seeder in the same transaction.
 		CreateOrganization(context.Context, func(*ent.OrganizationMutation)) (*ent.Organization, error)
 		SetPreferences(context.Context, uuid.UUID, func(*ent.OrganizationPreferencesMutation)) (*ent.OrganizationPreferences, error)
 		IsIncidentManagementEnabled(context.Context) (bool, error)
 		CompleteOrgSetup(context.Context, uuid.UUID, CompleteOrgSetupParams) (*ent.Organization, error)
-	}
-
-	// OrganizationSeeder initializes default state for a newly created organization in the creating
-	// transaction.
-	OrganizationSeeder interface {
-		SeedOrganization(ctx context.Context, organization *ent.Organization) error
 	}
 
 	CreateEnvironmentParams struct {
@@ -976,6 +1058,227 @@ type (
 		SetIntegrationDefaultEnvironment(ctx context.Context, integrationID uuid.UUID, environmentID *uuid.UUID) (*IntegrationEnvironmentSettings, error)
 	}
 
+	// AutoWatchDefinitionService manages the definitions that create watches and decides which definitions a
+	// deployment matches. A definition starts in shadow mode, and its watches read only once its metric definition
+	// is verified against the datasource it reads.
+	AutoWatchDefinitionService interface {
+		// ListAutoWatchDefinitions lists the matching definitions, active ones first, newest first, each with its
+		// scope.
+		ListAutoWatchDefinitions(ctx context.Context, params ListAutoWatchDefinitionsParams) ([]*ent.AutoWatchDefinition, error)
+		GetAutoWatchDefinition(ctx context.Context, id uuid.UUID) (*ent.AutoWatchDefinition, error)
+		// CreateAutoWatchDefinition creates a shadow definition with its scope and observation source, then verifies
+		// its metric definition.
+		CreateAutoWatchDefinition(ctx context.Context, params CreateAutoWatchDefinitionParams) (*ent.AutoWatchDefinition, error)
+		// UpdateAutoWatchDefinition replaces an active definition's title, reasoning, scope and metric definition,
+		// which clears its verification, then verifies it again. The watches the definition created keep their
+		// scope and check.
+		UpdateAutoWatchDefinition(ctx context.Context, id uuid.UUID, params UpdateAutoWatchDefinitionParams) (*ent.AutoWatchDefinition, error)
+		// VerifyAutoWatchDefinition checks an active definition's current check against its metrics installation's
+		// current datasource, setting verified_at when it passes.
+		VerifyAutoWatchDefinition(ctx context.Context, id uuid.UUID) (*ent.AutoWatchDefinition, error)
+		// MatchAutoWatchDefinitions finds the active definitions whose scope the deployment matches, and whether
+		// each may read now. A scope matches when it names no environment or the
+		// deployment's, and no entity or one the deployment changed.
+		MatchAutoWatchDefinitions(ctx context.Context, changePointID uuid.UUID) ([]AutoWatchMatch, error)
+		// AutoWatchDefinitionReadEligibility is whether each definition may read now, by definition ID, as
+		// MatchAutoWatchDefinitions decides it.
+		AutoWatchDefinitionReadEligibility(ctx context.Context, definitions []*ent.AutoWatchDefinition) map[uuid.UUID]WatchReadEligibility
+		// SetAutoWatchDefinitionMode switches an active definition between shadow and notices_enabled, as an admin.
+		// Enabling notices needs a verified definition. Watches keep the mode they were created with.
+		SetAutoWatchDefinitionMode(ctx context.Context, id uuid.UUID, mode autowatchdefinition.Mode) (*ent.AutoWatchDefinition, error)
+		// SetAutoWatchDefinitionEnabled disables a definition, or enables a disabled one whose scope's environment,
+		// if any, is active and watched, as an admin. Its mode and observation source are kept.
+		SetAutoWatchDefinitionEnabled(ctx context.Context, id uuid.UUID, enabled bool) (*ent.AutoWatchDefinition, error)
+		// ResolveWatchCheck validates a check as a definition's and verifies its read against its installation's
+		// current datasource, then returns the check a watch freezes, with thresholds and that datasource. A check
+		// that cannot read now is refused.
+		ResolveWatchCheck(ctx context.Context, check schematypes.WatchCheckConfig) (schematypes.WatchCheckConfig, error)
+	}
+
+	// WatchScopeParams is what a definition or a watch is about: at most one environment and at most one entity,
+	// and at least one of them.
+	WatchScopeParams struct {
+		EnvironmentID *uuid.UUID
+		EntityID      *uuid.UUID
+	}
+
+	CreateAutoWatchDefinitionParams struct {
+		Title     string
+		Reasoning string
+		Scope     WatchScopeParams
+		// Check is the check the definition's watches run. A definition leaves its datasource and read
+		// eligibility unset.
+		Check schematypes.WatchCheckConfig
+	}
+
+	UpdateAutoWatchDefinitionParams struct {
+		Title     string
+		Reasoning string
+		Scope     WatchScopeParams
+		// Check is the check the definition's watches run. A definition leaves its datasource and read
+		// eligibility unset.
+		Check schematypes.WatchCheckConfig
+	}
+
+	ListAutoWatchDefinitionsParams struct {
+		// EntityID, when set, keeps the definitions whose scope names the entity.
+		EntityID *uuid.UUID
+		// EnvironmentID, when set, keeps the definitions whose scope names the environment.
+		EnvironmentID *uuid.UUID
+	}
+
+	// AutoWatchMatch is an active definition whose scope a deployment matches. Eligibility is whether its watch
+	// may read now; a watch that is not eligible reads nothing and records why.
+	AutoWatchMatch struct {
+		Definition  *ent.AutoWatchDefinition
+		Eligibility WatchReadEligibility
+		// Datasource is the datasource an eligible watch reads, to pass to ReadWatchBuckets.
+		Datasource string
+	}
+
+	// WatchService keeps watches: each runs its own copy of a check over the scope it resolved, from its start
+	// until its end or a stop, and records what the check shows. A deployment's watches have windows placed from
+	// the deployment's phases. Watches are kept whether or not anything could be read.
+	WatchService interface {
+		// CreateWatches creates the deployment's watch of each enabled, verified definition it matches, once,
+		// and extends a provisional evaluation end, with the watch's end, once the finish is known, including for
+		// a watch whose definition's scope changed since. Every other window stays as created, and a watch that
+		// has ended stays ended.
+		CreateWatches(ctx context.Context, changePointID uuid.UUID) error
+		// CreateWatch creates a standalone watch, with no definition or change, that runs its check over the scope
+		// from its start to its end with notices off.
+		CreateWatch(ctx context.Context, params CreateWatchParams) (*ent.Watch, error)
+		// StopWatch ends a running watch now and records why. No check starts after it; a watch that has ended
+		// is left as it is.
+		StopWatch(ctx context.Context, id uuid.UUID, reason string) (*ent.Watch, error)
+		// RunWatchChecks records the watch's results that are due and not yet recorded, reassesses the watch from its
+		// stored results, then schedules the next. Once the watch has ended, or when only a deadline is due, it
+		// reassesses without a read. A provider read that fails, other than for a changed datasource, returns its
+		// error and records nothing unless lastAttempt is set; then its results are recorded as failed.
+		RunWatchChecks(ctx context.Context, watchID uuid.UUID, lastAttempt bool) error
+		// ListWatches lists the matching watches, latest evaluation start first.
+		ListWatches(ctx context.Context, params ListWatchesParams) (*ent.ListResult[ent.Watch], error)
+		// GetWatch gets a watch with its results, the evidence of their provider reads, its finding, its
+		// deployment, its overlapping deployments and the alerts of its service that fired during its windows.
+		GetWatch(ctx context.Context, id uuid.UUID) (*WatchDetail, error)
+		// ListWatchOutcomes lists the matching watches, newest first, each with its environment, finding and outcome
+		// verification.
+		ListWatchOutcomes(ctx context.Context, params ListWatchOutcomesParams) ([]WatchOutcome, error)
+	}
+
+	// CreateWatchParams is a standalone watch: a finite lifetime, a scope and a check.
+	CreateWatchParams struct {
+		StartsAt time.Time
+		// EndsAt is required, after now and after the first evaluation bucket from StartsAt is due.
+		EndsAt time.Time
+		Scope  WatchScopeParams
+		Check  schematypes.WatchCheckConfig
+	}
+
+	ListWatchOutcomesParams struct {
+		// ChangePointIDs, when set, keeps the watches of these deployments.
+		ChangePointIDs []uuid.UUID
+		// EnvironmentID, when set, keeps the watches whose scope names the environment.
+		EnvironmentID *uuid.UUID
+		// SituationID, when set, keeps the watches whose findings the situation observes.
+		SituationID *uuid.UUID
+		// Limit caps the watches listed; all when <= 0.
+		Limit int
+	}
+
+	// WatchOutcome is a watch with its outcome verification, nil until there is one.
+	WatchOutcome struct {
+		Watch        *ent.Watch
+		Verification *ent.OutcomeVerification
+	}
+
+	// OutcomeVerificationService records whether production recovered after a situation, apart from the actions
+	// recorded during it. A watched deployment's verdict is taken from its watch's assessment once the regression
+	// its observed finding confirmed has recovered or gone unverified. A change to a verdict publishes EventOnOutcomeVerificationChanged.
+	OutcomeVerificationService interface {
+		// ListSituationOutcomes lists the situation's verifications, those of the watches whose findings it observes
+		// then a stated one, with where its recovery verdict comes from.
+		ListSituationOutcomes(ctx context.Context, situationID uuid.UUID) (*SituationOutcomes, error)
+		// SetSituationOutcome records the verdict a person states for a situation. A situation observing a watch's
+		// finding is measured, not stated.
+		SetSituationOutcome(ctx context.Context, situationID uuid.UUID, params SetSituationOutcomeParams) (*ent.OutcomeVerification, error)
+	}
+
+	SetSituationOutcomeParams struct {
+		Verdict ov.RecoveryVerdict
+		Summary string
+	}
+
+	SituationOutcomes struct {
+		Verifications  []*ent.OutcomeVerification
+		RecoverySource SituationRecoverySource
+	}
+)
+
+// SituationRecoverySource is where a situation's recovery verdict comes from. A watched situation's is
+// measured, or pending until its watch decides it; an unwatched one's is stated by a person, or unknown by
+// default, which is recorded nowhere and announces nothing.
+type SituationRecoverySource string
+
+const (
+	SituationRecoveryMeasured       SituationRecoverySource = "measured"
+	SituationRecoveryWatchPending   SituationRecoverySource = "watch_pending"
+	SituationRecoveryStated         SituationRecoverySource = "stated"
+	SituationRecoveryDefaultUnknown SituationRecoverySource = "default_unknown"
+)
+
+type (
+	// EventOnOutcomeVerificationChanged says that a verification was recorded or its verdict changed. EvaluatedAt is the verification's evidence watermark. It is published inside the writing
+	// transaction.
+	EventOnOutcomeVerificationChanged struct {
+		OutcomeVerificationID uuid.UUID
+		EvaluatedAt           time.Time
+	}
+)
+
+func (EventOnOutcomeVerificationChanged) MessageName() string {
+	return "outcome-verification.changed.v1"
+}
+
+type (
+	ListWatchesParams struct {
+		ent.ListParams
+		// AutoWatchDefinitionID, when set, keeps the watches the definition created.
+		AutoWatchDefinitionID *uuid.UUID
+		// EntityID, when set, keeps the watches whose scope names the entity.
+		EntityID *uuid.UUID
+		// EnvironmentID, when set, keeps the watches whose scope names the environment.
+		EnvironmentID *uuid.UUID
+	}
+
+	// WatchDetail is a watch, with its results and deployment details loaded, and what happened
+	// around it.
+	WatchDetail struct {
+		Watch *ent.Watch
+		// Overlapping are the watches of the same definition on the overlapping deployments.
+		Overlapping []*ent.Watch
+		// Alerts are the firings, during the watch's windows, of the alerts that observe its scope's entity, in its
+		// scope's environment when it names one, each with its episode and definition. None when the scope names no
+		// entity.
+		Alerts []*ent.AlertInstance
+		// Evidence is what each provider read of the watch's results sent, by provider read ID.
+		Evidence map[uuid.UUID]WatchReadEvidence
+	}
+
+	// WatchReadEvidence is the queries one provider read of a watch's error ratio sent; a query is nil when it was
+	// not sent.
+	WatchReadEvidence struct {
+		Requests *WatchReadQuery
+		Errors   *WatchReadQuery
+	}
+
+	// WatchReadQuery is one query a watch sent, with the link that opens it in the provider, empty when there is
+	// none.
+	WatchReadQuery struct {
+		Query      string
+		ExploreURL string
+	}
+
 	TenantService interface {
 		DescribeTenant(ctx context.Context, tenantID int) (*TenantSummary, error)
 		// DeleteTenant deletes the tenant and all its data, its jobs and its outbox messages, in one
@@ -999,7 +1302,7 @@ type (
 )
 
 type (
-	ListUsersParams = struct {
+	ListUsersParams struct {
 		ent.ListParams
 		TeamID uuid.UUID
 	}
@@ -1011,10 +1314,17 @@ type (
 	}
 )
 
-type (
-	// InboxItemKind is what an inbox item asks of the member.
-	InboxItemKind string
+// InboxItemKind is what an inbox item asks of the member.
+type InboxItemKind string
 
+const (
+	InboxItemKindIncidentRole     InboxItemKind = "incident_role"
+	InboxItemKindReview           InboxItemKind = "review"
+	InboxItemKindCatalogueMatch   InboxItemKind = "catalogue_match"
+	InboxItemKindLearningConflict InboxItemKind = "learning_conflict"
+)
+
+type (
 	// InboxItem is one thing waiting for the member. Exactly one of its records is set, matching Kind.
 	InboxItem struct {
 		Kind       InboxItemKind
@@ -1026,23 +1336,29 @@ type (
 		Review *ent.Review
 		// Proposal is a catalogue match waiting for a decision.
 		Proposal *ent.KnowledgeProposal
+		// ReviewItem is a learning conflict, loaded with its flagging user and its learning's contradictions and
+		// subject entities.
+		ReviewItem *ent.ReviewItem
 	}
 
 	// InboxService lists what waits for the member in the context.
 	InboxService interface {
 		// ListItems lists at most limit items, in order: unresolved incidents where the member holds a role,
-		// reviews waiting for the member, and catalogue matches waiting for a decision, each group newest first.
+		// reviews waiting for the member, pending learning conflicts, and catalogue matches waiting for a
+		// decision, each group newest first.
 		ListItems(ctx context.Context, limit int) ([]*InboxItem, error)
 	}
 )
 
-const (
-	InboxItemKindIncidentRole   InboxItemKind = "incident_role"
-	InboxItemKindReview         InboxItemKind = "review"
-	InboxItemKindCatalogueMatch InboxItemKind = "catalogue_match"
-)
-
 type (
+	// HttpRequestAuthenticator authenticates requests to the app's HTTP endpoints.
+	HttpRequestAuthenticator interface {
+		// AuthenticateRequest returns the request's context as the identity its bearer token, or else its session
+		// cookie, authenticates.
+		AuthenticateRequest(http.ResponseWriter, *http.Request) (context.Context, error)
+	}
+
+	// AppAuthSessionCookie sets, reads and clears the app's auth session cookie.
 	AppAuthSessionCookie interface {
 		Set(http.ResponseWriter, *ent.UserAuthSession)
 		Get(*http.Request) (uuid.UUID, error)
@@ -1064,10 +1380,86 @@ type (
 
 	AuthSessionService interface {
 		CreateFromUserAuthResponse(context.Context, *UserAuthProviderSession) (*ent.UserAuthSession, error)
-		CreateForToken(context.Context, string) (*ent.UserAuthSession, error)
+		// CreateForToken authenticates a bearer token secret: it returns the verified token with its active user,
+		// errs.ErrAuthSessionInvalid when the token is unknown or revoked or its user is deactivated or removed, and
+		// errs.ErrAuthSessionExpired when it has expired.
+		CreateForToken(context.Context, string) (*AuthenticatedToken, error)
 		Refresh(context.Context, uuid.UUID, AuthSessionRefreshExchange) (*ent.UserAuthSession, error)
 		LookupSession(context.Context, uuid.UUID) (*ent.UserAuthSession, error)
 		DeleteSession(context.Context, uuid.UUID) error
+	}
+)
+
+type (
+	// TokenKind is how a bearer token was verified, which decides the endpoints that admit it and the record of
+	// its use.
+	TokenKind string
+
+	// AuthenticatedToken is a verified bearer token.
+	AuthenticatedToken struct {
+		// ID identifies the credential within its kind.
+		ID        uuid.UUID
+		Kind      TokenKind
+		User      *ent.User
+		ExpiresAt time.Time
+		// Audience is the resource the token is for.
+		Audience string
+		// Scopes are what the token grants, which the user's role does not extend.
+		Scopes []string
+	}
+)
+
+// TokenKindAgentAccess is a manual agent access token, which a user creates for a coding agent.
+const TokenKindAgentAccess TokenKind = "agent_access"
+
+type (
+	CreateAgentAccessTokenParams struct {
+		Name      string
+		ExpiresAt time.Time
+	}
+
+	// CreatedAgentAccessToken is a new token with its secret, which is never available again.
+	CreatedAgentAccessToken struct {
+		Token  *ent.AgentAccessToken
+		Secret string
+	}
+
+	// AgentAccessTokenService manages the context's user's agent access tokens.
+	AgentAccessTokenService interface {
+		CreateAgentAccessToken(context.Context, CreateAgentAccessTokenParams) (*CreatedAgentAccessToken, error)
+		// ListAgentAccessTokens lists the user's tokens, newest first.
+		ListAgentAccessTokens(context.Context) ([]*ent.AgentAccessToken, error)
+		// RevokeAgentAccessToken revokes one of the user's tokens; revoking a revoked token changes nothing.
+		RevokeAgentAccessToken(context.Context, uuid.UUID) (*ent.AgentAccessToken, error)
+		// TouchAgentAccessToken marks the context's agent access token used. Any other identity is forbidden.
+		TouchAgentAccessToken(context.Context) error
+	}
+)
+
+type (
+	SearchOperationalMemoryParams struct {
+		Query string
+		// Services are service entity IDs or names; their dependencies' learnings are included.
+		Services      []string
+		EnvironmentID *uuid.UUID
+	}
+
+	// SituationSummary is a situation's brief with its investigation's latest outputs.
+	SituationSummary struct {
+		Situation *ent.Situation
+		Brief     *SituationBrief
+		// Report is the investigation's latest completed report, if any.
+		Report *ent.InvestigationReport
+		// Findings are the investigation's current finding versions.
+		Findings []*ent.InvestigationFindingVersion
+		// Actions are the situation's actions and those of the situations merged into it, by occurrence, as
+		// ListSituationActions lists them.
+		Actions []*ent.SystemAnalysisEntry
+		// Proposals are the merged proposals linked to the brief's deployments, each with its latest revision
+		// and its changed files.
+		Proposals []*ent.ChangeProposalRevision
+		// Learnings are those whose evidence is the situation.
+		Learnings []*ent.OperationalLearning
 	}
 )
 
@@ -1108,14 +1500,9 @@ type (
 )
 
 type (
-	ValidatingInput interface {
+	// AiInput is an AI agent session's or AI workflow's input, validated before it is used.
+	AiInput interface {
 		Validate() error
-	}
-)
-
-type (
-	AiWorkflow[I, O any] interface {
-		Run(context.Context, I) (O, error)
 	}
 
 	AiWorkflowRunner interface {
@@ -1162,16 +1549,9 @@ type (
 		Model       string `json:"model"`
 	}
 
-	AiAgentInvoker interface {
-		Config() AiAgentConfig
-		DecodeSessionInput([]byte) (ValidatingInput, error)
-		MakeInitialTurnInput(context.Context, *ent.AgentSession) (*AiAgentTurnInput, error)
-		Invoke(context.Context, InvokeAiAgentTurnParams) (*AiAgentInvocationResult, error)
-	}
-
 	AiAgentCatalogue interface {
 		GetConfigs() []AiAgentConfig
-		ValidateSessionInput(string, []byte) (ValidatingInput, error)
+		ValidateSessionInput(string, []byte) (AiInput, error)
 		MakeInitialTurnInput(context.Context, *ent.AgentSession) (*AiAgentTurnInput, error)
 		InvokeAgentTurn(context.Context, InvokeAiAgentTurnParams) (*AiAgentInvocationResult, error)
 	}
@@ -1185,7 +1565,7 @@ type (
 	CreateAiAgentSessionParams struct {
 		AgentName        string
 		PermissionScopes []string
-		Input            ValidatingInput
+		Input            AiInput
 		Metadata         map[string]any
 		Bindings         []AiAgentSessionBindingParams
 		// InitialTurnBinding, when set, binds a provider resource to the session's first turn, which is created
@@ -1238,9 +1618,11 @@ type (
 	AiAgentSessionService interface {
 		// GetAgentTokenBudget reads the caller's organization's budget for the current month.
 		GetAgentTokenBudget(context.Context) (*AgentTokenBudget, error)
-		// CheckAgentTokenBudget returns errs.ErrAgentTokenBudgetUsed once the budget is used. Creating a
-		// session and requesting or retrying a turn check it; callers check it first only to refuse earlier.
-		CheckAgentTokenBudget(context.Context) error
+		// CheckAgentTokenBudget returns errs.ErrAgentTokenBudgetUsed once the organization's budget is used, and
+		// errs.ErrAgentClassTokenBudgetUsed once a non-reactive agent used its own share of it. Creating a session
+		// and requesting or retrying a turn check it for the session's agent; callers check it first only to
+		// refuse earlier.
+		CheckAgentTokenBudget(ctx context.Context, agentName string) error
 		ListAgentSessions(context.Context, ListAiAgentSessionsParams) (*ent.ListResult[ent.AgentSession], error)
 		CreateAgentSession(context.Context, CreateAiAgentSessionParams) (*ent.AgentSession, error)
 		GetAgentSession(context.Context, uuid.UUID) (*ent.AgentSession, error)
@@ -1259,18 +1641,19 @@ type (
 		LookupAgentSessionBinding(context.Context, ...predicate.AgentSessionBinding) (*ent.AgentSessionBinding, error)
 	}
 
-	StartAgentProviderReadParams struct {
+	StartProviderReadParams struct {
 		AgentTurnID uuid.UUID
 		ToolName    string
-		// SubjectEntityID is the entity the read is about: a service, or an alert.
-		SubjectEntityID uuid.UUID
+		// SubjectEntityID is the entity the read is about, a service or an alert; nil when it is about no known
+		// entity.
+		SubjectEntityID *uuid.UUID
 		// IntegrationID is the installation that runs the read.
 		IntegrationID uuid.UUID
 		// Input is the tool's input as the agent sent it.
 		Input json.RawMessage
 	}
 
-	FinishAgentProviderReadParams struct {
+	FinishProviderReadParams struct {
 		ID uuid.UUID
 		// Read describes the read that ran, when the provider got as far as building it.
 		Read json.RawMessage
@@ -1278,24 +1661,19 @@ type (
 		Error string
 	}
 
-	// AgentProviderReadService records the provider reads agents make and holds each turn to its budget.
-	AgentProviderReadService interface {
+	// ProviderReadService records the provider reads agents make and holds each turn to its budget.
+	ProviderReadService interface {
 		// StartProviderRead records a provider read as running, unless the turn's reads from all its attempts
 		// already use its budget, which is refused. It returns the read and how many the turn has used,
 		// including this one.
-		StartProviderRead(context.Context, StartAgentProviderReadParams) (*ent.AgentProviderRead, int, error)
+		StartProviderRead(context.Context, StartProviderReadParams) (*ent.ProviderRead, int, error)
 		// FinishProviderRead records the outcome of a started read.
-		FinishProviderRead(context.Context, FinishAgentProviderReadParams) error
+		FinishProviderRead(context.Context, FinishProviderReadParams) error
 		// CountTurnProviderReads counts the turn's provider reads from all its attempts, including any left
 		// running.
 		CountTurnProviderReads(ctx context.Context, turnID uuid.UUID) (int, error)
 	}
 )
-
-// Exhausted reports whether usage reached the budget, when no agent work may start.
-func (b AgentTokenBudget) Exhausted() bool {
-	return b.UsedTokens >= b.BudgetTokens
-}
 
 type (
 	ListAlertsParams struct {
@@ -1356,7 +1734,7 @@ type (
 	// is one fingerprint, counted once however many notifications it sent, whatever became of them after
 	// receipt; its newest notification decides.
 	AlertServiceMatchSummary struct {
-		// Since is AlertServiceMatchWindow before now.
+		// Since is when the summarized window starts.
 		Since       time.Time
 		Alerts      int
 		WithService int
@@ -1378,8 +1756,8 @@ type (
 		GetAlertInstance(context.Context, uuid.UUID) (*ent.AlertInstance, error)
 		GetAlertMetrics(context.Context, GetAlertMetricsParams) (*ent.AlertMetrics, error)
 
-		// SummarizeAlertServiceMatches reports which of the alerts an installation delivered in the last
-		// AlertServiceMatchWindow named a service.
+		// SummarizeAlertServiceMatches reports which of the alerts an installation delivered recently named a
+		// service.
 		SummarizeAlertServiceMatches(ctx context.Context, integrationID uuid.UUID) (*AlertServiceMatchSummary, error)
 
 		RecordAlertInstance(context.Context, RecordAlertInstanceParams) (*ent.AlertDefinition, error)
@@ -1390,9 +1768,6 @@ type (
 		SetAlertIdentityGroupLabels(ctx context.Context, id uuid.UUID, labels []string) (*ent.AlertDefinition, error)
 	}
 )
-
-// AlertServiceMatchWindow is how far back SummarizeAlertServiceMatches reads.
-const AlertServiceMatchWindow = 24 * time.Hour
 
 // MaxServiceChangesWindow is the longest window ListServiceChanges accepts.
 const MaxServiceChangesWindow = 7 * 24 * time.Hour
@@ -1436,6 +1811,21 @@ const (
 	EnvironmentScopeDifferent EnvironmentScopeRelation = "different"
 )
 
+// WatchReadEligibility is whether a watch may read its metrics now.
+type WatchReadEligibility string
+
+const (
+	WatchReadEligible WatchReadEligibility = "eligible"
+	// WatchReadNotVerified is a watch whose current definition has not passed verification.
+	WatchReadNotVerified WatchReadEligibility = "not_verified"
+	// WatchReadInstallationUnavailable is a watch whose installation cannot read watch metrics.
+	WatchReadInstallationUnavailable WatchReadEligibility = "installation_unavailable"
+	// WatchReadIntegrationRemoved is a watch whose installation was removed.
+	WatchReadIntegrationRemoved WatchReadEligibility = "integration_removed"
+	// WatchReadStaleDatasource is a watch verified against a datasource its installation no longer reads.
+	WatchReadStaleDatasource WatchReadEligibility = "stale_datasource"
+)
+
 type (
 	ListServiceChangesParams struct {
 		// ServiceEntityID is a container/service entity.
@@ -1444,6 +1834,9 @@ type (
 		// EnvironmentScope, when set, ranks the deployments in its environment by their relation to it and lists
 		// those in other environments apart. Nil lists every deployment, most recent first, with no relation.
 		EnvironmentScope *EnvironmentScope
+		// OnlyEnvironment, with an environment scope, skips the deployments in other environments: the result
+		// has no OtherEnvironments and no limit about them.
+		OnlyEnvironment bool
 	}
 
 	ServiceChanges struct {
@@ -1482,54 +1875,37 @@ type (
 		// PreviousDeployedAt is when the previous successful deployment of the same service, environment,
 		// segment and repository was deployed, if there is one.
 		PreviousDeployedAt *time.Time
-		MergedChanges      []LinkedMergedChange
+		// LinkageCoverage is how completely the deployment's merged changes were attributed; nil until they
+		// were, or when it names no repository.
+		LinkageCoverage *dcd.LinkageCoverage
+		// MergedChanges are the merged proposals linked to the deployment, most recently merged first.
+		MergedChanges []LinkedMergedChange
 		// MergedChangesCut is set when the merged change limit cut MergedChanges.
 		MergedChangesCut bool
+		// AfterOpened is set, in a situation's brief, when the deployment started after the situation opened.
+		AfterOpened bool
+		// MergedChangesUnlinked says, in a situation's brief, why merged changes cannot be linked; empty when they
+		// can.
+		MergedChangesUnlinked SituationBriefUnlinkedReason
+		// Service is the deployed service when the deployment is listed apart from its service, as a situation's
+		// latest deployment is; nil otherwise.
+		Service *ent.KnowledgeEntity
 	}
 
-	// LinkedMergedChange is a merged change linked to a deployment.
+	// LinkedMergedChange is a merged proposal linked to a deployment.
 	LinkedMergedChange struct {
-		// Change holds the change point and the repository's involvement, whose evidence to cite.
-		Change         ChangePoint
-		Title          string
-		MergedAt       time.Time
-		MergeCommitSha string
-		BaseRef        string
-		// IntoDefaultBranch is whether the change was merged into the repository's default branch.
-		IntoDefaultBranch bool
-		Number            int
-		URL               string
-		Author            string
-		Link              MergedChangeLink
+		Proposal *ent.ChangeProposal
+		// RepositoryEvidenceID is the repository evidence of the proposal's current revision: what to cite.
+		RepositoryEvidenceID uuid.UUID
+		Link                 cl.MatchMethod
 	}
-
-	// MergedChangeLink is how a merged change was linked to a deployment.
-	MergedChangeLink string
-)
-
-const (
-	// MergedChangeLinkMergeCommit links a change whose merge commit is the deployed commit.
-	MergedChangeLinkMergeCommit MergedChangeLink = "merge_commit"
-	// MergedChangeLinkMergedSincePrevious links a change merged into the default branch after the previous
-	// deployment.
-	MergedChangeLinkMergedSincePrevious MergedChangeLink = "merged_since_previous_deployment"
-	// MergedChangeLinkMergedInLookback links a change merged into the default branch within the lookback
-	// before a deployment with no previous deployment.
-	MergedChangeLinkMergedInLookback MergedChangeLink = "merged_in_lookback"
-)
-
-const (
-	// MaxBriefServices is how many of a situation's services its brief shows.
-	MaxBriefServices = 10
-	// BriefChangesLeadIn is how long before a situation opened its brief lists deployments.
-	BriefChangesLeadIn = 24 * time.Hour
 )
 
 type (
 	// SituationBrief is what code states about a situation: its services, their changes and what Rezible
 	// cannot see.
 	SituationBrief struct {
-		// Services are the situation's services, matching ones first, then by name, at most MaxBriefServices.
+		// Services are the situation's services, matching ones first, then by name, up to the brief's limit.
 		Services []BriefService
 		// Environment is the situation's environment.
 		Environment *ent.Environment
@@ -1550,7 +1926,7 @@ type (
 		// UnavailableReason says why.
 		Available         bool
 		UnavailableReason string
-		// Start is BriefChangesLeadIn before the situation opened, and End when it closed, or now.
+		// Start is the brief's lead-in before the situation opened, and End when it closed, or now.
 		Start, OpenedAt, End time.Time
 		// Services holds the changes of each of Services, in the same order.
 		Services []SituationBriefServiceChanges
@@ -1564,19 +1940,12 @@ type (
 		// Deployments are the deployments in the situation's environment, ranked by their relation to the
 		// segments the service was observed in: same first, then may overlap, then other segment. Within
 		// each, those after the situation opened, then those before, each newest first.
-		Deployments []SituationBriefDeployment
+		Deployments []ServiceDeployment
 		// OtherEnvironments are the deployments in other environments, after the situation opened, then
 		// before, each newest first.
-		OtherEnvironments []SituationBriefDeployment
+		OtherEnvironments []ServiceDeployment
 		// Limits describes, in plain words, each limit that cut the lookups.
 		Limits []string
-	}
-
-	SituationBriefDeployment struct {
-		ServiceDeployment
-		AfterOpened bool
-		// MergedChangesUnlinked says why merged changes cannot be linked; empty when they can.
-		MergedChangesUnlinked SituationBriefUnlinkedReason
 	}
 
 	SituationBriefUnlinkedReason string
@@ -1589,37 +1958,26 @@ type (
 
 	SituationBriefUnseenKind string
 
-	// SituationLatestDeployment is the deployment of one of a situation's services before it opened that its
-	// notice shows.
-	SituationLatestDeployment struct {
-		Service    *ent.KnowledgeEntity
-		DeployedAt time.Time
-		// Environment is the situation's, which the deployment is in.
-		Environment *ent.Environment
-		// Segment is where in the environment it landed; nil when it stated none.
-		Segment *EnvironmentScopeSegment
-		// Relation is EnvironmentScopeSame or EnvironmentScopeMayOverlap, to the segments the service was
-		// observed in.
-		Relation EnvironmentScopeRelation
-		Status   string
-		Version  string
-		Sha      string
-	}
-
 	SituationBriefService interface {
 		GetSituationBrief(ctx context.Context, situationID uuid.UUID) (*SituationBrief, error)
 		// ListBriefServices returns the services the situation's brief lists, in its order, without their changes.
 		ListBriefServices(ctx context.Context, situationID uuid.UUID) ([]*ent.KnowledgeEntity, error)
 		// ListBriefSegments returns the segments the brief shows.
 		ListBriefSegments(ctx context.Context, situationID uuid.UUID) ([]EnvironmentScopeSegment, error)
+		// GetSituationSummary is the situation's brief with its investigation's outputs, its actions, its
+		// deployments' merged proposals and its learnings.
+		GetSituationSummary(ctx context.Context, situationID uuid.UUID) (*SituationSummary, error)
+		// ResolveSituation returns the situation the ref names: its ID or reference, or a service whose newest
+		// unclosed situation, or else newest situation, it is.
+		ResolveSituation(ctx context.Context, ref string) (uuid.UUID, error)
 		// LatestDeploymentBefore returns a deployment of the brief's services in the situation's environment
-		// from BriefChangesLeadIn before the situation opened until it opened, of any status, or nil. For a
+		// from the brief's lead-in before the situation opened until it opened, of any status, or nil. For a
 		// service whose observations stated no segment, its candidate is its newest deployment in the
 		// environment. For a service whose observations state at least one segment, its candidate is its newest
 		// EnvironmentScopeSame deployment, or else its newest EnvironmentScopeMayOverlap one; deployments to
 		// other segments are left out. Of the services' candidates, an EnvironmentScopeSame one comes before an
 		// EnvironmentScopeMayOverlap one, then the newer, then the lower change point ID.
-		LatestDeploymentBefore(ctx context.Context, situationID uuid.UUID) (*SituationLatestDeployment, error)
+		LatestDeploymentBefore(ctx context.Context, situationID uuid.UUID) (*ServiceDeployment, error)
 	}
 )
 
@@ -1806,6 +2164,11 @@ type (
 		Revision int
 		// Alert describes an alert episode.
 		Alert *schematypes.SituationAlertFacts
+		// WatchFinding describes a watch finding.
+		WatchFinding *schematypes.SituationWatchFindingFacts
+		// EntityIDs are the runtime entities the observation names directly, besides those its events observed,
+		// such as a watch finding's service.
+		EntityIDs []uuid.UUID
 	}
 
 	LoadSituationObservationsOptions struct {
@@ -1872,10 +2235,19 @@ type (
 		Kind SituationObservationLinkKind
 		ID   uuid.UUID
 	}
+)
 
-	// SituationObservationLinkKind is what an observation's detail page describes.
-	SituationObservationLinkKind string
+// SituationObservationLinkKind is what an observation's detail page describes.
+type SituationObservationLinkKind string
 
+const (
+	// SituationObservationLinkAlertDefinition links an alert episode to its definition's page.
+	SituationObservationLinkAlertDefinition SituationObservationLinkKind = "alert_definition"
+	// SituationObservationLinkService links a watch finding to its service's page, which shows its watches.
+	SituationObservationLinkService SituationObservationLinkKind = "service"
+)
+
+type (
 	// SituationDetail is a situation as one is shown: each of its observations, oldest attached first, with
 	// what it is of.
 	SituationDetail struct {
@@ -1908,10 +2280,18 @@ type (
 		// ReadObservationMetric returns what reading the metric of the observation's source needs.
 		ReadObservationMetric(ctx context.Context, ref SituationObservationRef) (*ObservationMetric, error)
 	}
+)
 
-	// SituationStage is derived from stored times: closed if closed, raised if raised, otherwise a candidate.
-	SituationStage string
+// SituationStage is derived from stored times: closed if closed, raised if raised, otherwise a candidate.
+type SituationStage string
 
+const (
+	SituationStageCandidate SituationStage = "candidate"
+	SituationStageRaised    SituationStage = "raised"
+	SituationStageClosed    SituationStage = "closed"
+)
+
+type (
 	ListSituationsParams struct {
 		ent.ListParams
 		Stages      []SituationStage
@@ -1940,12 +2320,29 @@ type (
 		ObservationGroups []SituationObservationGroupParams
 		// Raise raises the new situation; nil leaves it a candidate.
 		Raise *RaiseSituationParams
+		// DeclaredIncidentID is the incident it is created for, when declaring that incident without a situation.
+		DeclaredIncidentID *uuid.UUID
 	}
 
 	SituationObservationGroupParams struct {
 		Title        string
 		Body         *string
 		Observations []SituationObservationRef
+	}
+
+	// ReportSituationParams are a person's report that something may be wrong.
+	ReportSituationParams struct {
+		Title       string
+		Description string
+		// EnvironmentID is where it happens, any active environment; nil picks the organization's only production
+		// environment, and is invalid input when it has none or several.
+		EnvironmentID *uuid.UUID
+		// ServiceEntityID is the service it is about, if the reporter picked one.
+		ServiceEntityID *uuid.UUID
+		// Reference identifies the request that reported it, such as a chat message, so a retry reports it once.
+		Reference *string
+		// DeclaredIncidentID is the incident declared with this report, which the situation is created for.
+		DeclaredIncidentID *uuid.UUID
 	}
 
 	RaiseSituationParams struct {
@@ -1973,6 +2370,19 @@ type (
 		Explanation string
 	}
 
+	RecordSituationActionParams struct {
+		// Reference identifies the request that recorded it, such as a chat message, so a retry records it once.
+		Reference  *string
+		Kind       sae.ActionKind
+		Title      string
+		Body       string
+		OccurredAt time.Time
+		// Remedial is set when the responder records it as a fix.
+		Remedial bool
+		// SubjectEntityIDs are the entities it affected.
+		SubjectEntityIDs []uuid.UUID
+	}
+
 	IncidentSituationLinkChanges struct {
 		Added   []uuid.UUID
 		Removed []uuid.UUID
@@ -1990,6 +2400,9 @@ type (
 		GetInvestigationSituation(ctx context.Context, investigationID uuid.UUID) (*ent.Situation, error)
 		// CreateSituation creates a situation in the environment of its observations, which must all be in one.
 		CreateSituation(context.Context, CreateSituationParams) (*ent.Situation, error)
+		// ReportSituation records the current user's report and opens a situation observing it, raised by them with
+		// its investigation started. A retry with the same reference returns the situation of the first report.
+		ReportSituation(context.Context, ReportSituationParams) (*ent.Situation, error)
 
 		RaiseSituation(context.Context, uuid.UUID, RaiseSituationParams) (*ent.Situation, error)
 		// StartSituationInvestigation starts the investigation of an open, unmuted situation without raising it.
@@ -2007,9 +2420,30 @@ type (
 
 		// ListSituationEventIDs lists the events of the situation's observations.
 		ListSituationEventIDs(context.Context, uuid.UUID) ([]uuid.UUID, error)
+		// ObservesEntities matches the observations whose scope holds one of the entities.
+		ObservesEntities(entityIDs ...uuid.UUID) predicate.SituationObservation
+
+		// CaptureDeploymentAction records the deployment as an observed action of the earliest open situation it
+		// touches: its changed service is in the situation's scope, in its environment, in a segment the same as
+		// or possibly overlapping the service's observed ones, and it started after the situation opened. The
+		// deployment has one entry, keyed by it. A rollback, a deployment reverting another, is a revert. The
+		// watched deployment of a situation's finding is never one of its actions.
+		CaptureDeploymentAction(ctx context.Context, changePointID uuid.UUID) error
+		// RecordSituationAction records an action a responder took, as the current user, in the situation's
+		// analysis. A retry with the same reference returns the entry recorded first.
+		RecordSituationAction(ctx context.Context, situationID uuid.UUID, params RecordSituationActionParams) (*ent.SystemAnalysisEntry, error)
+		// MarkSituationActionRemedial records, in place, that a responder states the situation's action was a
+		// fix. A revert stays a revert.
+		MarkSituationActionRemedial(ctx context.Context, situationID, entryID uuid.UUID) (*ent.SystemAnalysisEntry, error)
+		// ListSituationActions lists the action entries of the situation's analysis and of the situations merged
+		// into it, by occurrence.
+		ListSituationActions(ctx context.Context, situationID uuid.UUID) ([]*ent.SystemAnalysisEntry, error)
 
 		// SyncIncidentLinks applies an incident write's situation link changes inside its transaction.
 		SyncIncidentLinks(ctx context.Context, incidentID uuid.UUID, changes IncidentSituationLinkChanges) error
+		// CloseDeclaredSituation closes, as a person's close, the open situation created for the incident when the
+		// report its declaration wrote is still its only observation.
+		CloseDeclaredSituation(ctx context.Context, incidentID uuid.UUID) error
 
 		// LoadObservations describes the referenced observations by reference, through the source of each
 		// one's kind. An unknown observation, or a kind without a source, is invalid input.
@@ -2039,17 +2473,6 @@ type (
 	}
 )
 
-// SituationObservationLinkAlertDefinition links an alert episode to its definition's page.
-const SituationObservationLinkAlertDefinition SituationObservationLinkKind = "alert_definition"
-
-// SourceID is the ID of the observation source that produced it, nil for a one-off observation.
-func (e SituationObservationEnvelope) SourceID() *uuid.UUID {
-	if e.Source == nil {
-		return nil
-	}
-	return &e.Source.ID
-}
-
 // SituationNoticeService posts a notice of each raised situation to the chat channel of every installation
 // that sends them, and edits it as the situation changes.
 type SituationNoticeService interface {
@@ -2066,12 +2489,6 @@ type EventOnSituationUpdated struct {
 }
 
 func (EventOnSituationUpdated) MessageName() string { return "situation.updated.v1" }
-
-const (
-	SituationStageCandidate SituationStage = "candidate"
-	SituationStageRaised    SituationStage = "raised"
-	SituationStageClosed    SituationStage = "closed"
-)
 
 type (
 	CreateSystemHazardParams struct {
@@ -2102,6 +2519,251 @@ type (
 		AddSystemHazardRiskAssessment(context.Context, AddSystemHazardRiskAssessmentParams) (*ent.SystemHazardRiskAssessment, error)
 		ListSystemHazardRiskAssessments(context.Context, ListSystemHazardRiskAssessmentsParams) (*ent.ListResult[ent.SystemHazardRiskAssessment], error)
 		GetLatestSystemHazardRiskAssessment(context.Context, uuid.UUID) (*ent.SystemHazardRiskAssessment, error)
+	}
+)
+
+type (
+	// OperationalLearningSubjectRef names a knowledge entity or relationship a learning is about: exactly one is
+	// set.
+	OperationalLearningSubjectRef struct {
+		EntityID       *uuid.UUID
+		RelationshipID *uuid.UUID
+	}
+
+	// OperationalLearningEvidenceRef is one observation supporting a learning: exactly one reference is set.
+	// ObservationKey identifies the underlying observation, computed by the writer from what was observed, so the
+	// same observation reached through another record has the same key.
+	OperationalLearningEvidenceRef struct {
+		ObservationKey      string
+		ProviderReadID      *uuid.UUID
+		KnowledgeEvidenceID *uuid.UUID
+		SituationID         *uuid.UUID
+		IncidentID          *uuid.UUID
+		ChangePointID       *uuid.UUID
+		WatchID             *uuid.UUID
+		NormalizedEventID   *uuid.UUID
+		// CitedProviderReadIDs and CitedChangePointIDs are the reads and changes cited for the observation,
+		// beside the one record it references.
+		CitedProviderReadIDs []uuid.UUID
+		CitedChangePointIDs  []uuid.UUID
+	}
+
+	// OperationalLearningContent is what a learning says and where it applies, which never changes once written.
+	OperationalLearningContent struct {
+		Kind ol.Kind
+		Body string
+		// EnvironmentID limits the learning to one environment; nil applies it in every environment.
+		EnvironmentID           *uuid.UUID
+		ApplicabilityConditions string
+		PlaybookID              *uuid.UUID
+		Subjects                []OperationalLearningSubjectRef
+	}
+
+	// CreateOperationalLearningParams create a learning. A human learning is written by the context's user, who
+	// confirms it; an observed or inferred one needs evidence.
+	CreateOperationalLearningParams struct {
+		OperationalLearningContent
+		Origin   ol.Origin
+		Evidence []OperationalLearningEvidenceRef
+	}
+
+	// SupersedeOperationalLearningParams replace an active learning with new content written and confirmed by
+	// the context's user.
+	SupersedeOperationalLearningParams struct {
+		ID      uuid.UUID
+		Content OperationalLearningContent
+	}
+
+	RetireOperationalLearningParams struct {
+		ID     uuid.UUID
+		Reason string
+	}
+
+	// AcceptProposedOperationalLearningParams accept the replacement a learning's conflict proposes, as the
+	// person saw it: ExpectedBody is the proposed text they were shown.
+	AcceptProposedOperationalLearningParams struct {
+		ID           uuid.UUID
+		ExpectedBody string
+	}
+
+	// FlagOperationalLearningParams flag an active learning a finding cited as wrong or stale, as the context's
+	// user, optionally with the text it should say instead.
+	FlagOperationalLearningParams struct {
+		ID           uuid.UUID
+		Rationale    string
+		ProposedBody string
+	}
+
+	ListOperationalLearningsParams struct {
+		ent.ListParams
+		// EntityID lists the learnings about the entity; RelationshipID those about the relationship.
+		EntityID       *uuid.UUID
+		RelationshipID *uuid.UUID
+		// SituationID lists the learnings whose evidence is the situation or the watch of one of its outcomes.
+		SituationID *uuid.UUID
+		// Statuses lists only learnings in one of them; empty lists every status.
+		Statuses []ol.Status
+	}
+
+	// RecallOperationalMemoryParams name the scope to recall learnings for. A learning matches when it is about
+	// one of the entities (or, with IncludeDependencies, an entity one of them depends on) or relationships.
+	// Query searches the learnings' text: alone it is the
+	// scope, otherwise it narrows the scope's matches.
+	RecallOperationalMemoryParams struct {
+		EntityIDs           []uuid.UUID
+		IncludeDependencies bool
+		RelationshipIDs     []uuid.UUID
+		// EnvironmentID keeps the learnings that apply in the environment: its own and those of every
+		// environment.
+		EnvironmentID *uuid.UUID
+		Query         string
+		Kinds         []ol.Kind
+		// IncludeInactive also recalls superseded and retired learnings.
+		IncludeInactive bool
+		// Limit is how many learnings to return; zero uses the default.
+		Limit int
+	}
+
+	// OperationalLearningMatch is how a recalled learning matched the scope.
+	OperationalLearningMatch struct {
+		// Dependency is set when the learning matched only through an entity a scope entity depends on.
+		Dependency bool
+		// TextOnly is set when only the query matched it.
+		TextOnly        bool
+		EntityIDs       []uuid.UUID
+		RelationshipIDs []uuid.UUID
+	}
+
+	// RecalledOperationalLearning is a recalled learning with its subjects, evidence and playbook,
+	// how it matched, and the tracked hazards among its subjects.
+	RecalledOperationalLearning struct {
+		Learning *ent.OperationalLearning
+		Match    OperationalLearningMatch
+		Hazards  []*ent.SystemHazard
+	}
+
+	// OperationalMemoryRecall is the recalled learnings, best first. Cut is set when more matched than the
+	// limit.
+	OperationalMemoryRecall struct {
+		Learnings []RecalledOperationalLearning
+		Cut       bool
+	}
+
+	// OperationalLearningService writes and recalls operational learnings. A learning's body and scope never
+	// change; confirm, supersede and retire apply only to an active learning.
+	OperationalLearningService interface {
+		CreateOperationalLearning(context.Context, CreateOperationalLearningParams) (*ent.OperationalLearning, error)
+		// SearchOperationalMemory recalls active learnings by text, and about services and their dependencies, for
+		// coding agents.
+		SearchOperationalMemory(context.Context, SearchOperationalMemoryParams) (*OperationalMemoryRecall, error)
+		GetOperationalLearning(context.Context, uuid.UUID) (*ent.OperationalLearning, error)
+		ListOperationalLearnings(context.Context, ListOperationalLearningsParams) (*ent.ListResult[ent.OperationalLearning], error)
+		// ConfirmOperationalLearning records the context's user as confirming the learning still holds, which
+		// ends a dispute.
+		ConfirmOperationalLearning(context.Context, uuid.UUID) (*ent.OperationalLearning, error)
+		// SupersedeOperationalLearning returns the new learning.
+		SupersedeOperationalLearning(context.Context, SupersedeOperationalLearningParams) (*ent.OperationalLearning, error)
+		RetireOperationalLearning(context.Context, RetireOperationalLearningParams) (*ent.OperationalLearning, error)
+		// AcceptProposedOperationalLearning supersedes the learning with the replacement its conflict proposes,
+		// written and confirmed by the context's user, and returns the new learning. It refuses with ErrConflict
+		// when the proposal is no longer the text the person was shown.
+		AcceptProposedOperationalLearning(context.Context, AcceptProposedOperationalLearningParams) (*ent.OperationalLearning, error)
+		// FlagOperationalLearning disputes the learning and opens its pending review, or adds the flag to one
+		// that has none. A learning already flagged keeps its first flag.
+		FlagOperationalLearning(context.Context, FlagOperationalLearningParams) (*ent.OperationalLearning, error)
+		// ReviewContradictedLearning opens a pending review of a learning just contradicted, in the caller's
+		// transaction, or leaves the one already pending.
+		ReviewContradictedLearning(context.Context, uuid.UUID) error
+
+		RecallOperationalMemory(context.Context, RecallOperationalMemoryParams) (*OperationalMemoryRecall, error)
+	}
+)
+
+type (
+	// LearningExtractionSource is the record whose outcome evidence an extraction reads.
+	LearningExtractionSource struct {
+		Kind ler.SourceKind
+		ID   uuid.UUID
+	}
+
+	// LearningExtractionService extracts operational learnings from outcome evidence as it arrives: a finished
+	// or changed outcome verification, or a closed situation with something to learn from. Each source's evidence
+	// at a watermark gets one run, whose extractor decides to create, reinforce or contradict learnings; Go
+	// validates every decision and applies them together.
+	LearningExtractionService interface {
+		// RequestLearningExtraction starts a run for the source's current evidence, unless one already covers it
+		// or the source has nothing to learn from.
+		RequestLearningExtraction(ctx context.Context, source LearningExtractionSource) error
+		// GetLearningExtractionContext loads the run's evidence and the existing learnings about its scope.
+		GetLearningExtractionContext(ctx context.Context, runID uuid.UUID) (*LearningExtractionContext, error)
+		// RecordLearningExtractionDecisions validates the decisions of the run's current turn and applies them
+		// together, completing the run. An invalid decision rejects them all.
+		RecordLearningExtractionDecisions(ctx context.Context, params RecordLearningExtractionDecisionsParams) ([]schematypes.LearningExtractionDecision, error)
+	}
+
+	// LearningExtractionContext is what a run's extractor decides from.
+	LearningExtractionContext struct {
+		Run *ent.LearningExtractionRun
+		// Current is set when the evidence loaded is the version the run was created for.
+		Current         bool
+		EnvironmentID   uuid.UUID
+		Situations      []LearningExtractionSituation
+		Verifications   []*ent.OutcomeVerification
+		Actions         []*ent.SystemAnalysisEntry
+		Changes         []LearningExtractionChange
+		WatchedServices []*ent.KnowledgeEntity
+		// Learnings are the existing learnings about the run's scope; CountedLearningIDs are those that already
+		// hold one of the run's observations.
+		Learnings          []RecalledOperationalLearning
+		CountedLearningIDs []uuid.UUID
+	}
+
+	LearningExtractionSituation struct {
+		Situation *ent.Situation
+		Entities  []*ent.KnowledgeEntity
+		// ReportSummary is the summary of its investigation's latest report.
+		ReportSummary string
+		// ExpectedMutes counts the situations muted as expected on its pattern, itself included; zero when it
+		// was not muted as expected.
+		ExpectedMutes int
+		// ClosureNote is the note a person wrote closing it, if any.
+		ClosureNote *LearningClosureNote
+		// ActionCount is how many actions are recorded on it, its own and those linked from situations merged
+		// into it.
+		ActionCount int
+	}
+
+	// LearningClosureNote is what a person wrote when closing a situation.
+	LearningClosureNote struct {
+		Author string
+		Note   string
+		At     time.Time
+	}
+
+	// LearningExtractionChange is a change in a run's evidence, with the entities it involved.
+	LearningExtractionChange struct {
+		ChangePoint *ent.ChangePoint
+		EntityIDs   []uuid.UUID
+	}
+
+	RecordLearningExtractionDecisionsParams struct {
+		RunID     uuid.UUID
+		TurnID    uuid.UUID
+		Decisions []LearningExtractionDecisionParams
+	}
+
+	// LearningExtractionDecisionParams is one decision as the extractor stated it.
+	LearningExtractionDecisionParams struct {
+		Action                  schematypes.LearningExtractionAction
+		TargetLearningID        *uuid.UUID
+		Kind                    ol.Kind
+		Origin                  ol.Origin
+		Body                    string
+		ApplicabilityConditions string
+		Subjects                []OperationalLearningSubjectRef
+		EvidenceIDs             []uuid.UUID
+		Rationale               string
+		ProposedBody            string
 	}
 )
 
@@ -2177,11 +2839,33 @@ type (
 
 		UpdateIncident(context.Context, uuid.UUID, UpdateIncidentParams) (*ent.Incident, error)
 		LinkSituation(ctx context.Context, incidentID uuid.UUID, situationID uuid.UUID) error
+		// UnlinkSituation unlinks the situation. An incident declared in Rezible keeps at least one situation, so
+		// unlinking its last one is a conflict.
 		UnlinkSituation(ctx context.Context, incidentID uuid.UUID, situationID uuid.UUID) error
 		ArchiveIncident(context.Context, uuid.UUID) error
 		SetChatChannel(ctx context.Context, id uuid.UUID, channelID string) error
 		SetChatDetailsMessage(ctx context.Context, id uuid.UUID, messageID string) error
 		RecordObservedIncident(context.Context, RecordObservedIncidentParams) (uuid.UUID, error)
+
+		// ListIncidentActions lists the actions of the incident's analysis and of its linked situations' analyses,
+		// with those of the situations merged into them, by occurrence.
+		ListIncidentActions(ctx context.Context, incidentID uuid.UUID) ([]*ent.SystemAnalysisEntry, error)
+		// ListIncidentChanges lists the incident's change links, oldest first, with their runtime change's
+		// environment and deployment details or their proposal.
+		ListIncidentChanges(ctx context.Context, incidentID uuid.UUID) ([]*ent.IncidentChange, error)
+		// SetIncidentChange links the change to the incident in the role, or changes the role and note of its
+		// link.
+		SetIncidentChange(ctx context.Context, incidentID uuid.UUID, params SetIncidentChangeParams) (*ent.IncidentChange, error)
+		// RemoveIncidentChange removes the link.
+		RemoveIncidentChange(ctx context.Context, incidentID, linkID uuid.UUID) error
+	}
+
+	// SetIncidentChangeParams name exactly one change: a runtime change or a proposal.
+	SetIncidentChangeParams struct {
+		ChangePointID    *uuid.UUID
+		ChangeProposalID *uuid.UUID
+		Role             incidentchange.Role
+		Note             string
 	}
 
 	DeclareIncidentParams struct {
@@ -2191,9 +2875,16 @@ type (
 		TypeID         *uuid.UUID
 		FieldOptionIDs []uuid.UUID
 		TagIDs         []uuid.UUID
-		SituationIDs   []uuid.UUID
-		DeclaredByID   uuid.UUID
+		// SituationIDs are linked. Without any, a situation is created for the incident from a report of it in
+		// EnvironmentID, about ServiceEntityID, as ReportSituation reports one.
+		SituationIDs    []uuid.UUID
+		EnvironmentID   *uuid.UUID
+		ServiceEntityID *uuid.UUID
+		DeclaredByID    uuid.UUID
 	}
+
+	// RecordIncidentActionParams describe an action a responder took, recorded on the incident itself.
+	RecordIncidentActionParams = RecordSituationActionParams
 
 	AddIncidentMilestoneParams struct {
 		IncidentID uuid.UUID
@@ -2220,6 +2911,43 @@ type (
 		UpdateMilestone(context.Context, uuid.UUID, UpdateIncidentMilestoneParams) (*ent.IncidentMilestone, error)
 		SetRoleAssignment(ctx context.Context, incidentID uuid.UUID, roleID uuid.UUID, userID uuid.UUID) (*ent.IncidentRoleAssignment, error)
 		RemoveRoleAssignment(ctx context.Context, assignmentID uuid.UUID) error
+		// RecordIncidentAction records an action a responder took, as the current user, in the incident's
+		// analysis. A retry with the same reference returns the entry recorded first.
+		RecordIncidentAction(ctx context.Context, incidentID uuid.UUID, params RecordIncidentActionParams) (*ent.SystemAnalysisEntry, error)
+	}
+
+	// IncidentBrief is what Rezible states about an incident while it is resolved, from stored state only: the
+	// summaries of its linked situations, its actions, change links and impacts, and the checks to make next.
+	IncidentBrief struct {
+		Incident *ent.Incident
+		// Situations are the summaries of its linked situations, newest first.
+		Situations []IncidentBriefSituation
+		// Actions are its actions and its linked situations', as ListIncidentActions lists them.
+		Actions []*ent.SystemAnalysisEntry
+		// Changes are its change links, as ListIncidentChanges lists them.
+		Changes []*ent.IncidentChange
+		// ChangeLabels name each change link for people, by its ID.
+		ChangeLabels map[uuid.UUID]string
+		// Learnings are those whose evidence is a summarized situation, then active precedents recalled for
+		// the situations' services in their environments, each once, up to the brief's limit.
+		Learnings []*ent.OperationalLearning
+		// LearningsCut is set when the limit cut Learnings.
+		LearningsCut bool
+		// NextChecks are what to check next, written for people, most useful first.
+		NextChecks []string
+	}
+
+	IncidentBriefSituation struct {
+		Summary  *SituationSummary
+		Outcomes *SituationOutcomes
+		// Watches are the watches whose findings the situation observes, as they stand,
+		// each with its verified outcome once there is one, up to the brief's limit.
+		Watches []WatchOutcome
+	}
+
+	IncidentBriefService interface {
+		// GetIncidentBrief composes the incident's brief. It reads no provider and calls no model.
+		GetIncidentBrief(ctx context.Context, incidentID uuid.UUID) (*IncidentBrief, error)
 	}
 
 	EventOnIncidentUpdated struct {
@@ -2231,10 +2959,6 @@ type (
 		Created     bool
 		IncidentId  uuid.UUID
 		MilestoneId uuid.UUID
-	}
-
-	EventOnIncidentImpactsUpdated struct {
-		IncidentId uuid.UUID
 	}
 )
 
@@ -2263,10 +2987,20 @@ type (
 		TargetID   uuid.UUID
 		Resolved   *bool
 	}
+)
 
-	// DiscussionThreadTargetKind is the kind of thing a discussion thread is about, within its owner.
-	DiscussionThreadTargetKind string
+// DiscussionThreadTargetKind is the kind of thing a discussion thread is about, within its owner.
+type DiscussionThreadTargetKind string
 
+const (
+	DiscussionThreadTargetFinding               DiscussionThreadTargetKind = "finding"
+	DiscussionThreadTargetEntry                 DiscussionThreadTargetKind = "entry"
+	DiscussionThreadTargetKnowledgeEntity       DiscussionThreadTargetKind = "knowledge_entity"
+	DiscussionThreadTargetKnowledgeRelationship DiscussionThreadTargetKind = "knowledge_relationship"
+	DiscussionThreadTargetNormalizedEvent       DiscussionThreadTargetKind = "normalized_event"
+)
+
+type (
 	ListDiscussionCommentsParams struct {
 		ent.ListParams
 		ThreadID uuid.UUID
@@ -2302,22 +3036,6 @@ type (
 	}
 )
 
-const (
-	DiscussionThreadTargetFinding               DiscussionThreadTargetKind = "finding"
-	DiscussionThreadTargetEntry                 DiscussionThreadTargetKind = "entry"
-	DiscussionThreadTargetKnowledgeEntity       DiscussionThreadTargetKind = "knowledge_entity"
-	DiscussionThreadTargetKnowledgeRelationship DiscussionThreadTargetKind = "knowledge_relationship"
-	DiscussionThreadTargetNormalizedEvent       DiscussionThreadTargetKind = "normalized_event"
-)
-
-var DiscussionThreadTargetKinds = []DiscussionThreadTargetKind{
-	DiscussionThreadTargetFinding,
-	DiscussionThreadTargetEntry,
-	DiscussionThreadTargetKnowledgeEntity,
-	DiscussionThreadTargetKnowledgeRelationship,
-	DiscussionThreadTargetNormalizedEvent,
-}
-
 type (
 	RetrospectiveReportComposition struct {
 		SelectedFindingEntries ent.SystemAnalysisEntries
@@ -2352,7 +3070,86 @@ type (
 		GetReportComposition(context.Context, uuid.UUID) (*RetrospectiveReportComposition, error)
 		SetReport(context.Context, uuid.UUID, SetRetrospectiveReportParams) (*RetrospectiveReport, error)
 	}
+
+	// RetrospectiveDraftService composes each retrospective's draft from its incident's brief when it is read.
+	RetrospectiveDraftService interface {
+		// GetRetrospectiveDraft composes the retrospective's draft from its incident's brief as it stands, open or
+		// closed, with the takeaways people confirmed. It never writes the retrospective's document and calls no
+		// model.
+		GetRetrospectiveDraft(ctx context.Context, retrospectiveID uuid.UUID) (*RetrospectiveDraft, error)
+		// ConfirmRetrospectiveTakeaway confirms, as the context's user, the learning a takeaway of the open
+		// retrospective's draft states, pinned to the takeaway's text, and returns the learning.
+		ConfirmRetrospectiveTakeaway(ctx context.Context, retrospectiveID uuid.UUID, params ConfirmRetrospectiveTakeawayParams) (*ent.OperationalLearning, error)
+	}
+
+	// RetrospectiveDraft is a retrospective's draft as composed when read: its blocks from the incident's brief,
+	// when they were composed, and the learnings its takeaways state that a person confirmed.
+	RetrospectiveDraft struct {
+		Retrospective      *ent.Retrospective
+		Blocks             []RetrospectiveDraftBlock
+		BuiltAt            time.Time
+		ConfirmedTakeaways []*ent.OperationalLearning
+	}
+
+	// ConfirmRetrospectiveTakeawayParams name a takeaway of a retrospective's draft: the learning it states and its
+	// text as the person saw it.
+	ConfirmRetrospectiveTakeawayParams struct {
+		LearningID uuid.UUID
+		Body       string
+	}
 )
+
+// RetrospectiveDraftBlockKind is what a retrospective draft block summarizes.
+type RetrospectiveDraftBlockKind string
+
+const (
+	// RetrospectiveDraftTimeline lists the incident's milestones.
+	RetrospectiveDraftTimeline RetrospectiveDraftBlockKind = "timeline"
+	// RetrospectiveDraftSituation states a linked situation's investigation findings.
+	RetrospectiveDraftSituation RetrospectiveDraftBlockKind = "situation"
+	// RetrospectiveDraftChanges lists the changes linked to the incident and the diffs of shipped pull requests.
+	RetrospectiveDraftChanges RetrospectiveDraftBlockKind = "changes"
+	// RetrospectiveDraftActions lists the actions responders took.
+	RetrospectiveDraftActions RetrospectiveDraftBlockKind = "actions"
+	// RetrospectiveDraftOutcomes lists measured or stated recovery.
+	RetrospectiveDraftOutcomes RetrospectiveDraftBlockKind = "outcomes"
+	// RetrospectiveDraftTakeaway is one learning extracted from the incident's evidence, for a person to confirm.
+	RetrospectiveDraftTakeaway RetrospectiveDraftBlockKind = "takeaway"
+)
+
+// RetrospectiveDraftCitationKind is the kind of record a draft block cites.
+type RetrospectiveDraftCitationKind string
+
+const (
+	RetrospectiveDraftCitesMilestone           RetrospectiveDraftCitationKind = "incident_milestone"
+	RetrospectiveDraftCitesSituation           RetrospectiveDraftCitationKind = "situation"
+	RetrospectiveDraftCitesFindingVersion      RetrospectiveDraftCitationKind = "investigation_finding_version"
+	RetrospectiveDraftCitesChangePoint         RetrospectiveDraftCitationKind = "change_point"
+	RetrospectiveDraftCitesChangeProposal      RetrospectiveDraftCitationKind = "change_proposal"
+	RetrospectiveDraftCitesProposalRevision    RetrospectiveDraftCitationKind = "change_proposal_revision"
+	RetrospectiveDraftCitesAnalysisEntry       RetrospectiveDraftCitationKind = "analysis_entry"
+	RetrospectiveDraftCitesOutcomeVerification RetrospectiveDraftCitationKind = "outcome_verification"
+	RetrospectiveDraftCitesOperationalLearning RetrospectiveDraftCitationKind = "operational_learning"
+)
+
+// RetrospectiveDraftBlock is one block of a retrospective draft: a title and lines a person can insert into the
+// report section it suggests, and the records it was written from.
+type RetrospectiveDraftBlock struct {
+	Kind RetrospectiveDraftBlockKind `json:"kind"`
+	// Section is the field of the report section the block suggests.
+	Section   string                       `json:"section"`
+	Title     string                       `json:"title"`
+	Lines     []string                     `json:"lines"`
+	Citations []RetrospectiveDraftCitation `json:"citations"`
+	// LearningID is the learning a takeaway states, whose body is its only line.
+	LearningID *uuid.UUID `json:"learning_id,omitempty"`
+}
+
+// RetrospectiveDraftCitation is a record a draft block was written from.
+type RetrospectiveDraftCitation struct {
+	Kind RetrospectiveDraftCitationKind `json:"kind"`
+	ID   uuid.UUID                      `json:"id"`
+}
 
 type (
 	ListTasksParams struct {
@@ -2363,14 +3160,18 @@ type (
 		State         task.State
 	}
 
+	// SetTaskParams leave a nil value unchanged. Creating a task needs a title and a kind; it is created by the
+	// context's user, with an external ticket when TicketURL is set.
 	SetTaskParams struct {
 		Title         *string
 		Description   *string
+		Kind          *task.Kind
+		State         *task.State
 		IncidentID    *uuid.UUID
 		OwnerID       *uuid.UUID
 		DueAt         *time.Time
 		SourceEntryID *uuid.UUID
-		TicketIDs     []uuid.UUID
+		TicketURL     *string
 	}
 
 	TaskService interface {
@@ -2382,13 +3183,13 @@ type (
 )
 
 type (
-	ListOncallRostersParams = struct {
+	ListOncallRostersParams struct {
 		ent.ListParams
 		TeamID uuid.UUID
 		UserID uuid.UUID
 	}
 
-	ListOncallSchedulesParams = struct {
+	ListOncallSchedulesParams struct {
 		ent.ListParams
 		UserID uuid.UUID
 	}

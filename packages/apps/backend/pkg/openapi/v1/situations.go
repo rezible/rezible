@@ -9,9 +9,11 @@ import (
 	"github.com/google/uuid"
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	ov "github.com/rezible/rezible/ent/outcomeverification"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	"github.com/rezible/rezible/ent/situation"
 	"github.com/rezible/rezible/ent/situationaction"
+	sae "github.com/rezible/rezible/ent/systemanalysisentry"
 	"github.com/rezible/rezible/pkg/openapi"
 )
 
@@ -19,6 +21,7 @@ type SituationsHandler interface {
 	ListSituations(context.Context, *ListSituationsRequest) (*ListSituationsResponse, error)
 	GetSituation(context.Context, *GetSituationRequest) (*GetSituationResponse, error)
 	GetSituationBrief(context.Context, *GetSituationBriefRequest) (*GetSituationBriefResponse, error)
+	ReportSituation(context.Context, *ReportSituationRequest) (*ReportSituationResponse, error)
 	RaiseSituation(context.Context, *RaiseSituationRequest) (*RaiseSituationResponse, error)
 	StartSituationInvestigation(context.Context, *StartSituationInvestigationRequest) (*StartSituationInvestigationResponse, error)
 	ListSituationJudgments(context.Context, *ListSituationJudgmentsRequest) (*ListSituationJudgmentsResponse, error)
@@ -31,12 +34,21 @@ type SituationsHandler interface {
 
 	SetSituationHold(context.Context, *SetSituationHoldRequest) (*SetSituationHoldResponse, error)
 	ClearSituationHold(context.Context, *ClearSituationHoldRequest) (*ClearSituationHoldResponse, error)
+
+	// What was done during a situation and whether it recovered after it: its recorded actions and its measured
+	// or stated recovery, each apart from the other.
+	ListSituationActions(context.Context, *ListSituationActionsRequest) (*ListSituationActionsResponse, error)
+	RecordSituationAction(context.Context, *RecordSituationActionRequest) (*RecordSituationActionResponse, error)
+	MarkSituationActionRemedial(context.Context, *MarkSituationActionRemedialRequest) (*MarkSituationActionRemedialResponse, error)
+	ListSituationOutcomes(context.Context, *ListSituationOutcomesRequest) (*ListSituationOutcomesResponse, error)
+	SetSituationOutcome(context.Context, *SetSituationOutcomeRequest) (*SetSituationOutcomeResponse, error)
 }
 
 func (o operations) RegisterSituations(api huma.API) {
 	huma.Register(api, ListSituations, o.ListSituations)
 	huma.Register(api, GetSituation, o.GetSituation)
 	huma.Register(api, GetSituationBrief, o.GetSituationBrief)
+	huma.Register(api, ReportSituation, o.ReportSituation)
 	huma.Register(api, RaiseSituation, o.RaiseSituation)
 	huma.Register(api, StartSituationInvestigation, o.StartSituationInvestigation)
 	huma.Register(api, ListSituationJudgments, o.ListSituationJudgments)
@@ -49,6 +61,12 @@ func (o operations) RegisterSituations(api huma.API) {
 
 	huma.Register(api, SetSituationHold, o.SetSituationHold)
 	huma.Register(api, ClearSituationHold, o.ClearSituationHold)
+
+	huma.Register(api, ListSituationActions, o.ListSituationActions)
+	huma.Register(api, RecordSituationAction, o.RecordSituationAction)
+	huma.Register(api, MarkSituationActionRemedial, o.MarkSituationActionRemedial)
+	huma.Register(api, ListSituationOutcomes, o.ListSituationOutcomes)
+	huma.Register(api, SetSituationOutcome, o.SetSituationOutcome)
 }
 
 type (
@@ -92,6 +110,7 @@ type (
 		InvestigationId               *uuid.UUID            `json:"investigationId,omitempty"`
 		InvestigationNotStartedReason *string               `json:"investigationNotStartedReason,omitempty" enum:"automatic_limit,budget" doc:"Why it was raised without an investigation; set only while it has none"`
 		ObservationCount              int                   `json:"observationCount"`
+		DeclaredIncidentId            *uuid.UUID            `json:"declaredIncidentId,omitempty" doc:"The incident it was created for, when that incident was declared without a situation"`
 	}
 
 	SituationEnvironment struct {
@@ -142,7 +161,7 @@ type (
 	}
 
 	SituationReason struct {
-		Reason string `json:"reason" enum:"linked_incident,breadth,novelty,persistence,past_incident"`
+		Reason string `json:"reason" enum:"linked_incident,watch_finding,breadth,novelty,persistence,past_incident"`
 		Met    bool   `json:"met"`
 		Hard   bool   `json:"hard"`
 		Detail string `json:"detail"`
@@ -164,7 +183,7 @@ type (
 		ObservationGroupId *uuid.UUID                  `json:"observationGroupId,omitempty"`
 		AttachedAt         time.Time                   `json:"attachedAt"`
 		MatchExplanation   string                      `json:"matchExplanation,omitempty"`
-		Kind               string                      `json:"kind" enum:"alert_episode"`
+		Kind               string                      `json:"kind" enum:"alert_episode,watch_finding,human_report"`
 		RefId              uuid.UUID                   `json:"refId" doc:"The ID of what the observation is of, within its kind"`
 		Title              string                      `json:"title"`
 		Source             *SituationObservationSource `json:"source,omitempty" doc:"The observation source that produced it; absent for a one-off observation"`
@@ -184,7 +203,7 @@ type (
 	}
 
 	SituationObservationLink struct {
-		Kind string    `json:"kind" enum:"alert_definition"`
+		Kind string    `json:"kind" enum:"alert_definition,service"`
 		Id   uuid.UUID `json:"id"`
 	}
 )
@@ -261,21 +280,22 @@ func SituationSummaryFromRez(listed *rez.ListedSituation) SituationSummary {
 
 func situationSummaryAttributesFromEnt(s *ent.Situation, observationCount int) SituationSummaryAttributes {
 	attrs := SituationSummaryAttributes{
-		Reference:         s.Reference(),
-		Title:             s.Title,
-		Summary:           s.Summary,
-		Environment:       SituationEnvironment{Id: s.EnvironmentID},
-		Stage:             situationStage(s),
-		OpenedAt:          s.OpenedAt,
-		CreatedAt:         s.CreatedAt,
-		RaisedAt:          s.RaisedAt,
-		MutedAt:           s.MutedAt,
-		HoldUntil:         s.HoldUntil,
-		ClosedAt:          s.ClosedAt,
-		UpdatedAt:         s.UpdatedAt,
-		InvestigationId:   s.InvestigationID,
-		LinkedIncidentIds: make([]uuid.UUID, len(s.Edges.Incidents)),
-		ObservationCount:  observationCount,
+		DeclaredIncidentId: s.DeclaredIncidentID,
+		Reference:          s.Reference(),
+		Title:              s.Title,
+		Summary:            s.Summary,
+		Environment:        SituationEnvironment{Id: s.EnvironmentID},
+		Stage:              situationStage(s),
+		OpenedAt:           s.OpenedAt,
+		CreatedAt:          s.CreatedAt,
+		RaisedAt:           s.RaisedAt,
+		MutedAt:            s.MutedAt,
+		HoldUntil:          s.HoldUntil,
+		ClosedAt:           s.ClosedAt,
+		UpdatedAt:          s.UpdatedAt,
+		InvestigationId:    s.InvestigationID,
+		LinkedIncidentIds:  make([]uuid.UUID, len(s.Edges.Incidents)),
+		ObservationCount:   observationCount,
 	}
 	for i, incident := range s.Edges.Incidents {
 		attrs.LinkedIncidentIds[i] = incident.ID
@@ -456,16 +476,17 @@ type (
 		MergedChangesUnlinked string                       `json:"mergedChangesUnlinked" enum:",no_repository,repository_not_from_code_forge"`
 		MergedChanges         []SituationBriefMergedChange `json:"mergedChanges"`
 		MergedChangesCut      bool                         `json:"mergedChangesCut"`
+		LinkageCoverage       string                       `json:"linkageCoverage" enum:",complete,partial_no_previous_deploy,partial_no_revision,partial_uninstalled,partial_truncated,rollback" doc:"How completely merged changes were attributed; empty until they were, or with no repository"`
 	}
 
 	SituationBriefMergedChange struct {
-		Id       uuid.UUID `json:"id" doc:"The merged change's change point"`
+		Id       uuid.UUID `json:"id" doc:"The merged change's proposal"`
 		Number   int       `json:"number"`
 		Title    string    `json:"title"`
 		Author   string    `json:"author"`
 		MergedAt time.Time `json:"mergedAt"`
 		Url      string    `json:"url"`
-		Link     string    `json:"link" enum:"merge_commit,merged_since_previous_deployment,merged_in_lookback"`
+		Link     string    `json:"link" enum:"compare_range,exact_sha,window_fallback" doc:"compare_range: PR in the deployed commit range; exact_sha: deployed merge commit; window_fallback: merged into the default branch since the previous deployment"`
 	}
 
 	SituationBriefUnseen struct {
@@ -551,7 +572,7 @@ func situationBriefServiceChangesFromRez(changes rez.SituationBriefServiceChange
 	return converted
 }
 
-func situationBriefDeploymentsFromRez(deployments []rez.SituationBriefDeployment) []SituationBriefDeployment {
+func situationBriefDeploymentsFromRez(deployments []rez.ServiceDeployment) []SituationBriefDeployment {
 	converted := make([]SituationBriefDeployment, len(deployments))
 	for index, deployment := range deployments {
 		converted[index] = situationBriefDeploymentFromRez(deployment)
@@ -559,7 +580,7 @@ func situationBriefDeploymentsFromRez(deployments []rez.SituationBriefDeployment
 	return converted
 }
 
-func situationBriefDeploymentFromRez(deployment rez.SituationBriefDeployment) SituationBriefDeployment {
+func situationBriefDeploymentFromRez(deployment rez.ServiceDeployment) SituationBriefDeployment {
 	converted := SituationBriefDeployment{
 		Id:                       deployment.Deployment.ChangePoint.ID,
 		DeployedAt:               deployment.DeployedAt,
@@ -576,22 +597,50 @@ func situationBriefDeploymentFromRez(deployment rez.SituationBriefDeployment) Si
 		MergedChanges:            make([]SituationBriefMergedChange, len(deployment.MergedChanges)),
 		MergedChangesCut:         deployment.MergedChangesCut,
 	}
+	if coverage := deployment.LinkageCoverage; coverage != nil {
+		converted.LinkageCoverage = string(*coverage)
+	}
 	if environment := deployment.Deployment.ChangePoint.Edges.Environment; environment != nil {
 		converted.Environment = SituationEnvironment{Id: environment.ID, DisplayName: environment.DisplayName}
 	}
 	for index, change := range deployment.MergedChanges {
+		proposal := change.Proposal
 		converted.MergedChanges[index] = SituationBriefMergedChange{
-			Id:       change.Change.ChangePoint.ID,
-			Number:   change.Number,
-			Title:    change.Title,
-			Author:   change.Author,
-			MergedAt: change.MergedAt,
-			Url:      change.URL,
-			Link:     string(change.Link),
+			Id:     proposal.ID,
+			Number: proposal.Number,
+			Title:  proposal.Title,
+			Author: proposal.Author,
+			Link:   string(change.Link),
+		}
+		if proposal.MergedAt != nil {
+			converted.MergedChanges[index].MergedAt = *proposal.MergedAt
+		}
+		if proposal.ExternalURL != nil {
+			converted.MergedChanges[index].Url = *proposal.ExternalURL
 		}
 	}
 	return converted
 }
+
+// ReportSituation opens a situation from a person's report, raised by them, without waiting for an alert.
+var ReportSituation = openapi.Operation{
+	OperationID: "report-situation",
+	Method:      http.MethodPost,
+	Path:        "/situations",
+	Summary:     "Report Situation",
+	Description: "Records the current user's report and opens a situation observing it, raised by them with its investigation started.",
+	Tags:        situationsTags,
+	Errors:      ErrorCodes(),
+}
+
+type ReportSituationAttributes struct {
+	Title         string     `json:"title" minLength:"1" maxLength:"200"`
+	Description   string     `json:"description,omitempty" maxLength:"4000"`
+	EnvironmentId *uuid.UUID `json:"environmentId,omitempty" doc:"Any active environment; when absent, the organization's only production environment"`
+	ServiceId     *uuid.UUID `json:"serviceId,omitempty" doc:"The service it is about, if known"`
+}
+type ReportSituationRequest RequestWithBodyAttributes[ReportSituationAttributes]
+type ReportSituationResponse ItemResponse[Situation]
 
 var RaiseSituation = openapi.Operation{
 	OperationID: "raise-situation",
@@ -728,3 +777,396 @@ var ListSituationJudgments = openapi.Operation{
 
 type ListSituationJudgmentsRequest PaginatedIdRequest
 type ListSituationJudgmentsResponse PaginatedResponse[SituationJudgmentHistoryItem]
+
+func (o operations) RegisterSituationEnums(api huma.API) {
+	registerEnumAlias[sae.ActionKind, situationActionKindSchema](api)
+	registerEnumAlias[sae.ActionOrigin, situationActionOriginSchema](api)
+	registerEnumAlias[sae.RemedialIntent, situationActionRemedialIntentSchema](api)
+	registerEnumAlias[ov.RecoveryVerdict, situationRecoveryVerdictSchema](api)
+}
+
+type situationActionKindSchema sae.ActionKind
+
+func (situationActionKindSchema) Schema(huma.Registry) *huma.Schema {
+	return makeEnumStringSchema(sae.ActionKindValues)
+}
+
+type situationActionOriginSchema sae.ActionOrigin
+
+func (situationActionOriginSchema) Schema(huma.Registry) *huma.Schema {
+	return makeEnumStringSchema(sae.ActionOriginValues)
+}
+
+type situationActionRemedialIntentSchema sae.RemedialIntent
+
+func (situationActionRemedialIntentSchema) Schema(huma.Registry) *huma.Schema {
+	return makeEnumStringSchema(sae.RemedialIntentValues)
+}
+
+type situationRecoveryVerdictSchema ov.RecoveryVerdict
+
+func (situationRecoveryVerdictSchema) Schema(huma.Registry) *huma.Schema {
+	return makeEnumStringSchema(ov.RecoveryVerdictValues)
+}
+
+var situationOutcomesTags = []string{"Situations"}
+
+type (
+	SituationAction struct {
+		Id         uuid.UUID                 `json:"id"`
+		Attributes SituationActionAttributes `json:"attributes"`
+	}
+
+	SituationActionAttributes struct {
+		Title          string                      `json:"title"`
+		Body           string                      `json:"body,omitempty"`
+		OccurredAt     time.Time                   `json:"occurredAt"`
+		Kind           sae.ActionKind              `json:"kind"`
+		Origin         sae.ActionOrigin            `json:"origin"`
+		RemedialIntent sae.RemedialIntent          `json:"remedialIntent"`
+		ChangePointId  *uuid.UUID                  `json:"changePointId,omitempty" doc:"The deployment an observed action is"`
+		Author         *Expandable[UserAttributes] `json:"author,omitempty"`
+		Subjects       []SituationActionSubject    `json:"subjects"`
+	}
+
+	SituationActionSubject struct {
+		KnowledgeEntityId uuid.UUID `json:"knowledgeEntityId"`
+		Label             string    `json:"label"`
+	}
+
+	SituationOutcome struct {
+		Id         uuid.UUID                  `json:"id"`
+		Attributes SituationOutcomeAttributes `json:"attributes"`
+	}
+
+	SituationOutcomeAttributes struct {
+		// WatchId is the watch the verdict was measured from; unset for a stated verdict.
+		WatchId         *uuid.UUID         `json:"watchId,omitempty"`
+		ServiceEntityId *uuid.UUID         `json:"serviceEntityId,omitempty" doc:"The watched service of a measured verdict"`
+		RecoveryVerdict ov.RecoveryVerdict `json:"recoveryVerdict"`
+		Summary         string             `json:"summary"`
+		EvaluatedAt     time.Time          `json:"evaluatedAt"`
+	}
+)
+
+func SituationActionFromEnt(entry *ent.SystemAnalysisEntry) SituationAction {
+	attrs := SituationActionAttributes{
+		Title:         entry.Title,
+		Body:          entry.Body,
+		ChangePointId: entry.ChangePointID,
+		Subjects:      []SituationActionSubject{},
+	}
+	if entry.OccurredAt != nil {
+		attrs.OccurredAt = *entry.OccurredAt
+	}
+	if entry.ActionKind != nil {
+		attrs.Kind = *entry.ActionKind
+	}
+	if entry.ActionOrigin != nil {
+		attrs.Origin = *entry.ActionOrigin
+	}
+	if entry.RemedialIntent != nil {
+		attrs.RemedialIntent = *entry.RemedialIntent
+	}
+	if entry.AuthorID != nil {
+		attrs.Author = &Expandable[UserAttributes]{Id: *entry.AuthorID}
+		if author := entry.Edges.Author; author != nil {
+			attrs.Author.Attributes = new(UserFromEnt(author).Attributes)
+		}
+	}
+	for _, subject := range entry.Edges.Subjects {
+		if subject.KnowledgeEntityID == nil {
+			continue
+		}
+		converted := SituationActionSubject{KnowledgeEntityId: *subject.KnowledgeEntityID}
+		if entity := subject.Edges.KnowledgeEntity; entity != nil {
+			converted.Label = entity.State.DisplayName
+		}
+		attrs.Subjects = append(attrs.Subjects, converted)
+	}
+	return SituationAction{Id: entry.ID, Attributes: attrs}
+}
+
+func SituationOutcomeFromEnt(verification *ent.OutcomeVerification) SituationOutcome {
+	attrs := SituationOutcomeAttributes{
+		WatchId:         verification.WatchID,
+		RecoveryVerdict: verification.RecoveryVerdict,
+		Summary:         verification.Summary,
+		EvaluatedAt:     verification.EvaluatedAt,
+	}
+	if watch := verification.Edges.Watch; watch != nil {
+		attrs.ServiceEntityId = watch.KnowledgeEntityID
+	}
+	return SituationOutcome{Id: verification.ID, Attributes: attrs}
+}
+
+var ListSituationActions = openapi.Operation{
+	OperationID: "list-situation-actions",
+	Method:      http.MethodGet,
+	Path:        "/situations/{id}/actions",
+	Summary:     "List Situation Actions",
+	Description: "Lists the actions recorded during the situation, observed deployments and those responders recorded, each once, by when they were taken.",
+	Tags:        situationOutcomesTags,
+	Errors:      ErrorCodes(),
+}
+
+type ListSituationActionsRequest IdRequest
+type ListSituationActionsResponse CollectionResponse[SituationAction]
+
+var RecordSituationAction = openapi.Operation{
+	OperationID: "record-situation-action",
+	Method:      http.MethodPost,
+	Path:        "/situations/{id}/actions",
+	Summary:     "Record Situation Action",
+	Description: "Records an action a responder took during the situation. A retry with the same reference records it once.",
+	Tags:        situationOutcomesTags,
+	Errors:      ErrorCodes(http.StatusConflict),
+}
+
+type RecordSituationActionAttributes struct {
+	Kind       sae.ActionKind `json:"kind"`
+	Title      string         `json:"title" minLength:"1"`
+	Body       string         `json:"body,omitempty"`
+	OccurredAt time.Time      `json:"occurredAt"`
+	Remedial   bool           `json:"remedial,omitempty" doc:"Recorded as a fix for the situation"`
+	Reference  *string        `json:"reference,omitempty" doc:"Identifies the request, so a retry records the action once"`
+	// SubjectEntityIds are the entities the action affected.
+	SubjectEntityIds []uuid.UUID `json:"subjectEntityIds,omitempty"`
+}
+type RecordSituationActionRequest IdRequestWithBody[RecordSituationActionAttributes]
+type RecordSituationActionResponse ItemResponse[SituationAction]
+
+var MarkSituationActionRemedial = openapi.Operation{
+	OperationID: "mark-situation-action-remedial",
+	Method:      http.MethodPost,
+	Path:        "/situations/{id}/actions/{actionId}/remedial",
+	Summary:     "Mark Situation Action Remedial",
+	Description: "Records, in place, that a responder states the action was a fix.",
+	Tags:        situationOutcomesTags,
+	Errors:      ErrorCodes(http.StatusConflict),
+}
+
+type MarkSituationActionRemedialRequest struct {
+	Id       uuid.UUID `path:"id"`
+	ActionId uuid.UUID `path:"actionId"`
+}
+type MarkSituationActionRemedialResponse ItemResponse[SituationAction]
+
+var ListSituationOutcomes = openapi.Operation{
+	OperationID: "list-situation-outcomes",
+	Method:      http.MethodGet,
+	Path:        "/situations/{id}/outcomes",
+	Summary:     "List Situation Outcomes",
+	Description: "Lists the situation's recovery verdicts, those measured from its watches then one a responder stated, with where its verdict comes from. An unwatched situation nobody stated an outcome for is unknown by default, with no stored verdict.",
+	Tags:        situationOutcomesTags,
+	Errors:      ErrorCodes(),
+}
+
+type ListSituationOutcomesRequest IdRequest
+type ListSituationOutcomesResponse struct {
+	Body ListSituationOutcomesResponseBody
+}
+type ListSituationOutcomesResponseBody struct {
+	Data                   []SituationOutcome  `json:"data" nullable:"false"`
+	RecoverySource         string              `json:"recoverySource" enum:"measured,watch_pending,stated,default_unknown" doc:"Where the recovery verdict comes from: measured by the situation's watch, pending until the watch decides it, stated by a responder, or unknown by default"`
+	DefaultRecoveryVerdict *ov.RecoveryVerdict `json:"defaultRecoveryVerdict,omitempty" doc:"Set only with the default_unknown source: the verdict no stored record states"`
+}
+
+func SituationOutcomesFromRez(listed *rez.SituationOutcomes) ListSituationOutcomesResponseBody {
+	body := ListSituationOutcomesResponseBody{
+		Data:           ConvertSlice(listed.Verifications, SituationOutcomeFromEnt),
+		RecoverySource: string(listed.RecoverySource),
+	}
+	if body.Data == nil {
+		body.Data = []SituationOutcome{}
+	}
+	if listed.RecoverySource == rez.SituationRecoveryDefaultUnknown {
+		body.DefaultRecoveryVerdict = new(ov.RecoveryVerdictUnknown)
+	}
+	return body
+}
+
+var SetSituationOutcome = openapi.Operation{
+	OperationID: "set-situation-outcome",
+	Method:      http.MethodPut,
+	Path:        "/situations/{id}/outcome",
+	Summary:     "Set Situation Outcome",
+	Description: "Records the recovery a responder states for a situation without a watch.",
+	Tags:        situationOutcomesTags,
+	Errors:      ErrorCodes(http.StatusConflict),
+}
+
+type SetSituationOutcomeAttributes struct {
+	RecoveryVerdict ov.RecoveryVerdict `json:"recoveryVerdict"`
+	Summary         string             `json:"summary,omitempty"`
+}
+type SetSituationOutcomeRequest IdRequestWithBody[SetSituationOutcomeAttributes]
+type SetSituationOutcomeResponse ItemResponse[SituationOutcome]
+
+type (
+	SituationDigest struct {
+		Situation SituationDigestHeader     `json:"situation"`
+		Summary   string                    `json:"summary"`
+		ClosedAt  *time.Time                `json:"closedAt,omitempty"`
+		Brief     SituationBrief            `json:"brief" doc:"The situation's brief, with the same runtime changes in the same order as its page"`
+		Report    *SituationDigestReport    `json:"report,omitempty" doc:"The investigation's latest completed report"`
+		Findings  []SituationDigestFinding  `json:"findings"`
+		Actions   []SituationAction         `json:"actions" doc:"The situation's actions, those of situations merged into it included, each once, oldest first"`
+		Proposals []SituationDigestProposal `json:"proposals" doc:"Merged proposals linked to the brief's deployments, with the files their latest revision changed"`
+		Learnings []LearningRef             `json:"learnings" doc:"Active learnings whose evidence is the situation"`
+	}
+
+	SituationDigestHeader struct {
+		Id          uuid.UUID            `json:"id"`
+		Reference   string               `json:"reference"`
+		Title       string               `json:"title"`
+		Stage       string               `json:"stage"`
+		OpenedAt    time.Time            `json:"openedAt"`
+		Environment SituationEnvironment `json:"environment"`
+		Segments    []SituationSegment   `json:"segments"`
+	}
+
+	SituationDigestReport struct {
+		Id         uuid.UUID                `json:"id"`
+		Text       string                   `json:"text"`
+		References []InvestigationReference `json:"references" doc:"The evidence, provider reads and learnings the report cites"`
+	}
+
+	SituationDigestFinding struct {
+		Id         uuid.UUID                `json:"id"`
+		Title      string                   `json:"title"`
+		Body       string                   `json:"body"`
+		References []InvestigationReference `json:"references" doc:"The evidence, provider reads and learnings the finding cites"`
+	}
+
+	SituationDigestProposal struct {
+		Id           uuid.UUID `json:"id"`
+		Number       int       `json:"number"`
+		Title        string    `json:"title"`
+		Url          string    `json:"url,omitempty"`
+		BaseSha      string    `json:"baseSha"`
+		HeadSha      string    `json:"headSha"`
+		ChangedFiles []string  `json:"changedFiles"`
+		FilesCut     bool      `json:"filesCut" doc:"Set when the provider reported more changed files than are listed"`
+		TotalFiles   int       `json:"totalFiles"`
+		RecordedAt   time.Time `json:"recordedAt"`
+	}
+
+	LearningRef struct {
+		Id   uuid.UUID `json:"id"`
+		Kind string    `json:"kind"`
+		Body string    `json:"body"`
+	}
+
+	WatchOutcome struct {
+		Id            uuid.UUID            `json:"id"`
+		ChangePointId uuid.UUID            `json:"changePointId"`
+		Mode          string               `json:"mode"`
+		Status        string               `json:"status" doc:"The watch's current assessment, including a confirmed regression's recovery"`
+		Environment   SituationEnvironment `json:"environment"`
+		Outcome       *WatchOutcomeVerdict `json:"outcome,omitempty" doc:"The verified outcome; absent until one is verified"`
+	}
+
+	WatchOutcomeVerdict struct {
+		RecoveryVerdict string    `json:"recoveryVerdict"`
+		Summary         string    `json:"summary"`
+		EvaluatedAt     time.Time `json:"evaluatedAt"`
+	}
+)
+
+func SituationDigestFromRez(summary *rez.SituationSummary) SituationDigest {
+	situation := summary.Situation
+	converted := SituationDigest{
+		Situation: situationDigestHeader(situation, summary.Brief.Segments),
+		Summary:   situation.Summary,
+		ClosedAt:  situation.ClosedAt,
+		Brief:     SituationBriefFromRez(summary.Brief),
+		Findings:  make([]SituationDigestFinding, len(summary.Findings)),
+		Actions:   ConvertSlice(summary.Actions, SituationActionFromEnt),
+		Proposals: make([]SituationDigestProposal, len(summary.Proposals)),
+		Learnings: make([]LearningRef, len(summary.Learnings)),
+	}
+	if report := summary.Report; report != nil {
+		converted.Report = &SituationDigestReport{Id: report.ID, Text: report.Text, References: investigationReferencesFromEnt(report.Edges.OutputReferences)}
+	}
+	for index, finding := range summary.Findings {
+		converted.Findings[index] = SituationDigestFinding{
+			Id:         finding.FindingID,
+			Title:      finding.Title,
+			Body:       finding.Body,
+			References: investigationReferencesFromEnt(finding.Edges.OutputReferences),
+		}
+	}
+	for index, revision := range summary.Proposals {
+		converted.Proposals[index] = situationDigestProposal(revision)
+	}
+	for index, learning := range summary.Learnings {
+		converted.Learnings[index] = LearningRef{Id: learning.ID, Kind: learning.Kind.String(), Body: learning.Body}
+	}
+	return converted
+}
+
+func situationDigestHeader(situation *ent.Situation, segments []rez.EnvironmentScopeSegment) SituationDigestHeader {
+	converted := SituationDigestHeader{
+		Id:          situation.ID,
+		Reference:   situation.Reference(),
+		Title:       situation.Title,
+		Stage:       situationStage(situation),
+		OpenedAt:    situation.OpenedAt,
+		Environment: SituationEnvironment{Id: situation.EnvironmentID},
+		Segments:    ConvertSlice(segments, SituationSegmentFromRez),
+	}
+	if environment := situation.Edges.Environment; environment != nil {
+		converted.Environment.DisplayName = environment.DisplayName
+	}
+	return converted
+}
+
+func situationDigestProposal(revision *ent.ChangeProposalRevision) SituationDigestProposal {
+	files := revision.ChangedFilesSummary
+	converted := SituationDigestProposal{
+		BaseSha:      revision.BaseSha,
+		HeadSha:      revision.HeadSha,
+		ChangedFiles: make([]string, len(files.Files)),
+		FilesCut:     files.Truncated,
+		TotalFiles:   files.TotalFiles,
+		RecordedAt:   revision.RecordedAt,
+		Id:           revision.ChangeProposalID,
+	}
+	for index, file := range files.Files {
+		converted.ChangedFiles[index] = file.Path
+	}
+	if proposal := revision.Edges.ChangeProposal; proposal != nil {
+		converted.Number, converted.Title = proposal.Number, proposal.Title
+		if proposal.ExternalURL != nil {
+			converted.Url = *proposal.ExternalURL
+		}
+	}
+	return converted
+}
+
+func watchOutcome(outcome rez.WatchOutcome) WatchOutcome {
+	watch := outcome.Watch
+	converted := WatchOutcome{
+		Id:     watch.ID,
+		Mode:   watch.Mode.String(),
+		Status: string(watch.Status),
+	}
+	if watch.ChangePointID != nil {
+		converted.ChangePointId = *watch.ChangePointID
+	}
+	if watch.EnvironmentID != nil {
+		converted.Environment.Id = *watch.EnvironmentID
+	}
+	if environment := watch.Edges.Environment; environment != nil {
+		converted.Environment.DisplayName = environment.DisplayName
+	}
+	if verification := outcome.Verification; verification != nil {
+		converted.Outcome = &WatchOutcomeVerdict{
+			RecoveryVerdict: verification.RecoveryVerdict.String(),
+			Summary:         verification.Summary,
+			EvaluatedAt:     verification.EvaluatedAt,
+		}
+	}
+	return converted
+}

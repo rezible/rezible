@@ -4,6 +4,7 @@
 	import { Spinner } from "$components/ui/spinner";
 	import { cn } from "$lib/utils";
 	import { useSituationInvestigationController, type InvestigationQuestionRow } from "./controller.svelte";
+	import LearningCitation from "./LearningCitation.svelte";
 	import ProviderReadCitation from "./ProviderReadCitation.svelte";
 
 	type Props = { row: InvestigationQuestionRow };
@@ -90,11 +91,16 @@
 						{#if row.answerCitations.length}
 							<ul class="flex flex-wrap gap-x-3 gap-y-1">
 								{#each row.answerCitations as citation (citation.id)}
-									<li class:basis-full={!!citation.providerRead}>
+									<li class:basis-full={!!citation.providerRead || !!citation.learning}>
 										{#if citation.providerRead}
 											<ProviderReadCitation
 												number={citation.number}
 												read={citation.providerRead}
+											/>
+										{:else if citation.learning}
+											<LearningCitation
+												number={citation.number}
+												learning={citation.learning}
 											/>
 										{:else}
 											<Button

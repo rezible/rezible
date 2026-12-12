@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/firebase/genkit/go/ai"
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/incidentmilestone"
 	invfvl "github.com/rezible/rezible/ent/investigationfindingversionlink"
@@ -39,13 +38,45 @@ func (so *SituationObservation) Ref() schematypes.SituationObservationRef {
 	if so.AlertEpisodeID != nil {
 		ref.AlertEpisodeID = *so.AlertEpisodeID
 	}
+	if so.WatchFindingID != nil {
+		ref.WatchFindingID = *so.WatchFindingID
+	}
+	if so.HumanReportID != nil {
+		ref.HumanReportID = *so.HumanReportID
+	}
 	return ref
 }
 
+// Ref is the observation the scope belongs to.
+func (os *ObservationScope) Ref() schematypes.SituationObservationRef {
+	var ref schematypes.SituationObservationRef
+	if os.AlertEpisodeID != nil {
+		ref.AlertEpisodeID = *os.AlertEpisodeID
+	}
+	if os.WatchFindingID != nil {
+		ref.WatchFindingID = *os.WatchFindingID
+	}
+	if os.HumanReportID != nil {
+		ref.HumanReportID = *os.HumanReportID
+	}
+	return ref
+}
+
+// ObservationSourceKind is what kind of producer owns an observation source.
+type ObservationSourceKind string
+
+const (
+	ObservationSourceKindAlertDefinition     ObservationSourceKind = "alert_definition"
+	ObservationSourceKindAutoWatchDefinition ObservationSourceKind = "auto_watch_definition"
+)
+
 // Kind is the producer kind that owns the observation source, derived from its non-nil reference column.
-func (os *ObservationSource) Kind() schematypes.ObservationSourceKind {
-	if os.AlertDefinitionID != nil {
-		return schematypes.ObservationSourceKindAlertDefinition
+func (os *ObservationSource) Kind() ObservationSourceKind {
+	switch {
+	case os.AlertDefinitionID != nil:
+		return ObservationSourceKindAlertDefinition
+	case os.AutoWatchDefinitionID != nil:
+		return ObservationSourceKindAutoWatchDefinition
 	}
 	return ""
 }
@@ -81,18 +112,17 @@ func (ie IncidentEdges) GetPrimaryVideoConference() *VideoConference {
 	return nil
 }
 
-func (am *AgentMessage) MakeGenkitMessage() *ai.Message {
-	return ai.NewMessage(ai.Role(am.Role), am.Metadata, am.Content...)
-}
-
-// CitedIDs returns the knowledge evidence or provider read each reference cites, in loaded order.
+// CitedIDs returns the knowledge evidence, provider read or operational learning each reference cites, in loaded
+// order.
 func (refs InvestigationOutputReferences) CitedIDs() []uuid.UUID {
 	ids := make([]uuid.UUID, 0, len(refs))
 	for _, ref := range refs {
 		if ref.KnowledgeEvidenceID != nil {
 			ids = append(ids, *ref.KnowledgeEvidenceID)
-		} else if ref.AgentProviderReadID != nil {
-			ids = append(ids, *ref.AgentProviderReadID)
+		} else if ref.ProviderReadID != nil {
+			ids = append(ids, *ref.ProviderReadID)
+		} else if ref.OperationalLearningID != nil {
+			ids = append(ids, *ref.OperationalLearningID)
 		}
 	}
 	return ids

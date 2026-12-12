@@ -46,6 +46,9 @@ func (h *aiHandler) ListAiAgents(ctx context.Context, req *oapi.ListAiAgentsRequ
 func (h *aiHandler) CreateAgentSession(ctx context.Context, req *oapi.CreateAgentSessionRequest) (*oapi.CreateAgentSessionResponse, error) {
 	var resp oapi.CreateAgentSessionResponse
 	attrs := req.Body.Attributes
+	if rezai.IsServiceOwnedAgent(attrs.AgentName) {
+		return nil, oapi.Error(ctx, "create agent session", errs.Wrap(errs.ErrForbidden, errs.CodeForbidden, "Rezible starts this agent's sessions itself."))
+	}
 
 	input, inputErr := h.agents.ValidateSessionInput(attrs.AgentName, attrs.Input)
 	if inputErr != nil {

@@ -10,8 +10,10 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/alertepisode"
+	"github.com/rezible/rezible/ent/humanreport"
 	"github.com/rezible/rezible/ent/observationscope"
 	"github.com/rezible/rezible/ent/tenant"
+	"github.com/rezible/rezible/ent/watchfinding"
 )
 
 // ObservationScope is the model entity for the ObservationScope schema.
@@ -23,6 +25,10 @@ type ObservationScope struct {
 	TenantID int `json:"tenant_id,omitempty"`
 	// AlertEpisodeID holds the value of the "alert_episode_id" field.
 	AlertEpisodeID *uuid.UUID `json:"alert_episode_id,omitempty"`
+	// WatchFindingID holds the value of the "watch_finding_id" field.
+	WatchFindingID *uuid.UUID `json:"watch_finding_id,omitempty"`
+	// HumanReportID holds the value of the "human_report_id" field.
+	HumanReportID *uuid.UUID `json:"human_report_id,omitempty"`
 	// The observation revision the scope was computed from; never lowered
 	Revision int `json:"revision,omitempty"`
 	// Whether the observation points to too many entities to group other observations with it
@@ -39,11 +45,15 @@ type ObservationScopeEdges struct {
 	Tenant *Tenant `json:"tenant,omitempty"`
 	// AlertEpisode holds the value of the alert_episode edge.
 	AlertEpisode *AlertEpisode `json:"alert_episode,omitempty"`
+	// WatchFinding holds the value of the watch_finding edge.
+	WatchFinding *WatchFinding `json:"watch_finding,omitempty"`
+	// HumanReport holds the value of the human_report edge.
+	HumanReport *HumanReport `json:"human_report,omitempty"`
 	// Entities holds the value of the entities edge.
 	Entities []*ObservationScopeEntity `json:"entities,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [3]bool
+	loadedTypes [5]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -68,10 +78,32 @@ func (e ObservationScopeEdges) AlertEpisodeOrErr() (*AlertEpisode, error) {
 	return nil, &NotLoadedError{edge: "alert_episode"}
 }
 
+// WatchFindingOrErr returns the WatchFinding value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e ObservationScopeEdges) WatchFindingOrErr() (*WatchFinding, error) {
+	if e.WatchFinding != nil {
+		return e.WatchFinding, nil
+	} else if e.loadedTypes[2] {
+		return nil, &NotFoundError{label: watchfinding.Label}
+	}
+	return nil, &NotLoadedError{edge: "watch_finding"}
+}
+
+// HumanReportOrErr returns the HumanReport value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e ObservationScopeEdges) HumanReportOrErr() (*HumanReport, error) {
+	if e.HumanReport != nil {
+		return e.HumanReport, nil
+	} else if e.loadedTypes[3] {
+		return nil, &NotFoundError{label: humanreport.Label}
+	}
+	return nil, &NotLoadedError{edge: "human_report"}
+}
+
 // EntitiesOrErr returns the Entities value or an error if the edge
 // was not loaded in eager-loading.
 func (e ObservationScopeEdges) EntitiesOrErr() ([]*ObservationScopeEntity, error) {
-	if e.loadedTypes[2] {
+	if e.loadedTypes[4] {
 		return e.Entities, nil
 	}
 	return nil, &NotLoadedError{edge: "entities"}
@@ -82,7 +114,7 @@ func (*ObservationScope) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case observationscope.FieldAlertEpisodeID:
+		case observationscope.FieldAlertEpisodeID, observationscope.FieldWatchFindingID, observationscope.FieldHumanReportID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case observationscope.FieldBroad:
 			values[i] = new(sql.NullBool)
@@ -124,6 +156,20 @@ func (_m *ObservationScope) assignValues(columns []string, values []any) error {
 				_m.AlertEpisodeID = new(uuid.UUID)
 				*_m.AlertEpisodeID = *value.S.(*uuid.UUID)
 			}
+		case observationscope.FieldWatchFindingID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field watch_finding_id", values[i])
+			} else if value.Valid {
+				_m.WatchFindingID = new(uuid.UUID)
+				*_m.WatchFindingID = *value.S.(*uuid.UUID)
+			}
+		case observationscope.FieldHumanReportID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field human_report_id", values[i])
+			} else if value.Valid {
+				_m.HumanReportID = new(uuid.UUID)
+				*_m.HumanReportID = *value.S.(*uuid.UUID)
+			}
 		case observationscope.FieldRevision:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
 				return fmt.Errorf("unexpected type %T for field revision", values[i])
@@ -159,6 +205,16 @@ func (_m *ObservationScope) QueryAlertEpisode() *AlertEpisodeQuery {
 	return NewObservationScopeClient(_m.config).QueryAlertEpisode(_m)
 }
 
+// QueryWatchFinding queries the "watch_finding" edge of the ObservationScope entity.
+func (_m *ObservationScope) QueryWatchFinding() *WatchFindingQuery {
+	return NewObservationScopeClient(_m.config).QueryWatchFinding(_m)
+}
+
+// QueryHumanReport queries the "human_report" edge of the ObservationScope entity.
+func (_m *ObservationScope) QueryHumanReport() *HumanReportQuery {
+	return NewObservationScopeClient(_m.config).QueryHumanReport(_m)
+}
+
 // QueryEntities queries the "entities" edge of the ObservationScope entity.
 func (_m *ObservationScope) QueryEntities() *ObservationScopeEntityQuery {
 	return NewObservationScopeClient(_m.config).QueryEntities(_m)
@@ -192,6 +248,16 @@ func (_m *ObservationScope) String() string {
 	builder.WriteString(", ")
 	if v := _m.AlertEpisodeID; v != nil {
 		builder.WriteString("alert_episode_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.WatchFindingID; v != nil {
+		builder.WriteString("watch_finding_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.HumanReportID; v != nil {
+		builder.WriteString("human_report_id=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
 	builder.WriteString(", ")

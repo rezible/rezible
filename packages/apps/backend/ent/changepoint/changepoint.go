@@ -34,6 +34,12 @@ const (
 	FieldOccurredAt = "occurred_at"
 	// FieldLatestEventID holds the string denoting the latest_event_id field in the database.
 	FieldLatestEventID = "latest_event_id"
+	// FieldFirstObservedAt holds the string denoting the first_observed_at field in the database.
+	FieldFirstObservedAt = "first_observed_at"
+	// FieldEffectiveAt holds the string denoting the effective_at field in the database.
+	FieldEffectiveAt = "effective_at"
+	// FieldExternalURL holds the string denoting the external_url field in the database.
+	FieldExternalURL = "external_url"
 	// FieldEnvironmentID holds the string denoting the environment_id field in the database.
 	FieldEnvironmentID = "environment_id"
 	// FieldEnvironmentSegmentID holds the string denoting the environment_segment_id field in the database.
@@ -48,6 +54,10 @@ const (
 	EdgeEnvironment = "environment"
 	// EdgeEnvironmentSegment holds the string denoting the environment_segment edge name in mutations.
 	EdgeEnvironmentSegment = "environment_segment"
+	// EdgeDeploymentDetails holds the string denoting the deployment_details edge name in mutations.
+	EdgeDeploymentDetails = "deployment_details"
+	// EdgeChangeLinks holds the string denoting the change_links edge name in mutations.
+	EdgeChangeLinks = "change_links"
 	// Table holds the table name of the changepoint in the database.
 	Table = "change_points"
 	// TenantTable is the table that holds the tenant relation/edge.
@@ -85,6 +95,20 @@ const (
 	EnvironmentSegmentInverseTable = "environment_segments"
 	// EnvironmentSegmentColumn is the table column denoting the environment_segment relation/edge.
 	EnvironmentSegmentColumn = "environment_segment_id"
+	// DeploymentDetailsTable is the table that holds the deployment_details relation/edge.
+	DeploymentDetailsTable = "deployment_change_details"
+	// DeploymentDetailsInverseTable is the table name for the DeploymentChangeDetails entity.
+	// It exists in this package in order to avoid circular dependency with the "deploymentchangedetails" package.
+	DeploymentDetailsInverseTable = "deployment_change_details"
+	// DeploymentDetailsColumn is the table column denoting the deployment_details relation/edge.
+	DeploymentDetailsColumn = "change_point_id"
+	// ChangeLinksTable is the table that holds the change_links relation/edge.
+	ChangeLinksTable = "change_links"
+	// ChangeLinksInverseTable is the table name for the ChangeLink entity.
+	// It exists in this package in order to avoid circular dependency with the "changelink" package.
+	ChangeLinksInverseTable = "change_links"
+	// ChangeLinksColumn is the table column denoting the change_links relation/edge.
+	ChangeLinksColumn = "change_point_id"
 )
 
 // Columns holds all SQL columns for changepoint fields.
@@ -99,6 +123,9 @@ var Columns = []string{
 	FieldKind,
 	FieldOccurredAt,
 	FieldLatestEventID,
+	FieldFirstObservedAt,
+	FieldEffectiveAt,
+	FieldExternalURL,
 	FieldEnvironmentID,
 	FieldEnvironmentSegmentID,
 }
@@ -190,6 +217,21 @@ func ByLatestEventID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldLatestEventID, opts...).ToFunc()
 }
 
+// ByFirstObservedAt orders the results by the first_observed_at field.
+func ByFirstObservedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldFirstObservedAt, opts...).ToFunc()
+}
+
+// ByEffectiveAt orders the results by the effective_at field.
+func ByEffectiveAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldEffectiveAt, opts...).ToFunc()
+}
+
+// ByExternalURL orders the results by the external_url field.
+func ByExternalURL(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldExternalURL, opts...).ToFunc()
+}
+
 // ByEnvironmentID orders the results by the environment_id field.
 func ByEnvironmentID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldEnvironmentID, opts...).ToFunc()
@@ -241,6 +283,27 @@ func ByEnvironmentSegmentField(field string, opts ...sql.OrderTermOption) OrderO
 		sqlgraph.OrderByNeighborTerms(s, newEnvironmentSegmentStep(), sql.OrderByField(field, opts...))
 	}
 }
+
+// ByDeploymentDetailsField orders the results by deployment_details field.
+func ByDeploymentDetailsField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newDeploymentDetailsStep(), sql.OrderByField(field, opts...))
+	}
+}
+
+// ByChangeLinksCount orders the results by change_links count.
+func ByChangeLinksCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newChangeLinksStep(), opts...)
+	}
+}
+
+// ByChangeLinks orders the results by change_links terms.
+func ByChangeLinks(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newChangeLinksStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
 func newTenantStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
@@ -274,5 +337,19 @@ func newEnvironmentSegmentStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(EnvironmentSegmentInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.M2O, false, EnvironmentSegmentTable, EnvironmentSegmentColumn),
+	)
+}
+func newDeploymentDetailsStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(DeploymentDetailsInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2O, false, DeploymentDetailsTable, DeploymentDetailsColumn),
+	)
+}
+func newChangeLinksStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(ChangeLinksInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, true, ChangeLinksTable, ChangeLinksColumn),
 	)
 }

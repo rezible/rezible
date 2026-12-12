@@ -205,11 +205,12 @@ func (s *AlertService) SettleAlertWindow(ctx context.Context, params rez.SettleA
 // concurrent upsert of the same definition creates no second source.
 func (s *AlertService) upsertAndLockAlertDefinition(ctx context.Context, n *alertNotification) (*ent.AlertDefinition, error) {
 	existing, existingErr := s.lockAlertDefinition(ctx, ald.KnowledgeEntityID(n.definition.KnowledgeEntityID))
-	if existingErr == nil {
+	if existingErr != nil {
+		if !ent.IsNotFound(existingErr) {
+			return nil, existingErr
+		}
+	} else {
 		return existing, nil
-	}
-	if !ent.IsNotFound(existingErr) {
-		return nil, existingErr
 	}
 
 	timeoutSeconds := int(s.cfg.DefaultResolutionTimeout / time.Second)
@@ -321,8 +322,10 @@ func (s *AlertService) updateAlertWindow(ctx context.Context, window *ent.AlertI
 		QueryEvent().
 		Order(nev.ByOccurredAt(sql.OrderDesc()), nev.ByProviderEventRef(sql.OrderDesc()))
 	newest, newestErr := queryNewest.First(ctx)
-	if newestErr != nil && !ent.IsNotFound(newestErr) {
-		return nil, fmt.Errorf("query newest alert window notification: %w", newestErr)
+	if newestErr != nil {
+		if !ent.IsNotFound(newestErr) {
+			return nil, fmt.Errorf("query newest alert window notification: %w", newestErr)
+		}
 	}
 	if newest == nil || n.isAtLeast(newest.OccurredAt, newest.ProviderEventRef) {
 		update.SetLabels(n.instance.Labels).
@@ -480,10 +483,10 @@ func (s *AlertService) linkAlertWindowEvent(ctx context.Context, windowID, event
 	if queryErr != nil || linked {
 		return queryErr
 	}
-	createLink := client.AlertInstanceEvent.Create().
+	return client.AlertInstanceEvent.Create().
 		SetAlertInstanceID(windowID).
-		SetEventID(eventID)
-	return createLink.Exec(ctx)
+		SetEventID(eventID).
+		Exec(ctx)
 }
 
 // storeAlertEpisodeState recomputes the episode's state as of processing time, including its highest
@@ -512,9 +515,11 @@ func (s *AlertService) storeAlertEpisodeState(ctx context.Context, definition *e
 		changed = true
 		updateWindow := client.AlertInstance.UpdateOne(window)
 		if end == nil {
-			updateWindow.ClearEndedAt().ClearEndReason()
+			updateWindow.ClearEndedAt().
+				ClearEndReason()
 		} else {
-			updateWindow.SetEndedAt(end.at).SetEndReason(end.reason)
+			updateWindow.SetEndedAt(end.at).
+				SetEndReason(end.reason)
 		}
 		if updateErr := updateWindow.Exec(ctx); updateErr != nil {
 			return fmt.Errorf("update alert window end: %w", updateErr)

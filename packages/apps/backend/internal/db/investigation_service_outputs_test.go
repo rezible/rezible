@@ -2,7 +2,9 @@ package db
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	wcr "github.com/rezible/rezible/ent/watchcheckresult"
 	"slices"
 	"sort"
 	"strings"
@@ -24,6 +26,8 @@ import (
 	kev "github.com/rezible/rezible/ent/knowledgeevidence"
 	knr "github.com/rezible/rezible/ent/knowledgerelationship"
 	ksa "github.com/rezible/rezible/ent/knowledgesubjectalias"
+	"github.com/rezible/rezible/ent/operationallearning"
+	provread "github.com/rezible/rezible/ent/providerread"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	sae "github.com/rezible/rezible/ent/systemanalysisentity"
 	"github.com/rezible/rezible/ent/systemanalysisentry"
@@ -967,13 +971,14 @@ func (s *InvestigationServiceSuite) TestOutputsCiteProviderReads() {
 		graph.observeEntity(payments, "payments-api"))
 	evidenceID := graph.latestEvidenceID(ctx, checkout.ProviderResourceRef)
 
-	reads := NewAgentProviderReadService(tdb, test.NewClock(time.Now()))
+	reads := NewProviderReadService(tdb, test.NewClock(time.Now()))
 	integrationID := createTestIntegration(ctx, s.Require(), tdb, "installation-1").ID
+	paymentsID := graph.entityID(ctx, payments)
 	startRead := func(turn *ent.AgentTurn) uuid.UUID {
-		params := rez.StartAgentProviderReadParams{
+		params := rez.StartProviderReadParams{
 			AgentTurnID:     turn.ID,
 			ToolName:        rezai.SearchLogsTool.Name(),
-			SubjectEntityID: graph.entityID(ctx, payments),
+			SubjectEntityID: &paymentsID,
 			IntegrationID:   integrationID,
 			Input:           []byte(`{}`),
 		}
@@ -982,13 +987,13 @@ func (s *InvestigationServiceSuite) TestOutputsCiteProviderReads() {
 		return read.ID
 	}
 	readID := startRead(turn)
-	finishParams := rez.FinishAgentProviderReadParams{
+	finishParams := rez.FinishProviderReadParams{
 		ID:   readID,
 		Read: []byte(`{"query":"{service=\"payments-api\"}","source_url":"https://logs.example/explore"}`),
 	}
 	s.Require().NoError(reads.FinishProviderRead(ctx, finishParams))
 	readWithoutItemsID := startRead(turn)
-	s.Require().NoError(reads.FinishProviderRead(ctx, rez.FinishAgentProviderReadParams{ID: readWithoutItemsID, Read: finishParams.Read}))
+	s.Require().NoError(reads.FinishProviderRead(ctx, rez.FinishProviderReadParams{ID: readWithoutItemsID, Read: finishParams.Read}))
 
 	item := func(ref string) schematypes.ProviderReadItem {
 		return schematypes.ProviderReadItem{Ref: ref, Time: time.Date(2026, 10, 15, 10, 0, 0, 0, time.UTC), Text: "line " + ref,
@@ -1007,7 +1012,7 @@ func (s *InvestigationServiceSuite) TestOutputsCiteProviderReads() {
 	s.Equal([]uuid.UUID{evidenceID}, references.KnowledgeEvidenceIDs())
 	s.ElementsMatch([]uuid.UUID{evidenceID, readID, readWithoutItemsID}, references.CitedIDs())
 	for _, reference := range references {
-		if reference.AgentProviderReadID != nil && *reference.AgentProviderReadID == readID {
+		if reference.ProviderReadID != nil && *reference.ProviderReadID == readID {
 			s.Require().NotNil(reference.Edges.ProviderRead, "the cited read loads with the output")
 			cited := reference.Edges.ProviderRead
 			s.Equal(graph.entityID(ctx, payments), cited.Edges.SubjectEntity.ID)
@@ -1036,13 +1041,13 @@ func (s *InvestigationServiceSuite) TestOutputsCiteProviderReads() {
 	}
 	_, findingErr := service.PublishInvestigationFinding(ctx, turnScope, finding)
 	s.Require().NoError(findingErr)
-	merged, mergedErr := tdb.Client(ctx).AgentProviderRead.Get(ctx, readID)
+	merged, mergedErr := tdb.Client(ctx).ProviderRead.Get(ctx, readID)
 	s.Require().NoError(mergedErr)
 	s.Equal([]schematypes.ProviderReadItem{item("9"), item("7"), item("5")}, merged.Highlight,
 		"later outputs' items go in front, without repeating a ref, keeping three")
 
 	// Once retention removes the excerpt, the cited read still loads its query and link, marked as removed.
-	pruneHighlight := tdb.Client(ctx).AgentProviderRead.UpdateOneID(readID).
+	pruneHighlight := tdb.Client(ctx).ProviderRead.UpdateOneID(readID).
 		ClearHighlight().
 		SetHighlightPrunedAt(time.Now())
 	s.Require().NoError(pruneHighlight.Exec(ctx))
@@ -1076,6 +1081,20 @@ func (s *InvestigationServiceSuite) TestOutputsCiteProviderReads() {
 	_, otherErr := service.PublishInvestigationReport(ctx, turnScope, otherParams)
 	s.ErrorIs(otherErr, errs.ErrInvalidInput, "a provider read of another session is invalid input")
 
+	// A scheduled system read has no session; no writer of one exists yet, so it is created directly.
+	createSystemRead := tdb.Client(ctx).ProviderRead.Create().
+		SetToolName("scheduled_read").
+		SetInput(json.RawMessage(`{}`)).
+		SetStatus(provread.StatusSucceeded)
+	systemRead, systemReadErr := createSystemRead.Save(ctx)
+	s.Require().NoError(systemReadErr)
+	systemParams := rez.PublishInvestigationReportParams{
+		Text:        "Cites a read no session made.",
+		EvidenceIDs: []uuid.UUID{systemRead.ID},
+	}
+	_, systemErr := service.PublishInvestigationReport(ctx, turnScope, systemParams)
+	s.ErrorIs(systemErr, errs.ErrInvalidInput, "a provider read with no session and no owner link is invalid input")
+
 	unfinishedReadID := startRead(turn)
 	unfinishedParams := rez.PublishInvestigationReportParams{
 		Text:        "Cites a read that has not returned.",
@@ -1084,11 +1103,65 @@ func (s *InvestigationServiceSuite) TestOutputsCiteProviderReads() {
 	_, runningErr := service.PublishInvestigationReport(ctx, turnScope, unfinishedParams)
 	s.ErrorIs(runningErr, errs.ErrInvalidInput, "a running provider read is invalid input")
 	s.ErrorContains(runningErr, unfinishedReadID.String()+" has status running", "the error names the read and why")
-	failParams := rez.FinishAgentProviderReadParams{ID: unfinishedReadID, Error: "provider unavailable"}
+	failParams := rez.FinishProviderReadParams{ID: unfinishedReadID, Error: "provider unavailable"}
 	s.Require().NoError(reads.FinishProviderRead(ctx, failParams))
 	_, failedErr := service.PublishInvestigationReport(ctx, turnScope, unfinishedParams)
 	s.ErrorIs(failedErr, errs.ErrInvalidInput, "a failed provider read is invalid input")
 	s.ErrorContains(failedErr, unfinishedReadID.String()+" has status failed", "the error names the read and why")
+}
+
+func (s *InvestigationServiceSuite) TestSessionlessProviderReadIsCitedThroughItsOwnerLink() {
+	// A watch's check results are filled from scheduled reads, which have no session.
+	f := newWatchServiceFixture(&s.Suite)
+	f.deploy("setup", "checkout", nil)
+	f.enableNotices(f.define(f.serviceID("checkout")))
+	f.regressionRates(nil)
+	watch := f.onlyWatch(f.phase("d-1", projections.DeploymentStatusSucceeded, changesAt(10)))
+	watch = f.readAt(watch, changesAt(22))
+	finding := f.finding(watch)
+	s.Require().NotNil(finding)
+	var systemReadID uuid.UUID
+	for _, result := range f.buckets(watch, wcr.PhaseEvaluation) {
+		if result.ProviderReadID != nil {
+			systemReadID = *result.ProviderReadID
+		}
+	}
+	s.Require().NotEqual(uuid.Nil, systemReadID)
+
+	ctx, tdb := f.ctx, f.tdb
+	jobService := mocks.NewMockJobService(s.T())
+	service, investigation, turn := s.outputFixture(ctx, tdb, jobService)
+	_, otherInvestigation := s.createLifecycleInvestigation(ctx, tdb, jobService)
+	otherTurn := s.createTurn(ctx, tdb, otherInvestigation.AgentSessionID, 1, agentturn.StatusRunning)
+	investigatedSituation := func(number int, investigationID uuid.UUID) uuid.UUID {
+		createSituation := tdb.Client(ctx).Situation.Create().
+			SetNumber(number).
+			SetEnvironmentID(s.ProductionEnvironmentID(ctx, tdb)).
+			SetTitle("Checkout errors").
+			SetOpenedAt(time.Now()).
+			SetInvestigationID(investigationID)
+		situation, createErr := createSituation.Save(ctx)
+		s.Require().NoError(createErr)
+		return situation.ID
+	}
+	situationID := investigatedSituation(1, investigation.ID)
+	investigatedSituation(2, otherInvestigation.ID)
+	observeFinding := tdb.Client(ctx).SituationObservation.Create().
+		SetSituationID(situationID).
+		SetWatchFindingID(finding.ID).
+		SetAttachedAt(time.Now())
+	s.Require().NoError(observeFinding.Exec(ctx))
+	params := rez.PublishInvestigationReportParams{
+		Text:        "Errors rose after the deployment.",
+		EvidenceIDs: []uuid.UUID{systemReadID},
+	}
+
+	report, publishErr := service.PublishInvestigationReport(ctx, rez.InvestigationPublicationScope{InvestigationID: investigation.ID, AgentTurnID: turn.ID}, params)
+	s.Require().NoError(publishErr, "the read is linked to the investigation's situation")
+	s.Equal([]uuid.UUID{systemReadID}, ent.InvestigationOutputReferences(report.Edges.OutputReferences).CitedIDs())
+
+	_, otherErr := service.PublishInvestigationReport(ctx, rez.InvestigationPublicationScope{InvestigationID: otherInvestigation.ID, AgentTurnID: otherTurn.ID}, params)
+	s.ErrorIs(otherErr, errs.ErrInvalidInput, "an investigation of other situations cannot cite the read")
 }
 
 func (s *InvestigationServiceSuite) TestInvestigationReportNextChecks() {
@@ -1153,4 +1226,85 @@ func (s *InvestigationServiceSuite) TestInvestigationReportNextChecks() {
 		s.Require().NoError(plainErr)
 		s.Empty(plain.NextChecks)
 	})
+}
+
+func (s *InvestigationServiceSuite) TestOutputsCiteOperationalLearnings() {
+	ctx, tdb := s.SetupTestDatabase()
+	jobService := mocks.NewMockJobService(s.T())
+	service, investigation, turn := s.outputFixture(ctx, tdb, jobService)
+	turnScope := rez.InvestigationPublicationScope{InvestigationID: investigation.ID, AgentTurnID: turn.ID}
+	learnings := NewOperationalLearningService(tdb, test.NewClock(time.Now()), &KnowledgeGraphQueryService{db: tdb})
+	graph := newTestGraph(s.Require(), tdb)
+	checkout := graph.entity(kne.CategoryContainer, "service", "kubernetes", "checkout-api")
+	graph.record(ctx, time.Now().UTC(), graph.observeEntity(checkout, "checkout-api"))
+	checkoutID := graph.entityID(ctx, checkout)
+	evidenceID := graph.latestEvidenceID(ctx, checkout.ProviderResourceRef)
+	learningParams := rez.CreateOperationalLearningParams{
+		OperationalLearningContent: rez.OperationalLearningContent{
+			Kind:     operationallearning.KindCaveat,
+			Body:     "Checkout retries payments twice.",
+			Subjects: []rez.OperationalLearningSubjectRef{{EntityID: &checkoutID}},
+		},
+		Origin:   operationallearning.OriginInferred,
+		Evidence: []rez.OperationalLearningEvidenceRef{{ObservationKey: "retries", KnowledgeEvidenceID: &evidenceID}},
+	}
+	learning, learningErr := learnings.CreateOperationalLearning(ctx, learningParams)
+	s.Require().NoError(learningErr)
+
+	citingParams := rez.PublishInvestigationFindingParams{
+		Key:         "retries",
+		Title:       "Retries double the load",
+		Body:        "Checkout retries payments.",
+		EvidenceIDs: []uuid.UUID{learning.ID},
+	}
+	citing, citeErr := service.PublishInvestigationFinding(ctx, turnScope, citingParams)
+	s.Require().NoError(citeErr)
+	queryReference := tdb.Client(ctx).InvestigationOutputReference.Query().
+		Where(investigationoutputreference.FindingVersionID(citing.ID))
+	reference, referenceErr := queryReference.Only(ctx)
+	s.Require().NoError(referenceErr)
+	s.Equal(learning.ID, *reference.OperationalLearningID)
+	s.Nil(reference.KnowledgeEvidenceID)
+
+	memberCtx := s.userContext(tdb, ctx)
+	edit := rez.SupersedeOperationalLearningParams{
+		ID: learning.ID,
+		Content: rez.OperationalLearningContent{
+			Kind:     operationallearning.KindCaveat,
+			Body:     "Checkout retries payments three times.",
+			Subjects: []rez.OperationalLearningSubjectRef{{EntityID: &checkoutID}},
+		},
+	}
+	_, supersedeErr := learnings.SupersedeOperationalLearning(memberCtx, edit)
+	s.Require().NoError(supersedeErr)
+	cited, getErr := service.GetInvestigationFindingVersion(ctx, investigation.ID, citing.ID)
+	s.Require().NoError(getErr)
+	s.Require().Len(cited.Edges.OutputReferences, 1)
+	s.Equal("Checkout retries payments twice.", cited.Edges.OutputReferences[0].Edges.OperationalLearning.Body,
+		"the citation shows the text it cited")
+
+	otherCtx, otherDB := s.SetupTestDatabase()
+	otherGraph := newTestGraph(s.Require(), otherDB)
+	otherGraph.record(otherCtx, time.Now().UTC(), otherGraph.observeEntity(checkout, "checkout-api"))
+	otherCheckout := otherGraph.entityID(otherCtx, checkout)
+	otherEvidence := otherGraph.latestEvidenceID(otherCtx, checkout.ProviderResourceRef)
+	otherParams := rez.CreateOperationalLearningParams{
+		OperationalLearningContent: rez.OperationalLearningContent{
+			Kind:     operationallearning.KindCaveat,
+			Body:     "Another organization's checkout.",
+			Subjects: []rez.OperationalLearningSubjectRef{{EntityID: &otherCheckout}},
+		},
+		Origin:   operationallearning.OriginInferred,
+		Evidence: []rez.OperationalLearningEvidenceRef{{ObservationKey: "other", KnowledgeEvidenceID: &otherEvidence}},
+	}
+	otherLearning, otherErr := learnings.CreateOperationalLearning(otherCtx, otherParams)
+	s.Require().NoError(otherErr)
+	otherCitation := rez.PublishInvestigationFindingParams{
+		Key:         "other",
+		Title:       "Cites another organization",
+		Body:        "This learning belongs to another organization.",
+		EvidenceIDs: []uuid.UUID{otherLearning.ID},
+	}
+	_, otherCiteErr := service.PublishInvestigationFinding(ctx, turnScope, otherCitation)
+	s.ErrorIs(otherCiteErr, errs.ErrInvalidInput, "a learning of another organization cannot be cited")
 }

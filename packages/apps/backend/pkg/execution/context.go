@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/user"
 )
@@ -27,7 +28,29 @@ type (
 		Role                user.Role  `json:"role,omitempty"`
 		AgentSessionID      *uuid.UUID `json:"agent_session_id,omitempty"`
 		ImpersonatingUserID *uuid.UUID `json:"impersonating_user_id,omitempty"`
-		ExpiresAt           *time.Time `json:"exp,omitempty"`
+		// Token is set when a user authenticated with a bearer token rather than a session.
+		Token     *Token     `json:"token,omitempty"`
+		ExpiresAt *time.Time `json:"exp,omitempty"`
+	}
+
+	// Token is the bearer credential a user authenticated with. It never holds the secret.
+	Token struct {
+		// ID identifies the credential within its kind.
+		ID       uuid.UUID     `json:"id"`
+		Kind     rez.TokenKind `json:"kind"`
+		Audience string        `json:"aud"`
+	}
+
+	// TokenIdentity is a verified bearer token's identity.
+	TokenIdentity struct {
+		TenantID  int
+		UserID    uuid.UUID
+		Role      user.Role
+		TokenID   uuid.UUID
+		Kind      rez.TokenKind
+		ExpiresAt time.Time
+		Audience  string
+		Scopes    []string
 	}
 
 	SourceKind string
@@ -51,7 +74,11 @@ const (
 	SourceInternal SourceKind = "internal"
 )
 
-const ScopeOrganizationManage = "organization:manage"
+const (
+	ScopeOrganizationManage = "organization:manage"
+	// ScopeMcpRead reads through the MCP endpoint's read-only tools.
+	ScopeMcpRead = "mcp:read"
+)
 
 // roleScopes are the scopes each user role grants.
 var roleScopes = map[user.Role][]string{
@@ -93,6 +120,14 @@ func (c Context) UserID() (uuid.UUID, bool) {
 	return *c.Auth.UserID, true
 }
 
+// Token is the bearer token the user authenticated with, if they did.
+func (c Context) Token() (Token, bool) {
+	if c.Auth.Token == nil {
+		return Token{}, false
+	}
+	return *c.Auth.Token, true
+}
+
 func (c Context) AgentSessionID() (uuid.UUID, bool) {
 	if c.Auth.AgentSessionID == nil {
 		return uuid.Nil, false
@@ -108,8 +143,8 @@ func ContextExists(ctx context.Context) bool {
 }
 
 func SetContext(ctx context.Context, exec Context) context.Context {
-	if err := exec.validate(); err != nil {
-		panic(err)
+	if validateErr := exec.validate(); validateErr != nil {
+		panic(validateErr)
 	}
 	return context.WithValue(ctx, ctxKey{}, exec)
 }
@@ -183,6 +218,29 @@ func NewUserContext(ctx context.Context, sess *ent.UserAuthSession) context.Cont
 	return SetContext(ctx, c)
 }
 
+// NewTokenContext runs as the token's user, who authenticated with the token. The token grants only its own
+// scopes, whatever the user's role. An invalid token record is rejected.
+func NewTokenContext(ctx context.Context, identity TokenIdentity) (context.Context, error) {
+	c := GetContext(ctx)
+	c.ActorKind = KindUser
+	c.Auth = Auth{
+		TenantID:  &identity.TenantID,
+		UserID:    &identity.UserID,
+		Role:      identity.Role,
+		Scopes:    slices.Clone(identity.Scopes),
+		ExpiresAt: &identity.ExpiresAt,
+		Token: &Token{
+			ID:       identity.TokenID,
+			Kind:     identity.Kind,
+			Audience: identity.Audience,
+		},
+	}
+	if validateErr := c.validate(); validateErr != nil {
+		return nil, validateErr
+	}
+	return SetContext(ctx, c), nil
+}
+
 func NewAiAgentContext(ctx context.Context, sess *ent.AgentSession) context.Context {
 	c := GetContext(ctx)
 	c.ActorKind = KindAiAgent
@@ -195,6 +253,9 @@ func NewAiAgentContext(ctx context.Context, sess *ent.AgentSession) context.Cont
 }
 
 func (c Context) validate() error {
+	if c.Auth.Token != nil && c.ActorKind != KindUser {
+		return fmt.Errorf("%s actor cannot carry a token", c.ActorKind)
+	}
 	switch c.ActorKind {
 	case KindAnonymous:
 		if c.Auth.UserID != nil {
@@ -214,6 +275,9 @@ func (c Context) validate() error {
 		if c.Auth.UserID == nil {
 			return fmt.Errorf("user actor missing user id")
 		}
+		if c.Auth.Token != nil {
+			return c.Auth.validateToken()
+		}
 	case KindAiAgent:
 		if c.Auth.TenantID == nil {
 			return fmt.Errorf("agent actor missing tenant id")
@@ -225,6 +289,40 @@ func (c Context) validate() error {
 	default:
 		return fmt.Errorf("invalid actor kind: %q", c.ActorKind)
 	}
+	return nil
+}
+
+func (a Auth) validateToken() error {
+	if a.Token.ID == uuid.Nil {
+		return fmt.Errorf("token missing id")
+	}
+	if a.Token.Kind != rez.TokenKindAgentAccess {
+		return fmt.Errorf("unknown token kind: %q", a.Token.Kind)
+	}
+	if a.Token.Audience == "" {
+		return fmt.Errorf("token missing audience")
+	}
+	if a.ExpiresAt == nil || a.ExpiresAt.IsZero() {
+		return fmt.Errorf("token missing expiry")
+	}
+	return nil
+}
+
+// UnmarshalJSON rejects the legacy agent access token field, so a context encoded with it never decodes as a
+// session.
+func (a *Auth) UnmarshalJSON(data []byte) error {
+	type plainAuth Auth
+	var decoded struct {
+		plainAuth
+		LegacyAgentAccessTokenID json.RawMessage `json:"agent_access_token_id"`
+	}
+	if decodeErr := json.Unmarshal(data, &decoded); decodeErr != nil {
+		return decodeErr
+	}
+	if decoded.LegacyAgentAccessTokenID != nil {
+		return fmt.Errorf("legacy agent access token context is not supported")
+	}
+	*a = Auth(decoded.plainAuth)
 	return nil
 }
 
@@ -253,14 +351,14 @@ func (c Context) Encode() ([]byte, error) {
 
 func DecodeContext(encoded []byte) (Context, error) {
 	var payload encodedContext
-	if err := json.Unmarshal(encoded, &payload); err != nil {
-		return Context{}, fmt.Errorf("unmarshal execution context: %w", err)
+	if decodeErr := json.Unmarshal(encoded, &payload); decodeErr != nil {
+		return Context{}, fmt.Errorf("unmarshal execution context: %w", decodeErr)
 	}
 	if payload.Version != encodingVersion {
 		return Context{}, fmt.Errorf("unsupported execution context version: %d", payload.Version)
 	}
-	if err := payload.Context.validate(); err != nil {
-		return Context{}, err
+	if validateErr := payload.Context.validate(); validateErr != nil {
+		return Context{}, validateErr
 	}
 	return payload.Context, nil
 }

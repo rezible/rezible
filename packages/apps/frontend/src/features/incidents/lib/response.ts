@@ -1,11 +1,11 @@
 import type { IncidentAttributes, IncidentMilestone } from "$lib/api";
 
-export type ResponseAction = "mitigated" | "mitigationFailed" | "resolve";
+export type ResponseAction = "mitigated" | "mitigationFailed" | "resolve" | "reopen";
 
 /**
  * The response actions an incident offers. A started incident can be mitigated or resolved; a mitigated one
- * can return to started, when its mitigation failed, or be resolved. Resolved is final. Nothing is offered
- * while incident management is off.
+ * can return to started, when its mitigation failed, or be resolved. A resolved one can be reopened by a new
+ * impact; its review stays as it is. Nothing is offered while incident management is off.
  */
 export function responseActions(
 	state: IncidentAttributes["responseState"],
@@ -20,8 +20,19 @@ export function responseActions(
 		case "mitigated":
 			return ["mitigationFailed", "resolve"];
 		case "resolved":
-			return [];
+			return ["reopen"];
 	}
+}
+
+/** When the incident was last resolved, if it was. */
+export function latestResolution(milestones: IncidentMilestone[]): string | undefined {
+	return orderedMilestones(milestones).findLast((milestone) => milestone.attributes.kind === "resolution")
+		?.attributes.timestamp;
+}
+
+/** Only an impact after the latest resolution reopens the incident. */
+export function reopensAfter(timestamp: string, resolvedAt: string): boolean {
+	return Date.parse(timestamp) > Date.parse(resolvedAt);
 }
 
 /** Milestones oldest first. Equal times are ordered by ID. */

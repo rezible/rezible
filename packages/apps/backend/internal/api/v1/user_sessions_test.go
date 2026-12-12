@@ -29,26 +29,26 @@ func (s *UserSessionsHandlerSuite) TestSessionReportsItsOwnRole() {
 	s.Require().NoError(orgsErr)
 	users, usersErr := db.NewUserService(tdb, orgs)
 	s.Require().NoError(usersErr)
-	sessions, sessionsErr := db.NewAuthSessionService(tdb, orgs, users)
+	sessions, sessionsErr := db.NewAuthSessionService(tdb, orgs, users, test.NewClock(time.Now()), "https://app.test/api/mcp")
 	s.Require().NoError(sessionsErr)
 
 	signIn := func(role user.Role) *ent.UserAuthSession {
-		sess, err := sessions.CreateFromUserAuthResponse(s.T().Context(), &rez.UserAuthProviderSession{
+		sess, createErr := sessions.CreateFromUserAuthResponse(s.T().Context(), &rez.UserAuthProviderSession{
 			User:      ent.User{Email: "person@example.com", Name: "Person", AuthProviderID: "person"},
 			Org:       ent.Organization{Name: "Org", AuthProviderID: "org"},
 			Role:      role,
 			ExpiresAt: time.Now().Add(time.Hour),
 		})
-		s.Require().NoError(err)
+		s.Require().NoError(createErr)
 		return sess
 	}
 	adminSession := signIn(user.RoleAdmin)
 	memberSession := signIn(user.RoleMember)
 
-	sessionsHandler := newUserSessionsHandler(&baseHandler{users: users}, orgs, nil)
+	sessionsHandler := newUserSessionsHandler(&baseHandler{users: users}, orgs, nil, nil)
 	sessionRole := func(sess *ent.UserAuthSession) user.Role {
-		resp, err := sessionsHandler.GetUserSession(execution.NewUserContext(s.T().Context(), sess), &oapi.GetUserSessionRequest{})
-		s.Require().NoError(err)
+		resp, getErr := sessionsHandler.GetUserSession(execution.NewUserContext(s.T().Context(), sess), &oapi.GetUserSessionRequest{})
+		s.Require().NoError(getErr)
 		return resp.Body.Data.OrganizationRole
 	}
 	s.Equal(user.RoleAdmin, sessionRole(adminSession))

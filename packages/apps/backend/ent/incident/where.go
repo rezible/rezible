@@ -142,6 +142,11 @@ func DeclaredByID(v uuid.UUID) predicate.Incident {
 	return predicate.Incident(sql.FieldEQ(FieldDeclaredByID, v))
 }
 
+// SystemAnalysisID applies equality check predicate on the "system_analysis_id" field. It's identical to SystemAnalysisIDEQ.
+func SystemAnalysisID(v uuid.UUID) predicate.Incident {
+	return predicate.Incident(sql.FieldEQ(FieldSystemAnalysisID, v))
+}
+
 // TenantIDEQ applies the EQ predicate on the "tenant_id" field.
 func TenantIDEQ(v int) predicate.Incident {
 	return predicate.Incident(sql.FieldEQ(FieldTenantID, v))
@@ -1047,6 +1052,26 @@ func DeclaredByIDNotNil() predicate.Incident {
 	return predicate.Incident(sql.FieldNotNull(FieldDeclaredByID))
 }
 
+// SystemAnalysisIDEQ applies the EQ predicate on the "system_analysis_id" field.
+func SystemAnalysisIDEQ(v uuid.UUID) predicate.Incident {
+	return predicate.Incident(sql.FieldEQ(FieldSystemAnalysisID, v))
+}
+
+// SystemAnalysisIDNEQ applies the NEQ predicate on the "system_analysis_id" field.
+func SystemAnalysisIDNEQ(v uuid.UUID) predicate.Incident {
+	return predicate.Incident(sql.FieldNEQ(FieldSystemAnalysisID, v))
+}
+
+// SystemAnalysisIDIn applies the In predicate on the "system_analysis_id" field.
+func SystemAnalysisIDIn(vs ...uuid.UUID) predicate.Incident {
+	return predicate.Incident(sql.FieldIn(FieldSystemAnalysisID, vs...))
+}
+
+// SystemAnalysisIDNotIn applies the NotIn predicate on the "system_analysis_id" field.
+func SystemAnalysisIDNotIn(vs ...uuid.UUID) predicate.Incident {
+	return predicate.Incident(sql.FieldNotIn(FieldSystemAnalysisID, vs...))
+}
+
 // HasTenant applies the HasEdge predicate on the "tenant" edge.
 func HasTenant() predicate.Incident {
 	return predicate.Incident(func(s *sql.Selector) {
@@ -1155,6 +1180,64 @@ func HasDeclaredByWith(preds ...predicate.User) predicate.Incident {
 		schemaConfig := internal.SchemaConfigFromContext(s.Context())
 		step.To.Schema = schemaConfig.User
 		step.Edge.Schema = schemaConfig.Incident
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasSystemAnalysis applies the HasEdge predicate on the "system_analysis" edge.
+func HasSystemAnalysis() predicate.Incident {
+	return predicate.Incident(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, true, SystemAnalysisTable, SystemAnalysisColumn),
+		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.SystemAnalysis
+		step.Edge.Schema = schemaConfig.Incident
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasSystemAnalysisWith applies the HasEdge predicate on the "system_analysis" edge with a given conditions (other predicates).
+func HasSystemAnalysisWith(preds ...predicate.SystemAnalysis) predicate.Incident {
+	return predicate.Incident(func(s *sql.Selector) {
+		step := newSystemAnalysisStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.SystemAnalysis
+		step.Edge.Schema = schemaConfig.Incident
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasChanges applies the HasEdge predicate on the "changes" edge.
+func HasChanges() predicate.Incident {
+	return predicate.Incident(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, ChangesTable, ChangesColumn),
+		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.IncidentChange
+		step.Edge.Schema = schemaConfig.IncidentChange
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasChangesWith applies the HasEdge predicate on the "changes" edge with a given conditions (other predicates).
+func HasChangesWith(preds ...predicate.IncidentChange) predicate.Incident {
+	return predicate.Incident(func(s *sql.Selector) {
+		step := newChangesStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.IncidentChange
+		step.Edge.Schema = schemaConfig.IncidentChange
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
 				p(s)

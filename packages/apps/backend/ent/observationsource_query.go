@@ -15,6 +15,7 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/alertdefinition"
+	"github.com/rezible/rezible/ent/autowatchdefinition"
 	"github.com/rezible/rezible/ent/internal"
 	"github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/predicate"
@@ -25,14 +26,15 @@ import (
 // ObservationSourceQuery is the builder for querying ObservationSource entities.
 type ObservationSourceQuery struct {
 	config
-	ctx                    *QueryContext
-	order                  []observationsource.OrderOption
-	inters                 []Interceptor
-	predicates             []predicate.ObservationSource
-	withTenant             *TenantQuery
-	withAttentionSetByUser *UserQuery
-	withAlertDefinition    *AlertDefinitionQuery
-	modifiers              []func(*sql.Selector)
+	ctx                     *QueryContext
+	order                   []observationsource.OrderOption
+	inters                  []Interceptor
+	predicates              []predicate.ObservationSource
+	withTenant              *TenantQuery
+	withAttentionSetByUser  *UserQuery
+	withAlertDefinition     *AlertDefinitionQuery
+	withAutoWatchDefinition *AutoWatchDefinitionQuery
+	modifiers               []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
 	path func(context.Context) (*sql.Selector, error)
@@ -137,6 +139,31 @@ func (_q *ObservationSourceQuery) QueryAlertDefinition() *AlertDefinitionQuery {
 		)
 		schemaConfig := _q.schemaConfig
 		step.To.Schema = schemaConfig.AlertDefinition
+		step.Edge.Schema = schemaConfig.ObservationSource
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryAutoWatchDefinition chains the current query on the "auto_watch_definition" edge.
+func (_q *ObservationSourceQuery) QueryAutoWatchDefinition() *AutoWatchDefinitionQuery {
+	query := (&AutoWatchDefinitionClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(observationsource.Table, observationsource.FieldID, selector),
+			sqlgraph.To(autowatchdefinition.Table, autowatchdefinition.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, true, observationsource.AutoWatchDefinitionTable, observationsource.AutoWatchDefinitionColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.AutoWatchDefinition
 		step.Edge.Schema = schemaConfig.ObservationSource
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -331,14 +358,15 @@ func (_q *ObservationSourceQuery) Clone() *ObservationSourceQuery {
 		return nil
 	}
 	return &ObservationSourceQuery{
-		config:                 _q.config,
-		ctx:                    _q.ctx.Clone(),
-		order:                  append([]observationsource.OrderOption{}, _q.order...),
-		inters:                 append([]Interceptor{}, _q.inters...),
-		predicates:             append([]predicate.ObservationSource{}, _q.predicates...),
-		withTenant:             _q.withTenant.Clone(),
-		withAttentionSetByUser: _q.withAttentionSetByUser.Clone(),
-		withAlertDefinition:    _q.withAlertDefinition.Clone(),
+		config:                  _q.config,
+		ctx:                     _q.ctx.Clone(),
+		order:                   append([]observationsource.OrderOption{}, _q.order...),
+		inters:                  append([]Interceptor{}, _q.inters...),
+		predicates:              append([]predicate.ObservationSource{}, _q.predicates...),
+		withTenant:              _q.withTenant.Clone(),
+		withAttentionSetByUser:  _q.withAttentionSetByUser.Clone(),
+		withAlertDefinition:     _q.withAlertDefinition.Clone(),
+		withAutoWatchDefinition: _q.withAutoWatchDefinition.Clone(),
 		// clone intermediate query.
 		sql:       _q.sql.Clone(),
 		path:      _q.path,
@@ -376,6 +404,17 @@ func (_q *ObservationSourceQuery) WithAlertDefinition(opts ...func(*AlertDefinit
 		opt(query)
 	}
 	_q.withAlertDefinition = query
+	return _q
+}
+
+// WithAutoWatchDefinition tells the query-builder to eager-load the nodes that are connected to
+// the "auto_watch_definition" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *ObservationSourceQuery) WithAutoWatchDefinition(opts ...func(*AutoWatchDefinitionQuery)) *ObservationSourceQuery {
+	query := (&AutoWatchDefinitionClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withAutoWatchDefinition = query
 	return _q
 }
 
@@ -463,10 +502,11 @@ func (_q *ObservationSourceQuery) sqlAll(ctx context.Context, hooks ...queryHook
 	var (
 		nodes       = []*ObservationSource{}
 		_spec       = _q.querySpec()
-		loadedTypes = [3]bool{
+		loadedTypes = [4]bool{
 			_q.withTenant != nil,
 			_q.withAttentionSetByUser != nil,
 			_q.withAlertDefinition != nil,
+			_q.withAutoWatchDefinition != nil,
 		}
 	)
 	_spec.ScanValues = func(columns []string) ([]any, error) {
@@ -507,6 +547,12 @@ func (_q *ObservationSourceQuery) sqlAll(ctx context.Context, hooks ...queryHook
 	if query := _q.withAlertDefinition; query != nil {
 		if err := _q.loadAlertDefinition(ctx, query, nodes, nil,
 			func(n *ObservationSource, e *AlertDefinition) { n.Edges.AlertDefinition = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withAutoWatchDefinition; query != nil {
+		if err := _q.loadAutoWatchDefinition(ctx, query, nodes, nil,
+			func(n *ObservationSource, e *AutoWatchDefinition) { n.Edges.AutoWatchDefinition = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -606,6 +652,38 @@ func (_q *ObservationSourceQuery) loadAlertDefinition(ctx context.Context, query
 	}
 	return nil
 }
+func (_q *ObservationSourceQuery) loadAutoWatchDefinition(ctx context.Context, query *AutoWatchDefinitionQuery, nodes []*ObservationSource, init func(*ObservationSource), assign func(*ObservationSource, *AutoWatchDefinition)) error {
+	ids := make([]uuid.UUID, 0, len(nodes))
+	nodeids := make(map[uuid.UUID][]*ObservationSource)
+	for i := range nodes {
+		if nodes[i].AutoWatchDefinitionID == nil {
+			continue
+		}
+		fk := *nodes[i].AutoWatchDefinitionID
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(autowatchdefinition.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "auto_watch_definition_id" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
 
 func (_q *ObservationSourceQuery) sqlCount(ctx context.Context) (int, error) {
 	_spec := _q.querySpec()
@@ -645,6 +723,9 @@ func (_q *ObservationSourceQuery) querySpec() *sqlgraph.QuerySpec {
 		}
 		if _q.withAlertDefinition != nil {
 			_spec.Node.AddColumnOnce(observationsource.FieldAlertDefinitionID)
+		}
+		if _q.withAutoWatchDefinition != nil {
+			_spec.Node.AddColumnOnce(observationsource.FieldAutoWatchDefinitionID)
 		}
 	}
 	if ps := _q.predicates; len(ps) > 0 {

@@ -137,14 +137,14 @@ func (s *ProviderEventIngester) ProjectNormalizedEvent(ctx context.Context, even
 		return nil
 	}
 
-	projectEventFn := func(ctx context.Context, ev *ent.NormalizedEvent) (projectedEntities []rez.ProjectedEntityRef, err error) {
+	projectEventFn := func(ctx context.Context, ev *ent.NormalizedEvent) (projectedEntities []rez.ProjectedEntityRef, projectErr error) {
 		defer func() {
 			if v := recover(); v != nil {
-				err = fmt.Errorf("projector panic: %v", v)
+				projectErr = fmt.Errorf("projector panic: %v", v)
 			}
 		}()
-		projectedEntities, err = projectorFunc(ctx, ev)
-		return projectedEntities, err
+		projectedEntities, projectErr = projectorFunc(ctx, ev)
+		return projectedEntities, projectErr
 	}
 
 	skipped, projectionErr := ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) ([]schematypes.SkippedEvidenceRef, error) {

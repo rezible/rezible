@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"sync"
 
@@ -68,7 +67,7 @@ func (b *WorkflowBuilder) DefineWorkflow[I, O any](name string, run func(context
 	return &Workflow[I, O]{flow: flow}, nil
 }
 
-func (b *WorkflowBuilder) DefinePromptWorkflow[I rez.ValidatingInput, O any](def rezai.AiPromptWorkflowDefinition[I, O]) (*Workflow[I, O], error) {
+func (b *WorkflowBuilder) DefinePromptWorkflow[I rez.AiInput, O any](def rezai.AiPromptWorkflowDefinition[I, O]) (*Workflow[I, O], error) {
 	if strings.TrimSpace(def.Name) == "" {
 		return nil, fmt.Errorf("workflow definition name is required")
 	}
@@ -86,7 +85,7 @@ func (b *WorkflowBuilder) DefinePromptWorkflow[I rez.ValidatingInput, O any](def
 			return output, rezai.ErrNoModel
 		}
 
-		generated, response, generateErr := gk.GenerateData[O](ctx, b.runtime.gk, b.buildPromptWorkflowOpts(def, model, input)...)
+		generated, _, generateErr := gk.GenerateData[O](ctx, b.runtime.gk, b.buildPromptWorkflowOpts(def, model, input)...)
 		if errors.Is(generateErr, status.ErrInvalidOutput) {
 			return output, fmt.Errorf("%w: %w", rezai.ErrWorkflowInvalidOutput, generateErr)
 		}
@@ -96,14 +95,11 @@ func (b *WorkflowBuilder) DefinePromptWorkflow[I rez.ValidatingInput, O any](def
 		if generated == nil {
 			return output, fmt.Errorf("workflow generated nil output")
 		}
-		if response != nil {
-			slog.Debug("model generate response", "resp", response)
-		}
 		return *generated, nil
 	})
 }
 
-func (b *WorkflowBuilder) buildPromptWorkflowOpts[I rez.ValidatingInput, O any](def rezai.AiPromptWorkflowDefinition[I, O], model string, input I) []gkai.GenerateOption {
+func (b *WorkflowBuilder) buildPromptWorkflowOpts[I rez.AiInput, O any](def rezai.AiPromptWorkflowDefinition[I, O], model string, input I) []gkai.GenerateOption {
 	opts := []gkai.GenerateOption{gkai.WithModelName(model)}
 	if def.SystemPrompt != "" {
 		opts = append(opts, gkai.WithSystem(def.SystemPrompt))

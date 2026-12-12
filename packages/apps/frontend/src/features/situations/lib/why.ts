@@ -10,6 +10,7 @@ type ReasonKey = SituationReason["reason"];
 
 const reasonOrder: { key: ReasonKey; label: string }[] = [
 	{ key: "linked_incident", label: "Linked incident" },
+	{ key: "watch_finding", label: "Watch" },
 	{ key: "breadth", label: "Breadth" },
 	{ key: "novelty", label: "Novelty" },
 	{ key: "persistence", label: "Persistence" },
@@ -210,15 +211,23 @@ function decisionVerdict(decision: SituationJudgment["decision"]) {
 	return holdVerdict;
 }
 
+// Reasons added after judgments were already recorded; a judgment from before one is shown without it.
+const laterReasons = new Set<ReasonKey>(["watch_finding"]);
+
 function whyReasons(judgment: SituationJudgment): WhyReason[] {
 	const cited = new Set(judgment.citedReasons);
-	return reasonOrder.map(({ key, label }) => {
+	const reasons: WhyReason[] = [];
+	for (const { key, label } of reasonOrder) {
 		const stored = judgment.reasons.find((reason) => reason.reason === key);
 		if (!stored) {
-			return { key, label, met: false, cited: false, detail: "Not recorded." };
+			if (!laterReasons.has(key)) {
+				reasons.push({ key, label, met: false, cited: false, detail: "Not recorded." });
+			}
+			continue;
 		}
-		return { key, label, met: stored.met, cited: cited.has(key), detail: stored.detail };
-	});
+		reasons.push({ key, label, met: stored.met, cited: cited.has(key), detail: stored.detail });
+	}
+	return reasons;
 }
 
 function assessedBy(judge: string) {

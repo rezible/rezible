@@ -60,6 +60,8 @@ func (SystemAnalysis) Edges() []ent.Edge {
 		edge.From("discussion_threads", DiscussionThread.Type).Ref("analysis"),
 
 		edge.To("investigation", Investigation.Type).Unique(),
+		edge.To("situation", Situation.Type).Unique(),
+		edge.To("incident", Incident.Type).Unique(),
 	}
 }
 
@@ -226,6 +228,38 @@ func (SystemAnalysisEntry) Fields() []ent.Field {
 			Optional().
 			SchemaType(schemaTypeJsonB).
 			Comment("Structured workflow-specific details that should not become core graph schema."),
+		// The intervention details of an action entry: what was done, who recorded it, and whether it was meant to
+		// remedy the situation. Set together, and only on actions with an occurrence time.
+		field.Enum("action_kind").
+			Values("rollback", "deploy", "config", "manual", "other").
+			Optional().
+			Nillable(),
+		field.Enum("action_origin").
+			Values("observed", "human").
+			Optional().
+			Nillable().
+			Immutable().
+			Comment("observed: a deployment captured during the situation; human: a responder recorded it"),
+		field.Enum("remedial_intent").
+			Values("none", "revert", "human_stated").
+			Optional().
+			Nillable().
+			Comment("revert: its deployment reverts another; human_stated: a responder recorded it as a fix"),
+		field.UUID("change_point_id", uuid.UUID{}).
+			Optional().
+			Nillable().
+			Immutable().
+			Comment("The deployment an observed action is; one action entry per change point in a tenant"),
+	}
+}
+
+func (SystemAnalysisEntry) Annotations() []entschema.Annotation {
+	return []entschema.Annotation{
+		entsql.Annotation{Checks: map[string]string{
+			"system_analysis_entry_action_details": "(action_kind IS NULL AND action_origin IS NULL AND remedial_intent IS NULL AND change_point_id IS NULL) OR " +
+				"(kind = 'action' AND action_kind IS NOT NULL AND action_origin IS NOT NULL AND remedial_intent IS NOT NULL AND occurred_at IS NOT NULL)",
+			"system_analysis_entry_observed_action_change_point": "(action_origin IS DISTINCT FROM 'observed') OR change_point_id IS NOT NULL",
+		}},
 	}
 }
 
@@ -246,12 +280,18 @@ func (SystemAnalysisEntry) Edges() []ent.Edge {
 			Ref("origin_entry"),
 		edge.From("reviews", Review.Type).
 			Ref("analysis_entry"),
+		edge.To("change_point", ChangePoint.Type).
+			Unique().
+			Immutable().
+			Field("change_point_id").
+			Annotations(entsql.OnDelete(entsql.Cascade)),
 	}
 }
 
 func (SystemAnalysisEntry) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("tenant_id", "analysis_id", "reference").Unique(),
+		index.Fields("tenant_id", "change_point_id").Unique(),
 		index.Fields("tenant_id", "analysis_id", "kind"),
 		index.Fields("tenant_id", "analysis_id", "sequence"),
 	}

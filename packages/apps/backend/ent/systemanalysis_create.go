@@ -14,8 +14,10 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/discussionthread"
+	"github.com/rezible/rezible/ent/incident"
 	"github.com/rezible/rezible/ent/investigation"
 	"github.com/rezible/rezible/ent/knowledgeentity"
+	"github.com/rezible/rezible/ent/situation"
 	"github.com/rezible/rezible/ent/systemanalysis"
 	"github.com/rezible/rezible/ent/systemanalysisentity"
 	"github.com/rezible/rezible/ent/systemanalysisentry"
@@ -213,6 +215,44 @@ func (_c *SystemAnalysisCreate) SetNillableInvestigationID(id *uuid.UUID) *Syste
 // SetInvestigation sets the "investigation" edge to the Investigation entity.
 func (_c *SystemAnalysisCreate) SetInvestigation(v *Investigation) *SystemAnalysisCreate {
 	return _c.SetInvestigationID(v.ID)
+}
+
+// SetSituationID sets the "situation" edge to the Situation entity by ID.
+func (_c *SystemAnalysisCreate) SetSituationID(id uuid.UUID) *SystemAnalysisCreate {
+	_c.mutation.SetSituationID(id)
+	return _c
+}
+
+// SetNillableSituationID sets the "situation" edge to the Situation entity by ID if the given value is not nil.
+func (_c *SystemAnalysisCreate) SetNillableSituationID(id *uuid.UUID) *SystemAnalysisCreate {
+	if id != nil {
+		_c = _c.SetSituationID(*id)
+	}
+	return _c
+}
+
+// SetSituation sets the "situation" edge to the Situation entity.
+func (_c *SystemAnalysisCreate) SetSituation(v *Situation) *SystemAnalysisCreate {
+	return _c.SetSituationID(v.ID)
+}
+
+// SetIncidentID sets the "incident" edge to the Incident entity by ID.
+func (_c *SystemAnalysisCreate) SetIncidentID(id uuid.UUID) *SystemAnalysisCreate {
+	_c.mutation.SetIncidentID(id)
+	return _c
+}
+
+// SetNillableIncidentID sets the "incident" edge to the Incident entity by ID if the given value is not nil.
+func (_c *SystemAnalysisCreate) SetNillableIncidentID(id *uuid.UUID) *SystemAnalysisCreate {
+	if id != nil {
+		_c = _c.SetIncidentID(*id)
+	}
+	return _c
+}
+
+// SetIncident sets the "incident" edge to the Incident entity.
+func (_c *SystemAnalysisCreate) SetIncident(v *Incident) *SystemAnalysisCreate {
+	return _c.SetIncidentID(v.ID)
 }
 
 // Mutation returns the SystemAnalysisMutation object of the builder.
@@ -473,6 +513,40 @@ func (_c *SystemAnalysisCreate) createSpec() (*SystemAnalysis, *sqlgraph.CreateS
 			},
 		}
 		edge.Schema = _c.schemaConfig.Investigation
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.SituationIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   systemanalysis.SituationTable,
+			Columns: []string{systemanalysis.SituationColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(situation.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.Situation
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.IncidentIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   systemanalysis.IncidentTable,
+			Columns: []string{systemanalysis.IncidentColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(incident.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.Incident
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}

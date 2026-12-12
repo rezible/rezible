@@ -4,6 +4,7 @@
 	import type { SystemViewParam } from "$params/systemView";
 	import SystemMapView from "./map";
 	import CatalogueScreen from "./catalogue/CatalogueScreen.svelte";
+	import ChangesScreen from "./changes/ChangesScreen.svelte";
 	import SavedViewsScreen from "./saved-views/SavedViewsScreen.svelte";
 	import { initSystemViewController } from "./controller.svelte";
 
@@ -20,6 +21,7 @@
 	entries={[
 		{ label: "Map", params: {}, component: SystemMapView },
 		{ label: "Catalogue", params: { view: "catalogue" }, component: CatalogueScreen },
+		{ label: "Changes", params: { view: "changes" }, component: ChangesScreen },
 		{ label: "Saved Views", params: { view: "saved-views" }, component: SavedViewsScreen },
 	]}
 />

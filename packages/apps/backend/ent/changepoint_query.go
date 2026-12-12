@@ -15,8 +15,10 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
+	"github.com/rezible/rezible/ent/changelink"
 	"github.com/rezible/rezible/ent/changepoint"
 	"github.com/rezible/rezible/ent/changepointinvolvement"
+	"github.com/rezible/rezible/ent/deploymentchangedetails"
 	"github.com/rezible/rezible/ent/environment"
 	"github.com/rezible/rezible/ent/environmentsegment"
 	"github.com/rezible/rezible/ent/internal"
@@ -37,6 +39,8 @@ type ChangePointQuery struct {
 	withInvolvement        *ChangePointInvolvementQuery
 	withEnvironment        *EnvironmentQuery
 	withEnvironmentSegment *EnvironmentSegmentQuery
+	withDeploymentDetails  *DeploymentChangeDetailsQuery
+	withChangeLinks        *ChangeLinkQuery
 	modifiers              []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
@@ -193,6 +197,56 @@ func (_q *ChangePointQuery) QueryEnvironmentSegment() *EnvironmentSegmentQuery {
 		schemaConfig := _q.schemaConfig
 		step.To.Schema = schemaConfig.EnvironmentSegment
 		step.Edge.Schema = schemaConfig.ChangePoint
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryDeploymentDetails chains the current query on the "deployment_details" edge.
+func (_q *ChangePointQuery) QueryDeploymentDetails() *DeploymentChangeDetailsQuery {
+	query := (&DeploymentChangeDetailsClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(changepoint.Table, changepoint.FieldID, selector),
+			sqlgraph.To(deploymentchangedetails.Table, deploymentchangedetails.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, false, changepoint.DeploymentDetailsTable, changepoint.DeploymentDetailsColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.DeploymentChangeDetails
+		step.Edge.Schema = schemaConfig.DeploymentChangeDetails
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryChangeLinks chains the current query on the "change_links" edge.
+func (_q *ChangePointQuery) QueryChangeLinks() *ChangeLinkQuery {
+	query := (&ChangeLinkClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(changepoint.Table, changepoint.FieldID, selector),
+			sqlgraph.To(changelink.Table, changelink.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, changepoint.ChangeLinksTable, changepoint.ChangeLinksColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.ChangeLink
+		step.Edge.Schema = schemaConfig.ChangeLink
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
 	}
@@ -396,6 +450,8 @@ func (_q *ChangePointQuery) Clone() *ChangePointQuery {
 		withInvolvement:        _q.withInvolvement.Clone(),
 		withEnvironment:        _q.withEnvironment.Clone(),
 		withEnvironmentSegment: _q.withEnvironmentSegment.Clone(),
+		withDeploymentDetails:  _q.withDeploymentDetails.Clone(),
+		withChangeLinks:        _q.withChangeLinks.Clone(),
 		// clone intermediate query.
 		sql:       _q.sql.Clone(),
 		path:      _q.path,
@@ -455,6 +511,28 @@ func (_q *ChangePointQuery) WithEnvironmentSegment(opts ...func(*EnvironmentSegm
 		opt(query)
 	}
 	_q.withEnvironmentSegment = query
+	return _q
+}
+
+// WithDeploymentDetails tells the query-builder to eager-load the nodes that are connected to
+// the "deployment_details" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *ChangePointQuery) WithDeploymentDetails(opts ...func(*DeploymentChangeDetailsQuery)) *ChangePointQuery {
+	query := (&DeploymentChangeDetailsClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withDeploymentDetails = query
+	return _q
+}
+
+// WithChangeLinks tells the query-builder to eager-load the nodes that are connected to
+// the "change_links" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *ChangePointQuery) WithChangeLinks(opts ...func(*ChangeLinkQuery)) *ChangePointQuery {
+	query := (&ChangeLinkClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withChangeLinks = query
 	return _q
 }
 
@@ -542,12 +620,14 @@ func (_q *ChangePointQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*
 	var (
 		nodes       = []*ChangePoint{}
 		_spec       = _q.querySpec()
-		loadedTypes = [5]bool{
+		loadedTypes = [7]bool{
 			_q.withTenant != nil,
 			_q.withLatestEvent != nil,
 			_q.withInvolvement != nil,
 			_q.withEnvironment != nil,
 			_q.withEnvironmentSegment != nil,
+			_q.withDeploymentDetails != nil,
+			_q.withChangeLinks != nil,
 		}
 	)
 	_spec.ScanValues = func(columns []string) ([]any, error) {
@@ -601,6 +681,19 @@ func (_q *ChangePointQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*
 	if query := _q.withEnvironmentSegment; query != nil {
 		if err := _q.loadEnvironmentSegment(ctx, query, nodes, nil,
 			func(n *ChangePoint, e *EnvironmentSegment) { n.Edges.EnvironmentSegment = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withDeploymentDetails; query != nil {
+		if err := _q.loadDeploymentDetails(ctx, query, nodes, nil,
+			func(n *ChangePoint, e *DeploymentChangeDetails) { n.Edges.DeploymentDetails = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withChangeLinks; query != nil {
+		if err := _q.loadChangeLinks(ctx, query, nodes,
+			func(n *ChangePoint) { n.Edges.ChangeLinks = []*ChangeLink{} },
+			func(n *ChangePoint, e *ChangeLink) { n.Edges.ChangeLinks = append(n.Edges.ChangeLinks, e) }); err != nil {
 			return nil, err
 		}
 	}
@@ -699,10 +792,7 @@ func (_q *ChangePointQuery) loadEnvironment(ctx context.Context, query *Environm
 	ids := make([]uuid.UUID, 0, len(nodes))
 	nodeids := make(map[uuid.UUID][]*ChangePoint)
 	for i := range nodes {
-		if nodes[i].EnvironmentID == nil {
-			continue
-		}
-		fk := *nodes[i].EnvironmentID
+		fk := nodes[i].EnvironmentID
 		if _, ok := nodeids[fk]; !ok {
 			ids = append(ids, fk)
 		}
@@ -756,6 +846,63 @@ func (_q *ChangePointQuery) loadEnvironmentSegment(ctx context.Context, query *E
 		for i := range nodes {
 			assign(nodes[i], n)
 		}
+	}
+	return nil
+}
+func (_q *ChangePointQuery) loadDeploymentDetails(ctx context.Context, query *DeploymentChangeDetailsQuery, nodes []*ChangePoint, init func(*ChangePoint), assign func(*ChangePoint, *DeploymentChangeDetails)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*ChangePoint)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(deploymentchangedetails.FieldChangePointID)
+	}
+	query.Where(predicate.DeploymentChangeDetails(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(changepoint.DeploymentDetailsColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.ChangePointID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "change_point_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *ChangePointQuery) loadChangeLinks(ctx context.Context, query *ChangeLinkQuery, nodes []*ChangePoint, init func(*ChangePoint), assign func(*ChangePoint, *ChangeLink)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*ChangePoint)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(changelink.FieldChangePointID)
+	}
+	query.Where(predicate.ChangeLink(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(changepoint.ChangeLinksColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.ChangePointID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "change_point_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
 	}
 	return nil
 }

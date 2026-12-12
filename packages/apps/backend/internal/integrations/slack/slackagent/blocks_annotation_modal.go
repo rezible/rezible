@@ -35,8 +35,10 @@ func (a *App) makeAnnotationModalView(ctx context.Context, meta *annotationModal
 		ea.CreatorID(userId))
 
 	curr, currErr := a.events.QueryAnnotation(ctx, lookupAnno)
-	if currErr != nil && !ent.IsNotFound(currErr) {
-		return nil, fmt.Errorf("failed to lookup existing event annotation: %w", currErr)
+	if currErr != nil {
+		if !ent.IsNotFound(currErr) {
+			return nil, fmt.Errorf("failed to lookup existing event annotation: %w", currErr)
+		}
 	}
 	if curr != nil {
 		meta.AnnotationId = curr.ID

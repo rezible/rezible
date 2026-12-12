@@ -19,6 +19,7 @@ import {
 	deleteIncidentRoleAssignmentMutation,
 	errorDisplay,
 	getIncidentMetadataOptions,
+	getIncidentBriefQueryKey,
 	getIncidentQueryKey,
 	getSituationQueryKey,
 	linkIncidentSituationMutation,
@@ -39,7 +40,12 @@ import {
 	UpdateIncidentFormSchema,
 	type IncidentDetailsFormState,
 } from "$features/incidents/components/create-incident-dialog/form";
-import { responseActions, type ResponseAction } from "$features/incidents/lib/response";
+import {
+	latestResolution,
+	reopensAfter,
+	responseActions,
+	type ResponseAction,
+} from "$features/incidents/lib/response";
 
 import { useIncidentView } from "./controller.svelte";
 
@@ -67,6 +73,8 @@ export type MilestoneDialogState = {
 	initialTime: string;
 	description: string;
 	placeholder: string;
+	/** Reopening: the latest resolution, which the new impact must follow. */
+	reopens?: { resolvedAt: string; minTime: string };
 };
 
 export type RoleHolder = { assignmentId: string; userId: string; name: string };
@@ -114,6 +122,7 @@ export class IncidentResponseController {
 
 	milestoneDialog = $state<MilestoneDialogState>();
 	milestoneError = $state<ApiError>();
+	milestoneTimeError = $state<string>();
 
 	detailsOpen = $state(false);
 	detailsForm = $state<IncidentDetailsFormState>(getEmptyDetailsForm());
@@ -206,6 +215,18 @@ export class IncidentResponseController {
 			case "resolve":
 				this.openMilestoneDialog({ title: "Resolve incident?", kind: "resolution", placeholder: "" });
 				break;
+			case "reopen": {
+				const resolvedAt = latestResolution(this.attributes?.milestones ?? []);
+				this.openMilestoneDialog({
+					title: "Reopen incident",
+					kind: "impact",
+					placeholder: "What is still happening?",
+				});
+				if (this.milestoneDialog && resolvedAt) {
+					this.milestoneDialog.reopens = { resolvedAt, minTime: localTime(resolvedAt) };
+				}
+				break;
+			}
 		}
 	};
 
@@ -243,6 +264,7 @@ export class IncidentResponseController {
 	closeMilestoneDialog = () => {
 		this.milestoneDialog = undefined;
 		this.milestoneError = undefined;
+		this.milestoneTimeError = undefined;
 	};
 
 	saveMilestone = () => {
@@ -251,9 +273,15 @@ export class IncidentResponseController {
 			return;
 		}
 		this.milestoneError = undefined;
+		this.milestoneTimeError = undefined;
 		let timestamp: string | undefined;
 		if (dialog.time !== dialog.initialTime) {
 			timestamp = isoFromLocal(dialog.time);
+		}
+		// Unchanged, the impact is recorded now, which follows the resolution.
+		if (timestamp && dialog.reopens && !reopensAfter(timestamp, dialog.reopens.resolvedAt)) {
+			this.milestoneTimeError = "Reopening needs a time after the incident was resolved.";
+			return;
 		}
 		if (dialog.milestoneId) {
 			this.updateMilestoneMut.mutate({
@@ -355,6 +383,7 @@ export class IncidentResponseController {
 	}) {
 		const openedAt = localNow();
 		this.milestoneError = undefined;
+		this.milestoneTimeError = undefined;
 		this.milestoneDialog = {
 			title: options.title,
 			chooseKind: options.chooseKind ?? false,
@@ -371,10 +400,21 @@ export class IncidentResponseController {
 		await this.refreshIncident();
 	}
 
+	/** Refetches the incident and its brief, whose next checks follow its state, milestones and links. */
 	private async refreshIncident() {
-		await this.queryClient.invalidateQueries({
-			queryKey: getIncidentQueryKey({ path: { id: this.view.ref } }),
-		});
+		const refetches = [
+			this.queryClient.invalidateQueries({
+				queryKey: getIncidentQueryKey({ path: { id: this.view.ref } }),
+			}),
+		];
+		if (this.view.incidentId) {
+			refetches.push(
+				this.queryClient.invalidateQueries({
+					queryKey: getIncidentBriefQueryKey({ path: { id: this.view.incidentId } }),
+				})
+			);
+		}
+		await Promise.all(refetches);
 	}
 
 	private async refreshSituation() {

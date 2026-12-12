@@ -366,7 +366,7 @@ func AgentArtifactFromEnt(artifact *ent.AgentArtifact) (*AgentArtifact, error) {
 
 // AgentProviderReadFromEnt takes the range from the read when it is recorded, else from the read's input, which a
 // read that failed also has; the query and link from the read; and the integration from its edge.
-func AgentProviderReadFromEnt(read *ent.AgentProviderRead) AgentProviderRead {
+func AgentProviderReadFromEnt(read *ent.ProviderRead) AgentProviderRead {
 	attrs := AgentProviderReadAttributes{
 		ToolName:          read.ToolName,
 		Limits:            []string{},

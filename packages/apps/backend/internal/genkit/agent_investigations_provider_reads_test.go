@@ -17,6 +17,8 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	cl "github.com/rezible/rezible/ent/changelink"
+	dcd "github.com/rezible/rezible/ent/deploymentchangedetails"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	ksa "github.com/rezible/rezible/ent/knowledgesubjectalias"
 	"github.com/rezible/rezible/ent/predicate"
@@ -162,13 +164,13 @@ func (f *providerReadFixture) expectService(resourceRefs ...string) {
 }
 
 // expectRecorded records reads as started with the given used count, and collects their outcomes.
-func (f *providerReadFixture) expectRecorded(used int) (uuid.UUID, *[]rez.FinishAgentProviderReadParams) {
+func (f *providerReadFixture) expectRecorded(used int) (uuid.UUID, *[]rez.FinishProviderReadParams) {
 	readID := uuid.New()
 	f.h.providerReads.EXPECT().StartProviderRead(mock.Anything, mock.Anything).
-		Return(&ent.AgentProviderRead{ID: readID}, used, nil)
-	var finished []rez.FinishAgentProviderReadParams
+		Return(&ent.ProviderRead{ID: readID}, used, nil)
+	var finished []rez.FinishProviderReadParams
 	f.h.providerReads.EXPECT().FinishProviderRead(mock.Anything, mock.Anything).
-		RunAndReturn(func(_ context.Context, params rez.FinishAgentProviderReadParams) error {
+		RunAndReturn(func(_ context.Context, params rez.FinishProviderReadParams) error {
 			finished = append(finished, params)
 			return nil
 		})
@@ -367,12 +369,12 @@ func (s *AiRuntimeSuite) TestProviderReadsAreRecorded() {
 		f.expectService("checkout-api")
 		readID, finished := f.expectRecorded(4)
 		f.h.providerReads.EXPECT().StartProviderRead(mock.Anything, mock.Anything).Unset()
-		f.h.providerReads.EXPECT().StartProviderRead(mock.Anything, mock.MatchedBy(func(params rez.StartAgentProviderReadParams) bool {
+		f.h.providerReads.EXPECT().StartProviderRead(mock.Anything, mock.MatchedBy(func(params rez.StartProviderReadParams) bool {
 			return params.AgentTurnID == f.h.invocation.turnID &&
 				params.ToolName == rezai.CountLogsTool.Name() &&
-				params.SubjectEntityID == f.service.ID &&
+				params.SubjectEntityID != nil && *params.SubjectEntityID == f.service.ID &&
 				params.IntegrationID == f.reader.Integration().ID
-		})).Return(&ent.AgentProviderRead{ID: readID}, 4, nil)
+		})).Return(&ent.ProviderRead{ID: readID}, 4, nil)
 
 		input := rezai.CountLogsArgs{
 			Service:  f.service.ID.String(),
@@ -645,7 +647,13 @@ func (s *AiRuntimeSuite) TestListChanges() {
 		Involvement: &ent.ChangePointInvolvement{EvidenceID: uuid.New()},
 	}
 	euID, stagingEUID := uuid.New(), uuid.New()
-	change := rez.ChangePoint{ChangePoint: &ent.ChangePoint{ID: uuid.New()}, Involvement: &ent.ChangePointInvolvement{EvidenceID: uuid.New()}}
+	mergedAt := deployedAt.Add(-10 * time.Minute)
+	change := rez.LinkedMergedChange{
+		Proposal:             &ent.ChangeProposal{ID: uuid.New(), Title: "Shrink the payments pool", MergedAt: &mergedAt, Number: 7, Author: "alice"},
+		RepositoryEvidenceID: uuid.New(),
+		Link:                 cl.MatchMethodCompareRange,
+	}
+	coverage := dcd.LinkageCoveragePartialTruncated
 
 	serviceID := uuid.New()
 	service := &ent.KnowledgeEntity{ID: serviceID, Category: kne.CategoryContainer, Kind: "service"}
@@ -668,14 +676,8 @@ func (s *AiRuntimeSuite) TestListChanges() {
 		RepositoryEntityID:        &repositoryID,
 		RepositoryName:            "acme/checkout",
 		RepositorySeenByCodeForge: true,
-		MergedChanges: []rez.LinkedMergedChange{{
-			Change:   change,
-			Title:    "Shrink the payments pool",
-			MergedAt: deployedAt.Add(-10 * time.Minute),
-			Number:   7,
-			Author:   "alice",
-			Link:     rez.MergedChangeLinkMergeCommit,
-		}},
+		LinkageCoverage:           &coverage,
+		MergedChanges:             []rez.LinkedMergedChange{change},
 	}}}
 	listed.OtherEnvironments = []rez.ServiceDeployment{{
 		Deployment: stagingDeployment,
@@ -694,10 +696,10 @@ func (s *AiRuntimeSuite) TestListChanges() {
 	var result rezai.TextToolResult
 	s.runInvestigationToolResult(ctx, h, rezai.ListChangesTool.Name(), input, &result)
 
-	for _, ref := range []uuid.UUID{deployment.Involvement.EvidenceID, change.Involvement.EvidenceID} {
+	for _, ref := range []uuid.UUID{deployment.Involvement.EvidenceID, change.RepositoryEvidenceID} {
 		s.Contains(result.Text, ref.String())
 	}
-	for _, field := range []string{`environment_scope="Production · segment not stated" relation=may_overlap`, `environment_scope="Staging · EU / Cell 3" segment=` + stagingEUID.String() + ` relation=different`, "succeeded", "abc123", "v42", "https://ci.example.com/42", "acme/checkout", "merge_commit", "7", "Shrink the payments pool", "alice"} {
+	for _, field := range []string{`environment_scope="Production · segment not stated" relation=may_overlap`, `environment_scope="Staging · EU / Cell 3" segment=` + stagingEUID.String() + ` relation=different`, "succeeded", "abc123", "v42", "https://ci.example.com/42", "acme/checkout", "compare_range", "merged_change_coverage=partial_truncated", "7", "Shrink the payments pool", "alice"} {
 		s.Contains(result.Text, field)
 	}
 	// Not a provider read: the provider read service mock expects no calls.
@@ -1030,7 +1032,7 @@ func (s *AiRuntimeSuite) TestSignalMetricRanges() {
 				tc.setup(f)
 			}
 			f.expectAlert(f.reader)
-			f.h.providerReads.EXPECT().StartProviderRead(mock.Anything, mock.Anything).Return(&ent.AgentProviderRead{ID: uuid.New()}, 1, nil)
+			f.h.providerReads.EXPECT().StartProviderRead(mock.Anything, mock.Anything).Return(&ent.ProviderRead{ID: uuid.New()}, 1, nil)
 			f.h.providerReads.EXPECT().FinishProviderRead(mock.Anything, mock.Anything).Return(nil)
 			args := f.args("", "")
 			if tc.start != nil {
@@ -1101,7 +1103,7 @@ func (s *AiRuntimeSuite) TestSignalMetricRanges() {
 		f.metric.FinishedAt = &closedAt
 		f.h.situations.EXPECT().ReadObservationMetric(mock.Anything, rez.SituationObservationRef{AlertEpisodeID: f.episodeID}).Return(f.metric, nil).Times(2)
 		f.h.integrations.EXPECT().ListAllInstalled(mock.Anything).Return([]rez.InstalledIntegration{f.reader}, nil).Once()
-		f.h.providerReads.EXPECT().StartProviderRead(mock.Anything, mock.Anything).Return(&ent.AgentProviderRead{ID: uuid.New()}, 1, nil).Once()
+		f.h.providerReads.EXPECT().StartProviderRead(mock.Anything, mock.Anything).Return(&ent.ProviderRead{ID: uuid.New()}, 1, nil).Once()
 		f.h.providerReads.EXPECT().FinishProviderRead(mock.Anything, mock.Anything).Return(nil).Once()
 
 		var refused map[string]any
@@ -1134,11 +1136,11 @@ func (s *AiRuntimeSuite) TestSignalMetricRunsTheAlertExpression() {
 	f.expectAlert(f.reader)
 	readID, finished := (&providerReadFixture{h: f.h}).expectRecorded(3)
 	f.h.providerReads.EXPECT().StartProviderRead(mock.Anything, mock.Anything).Unset()
-	f.h.providerReads.EXPECT().StartProviderRead(mock.Anything, mock.MatchedBy(func(params rez.StartAgentProviderReadParams) bool {
+	f.h.providerReads.EXPECT().StartProviderRead(mock.Anything, mock.MatchedBy(func(params rez.StartProviderReadParams) bool {
 		return params.ToolName == rezai.ReadSignalMetricTool.Name() &&
-			params.SubjectEntityID == f.alertID &&
+			params.SubjectEntityID != nil && *params.SubjectEntityID == f.alertID &&
 			params.IntegrationID == f.reader.Integration().ID
-	})).Return(&ent.AgentProviderRead{ID: readID}, 3, nil)
+	})).Return(&ent.ProviderRead{ID: readID}, 3, nil)
 
 	var result rezai.ReadSignalMetricToolResult
 	s.runInvestigationToolResult(ctx, f.h, rezai.ReadSignalMetricTool.Name(), f.args("", ""), &result)
@@ -1230,11 +1232,11 @@ func (s *AiRuntimeSuite) TestSignalMetricReadsAnAlertLeftOutOfTheIntroduction() 
 		s.NotEqual(f.alertID.String(), observation.Ref, "the earliest attached alert is left out")
 	}
 	f.expectAlert(f.reader)
-	var started []rez.StartAgentProviderReadParams
+	var started []rez.StartProviderReadParams
 	f.h.providerReads.EXPECT().StartProviderRead(mock.Anything, mock.Anything).
-		RunAndReturn(func(_ context.Context, params rez.StartAgentProviderReadParams) (*ent.AgentProviderRead, int, error) {
+		RunAndReturn(func(_ context.Context, params rez.StartProviderReadParams) (*ent.ProviderRead, int, error) {
 			started = append(started, params)
-			return &ent.AgentProviderRead{ID: uuid.New()}, 1, nil
+			return &ent.ProviderRead{ID: uuid.New()}, 1, nil
 		})
 	f.h.providerReads.EXPECT().FinishProviderRead(mock.Anything, mock.Anything).Return(nil)
 
@@ -1243,7 +1245,7 @@ func (s *AiRuntimeSuite) TestSignalMetricReadsAnAlertLeftOutOfTheIntroduction() 
 
 	s.Equal(f.alertID.String(), result.SignalRef, "the alert's episode is read")
 	s.Require().Len(started, 1)
-	s.Equal(f.alertID, started[0].SubjectEntityID, "the read is recorded against the alert")
+	s.Equal(&f.alertID, started[0].SubjectEntityID, "the read is recorded against the alert")
 }
 
 func (s *AiRuntimeSuite) TestSignalMetricNotOfferedWithoutReadableAlerts() {

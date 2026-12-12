@@ -7,9 +7,9 @@ import "context"
 // SchemaConfig represents alternative schema names for all tables
 // that can be passed at runtime.
 type SchemaConfig struct {
+	AgentAccessToken                          string // AgentAccessToken table.
 	AgentArtifact                             string // AgentArtifact table.
 	AgentMessage                              string // AgentMessage table.
-	AgentProviderRead                         string // AgentProviderRead table.
 	AgentSession                              string // AgentSession table.
 	AgentSessionBinding                       string // AgentSessionBinding table.
 	AgentTurn                                 string // AgentTurn table.
@@ -19,8 +19,13 @@ type SchemaConfig struct {
 	AlertInstance                             string // AlertInstance table.
 	AlertInstanceEvent                        string // AlertInstanceEvent table.
 	AlertMetrics                              string // AlertMetrics table.
+	AutoWatchDefinition                       string // AutoWatchDefinition table.
+	ChangeLink                                string // ChangeLink table.
 	ChangePoint                               string // ChangePoint table.
 	ChangePointInvolvement                    string // ChangePointInvolvement table.
+	ChangeProposal                            string // ChangeProposal table.
+	ChangeProposalRevision                    string // ChangeProposalRevision table.
+	DeploymentChangeDetails                   string // DeploymentChangeDetails table.
 	DiscussionComment                         string // DiscussionComment table.
 	DiscussionThread                          string // DiscussionThread table.
 	Document                                  string // Document table.
@@ -29,11 +34,13 @@ type SchemaConfig struct {
 	EnvironmentAlias                          string // EnvironmentAlias table.
 	EnvironmentSegment                        string // EnvironmentSegment table.
 	EventAnnotation                           string // EventAnnotation table.
+	HumanReport                               string // HumanReport table.
 	Incident                                  string // Incident table.
 	IncidentLinkedIncidents                   string // Incident-linked_incidents->Incident table.
 	IncidentSituations                        string // Incident-situations->Situation table.
 	IncidentFieldSelections                   string // Incident-field_selections->IncidentFieldOption table.
 	IncidentTagAssignments                    string // Incident-tag_assignments->IncidentTag table.
+	IncidentChange                            string // IncidentChange table.
 	IncidentDebrief                           string // IncidentDebrief table.
 	IncidentDebriefMessage                    string // IncidentDebriefMessage table.
 	IncidentDebriefQuestion                   string // IncidentDebriefQuestion table.
@@ -75,6 +82,8 @@ type SchemaConfig struct {
 	KnowledgeProposalDecision                 string // KnowledgeProposalDecision table.
 	KnowledgeRelationship                     string // KnowledgeRelationship table.
 	KnowledgeSubjectAlias                     string // KnowledgeSubjectAlias table.
+	LearningContradiction                     string // LearningContradiction table.
+	LearningExtractionRun                     string // LearningExtractionRun table.
 	MeetingSchedule                           string // MeetingSchedule table.
 	MeetingScheduleOwningTeam                 string // MeetingSchedule-owning_team->Team table.
 	MeetingSession                            string // MeetingSession table.
@@ -93,12 +102,18 @@ type SchemaConfig struct {
 	OncallShiftHandover                       string // OncallShiftHandover table.
 	OncallShiftHandoverPinnedAnnotations      string // OncallShiftHandover-pinned_annotations->EventAnnotation table.
 	OncallShiftMetrics                        string // OncallShiftMetrics table.
+	OperationalLearning                       string // OperationalLearning table.
+	OperationalLearningEvidence               string // OperationalLearningEvidence table.
+	OperationalLearningSubject                string // OperationalLearningSubject table.
 	Organization                              string // Organization table.
 	OrganizationPreferences                   string // OrganizationPreferences table.
+	OutcomeVerification                       string // OutcomeVerification table.
 	Playbook                                  string // Playbook table.
 	PlaybookAlertDefinitions                  string // Playbook-alert_definitions->AlertDefinition table.
+	ProviderRead                              string // ProviderRead table.
 	Retrospective                             string // Retrospective table.
 	Review                                    string // Review table.
+	ReviewItem                                string // ReviewItem table.
 	SequenceCounter                           string // SequenceCounter table.
 	Situation                                 string // Situation table.
 	SituationAction                           string // SituationAction table.
@@ -126,6 +141,9 @@ type SchemaConfig struct {
 	UserWatchedOncallRosters                  string // User-watched_oncall_rosters->OncallRoster table.
 	UserAuthSession                           string // UserAuthSession table.
 	VideoConference                           string // VideoConference table.
+	Watch                                     string // Watch table.
+	WatchCheckResult                          string // WatchCheckResult table.
+	WatchFinding                              string // WatchFinding table.
 }
 
 type schemaCtxKey struct{}

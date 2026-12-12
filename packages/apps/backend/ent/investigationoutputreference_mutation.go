@@ -18,25 +18,27 @@ import (
 // InvestigationOutputReferenceMutation represents an operation that mutates the InvestigationOutputReference nodes in the graph.
 type InvestigationOutputReferenceMutation struct {
 	config
-	op                        Op
-	typ                       string
-	id                        *uuid.UUID
-	clearedFields             map[string]struct{}
-	tenant                    *int
-	clearedtenant             bool
-	report                    *uuid.UUID
-	clearedreport             bool
-	finding_version           *uuid.UUID
-	clearedfinding_version    bool
-	hypothesis_version        *uuid.UUID
-	clearedhypothesis_version bool
-	knowledge_evidence        *uuid.UUID
-	clearedknowledge_evidence bool
-	provider_read             *uuid.UUID
-	clearedprovider_read      bool
-	done                      bool
-	oldValue                  func(context.Context) (*InvestigationOutputReference, error)
-	predicates                []predicate.InvestigationOutputReference
+	op                          Op
+	typ                         string
+	id                          *uuid.UUID
+	clearedFields               map[string]struct{}
+	tenant                      *int
+	clearedtenant               bool
+	report                      *uuid.UUID
+	clearedreport               bool
+	finding_version             *uuid.UUID
+	clearedfinding_version      bool
+	hypothesis_version          *uuid.UUID
+	clearedhypothesis_version   bool
+	knowledge_evidence          *uuid.UUID
+	clearedknowledge_evidence   bool
+	provider_read               *uuid.UUID
+	clearedprovider_read        bool
+	operational_learning        *uuid.UUID
+	clearedoperational_learning bool
+	done                        bool
+	oldValue                    func(context.Context) (*InvestigationOutputReference, error)
+	predicates                  []predicate.InvestigationOutputReference
 }
 
 var _ ent.Mutation = (*InvestigationOutputReferenceMutation)(nil)
@@ -375,13 +377,13 @@ func (m *InvestigationOutputReferenceMutation) ResetKnowledgeEvidenceID() {
 	delete(m.clearedFields, investigationoutputreference.FieldKnowledgeEvidenceID)
 }
 
-// SetAgentProviderReadID sets the "agent_provider_read_id" field.
-func (m *InvestigationOutputReferenceMutation) SetAgentProviderReadID(u uuid.UUID) {
+// SetProviderReadID sets the "provider_read_id" field.
+func (m *InvestigationOutputReferenceMutation) SetProviderReadID(u uuid.UUID) {
 	m.provider_read = &u
 }
 
-// AgentProviderReadID returns the value of the "agent_provider_read_id" field in the mutation.
-func (m *InvestigationOutputReferenceMutation) AgentProviderReadID() (r uuid.UUID, exists bool) {
+// ProviderReadID returns the value of the "provider_read_id" field in the mutation.
+func (m *InvestigationOutputReferenceMutation) ProviderReadID() (r uuid.UUID, exists bool) {
 	v := m.provider_read
 	if v == nil {
 		return
@@ -389,39 +391,88 @@ func (m *InvestigationOutputReferenceMutation) AgentProviderReadID() (r uuid.UUI
 	return *v, true
 }
 
-// OldAgentProviderReadID returns the old "agent_provider_read_id" field's value of the InvestigationOutputReference entity.
+// OldProviderReadID returns the old "provider_read_id" field's value of the InvestigationOutputReference entity.
 // If the InvestigationOutputReference object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *InvestigationOutputReferenceMutation) OldAgentProviderReadID(ctx context.Context) (v *uuid.UUID, err error) {
+func (m *InvestigationOutputReferenceMutation) OldProviderReadID(ctx context.Context) (v *uuid.UUID, err error) {
 	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldAgentProviderReadID is only allowed on UpdateOne operations")
+		return v, errors.New("OldProviderReadID is only allowed on UpdateOne operations")
 	}
 	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldAgentProviderReadID requires an ID field in the mutation")
+		return v, errors.New("OldProviderReadID requires an ID field in the mutation")
 	}
 	oldValue, err := m.oldValue(ctx)
 	if err != nil {
-		return v, fmt.Errorf("querying old value for OldAgentProviderReadID: %w", err)
+		return v, fmt.Errorf("querying old value for OldProviderReadID: %w", err)
 	}
-	return oldValue.AgentProviderReadID, nil
+	return oldValue.ProviderReadID, nil
 }
 
-// ClearAgentProviderReadID clears the value of the "agent_provider_read_id" field.
-func (m *InvestigationOutputReferenceMutation) ClearAgentProviderReadID() {
+// ClearProviderReadID clears the value of the "provider_read_id" field.
+func (m *InvestigationOutputReferenceMutation) ClearProviderReadID() {
 	m.provider_read = nil
-	m.clearedFields[investigationoutputreference.FieldAgentProviderReadID] = struct{}{}
+	m.clearedFields[investigationoutputreference.FieldProviderReadID] = struct{}{}
 }
 
-// AgentProviderReadIDCleared returns if the "agent_provider_read_id" field was cleared in this mutation.
-func (m *InvestigationOutputReferenceMutation) AgentProviderReadIDCleared() bool {
-	_, ok := m.clearedFields[investigationoutputreference.FieldAgentProviderReadID]
+// ProviderReadIDCleared returns if the "provider_read_id" field was cleared in this mutation.
+func (m *InvestigationOutputReferenceMutation) ProviderReadIDCleared() bool {
+	_, ok := m.clearedFields[investigationoutputreference.FieldProviderReadID]
 	return ok
 }
 
-// ResetAgentProviderReadID resets all changes to the "agent_provider_read_id" field.
-func (m *InvestigationOutputReferenceMutation) ResetAgentProviderReadID() {
+// ResetProviderReadID resets all changes to the "provider_read_id" field.
+func (m *InvestigationOutputReferenceMutation) ResetProviderReadID() {
 	m.provider_read = nil
-	delete(m.clearedFields, investigationoutputreference.FieldAgentProviderReadID)
+	delete(m.clearedFields, investigationoutputreference.FieldProviderReadID)
+}
+
+// SetOperationalLearningID sets the "operational_learning_id" field.
+func (m *InvestigationOutputReferenceMutation) SetOperationalLearningID(u uuid.UUID) {
+	m.operational_learning = &u
+}
+
+// OperationalLearningID returns the value of the "operational_learning_id" field in the mutation.
+func (m *InvestigationOutputReferenceMutation) OperationalLearningID() (r uuid.UUID, exists bool) {
+	v := m.operational_learning
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOperationalLearningID returns the old "operational_learning_id" field's value of the InvestigationOutputReference entity.
+// If the InvestigationOutputReference object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *InvestigationOutputReferenceMutation) OldOperationalLearningID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOperationalLearningID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOperationalLearningID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOperationalLearningID: %w", err)
+	}
+	return oldValue.OperationalLearningID, nil
+}
+
+// ClearOperationalLearningID clears the value of the "operational_learning_id" field.
+func (m *InvestigationOutputReferenceMutation) ClearOperationalLearningID() {
+	m.operational_learning = nil
+	m.clearedFields[investigationoutputreference.FieldOperationalLearningID] = struct{}{}
+}
+
+// OperationalLearningIDCleared returns if the "operational_learning_id" field was cleared in this mutation.
+func (m *InvestigationOutputReferenceMutation) OperationalLearningIDCleared() bool {
+	_, ok := m.clearedFields[investigationoutputreference.FieldOperationalLearningID]
+	return ok
+}
+
+// ResetOperationalLearningID resets all changes to the "operational_learning_id" field.
+func (m *InvestigationOutputReferenceMutation) ResetOperationalLearningID() {
+	m.operational_learning = nil
+	delete(m.clearedFields, investigationoutputreference.FieldOperationalLearningID)
 }
 
 // ClearTenant clears the "tenant" edge to the Tenant entity.
@@ -559,28 +610,15 @@ func (m *InvestigationOutputReferenceMutation) ResetKnowledgeEvidence() {
 	m.clearedknowledge_evidence = false
 }
 
-// SetProviderReadID sets the "provider_read" edge to the AgentProviderRead entity by id.
-func (m *InvestigationOutputReferenceMutation) SetProviderReadID(id uuid.UUID) {
-	m.provider_read = &id
-}
-
-// ClearProviderRead clears the "provider_read" edge to the AgentProviderRead entity.
+// ClearProviderRead clears the "provider_read" edge to the ProviderRead entity.
 func (m *InvestigationOutputReferenceMutation) ClearProviderRead() {
 	m.clearedprovider_read = true
-	m.clearedFields[investigationoutputreference.FieldAgentProviderReadID] = struct{}{}
+	m.clearedFields[investigationoutputreference.FieldProviderReadID] = struct{}{}
 }
 
-// ProviderReadCleared reports if the "provider_read" edge to the AgentProviderRead entity was cleared.
+// ProviderReadCleared reports if the "provider_read" edge to the ProviderRead entity was cleared.
 func (m *InvestigationOutputReferenceMutation) ProviderReadCleared() bool {
-	return m.AgentProviderReadIDCleared() || m.clearedprovider_read
-}
-
-// ProviderReadID returns the "provider_read" edge ID in the mutation.
-func (m *InvestigationOutputReferenceMutation) ProviderReadID() (id uuid.UUID, exists bool) {
-	if m.provider_read != nil {
-		return *m.provider_read, true
-	}
-	return
+	return m.ProviderReadIDCleared() || m.clearedprovider_read
 }
 
 // ProviderReadIDs returns the "provider_read" edge IDs in the mutation.
@@ -597,6 +635,33 @@ func (m *InvestigationOutputReferenceMutation) ProviderReadIDs() (ids []uuid.UUI
 func (m *InvestigationOutputReferenceMutation) ResetProviderRead() {
 	m.provider_read = nil
 	m.clearedprovider_read = false
+}
+
+// ClearOperationalLearning clears the "operational_learning" edge to the OperationalLearning entity.
+func (m *InvestigationOutputReferenceMutation) ClearOperationalLearning() {
+	m.clearedoperational_learning = true
+	m.clearedFields[investigationoutputreference.FieldOperationalLearningID] = struct{}{}
+}
+
+// OperationalLearningCleared reports if the "operational_learning" edge to the OperationalLearning entity was cleared.
+func (m *InvestigationOutputReferenceMutation) OperationalLearningCleared() bool {
+	return m.OperationalLearningIDCleared() || m.clearedoperational_learning
+}
+
+// OperationalLearningIDs returns the "operational_learning" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// OperationalLearningID instead. It exists only for internal usage by the builders.
+func (m *InvestigationOutputReferenceMutation) OperationalLearningIDs() (ids []uuid.UUID) {
+	if id := m.operational_learning; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetOperationalLearning resets all changes to the "operational_learning" edge.
+func (m *InvestigationOutputReferenceMutation) ResetOperationalLearning() {
+	m.operational_learning = nil
+	m.clearedoperational_learning = false
 }
 
 // Where appends a list predicates to the InvestigationOutputReferenceMutation builder.
@@ -633,7 +698,7 @@ func (m *InvestigationOutputReferenceMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *InvestigationOutputReferenceMutation) Fields() []string {
-	fields := make([]string, 0, 6)
+	fields := make([]string, 0, 7)
 	if m.tenant != nil {
 		fields = append(fields, investigationoutputreference.FieldTenantID)
 	}
@@ -650,7 +715,10 @@ func (m *InvestigationOutputReferenceMutation) Fields() []string {
 		fields = append(fields, investigationoutputreference.FieldKnowledgeEvidenceID)
 	}
 	if m.provider_read != nil {
-		fields = append(fields, investigationoutputreference.FieldAgentProviderReadID)
+		fields = append(fields, investigationoutputreference.FieldProviderReadID)
+	}
+	if m.operational_learning != nil {
+		fields = append(fields, investigationoutputreference.FieldOperationalLearningID)
 	}
 	return fields
 }
@@ -670,8 +738,10 @@ func (m *InvestigationOutputReferenceMutation) Field(name string) (ent.Value, bo
 		return m.HypothesisVersionID()
 	case investigationoutputreference.FieldKnowledgeEvidenceID:
 		return m.KnowledgeEvidenceID()
-	case investigationoutputreference.FieldAgentProviderReadID:
-		return m.AgentProviderReadID()
+	case investigationoutputreference.FieldProviderReadID:
+		return m.ProviderReadID()
+	case investigationoutputreference.FieldOperationalLearningID:
+		return m.OperationalLearningID()
 	}
 	return nil, false
 }
@@ -691,8 +761,10 @@ func (m *InvestigationOutputReferenceMutation) OldField(ctx context.Context, nam
 		return m.OldHypothesisVersionID(ctx)
 	case investigationoutputreference.FieldKnowledgeEvidenceID:
 		return m.OldKnowledgeEvidenceID(ctx)
-	case investigationoutputreference.FieldAgentProviderReadID:
-		return m.OldAgentProviderReadID(ctx)
+	case investigationoutputreference.FieldProviderReadID:
+		return m.OldProviderReadID(ctx)
+	case investigationoutputreference.FieldOperationalLearningID:
+		return m.OldOperationalLearningID(ctx)
 	}
 	return nil, fmt.Errorf("unknown InvestigationOutputReference field %s", name)
 }
@@ -737,12 +809,19 @@ func (m *InvestigationOutputReferenceMutation) SetField(name string, value ent.V
 		}
 		m.SetKnowledgeEvidenceID(v)
 		return nil
-	case investigationoutputreference.FieldAgentProviderReadID:
+	case investigationoutputreference.FieldProviderReadID:
 		v, ok := value.(uuid.UUID)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
-		m.SetAgentProviderReadID(v)
+		m.SetProviderReadID(v)
+		return nil
+	case investigationoutputreference.FieldOperationalLearningID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOperationalLearningID(v)
 		return nil
 	}
 	return fmt.Errorf("unknown InvestigationOutputReference field %s", name)
@@ -789,8 +868,11 @@ func (m *InvestigationOutputReferenceMutation) ClearedFields() []string {
 	if m.FieldCleared(investigationoutputreference.FieldKnowledgeEvidenceID) {
 		fields = append(fields, investigationoutputreference.FieldKnowledgeEvidenceID)
 	}
-	if m.FieldCleared(investigationoutputreference.FieldAgentProviderReadID) {
-		fields = append(fields, investigationoutputreference.FieldAgentProviderReadID)
+	if m.FieldCleared(investigationoutputreference.FieldProviderReadID) {
+		fields = append(fields, investigationoutputreference.FieldProviderReadID)
+	}
+	if m.FieldCleared(investigationoutputreference.FieldOperationalLearningID) {
+		fields = append(fields, investigationoutputreference.FieldOperationalLearningID)
 	}
 	return fields
 }
@@ -818,8 +900,11 @@ func (m *InvestigationOutputReferenceMutation) ClearField(name string) error {
 	case investigationoutputreference.FieldKnowledgeEvidenceID:
 		m.ClearKnowledgeEvidenceID()
 		return nil
-	case investigationoutputreference.FieldAgentProviderReadID:
-		m.ClearAgentProviderReadID()
+	case investigationoutputreference.FieldProviderReadID:
+		m.ClearProviderReadID()
+		return nil
+	case investigationoutputreference.FieldOperationalLearningID:
+		m.ClearOperationalLearningID()
 		return nil
 	}
 	return fmt.Errorf("unknown InvestigationOutputReference nullable field %s", name)
@@ -844,8 +929,11 @@ func (m *InvestigationOutputReferenceMutation) ResetField(name string) error {
 	case investigationoutputreference.FieldKnowledgeEvidenceID:
 		m.ResetKnowledgeEvidenceID()
 		return nil
-	case investigationoutputreference.FieldAgentProviderReadID:
-		m.ResetAgentProviderReadID()
+	case investigationoutputreference.FieldProviderReadID:
+		m.ResetProviderReadID()
+		return nil
+	case investigationoutputreference.FieldOperationalLearningID:
+		m.ResetOperationalLearningID()
 		return nil
 	}
 	return fmt.Errorf("unknown InvestigationOutputReference field %s", name)
@@ -853,7 +941,7 @@ func (m *InvestigationOutputReferenceMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *InvestigationOutputReferenceMutation) AddedEdges() []string {
-	edges := make([]string, 0, 6)
+	edges := make([]string, 0, 7)
 	if m.tenant != nil {
 		edges = append(edges, investigationoutputreference.EdgeTenant)
 	}
@@ -871,6 +959,9 @@ func (m *InvestigationOutputReferenceMutation) AddedEdges() []string {
 	}
 	if m.provider_read != nil {
 		edges = append(edges, investigationoutputreference.EdgeProviderRead)
+	}
+	if m.operational_learning != nil {
+		edges = append(edges, investigationoutputreference.EdgeOperationalLearning)
 	}
 	return edges
 }
@@ -903,13 +994,17 @@ func (m *InvestigationOutputReferenceMutation) AddedIDs(name string) []ent.Value
 		if id := m.provider_read; id != nil {
 			return []ent.Value{*id}
 		}
+	case investigationoutputreference.EdgeOperationalLearning:
+		if id := m.operational_learning; id != nil {
+			return []ent.Value{*id}
+		}
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *InvestigationOutputReferenceMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 6)
+	edges := make([]string, 0, 7)
 	return edges
 }
 
@@ -921,7 +1016,7 @@ func (m *InvestigationOutputReferenceMutation) RemovedIDs(name string) []ent.Val
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *InvestigationOutputReferenceMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 6)
+	edges := make([]string, 0, 7)
 	if m.clearedtenant {
 		edges = append(edges, investigationoutputreference.EdgeTenant)
 	}
@@ -939,6 +1034,9 @@ func (m *InvestigationOutputReferenceMutation) ClearedEdges() []string {
 	}
 	if m.clearedprovider_read {
 		edges = append(edges, investigationoutputreference.EdgeProviderRead)
+	}
+	if m.clearedoperational_learning {
+		edges = append(edges, investigationoutputreference.EdgeOperationalLearning)
 	}
 	return edges
 }
@@ -959,6 +1057,8 @@ func (m *InvestigationOutputReferenceMutation) EdgeCleared(name string) bool {
 		return m.clearedknowledge_evidence
 	case investigationoutputreference.EdgeProviderRead:
 		return m.clearedprovider_read
+	case investigationoutputreference.EdgeOperationalLearning:
+		return m.clearedoperational_learning
 	}
 	return false
 }
@@ -985,6 +1085,9 @@ func (m *InvestigationOutputReferenceMutation) ClearEdge(name string) error {
 	case investigationoutputreference.EdgeProviderRead:
 		m.ClearProviderRead()
 		return nil
+	case investigationoutputreference.EdgeOperationalLearning:
+		m.ClearOperationalLearning()
+		return nil
 	}
 	return fmt.Errorf("unknown InvestigationOutputReference unique edge %s", name)
 }
@@ -1010,6 +1113,9 @@ func (m *InvestigationOutputReferenceMutation) ResetEdge(name string) error {
 		return nil
 	case investigationoutputreference.EdgeProviderRead:
 		m.ResetProviderRead()
+		return nil
+	case investigationoutputreference.EdgeOperationalLearning:
+		m.ResetOperationalLearning()
 		return nil
 	}
 	return fmt.Errorf("unknown InvestigationOutputReference edge %s", name)

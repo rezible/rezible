@@ -102,6 +102,21 @@ func LatestEventID(v uuid.UUID) predicate.ChangePoint {
 	return predicate.ChangePoint(sql.FieldEQ(FieldLatestEventID, v))
 }
 
+// FirstObservedAt applies equality check predicate on the "first_observed_at" field. It's identical to FirstObservedAtEQ.
+func FirstObservedAt(v time.Time) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldEQ(FieldFirstObservedAt, v))
+}
+
+// EffectiveAt applies equality check predicate on the "effective_at" field. It's identical to EffectiveAtEQ.
+func EffectiveAt(v time.Time) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldEQ(FieldEffectiveAt, v))
+}
+
+// ExternalURL applies equality check predicate on the "external_url" field. It's identical to ExternalURLEQ.
+func ExternalURL(v string) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldEQ(FieldExternalURL, v))
+}
+
 // EnvironmentID applies equality check predicate on the "environment_id" field. It's identical to EnvironmentIDEQ.
 func EnvironmentID(v uuid.UUID) predicate.ChangePoint {
 	return predicate.ChangePoint(sql.FieldEQ(FieldEnvironmentID, v))
@@ -532,6 +547,171 @@ func LatestEventIDNotIn(vs ...uuid.UUID) predicate.ChangePoint {
 	return predicate.ChangePoint(sql.FieldNotIn(FieldLatestEventID, vs...))
 }
 
+// FirstObservedAtEQ applies the EQ predicate on the "first_observed_at" field.
+func FirstObservedAtEQ(v time.Time) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldEQ(FieldFirstObservedAt, v))
+}
+
+// FirstObservedAtNEQ applies the NEQ predicate on the "first_observed_at" field.
+func FirstObservedAtNEQ(v time.Time) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldNEQ(FieldFirstObservedAt, v))
+}
+
+// FirstObservedAtIn applies the In predicate on the "first_observed_at" field.
+func FirstObservedAtIn(vs ...time.Time) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldIn(FieldFirstObservedAt, vs...))
+}
+
+// FirstObservedAtNotIn applies the NotIn predicate on the "first_observed_at" field.
+func FirstObservedAtNotIn(vs ...time.Time) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldNotIn(FieldFirstObservedAt, vs...))
+}
+
+// FirstObservedAtGT applies the GT predicate on the "first_observed_at" field.
+func FirstObservedAtGT(v time.Time) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldGT(FieldFirstObservedAt, v))
+}
+
+// FirstObservedAtGTE applies the GTE predicate on the "first_observed_at" field.
+func FirstObservedAtGTE(v time.Time) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldGTE(FieldFirstObservedAt, v))
+}
+
+// FirstObservedAtLT applies the LT predicate on the "first_observed_at" field.
+func FirstObservedAtLT(v time.Time) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldLT(FieldFirstObservedAt, v))
+}
+
+// FirstObservedAtLTE applies the LTE predicate on the "first_observed_at" field.
+func FirstObservedAtLTE(v time.Time) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldLTE(FieldFirstObservedAt, v))
+}
+
+// EffectiveAtEQ applies the EQ predicate on the "effective_at" field.
+func EffectiveAtEQ(v time.Time) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldEQ(FieldEffectiveAt, v))
+}
+
+// EffectiveAtNEQ applies the NEQ predicate on the "effective_at" field.
+func EffectiveAtNEQ(v time.Time) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldNEQ(FieldEffectiveAt, v))
+}
+
+// EffectiveAtIn applies the In predicate on the "effective_at" field.
+func EffectiveAtIn(vs ...time.Time) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldIn(FieldEffectiveAt, vs...))
+}
+
+// EffectiveAtNotIn applies the NotIn predicate on the "effective_at" field.
+func EffectiveAtNotIn(vs ...time.Time) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldNotIn(FieldEffectiveAt, vs...))
+}
+
+// EffectiveAtGT applies the GT predicate on the "effective_at" field.
+func EffectiveAtGT(v time.Time) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldGT(FieldEffectiveAt, v))
+}
+
+// EffectiveAtGTE applies the GTE predicate on the "effective_at" field.
+func EffectiveAtGTE(v time.Time) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldGTE(FieldEffectiveAt, v))
+}
+
+// EffectiveAtLT applies the LT predicate on the "effective_at" field.
+func EffectiveAtLT(v time.Time) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldLT(FieldEffectiveAt, v))
+}
+
+// EffectiveAtLTE applies the LTE predicate on the "effective_at" field.
+func EffectiveAtLTE(v time.Time) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldLTE(FieldEffectiveAt, v))
+}
+
+// EffectiveAtIsNil applies the IsNil predicate on the "effective_at" field.
+func EffectiveAtIsNil() predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldIsNull(FieldEffectiveAt))
+}
+
+// EffectiveAtNotNil applies the NotNil predicate on the "effective_at" field.
+func EffectiveAtNotNil() predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldNotNull(FieldEffectiveAt))
+}
+
+// ExternalURLEQ applies the EQ predicate on the "external_url" field.
+func ExternalURLEQ(v string) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldEQ(FieldExternalURL, v))
+}
+
+// ExternalURLNEQ applies the NEQ predicate on the "external_url" field.
+func ExternalURLNEQ(v string) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldNEQ(FieldExternalURL, v))
+}
+
+// ExternalURLIn applies the In predicate on the "external_url" field.
+func ExternalURLIn(vs ...string) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldIn(FieldExternalURL, vs...))
+}
+
+// ExternalURLNotIn applies the NotIn predicate on the "external_url" field.
+func ExternalURLNotIn(vs ...string) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldNotIn(FieldExternalURL, vs...))
+}
+
+// ExternalURLGT applies the GT predicate on the "external_url" field.
+func ExternalURLGT(v string) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldGT(FieldExternalURL, v))
+}
+
+// ExternalURLGTE applies the GTE predicate on the "external_url" field.
+func ExternalURLGTE(v string) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldGTE(FieldExternalURL, v))
+}
+
+// ExternalURLLT applies the LT predicate on the "external_url" field.
+func ExternalURLLT(v string) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldLT(FieldExternalURL, v))
+}
+
+// ExternalURLLTE applies the LTE predicate on the "external_url" field.
+func ExternalURLLTE(v string) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldLTE(FieldExternalURL, v))
+}
+
+// ExternalURLContains applies the Contains predicate on the "external_url" field.
+func ExternalURLContains(v string) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldContains(FieldExternalURL, v))
+}
+
+// ExternalURLHasPrefix applies the HasPrefix predicate on the "external_url" field.
+func ExternalURLHasPrefix(v string) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldHasPrefix(FieldExternalURL, v))
+}
+
+// ExternalURLHasSuffix applies the HasSuffix predicate on the "external_url" field.
+func ExternalURLHasSuffix(v string) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldHasSuffix(FieldExternalURL, v))
+}
+
+// ExternalURLIsNil applies the IsNil predicate on the "external_url" field.
+func ExternalURLIsNil() predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldIsNull(FieldExternalURL))
+}
+
+// ExternalURLNotNil applies the NotNil predicate on the "external_url" field.
+func ExternalURLNotNil() predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldNotNull(FieldExternalURL))
+}
+
+// ExternalURLEqualFold applies the EqualFold predicate on the "external_url" field.
+func ExternalURLEqualFold(v string) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldEqualFold(FieldExternalURL, v))
+}
+
+// ExternalURLContainsFold applies the ContainsFold predicate on the "external_url" field.
+func ExternalURLContainsFold(v string) predicate.ChangePoint {
+	return predicate.ChangePoint(sql.FieldContainsFold(FieldExternalURL, v))
+}
+
 // EnvironmentIDEQ applies the EQ predicate on the "environment_id" field.
 func EnvironmentIDEQ(v uuid.UUID) predicate.ChangePoint {
 	return predicate.ChangePoint(sql.FieldEQ(FieldEnvironmentID, v))
@@ -550,16 +730,6 @@ func EnvironmentIDIn(vs ...uuid.UUID) predicate.ChangePoint {
 // EnvironmentIDNotIn applies the NotIn predicate on the "environment_id" field.
 func EnvironmentIDNotIn(vs ...uuid.UUID) predicate.ChangePoint {
 	return predicate.ChangePoint(sql.FieldNotIn(FieldEnvironmentID, vs...))
-}
-
-// EnvironmentIDIsNil applies the IsNil predicate on the "environment_id" field.
-func EnvironmentIDIsNil() predicate.ChangePoint {
-	return predicate.ChangePoint(sql.FieldIsNull(FieldEnvironmentID))
-}
-
-// EnvironmentIDNotNil applies the NotNil predicate on the "environment_id" field.
-func EnvironmentIDNotNil() predicate.ChangePoint {
-	return predicate.ChangePoint(sql.FieldNotNull(FieldEnvironmentID))
 }
 
 // EnvironmentSegmentIDEQ applies the EQ predicate on the "environment_segment_id" field.
@@ -729,6 +899,64 @@ func HasEnvironmentSegmentWith(preds ...predicate.EnvironmentSegment) predicate.
 		schemaConfig := internal.SchemaConfigFromContext(s.Context())
 		step.To.Schema = schemaConfig.EnvironmentSegment
 		step.Edge.Schema = schemaConfig.ChangePoint
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasDeploymentDetails applies the HasEdge predicate on the "deployment_details" edge.
+func HasDeploymentDetails() predicate.ChangePoint {
+	return predicate.ChangePoint(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, false, DeploymentDetailsTable, DeploymentDetailsColumn),
+		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.DeploymentChangeDetails
+		step.Edge.Schema = schemaConfig.DeploymentChangeDetails
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasDeploymentDetailsWith applies the HasEdge predicate on the "deployment_details" edge with a given conditions (other predicates).
+func HasDeploymentDetailsWith(preds ...predicate.DeploymentChangeDetails) predicate.ChangePoint {
+	return predicate.ChangePoint(func(s *sql.Selector) {
+		step := newDeploymentDetailsStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.DeploymentChangeDetails
+		step.Edge.Schema = schemaConfig.DeploymentChangeDetails
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasChangeLinks applies the HasEdge predicate on the "change_links" edge.
+func HasChangeLinks() predicate.ChangePoint {
+	return predicate.ChangePoint(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, ChangeLinksTable, ChangeLinksColumn),
+		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.ChangeLink
+		step.Edge.Schema = schemaConfig.ChangeLink
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasChangeLinksWith applies the HasEdge predicate on the "change_links" edge with a given conditions (other predicates).
+func HasChangeLinksWith(preds ...predicate.ChangeLink) predicate.ChangePoint {
+	return predicate.ChangePoint(func(s *sql.Selector) {
+		step := newChangeLinksStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.ChangeLink
+		step.Edge.Schema = schemaConfig.ChangeLink
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
 				p(s)

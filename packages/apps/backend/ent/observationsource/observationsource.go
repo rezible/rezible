@@ -20,6 +20,8 @@ const (
 	FieldTenantID = "tenant_id"
 	// FieldAlertDefinitionID holds the string denoting the alert_definition_id field in the database.
 	FieldAlertDefinitionID = "alert_definition_id"
+	// FieldAutoWatchDefinitionID holds the string denoting the auto_watch_definition_id field in the database.
+	FieldAutoWatchDefinitionID = "auto_watch_definition_id"
 	// FieldAttentionLevel holds the string denoting the attention_level field in the database.
 	FieldAttentionLevel = "attention_level"
 	// FieldAttentionSetAt holds the string denoting the attention_set_at field in the database.
@@ -32,6 +34,8 @@ const (
 	EdgeAttentionSetByUser = "attention_set_by_user"
 	// EdgeAlertDefinition holds the string denoting the alert_definition edge name in mutations.
 	EdgeAlertDefinition = "alert_definition"
+	// EdgeAutoWatchDefinition holds the string denoting the auto_watch_definition edge name in mutations.
+	EdgeAutoWatchDefinition = "auto_watch_definition"
 	// Table holds the table name of the observationsource in the database.
 	Table = "observation_sources"
 	// TenantTable is the table that holds the tenant relation/edge.
@@ -55,6 +59,13 @@ const (
 	AlertDefinitionInverseTable = "alert_definitions"
 	// AlertDefinitionColumn is the table column denoting the alert_definition relation/edge.
 	AlertDefinitionColumn = "alert_definition_id"
+	// AutoWatchDefinitionTable is the table that holds the auto_watch_definition relation/edge.
+	AutoWatchDefinitionTable = "observation_sources"
+	// AutoWatchDefinitionInverseTable is the table name for the AutoWatchDefinition entity.
+	// It exists in this package in order to avoid circular dependency with the "autowatchdefinition" package.
+	AutoWatchDefinitionInverseTable = "auto_watch_definitions"
+	// AutoWatchDefinitionColumn is the table column denoting the auto_watch_definition relation/edge.
+	AutoWatchDefinitionColumn = "auto_watch_definition_id"
 )
 
 // Columns holds all SQL columns for observationsource fields.
@@ -62,6 +73,7 @@ var Columns = []string{
 	FieldID,
 	FieldTenantID,
 	FieldAlertDefinitionID,
+	FieldAutoWatchDefinitionID,
 	FieldAttentionLevel,
 	FieldAttentionSetAt,
 	FieldAttentionSetByUserID,
@@ -134,6 +146,11 @@ func ByAlertDefinitionID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAlertDefinitionID, opts...).ToFunc()
 }
 
+// ByAutoWatchDefinitionID orders the results by the auto_watch_definition_id field.
+func ByAutoWatchDefinitionID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldAutoWatchDefinitionID, opts...).ToFunc()
+}
+
 // ByAttentionLevel orders the results by the attention_level field.
 func ByAttentionLevel(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAttentionLevel, opts...).ToFunc()
@@ -169,6 +186,13 @@ func ByAlertDefinitionField(field string, opts ...sql.OrderTermOption) OrderOpti
 		sqlgraph.OrderByNeighborTerms(s, newAlertDefinitionStep(), sql.OrderByField(field, opts...))
 	}
 }
+
+// ByAutoWatchDefinitionField orders the results by auto_watch_definition field.
+func ByAutoWatchDefinitionField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newAutoWatchDefinitionStep(), sql.OrderByField(field, opts...))
+	}
+}
 func newTenantStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
@@ -188,6 +212,13 @@ func newAlertDefinitionStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(AlertDefinitionInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2O, true, AlertDefinitionTable, AlertDefinitionColumn),
+	)
+}
+func newAutoWatchDefinitionStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(AutoWatchDefinitionInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2O, true, AutoWatchDefinitionTable, AutoWatchDefinitionColumn),
 	)
 }
 

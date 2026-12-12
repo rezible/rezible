@@ -77,8 +77,10 @@ func (s *ProjectionService) setTeamFromProjection(ctx context.Context, knowledge
 	lookupTeam := client.Team.Query().
 		Where(team.Or(team.KnowledgeEntityID(knowledgeEntityId), team.Slug(attrs.Slug)))
 	existing, queryErr := lookupTeam.Only(ent.IncludeArchived(ctx))
-	if queryErr != nil && !ent.IsNotFound(queryErr) {
-		return uuid.Nil, fmt.Errorf("query team: %w", queryErr)
+	if queryErr != nil {
+		if !ent.IsNotFound(queryErr) {
+			return uuid.Nil, fmt.Errorf("query team: %w", queryErr)
+		}
 	}
 
 	var upsert ent.EntityMutator[*ent.Team, *ent.TeamMutation]
@@ -232,8 +234,10 @@ func (s *ProjectionService) setTeamMembershipFromProjection(ctx context.Context,
 	lookupExisting := client.TeamMembership.Query().
 		Where(teammembership.TeamID(teamId), teammembership.UserID(userId))
 	existing, queryErr := lookupExisting.Only(ent.IncludeArchived(ctx))
-	if queryErr != nil && !ent.IsNotFound(queryErr) {
-		return uuid.Nil, fmt.Errorf("query existing: %w", queryErr)
+	if queryErr != nil {
+		if !ent.IsNotFound(queryErr) {
+			return uuid.Nil, fmt.Errorf("query existing: %w", queryErr)
+		}
 	}
 
 	var upsert ent.EntityMutator[*ent.TeamMembership, *ent.TeamMembershipMutation]

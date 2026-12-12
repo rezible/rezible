@@ -109,10 +109,10 @@ func (s *EventsService) GetAnnotation(ctx context.Context, id uuid.UUID) (*ent.E
 }
 
 func (s *EventsService) QueryAnnotation(ctx context.Context, pred predicate.EventAnnotation) (*ent.EventAnnotation, error) {
-	query := s.db.Client(ctx).EventAnnotation.Query().
+	return s.db.Client(ctx).EventAnnotation.Query().
 		Where(pred).
-		WithEvent()
-	return query.Only(ctx)
+		WithEvent().
+		Only(ctx)
 }
 
 func (s *EventsService) SetAnnotation(ctx context.Context, anno *ent.EventAnnotation) (*ent.EventAnnotation, error) {
@@ -140,8 +140,10 @@ func (s *EventsService) createAnnotation(ctx context.Context, anno *ent.EventAnn
 		eventQuery := s.db.Client(ctx).NormalizedEvent.Query().
 			Where(ne.ProviderResourceRef(anno.Edges.Event.ProviderResourceRef))
 		existingId, eventErr := eventQuery.OnlyID(ctx)
-		if eventErr != nil && !ent.IsNotFound(eventErr) {
-			return nil, fmt.Errorf("failed to check for existing oncall event: %w", eventErr)
+		if eventErr != nil {
+			if !ent.IsNotFound(eventErr) {
+				return nil, fmt.Errorf("failed to check for existing oncall event: %w", eventErr)
+			}
 		}
 		eventId = existingId
 	}

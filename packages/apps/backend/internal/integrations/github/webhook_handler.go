@@ -11,6 +11,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,10 +29,11 @@ type webhookHandler struct {
 	secret        string
 	provEvents    rez.ProviderEventPipelineService
 	installations rez.IntegrationInstallationLookup
+	jobs          rez.JobService
 }
 
-func newWebhookHandler(secret string, provEvents rez.ProviderEventPipelineService, installations rez.IntegrationInstallationLookup) http.Handler {
-	return &webhookHandler{secret: secret, provEvents: provEvents, installations: installations}
+func newWebhookHandler(secret string, provEvents rez.ProviderEventPipelineService, installations rez.IntegrationInstallationLookup, js rez.JobService) http.Handler {
+	return &webhookHandler{secret: secret, provEvents: provEvents, installations: installations, jobs: js}
 }
 
 func (h *webhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -73,7 +76,21 @@ func (h *webhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if jsonErr := json.Unmarshal(body, &payload); jsonErr != nil {
 			slog.Error("failed to unmarshal payload", "error", jsonErr.Error())
 		}
-		providerNamespace = fmt.Sprintf("%d", payload.Repository.Owner.ID)
+		if !slices.Contains(reconciledPullRequestActions, payload.Action) {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		if payload.Number == 0 || payload.Repository.ID == 0 || payload.Repository.Owner.ID == 0 {
+			http.Error(w, "missing github pull request identity", http.StatusBadRequest)
+			return
+		}
+		code, scheduleErr := h.schedulePullRequestReconcile(r.Context(), payload, time.Now().UTC())
+		if scheduleErr != nil {
+			http.Error(w, scheduleErr.Error(), code)
+			return
+		}
+		w.WriteHeader(code)
+		return
 	} else {
 		w.WriteHeader(http.StatusOK)
 		return
@@ -101,15 +118,46 @@ func (h *webhookHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(code)
 }
 
-func (h *webhookHandler) ingestEvent(ctx context.Context, pe rez.ProviderEvent) (int, error) {
-	lookupInstallation := in.And(in.Name(integrationName), in.ProviderInstallationRef(pe.ProviderNamespace))
+// lookupInstallation returns the installation of the GitHub account.
+func (h *webhookHandler) lookupInstallation(ctx context.Context, accountID string) (*ent.Integration, int, error) {
+	lookupInstallation := in.And(in.Name(integrationName), in.ProviderInstallationRef(accountID))
 	intg, lookupErr := h.installations.LookupInstallation(execution.NewSystemContext(ctx), lookupInstallation)
 	if lookupErr != nil {
 		if ent.IsNotFound(lookupErr) {
-			return http.StatusNotFound, fmt.Errorf("no installation for github account")
+			return nil, http.StatusNotFound, fmt.Errorf("no installation for github account")
 		}
 		slog.ErrorContext(ctx, "failed to lookup github installation", "error", lookupErr)
-		return http.StatusInternalServerError, lookupErr
+		return nil, http.StatusInternalServerError, lookupErr
+	}
+	return intg, http.StatusOK, nil
+}
+
+// schedulePullRequestReconcile schedules fetching the pull request's state a debounce after receivedAt.
+func (h *webhookHandler) schedulePullRequestReconcile(ctx context.Context, payload pullRequestPayload, receivedAt time.Time) (int, error) {
+	intg, code, lookupErr := h.lookupInstallation(ctx, strconv.FormatInt(payload.Repository.Owner.ID, 10))
+	if lookupErr != nil {
+		return code, lookupErr
+	}
+	ctx = execution.NewTenantContext(ctx, intg.TenantID)
+	args := reconcilePullRequestArgs{
+		IntegrationID: intg.ID,
+		RepositoryID:  payload.Repository.ID,
+		Number:        payload.Number,
+		DeliveredAt:   receivedAt,
+	}
+	opts := args.InsertOpts()
+	opts.ScheduledAt = receivedAt.Add(pullRequestDebounce)
+	if _, insertErr := h.jobs.Insert(ctx, args, &opts); insertErr != nil {
+		slog.ErrorContext(ctx, "failed to schedule github pull request reconcile", "error", insertErr)
+		return http.StatusInternalServerError, insertErr
+	}
+	return http.StatusOK, nil
+}
+
+func (h *webhookHandler) ingestEvent(ctx context.Context, pe rez.ProviderEvent) (int, error) {
+	intg, code, lookupErr := h.lookupInstallation(ctx, pe.ProviderNamespace)
+	if lookupErr != nil {
+		return code, lookupErr
 	}
 
 	ctx = execution.NewTenantContext(ctx, intg.TenantID)
@@ -134,8 +182,10 @@ type pushEventPayload struct {
 }
 
 type pullRequestPayload struct {
-	Number     int `json:"number"`
+	Action     string `json:"action"`
+	Number     int    `json:"number"`
 	Repository struct {
+		ID       int64  `json:"id"`
 		FullName string `json:"full_name"`
 		Owner    struct {
 			ID int64 `json:"id"`
@@ -148,8 +198,8 @@ func (h *webhookHandler) validateHMAC(body []byte, signature string) bool {
 	if len(sig) == 0 || len(h.secret) == 0 {
 		return false
 	}
-	sigBytes, err := hex.DecodeString(sig)
-	if err != nil {
+	sigBytes, decodeErr := hex.DecodeString(sig)
+	if decodeErr != nil {
 		return false
 	}
 	mac := hmac.New(sha256.New, []byte(h.secret))

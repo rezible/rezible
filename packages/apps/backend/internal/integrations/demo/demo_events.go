@@ -7,6 +7,7 @@ import (
 
 	rez "github.com/rezible/rezible"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
+	"github.com/rezible/rezible/ent/schema/schematypes"
 	"github.com/rezible/rezible/pkg/projections"
 )
 
@@ -122,11 +123,58 @@ type codeChangeObservedPayload struct {
 	MergedAt         time.Time                       `json:"merged_at"`
 	ImpactedEntities []projections.EntityObservation `json:"impacted_entities,omitempty"`
 	// Merge is the merge's details; its time is MergedAt.
-	Merge projections.CodeChangeMerge `json:"merge"`
+	Merge codeChangeMerge `json:"merge"`
+}
+
+type codeChangeMerge struct {
+	MergeCommitSha    string                          `json:"merge_commit_sha"`
+	BaseRef           string                          `json:"base_ref"`
+	BaseSha           string                          `json:"base_sha"`
+	HeadRef           string                          `json:"head_ref"`
+	HeadSha           string                          `json:"head_sha"`
+	IntoDefaultBranch bool                            `json:"into_default_branch"`
+	Number            int                             `json:"number"`
+	URL               string                          `json:"url"`
+	AuthorLogin       string                          `json:"author_login"`
+	ChangedFiles      schematypes.ChangedFilesSummary `json:"changed_files,omitempty"`
 }
 
 func (p codeChangeObservedPayload) resourceRef() string {
 	return "demo:code_change:" + p.ExternalID
+}
+
+func (p codeChangeObservedPayload) receivedAt() time.Time {
+	return p.MergedAt
+}
+
+const (
+	demoSearchAPIRepoRef         = "demo:code_repositories:search-api"
+	demoSearchAPIMergeSha        = "1842aabbccddeeff00112233445566778899aabb"
+	demoSearchAPIDeploymentID    = "search-api-v2-4-1842"
+	demoSearchAPIDeploymentRef   = "demo:deployment:" + demoSearchAPIDeploymentID
+	demoSearchAPIVersionLabel    = "v2.4.1842"
+	demoSearchAPIProductionLabel = "production"
+)
+
+// demoRolloutSchedule places the seeded Search API merge, rollout, and completed watch window relative to the
+// integration's installation time so the rollout appears in recent results, every watch bucket is due at setup,
+// and the watch window ends before the separate seeded incident's alerts begin.
+type demoRolloutSchedule struct {
+	mergedAt   time.Time
+	startedAt  time.Time
+	finishedAt time.Time
+}
+
+func demoSearchAPIRolloutSchedule(installedAt time.Time) demoRolloutSchedule {
+	anchor := installedAt.UTC().Truncate(time.Minute)
+	finishedAt := anchor.Add(-2 * time.Hour)
+	startedAt := finishedAt.Add(-5 * time.Minute)
+	mergedAt := startedAt.Add(-15 * time.Minute)
+	return demoRolloutSchedule{
+		mergedAt:   mergedAt,
+		startedAt:  startedAt,
+		finishedAt: finishedAt,
+	}
 }
 
 func relatedComponent(id string, category kne.Category, kind string, displayName string) projections.EntityObservation {
@@ -143,24 +191,117 @@ func relatedComponent(id string, category kne.Category, kind string, displayName
 	}
 }
 
-var demoCodeChangeEvents = []codeChangeObservedPayload{
-	{
-		ExternalID:    "pr-1842",
-		RepositoryRef: "demo:code_repositories:search-api",
-		Title:         "PR #1842 Tune search enrichment retry policy",
-		MergedAt:      time.Date(2026, 5, 12, 8, 42, 0, 0, time.UTC),
-		ImpactedEntities: []projections.EntityObservation{
-			relatedComponent("search_api", kne.CategoryContainer, "service", "Search API"),
-			relatedComponent("elasticsearch_catalog", kne.CategoryContainer, "search_cluster", "Elasticsearch Catalog"),
+func searchAPIRepositoryObservation() projections.EntityObservation {
+	return projections.EntityObservation{
+		Ref: rez.ProviderResourceRef{
+			Provider:          ProviderName,
+			ProviderNamespace: integrationName,
+			ResourceRef:       demoSearchAPIRepoRef,
 		},
-		Merge: projections.CodeChangeMerge{
-			MergeCommitSha:    "1842aabbccddeeff00112233445566778899aabb",
-			BaseRef:           "main",
-			IntoDefaultBranch: true,
-			Number:            1842,
-			URL:               "https://github.example/rezible-commerce/search-api/pull/1842",
+		Category:    kne.CategoryCode,
+		Kind:        projections.EntityKindRepository,
+		DisplayName: "rezible-commerce/search-api",
+	}
+}
+
+// demoCodeChangeEventsAt constructs demo PR #1842 relative to the integration's installation time while keeping
+// its stable identity and merge SHA.
+func demoCodeChangeEventsAt(installedAt time.Time) []codeChangeObservedPayload {
+	schedule := demoSearchAPIRolloutSchedule(installedAt)
+	return []codeChangeObservedPayload{
+		{
+			ExternalID:    "pr-1842",
+			RepositoryRef: demoSearchAPIRepoRef,
+			Title:         "PR #1842 Tune search enrichment retry policy",
+			MergedAt:      schedule.mergedAt,
+			ImpactedEntities: []projections.EntityObservation{
+				relatedComponent("search_api", kne.CategoryContainer, "service", "Search API"),
+				relatedComponent("elasticsearch_catalog", kne.CategoryContainer, "search_cluster", "Elasticsearch Catalog"),
+			},
+			Merge: codeChangeMerge{
+				MergeCommitSha:    demoSearchAPIMergeSha,
+				BaseRef:           "main",
+				BaseSha:           "1841aabbccddeeff00112233445566778899aabb",
+				HeadRef:           "tune-enrichment-retries",
+				HeadSha:           "1842ffeeddccbbaa00112233445566778899aabb",
+				IntoDefaultBranch: true,
+				Number:            1842,
+				URL:               "https://github.example/rezible-commerce/search-api/pull/1842",
+				AuthorLogin:       "ava-patel",
+				ChangedFiles: schematypes.ChangedFilesSummary{
+					Files: []schematypes.ChangedFile{
+						{
+							Path:      "internal/search/enrichment_retry.go",
+							Status:    schematypes.ChangedFileModified,
+							Additions: 18,
+							Deletions: 6,
+						},
+						{
+							Path:      "internal/search/query_handler.go",
+							Status:    schematypes.ChangedFileModified,
+							Additions: 9,
+							Deletions: 4,
+						},
+					},
+					TotalFiles: 2,
+				},
+			},
 		},
-	},
+	}
+}
+
+type deploymentObservedPayload struct {
+	ExternalID       string                        `json:"external_id"`
+	Status           string                        `json:"status"`
+	Environment      string                        `json:"environment"`
+	Service          projections.EntityObservation `json:"service"`
+	Repository       projections.EntityObservation `json:"repository"`
+	Sha              string                        `json:"sha"`
+	Version          string                        `json:"version"`
+	URL              string                        `json:"url,omitempty"`
+	StartedAt        time.Time                     `json:"started_at"`
+	FinishedAt       time.Time                     `json:"finished_at"`
+	EnvironmentScope rez.EventEnvironmentScope     `json:"environment_scope"`
+}
+
+func (p deploymentObservedPayload) resourceRef() string {
+	return "demo:deployment:" + p.ExternalID
+}
+
+func (p deploymentObservedPayload) eventRef() string {
+	return "demo:deployments:" + p.ExternalID + ":" + p.Status
+}
+
+func (p deploymentObservedPayload) cursorAfter() string {
+	return p.eventRef()
+}
+
+func (p deploymentObservedPayload) receivedAt() time.Time {
+	return p.FinishedAt
+}
+
+func (p deploymentObservedPayload) reportedEnvironmentScope() rez.ReportedEnvironmentScope {
+	return rez.ReportedEnvironmentScope{Environment: p.Environment, EnvironmentField: demoEnvironmentLabel}
+}
+
+// demoDeploymentEventsAt is the seeded Search API production rollout carrying PR #1842's merge SHA, timed
+// relative to the integration's installation time with stable demo identities.
+func demoDeploymentEventsAt(installedAt time.Time) []deploymentObservedPayload {
+	schedule := demoSearchAPIRolloutSchedule(installedAt)
+	return []deploymentObservedPayload{
+		{
+			ExternalID:  demoSearchAPIDeploymentID,
+			Status:      projections.DeploymentStatusSucceeded,
+			Environment: demoSearchAPIProductionLabel,
+			Service:     relatedComponent("search_api", kne.CategoryContainer, "service", "Search API"),
+			Repository:  searchAPIRepositoryObservation(),
+			Sha:         demoSearchAPIMergeSha,
+			Version:     demoSearchAPIVersionLabel,
+			URL:         "https://deploy.demo.example/search-api/rollouts/" + demoSearchAPIVersionLabel,
+			StartedAt:   schedule.startedAt,
+			FinishedAt:  schedule.finishedAt,
+		},
+	}
 }
 
 type incidentObservedPayload struct {

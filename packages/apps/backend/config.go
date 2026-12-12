@@ -119,6 +119,16 @@ func (a AppConfig) GetFrontendUrl(paths ...string) (*url.URL, error) {
 	return url.Parse("https://" + a.FrontendDomain + fePath)
 }
 
+// McpResourceUri is the canonical public URI of the MCP endpoint, which the server mounts beside the versioned
+// API under the frontend's API path. It is the audience of tokens for the endpoint.
+func (a AppConfig) McpResourceUri() (string, error) {
+	resource, urlErr := a.GetFrontendUrl(a.FrontendApiPath, "mcp")
+	if urlErr != nil {
+		return "", fmt.Errorf("mcp resource uri: %w", urlErr)
+	}
+	return resource.String(), nil
+}
+
 type (
 	AlertsConfig struct {
 		// FlapGrace is how long an alert episode stays open after its last window ends.

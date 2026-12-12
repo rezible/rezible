@@ -21,52 +21,52 @@ import (
 // JudgeRules is the judge of decisions made by the reasons alone.
 const JudgeRules = "rules"
 
-// Reasons are the five raise reasons checked against one snapshot of facts, met or not, in presentation
-// order.
+// Reasons are the raise reasons checked against one snapshot of facts, met or not, in presentation order.
 type Reasons []schematypes.SituationReasonResult
 
 // CheckReasons checks every raise reason against the facts. It reads nothing else, so the same facts always
-// give the same reasons.
+// give the same reasons. Breadth, novelty, persistence and past incident are alert reasons: they read only
+// seeding alerts, and only they are subject to the watch-only gate.
 func CheckReasons(facts schematypes.SituationFacts) Reasons {
 	rules := raiseRules{facts: facts}
 	for _, observation := range facts.Observations {
-		if observation.Seeding {
-			rules.seeding = append(rules.seeding, observation)
+		if !observation.Seeding {
+			continue
+		}
+		rules.seeding = append(rules.seeding, observation)
+		if observation.Alert != nil {
+			rules.seedingAlerts = append(rules.seedingAlerts, observation)
 		}
 	}
-	results := Reasons{
-		rules.linkedIncident(),
+	alertReasons := Reasons{
 		rules.breadth(),
 		rules.novelty(),
 		rules.persistence(),
 		rules.pastIncident(),
 	}
-	if !rules.watchOnlyAlone() {
-		return results
-	}
-	// Except for a linked incident, a watch-only source alone never raises automatically.
-	for i := range results {
-		if results[i].Reason == schematypes.SituationRaiseReasonLinkedIncident {
-			continue
+	if rules.watchOnlyAlone() {
+		// A watch-only alert source alone never raises by an alert reason.
+		for i := range alertReasons {
+			alertReasons[i].Met = false
+			alertReasons[i].Hard = false
+			alertReasons[i].Detail += " Not counted: a watch-only source needs another seeding source."
 		}
-		results[i].Met = false
-		results[i].Hard = false
-		results[i].Detail += " Not counted: a watch-only source needs another seeding source."
 	}
-	return results
+	return append(Reasons{rules.linkedIncident(), rules.watchFinding()}, alertReasons...)
 }
 
 // raiseRules are the raise reasons over one snapshot of facts.
 type raiseRules struct {
 	facts schematypes.SituationFacts
-	// seeding are the observations that count toward reasons.
-	seeding []schematypes.SituationObservationFacts
+	// seeding are the observations that count toward reasons, and seedingAlerts the alerts among them.
+	seeding       []schematypes.SituationObservationFacts
+	seedingAlerts []schematypes.SituationObservationFacts
 }
 
-// distinctSources counts the seeding observations' sources; an observation without a source shares none.
+// distinctSources counts the seeding alerts' sources; an alert without a source shares none.
 func (r raiseRules) distinctSources() int {
 	sources := mapset.NewSet[uuid.UUID]()
-	for _, observation := range r.seeding {
+	for _, observation := range r.seedingAlerts {
 		if observation.SourceID != nil {
 			sources.Add(*observation.SourceID)
 		}
@@ -74,12 +74,13 @@ func (r raiseRules) distinctSources() int {
 	return sources.Cardinality()
 }
 
-// watchOnlyAlone is the watch-only gate: every seeding source is watch-only and there are fewer than two.
+// watchOnlyAlone is the watch-only gate of the alert reasons: every seeding alert's source is watch-only and
+// there are fewer than two.
 func (r raiseRules) watchOnlyAlone() bool {
-	if len(r.seeding) == 0 {
+	if len(r.seedingAlerts) == 0 {
 		return false
 	}
-	for _, observation := range r.seeding {
+	for _, observation := range r.seedingAlerts {
 		if observation.Attention != string(obsrc.AttentionLevelWatchOnly) {
 			return false
 		}
@@ -108,11 +109,53 @@ func (r raiseRules) linkedIncident() schematypes.SituationReasonResult {
 	return result
 }
 
+// watchFinding is met by a seeding watch finding, which seeds only while its watch sends notices: one
+// with default attention, or a watch-only one with a seeding observation of another source.
+func (r raiseRules) watchFinding() schematypes.SituationReasonResult {
+	result := schematypes.SituationReasonResult{
+		Reason: schematypes.SituationRaiseReasonWatchFinding,
+		Detail: "No watch confirmed a regression.",
+	}
+	for _, observation := range r.seeding {
+		if observation.WatchFinding == nil {
+			continue
+		}
+		switch observation.Attention {
+		case string(obsrc.AttentionLevelDefault):
+		case string(obsrc.AttentionLevelWatchOnly):
+			if !r.seedsWithOtherSource(observation) {
+				result.Detail = fmt.Sprintf("%s is from a watch whose source is watch-only; it needs another seeding source.", observation.Ref)
+				continue
+			}
+		default:
+			continue
+		}
+		result.Met = true
+		result.Hard = true
+		result.Detail = fmt.Sprintf("%s: a watch confirmed an error-rate regression.", observation.Ref)
+		return result
+	}
+	return result
+}
+
+// seedsWithOtherSource reports whether another seeding observation has a different source, or none.
+func (r raiseRules) seedsWithOtherSource(observation schematypes.SituationObservationFacts) bool {
+	for _, other := range r.seeding {
+		if other.Ref == observation.Ref {
+			continue
+		}
+		if other.SourceID == nil || observation.SourceID == nil || *other.SourceID != *observation.SourceID {
+			return true
+		}
+	}
+	return false
+}
+
 func (r raiseRules) breadth() schematypes.SituationReasonResult {
 	sources := r.distinctSources()
 	// The widest is the default-attention seeding alert with the most distinct active groups.
 	widestRef, widestCount := "", 0
-	for _, observation := range r.seeding {
+	for _, observation := range r.seedingAlerts {
 		if alert := r.defaultAlert(observation); alert != nil && alert.ActiveGroupCount > widestCount {
 			widestRef, widestCount = observation.Ref, alert.ActiveGroupCount
 		}
@@ -138,7 +181,7 @@ func (r raiseRules) novelty() schematypes.SituationReasonResult {
 		Reason: schematypes.SituationRaiseReasonNovelty,
 		Detail: "No active default-attention alert is rare in observed history.",
 	}
-	for _, observation := range r.seeding {
+	for _, observation := range r.seedingAlerts {
 		alert := r.defaultAlert(observation)
 		if alert == nil || !alert.Active || !alert.Baseline.HasSufficientHistory || alert.Baseline.Occurrences > NoveltyMaxOccurrences {
 			continue
@@ -161,7 +204,7 @@ func (r raiseRules) persistence() schematypes.SituationReasonResult {
 		Reason: schematypes.SituationRaiseReasonPersistence,
 		Detail: "No default-attention seeding alert is active.",
 	}
-	for _, observation := range r.seeding {
+	for _, observation := range r.seedingAlerts {
 		alert := r.defaultAlert(observation)
 		if alert == nil || !alert.Active {
 			continue
@@ -184,7 +227,7 @@ func (r raiseRules) pastIncident() schematypes.SituationReasonResult {
 		Detail: fmt.Sprintf("No other situation with a seeding observation's source led to an incident in the last %d days.",
 			PastIncidentLookback/(24*time.Hour)),
 	}
-	for _, observation := range r.seeding {
+	for _, observation := range r.seedingAlerts {
 		if observation.PriorOutcomes == nil || observation.PriorOutcomes.IncidentLinked == 0 {
 			continue
 		}
@@ -286,6 +329,9 @@ func (r Reasons) Fingerprint(facts schematypes.SituationFacts) (string, error) {
 				MedianDurationSeconds: alert.Baseline.MedianDurationSeconds,
 			}
 		}
+		if watch := observation.WatchFinding; watch != nil {
+			selected.WatchFinding = &decisionWatchFinding{Status: watch.Status, NoticesEnabled: watch.NoticesEnabled}
+		}
 		inputs.Observations = append(inputs.Observations, selected)
 	}
 	for _, incident := range facts.LinkedIncidents {
@@ -323,6 +369,12 @@ type decisionObservation struct {
 	PriorOutcomes *schematypes.SituationPriorOutcomeFacts `json:"prior_outcomes"`
 	EntityIDs     []uuid.UUID                             `json:"entity_ids,omitempty"`
 	Alert         *decisionAlert                          `json:"alert"`
+	WatchFinding  *decisionWatchFinding                   `json:"watch_finding,omitempty"`
+}
+
+type decisionWatchFinding struct {
+	Status         schematypes.WatchStatus `json:"status"`
+	NoticesEnabled bool                    `json:"notices_enabled"`
 }
 
 type decisionAlert struct {

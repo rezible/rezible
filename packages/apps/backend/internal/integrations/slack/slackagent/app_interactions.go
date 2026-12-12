@@ -40,6 +40,10 @@ func (a *App) handleMessageActionInteraction(ctx context.Context, ii *ent.Integr
 	switch ic.CallbackID {
 	case createAnnotationActionCallbackID:
 		return nil, a.handleAnnotationModalInteraction(ctx, cw, ic)
+	case recordActionCallbackID:
+		return nil, a.openRecordActionModal(ctx, cw, ic)
+	case reportSituationCallbackID:
+		return nil, a.openReportSituationModal(ctx, cw, ic)
 	}
 	return nil, fmt.Errorf("unknown message actions: %s", ic.CallbackID)
 }
@@ -66,6 +70,10 @@ func (a *App) handleViewSubmissionInteraction(ctx context.Context, ii *ent.Integ
 	switch ic.View.CallbackID {
 	case viewCallbackIdAnnotationModal:
 		return nil, a.handleAnnotationModalSubmission(ctx, ic)
+	case viewCallbackIdRecordActionModal:
+		return a.handleRecordActionSubmission(ctx, ic)
+	case viewCallbackIdReportSituationModal:
+		return a.handleReportSituationSubmission(ctx, ic)
 	}
 	return nil, fmt.Errorf("unknown view submission: %s", ic.View.CallbackID)
 }

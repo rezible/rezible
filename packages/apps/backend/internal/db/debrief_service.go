@@ -150,8 +150,10 @@ func (s *DebriefService) sendDebriefRequests(ctx context.Context, incidentId uui
 	debriefs, debriefsErr := s.db.Client(ctx).IncidentDebrief.Query().
 		Where(incidentdebrief.IncidentID(incidentId)).
 		All(ctx)
-	if debriefsErr != nil && !ent.IsNotFound(debriefsErr) {
-		return fmt.Errorf("failed to query existing debriefs: %w", debriefsErr)
+	if debriefsErr != nil {
+		if !ent.IsNotFound(debriefsErr) {
+			return fmt.Errorf("failed to query existing debriefs: %w", debriefsErr)
+		}
 	}
 
 	alreadyRequestedIds := make([]uuid.UUID, len(debriefs))

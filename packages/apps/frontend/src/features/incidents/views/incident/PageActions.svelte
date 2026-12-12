@@ -15,6 +15,7 @@
 		mitigated: "Mitigated",
 		mitigationFailed: "Mitigation failed",
 		resolve: "Resolve",
+		reopen: "Reopen",
 	};
 </script>
 

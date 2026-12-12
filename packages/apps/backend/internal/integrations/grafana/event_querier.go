@@ -109,7 +109,7 @@ func (ii *InstalledIntegration) listLogServices(ctx context.Context, ds dataSour
 		"end":   {formatTime(end)},
 	}
 	var values []string
-	readErr := integrations.MeasureRead(ctx, ProviderName, "list_service_label_values", func(ctx context.Context) (int, error) {
+	readErr := measureRead(ctx, "list_service_label_values", func(ctx context.Context) (int, error) {
 		if getErr := ii.client.get(ctx, ds, "/loki/api/v1/label/"+label+"/values", params, &values); getErr != nil {
 			return 0, fmt.Errorf("list service label values: %w", getErr)
 		}

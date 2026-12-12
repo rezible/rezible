@@ -12,10 +12,12 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/alertepisode"
+	"github.com/rezible/rezible/ent/humanreport"
 	"github.com/rezible/rezible/ent/internal"
 	"github.com/rezible/rezible/ent/observationscope"
 	"github.com/rezible/rezible/ent/observationscopeentity"
 	"github.com/rezible/rezible/ent/predicate"
+	"github.com/rezible/rezible/ent/watchfinding"
 )
 
 // ObservationScopeUpdate is the builder for updating ObservationScope entities.
@@ -49,6 +51,46 @@ func (_u *ObservationScopeUpdate) SetNillableAlertEpisodeID(v *uuid.UUID) *Obser
 // ClearAlertEpisodeID clears the value of the "alert_episode_id" field.
 func (_u *ObservationScopeUpdate) ClearAlertEpisodeID() *ObservationScopeUpdate {
 	_u.mutation.ClearAlertEpisodeID()
+	return _u
+}
+
+// SetWatchFindingID sets the "watch_finding_id" field.
+func (_u *ObservationScopeUpdate) SetWatchFindingID(v uuid.UUID) *ObservationScopeUpdate {
+	_u.mutation.SetWatchFindingID(v)
+	return _u
+}
+
+// SetNillableWatchFindingID sets the "watch_finding_id" field if the given value is not nil.
+func (_u *ObservationScopeUpdate) SetNillableWatchFindingID(v *uuid.UUID) *ObservationScopeUpdate {
+	if v != nil {
+		_u.SetWatchFindingID(*v)
+	}
+	return _u
+}
+
+// ClearWatchFindingID clears the value of the "watch_finding_id" field.
+func (_u *ObservationScopeUpdate) ClearWatchFindingID() *ObservationScopeUpdate {
+	_u.mutation.ClearWatchFindingID()
+	return _u
+}
+
+// SetHumanReportID sets the "human_report_id" field.
+func (_u *ObservationScopeUpdate) SetHumanReportID(v uuid.UUID) *ObservationScopeUpdate {
+	_u.mutation.SetHumanReportID(v)
+	return _u
+}
+
+// SetNillableHumanReportID sets the "human_report_id" field if the given value is not nil.
+func (_u *ObservationScopeUpdate) SetNillableHumanReportID(v *uuid.UUID) *ObservationScopeUpdate {
+	if v != nil {
+		_u.SetHumanReportID(*v)
+	}
+	return _u
+}
+
+// ClearHumanReportID clears the value of the "human_report_id" field.
+func (_u *ObservationScopeUpdate) ClearHumanReportID() *ObservationScopeUpdate {
+	_u.mutation.ClearHumanReportID()
 	return _u
 }
 
@@ -92,6 +134,16 @@ func (_u *ObservationScopeUpdate) SetAlertEpisode(v *AlertEpisode) *ObservationS
 	return _u.SetAlertEpisodeID(v.ID)
 }
 
+// SetWatchFinding sets the "watch_finding" edge to the WatchFinding entity.
+func (_u *ObservationScopeUpdate) SetWatchFinding(v *WatchFinding) *ObservationScopeUpdate {
+	return _u.SetWatchFindingID(v.ID)
+}
+
+// SetHumanReport sets the "human_report" edge to the HumanReport entity.
+func (_u *ObservationScopeUpdate) SetHumanReport(v *HumanReport) *ObservationScopeUpdate {
+	return _u.SetHumanReportID(v.ID)
+}
+
 // AddEntityIDs adds the "entities" edge to the ObservationScopeEntity entity by IDs.
 func (_u *ObservationScopeUpdate) AddEntityIDs(ids ...uuid.UUID) *ObservationScopeUpdate {
 	_u.mutation.AddEntityIDs(ids...)
@@ -115,6 +167,18 @@ func (_u *ObservationScopeUpdate) Mutation() *ObservationScopeMutation {
 // ClearAlertEpisode clears the "alert_episode" edge to the AlertEpisode entity.
 func (_u *ObservationScopeUpdate) ClearAlertEpisode() *ObservationScopeUpdate {
 	_u.mutation.ClearAlertEpisode()
+	return _u
+}
+
+// ClearWatchFinding clears the "watch_finding" edge to the WatchFinding entity.
+func (_u *ObservationScopeUpdate) ClearWatchFinding() *ObservationScopeUpdate {
+	_u.mutation.ClearWatchFinding()
+	return _u
+}
+
+// ClearHumanReport clears the "human_report" edge to the HumanReport entity.
+func (_u *ObservationScopeUpdate) ClearHumanReport() *ObservationScopeUpdate {
+	_u.mutation.ClearHumanReport()
 	return _u
 }
 
@@ -237,6 +301,68 @@ func (_u *ObservationScopeUpdate) sqlSave(ctx context.Context) (_node int, err e
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
+	if _u.mutation.WatchFindingCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: true,
+			Table:   observationscope.WatchFindingTable,
+			Columns: []string{observationscope.WatchFindingColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(watchfinding.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.ObservationScope
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.WatchFindingIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: true,
+			Table:   observationscope.WatchFindingTable,
+			Columns: []string{observationscope.WatchFindingColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(watchfinding.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.ObservationScope
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.HumanReportCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: true,
+			Table:   observationscope.HumanReportTable,
+			Columns: []string{observationscope.HumanReportColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(humanreport.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.ObservationScope
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.HumanReportIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: true,
+			Table:   observationscope.HumanReportTable,
+			Columns: []string{observationscope.HumanReportColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(humanreport.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.ObservationScope
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
 	if _u.mutation.EntitiesCleared() {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.O2M,
@@ -329,6 +455,46 @@ func (_u *ObservationScopeUpdateOne) ClearAlertEpisodeID() *ObservationScopeUpda
 	return _u
 }
 
+// SetWatchFindingID sets the "watch_finding_id" field.
+func (_u *ObservationScopeUpdateOne) SetWatchFindingID(v uuid.UUID) *ObservationScopeUpdateOne {
+	_u.mutation.SetWatchFindingID(v)
+	return _u
+}
+
+// SetNillableWatchFindingID sets the "watch_finding_id" field if the given value is not nil.
+func (_u *ObservationScopeUpdateOne) SetNillableWatchFindingID(v *uuid.UUID) *ObservationScopeUpdateOne {
+	if v != nil {
+		_u.SetWatchFindingID(*v)
+	}
+	return _u
+}
+
+// ClearWatchFindingID clears the value of the "watch_finding_id" field.
+func (_u *ObservationScopeUpdateOne) ClearWatchFindingID() *ObservationScopeUpdateOne {
+	_u.mutation.ClearWatchFindingID()
+	return _u
+}
+
+// SetHumanReportID sets the "human_report_id" field.
+func (_u *ObservationScopeUpdateOne) SetHumanReportID(v uuid.UUID) *ObservationScopeUpdateOne {
+	_u.mutation.SetHumanReportID(v)
+	return _u
+}
+
+// SetNillableHumanReportID sets the "human_report_id" field if the given value is not nil.
+func (_u *ObservationScopeUpdateOne) SetNillableHumanReportID(v *uuid.UUID) *ObservationScopeUpdateOne {
+	if v != nil {
+		_u.SetHumanReportID(*v)
+	}
+	return _u
+}
+
+// ClearHumanReportID clears the value of the "human_report_id" field.
+func (_u *ObservationScopeUpdateOne) ClearHumanReportID() *ObservationScopeUpdateOne {
+	_u.mutation.ClearHumanReportID()
+	return _u
+}
+
 // SetRevision sets the "revision" field.
 func (_u *ObservationScopeUpdateOne) SetRevision(v int) *ObservationScopeUpdateOne {
 	_u.mutation.ResetRevision()
@@ -369,6 +535,16 @@ func (_u *ObservationScopeUpdateOne) SetAlertEpisode(v *AlertEpisode) *Observati
 	return _u.SetAlertEpisodeID(v.ID)
 }
 
+// SetWatchFinding sets the "watch_finding" edge to the WatchFinding entity.
+func (_u *ObservationScopeUpdateOne) SetWatchFinding(v *WatchFinding) *ObservationScopeUpdateOne {
+	return _u.SetWatchFindingID(v.ID)
+}
+
+// SetHumanReport sets the "human_report" edge to the HumanReport entity.
+func (_u *ObservationScopeUpdateOne) SetHumanReport(v *HumanReport) *ObservationScopeUpdateOne {
+	return _u.SetHumanReportID(v.ID)
+}
+
 // AddEntityIDs adds the "entities" edge to the ObservationScopeEntity entity by IDs.
 func (_u *ObservationScopeUpdateOne) AddEntityIDs(ids ...uuid.UUID) *ObservationScopeUpdateOne {
 	_u.mutation.AddEntityIDs(ids...)
@@ -392,6 +568,18 @@ func (_u *ObservationScopeUpdateOne) Mutation() *ObservationScopeMutation {
 // ClearAlertEpisode clears the "alert_episode" edge to the AlertEpisode entity.
 func (_u *ObservationScopeUpdateOne) ClearAlertEpisode() *ObservationScopeUpdateOne {
 	_u.mutation.ClearAlertEpisode()
+	return _u
+}
+
+// ClearWatchFinding clears the "watch_finding" edge to the WatchFinding entity.
+func (_u *ObservationScopeUpdateOne) ClearWatchFinding() *ObservationScopeUpdateOne {
+	_u.mutation.ClearWatchFinding()
+	return _u
+}
+
+// ClearHumanReport clears the "human_report" edge to the HumanReport entity.
+func (_u *ObservationScopeUpdateOne) ClearHumanReport() *ObservationScopeUpdateOne {
+	_u.mutation.ClearHumanReport()
 	return _u
 }
 
@@ -536,6 +724,68 @@ func (_u *ObservationScopeUpdateOne) sqlSave(ctx context.Context) (_node *Observ
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(alertepisode.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.ObservationScope
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.WatchFindingCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: true,
+			Table:   observationscope.WatchFindingTable,
+			Columns: []string{observationscope.WatchFindingColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(watchfinding.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.ObservationScope
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.WatchFindingIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: true,
+			Table:   observationscope.WatchFindingTable,
+			Columns: []string{observationscope.WatchFindingColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(watchfinding.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.ObservationScope
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.HumanReportCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: true,
+			Table:   observationscope.HumanReportTable,
+			Columns: []string{observationscope.HumanReportColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(humanreport.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.ObservationScope
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.HumanReportIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: true,
+			Table:   observationscope.HumanReportTable,
+			Columns: []string{observationscope.HumanReportColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(humanreport.FieldID, field.TypeUUID),
 			},
 		}
 		edge.Schema = _u.schemaConfig.ObservationScope

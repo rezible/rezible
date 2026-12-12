@@ -100,9 +100,13 @@ func (s *SituationService) correlateObservation(ctx context.Context, observation
 		if entitiesErr != nil {
 			return entitiesErr
 		}
-		relationships, relationshipsErr := s.correlationRelationships(ctx, entityIDs)
-		if relationshipsErr != nil {
-			return relationshipsErr
+		var relationships []situations.CorrelationRelationship
+		if !situations.SharedEntityOnly(observation) {
+			listed, relationshipsErr := s.correlationRelationships(ctx, entityIDs)
+			if relationshipsErr != nil {
+				return relationshipsErr
+			}
+			relationships = listed
 		}
 		reach := entityIDs.Clone()
 		for _, relationship := range relationships {

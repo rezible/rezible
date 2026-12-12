@@ -2,7 +2,6 @@ package projections
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -11,6 +10,7 @@ import (
 	"github.com/rezible/rezible/ent"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	knr "github.com/rezible/rezible/ent/knowledgerelationship"
+	"github.com/rezible/rezible/ent/schema/schematypes"
 	"github.com/rezible/rezible/pkg/knowledgegraph"
 )
 
@@ -54,7 +54,8 @@ func DecodeCodeForgeEvent(ev *ent.NormalizedEvent) (*CodeForgeEvent, error) {
 }
 
 type (
-	// CodeChangeEvent is a normalized code change event from a code forge provider.
+	// CodeChangeEvent is a normalized code change event from a code forge provider: a proposal's state, or a
+	// push kept as source evidence.
 	CodeChangeEvent = Event[CodeChangeEventAttributes]
 
 	// CodeChangeEventAttributes are the provider-neutral attributes persisted for code change events.
@@ -62,31 +63,43 @@ type (
 		Repository       EntityObservation   `json:"repository" validate:"required"`
 		DisplayName      string              `json:"display_name" validate:"required"`
 		ImpactedEntities []EntityObservation `json:"impacted_entities"`
-		// Merge is set when the change was merged.
-		Merge *CodeChangeMerge `json:"merge,omitempty"`
+		// Proposal is set when the event states a proposal's current state, which records a ChangeProposal.
+		Proposal *CodeChangeProposal `json:"proposal,omitempty"`
 	}
 
-	// CodeChangeMerge is what linking a merged change to deployments needs.
-	CodeChangeMerge struct {
-		MergedAt time.Time `json:"merged_at" validate:"required"`
-		// MergeCommitSha is lower-case.
-		MergeCommitSha string `json:"merge_commit_sha" validate:"required"`
-		BaseRef        string `json:"base_ref" validate:"required"`
+	// CodeChangeProposal is a proposal's state as its source reported it. SHAs are lower-case.
+	CodeChangeProposal struct {
+		Kind    string `json:"kind" validate:"required,oneof=pull_request"`
+		State   string `json:"state" validate:"required,oneof=open merged closed"`
+		IsDraft bool   `json:"is_draft"`
+		Number  int    `json:"number"`
+		Title   string `json:"title"`
+		Author  string `json:"author"`
+		BaseRef string `json:"base_ref" validate:"required"`
+		BaseSha string `json:"base_sha" validate:"required"`
+		HeadRef string `json:"head_ref"`
+		HeadSha string `json:"head_sha" validate:"required"`
 		// IntoDefaultBranch is whether the base ref is the repository's default branch.
-		IntoDefaultBranch bool   `json:"into_default_branch"`
-		Number            int    `json:"number" validate:"required"`
-		URL               string `json:"url"`
-		AuthorLogin       string `json:"author_login"`
+		IntoDefaultBranch bool       `json:"into_default_branch"`
+		MergeCommitSha    string     `json:"merge_commit_sha,omitempty" validate:"required_if=State merged"`
+		MergedAt          *time.Time `json:"merged_at,omitempty" validate:"required_if=State merged"`
+		URL               string     `json:"url"`
+		// ChangedFiles is what the head revision changes against the base.
+		ChangedFiles schematypes.ChangedFilesSummary `json:"changed_files"`
 	}
 )
 
 const KindCodeChange = "code_change"
 
-// The code change attributes the changes lookup filters merged changes on.
+// Code change proposal states.
 const (
-	CodeChangeMergeCommitSha    AttributePath = "merge/merge_commit_sha"
-	CodeChangeIntoDefaultBranch AttributePath = "merge/into_default_branch"
+	ProposalStateOpen   = "open"
+	ProposalStateMerged = "merged"
+	ProposalStateClosed = "closed"
 )
+
+// ProposalKindPullRequest is a pull request's proposal kind.
+const ProposalKindPullRequest = "pull_request"
 
 func DecodeCodeChangeEvent(ev *ent.NormalizedEvent) (*CodeChangeEvent, error) {
 	return DecodeEventAttributes[CodeChangeEventAttributes](ev)
@@ -145,76 +158,7 @@ func (a LinkingAttributes) Values() map[string]string {
 // NormalizeString lower-cases the value, replaces every run of characters outside [a-z0-9] with `-`
 // and trims `-`.
 func NormalizeString(value string) string {
-	var b strings.Builder
-	separated := false
-	for _, r := range strings.ToLower(value) {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
-			b.WriteRune(r)
-			separated = false
-		} else if !separated {
-			b.WriteByte('-')
-			separated = true
-		}
-	}
-	return strings.Trim(b.String(), "-")
-}
-
-// GenericServiceNameTerms are the terms a team may add to a service's name without naming a different
-// process. Terms such as `worker`, `web` or `app` name a different process of the same product, so they are
-// not here.
-var GenericServiceNameTerms = []string{"api", "svc", "service", "server", "backend"}
-
-// ServiceNameStem returns the normalized name with one generic term removed from its end or, failing that,
-// its start, as a whole `-`-separated token. A name that is only a generic term has an empty stem.
-func ServiceNameStem(name string) string {
-	stem, _ := splitGenericServiceNameTerm(NormalizeString(name))
-	return stem
-}
-
-func splitGenericServiceNameTerm(normalized string) (string, string) {
-	for _, term := range GenericServiceNameTerms {
-		if normalized == term {
-			return "", term
-		}
-	}
-	for _, term := range GenericServiceNameTerms {
-		if stem, found := strings.CutSuffix(normalized, "-"+term); found {
-			return stem, term
-		}
-	}
-	for _, term := range GenericServiceNameTerms {
-		if stem, found := strings.CutPrefix(normalized, term+"-"); found {
-			return stem, term
-		}
-	}
-	return normalized, ""
-}
-
-// SimilarServiceNames reports whether two service names differ, once normalized, only by a generic term, and
-// says which terms, for example "`checkout` and `checkout-api` differ only by the generic term `api`".
-func SimilarServiceNames(a, b string) (string, bool) {
-	names := []string{NormalizeString(a), NormalizeString(b)}
-	slices.Sort(names)
-	if names[0] == names[1] {
-		return "", false
-	}
-	stemA, termA := splitGenericServiceNameTerm(names[0])
-	stemB, termB := splitGenericServiceNameTerm(names[1])
-	if stemA == "" || stemA != stemB {
-		return "", false
-	}
-
-	terms := make([]string, 0, 2)
-	for _, term := range []string{termA, termB} {
-		if term != "" && !slices.Contains(terms, term) {
-			terms = append(terms, term)
-		}
-	}
-	differ := fmt.Sprintf("the generic term `%s`", terms[0])
-	if len(terms) == 2 {
-		differ = fmt.Sprintf("the generic terms `%s` and `%s`", terms[0], terms[1])
-	}
-	return fmt.Sprintf("`%s` and `%s` differ only by %s", names[0], names[1], differ), true
+	return knowledgegraph.NormalizeString(value)
 }
 
 // NormalizeRepositoryFullName canonicalizes a repository's `owner/name` for matching across providers.
@@ -415,27 +359,24 @@ type (
 	// event's provider resource ref identifies the deployment.
 	DeploymentEventAttributes struct {
 		// ExternalID is the caller's ID for the deployment.
-		ExternalID string            `json:"external_id" validate:"required"`
-		Status     string            `json:"status" validate:"required,oneof=started succeeded failed"`
-		Service    EntityObservation `json:"service" validate:"required"`
+		ExternalID string `json:"external_id" validate:"required"`
+		Status     string `json:"status" validate:"required,oneof=started succeeded failed"`
+		// Service is the deployed service; nil for a phase that reports only its status, which merges into a
+		// rollout another phase names the service of.
+		Service *EntityObservation `json:"service,omitempty"`
 		// EnvironmentScope is where the deployment happened, resolved when the report was received.
 		EnvironmentScope rez.EventEnvironmentScope `json:"environment_scope"`
 		Repository       *EntityObservation        `json:"repository,omitempty"`
 		Sha              string                    `json:"sha,omitempty"`
 		Version          string                    `json:"version,omitempty"`
 		URL              string                    `json:"url,omitempty"`
-		StartedAt        *time.Time                `json:"started_at,omitempty"`
-		FinishedAt       *time.Time                `json:"finished_at,omitempty"`
+		// StartedAt is the start the source reported; nil when it reported none.
+		StartedAt  *time.Time `json:"started_at,omitempty"`
+		FinishedAt *time.Time `json:"finished_at,omitempty"`
 	}
 )
 
 const KindDeployment = "deployment"
-
-// The deployment attributes the changes lookup filters deployments on.
-const (
-	DeploymentStatus             AttributePath = "status"
-	DeploymentRepositoryFullName AttributePath = "repository/linking_attributes/" + LinkingAttributeRepositoryFullName
-)
 
 const (
 	DeploymentStatusStarted   = "started"

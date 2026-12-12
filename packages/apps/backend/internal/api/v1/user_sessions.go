@@ -13,12 +13,13 @@ import (
 
 type userSessionsHandler struct {
 	*baseHandler
-	orgs  rez.OrganizationService
-	inbox rez.InboxService
+	orgs   rez.OrganizationService
+	inbox  rez.InboxService
+	tokens rez.AgentAccessTokenService
 }
 
-func newUserSessionsHandler(bh *baseHandler, orgs rez.OrganizationService, inbox rez.InboxService) *userSessionsHandler {
-	return &userSessionsHandler{baseHandler: bh, orgs: orgs, inbox: inbox}
+func newUserSessionsHandler(bh *baseHandler, orgs rez.OrganizationService, inbox rez.InboxService, tokens rez.AgentAccessTokenService) *userSessionsHandler {
+	return &userSessionsHandler{baseHandler: bh, orgs: orgs, inbox: inbox, tokens: tokens}
 }
 
 func (h *userSessionsHandler) GetUserSession(ctx context.Context, req *oapi.GetUserSessionRequest) (*oapi.GetUserSessionResponse, error) {
@@ -104,4 +105,36 @@ func (h *userSessionsHandler) ListInboxItems(ctx context.Context, request *oapi.
 	}
 	response.Body.Data = oapi.ConvertSlice(items, oapi.InboxItemFromRez)
 	return &response, nil
+}
+
+func (h *userSessionsHandler) ListAgentAccessTokens(ctx context.Context, _ *oapi.ListAgentAccessTokensRequest) (*oapi.ListAgentAccessTokensResponse, error) {
+	tokens, listErr := h.tokens.ListAgentAccessTokens(ctx)
+	if listErr != nil {
+		return nil, oapi.Error(ctx, "failed to list agent access tokens", listErr)
+	}
+	var resp oapi.ListAgentAccessTokensResponse
+	resp.Body.Data = oapi.ConvertSlice(tokens, oapi.AgentAccessTokenFromEnt)
+	return &resp, nil
+}
+
+func (h *userSessionsHandler) CreateAgentAccessToken(ctx context.Context, req *oapi.CreateAgentAccessTokenRequest) (*oapi.CreateAgentAccessTokenResponse, error) {
+	attrs := req.Body.Attributes
+	params := rez.CreateAgentAccessTokenParams{Name: attrs.Name, ExpiresAt: attrs.ExpiresAt}
+	created, createErr := h.tokens.CreateAgentAccessToken(ctx, params)
+	if createErr != nil {
+		return nil, oapi.Error(ctx, "failed to create agent access token", createErr)
+	}
+	var resp oapi.CreateAgentAccessTokenResponse
+	resp.Body.Data = oapi.CreatedAgentAccessToken{Token: oapi.AgentAccessTokenFromEnt(created.Token), Secret: created.Secret}
+	return &resp, nil
+}
+
+func (h *userSessionsHandler) RevokeAgentAccessToken(ctx context.Context, req *oapi.RevokeAgentAccessTokenRequest) (*oapi.RevokeAgentAccessTokenResponse, error) {
+	revoked, revokeErr := h.tokens.RevokeAgentAccessToken(ctx, req.Id)
+	if revokeErr != nil {
+		return nil, oapi.Error(ctx, "failed to revoke agent access token", revokeErr)
+	}
+	var resp oapi.RevokeAgentAccessTokenResponse
+	resp.Body.Data = oapi.AgentAccessTokenFromEnt(revoked)
+	return &resp, nil
 }

@@ -40,6 +40,11 @@ type (
 
 	WebhookHandlers map[string]http.Handler
 
+	// MCPHandler serves the hosted MCP endpoint.
+	MCPHandler interface {
+		http.Handler
+	}
+
 	// CheckFunc reports each checked service by name, with a nil error for each healthy one.
 	CheckFunc = func(context.Context) map[string]error
 	// HealthCheckFunc checks every service the application has started.
@@ -58,12 +63,15 @@ const (
 	webhooksPath = "/webhooks"
 	// Webhook token issuance responses carry a secret webhook URL.
 	webhookTokenPathSuffix = "/webhook-token"
+
+	mcpPath = "/mcp"
 )
 
 func NewServer(
 	cfg rez.Config,
 	userAuth UserAuthProvider,
 	v1Api oapiv1.API,
+	mcp MCPHandler,
 	webhooks WebhookHandlers,
 	healthFn HealthCheckFunc,
 	readyFn ReadyCheckFunc,
@@ -82,6 +90,7 @@ func NewServer(
 	router.Mount("/auth", userAuth.MakeAuthHandler())
 
 	router.Mount(oapiv1.VersionPrefix, v1Api.Adapter())
+	router.Handle(mcpPath, mcp)
 
 	s.server = s.makeServer(cfg, router)
 
@@ -295,7 +304,10 @@ func (s *Server) makeRequestLoggerMiddleware(concise bool, basePath string) func
 		return r.Header.Get("Debug") == "reveal-body-logs"
 	}
 	isSecretResponse := func(r *http.Request) bool {
-		return strings.HasSuffix(r.URL.Path, webhookTokenPathSuffix)
+		if strings.HasSuffix(r.URL.Path, webhookTokenPathSuffix) {
+			return true
+		}
+		return r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, oapiv1.CreateAgentAccessToken.Path)
 	}
 
 	skipPaths := mapset.NewThreadUnsafeSet(healthCheckPath, readinessCheckPath)

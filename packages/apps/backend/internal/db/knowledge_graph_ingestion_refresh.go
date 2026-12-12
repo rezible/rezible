@@ -357,23 +357,24 @@ func (s *KnowledgeGraphIngestionService) placeParent(ctx context.Context, childI
 	return moved, nil
 }
 
-// liveClaimAliases loads a claim's aliases that are not withdrawn: the providers claiming it, and what
-// parentClaimOf ranks it by.
+// liveClaimAliases loads a claim's aliases that are not withdrawn: the providers claiming it.
 func liveClaimAliases(query *ent.KnowledgeSubjectAliasQuery) {
 	query.Where(ksa.WithdrawnAtIsNil())
 }
 
-// liveParentClaimAliases loads only what parentClaimOf reads of a claim's live aliases.
+// liveParentClaimAliases loads only what parentClaimOf reads of the aliases liveClaimAliases loads.
 func liveParentClaimAliases(query *ent.KnowledgeSubjectAliasQuery) {
 	liveClaimAliases(query)
-	query.Select(ksa.FieldRelationshipID, ksa.FieldAuthority, ksa.FieldFirstObservedAt)
+	query.Select(ksa.FieldRelationshipID, ksa.FieldAuthority, ksa.FieldFirstObservedAt, ksa.FieldWithdrawnAt,
+		ksa.FieldState)
 }
 
 // parentClaimOf is what knowledgegraph.RankParentClaims ranks of a contains relationship loaded with
-// liveClaimAliases or liveParentClaimAliases.
+// liveClaimAliases or liveParentClaimAliases: the highest authority and earliest first observation among the
+// aliases it stands on (ent.KnowledgeRelationship.ClaimAliases).
 func parentClaimOf(relationship *ent.KnowledgeRelationship) knowledgegraph.ParentClaim {
 	claim := knowledgegraph.ParentClaim{RelationshipID: relationship.ID}
-	for i, alias := range relationship.Edges.Aliases {
+	for i, alias := range knowledgegraph.ClaimAliases(relationship) {
 		if i == 0 || alias.Authority.Compare(claim.Authority) > 0 {
 			claim.Authority = alias.Authority
 		}

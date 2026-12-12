@@ -41,11 +41,19 @@ func (o operations) RegisterDiscussionEnums(api huma.API) {
 	registerEnumAlias[rez.DiscussionThreadTargetKind, discussionThreadTargetKindSchema](api)
 }
 
+var discussionThreadTargetKinds = []rez.DiscussionThreadTargetKind{
+	rez.DiscussionThreadTargetFinding,
+	rez.DiscussionThreadTargetEntry,
+	rez.DiscussionThreadTargetKnowledgeEntity,
+	rez.DiscussionThreadTargetKnowledgeRelationship,
+	rez.DiscussionThreadTargetNormalizedEvent,
+}
+
 type discussionThreadTargetKindSchema rez.DiscussionThreadTargetKind
 
 func (discussionThreadTargetKindSchema) Schema(huma.Registry) *huma.Schema {
-	kinds := make([]string, len(rez.DiscussionThreadTargetKinds))
-	for i, kind := range rez.DiscussionThreadTargetKinds {
+	kinds := make([]string, len(discussionThreadTargetKinds))
+	for i, kind := range discussionThreadTargetKinds {
 		kinds[i] = string(kind)
 	}
 	return makeEnumStringSchema(kinds)

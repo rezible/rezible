@@ -518,7 +518,7 @@ func (s *KnowledgeGraphQueryServiceSuite) ingestStructure(ctx context.Context, d
 	event, createErr := createEvent.Save(ctx)
 	s.Require().NoError(createErr)
 
-	ingestion, ingestionErr := NewKnowledgeGraphIngestionService(database, discardedObservationNotices{})
+	ingestion, ingestionErr := NewKnowledgeGraphIngestionService(database, discardedObservationNotices{}, mergingChangePoints(database))
 	s.Require().NoError(ingestionErr)
 	s.Require().NoError(ingestion.IngestEvidence(ctx, event, evidence...))
 }
@@ -707,7 +707,7 @@ type testGraph struct {
 }
 
 func newTestGraph(require *require.Assertions, tdb rez.Database) *testGraph {
-	ingestion, ingestionErr := NewKnowledgeGraphIngestionService(tdb, discardedObservationNotices{})
+	ingestion, ingestionErr := NewKnowledgeGraphIngestionService(tdb, discardedObservationNotices{}, mergingChangePoints(tdb))
 	require.NoError(ingestionErr)
 	return &testGraph{require: require, db: tdb, ingestion: ingestion}
 }
@@ -1048,6 +1048,16 @@ func (s *KnowledgeGraphQueryServiceSuite) TestMergedSubjectsRedirect() {
 	s.Require().NoError(byMergedErr)
 	s.Require().Len(byMerged.Data, 1)
 	s.Equal(keptID, byMerged.Data[0].ID, "the merged entity's relationships are the survivor's")
+
+	neighbours, neighboursErr := service.ListNeighbours(ctx, []uuid.UUID{merged.ID}, 0)
+	s.Require().NoError(neighboursErr)
+	s.Require().Len(neighbours, 1, "the merged entity's neighbours are the survivor's")
+	s.Equal(keptID, neighbours[0].Relationship.ID)
+	s.Equal(survivorID, neighbours[0].EntityID)
+	s.Equal(alertID, neighbours[0].Neighbour.ID)
+	both, bothErr := service.ListNeighbours(ctx, []uuid.UUID{merged.ID, survivorID}, 0)
+	s.Require().NoError(bothErr)
+	s.Len(both, 1, "the merged entity and its survivor are listed once")
 
 	summarize := func(entityID uuid.UUID) *ent.ListResult[rez.KnowledgeEvidenceSummary] {
 		summaries, summarizeErr := service.SummarizeEvidence(ctx, rez.SummarizeKnowledgeEvidenceParams{EntityID: entityID})

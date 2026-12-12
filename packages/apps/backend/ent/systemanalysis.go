@@ -10,8 +10,10 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
+	"github.com/rezible/rezible/ent/incident"
 	"github.com/rezible/rezible/ent/investigation"
 	"github.com/rezible/rezible/ent/knowledgeentity"
+	"github.com/rezible/rezible/ent/situation"
 	"github.com/rezible/rezible/ent/systemanalysis"
 	"github.com/rezible/rezible/ent/tenant"
 )
@@ -57,9 +59,13 @@ type SystemAnalysisEdges struct {
 	DiscussionThreads []*DiscussionThread `json:"discussion_threads,omitempty"`
 	// Investigation holds the value of the investigation edge.
 	Investigation *Investigation `json:"investigation,omitempty"`
+	// Situation holds the value of the situation edge.
+	Situation *Situation `json:"situation,omitempty"`
+	// Incident holds the value of the incident edge.
+	Incident *Incident `json:"incident,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [8]bool
+	loadedTypes [10]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -140,6 +146,28 @@ func (e SystemAnalysisEdges) InvestigationOrErr() (*Investigation, error) {
 		return nil, &NotFoundError{label: investigation.Label}
 	}
 	return nil, &NotLoadedError{edge: "investigation"}
+}
+
+// SituationOrErr returns the Situation value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e SystemAnalysisEdges) SituationOrErr() (*Situation, error) {
+	if e.Situation != nil {
+		return e.Situation, nil
+	} else if e.loadedTypes[8] {
+		return nil, &NotFoundError{label: situation.Label}
+	}
+	return nil, &NotLoadedError{edge: "situation"}
+}
+
+// IncidentOrErr returns the Incident value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e SystemAnalysisEdges) IncidentOrErr() (*Incident, error) {
+	if e.Incident != nil {
+		return e.Incident, nil
+	} else if e.loadedTypes[9] {
+		return nil, &NotFoundError{label: incident.Label}
+	}
+	return nil, &NotLoadedError{edge: "incident"}
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -266,6 +294,16 @@ func (_m *SystemAnalysis) QueryDiscussionThreads() *DiscussionThreadQuery {
 // QueryInvestigation queries the "investigation" edge of the SystemAnalysis entity.
 func (_m *SystemAnalysis) QueryInvestigation() *InvestigationQuery {
 	return NewSystemAnalysisClient(_m.config).QueryInvestigation(_m)
+}
+
+// QuerySituation queries the "situation" edge of the SystemAnalysis entity.
+func (_m *SystemAnalysis) QuerySituation() *SituationQuery {
+	return NewSystemAnalysisClient(_m.config).QuerySituation(_m)
+}
+
+// QueryIncident queries the "incident" edge of the SystemAnalysis entity.
+func (_m *SystemAnalysis) QueryIncident() *IncidentQuery {
+	return NewSystemAnalysisClient(_m.config).QueryIncident(_m)
 }
 
 // Update returns a builder for updating this SystemAnalysis.

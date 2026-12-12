@@ -132,10 +132,10 @@ func (s *SituationService) latestJudgment(ctx context.Context, situationID uuid.
 		Where(sitjudg.SituationID(situationID)).
 		Order(sitjudg.ByJudgedAt(sql.OrderDesc()), sitjudg.ByID(sql.OrderDesc()))
 	latest, queryErr := queryLatest.First(ctx)
-	if ent.IsNotFound(queryErr) {
-		return nil, nil
-	}
 	if queryErr != nil {
+		if ent.IsNotFound(queryErr) {
+			return nil, nil
+		}
 		return nil, fmt.Errorf("query latest situation judgment: %w", queryErr)
 	}
 	return latest, nil
@@ -149,7 +149,8 @@ func (s *SituationService) ListSituations(ctx context.Context, params rez.ListSi
 			q.Select(inc.FieldID)
 		}).
 		WithActions(func(q *ent.SituationActionQuery) {
-			q.Where(sitact.ActionEQ(sitact.ActionRaised)).Order(sitact.ByID())
+			q.Where(sitact.ActionEQ(sitact.ActionRaised)).
+				Order(sitact.ByID())
 		}).
 		Order(sit.ByOpenedAt(params.GetOrder()), sit.ByID(params.GetOrder()))
 	if search := strings.TrimSpace(params.Search); search != "" {
@@ -342,6 +343,7 @@ func (s *SituationService) CreateSituation(ctx context.Context, params rez.Creat
 			SetEnvironmentID(environmentID).
 			SetTitle(title).
 			SetOpenedAt(s.earliestStart(observations)).
+			SetNillableDeclaredIncidentID(params.DeclaredIncidentID).
 			SetCreatedAt(now).
 			SetUpdatedAt(now)
 		if summary := strings.TrimSpace(params.Summary); summary != "" {

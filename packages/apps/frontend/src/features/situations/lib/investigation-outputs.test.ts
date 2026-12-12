@@ -100,7 +100,7 @@ test("duplicate references within an item are cited once", () => {
 	const findings = [finding("a", { references: [ref("e1"), ref("e1")] })];
 	const index = buildCitationIndex(undefined, findings, []);
 	expect(buildFindingViews(findings, index)[0].citations).toEqual([
-		{ id: "e1", number: 1, providerRead: undefined },
+		{ id: "e1", number: 1, providerRead: undefined, learning: undefined },
 	]);
 });
 
@@ -202,4 +202,29 @@ test("a repeated reference keeps its first number", () => {
 	]);
 	const cited = citationViews(references, numbers).map((citation) => citation.number);
 	expect(cited).toEqual([1, 2]);
+});
+
+test("a cited learning shows the text it was cited with and its health now, and only an active one is flagged", () => {
+	const learning = {
+		id: "l1",
+		attributes: {
+			kind: "caveat" as const,
+			origin: "inferred" as const,
+			body: "Retries mask payment timeouts.",
+			status: "superseded" as const,
+			supersededById: "l2",
+			lastVerifiedAt: "2026-05-01T00:00:00Z",
+			corroborationCount: 1,
+			subjects: [],
+			evidence: [],
+			openContradictions: [],
+			createdAt: "2026-05-01T00:00:00Z",
+		},
+	};
+	const references = [{ id: "l1", kind: "operational_learning" as const, operationalLearning: learning }];
+	const [view] = citationViews(references, new Map([["l1", 1]]));
+	expect(view.learning?.body).toBe("Retries mask payment timeouts.");
+	expect(view.learning?.health.label).toBe("Superseded");
+	expect(view.learning?.flaggable).toBe(false);
+	expect(view.providerRead).toBeUndefined();
 });

@@ -28,8 +28,9 @@ func (d ToolDefinition[I, O]) Strict() bool {
 }
 
 // NotStrict returns the definition with its input schema unenforced by the model provider. An investigation's
-// strict tool schemas together sit at the Anthropic API's grammar size limit, so read_entity and
-// read_signal_metric are not strict, and a new investigation tool should not be strict either.
+// strict tool schemas together sit at the Anthropic API's grammar size limit, so read_entity,
+// read_signal_metric and recall_operational_memory are not strict, and a new investigation tool should not be
+// strict either.
 func (d ToolDefinition[I, O]) NotStrict() ToolDefinition[I, O] {
 	d.notStrict = true
 	return d
@@ -118,7 +119,26 @@ type (
 
 var ReadEntityTool = defineTool[ToolDefinition[ReadEntityArgs, *TextToolResult]](
 	"read_entity",
-	"Read a knowledge entity: its state, linking attributes, aliases and one page of its relationships with their latest evidence, newest first. A service counts its deployments (deployments_7d) and a repository its merges into any branch (merged_changes_7d) in the last seven days; list_changes lists them with the evidence to cite.",
+	"Read a knowledge entity: its state, linking attributes, aliases, up to 10 active operational learnings about it and one page of its relationships with their latest evidence, newest first. A service counts its deployments (deployments_7d) and a repository its merges into any branch (merged_changes_7d) in the last seven days; list_changes lists them with the evidence to cite.",
+).NotStrict()
+
+// MaxRecalledLearnings is the most learnings read_entity lists, and recall_operational_memory returns.
+const MaxRecalledLearnings = 10
+
+type (
+	RecallOperationalMemoryArgs struct {
+		Entities            []string `json:"entities,omitempty" jsonschema:"description=Entity refs whose learnings to recall"`
+		IncludeDependencies bool     `json:"include_dependencies,omitempty" jsonschema:"description=Also recall learnings about the entities these entities directly depend on"`
+		Relationships       []string `json:"relationships,omitempty" jsonschema:"description=Relationship refs whose learnings to recall"`
+		Environment         string   `json:"environment,omitempty" jsonschema:"description=Optional environment ref\\, such as the situation's; keeps the learnings that apply in it\\, its own first"`
+		Query               string   `json:"query,omitempty" jsonschema:"description=Optional words to search the learnings' text for; alone it is the scope\\, otherwise it narrows it"`
+		Limit               int      `json:"limit,omitempty" jsonschema:"description=Learnings to return from 1 to 10; zero uses 10"`
+	}
+)
+
+var RecallOperationalMemoryTool = defineTool[ToolDefinition[RecallOperationalMemoryArgs, *TextToolResult]](
+	"recall_operational_memory",
+	"Recall the organization's operational learnings (caveats, failure patterns, verified resolutions, expected behaviour, procedures and notes) about entities or relationships, or matching words, best match first, with their origin, confirmation, applicability, linked playbook or hazard and evidence. Cite a learning you rely on by its ref in evidence_refs. Confirmed means a person endorsed it; disputed ones may no longer hold. Reads Rezible's data; it is not a provider read.",
 ).NotStrict()
 
 type (
@@ -151,7 +171,7 @@ type (
 	PublishInvestigationReportToolInput struct {
 		Text         string                   `json:"text"`
 		Summary      string                   `json:"summary" jsonschema:"description=One or two plain sentences stating the current conclusion and how certain it is; no Markdown; at most 400 characters"`
-		EvidenceRefs []string                 `json:"evidence_refs" jsonschema:"description=Knowledge-evidence and provider read refs cited by this report; may be empty"`
+		EvidenceRefs []string                 `json:"evidence_refs" jsonschema:"description=Knowledge-evidence, provider read and operational learning refs cited by this report; may be empty"`
 		NextChecks   []InvestigationNextCheck `json:"next_checks" jsonschema:"description=Up to 3 things a responder can look at next\\, most useful first: what Rezible could not read or did not settle. Empty only when nothing is left to check."`
 	}
 
@@ -182,7 +202,7 @@ type (
 		Key               string                               `json:"key"`
 		Title             string                               `json:"title"`
 		Body              string                               `json:"body"`
-		EvidenceRefs      []string                             `json:"evidence_refs" jsonschema:"description=Knowledge-evidence and provider read refs cited by this finding; may be empty"`
+		EvidenceRefs      []string                             `json:"evidence_refs" jsonschema:"description=Knowledge-evidence, provider read and operational learning refs cited by this finding; may be empty"`
 		FindingReferences []InvestigationFindingReferenceInput `json:"finding_references,omitempty"`
 	}
 
@@ -220,7 +240,7 @@ type (
 	PublishInvestigationAnswerToolInput struct {
 		Title             string                               `json:"title"`
 		Body              string                               `json:"body"`
-		EvidenceRefs      []string                             `json:"evidence_refs" jsonschema:"description=Knowledge-evidence and provider read refs cited by this answer; may be empty"`
+		EvidenceRefs      []string                             `json:"evidence_refs" jsonschema:"description=Knowledge-evidence, provider read and operational learning refs cited by this answer; may be empty"`
 		FindingReferences []InvestigationFindingReferenceInput `json:"finding_references,omitempty"`
 	}
 )
@@ -236,7 +256,7 @@ type (
 		Title         string   `json:"title"`
 		Justification string   `json:"justification"`
 		Status        string   `json:"status" jsonschema:"enum=open,enum=supported,enum=disproven,enum=inconclusive"`
-		EvidenceRefs  []string `json:"evidence_refs" jsonschema:"description=Knowledge-evidence and provider read refs cited by this hypothesis; may be empty"`
+		EvidenceRefs  []string `json:"evidence_refs" jsonschema:"description=Knowledge-evidence, provider read and operational learning refs cited by this hypothesis; may be empty"`
 	}
 
 	InvestigationHypothesisVersionToolResult struct {
@@ -301,7 +321,7 @@ type (
 
 var ListChangesTool = defineTool[ToolDefinition[ListChangesArgs, *TextToolResult]](
 	"list_changes",
-	"List a service's deployments in a window, most recent first, with each one's environment and segment, the merged changes linked to it and how. Given an environment and optional segments, each deployment's relation to them: same, may_overlap (only one side states a segment, or one contains the other, so not confirmed), other_segment or different (another environment). Reads Rezible's data; it is not a provider read.",
+	"List a service's deployments in a window, most recent first, with each one's environment and segment, the repository pull requests linked to it and how (compare_range: PR in the deployed commit range, exact_sha: deployed merge commit, window_fallback: merged into the default branch since the previous deployment). Given an environment and optional segments, each deployment's relation to them: same, may_overlap (only one side states a segment, or one contains the other, so not confirmed), other_segment or different (another environment). Reads Rezible's data; it is not a provider read.",
 )
 
 type (
@@ -401,4 +421,28 @@ const SignalMetricReading = "This is the alert's own expression. A missing point
 var ReadSignalMetricTool = defineTool[ToolDefinition[ReadSignalMetricArgs, *ReadSignalMetricToolResult]](
 	"read_signal_metric",
 	"Provider read: run the expression of one of the situation's alerts over a range and return its values, to see whether the problem is getting worse, holding steady or recovering. It takes no query: it runs the alert's own expression, exactly as its source stated it. Counts against the turn's provider read budget; cite its provider_read_ref, or up to three of its points as <provider_read_ref>#<item ref>.",
+).NotStrict()
+
+type (
+	RecordLearningDecisionsArgs struct {
+		Decisions []LearningDecisionInput `json:"decisions" jsonschema:"description=Every decision of this extraction; empty when the evidence teaches nothing new"`
+	}
+
+	LearningDecisionInput struct {
+		Action                  string   `json:"action" jsonschema:"enum=new,enum=reinforce,enum=contradict"`
+		TargetLearning          string   `json:"target_learning,omitempty" jsonschema:"description=The existing learning's ref; for reinforce and contradict"`
+		Kind                    string   `json:"kind,omitempty" jsonschema:"description=For new: caveat\\, failure_pattern\\, verified_resolution\\, expected_behavior\\, procedure or note"`
+		Origin                  string   `json:"origin,omitempty" jsonschema:"description=For new: observed or inferred"`
+		Body                    string   `json:"body,omitempty" jsonschema:"description=For new: the learning\\, at most 2000 characters"`
+		ApplicabilityConditions string   `json:"applies_when,omitempty" jsonschema:"description=For new: when the learning applies"`
+		Subjects                []string `json:"subjects,omitempty" jsonschema:"description=For new: 1 to 10 entity refs from the evidence"`
+		EvidenceRefs            []string `json:"evidence_refs,omitempty" jsonschema:"description=Refs of the provider reads\\, situations or changes the decision rests on"`
+		Rationale               string   `json:"rationale,omitempty" jsonschema:"description=For contradict: why the evidence goes against the learning"`
+		ProposedBody            string   `json:"proposed_body,omitempty" jsonschema:"description=For contradict: optionally\\, what the learning should say instead"`
+	}
+)
+
+var RecordLearningDecisionsTool = defineTool[ToolDefinition[RecordLearningDecisionsArgs, *TextToolResult]](
+	"record_learning_decisions",
+	"Record every decision of this extraction at once. Rezible validates them together: an invalid decision rejects the call with the reason, and nothing is recorded until every decision is valid.",
 ).NotStrict()

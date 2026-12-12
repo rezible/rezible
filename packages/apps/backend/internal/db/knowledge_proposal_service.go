@@ -13,7 +13,10 @@ import (
 	kp "github.com/rezible/rezible/ent/knowledgeproposal"
 	kpd "github.com/rezible/rezible/ent/knowledgeproposaldecision"
 	"github.com/rezible/rezible/ent/predicate"
+	"github.com/rezible/rezible/pkg/errs"
+	"github.com/rezible/rezible/pkg/execution"
 	"github.com/rezible/rezible/pkg/integrations"
+	"github.com/rezible/rezible/pkg/knowledgegraph"
 )
 
 type KnowledgeProposalService struct {
@@ -34,7 +37,8 @@ func (s *KnowledgeProposalService) withProposalDetails(query *ent.KnowledgePropo
 			eq.WithSubjectAlias()
 		}).
 		WithDecisions(func(dq *ent.KnowledgeProposalDecisionQuery) {
-			dq.WithUser().Order(kpd.ByCreatedAt(), kpd.ByID())
+			dq.WithUser().
+				Order(kpd.ByCreatedAt(), kpd.ByID())
 		})
 }
 
@@ -74,9 +78,9 @@ func (s *KnowledgeProposalService) ListProposalsWithValues(ctx context.Context, 
 }
 
 func (s *KnowledgeProposalService) getProposal(ctx context.Context, id uuid.UUID) (*ent.KnowledgeProposal, error) {
-	query := s.withProposalDetails(s.db.Client(ctx).KnowledgeProposal.Query()).
-		Where(kp.ID(id))
-	return query.Only(ctx)
+	return s.withProposalDetails(s.db.Client(ctx).KnowledgeProposal.Query()).
+		Where(kp.ID(id)).
+		Only(ctx)
 }
 
 func (s *KnowledgeProposalService) GetProposalWithValues(ctx context.Context, id uuid.UUID) (*rez.KnowledgeProposalWithValues, error) {
@@ -116,7 +120,7 @@ func (s *KnowledgeProposalService) withValues(ctx context.Context, proposals []*
 	}
 	withValues := make([]*rez.KnowledgeProposalWithValues, len(proposals))
 	for i, proposal := range proposals {
-		holderA, holderB := holders.Of(proposal)
+		holderA, holderB := holders.of(proposal)
 		withValues[i] = &rez.KnowledgeProposalWithValues{
 			Proposal: proposal,
 			ValueA:   valueOf(proposal.ValueA, holderA),
@@ -129,9 +133,19 @@ func (s *KnowledgeProposalService) withValues(ctx context.Context, proposals []*
 	return withValues, nil
 }
 
+// knowledgeValueHolders are the entities holding linking values now. A value no entity holds is absent.
+type knowledgeValueHolders map[rez.KnowledgeLinkingValue]*ent.KnowledgeEntity
+
+// of returns the entities holding the proposal's two values, nil for a value no entity holds.
+func (h knowledgeValueHolders) of(p *ent.KnowledgeProposal) (a, b *ent.KnowledgeEntity) {
+	a = h[rez.KnowledgeLinkingValue{Attribute: p.Attribute, Value: p.ValueA}]
+	b = h[rez.KnowledgeLinkingValue{Attribute: p.Attribute, Value: p.ValueB}]
+	return a, b
+}
+
 // resolveProposalValues finds the entity holding each of the proposals' values now.
-func (s *KnowledgeProposalService) resolveProposalValues(ctx context.Context, proposals []*ent.KnowledgeProposal) (rez.KnowledgeValueHolders, error) {
-	holders := make(rez.KnowledgeValueHolders, 2*len(proposals))
+func (s *KnowledgeProposalService) resolveProposalValues(ctx context.Context, proposals []*ent.KnowledgeProposal) (knowledgeValueHolders, error) {
+	holders := make(knowledgeValueHolders, 2*len(proposals))
 	if len(proposals) == 0 {
 		return holders, nil
 	}
@@ -184,7 +198,7 @@ func (s *KnowledgeProposalService) ListUnconfirmedMatches(ctx context.Context, e
 
 	requested := mapset.NewSet(entityIDs...)
 	for _, proposal := range proposals.Data {
-		entityA, entityB := holders.Of(proposal)
+		entityA, entityB := holders.of(proposal)
 		if entityA == nil || entityB == nil || entityA.ID == entityB.ID {
 			continue
 		}
@@ -234,4 +248,264 @@ func (s *KnowledgeProposalService) namingEntities(ctx context.Context, params re
 		return kp.IDIn(), nil
 	}
 	return kp.Or(preds...), nil
+}
+
+func (s *KnowledgeProposalService) ConfirmProposal(ctx context.Context, id uuid.UUID, expectedMergeImpact string) (*rez.KnowledgeProposalWithValues, error) {
+	userID, userErr := s.decidingUser(ctx)
+	if userErr != nil {
+		return nil, userErr
+	}
+
+	confirmErr := s.db.WithTx(ctx, func(ctx context.Context, tx *ent.Client) error {
+		proposal, lockErr := s.lockProposal(ctx, id)
+		if lockErr != nil {
+			return lockErr
+		}
+		if proposal.Status == kp.StatusConfirmed {
+			return errs.Wrap(errs.ErrConflict, errs.CodeConflict, "This proposal is already confirmed.")
+		}
+
+		entityA, entityB, valuesErr := s.resolveValues(ctx, proposal)
+		if valuesErr != nil {
+			return valuesErr
+		}
+		var merged *rez.MergeEntitiesResult
+		// The proposals the member was shown being settled, in the statuses they were shown.
+		var implied []*ent.KnowledgeProposal
+		if entityA.ID == entityB.ID && expectedMergeImpact != "" {
+			return errMergeImpactChanged
+		}
+		if entityA.ID != entityB.ID {
+			// The impact is checked under the merge's entity locks, so what it merges is what was shown.
+			expectShown := func(ctx context.Context, preview *rez.MergeEntitiesPreview) error {
+				if impliedErr := s.describeImpact(ctx, proposal, preview); impliedErr != nil {
+					return impliedErr
+				}
+				if preview == nil {
+					// The names came to be on one entity, so the merge changes nothing.
+					if expectedMergeImpact != "" {
+						return errMergeImpactChanged
+					}
+					return nil
+				}
+				if preview.Fingerprint != expectedMergeImpact {
+					return errMergeImpactChanged
+				}
+				implied = preview.ImpliedProposals
+				return nil
+			}
+			mergeParams := rez.MergeEntitiesParams{
+				ProposalID:   proposal.ID,
+				EntityIDs:    [2]uuid.UUID{entityA.ID, entityB.ID},
+				Precondition: expectShown,
+			}
+			result, mergeErr := s.ingestion.MergeEntities(ctx, mergeParams)
+			if mergeErr != nil {
+				return fmt.Errorf("merge entities: %w", mergeErr)
+			}
+			merged = result
+		}
+
+		if decideErr := s.decide(ctx, proposal.ID, kp.StatusConfirmed, userID); decideErr != nil {
+			return decideErr
+		}
+		if merged == nil || !merged.Merged {
+			return nil
+		}
+		return s.confirmImplied(ctx, proposal, implied, userID)
+	})
+	if confirmErr != nil {
+		// A merge can deadlock with a projection or another merge naming the same entities; Postgres aborts
+		// one side, and nothing was changed.
+		if s.db.IsTransientError(confirmErr) {
+			return nil, errs.Wrap(fmt.Errorf("%w: %w", errs.ErrConflict, confirmErr), errs.CodeConflict,
+				"Something else changed these services at the same time. Try again.")
+		}
+		return nil, confirmErr
+	}
+	return s.GetProposalWithValues(ctx, id)
+}
+
+func (s *KnowledgeProposalService) RejectProposal(ctx context.Context, id uuid.UUID) (*rez.KnowledgeProposalWithValues, error) {
+	userID, userErr := s.decidingUser(ctx)
+	if userErr != nil {
+		return nil, userErr
+	}
+
+	rejectErr := s.db.WithTx(ctx, func(ctx context.Context, tx *ent.Client) error {
+		proposal, lockErr := s.lockProposal(ctx, id)
+		if lockErr != nil {
+			return lockErr
+		}
+		if proposal.Status != kp.StatusPending {
+			return errs.Wrap(errs.ErrConflict, errs.CodeConflict,
+				fmt.Sprintf("Only a pending proposal can be rejected; this one is %s.", proposal.Status))
+		}
+		return s.decide(ctx, proposal.ID, kp.StatusRejected, userID)
+	})
+	if rejectErr != nil {
+		return nil, rejectErr
+	}
+	return s.GetProposalWithValues(ctx, id)
+}
+
+func (s *KnowledgeProposalService) PreviewMerge(ctx context.Context, proposal *ent.KnowledgeProposal) (*rez.MergeEntitiesPreview, error) {
+	if proposal.Status == kp.StatusConfirmed {
+		return nil, nil
+	}
+	holders, holdersErr := s.resolveProposalValues(ctx, []*ent.KnowledgeProposal{proposal})
+	if holdersErr != nil {
+		return nil, holdersErr
+	}
+	entityA, entityB := holders.of(proposal)
+	if entityA == nil || entityB == nil || entityA.ID == entityB.ID {
+		return nil, nil
+	}
+	preview, previewErr := s.ingestion.PreviewMergeEntities(ctx, [2]uuid.UUID{entityA.ID, entityB.ID})
+	if previewErr != nil || preview == nil {
+		return preview, previewErr
+	}
+	if describeErr := s.describeImpact(ctx, proposal, preview); describeErr != nil {
+		return nil, describeErr
+	}
+	return preview, nil
+}
+
+// errMergeImpactChanged refuses a confirmation whose merge would change something other than what was shown.
+var errMergeImpactChanged = errs.Wrap(errs.ErrConflict, errs.CodeConflict,
+	"What confirming this match changes has changed since it was shown. Review it again.")
+
+// describeImpact sets the other proposals the merge preview would settle, and the fingerprint identifying the
+// preview with them in their statuses. A nil preview, of names already on one entity, has neither, and the
+// fingerprint it is shown with is empty.
+func (s *KnowledgeProposalService) describeImpact(ctx context.Context, proposal *ent.KnowledgeProposal, preview *rez.MergeEntitiesPreview) error {
+	if preview == nil {
+		return nil
+	}
+	implied, impliedErr := s.queryImplied(ctx, proposal, preview.Survivor.ID, preview.Merged.ID)
+	if impliedErr != nil {
+		return impliedErr
+	}
+	impact := knowledgegraph.MergeImpact{
+		SurvivorID:       preview.Survivor.ID,
+		MergedID:         preview.Merged.ID,
+		Counts:           []int{preview.LearningSubjects, preview.ChangeInvolvements},
+		ImpliedProposals: make([]knowledgegraph.ImpliedProposal, len(implied)),
+	}
+	for i, implied := range implied {
+		impact.ImpliedProposals[i] = knowledgegraph.ImpliedProposal{ID: implied.ID, Status: string(implied.Status)}
+	}
+	preview.ImpliedProposals = implied
+	preview.Fingerprint = impact.Fingerprint()
+	return nil
+}
+
+// decidingUser returns the person deciding on a proposal. Only people decide: system and agent identities are
+// refused.
+func (s *KnowledgeProposalService) decidingUser(ctx context.Context) (uuid.UUID, error) {
+	exec := execution.GetContext(ctx)
+	userID, hasUser := exec.UserID()
+	if !exec.IsUser() || !hasUser || userID == uuid.Nil {
+		return uuid.Nil, fmt.Errorf("%w: only a person can decide on a proposal", errs.ErrForbidden)
+	}
+	return userID, nil
+}
+
+// lockProposal locks the proposal's row, so two decisions on it are made one after the other and each sees the
+// status the other left.
+func (s *KnowledgeProposalService) lockProposal(ctx context.Context, id uuid.UUID) (*ent.KnowledgeProposal, error) {
+	lockProposal := s.db.Client(ctx).KnowledgeProposal.Query().
+		Where(kp.ID(id)).
+		ForUpdate()
+	proposal, lockErr := lockProposal.Only(ctx)
+	if lockErr != nil {
+		return nil, fmt.Errorf("lock proposal: %w", lockErr)
+	}
+	return proposal, nil
+}
+
+// resolveValues returns the entities holding the proposal's two values, which may be one entity.
+func (s *KnowledgeProposalService) resolveValues(ctx context.Context, proposal *ent.KnowledgeProposal) (*ent.KnowledgeEntity, *ent.KnowledgeEntity, error) {
+	holders, holdersErr := s.resolveProposalValues(ctx, []*ent.KnowledgeProposal{proposal})
+	if holdersErr != nil {
+		return nil, nil, holdersErr
+	}
+	entityA, entityB := holders.of(proposal)
+	if entityA == nil || entityB == nil {
+		return nil, nil, errs.Wrap(errs.ErrConflict, errs.CodeConflict, fmt.Sprintf(
+			"This proposal is %s, but one of its names no longer belongs to anything Rezible knows.", proposal.Status))
+	}
+	return entityA, entityB, nil
+}
+
+// decide records a person's decision and sets the proposal's status to it.
+func (s *KnowledgeProposalService) decide(ctx context.Context, proposalID uuid.UUID, status kp.Status, userID uuid.UUID) error {
+	client := s.db.Client(ctx)
+	recordDecision := client.KnowledgeProposalDecision.Create().
+		SetProposalID(proposalID).
+		SetStatus(kpd.Status(status)).
+		SetUserID(userID)
+	if recordErr := recordDecision.Exec(ctx); recordErr != nil {
+		return fmt.Errorf("record decision: %w", recordErr)
+	}
+	setStatus := client.KnowledgeProposal.UpdateOneID(proposalID).
+		SetStatus(status)
+	if statusErr := setStatus.Exec(ctx); statusErr != nil {
+		return fmt.Errorf("set proposal status: %w", statusErr)
+	}
+	return nil
+}
+
+// confirmImplied confirms the proposals the person was shown the merge settling, each as a decision by them,
+// implied by the merged proposal. Each is confirmed with an update conditioned on the status it was shown in, so a
+// decision on it committed since aborts the confirmation rather than being overridden.
+func (s *KnowledgeProposalService) confirmImplied(ctx context.Context, merged *ent.KnowledgeProposal, implied []*ent.KnowledgeProposal, userID uuid.UUID) error {
+	client := s.db.Client(ctx)
+	for _, proposal := range implied {
+		confirm := client.KnowledgeProposal.UpdateOneID(proposal.ID).
+			Where(kp.StatusEQ(proposal.Status)).
+			SetStatus(kp.StatusConfirmed)
+		if confirmErr := confirm.Exec(ctx); confirmErr != nil {
+			if ent.IsNotFound(confirmErr) {
+				return errMergeImpactChanged
+			}
+			return fmt.Errorf("confirm implied proposal: %w", confirmErr)
+		}
+		recordDecision := client.KnowledgeProposalDecision.Create().
+			SetProposalID(proposal.ID).
+			SetStatus(kpd.StatusConfirmed).
+			SetUserID(userID).
+			SetImpliedByProposalID(merged.ID)
+		if recordErr := recordDecision.Exec(ctx); recordErr != nil {
+			return fmt.Errorf("record implied decision: %w", recordErr)
+		}
+	}
+	return nil
+}
+
+// queryImplied lists the proposals with the proposal's attribute, other than it and not confirmed, whose two
+// values are both linking values of the entities, with their decisions.
+func (s *KnowledgeProposalService) queryImplied(ctx context.Context, proposal *ent.KnowledgeProposal, entityIDs ...uuid.UUID) ([]*ent.KnowledgeProposal, error) {
+	client := s.db.Client(ctx)
+	queryValues := client.KnowledgeEntityLinkingAttribute.Query().
+		Where(kela.EntityIDIn(entityIDs...), kela.Attribute(proposal.Attribute)).
+		Select(kela.FieldValue)
+	values, valuesErr := queryValues.Strings(ctx)
+	if valuesErr != nil {
+		return nil, fmt.Errorf("query entity values: %w", valuesErr)
+	}
+	queryImplied := s.withProposalDetails(client.KnowledgeProposal.Query()).
+		Where(
+			kp.Attribute(proposal.Attribute),
+			kp.IDNEQ(proposal.ID),
+			kp.StatusNEQ(kp.StatusConfirmed),
+			kp.ValueAIn(values...),
+			kp.ValueBIn(values...),
+		).
+		Order(kp.ByCreatedAt(), kp.ByID())
+	implied, impliedErr := queryImplied.All(ctx)
+	if impliedErr != nil {
+		return nil, fmt.Errorf("query implied proposals: %w", impliedErr)
+	}
+	return implied, nil
 }

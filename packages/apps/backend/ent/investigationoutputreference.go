@@ -9,12 +9,13 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
-	"github.com/rezible/rezible/ent/agentproviderread"
 	"github.com/rezible/rezible/ent/investigationfindingversion"
 	"github.com/rezible/rezible/ent/investigationhypothesisversion"
 	"github.com/rezible/rezible/ent/investigationoutputreference"
 	"github.com/rezible/rezible/ent/investigationreport"
 	"github.com/rezible/rezible/ent/knowledgeevidence"
+	"github.com/rezible/rezible/ent/operationallearning"
+	"github.com/rezible/rezible/ent/providerread"
 	"github.com/rezible/rezible/ent/tenant"
 )
 
@@ -33,8 +34,10 @@ type InvestigationOutputReference struct {
 	HypothesisVersionID *uuid.UUID `json:"hypothesis_version_id,omitempty"`
 	// KnowledgeEvidenceID holds the value of the "knowledge_evidence_id" field.
 	KnowledgeEvidenceID *uuid.UUID `json:"knowledge_evidence_id,omitempty"`
-	// AgentProviderReadID holds the value of the "agent_provider_read_id" field.
-	AgentProviderReadID *uuid.UUID `json:"agent_provider_read_id,omitempty"`
+	// ProviderReadID holds the value of the "provider_read_id" field.
+	ProviderReadID *uuid.UUID `json:"provider_read_id,omitempty"`
+	// OperationalLearningID holds the value of the "operational_learning_id" field.
+	OperationalLearningID *uuid.UUID `json:"operational_learning_id,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the InvestigationOutputReferenceQuery when eager-loading is set.
 	Edges        InvestigationOutputReferenceEdges `json:"edges"`
@@ -54,10 +57,12 @@ type InvestigationOutputReferenceEdges struct {
 	// KnowledgeEvidence holds the value of the knowledge_evidence edge.
 	KnowledgeEvidence *KnowledgeEvidence `json:"knowledge_evidence,omitempty"`
 	// ProviderRead holds the value of the provider_read edge.
-	ProviderRead *AgentProviderRead `json:"provider_read,omitempty"`
+	ProviderRead *ProviderRead `json:"provider_read,omitempty"`
+	// OperationalLearning holds the value of the operational_learning edge.
+	OperationalLearning *OperationalLearning `json:"operational_learning,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [6]bool
+	loadedTypes [7]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -117,13 +122,24 @@ func (e InvestigationOutputReferenceEdges) KnowledgeEvidenceOrErr() (*KnowledgeE
 
 // ProviderReadOrErr returns the ProviderRead value or an error if the edge
 // was not loaded in eager-loading, or loaded but was not found.
-func (e InvestigationOutputReferenceEdges) ProviderReadOrErr() (*AgentProviderRead, error) {
+func (e InvestigationOutputReferenceEdges) ProviderReadOrErr() (*ProviderRead, error) {
 	if e.ProviderRead != nil {
 		return e.ProviderRead, nil
 	} else if e.loadedTypes[5] {
-		return nil, &NotFoundError{label: agentproviderread.Label}
+		return nil, &NotFoundError{label: providerread.Label}
 	}
 	return nil, &NotLoadedError{edge: "provider_read"}
+}
+
+// OperationalLearningOrErr returns the OperationalLearning value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e InvestigationOutputReferenceEdges) OperationalLearningOrErr() (*OperationalLearning, error) {
+	if e.OperationalLearning != nil {
+		return e.OperationalLearning, nil
+	} else if e.loadedTypes[6] {
+		return nil, &NotFoundError{label: operationallearning.Label}
+	}
+	return nil, &NotLoadedError{edge: "operational_learning"}
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -131,7 +147,7 @@ func (*InvestigationOutputReference) scanValues(columns []string) ([]any, error)
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case investigationoutputreference.FieldReportID, investigationoutputreference.FieldFindingVersionID, investigationoutputreference.FieldHypothesisVersionID, investigationoutputreference.FieldKnowledgeEvidenceID, investigationoutputreference.FieldAgentProviderReadID:
+		case investigationoutputreference.FieldReportID, investigationoutputreference.FieldFindingVersionID, investigationoutputreference.FieldHypothesisVersionID, investigationoutputreference.FieldKnowledgeEvidenceID, investigationoutputreference.FieldProviderReadID, investigationoutputreference.FieldOperationalLearningID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case investigationoutputreference.FieldTenantID:
 			values[i] = new(sql.NullInt64)
@@ -192,12 +208,19 @@ func (_m *InvestigationOutputReference) assignValues(columns []string, values []
 				_m.KnowledgeEvidenceID = new(uuid.UUID)
 				*_m.KnowledgeEvidenceID = *value.S.(*uuid.UUID)
 			}
-		case investigationoutputreference.FieldAgentProviderReadID:
+		case investigationoutputreference.FieldProviderReadID:
 			if value, ok := values[i].(*sql.NullScanner); !ok {
-				return fmt.Errorf("unexpected type %T for field agent_provider_read_id", values[i])
+				return fmt.Errorf("unexpected type %T for field provider_read_id", values[i])
 			} else if value.Valid {
-				_m.AgentProviderReadID = new(uuid.UUID)
-				*_m.AgentProviderReadID = *value.S.(*uuid.UUID)
+				_m.ProviderReadID = new(uuid.UUID)
+				*_m.ProviderReadID = *value.S.(*uuid.UUID)
+			}
+		case investigationoutputreference.FieldOperationalLearningID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field operational_learning_id", values[i])
+			} else if value.Valid {
+				_m.OperationalLearningID = new(uuid.UUID)
+				*_m.OperationalLearningID = *value.S.(*uuid.UUID)
 			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
@@ -238,8 +261,13 @@ func (_m *InvestigationOutputReference) QueryKnowledgeEvidence() *KnowledgeEvide
 }
 
 // QueryProviderRead queries the "provider_read" edge of the InvestigationOutputReference entity.
-func (_m *InvestigationOutputReference) QueryProviderRead() *AgentProviderReadQuery {
+func (_m *InvestigationOutputReference) QueryProviderRead() *ProviderReadQuery {
 	return NewInvestigationOutputReferenceClient(_m.config).QueryProviderRead(_m)
+}
+
+// QueryOperationalLearning queries the "operational_learning" edge of the InvestigationOutputReference entity.
+func (_m *InvestigationOutputReference) QueryOperationalLearning() *OperationalLearningQuery {
+	return NewInvestigationOutputReferenceClient(_m.config).QueryOperationalLearning(_m)
 }
 
 // Update returns a builder for updating this InvestigationOutputReference.
@@ -288,8 +316,13 @@ func (_m *InvestigationOutputReference) String() string {
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
 	builder.WriteString(", ")
-	if v := _m.AgentProviderReadID; v != nil {
-		builder.WriteString("agent_provider_read_id=")
+	if v := _m.ProviderReadID; v != nil {
+		builder.WriteString("provider_read_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.OperationalLearningID; v != nil {
+		builder.WriteString("operational_learning_id=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
 	builder.WriteByte(')')

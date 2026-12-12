@@ -20,8 +20,6 @@ type TasksHandler interface {
 }
 
 func (o operations) RegisterTasks(api huma.API) {
-	api = unfinished(api)
-
 	huma.Register(api, ListTasks, o.ListTasks)
 	huma.Register(api, CreateTask, o.CreateTask)
 	huma.Register(api, GetTask, o.GetTask)
@@ -31,12 +29,19 @@ func (o operations) RegisterTasks(api huma.API) {
 
 func (o operations) RegisterTaskEnums(api huma.API) {
 	registerEnumAlias[task.State, taskStateSchema](api)
+	registerEnumAlias[task.Kind, taskKindSchema](api)
 }
 
 type taskStateSchema task.State
 
 func (taskStateSchema) Schema(huma.Registry) *huma.Schema {
 	return makeEnumStringSchema(task.StateValues)
+}
+
+type taskKindSchema task.Kind
+
+func (taskKindSchema) Schema(huma.Registry) *huma.Schema {
+	return makeEnumStringSchema(task.KindValues)
 }
 
 type (
@@ -50,6 +55,7 @@ type (
 		Description     string                      `json:"description"`
 		Owner           *Expandable[UserAttributes] `json:"ownerId,omitempty"`
 		Author          *Expandable[UserAttributes] `json:"author,omitempty"`
+		Kind            task.Kind                   `json:"kind"`
 		State           task.State                  `json:"state"`
 		IncidentId      *uuid.UUID                  `json:"incidentId,omitempty"`
 		DueAt           *time.Time                  `json:"dueAt,omitempty"`
@@ -74,13 +80,14 @@ func TaskFromEnt(t *ent.Task) Task {
 	attrs := TaskAttributes{
 		Title:           t.Title,
 		Description:     t.Description,
+		Kind:            t.Kind,
 		State:           t.State,
 		IncidentId:      t.IncidentID,
 		DueAt:           t.DueAt,
 		CreatedAt:       t.CreatedAt,
 		UpdatedAt:       t.UpdatedAt,
 		ArchivedAt:      t.ArchiveTime,
-		ExternalTickets: nil,
+		ExternalTickets: []ExternalTicket{},
 	}
 
 	if t.CreatorID != nil {
@@ -102,12 +109,12 @@ func TaskFromEnt(t *ent.Task) Task {
 		for i, ticket := range tickets {
 			attrs.ExternalTickets[i] = ExternalTicket{
 				Id:                  ticket.ID,
-				Title:               "",
-				Reference:           nil,
-				URL:                 nil,
-				Provider:            nil,
-				ProviderNamespace:   nil,
-				ProviderResourceRef: nil,
+				Title:               ticket.Title,
+				Reference:           ticket.Reference,
+				URL:                 ticket.URL,
+				Provider:            ticket.Provider,
+				ProviderNamespace:   ticket.ProviderNamespace,
+				ProviderResourceRef: ticket.ProviderResourceRef,
 			}
 		}
 	}
@@ -163,10 +170,12 @@ var CreateTask = huma.Operation{
 type CreateTaskAttributes struct {
 	Title         string      `json:"title"`
 	Description   string      `json:"description,omitempty"`
+	Kind          task.Kind   `json:"kind"`
 	IncidentId    *uuid.UUID  `json:"incidentId,omitempty"`
 	OriginEntryId *uuid.UUID  `json:"originEntryId,omitempty"`
 	State         *task.State `json:"state,omitempty"`
 	DueAt         *time.Time  `json:"dueAt,omitempty"`
+	TicketUrl     *string     `json:"ticketUrl,omitempty" doc:"A link to the external issue that tracks the task"`
 }
 
 type CreateTaskRequest RequestWithBodyAttributes[CreateTaskAttributes]
@@ -182,12 +191,12 @@ var UpdateTask = huma.Operation{
 }
 
 type UpdateTaskAttributes struct {
-	Title         OmittableNullable[string]     `json:"title"`
-	Description   OmittableNullable[string]     `json:"description"`
-	OwnerId       OmittableNullable[uuid.UUID]  `json:"ownerId"`
-	State         OmittableNullable[task.State] `json:"state"`
-	DueAt         OmittableNullable[time.Time]  `json:"dueAt"`
-	OriginEntryId OmittableNullable[uuid.UUID]  `json:"originEntryId"`
+	Title         OmittableNullable[string]     `json:"title,omitempty"`
+	Description   OmittableNullable[string]     `json:"description,omitempty"`
+	OwnerId       OmittableNullable[uuid.UUID]  `json:"ownerId,omitempty"`
+	State         OmittableNullable[task.State] `json:"state,omitempty"`
+	DueAt         OmittableNullable[time.Time]  `json:"dueAt,omitempty"`
+	OriginEntryId OmittableNullable[uuid.UUID]  `json:"originEntryId,omitempty"`
 }
 
 type UpdateTaskRequest IdRequestWithBody[UpdateTaskAttributes]

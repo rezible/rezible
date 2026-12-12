@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/ent/agentaccesstoken"
 	"github.com/rezible/rezible/ent/organization"
 	"github.com/rezible/rezible/ent/user"
 	"github.com/rezible/rezible/ent/userauthsession"
@@ -27,10 +28,16 @@ type AuthSessionService struct {
 	db    rez.Database
 	orgs  rez.OrganizationService
 	users rez.UserService
+	clock rez.Clock
+	// mcpResource is the MCP endpoint's canonical URI, the audience of agent access tokens.
+	mcpResource string
 }
 
-func NewAuthSessionService(db rez.Database, orgs rez.OrganizationService, users rez.UserService) (*AuthSessionService, error) {
-	return &AuthSessionService{db: db, orgs: orgs, users: users}, nil
+func NewAuthSessionService(db rez.Database, orgs rez.OrganizationService, users rez.UserService, clock rez.Clock, mcpResource string) (*AuthSessionService, error) {
+	if mcpResource == "" {
+		return nil, fmt.Errorf("mcp resource uri is required")
+	}
+	return &AuthSessionService{db: db, orgs: orgs, users: users, clock: clock, mcpResource: mcpResource}, nil
 }
 
 func (s *AuthSessionService) CreateFromUserAuthResponse(ctx context.Context, ps *rez.UserAuthProviderSession) (*ent.UserAuthSession, error) {
@@ -66,8 +73,10 @@ func (s *AuthSessionService) CreateFromUserAuthResponse(ctx context.Context, ps 
 
 func (s *AuthSessionService) syncAuthProviderOrg(ctx context.Context, c *ent.Client, po *ent.Organization) (*ent.Organization, bool, error) {
 	existing, lookupErr := s.orgs.Get(ctx, organization.AuthProviderID(po.AuthProviderID))
-	if lookupErr != nil && !ent.IsNotFound(lookupErr) {
-		return nil, false, fmt.Errorf("lookup organization: %w", lookupErr)
+	if lookupErr != nil {
+		if !ent.IsNotFound(lookupErr) {
+			return nil, false, fmt.Errorf("lookup organization: %w", lookupErr)
+		}
 	}
 
 	isCreate := existing == nil
@@ -98,8 +107,10 @@ func (s *AuthSessionService) syncAuthProviderOrg(ctx context.Context, c *ent.Cli
 // its admin, and anyone else is a member.
 func (s *AuthSessionService) syncAuthProviderUser(ctx context.Context, pu *ent.User, role user.Role, isNewOrg bool) (*ent.User, error) {
 	existing, lookupErr := s.users.Get(ctx, user.AuthProviderID(pu.AuthProviderID))
-	if lookupErr != nil && !ent.IsNotFound(lookupErr) {
-		return nil, fmt.Errorf("lookup user: %w", lookupErr)
+	if lookupErr != nil {
+		if !ent.IsNotFound(lookupErr) {
+			return nil, fmt.Errorf("lookup user: %w", lookupErr)
+		}
 	}
 
 	if role == "" {
@@ -131,8 +142,53 @@ func (s *AuthSessionService) syncAuthProviderUser(ctx context.Context, pu *ent.U
 	return s.users.Set(ctx, userId, setFn)
 }
 
-func (s *AuthSessionService) CreateForToken(ctx context.Context, token string) (*ent.UserAuthSession, error) {
+// CreateForToken verifies a bearer token on every request, so a revoked token, or one whose user was deactivated
+// or removed, stops working at once. The secret's prefix routes it to its verifier and grants nothing.
+func (s *AuthSessionService) CreateForToken(ctx context.Context, token string) (*rez.AuthenticatedToken, error) {
+	if secret := agentAccessSecret(token); secret.wellFormed() {
+		return s.verifyAgentAccessToken(ctx, secret)
+	}
 	return nil, errs.ErrAuthSessionInvalid
+}
+
+// verifyAgentAccessToken verifies a manual agent access token. Server policy grants every one the MCP endpoint
+// as its audience and only mcp:read.
+func (s *AuthSessionService) verifyAgentAccessToken(ctx context.Context, secret agentAccessSecret) (*rez.AuthenticatedToken, error) {
+	// The token names its tenant, which is not known until it is found.
+	systemCtx := execution.NewSystemContext(ctx)
+	found, lookupErr := s.db.Client(systemCtx).AgentAccessToken.Query().
+		Where(agentaccesstoken.TokenHash(secret.hash())).
+		Only(systemCtx)
+	if lookupErr != nil {
+		if ent.IsNotFound(lookupErr) {
+			return nil, errs.ErrAuthSessionInvalid
+		}
+		return nil, fmt.Errorf("lookup agent access token: %w", lookupErr)
+	}
+	if found.RevokedAt != nil {
+		return nil, errs.ErrAuthSessionInvalid
+	}
+	if !found.ExpiresAt.After(s.clock.Now()) {
+		return nil, errs.ErrAuthSessionExpired
+	}
+	tenantCtx := execution.NewTenantContext(ctx, found.TenantID)
+	queryUser := s.db.Client(tenantCtx).User.Query().
+		Where(user.ID(found.UserID), user.DeactivatedAtIsNil())
+	tokenUser, userErr := queryUser.Only(tenantCtx)
+	if userErr != nil {
+		if ent.IsNotFound(userErr) {
+			return nil, errs.ErrAuthSessionInvalid
+		}
+		return nil, fmt.Errorf("get token user: %w", userErr)
+	}
+	return &rez.AuthenticatedToken{
+		ID:        found.ID,
+		Kind:      rez.TokenKindAgentAccess,
+		User:      tokenUser,
+		ExpiresAt: found.ExpiresAt,
+		Audience:  s.mcpResource,
+		Scopes:    []string{execution.ScopeMcpRead},
+	}, nil
 }
 
 // Refresh extends a session in its last minutes with a new token from the provider, taking the role it states.
@@ -216,9 +272,13 @@ func (s *AuthSessionService) Refresh(ctx context.Context, id uuid.UUID, exchange
 	return refreshed, nil
 }
 
+// LookupSession finds a session of a user who has not been deactivated. A deactivated user's session is not
+// found, as an unknown one is.
 func (s *AuthSessionService) LookupSession(ctx context.Context, id uuid.UUID) (*ent.UserAuthSession, error) {
 	ctx = execution.NewSystemContext(ctx)
-	return s.db.Client(ctx).UserAuthSession.Get(ctx, id)
+	return s.db.Client(ctx).UserAuthSession.Query().
+		Where(userauthsession.ID(id), userauthsession.HasUserWith(user.DeactivatedAtIsNil())).
+		Only(ctx)
 }
 
 func (s *AuthSessionService) DeleteSession(ctx context.Context, id uuid.UUID) error {

@@ -22,8 +22,6 @@ const (
 	FieldIncidentID = "incident_id"
 	// FieldDocumentID holds the string denoting the document_id field in the database.
 	FieldDocumentID = "document_id"
-	// FieldSystemAnalysisID holds the string denoting the system_analysis_id field in the database.
-	FieldSystemAnalysisID = "system_analysis_id"
 	// FieldState holds the string denoting the state field in the database.
 	FieldState = "state"
 	// FieldOwnerID holds the string denoting the owner_id field in the database.
@@ -48,8 +46,6 @@ const (
 	EdgeDiscussionThreads = "discussion_threads"
 	// EdgeReviews holds the string denoting the reviews edge name in mutations.
 	EdgeReviews = "reviews"
-	// EdgeSystemAnalysis holds the string denoting the system_analysis edge name in mutations.
-	EdgeSystemAnalysis = "system_analysis"
 	// Table holds the table name of the retrospective in the database.
 	Table = "retrospectives"
 	// TenantTable is the table that holds the tenant relation/edge.
@@ -101,13 +97,6 @@ const (
 	ReviewsInverseTable = "reviews"
 	// ReviewsColumn is the table column denoting the reviews relation/edge.
 	ReviewsColumn = "retrospective_id"
-	// SystemAnalysisTable is the table that holds the system_analysis relation/edge.
-	SystemAnalysisTable = "retrospectives"
-	// SystemAnalysisInverseTable is the table name for the SystemAnalysis entity.
-	// It exists in this package in order to avoid circular dependency with the "systemanalysis" package.
-	SystemAnalysisInverseTable = "system_analyses"
-	// SystemAnalysisColumn is the table column denoting the system_analysis relation/edge.
-	SystemAnalysisColumn = "system_analysis_id"
 )
 
 // Columns holds all SQL columns for retrospective fields.
@@ -116,7 +105,6 @@ var Columns = []string{
 	FieldTenantID,
 	FieldIncidentID,
 	FieldDocumentID,
-	FieldSystemAnalysisID,
 	FieldState,
 	FieldOwnerID,
 	FieldClosedAt,
@@ -191,11 +179,6 @@ func ByIncidentID(opts ...sql.OrderTermOption) OrderOption {
 // ByDocumentID orders the results by the document_id field.
 func ByDocumentID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldDocumentID, opts...).ToFunc()
-}
-
-// BySystemAnalysisID orders the results by the system_analysis_id field.
-func BySystemAnalysisID(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldSystemAnalysisID, opts...).ToFunc()
 }
 
 // ByState orders the results by the state field.
@@ -285,13 +268,6 @@ func ByReviews(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
 		sqlgraph.OrderByNeighborTerms(s, newReviewsStep(), append([]sql.OrderTerm{term}, terms...)...)
 	}
 }
-
-// BySystemAnalysisField orders the results by system_analysis field.
-func BySystemAnalysisField(field string, opts ...sql.OrderTermOption) OrderOption {
-	return func(s *sql.Selector) {
-		sqlgraph.OrderByNeighborTerms(s, newSystemAnalysisStep(), sql.OrderByField(field, opts...))
-	}
-}
 func newTenantStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
@@ -339,13 +315,6 @@ func newReviewsStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(ReviewsInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, true, ReviewsTable, ReviewsColumn),
-	)
-}
-func newSystemAnalysisStep() *sqlgraph.Step {
-	return sqlgraph.NewStep(
-		sqlgraph.From(Table, FieldID),
-		sqlgraph.To(SystemAnalysisInverseTable, FieldID),
-		sqlgraph.Edge(sqlgraph.M2O, false, SystemAnalysisTable, SystemAnalysisColumn),
 	)
 }
 

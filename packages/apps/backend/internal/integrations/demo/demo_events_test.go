@@ -12,6 +12,7 @@ import (
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/environment"
 	"github.com/rezible/rezible/pkg/projections"
+	"github.com/rezible/rezible/pkg/watches"
 )
 
 func TestDemoIncidentAlertsAreRecentAndOneKeepsFiring(t *testing.T) {
@@ -105,5 +106,30 @@ func TestDemoAlertsAreTheSameOnEveryPull(t *testing.T) {
 	}
 	if !resolved.ReceivedAt.Equal(installedAt.Add(-time.Minute)) {
 		t.Fatalf("the last incident alert notification was received at %s; want a minute before install", resolved.ReceivedAt)
+	}
+}
+
+func TestDemoRolloutPrecedesIncidentAlertsAndMatchesPR1842(t *testing.T) {
+	installedAt := time.Date(2026, 10, 6, 12, 0, 35, 0, time.UTC)
+	pr := demoCodeChangeEventsAt(installedAt)[0]
+	rollout := demoDeploymentEventsAt(installedAt)[0]
+
+	if pr.Merge.Number != 1842 || pr.Merge.MergeCommitSha != rollout.Sha {
+		t.Fatalf("PR #%d merge SHA %q does not match rollout SHA %q", pr.Merge.Number, pr.Merge.MergeCommitSha, rollout.Sha)
+	}
+	if !pr.MergedAt.Before(rollout.StartedAt) || !rollout.StartedAt.Before(rollout.FinishedAt) {
+		t.Fatalf("expected merge (%s) < start (%s) < finish (%s)", pr.MergedAt, rollout.StartedAt, rollout.FinishedAt)
+	}
+	windows, placed := watches.PlaceWindows(&rollout.StartedAt, &rollout.FinishedAt)
+	if !placed {
+		t.Fatalf("expected watch windows to place")
+	}
+	for _, alert := range demoAlertEventsAt(installedAt) {
+		if alert.DefinitionRef != demoSearchLatencyFiring.DefinitionRef && alert.DefinitionRef != demoElasticsearchCPUFiring.DefinitionRef {
+			continue
+		}
+		if alert.StartedAt.Before(windows.EvalEnd) {
+			t.Fatalf("incident alert %s starts at %s inside watch window ending %s", alert.DefinitionRef, alert.StartedAt, windows.EvalEnd)
+		}
 	}
 }

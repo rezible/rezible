@@ -16,6 +16,7 @@ import (
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/incident"
 	sitnot "github.com/rezible/rezible/ent/situationnotice"
+	"github.com/rezible/rezible/pkg/frontend"
 	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/rezible/rezible/test"
@@ -84,7 +85,7 @@ func (s *SituationNoticeServiceSuite) newNoticeHarness(ctx context.Context, tdb 
 			return &rivertype.JobInsertResult{Job: &rivertype.JobRow{}}, nil
 		}).
 		Maybe()
-	h.notices = NewSituationNoticeService(tdb, s.Config(), test.NewClock(noticeTestOpenedAt.Add(time.Minute)), noticeJobs, briefs, nil, nil, installations, &OrganizationService{db: tdb})
+	h.notices = NewSituationNoticeService(tdb, frontend.NewLinks(s.Config().App), test.NewClock(noticeTestOpenedAt.Add(time.Minute)), noticeJobs, briefs, nil, nil, installations, &OrganizationService{db: tdb})
 	return h
 }
 
@@ -377,7 +378,7 @@ func (s *SituationNoticeServiceSuite) TestFailingDeploymentLookupOmitsDeployment
 	installations.EXPECT().
 		ListAllInstalled(mock.Anything).
 		Return([]rez.InstalledIntegration{&noticeSender{capabilities: []string{integrations.CapabilityDeployments}}}, nil)
-	notices := NewSituationNoticeService(tdb, s.Config(), test.NewClock(noticeTestOpenedAt), nil, briefs, nil, nil, installations, &OrganizationService{db: tdb})
+	notices := NewSituationNoticeService(tdb, frontend.NewLinks(s.Config().App), test.NewClock(noticeTestOpenedAt), nil, briefs, nil, nil, installations, &OrganizationService{db: tdb})
 
 	content, readErr := notices.readContent(ctx, situation.ID)
 
@@ -399,6 +400,7 @@ func (s *SituationNoticeServiceSuite) TestNoticeOffersTheUnresolvedIncidentOrDec
 		SetEnableIncidentManagement(true)
 	s.Require().NoError(enableIncidents.Exec(ctx))
 	createIncident := client.Incident.Create().
+		SetSystemAnalysis(client.SystemAnalysis.Create().SaveX(ctx)).
 		SetNumber(1).
 		SetTitle("Checkout outage").
 		AddSituationIDs(situation.ID)

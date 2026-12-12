@@ -20,6 +20,7 @@ type (
 		UserSessionsHandler
 		OrganizationsHandler
 		EnvironmentsHandler
+		WatchesHandler
 		UsersHandler
 		TeamsHandler
 		IntegrationsHandler
@@ -28,6 +29,7 @@ type (
 		OncallMetricsHandler
 
 		KnowledgeGraphHandler
+		OperationalLearningsHandler
 		SystemAnalysisHandler
 		SituationsHandler
 		InvestigationsHandler
@@ -46,6 +48,7 @@ type (
 
 		EventsHandler
 		EventAnnotationsHandler
+		ChangesHandler
 
 		AlertsHandler
 		ObservationSourcesHandler

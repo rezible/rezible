@@ -40,9 +40,12 @@ func (h *tasksHandler) CreateTask(ctx context.Context, request *oapi.CreateTaskR
 	params := rez.SetTaskParams{
 		Title:         &attrs.Title,
 		Description:   &attrs.Description,
+		Kind:          &attrs.Kind,
+		State:         attrs.State,
 		IncidentID:    attrs.IncidentId,
 		DueAt:         attrs.DueAt,
 		SourceEntryID: attrs.OriginEntryId,
+		TicketURL:     attrs.TicketUrl,
 	}
 	created, createErr := h.tasks.SetTask(ctx, uuid.Nil, params)
 	if createErr != nil {
@@ -68,6 +71,7 @@ func (h *tasksHandler) UpdateTask(ctx context.Context, request *oapi.UpdateTaskR
 	params := rez.SetTaskParams{
 		Title:       attrs.Title.NillableValue(),
 		Description: attrs.Description.NillableValue(),
+		State:       attrs.State.NillableValue(),
 	}
 	updated, updateErr := h.tasks.SetTask(ctx, request.Id, params)
 	if updateErr != nil {

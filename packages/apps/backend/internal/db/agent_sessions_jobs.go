@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
+	"strconv"
 	"time"
 
 	"entgo.io/ent/dialect/sql"
@@ -23,11 +25,12 @@ import (
 	"github.com/rezible/rezible/ent"
 	agta "github.com/rezible/rezible/ent/agentartifact"
 	agtm "github.com/rezible/rezible/ent/agentmessage"
-	apr "github.com/rezible/rezible/ent/agentproviderread"
 	agts "github.com/rezible/rezible/ent/agentsession"
 	agtt "github.com/rezible/rezible/ent/agentturn"
 	"github.com/rezible/rezible/ent/predicate"
+	provread "github.com/rezible/rezible/ent/providerread"
 	rezai "github.com/rezible/rezible/pkg/ai"
+	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/execution"
 	"github.com/rezible/rezible/pkg/jobs"
 )
@@ -111,7 +114,7 @@ func (w *InvokeAgentTurnWorker) Work(ctx context.Context, job *river.Job[jobs.In
 		if errors.Is(claimErr, errAgentTurnAlreadyRunning) && job.Attempt < job.MaxAttempts {
 			return claimErr
 		}
-		if job.Attempt >= job.MaxAttempts || errors.Is(claimErr, errAgentTurnInputUnavailable) {
+		if job.Attempt >= job.MaxAttempts || errors.Is(claimErr, errAgentTurnInputUnavailable) || w.refusedOverBudget(claimErr) {
 			_, saveErr := w.saveInvocationResult(ctx, job, nil, nil, rezai.TurnUsage{}, claimErr)
 			return saveErr
 		}
@@ -124,6 +127,12 @@ func (w *InvokeAgentTurnWorker) Work(ctx context.Context, job *river.Job[jobs.In
 	return execution.Do(ctx, "agent.turn", func(ctx context.Context) error {
 		return w.runClaimedTurn(ctx, job, claim)
 	}, claim.spanAttributes()...)
+}
+
+// refusedOverBudget reports whether a turn was refused because the organization's or its agent's token budget
+// is used. Another attempt this month is refused the same way, so the turn fails at once.
+func (w *InvokeAgentTurnWorker) refusedOverBudget(claimErr error) bool {
+	return errors.Is(claimErr, errs.ErrAgentTokenBudgetUsed) || errors.Is(claimErr, errs.ErrAgentClassTokenBudgetUsed)
 }
 
 // runClaimedTurn invokes the agent and saves the result with what the attempt used, then records how the attempt
@@ -232,9 +241,14 @@ func (c *agentTurnClaim) newOutputMessagesFromState(stateMessages []*ai.Message)
 
 var errAgentTurnAlreadyRunning = fmt.Errorf("agent turn already running")
 
-// maxRunningAgentTurns is how many agent turns of one organization run at once. A turn claimed beyond it
-// goes back to the queue.
-const maxRunningAgentTurns = 2
+// maxRunningAgentTurns is how many agent turns of one organization run at once, and
+// maxRunningNonReactiveAgentTurns how many of them may be turns of non-reactive agents, so at least one is
+// always left for investigations and chat. A turn claimed beyond either goes back to the queue. Raising the
+// non-reactive limit needs the total raised with it.
+const (
+	maxRunningAgentTurns            = 2
+	maxRunningNonReactiveAgentTurns = 1
+)
 
 // errAgentTurnInputUnavailable is a turn whose input cannot be made. Another attempt makes the same input, so the
 // turn fails at once instead of waiting out its attempts; a person's retry tries again.
@@ -291,7 +305,16 @@ func (w *InvokeAgentTurnWorker) claimAgentTurn(ctx context.Context, job *river.J
 			return nil, river.JobSnooze(time.Second * 5)
 		}
 
-		// Counted from stored turns without a lock, so turns claimed at the same moment can pass the limit.
+		// Without this lock, turns of distinct sessions claimed at the same moment would each count the same
+		// running turns and together pass the limits below. It serializes the count and the claim of the
+		// organization's turns until this transaction ends, and is always taken after the session's lock.
+		tenantID, hasTenant := execution.GetContext(ctx).TenantID()
+		if !hasTenant {
+			return nil, fmt.Errorf("agent turn claimed without a tenant")
+		}
+		if lockErr := w.db.AcquireTxLocks(ctx, "agent_turn_slots", strconv.Itoa(tenantID)); lockErr != nil {
+			return nil, fmt.Errorf("acquire agent turn slots lock: %w", lockErr)
+		}
 		queryRunning := tx.AgentTurn.Query().
 			Where(agtt.StatusEQ(agtt.StatusRunning))
 		running, countRunningErr := queryRunning.Count(ctx)
@@ -299,6 +322,27 @@ func (w *InvokeAgentTurnWorker) claimAgentTurn(ctx context.Context, job *river.J
 			return nil, fmt.Errorf("count running agent turns: %w", countRunningErr)
 		} else if running >= maxRunningAgentTurns {
 			return nil, river.JobSnooze(time.Second * 5)
+		}
+		_, nonReactive := nonReactiveAgentTokenBudgets[sess.AgentName]
+		if nonReactive {
+			queryRunningNonReactive := tx.AgentTurn.Query().
+				Where(
+					agtt.StatusEQ(agtt.StatusRunning),
+					agtt.HasAgentSessionWith(agts.AgentNameIn(slices.Collect(maps.Keys(nonReactiveAgentTokenBudgets))...)),
+				)
+			runningNonReactive, countNonReactiveErr := queryRunningNonReactive.Count(ctx)
+			if countNonReactiveErr != nil {
+				return nil, fmt.Errorf("count running non-reactive agent turns: %w", countNonReactiveErr)
+			} else if runningNonReactive >= maxRunningNonReactiveAgentTurns {
+				return nil, river.JobSnooze(time.Second * 5)
+			}
+		}
+		// A non-reactive turn queued under budget may find it used by the time it runs; it is refused before it
+		// uses more. A reactive turn requested under budget always runs.
+		if nonReactive {
+			if budgetErr := w.sessions.CheckAgentTokenBudget(ctx, sess.AgentName); budgetErr != nil {
+				return nil, budgetErr
+			}
 		}
 
 		updateTurn := turn.Update().
@@ -341,7 +385,7 @@ func (w *InvokeAgentTurnWorker) claimAgentTurn(ctx context.Context, job *river.J
 			Artifacts: make([]*aix.Artifact, len(sessArtifacts)),
 		}
 		for i, m := range msgs {
-			lastCompletedState.Messages[i] = m.MakeGenkitMessage()
+			lastCompletedState.Messages[i] = rezai.GenkitMessage(m)
 		}
 		// Earlier turns' large tool results reach the model as notes. Only messages after these are saved, so
 		// the stored messages keep every result in full.
@@ -378,7 +422,7 @@ func (w *InvokeAgentTurnWorker) claimAgentTurn(ctx context.Context, job *river.J
 			if inputMsgErr != nil {
 				return nil, fmt.Errorf("query input message: %w", inputMsgErr)
 			}
-			input = &rez.AiAgentTurnInput{Message: inputMsg.MakeGenkitMessage()}
+			input = &rez.AiAgentTurnInput{Message: rezai.GenkitMessage(inputMsg)}
 			hasPreviousMessages = slices.ContainsFunc(turnMsgs, func(m *ent.AgentMessage) bool {
 				return m.ID != inputMsg.ID
 			})
@@ -396,7 +440,7 @@ func (w *InvokeAgentTurnWorker) claimAgentTurn(ctx context.Context, job *river.J
 		if hasPreviousMessages {
 			resumeMessages = make([]*ai.Message, len(turnMsgs))
 			for i, m := range turnMsgs {
-				resumeMessages[i] = m.MakeGenkitMessage()
+				resumeMessages[i] = rezai.GenkitMessage(m)
 			}
 		}
 
@@ -506,7 +550,8 @@ func (w *InvokeAgentTurnWorker) saveInvocationResult(ctx context.Context, job *r
 		}
 
 		inputUnavailable := errors.Is(invokeErr, errAgentTurnInputUnavailable)
-		isQueued := turn.Status == agtt.StatusQueued && claim == nil && invokeErr != nil && (job.Attempt >= job.MaxAttempts || inputUnavailable)
+		overBudget := w.refusedOverBudget(invokeErr)
+		isQueued := turn.Status == agtt.StatusQueued && claim == nil && invokeErr != nil && (job.Attempt >= job.MaxAttempts || inputUnavailable || overBudget)
 		if turn.Status != agtt.StatusRunning && !isQueued {
 			switch turn.Status {
 			case agtt.StatusAborted:
@@ -537,7 +582,10 @@ func (w *InvokeAgentTurnWorker) saveInvocationResult(ctx context.Context, job *r
 			u.SetError(msg)
 		}
 
-		if invokeErr != nil {
+		if overBudget {
+			setErrorFn(invokeErr.Error(), false)
+			u.SetFinishReason(rezai.AgentTurnFinishReasonBudget)
+		} else if invokeErr != nil {
 			setErrorFn(invokeErr.Error(), !inputUnavailable)
 		} else if result == nil {
 			setErrorFn("agent returned no result", true)
@@ -555,9 +603,9 @@ func (w *InvokeAgentTurnWorker) saveInvocationResult(ctx context.Context, job *r
 			return nil, fmt.Errorf("save agent turn result: %w", updateErr)
 		}
 		if updated.Status == agtt.StatusCompleted || updated.Status == agtt.StatusFailed {
-			failUnfinishedReads := tx.AgentProviderRead.Update().
-				Where(apr.AgentTurnID(turn.ID), apr.StatusEQ(apr.StatusRunning)).
-				SetStatus(apr.StatusFailed).
+			failUnfinishedReads := tx.ProviderRead.Update().
+				Where(provread.AgentTurnID(turn.ID), provread.StatusEQ(provread.StatusRunning)).
+				SetStatus(provread.StatusFailed).
 				SetError(unfinishedProviderReadError).
 				SetNillableFinishedAt(updated.FinishedAt)
 			if failReadsErr := failUnfinishedReads.Exec(ctx); failReadsErr != nil {
@@ -634,7 +682,7 @@ func (w *InvokeAgentTurnWorker) saveInvocationResult(ctx context.Context, job *r
 }
 
 // addAttemptUsage adds one attempt's tokens and model calls to the turn, raises its peak input to the attempt's,
-// and sets its model when the attempt called one.
+// sets its model when the attempt called one, and adds the tools the attempt offered to the turn's.
 func (w *InvokeAgentTurnWorker) addAttemptUsage(tx *ent.Client, turn *ent.AgentTurn, usage rezai.TurnUsage) *ent.AgentTurnUpdateOne {
 	u := tx.AgentTurn.UpdateOne(turn).
 		AddInputTokens(usage.InputTokens).
@@ -644,6 +692,12 @@ func (w *InvokeAgentTurnWorker) addAttemptUsage(tx *ent.Client, turn *ent.AgentT
 		SetPeakInputTokens(max(turn.PeakInputTokens, usage.PeakInputTokens))
 	if usage.Model != "" {
 		u.SetModel(usage.Model)
+	}
+	if len(usage.OfferedTools) > 0 {
+		// A retried attempt resumes from the turn's kept messages, so the tools of earlier attempts stay with them.
+		offered := slices.Concat(turn.OfferedTools, usage.OfferedTools)
+		slices.Sort(offered)
+		u.SetOfferedTools(slices.Compact(offered))
 	}
 	return u
 }
@@ -759,8 +813,8 @@ func (s *AiAgentSessionService) pruneTranscript(ctx context.Context, sessionID u
 			return fmt.Errorf("delete artifacts: %w", deleteErr)
 		}
 		prunedAt := time.Now().UTC()
-		clearHighlights := tx.AgentProviderRead.Update().
-			Where(apr.AgentSessionID(sessionID), apr.HighlightNotNil()).
+		clearHighlights := tx.ProviderRead.Update().
+			Where(provread.AgentSessionID(sessionID), provread.HighlightNotNil()).
 			ClearHighlight().
 			SetHighlightPrunedAt(prunedAt)
 		if clearErr := clearHighlights.Exec(ctx); clearErr != nil {

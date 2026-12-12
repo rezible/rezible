@@ -12,6 +12,7 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	osc "github.com/rezible/rezible/ent/observationscope"
+	osce "github.com/rezible/rezible/ent/observationscopeentity"
 	obsrc "github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/predicate"
 	"github.com/rezible/rezible/ent/schema/schematypes"
@@ -30,6 +31,10 @@ func (s *SituationService) setObservationRef(create *ent.SituationObservationCre
 	switch ref.Kind() {
 	case schematypes.SituationObservationKindAlertEpisode:
 		return create.SetAlertEpisodeID(ref.AlertEpisodeID)
+	case schematypes.SituationObservationKindWatchFinding:
+		return create.SetWatchFindingID(ref.WatchFindingID)
+	case schematypes.SituationObservationKindHumanReport:
+		return create.SetHumanReportID(ref.HumanReportID)
 	}
 	panic(fmt.Sprintf("unhandled situation observation kind %q", ref.Kind()))
 }
@@ -40,6 +45,10 @@ func (s *SituationService) setScopeRef(create *ent.ObservationScopeCreate, ref r
 	switch ref.Kind() {
 	case schematypes.SituationObservationKindAlertEpisode:
 		return create.SetAlertEpisodeID(ref.AlertEpisodeID), osc.FieldAlertEpisodeID
+	case schematypes.SituationObservationKindWatchFinding:
+		return create.SetWatchFindingID(ref.WatchFindingID), osc.FieldWatchFindingID
+	case schematypes.SituationObservationKindHumanReport:
+		return create.SetHumanReportID(ref.HumanReportID), osc.FieldHumanReportID
 	}
 	panic(fmt.Sprintf("unhandled situation observation kind %q", ref.Kind()))
 }
@@ -49,6 +58,10 @@ func (s *SituationService) scopeOf(ref rez.SituationObservationRef) predicate.Ob
 	switch ref.Kind() {
 	case schematypes.SituationObservationKindAlertEpisode:
 		return osc.AlertEpisodeID(ref.AlertEpisodeID)
+	case schematypes.SituationObservationKindWatchFinding:
+		return osc.WatchFindingID(ref.WatchFindingID)
+	case schematypes.SituationObservationKindHumanReport:
+		return osc.HumanReportID(ref.HumanReportID)
 	}
 	panic(fmt.Sprintf("unhandled situation observation kind %q", ref.Kind()))
 }
@@ -66,44 +79,48 @@ func (s *SituationService) hasScopeWith(preds ...predicate.ObservationScope) pre
 			sel.Where(sql.In(sel.C(column), matching))
 		}
 	}
-	return sitobs.Or(scopeColumnIn(sitobs.FieldAlertEpisodeID))
+	return sitobs.Or(
+		scopeColumnIn(sitobs.FieldAlertEpisodeID),
+		scopeColumnIn(sitobs.FieldWatchFindingID),
+		scopeColumnIn(sitobs.FieldHumanReportID),
+	)
 }
 
-// scopeRef is the reference of the observation the scope belongs to.
-func (s *SituationService) scopeRef(scope *ent.ObservationScope) rez.SituationObservationRef {
-	var ref rez.SituationObservationRef
-	if scope.AlertEpisodeID != nil {
-		ref.AlertEpisodeID = *scope.AlertEpisodeID
-	}
-	return ref
+func (s *SituationService) ObservesEntities(entityIDs ...uuid.UUID) predicate.SituationObservation {
+	return s.hasScopeWith(osc.HasEntitiesWith(osce.KnowledgeEntityIDIn(entityIDs...)))
 }
 
 // scopesOfAny matches the scopes of any of the references.
 func (s *SituationService) scopesOfAny(refs ...rez.SituationObservationRef) predicate.ObservationScope {
-	var alertEpisodeIDs []uuid.UUID
-	for _, ref := range refs {
-		switch ref.Kind() {
-		case schematypes.SituationObservationKindAlertEpisode:
-			alertEpisodeIDs = append(alertEpisodeIDs, ref.AlertEpisodeID)
-		default:
-			panic(fmt.Sprintf("unhandled situation observation kind %q", ref.Kind()))
-		}
-	}
-	return osc.Or(osc.AlertEpisodeIDIn(alertEpisodeIDs...))
+	ids := s.refIDsByKind(refs)
+	return osc.Or(
+		osc.AlertEpisodeIDIn(ids[schematypes.SituationObservationKindAlertEpisode]...),
+		osc.WatchFindingIDIn(ids[schematypes.SituationObservationKindWatchFinding]...),
+		osc.HumanReportIDIn(ids[schematypes.SituationObservationKindHumanReport]...),
+	)
 }
 
 // observesAny matches the observations of any of the references.
 func (s *SituationService) observesAny(refs ...rez.SituationObservationRef) predicate.SituationObservation {
-	var alertEpisodeIDs []uuid.UUID
+	ids := s.refIDsByKind(refs)
+	return sitobs.Or(
+		sitobs.AlertEpisodeIDIn(ids[schematypes.SituationObservationKindAlertEpisode]...),
+		sitobs.WatchFindingIDIn(ids[schematypes.SituationObservationKindWatchFinding]...),
+		sitobs.HumanReportIDIn(ids[schematypes.SituationObservationKindHumanReport]...),
+	)
+}
+
+// refIDsByKind are the IDs the references name, by kind. A reference that is not valid is a programming error.
+func (s *SituationService) refIDsByKind(refs []rez.SituationObservationRef) map[schematypes.SituationObservationKind][]uuid.UUID {
+	ids := make(map[schematypes.SituationObservationKind][]uuid.UUID)
 	for _, ref := range refs {
-		switch ref.Kind() {
-		case schematypes.SituationObservationKindAlertEpisode:
-			alertEpisodeIDs = append(alertEpisodeIDs, ref.AlertEpisodeID)
-		default:
-			panic(fmt.Sprintf("unhandled situation observation kind %q", ref.Kind()))
+		kind := ref.Kind()
+		if kind == "" {
+			panic(fmt.Sprintf("invalid situation observation reference %+v", ref))
 		}
+		ids[kind] = append(ids[kind], ref.ID())
 	}
-	return sitobs.Or(sitobs.AlertEpisodeIDIn(alertEpisodeIDs...))
+	return ids
 }
 
 // observedRefs lists the references the situation observes.
@@ -188,8 +205,10 @@ func (s *SituationService) ReadObservationMetric(ctx context.Context, ref rez.Si
 func (s *SituationService) observationSourceOf(source *ent.ObservationSource) (rez.SituationObservationSource, error) {
 	var kind schematypes.SituationObservationKind
 	switch source.Kind() {
-	case schematypes.ObservationSourceKindAlertDefinition:
+	case ent.ObservationSourceKindAlertDefinition:
 		kind = schematypes.SituationObservationKindAlertEpisode
+	case ent.ObservationSourceKindAutoWatchDefinition:
+		kind = schematypes.SituationObservationKindWatchFinding
 	default:
 		return nil, fmt.Errorf("no situation observation source for observation source kind %q", source.Kind())
 	}
@@ -212,7 +231,7 @@ func (s *SituationService) SetObservationSourceAttention(ctx context.Context, id
 		// The producer reference never changes, so reading it takes no lock and leaves the producer's lock first.
 		querySource := tx.ObservationSource.Query().
 			Where(obsrc.ID(id)).
-			Select(obsrc.FieldAlertDefinitionID)
+			Select(obsrc.FieldAlertDefinitionID, obsrc.FieldAutoWatchDefinitionID)
 		source, sourceErr := querySource.Only(ctx)
 		if sourceErr != nil {
 			return nil, fmt.Errorf("query observation source: %w", sourceErr)
@@ -264,7 +283,7 @@ func (s *SituationService) LoadObservationScopes(ctx context.Context, refs []rez
 		return nil, fmt.Errorf("query observation scopes: %w", queryErr)
 	}
 	for _, scope := range loaded {
-		scopes[s.scopeRef(scope)] = scope
+		scopes[scope.Ref()] = scope
 	}
 	return scopes, nil
 }

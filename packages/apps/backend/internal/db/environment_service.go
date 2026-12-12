@@ -12,6 +12,7 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	awd "github.com/rezible/rezible/ent/autowatchdefinition"
 	"github.com/rezible/rezible/ent/environment"
 	envalias "github.com/rezible/rezible/ent/environmentalias"
 	envsegment "github.com/rezible/rezible/ent/environmentsegment"
@@ -44,7 +45,7 @@ type EnvironmentOrganizationSeeder struct {
 	db rez.Database
 }
 
-var _ rez.OrganizationSeeder = (*EnvironmentOrganizationSeeder)(nil)
+var _ OrganizationSeeder = (*EnvironmentOrganizationSeeder)(nil)
 
 func NewEnvironmentOrganizationSeeder(db rez.Database) *EnvironmentOrganizationSeeder {
 	return &EnvironmentOrganizationSeeder{db: db}
@@ -209,6 +210,11 @@ func (s *EnvironmentService) ArchiveEnvironment(ctx context.Context, id uuid.UUI
 		if archiveErr := tx.Environment.UpdateOneID(id).SetArchivedAt(now).Exec(ctx); archiveErr != nil {
 			return fmt.Errorf("archive environment: %w", archiveErr)
 		}
+		// Creating or enabling a definition share-locks its scope's environment, so none becomes active on it
+		// meanwhile.
+		if disableErr := (watchDisabling{tx: tx, at: now}).disable(ctx, awd.EnvironmentID(id)); disableErr != nil {
+			return fmt.Errorf("disable environment watches: %w", disableErr)
+		}
 		return nil
 	})
 }
@@ -359,13 +365,10 @@ func (s *EnvironmentService) ArchiveEnvironmentSegment(ctx context.Context, id u
 		if _, deleteErr := deleteAliases.Exec(ctx); deleteErr != nil {
 			return fmt.Errorf("delete segment aliases: %w", deleteErr)
 		}
-		archiveSegments := tx.EnvironmentSegment.Update().
-			Where(envsegment.IDIn(archived...)).
-			SetArchivedAt(s.clock.Now())
-		if archiveErr := archiveSegments.Exec(ctx); archiveErr != nil {
-			return fmt.Errorf("archive segments: %w", archiveErr)
-		}
-		return nil
+		return tx.EnvironmentSegment.Update().
+			Where(envsegment.IDIn(archived...), envsegment.ArchivedAtIsNil()).
+			SetArchivedAt(s.clock.Now()).
+			Exec(ctx)
 	})
 }
 
@@ -549,8 +552,10 @@ func (s *EnvironmentService) loadIntegrationSettings(ctx context.Context, integr
 	queryActivity := client.IntegrationActivity.Query().
 		Where(intgactivity.IntegrationID(integrationID))
 	activity, activityErr := queryActivity.Only(ctx)
-	if activityErr != nil && !ent.IsNotFound(activityErr) {
-		return nil, fmt.Errorf("query integration activity: %w", activityErr)
+	if activityErr != nil {
+		if !ent.IsNotFound(activityErr) {
+			return nil, fmt.Errorf("query integration activity: %w", activityErr)
+		}
 	}
 	if activity != nil {
 		settings.UnresolvedEvents = activity.UnresolvedEnvironmentEvents

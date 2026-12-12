@@ -16,20 +16,25 @@ import (
 	"github.com/rezible/rezible/pkg/errs"
 )
 
-type OrganizationService struct {
-	db      rez.Database
-	seeders []rez.OrganizationSeeder
+// OrganizationSeeder initializes default state for a newly created organization in the creating transaction.
+type OrganizationSeeder interface {
+	SeedOrganization(ctx context.Context, organization *ent.Organization) error
 }
 
-func NewOrganizationService(db rez.Database, seeders []rez.OrganizationSeeder) (*OrganizationService, error) {
+type OrganizationService struct {
+	db      rez.Database
+	seeders []OrganizationSeeder
+}
+
+func NewOrganizationService(db rez.Database, seeders []OrganizationSeeder) (*OrganizationService, error) {
 	return &OrganizationService{db: db, seeders: seeders}, nil
 }
 
 func (s *OrganizationService) Get(ctx context.Context, p predicate.Organization) (*ent.Organization, error) {
-	query := s.db.Client(ctx).Organization.Query().
+	return s.db.Client(ctx).Organization.Query().
 		Where(p).
-		WithPreferences()
-	return query.Only(ctx)
+		WithPreferences().
+		Only(ctx)
 }
 
 func (s *OrganizationService) CreateOrganization(ctx context.Context, setFn func(*ent.OrganizationMutation)) (*ent.Organization, error) {
@@ -116,8 +121,10 @@ func (s *OrganizationService) SetPreferences(ctx context.Context, orgId uuid.UUI
 		queryExisting := tx.OrganizationPreferences.Query().
 			Where(organizationpreferences.OrganizationID(orgId))
 		curr, queryErr := queryExisting.Only(ctx)
-		if queryErr != nil && !ent.IsNotFound(queryErr) {
-			return nil, queryErr
+		if queryErr != nil {
+			if !ent.IsNotFound(queryErr) {
+				return nil, queryErr
+			}
 		}
 
 		var mutator ent.EntityMutator[*ent.OrganizationPreferences, *ent.OrganizationPreferencesMutation]

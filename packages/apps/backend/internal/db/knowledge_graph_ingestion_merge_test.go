@@ -22,8 +22,10 @@ import (
 	ksa "github.com/rezible/rezible/ent/knowledgesubjectalias"
 	"github.com/rezible/rezible/ent/migrate"
 	osce "github.com/rezible/rezible/ent/observationscopeentity"
+	"github.com/rezible/rezible/ent/schema/schematypes"
 	sae "github.com/rezible/rezible/ent/systemanalysisentity"
 	sar "github.com/rezible/rezible/ent/systemanalysisrelationship"
+	wch "github.com/rezible/rezible/ent/watch"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/execution"
 	"github.com/rezible/rezible/pkg/knowledgegraph"
@@ -37,6 +39,23 @@ func (s *KnowledgeGraphIngestionServiceSuite) makeProposalService(tdb rez.Databa
 	service, serviceErr := NewKnowledgeProposalService(tdb, s.makeService(tdb), aliases, nil)
 	s.Require().NoError(serviceErr)
 	return service
+}
+
+// confirmAsShown confirms the proposal as a member shown its merge impact just before.
+func confirmAsShown(ctx context.Context, service *KnowledgeProposalService, id uuid.UUID) (*rez.KnowledgeProposalWithValues, error) {
+	shown, getErr := service.GetProposalWithValues(ctx, id)
+	if getErr != nil {
+		return nil, getErr
+	}
+	preview, previewErr := service.PreviewMerge(ctx, shown.Proposal)
+	if previewErr != nil {
+		return nil, previewErr
+	}
+	expected := ""
+	if preview != nil {
+		expected = preview.Fingerprint
+	}
+	return service.ConfirmProposal(ctx, id, expected)
 }
 
 // memberContext acts as a new member of the context's organization.
@@ -94,7 +113,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestProposalDecisions() {
 		memberCtx, member := s.memberContext(ctx, tdb)
 		before := time.Now()
 
-		confirmed, confirmErr := s.makeProposalService(tdb).ConfirmProposal(memberCtx, proposal.ID)
+		confirmed, confirmErr := confirmAsShown(memberCtx, s.makeProposalService(tdb), proposal.ID)
 
 		s.Require().NoError(confirmErr)
 		s.Equal(kp.StatusConfirmed, confirmed.Proposal.Status)
@@ -118,7 +137,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestProposalDecisions() {
 		s.Equal(kp.StatusRejected, rejected.Proposal.Status)
 		s.Equal(2, tdb.Client(ctx).KnowledgeEntity.Query().CountX(ctx))
 
-		confirmed, confirmErr := service.ConfirmProposal(memberCtx, proposal.ID)
+		confirmed, confirmErr := confirmAsShown(memberCtx, service, proposal.ID)
 		s.Require().NoError(confirmErr)
 		s.Equal(kp.StatusConfirmed, confirmed.Proposal.Status)
 
@@ -136,11 +155,11 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestProposalDecisions() {
 		proposal := s.pendingCheckoutProposal(ctx, tdb)
 		memberCtx, _ := s.memberContext(ctx, tdb)
 		service := s.makeProposalService(tdb)
-		_, confirmErr := service.ConfirmProposal(memberCtx, proposal.ID)
+		_, confirmErr := confirmAsShown(memberCtx, service, proposal.ID)
 		s.Require().NoError(confirmErr)
 
 		_, rejectErr := service.RejectProposal(memberCtx, proposal.ID)
-		_, confirmAgainErr := service.ConfirmProposal(memberCtx, proposal.ID)
+		_, confirmAgainErr := confirmAsShown(memberCtx, service, proposal.ID)
 
 		s.ErrorIs(rejectErr, errs.ErrConflict)
 		s.ErrorIs(confirmAgainErr, errs.ErrConflict)
@@ -152,7 +171,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestProposalDecisions() {
 		proposal := s.pendingCheckoutProposal(ctx, tdb)
 		service := s.makeProposalService(tdb)
 
-		_, systemErr := service.ConfirmProposal(execution.NewSystemContext(ctx), proposal.ID)
+		_, systemErr := confirmAsShown(execution.NewSystemContext(ctx), service, proposal.ID)
 		_, tenantErr := service.RejectProposal(ctx, proposal.ID)
 
 		s.ErrorIs(systemErr, errs.ErrForbidden)
@@ -255,8 +274,26 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestConfirmMergesEntities() {
 	// A provider read of the other service.
 	providerRead := s.startProviderRead(ctx, tdb, otherID)
 
+	// A watch definition scoped to the other service, and a standalone watch of it.
+	createWatchDefinition := client.AutoWatchDefinition.Create().
+		SetKnowledgeEntityID(otherID).
+		SetTitle("Checkout error rate").
+		SetCheck(schematypes.WatchCheckConfig{})
+	watchDefinition := createWatchDefinition.SaveX(ctx)
+	createWatch := client.Watch.Create().
+		SetKnowledgeEntityID(otherID).
+		SetStartsAt(start).
+		SetEndsAt(start.Add(time.Hour)).
+		SetMode(wch.ModeShadow).
+		SetBaselineStart(start.Add(-time.Hour)).
+		SetBaselineEnd(start).
+		SetEvalStart(start).
+		SetEvalEnd(start.Add(time.Hour)).
+		SetCheck(schematypes.WatchCheckConfig{})
+	watch := createWatch.SaveX(ctx)
+
 	memberCtx, member := s.memberContext(ctx, tdb)
-	_, confirmErr := s.makeProposalService(tdb).ConfirmProposal(memberCtx, proposal.ID)
+	_, confirmErr := confirmAsShown(memberCtx, s.makeProposalService(tdb), proposal.ID)
 	s.Require().NoError(confirmErr)
 
 	s.Run("one service holds both names and every alias", func() {
@@ -326,7 +363,9 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestConfirmMergesEntities() {
 			Where(sae.AnalysisID(analysis.ID))
 		s.Equal(survivorID, queryAnalysisEntities.OnlyX(ctx).KnowledgeEntityID)
 
-		s.Equal(survivorID, client.AgentProviderRead.GetX(ctx, providerRead.ID).SubjectEntityID)
+		s.Equal(&survivorID, client.ProviderRead.GetX(ctx, providerRead.ID).SubjectEntityID)
+		s.Equal(&survivorID, client.AutoWatchDefinition.GetX(ctx, watchDefinition.ID).KnowledgeEntityID)
+		s.Equal(&survivorID, client.Watch.GetX(ctx, watch.ID).KnowledgeEntityID)
 	})
 
 	s.Run("discussions follow the survivor and the kept relationship", func() {
@@ -376,7 +415,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestConfirmMergesEntities() {
 }
 
 // startProviderRead records a provider read of the service by a running agent turn.
-func (s *KnowledgeGraphIngestionServiceSuite) startProviderRead(ctx context.Context, tdb rez.Database, serviceID uuid.UUID) *ent.AgentProviderRead {
+func (s *KnowledgeGraphIngestionServiceSuite) startProviderRead(ctx context.Context, tdb rez.Database, serviceID uuid.UUID) *ent.ProviderRead {
 	client := tdb.Client(ctx)
 	createSession := client.AgentSession.Create().
 		SetAgentName("investigation").
@@ -390,14 +429,14 @@ func (s *KnowledgeGraphIngestionServiceSuite) startProviderRead(ctx context.Cont
 		SetStatus(agentturn.StatusRunning)
 	turn := createTurn.SaveX(ctx)
 
-	params := rez.StartAgentProviderReadParams{
+	params := rez.StartProviderReadParams{
 		AgentTurnID:     turn.ID,
 		ToolName:        "search_logs",
-		SubjectEntityID: serviceID,
+		SubjectEntityID: &serviceID,
 		IntegrationID:   createTestIntegration(ctx, s.Require(), tdb, "installation-1").ID,
 		Input:           json.RawMessage(`{}`),
 	}
-	read, _, startErr := NewAgentProviderReadService(tdb, test.NewClock(time.Now())).StartProviderRead(ctx, params)
+	read, _, startErr := NewProviderReadService(tdb, test.NewClock(time.Now())).StartProviderRead(ctx, params)
 	s.Require().NoError(startErr)
 	return read
 }
@@ -423,7 +462,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestMergeKeepsARelationshipBetween
 	s.Require().Len(proposals, 1)
 	memberCtx, _ := s.memberContext(ctx, tdb)
 
-	_, confirmErr := s.makeProposalService(tdb).ConfirmProposal(memberCtx, proposals[0].ID)
+	_, confirmErr := confirmAsShown(memberCtx, s.makeProposalService(tdb), proposals[0].ID)
 
 	s.Require().NoError(confirmErr)
 	relationship := client.KnowledgeRelationship.GetX(ctx, callsID)
@@ -460,7 +499,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestMergeFoldsARelationshipIntoASe
 	s.Require().Len(proposals, 1)
 	memberCtx, _ := s.memberContext(ctx, tdb)
 
-	_, confirmErr := s.makeProposalService(tdb).ConfirmProposal(memberCtx, proposals[0].ID)
+	_, confirmErr := confirmAsShown(memberCtx, s.makeProposalService(tdb), proposals[0].ID)
 
 	s.Require().NoError(confirmErr)
 	kept := client.KnowledgeRelationship.GetX(ctx, selfLoopID)
@@ -515,7 +554,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestMergeRecomputesParents() {
 	s.Require().Len(proposals, 1)
 	memberCtx, _ := s.memberContext(ctx, tdb)
 
-	_, confirmErr := s.makeProposalService(tdb).ConfirmProposal(memberCtx, proposals[0].ID)
+	_, confirmErr := confirmAsShown(memberCtx, s.makeProposalService(tdb), proposals[0].ID)
 
 	s.Require().NoError(confirmErr)
 	assertPlacement(ctx, s.T(), tdb)
@@ -564,7 +603,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestMergeFailsWhenARepointedRowRep
 	}
 	memberCtx, _ := s.memberContext(ctx, tdb)
 
-	_, confirmErr := s.makeProposalService(tdb).ConfirmProposal(memberCtx, proposal.ID)
+	_, confirmErr := confirmAsShown(memberCtx, s.makeProposalService(tdb), proposal.ID)
 
 	s.Require().Error(confirmErr)
 	s.True(ent.IsConstraintError(confirmErr), "the unique key refuses the re-pointed row")
@@ -591,7 +630,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestMergeLocksTheEntitiesHoldingTh
 	betaGamma := s.createProposal(ctx, tdb, name, "beta", "gamma", evidenceID)
 
 	// `beta` moves to alpha's entity after the caller resolved it to its own.
-	_, confirmErr := s.makeProposalService(tdb).ConfirmProposal(memberCtx, alphaBeta.ID)
+	_, confirmErr := confirmAsShown(memberCtx, s.makeProposalService(tdb), alphaBeta.ID)
 	s.Require().NoError(confirmErr)
 	staleParams := rez.MergeEntitiesParams{
 		ProposalID: betaGamma.ID,
@@ -669,22 +708,36 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestMergeImpliesOtherProposals() {
 	alphaBeta := s.createProposal(ctx, tdb, name, "alpha", "beta", evidenceID)
 	betaGamma := s.createProposal(ctx, tdb, name, "beta", "gamma", evidenceID)
 	alphaGamma := s.createProposal(ctx, tdb, name, "alpha", "gamma", evidenceID)
+
+	alphaBetaImpact, previewErr := service.PreviewMerge(ctx, alphaBeta)
+	s.Require().NoError(previewErr)
+	s.Empty(alphaBetaImpact.ImpliedProposals)
+	_, confirmErr := confirmAsShown(memberCtx, service, alphaBeta.ID)
+	s.Require().NoError(confirmErr)
+
+	shown, shownErr := service.PreviewMerge(ctx, betaGamma)
+	s.Require().NoError(shownErr)
+	s.Require().Len(shown.ImpliedProposals, 1)
+	s.Equal(alphaGamma.ID, shown.ImpliedProposals[0].ID)
+	s.Equal(kp.StatusPending, shown.ImpliedProposals[0].Status)
+
+	// A rejection after the impact was shown is not overridden by confirming what was shown.
 	_, rejectErr := service.RejectProposal(memberCtx, alphaGamma.ID)
 	s.Require().NoError(rejectErr)
+	_, staleErr := service.ConfirmProposal(memberCtx, betaGamma.ID, shown.Fingerprint)
+	s.Require().ErrorIs(staleErr, errs.ErrConflict)
+	client := tdb.Client(ctx)
+	s.Equal(kp.StatusPending, client.KnowledgeProposal.GetX(ctx, betaGamma.ID).Status)
+	s.Equal(kp.StatusRejected, client.KnowledgeProposal.GetX(ctx, alphaGamma.ID).Status)
+	s.Len(s.proposalDecisions(ctx, tdb, betaGamma.ID), 0)
+	s.Len(s.proposalDecisions(ctx, tdb, alphaGamma.ID), 1)
+	s.NotEqual(s.entityNamed(ctx, tdb, name, "beta"), s.entityNamed(ctx, tdb, name, "gamma"), "gamma is not merged")
 
-	impliedByAlphaBeta, impliedErr := service.ListImpliedProposals(ctx, alphaBeta)
-	s.Require().NoError(impliedErr)
-	s.Empty(impliedByAlphaBeta)
-
-	_, confirmErr := service.ConfirmProposal(memberCtx, alphaBeta.ID)
-	s.Require().NoError(confirmErr)
-	impliedByBetaGamma, impliedAfterErr := service.ListImpliedProposals(ctx, betaGamma)
-	s.Require().NoError(impliedAfterErr)
-	s.Require().Len(impliedByBetaGamma, 1)
-	s.Equal(alphaGamma.ID, impliedByBetaGamma[0].ID)
-	s.Equal(kp.StatusRejected, impliedByBetaGamma[0].Status)
-
-	_, confirmLastErr := service.ConfirmProposal(memberCtx, betaGamma.ID)
+	reshown, reshownErr := service.PreviewMerge(ctx, betaGamma)
+	s.Require().NoError(reshownErr)
+	s.Require().Len(reshown.ImpliedProposals, 1)
+	s.Equal(kp.StatusRejected, reshown.ImpliedProposals[0].Status)
+	_, confirmLastErr := service.ConfirmProposal(memberCtx, betaGamma.ID, reshown.Fingerprint)
 	s.Require().NoError(confirmLastErr)
 
 	for _, proposal := range s.proposals(ctx, tdb) {
@@ -715,7 +768,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestMergeRefusesOtherKinds() {
 	proposal := s.createProposal(ctx, tdb, "user.email", "alice.smith@example.com", "alice@example.com", s.eventEvidenceID(ctx, tdb, aliceEvent))
 	memberCtx, _ := s.memberContext(ctx, tdb)
 
-	_, confirmErr := s.makeProposalService(tdb).ConfirmProposal(memberCtx, proposal.ID)
+	_, confirmErr := confirmAsShown(memberCtx, s.makeProposalService(tdb), proposal.ID)
 
 	s.ErrorIs(confirmErr, errs.ErrConflict)
 	s.Equal(errs.CodeConflict, errs.CodeOf(confirmErr))

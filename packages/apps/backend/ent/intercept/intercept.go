@@ -8,9 +8,9 @@ import (
 
 	"entgo.io/ent/dialect/sql"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/ent/agentaccesstoken"
 	"github.com/rezible/rezible/ent/agentartifact"
 	"github.com/rezible/rezible/ent/agentmessage"
-	"github.com/rezible/rezible/ent/agentproviderread"
 	"github.com/rezible/rezible/ent/agentsession"
 	"github.com/rezible/rezible/ent/agentsessionbinding"
 	"github.com/rezible/rezible/ent/agentturn"
@@ -20,8 +20,13 @@ import (
 	"github.com/rezible/rezible/ent/alertinstance"
 	"github.com/rezible/rezible/ent/alertinstanceevent"
 	"github.com/rezible/rezible/ent/alertmetrics"
+	"github.com/rezible/rezible/ent/autowatchdefinition"
+	"github.com/rezible/rezible/ent/changelink"
 	"github.com/rezible/rezible/ent/changepoint"
 	"github.com/rezible/rezible/ent/changepointinvolvement"
+	"github.com/rezible/rezible/ent/changeproposal"
+	"github.com/rezible/rezible/ent/changeproposalrevision"
+	"github.com/rezible/rezible/ent/deploymentchangedetails"
 	"github.com/rezible/rezible/ent/discussioncomment"
 	"github.com/rezible/rezible/ent/discussionthread"
 	"github.com/rezible/rezible/ent/document"
@@ -30,7 +35,9 @@ import (
 	"github.com/rezible/rezible/ent/environmentalias"
 	"github.com/rezible/rezible/ent/environmentsegment"
 	"github.com/rezible/rezible/ent/eventannotation"
+	"github.com/rezible/rezible/ent/humanreport"
 	"github.com/rezible/rezible/ent/incident"
+	"github.com/rezible/rezible/ent/incidentchange"
 	"github.com/rezible/rezible/ent/incidentdebrief"
 	"github.com/rezible/rezible/ent/incidentdebriefmessage"
 	"github.com/rezible/rezible/ent/incidentdebriefquestion"
@@ -67,6 +74,8 @@ import (
 	"github.com/rezible/rezible/ent/knowledgeproposaldecision"
 	"github.com/rezible/rezible/ent/knowledgerelationship"
 	"github.com/rezible/rezible/ent/knowledgesubjectalias"
+	"github.com/rezible/rezible/ent/learningcontradiction"
+	"github.com/rezible/rezible/ent/learningextractionrun"
 	"github.com/rezible/rezible/ent/meetingschedule"
 	"github.com/rezible/rezible/ent/meetingsession"
 	"github.com/rezible/rezible/ent/normalizedevent"
@@ -83,12 +92,18 @@ import (
 	"github.com/rezible/rezible/ent/oncallshift"
 	"github.com/rezible/rezible/ent/oncallshifthandover"
 	"github.com/rezible/rezible/ent/oncallshiftmetrics"
+	"github.com/rezible/rezible/ent/operationallearning"
+	"github.com/rezible/rezible/ent/operationallearningevidence"
+	"github.com/rezible/rezible/ent/operationallearningsubject"
 	"github.com/rezible/rezible/ent/organization"
 	"github.com/rezible/rezible/ent/organizationpreferences"
+	"github.com/rezible/rezible/ent/outcomeverification"
 	"github.com/rezible/rezible/ent/playbook"
 	"github.com/rezible/rezible/ent/predicate"
+	"github.com/rezible/rezible/ent/providerread"
 	"github.com/rezible/rezible/ent/retrospective"
 	"github.com/rezible/rezible/ent/review"
+	"github.com/rezible/rezible/ent/reviewitem"
 	"github.com/rezible/rezible/ent/sequencecounter"
 	"github.com/rezible/rezible/ent/situation"
 	"github.com/rezible/rezible/ent/situationaction"
@@ -112,6 +127,9 @@ import (
 	"github.com/rezible/rezible/ent/user"
 	"github.com/rezible/rezible/ent/userauthsession"
 	"github.com/rezible/rezible/ent/videoconference"
+	"github.com/rezible/rezible/ent/watch"
+	"github.com/rezible/rezible/ent/watchcheckresult"
+	"github.com/rezible/rezible/ent/watchfinding"
 )
 
 // The Query interface represents an operation that queries a graph.
@@ -170,6 +188,33 @@ func (f TraverseFunc) Traverse(ctx context.Context, q ent.Query) error {
 	return f(ctx, query)
 }
 
+// The AgentAccessTokenFunc type is an adapter to allow the use of ordinary function as a Querier.
+type AgentAccessTokenFunc func(context.Context, *ent.AgentAccessTokenQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f AgentAccessTokenFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.AgentAccessTokenQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.AgentAccessTokenQuery", q)
+}
+
+// The TraverseAgentAccessToken type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseAgentAccessToken func(context.Context, *ent.AgentAccessTokenQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseAgentAccessToken) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseAgentAccessToken) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.AgentAccessTokenQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.AgentAccessTokenQuery", q)
+}
+
 // The AgentArtifactFunc type is an adapter to allow the use of ordinary function as a Querier.
 type AgentArtifactFunc func(context.Context, *ent.AgentArtifactQuery) (ent.Value, error)
 
@@ -222,33 +267,6 @@ func (f TraverseAgentMessage) Traverse(ctx context.Context, q ent.Query) error {
 		return f(ctx, q)
 	}
 	return fmt.Errorf("unexpected query type %T. expect *ent.AgentMessageQuery", q)
-}
-
-// The AgentProviderReadFunc type is an adapter to allow the use of ordinary function as a Querier.
-type AgentProviderReadFunc func(context.Context, *ent.AgentProviderReadQuery) (ent.Value, error)
-
-// Query calls f(ctx, q).
-func (f AgentProviderReadFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
-	if q, ok := q.(*ent.AgentProviderReadQuery); ok {
-		return f(ctx, q)
-	}
-	return nil, fmt.Errorf("unexpected query type %T. expect *ent.AgentProviderReadQuery", q)
-}
-
-// The TraverseAgentProviderRead type is an adapter to allow the use of ordinary function as Traverser.
-type TraverseAgentProviderRead func(context.Context, *ent.AgentProviderReadQuery) error
-
-// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
-func (f TraverseAgentProviderRead) Intercept(next ent.Querier) ent.Querier {
-	return next
-}
-
-// Traverse calls f(ctx, q).
-func (f TraverseAgentProviderRead) Traverse(ctx context.Context, q ent.Query) error {
-	if q, ok := q.(*ent.AgentProviderReadQuery); ok {
-		return f(ctx, q)
-	}
-	return fmt.Errorf("unexpected query type %T. expect *ent.AgentProviderReadQuery", q)
 }
 
 // The AgentSessionFunc type is an adapter to allow the use of ordinary function as a Querier.
@@ -494,6 +512,60 @@ func (f TraverseAlertMetrics) Traverse(ctx context.Context, q ent.Query) error {
 	return fmt.Errorf("unexpected query type %T. expect *ent.AlertMetricsQuery", q)
 }
 
+// The AutoWatchDefinitionFunc type is an adapter to allow the use of ordinary function as a Querier.
+type AutoWatchDefinitionFunc func(context.Context, *ent.AutoWatchDefinitionQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f AutoWatchDefinitionFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.AutoWatchDefinitionQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.AutoWatchDefinitionQuery", q)
+}
+
+// The TraverseAutoWatchDefinition type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseAutoWatchDefinition func(context.Context, *ent.AutoWatchDefinitionQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseAutoWatchDefinition) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseAutoWatchDefinition) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.AutoWatchDefinitionQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.AutoWatchDefinitionQuery", q)
+}
+
+// The ChangeLinkFunc type is an adapter to allow the use of ordinary function as a Querier.
+type ChangeLinkFunc func(context.Context, *ent.ChangeLinkQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f ChangeLinkFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.ChangeLinkQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.ChangeLinkQuery", q)
+}
+
+// The TraverseChangeLink type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseChangeLink func(context.Context, *ent.ChangeLinkQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseChangeLink) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseChangeLink) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.ChangeLinkQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.ChangeLinkQuery", q)
+}
+
 // The ChangePointFunc type is an adapter to allow the use of ordinary function as a Querier.
 type ChangePointFunc func(context.Context, *ent.ChangePointQuery) (ent.Value, error)
 
@@ -546,6 +618,87 @@ func (f TraverseChangePointInvolvement) Traverse(ctx context.Context, q ent.Quer
 		return f(ctx, q)
 	}
 	return fmt.Errorf("unexpected query type %T. expect *ent.ChangePointInvolvementQuery", q)
+}
+
+// The ChangeProposalFunc type is an adapter to allow the use of ordinary function as a Querier.
+type ChangeProposalFunc func(context.Context, *ent.ChangeProposalQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f ChangeProposalFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.ChangeProposalQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.ChangeProposalQuery", q)
+}
+
+// The TraverseChangeProposal type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseChangeProposal func(context.Context, *ent.ChangeProposalQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseChangeProposal) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseChangeProposal) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.ChangeProposalQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.ChangeProposalQuery", q)
+}
+
+// The ChangeProposalRevisionFunc type is an adapter to allow the use of ordinary function as a Querier.
+type ChangeProposalRevisionFunc func(context.Context, *ent.ChangeProposalRevisionQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f ChangeProposalRevisionFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.ChangeProposalRevisionQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.ChangeProposalRevisionQuery", q)
+}
+
+// The TraverseChangeProposalRevision type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseChangeProposalRevision func(context.Context, *ent.ChangeProposalRevisionQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseChangeProposalRevision) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseChangeProposalRevision) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.ChangeProposalRevisionQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.ChangeProposalRevisionQuery", q)
+}
+
+// The DeploymentChangeDetailsFunc type is an adapter to allow the use of ordinary function as a Querier.
+type DeploymentChangeDetailsFunc func(context.Context, *ent.DeploymentChangeDetailsQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f DeploymentChangeDetailsFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.DeploymentChangeDetailsQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.DeploymentChangeDetailsQuery", q)
+}
+
+// The TraverseDeploymentChangeDetails type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseDeploymentChangeDetails func(context.Context, *ent.DeploymentChangeDetailsQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseDeploymentChangeDetails) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseDeploymentChangeDetails) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.DeploymentChangeDetailsQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.DeploymentChangeDetailsQuery", q)
 }
 
 // The DiscussionCommentFunc type is an adapter to allow the use of ordinary function as a Querier.
@@ -764,6 +917,33 @@ func (f TraverseEventAnnotation) Traverse(ctx context.Context, q ent.Query) erro
 	return fmt.Errorf("unexpected query type %T. expect *ent.EventAnnotationQuery", q)
 }
 
+// The HumanReportFunc type is an adapter to allow the use of ordinary function as a Querier.
+type HumanReportFunc func(context.Context, *ent.HumanReportQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f HumanReportFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.HumanReportQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.HumanReportQuery", q)
+}
+
+// The TraverseHumanReport type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseHumanReport func(context.Context, *ent.HumanReportQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseHumanReport) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseHumanReport) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.HumanReportQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.HumanReportQuery", q)
+}
+
 // The IncidentFunc type is an adapter to allow the use of ordinary function as a Querier.
 type IncidentFunc func(context.Context, *ent.IncidentQuery) (ent.Value, error)
 
@@ -789,6 +969,33 @@ func (f TraverseIncident) Traverse(ctx context.Context, q ent.Query) error {
 		return f(ctx, q)
 	}
 	return fmt.Errorf("unexpected query type %T. expect *ent.IncidentQuery", q)
+}
+
+// The IncidentChangeFunc type is an adapter to allow the use of ordinary function as a Querier.
+type IncidentChangeFunc func(context.Context, *ent.IncidentChangeQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f IncidentChangeFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.IncidentChangeQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.IncidentChangeQuery", q)
+}
+
+// The TraverseIncidentChange type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseIncidentChange func(context.Context, *ent.IncidentChangeQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseIncidentChange) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseIncidentChange) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.IncidentChangeQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.IncidentChangeQuery", q)
 }
 
 // The IncidentDebriefFunc type is an adapter to allow the use of ordinary function as a Querier.
@@ -1763,6 +1970,60 @@ func (f TraverseKnowledgeSubjectAlias) Traverse(ctx context.Context, q ent.Query
 	return fmt.Errorf("unexpected query type %T. expect *ent.KnowledgeSubjectAliasQuery", q)
 }
 
+// The LearningContradictionFunc type is an adapter to allow the use of ordinary function as a Querier.
+type LearningContradictionFunc func(context.Context, *ent.LearningContradictionQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f LearningContradictionFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.LearningContradictionQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.LearningContradictionQuery", q)
+}
+
+// The TraverseLearningContradiction type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseLearningContradiction func(context.Context, *ent.LearningContradictionQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseLearningContradiction) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseLearningContradiction) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.LearningContradictionQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.LearningContradictionQuery", q)
+}
+
+// The LearningExtractionRunFunc type is an adapter to allow the use of ordinary function as a Querier.
+type LearningExtractionRunFunc func(context.Context, *ent.LearningExtractionRunQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f LearningExtractionRunFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.LearningExtractionRunQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.LearningExtractionRunQuery", q)
+}
+
+// The TraverseLearningExtractionRun type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseLearningExtractionRun func(context.Context, *ent.LearningExtractionRunQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseLearningExtractionRun) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseLearningExtractionRun) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.LearningExtractionRunQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.LearningExtractionRunQuery", q)
+}
+
 // The MeetingScheduleFunc type is an adapter to allow the use of ordinary function as a Querier.
 type MeetingScheduleFunc func(context.Context, *ent.MeetingScheduleQuery) (ent.Value, error)
 
@@ -2195,6 +2456,87 @@ func (f TraverseOncallShiftMetrics) Traverse(ctx context.Context, q ent.Query) e
 	return fmt.Errorf("unexpected query type %T. expect *ent.OncallShiftMetricsQuery", q)
 }
 
+// The OperationalLearningFunc type is an adapter to allow the use of ordinary function as a Querier.
+type OperationalLearningFunc func(context.Context, *ent.OperationalLearningQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f OperationalLearningFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.OperationalLearningQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.OperationalLearningQuery", q)
+}
+
+// The TraverseOperationalLearning type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseOperationalLearning func(context.Context, *ent.OperationalLearningQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseOperationalLearning) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseOperationalLearning) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.OperationalLearningQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.OperationalLearningQuery", q)
+}
+
+// The OperationalLearningEvidenceFunc type is an adapter to allow the use of ordinary function as a Querier.
+type OperationalLearningEvidenceFunc func(context.Context, *ent.OperationalLearningEvidenceQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f OperationalLearningEvidenceFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.OperationalLearningEvidenceQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.OperationalLearningEvidenceQuery", q)
+}
+
+// The TraverseOperationalLearningEvidence type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseOperationalLearningEvidence func(context.Context, *ent.OperationalLearningEvidenceQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseOperationalLearningEvidence) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseOperationalLearningEvidence) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.OperationalLearningEvidenceQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.OperationalLearningEvidenceQuery", q)
+}
+
+// The OperationalLearningSubjectFunc type is an adapter to allow the use of ordinary function as a Querier.
+type OperationalLearningSubjectFunc func(context.Context, *ent.OperationalLearningSubjectQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f OperationalLearningSubjectFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.OperationalLearningSubjectQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.OperationalLearningSubjectQuery", q)
+}
+
+// The TraverseOperationalLearningSubject type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseOperationalLearningSubject func(context.Context, *ent.OperationalLearningSubjectQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseOperationalLearningSubject) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseOperationalLearningSubject) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.OperationalLearningSubjectQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.OperationalLearningSubjectQuery", q)
+}
+
 // The OrganizationFunc type is an adapter to allow the use of ordinary function as a Querier.
 type OrganizationFunc func(context.Context, *ent.OrganizationQuery) (ent.Value, error)
 
@@ -2249,6 +2591,33 @@ func (f TraverseOrganizationPreferences) Traverse(ctx context.Context, q ent.Que
 	return fmt.Errorf("unexpected query type %T. expect *ent.OrganizationPreferencesQuery", q)
 }
 
+// The OutcomeVerificationFunc type is an adapter to allow the use of ordinary function as a Querier.
+type OutcomeVerificationFunc func(context.Context, *ent.OutcomeVerificationQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f OutcomeVerificationFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.OutcomeVerificationQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.OutcomeVerificationQuery", q)
+}
+
+// The TraverseOutcomeVerification type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseOutcomeVerification func(context.Context, *ent.OutcomeVerificationQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseOutcomeVerification) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseOutcomeVerification) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.OutcomeVerificationQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.OutcomeVerificationQuery", q)
+}
+
 // The PlaybookFunc type is an adapter to allow the use of ordinary function as a Querier.
 type PlaybookFunc func(context.Context, *ent.PlaybookQuery) (ent.Value, error)
 
@@ -2274,6 +2643,33 @@ func (f TraversePlaybook) Traverse(ctx context.Context, q ent.Query) error {
 		return f(ctx, q)
 	}
 	return fmt.Errorf("unexpected query type %T. expect *ent.PlaybookQuery", q)
+}
+
+// The ProviderReadFunc type is an adapter to allow the use of ordinary function as a Querier.
+type ProviderReadFunc func(context.Context, *ent.ProviderReadQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f ProviderReadFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.ProviderReadQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.ProviderReadQuery", q)
+}
+
+// The TraverseProviderRead type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseProviderRead func(context.Context, *ent.ProviderReadQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseProviderRead) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseProviderRead) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.ProviderReadQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.ProviderReadQuery", q)
 }
 
 // The RetrospectiveFunc type is an adapter to allow the use of ordinary function as a Querier.
@@ -2328,6 +2724,33 @@ func (f TraverseReview) Traverse(ctx context.Context, q ent.Query) error {
 		return f(ctx, q)
 	}
 	return fmt.Errorf("unexpected query type %T. expect *ent.ReviewQuery", q)
+}
+
+// The ReviewItemFunc type is an adapter to allow the use of ordinary function as a Querier.
+type ReviewItemFunc func(context.Context, *ent.ReviewItemQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f ReviewItemFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.ReviewItemQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.ReviewItemQuery", q)
+}
+
+// The TraverseReviewItem type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseReviewItem func(context.Context, *ent.ReviewItemQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseReviewItem) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseReviewItem) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.ReviewItemQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.ReviewItemQuery", q)
 }
 
 // The SequenceCounterFunc type is an adapter to allow the use of ordinary function as a Querier.
@@ -2951,15 +3374,96 @@ func (f TraverseVideoConference) Traverse(ctx context.Context, q ent.Query) erro
 	return fmt.Errorf("unexpected query type %T. expect *ent.VideoConferenceQuery", q)
 }
 
+// The WatchFunc type is an adapter to allow the use of ordinary function as a Querier.
+type WatchFunc func(context.Context, *ent.WatchQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f WatchFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.WatchQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.WatchQuery", q)
+}
+
+// The TraverseWatch type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseWatch func(context.Context, *ent.WatchQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseWatch) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseWatch) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.WatchQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.WatchQuery", q)
+}
+
+// The WatchCheckResultFunc type is an adapter to allow the use of ordinary function as a Querier.
+type WatchCheckResultFunc func(context.Context, *ent.WatchCheckResultQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f WatchCheckResultFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.WatchCheckResultQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.WatchCheckResultQuery", q)
+}
+
+// The TraverseWatchCheckResult type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseWatchCheckResult func(context.Context, *ent.WatchCheckResultQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseWatchCheckResult) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseWatchCheckResult) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.WatchCheckResultQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.WatchCheckResultQuery", q)
+}
+
+// The WatchFindingFunc type is an adapter to allow the use of ordinary function as a Querier.
+type WatchFindingFunc func(context.Context, *ent.WatchFindingQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f WatchFindingFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.WatchFindingQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.WatchFindingQuery", q)
+}
+
+// The TraverseWatchFinding type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseWatchFinding func(context.Context, *ent.WatchFindingQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseWatchFinding) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseWatchFinding) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.WatchFindingQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.WatchFindingQuery", q)
+}
+
 // NewQuery returns the generic Query interface for the given typed query.
 func NewQuery(q ent.Query) (Query, error) {
 	switch q := q.(type) {
+	case *ent.AgentAccessTokenQuery:
+		return &query[*ent.AgentAccessTokenQuery, predicate.AgentAccessToken, agentaccesstoken.OrderOption]{typ: ent.TypeAgentAccessToken, tq: q}, nil
 	case *ent.AgentArtifactQuery:
 		return &query[*ent.AgentArtifactQuery, predicate.AgentArtifact, agentartifact.OrderOption]{typ: ent.TypeAgentArtifact, tq: q}, nil
 	case *ent.AgentMessageQuery:
 		return &query[*ent.AgentMessageQuery, predicate.AgentMessage, agentmessage.OrderOption]{typ: ent.TypeAgentMessage, tq: q}, nil
-	case *ent.AgentProviderReadQuery:
-		return &query[*ent.AgentProviderReadQuery, predicate.AgentProviderRead, agentproviderread.OrderOption]{typ: ent.TypeAgentProviderRead, tq: q}, nil
 	case *ent.AgentSessionQuery:
 		return &query[*ent.AgentSessionQuery, predicate.AgentSession, agentsession.OrderOption]{typ: ent.TypeAgentSession, tq: q}, nil
 	case *ent.AgentSessionBindingQuery:
@@ -2978,10 +3482,20 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.AlertInstanceEventQuery, predicate.AlertInstanceEvent, alertinstanceevent.OrderOption]{typ: ent.TypeAlertInstanceEvent, tq: q}, nil
 	case *ent.AlertMetricsQuery:
 		return &query[*ent.AlertMetricsQuery, predicate.AlertMetrics, alertmetrics.OrderOption]{typ: ent.TypeAlertMetrics, tq: q}, nil
+	case *ent.AutoWatchDefinitionQuery:
+		return &query[*ent.AutoWatchDefinitionQuery, predicate.AutoWatchDefinition, autowatchdefinition.OrderOption]{typ: ent.TypeAutoWatchDefinition, tq: q}, nil
+	case *ent.ChangeLinkQuery:
+		return &query[*ent.ChangeLinkQuery, predicate.ChangeLink, changelink.OrderOption]{typ: ent.TypeChangeLink, tq: q}, nil
 	case *ent.ChangePointQuery:
 		return &query[*ent.ChangePointQuery, predicate.ChangePoint, changepoint.OrderOption]{typ: ent.TypeChangePoint, tq: q}, nil
 	case *ent.ChangePointInvolvementQuery:
 		return &query[*ent.ChangePointInvolvementQuery, predicate.ChangePointInvolvement, changepointinvolvement.OrderOption]{typ: ent.TypeChangePointInvolvement, tq: q}, nil
+	case *ent.ChangeProposalQuery:
+		return &query[*ent.ChangeProposalQuery, predicate.ChangeProposal, changeproposal.OrderOption]{typ: ent.TypeChangeProposal, tq: q}, nil
+	case *ent.ChangeProposalRevisionQuery:
+		return &query[*ent.ChangeProposalRevisionQuery, predicate.ChangeProposalRevision, changeproposalrevision.OrderOption]{typ: ent.TypeChangeProposalRevision, tq: q}, nil
+	case *ent.DeploymentChangeDetailsQuery:
+		return &query[*ent.DeploymentChangeDetailsQuery, predicate.DeploymentChangeDetails, deploymentchangedetails.OrderOption]{typ: ent.TypeDeploymentChangeDetails, tq: q}, nil
 	case *ent.DiscussionCommentQuery:
 		return &query[*ent.DiscussionCommentQuery, predicate.DiscussionComment, discussioncomment.OrderOption]{typ: ent.TypeDiscussionComment, tq: q}, nil
 	case *ent.DiscussionThreadQuery:
@@ -2998,8 +3512,12 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.EnvironmentSegmentQuery, predicate.EnvironmentSegment, environmentsegment.OrderOption]{typ: ent.TypeEnvironmentSegment, tq: q}, nil
 	case *ent.EventAnnotationQuery:
 		return &query[*ent.EventAnnotationQuery, predicate.EventAnnotation, eventannotation.OrderOption]{typ: ent.TypeEventAnnotation, tq: q}, nil
+	case *ent.HumanReportQuery:
+		return &query[*ent.HumanReportQuery, predicate.HumanReport, humanreport.OrderOption]{typ: ent.TypeHumanReport, tq: q}, nil
 	case *ent.IncidentQuery:
 		return &query[*ent.IncidentQuery, predicate.Incident, incident.OrderOption]{typ: ent.TypeIncident, tq: q}, nil
+	case *ent.IncidentChangeQuery:
+		return &query[*ent.IncidentChangeQuery, predicate.IncidentChange, incidentchange.OrderOption]{typ: ent.TypeIncidentChange, tq: q}, nil
 	case *ent.IncidentDebriefQuery:
 		return &query[*ent.IncidentDebriefQuery, predicate.IncidentDebrief, incidentdebrief.OrderOption]{typ: ent.TypeIncidentDebrief, tq: q}, nil
 	case *ent.IncidentDebriefMessageQuery:
@@ -3072,6 +3590,10 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.KnowledgeRelationshipQuery, predicate.KnowledgeRelationship, knowledgerelationship.OrderOption]{typ: ent.TypeKnowledgeRelationship, tq: q}, nil
 	case *ent.KnowledgeSubjectAliasQuery:
 		return &query[*ent.KnowledgeSubjectAliasQuery, predicate.KnowledgeSubjectAlias, knowledgesubjectalias.OrderOption]{typ: ent.TypeKnowledgeSubjectAlias, tq: q}, nil
+	case *ent.LearningContradictionQuery:
+		return &query[*ent.LearningContradictionQuery, predicate.LearningContradiction, learningcontradiction.OrderOption]{typ: ent.TypeLearningContradiction, tq: q}, nil
+	case *ent.LearningExtractionRunQuery:
+		return &query[*ent.LearningExtractionRunQuery, predicate.LearningExtractionRun, learningextractionrun.OrderOption]{typ: ent.TypeLearningExtractionRun, tq: q}, nil
 	case *ent.MeetingScheduleQuery:
 		return &query[*ent.MeetingScheduleQuery, predicate.MeetingSchedule, meetingschedule.OrderOption]{typ: ent.TypeMeetingSchedule, tq: q}, nil
 	case *ent.MeetingSessionQuery:
@@ -3104,16 +3626,28 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.OncallShiftHandoverQuery, predicate.OncallShiftHandover, oncallshifthandover.OrderOption]{typ: ent.TypeOncallShiftHandover, tq: q}, nil
 	case *ent.OncallShiftMetricsQuery:
 		return &query[*ent.OncallShiftMetricsQuery, predicate.OncallShiftMetrics, oncallshiftmetrics.OrderOption]{typ: ent.TypeOncallShiftMetrics, tq: q}, nil
+	case *ent.OperationalLearningQuery:
+		return &query[*ent.OperationalLearningQuery, predicate.OperationalLearning, operationallearning.OrderOption]{typ: ent.TypeOperationalLearning, tq: q}, nil
+	case *ent.OperationalLearningEvidenceQuery:
+		return &query[*ent.OperationalLearningEvidenceQuery, predicate.OperationalLearningEvidence, operationallearningevidence.OrderOption]{typ: ent.TypeOperationalLearningEvidence, tq: q}, nil
+	case *ent.OperationalLearningSubjectQuery:
+		return &query[*ent.OperationalLearningSubjectQuery, predicate.OperationalLearningSubject, operationallearningsubject.OrderOption]{typ: ent.TypeOperationalLearningSubject, tq: q}, nil
 	case *ent.OrganizationQuery:
 		return &query[*ent.OrganizationQuery, predicate.Organization, organization.OrderOption]{typ: ent.TypeOrganization, tq: q}, nil
 	case *ent.OrganizationPreferencesQuery:
 		return &query[*ent.OrganizationPreferencesQuery, predicate.OrganizationPreferences, organizationpreferences.OrderOption]{typ: ent.TypeOrganizationPreferences, tq: q}, nil
+	case *ent.OutcomeVerificationQuery:
+		return &query[*ent.OutcomeVerificationQuery, predicate.OutcomeVerification, outcomeverification.OrderOption]{typ: ent.TypeOutcomeVerification, tq: q}, nil
 	case *ent.PlaybookQuery:
 		return &query[*ent.PlaybookQuery, predicate.Playbook, playbook.OrderOption]{typ: ent.TypePlaybook, tq: q}, nil
+	case *ent.ProviderReadQuery:
+		return &query[*ent.ProviderReadQuery, predicate.ProviderRead, providerread.OrderOption]{typ: ent.TypeProviderRead, tq: q}, nil
 	case *ent.RetrospectiveQuery:
 		return &query[*ent.RetrospectiveQuery, predicate.Retrospective, retrospective.OrderOption]{typ: ent.TypeRetrospective, tq: q}, nil
 	case *ent.ReviewQuery:
 		return &query[*ent.ReviewQuery, predicate.Review, review.OrderOption]{typ: ent.TypeReview, tq: q}, nil
+	case *ent.ReviewItemQuery:
+		return &query[*ent.ReviewItemQuery, predicate.ReviewItem, reviewitem.OrderOption]{typ: ent.TypeReviewItem, tq: q}, nil
 	case *ent.SequenceCounterQuery:
 		return &query[*ent.SequenceCounterQuery, predicate.SequenceCounter, sequencecounter.OrderOption]{typ: ent.TypeSequenceCounter, tq: q}, nil
 	case *ent.SituationQuery:
@@ -3160,6 +3694,12 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.UserAuthSessionQuery, predicate.UserAuthSession, userauthsession.OrderOption]{typ: ent.TypeUserAuthSession, tq: q}, nil
 	case *ent.VideoConferenceQuery:
 		return &query[*ent.VideoConferenceQuery, predicate.VideoConference, videoconference.OrderOption]{typ: ent.TypeVideoConference, tq: q}, nil
+	case *ent.WatchQuery:
+		return &query[*ent.WatchQuery, predicate.Watch, watch.OrderOption]{typ: ent.TypeWatch, tq: q}, nil
+	case *ent.WatchCheckResultQuery:
+		return &query[*ent.WatchCheckResultQuery, predicate.WatchCheckResult, watchcheckresult.OrderOption]{typ: ent.TypeWatchCheckResult, tq: q}, nil
+	case *ent.WatchFindingQuery:
+		return &query[*ent.WatchFindingQuery, predicate.WatchFinding, watchfinding.OrderOption]{typ: ent.TypeWatchFinding, tq: q}, nil
 	default:
 		return nil, fmt.Errorf("unknown query type %T", q)
 	}

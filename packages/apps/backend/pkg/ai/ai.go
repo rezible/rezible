@@ -65,6 +65,11 @@ func (e EventOnAgentTurnChunk) MessageScopes() rez.MessageEventScopes {
 	return makeMessageEventScopes(e.AgentSessionId, e.AgentTurnId)
 }
 
+// TokenBudgetExhausted reports whether usage reached the budget, when no agent work may start.
+func TokenBudgetExhausted(budget rez.AgentTokenBudget) bool {
+	return budget.UsedTokens >= budget.BudgetTokens
+}
+
 // ModelFor is the model configured for the named agent or workflow, or the default model; "" when neither is set.
 func ModelFor(models rez.AiModelsConfig, name string) string {
 	var model string

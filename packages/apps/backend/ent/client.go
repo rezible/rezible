@@ -16,9 +16,9 @@ import (
 	"entgo.io/ent/dialect"
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
+	"github.com/rezible/rezible/ent/agentaccesstoken"
 	"github.com/rezible/rezible/ent/agentartifact"
 	"github.com/rezible/rezible/ent/agentmessage"
-	"github.com/rezible/rezible/ent/agentproviderread"
 	"github.com/rezible/rezible/ent/agentsession"
 	"github.com/rezible/rezible/ent/agentsessionbinding"
 	"github.com/rezible/rezible/ent/agentturn"
@@ -27,8 +27,13 @@ import (
 	"github.com/rezible/rezible/ent/alertfeedback"
 	"github.com/rezible/rezible/ent/alertinstance"
 	"github.com/rezible/rezible/ent/alertinstanceevent"
+	"github.com/rezible/rezible/ent/autowatchdefinition"
+	"github.com/rezible/rezible/ent/changelink"
 	"github.com/rezible/rezible/ent/changepoint"
 	"github.com/rezible/rezible/ent/changepointinvolvement"
+	"github.com/rezible/rezible/ent/changeproposal"
+	"github.com/rezible/rezible/ent/changeproposalrevision"
+	"github.com/rezible/rezible/ent/deploymentchangedetails"
 	"github.com/rezible/rezible/ent/discussioncomment"
 	"github.com/rezible/rezible/ent/discussionthread"
 	"github.com/rezible/rezible/ent/document"
@@ -37,7 +42,9 @@ import (
 	"github.com/rezible/rezible/ent/environmentalias"
 	"github.com/rezible/rezible/ent/environmentsegment"
 	"github.com/rezible/rezible/ent/eventannotation"
+	"github.com/rezible/rezible/ent/humanreport"
 	"github.com/rezible/rezible/ent/incident"
+	"github.com/rezible/rezible/ent/incidentchange"
 	"github.com/rezible/rezible/ent/incidentdebrief"
 	"github.com/rezible/rezible/ent/incidentdebriefmessage"
 	"github.com/rezible/rezible/ent/incidentdebriefquestion"
@@ -74,6 +81,8 @@ import (
 	"github.com/rezible/rezible/ent/knowledgeproposaldecision"
 	"github.com/rezible/rezible/ent/knowledgerelationship"
 	"github.com/rezible/rezible/ent/knowledgesubjectalias"
+	"github.com/rezible/rezible/ent/learningcontradiction"
+	"github.com/rezible/rezible/ent/learningextractionrun"
 	"github.com/rezible/rezible/ent/meetingschedule"
 	"github.com/rezible/rezible/ent/meetingsession"
 	"github.com/rezible/rezible/ent/normalizedevent"
@@ -90,11 +99,17 @@ import (
 	"github.com/rezible/rezible/ent/oncallshift"
 	"github.com/rezible/rezible/ent/oncallshifthandover"
 	"github.com/rezible/rezible/ent/oncallshiftmetrics"
+	"github.com/rezible/rezible/ent/operationallearning"
+	"github.com/rezible/rezible/ent/operationallearningevidence"
+	"github.com/rezible/rezible/ent/operationallearningsubject"
 	"github.com/rezible/rezible/ent/organization"
 	"github.com/rezible/rezible/ent/organizationpreferences"
+	"github.com/rezible/rezible/ent/outcomeverification"
 	"github.com/rezible/rezible/ent/playbook"
+	"github.com/rezible/rezible/ent/providerread"
 	"github.com/rezible/rezible/ent/retrospective"
 	"github.com/rezible/rezible/ent/review"
+	"github.com/rezible/rezible/ent/reviewitem"
 	"github.com/rezible/rezible/ent/sequencecounter"
 	"github.com/rezible/rezible/ent/situation"
 	"github.com/rezible/rezible/ent/situationaction"
@@ -118,6 +133,9 @@ import (
 	"github.com/rezible/rezible/ent/user"
 	"github.com/rezible/rezible/ent/userauthsession"
 	"github.com/rezible/rezible/ent/videoconference"
+	"github.com/rezible/rezible/ent/watch"
+	"github.com/rezible/rezible/ent/watchcheckresult"
+	"github.com/rezible/rezible/ent/watchfinding"
 
 	"github.com/rezible/rezible/ent/internal"
 )
@@ -127,12 +145,12 @@ type Client struct {
 	config
 	// Schema is the client for creating, migrating and dropping schema.
 	Schema *migrate.Schema
+	// AgentAccessToken is the client for interacting with the AgentAccessToken builders.
+	AgentAccessToken *AgentAccessTokenClient
 	// AgentArtifact is the client for interacting with the AgentArtifact builders.
 	AgentArtifact *AgentArtifactClient
 	// AgentMessage is the client for interacting with the AgentMessage builders.
 	AgentMessage *AgentMessageClient
-	// AgentProviderRead is the client for interacting with the AgentProviderRead builders.
-	AgentProviderRead *AgentProviderReadClient
 	// AgentSession is the client for interacting with the AgentSession builders.
 	AgentSession *AgentSessionClient
 	// AgentSessionBinding is the client for interacting with the AgentSessionBinding builders.
@@ -151,10 +169,20 @@ type Client struct {
 	AlertInstanceEvent *AlertInstanceEventClient
 	// AlertMetrics is the client for interacting with the AlertMetrics builders.
 	AlertMetrics *AlertMetricsClient
+	// AutoWatchDefinition is the client for interacting with the AutoWatchDefinition builders.
+	AutoWatchDefinition *AutoWatchDefinitionClient
+	// ChangeLink is the client for interacting with the ChangeLink builders.
+	ChangeLink *ChangeLinkClient
 	// ChangePoint is the client for interacting with the ChangePoint builders.
 	ChangePoint *ChangePointClient
 	// ChangePointInvolvement is the client for interacting with the ChangePointInvolvement builders.
 	ChangePointInvolvement *ChangePointInvolvementClient
+	// ChangeProposal is the client for interacting with the ChangeProposal builders.
+	ChangeProposal *ChangeProposalClient
+	// ChangeProposalRevision is the client for interacting with the ChangeProposalRevision builders.
+	ChangeProposalRevision *ChangeProposalRevisionClient
+	// DeploymentChangeDetails is the client for interacting with the DeploymentChangeDetails builders.
+	DeploymentChangeDetails *DeploymentChangeDetailsClient
 	// DiscussionComment is the client for interacting with the DiscussionComment builders.
 	DiscussionComment *DiscussionCommentClient
 	// DiscussionThread is the client for interacting with the DiscussionThread builders.
@@ -171,8 +199,12 @@ type Client struct {
 	EnvironmentSegment *EnvironmentSegmentClient
 	// EventAnnotation is the client for interacting with the EventAnnotation builders.
 	EventAnnotation *EventAnnotationClient
+	// HumanReport is the client for interacting with the HumanReport builders.
+	HumanReport *HumanReportClient
 	// Incident is the client for interacting with the Incident builders.
 	Incident *IncidentClient
+	// IncidentChange is the client for interacting with the IncidentChange builders.
+	IncidentChange *IncidentChangeClient
 	// IncidentDebrief is the client for interacting with the IncidentDebrief builders.
 	IncidentDebrief *IncidentDebriefClient
 	// IncidentDebriefMessage is the client for interacting with the IncidentDebriefMessage builders.
@@ -245,6 +277,10 @@ type Client struct {
 	KnowledgeRelationship *KnowledgeRelationshipClient
 	// KnowledgeSubjectAlias is the client for interacting with the KnowledgeSubjectAlias builders.
 	KnowledgeSubjectAlias *KnowledgeSubjectAliasClient
+	// LearningContradiction is the client for interacting with the LearningContradiction builders.
+	LearningContradiction *LearningContradictionClient
+	// LearningExtractionRun is the client for interacting with the LearningExtractionRun builders.
+	LearningExtractionRun *LearningExtractionRunClient
 	// MeetingSchedule is the client for interacting with the MeetingSchedule builders.
 	MeetingSchedule *MeetingScheduleClient
 	// MeetingSession is the client for interacting with the MeetingSession builders.
@@ -277,16 +313,28 @@ type Client struct {
 	OncallShiftHandover *OncallShiftHandoverClient
 	// OncallShiftMetrics is the client for interacting with the OncallShiftMetrics builders.
 	OncallShiftMetrics *OncallShiftMetricsClient
+	// OperationalLearning is the client for interacting with the OperationalLearning builders.
+	OperationalLearning *OperationalLearningClient
+	// OperationalLearningEvidence is the client for interacting with the OperationalLearningEvidence builders.
+	OperationalLearningEvidence *OperationalLearningEvidenceClient
+	// OperationalLearningSubject is the client for interacting with the OperationalLearningSubject builders.
+	OperationalLearningSubject *OperationalLearningSubjectClient
 	// Organization is the client for interacting with the Organization builders.
 	Organization *OrganizationClient
 	// OrganizationPreferences is the client for interacting with the OrganizationPreferences builders.
 	OrganizationPreferences *OrganizationPreferencesClient
+	// OutcomeVerification is the client for interacting with the OutcomeVerification builders.
+	OutcomeVerification *OutcomeVerificationClient
 	// Playbook is the client for interacting with the Playbook builders.
 	Playbook *PlaybookClient
+	// ProviderRead is the client for interacting with the ProviderRead builders.
+	ProviderRead *ProviderReadClient
 	// Retrospective is the client for interacting with the Retrospective builders.
 	Retrospective *RetrospectiveClient
 	// Review is the client for interacting with the Review builders.
 	Review *ReviewClient
+	// ReviewItem is the client for interacting with the ReviewItem builders.
+	ReviewItem *ReviewItemClient
 	// SequenceCounter is the client for interacting with the SequenceCounter builders.
 	SequenceCounter *SequenceCounterClient
 	// Situation is the client for interacting with the Situation builders.
@@ -333,6 +381,12 @@ type Client struct {
 	UserAuthSession *UserAuthSessionClient
 	// VideoConference is the client for interacting with the VideoConference builders.
 	VideoConference *VideoConferenceClient
+	// Watch is the client for interacting with the Watch builders.
+	Watch *WatchClient
+	// WatchCheckResult is the client for interacting with the WatchCheckResult builders.
+	WatchCheckResult *WatchCheckResultClient
+	// WatchFinding is the client for interacting with the WatchFinding builders.
+	WatchFinding *WatchFindingClient
 }
 
 // NewClient creates a new client configured with the given options.
@@ -344,9 +398,9 @@ func NewClient(opts ...Option) *Client {
 
 func (c *Client) init() {
 	c.Schema = migrate.NewSchema(c.driver)
+	c.AgentAccessToken = NewAgentAccessTokenClient(c.config)
 	c.AgentArtifact = NewAgentArtifactClient(c.config)
 	c.AgentMessage = NewAgentMessageClient(c.config)
-	c.AgentProviderRead = NewAgentProviderReadClient(c.config)
 	c.AgentSession = NewAgentSessionClient(c.config)
 	c.AgentSessionBinding = NewAgentSessionBindingClient(c.config)
 	c.AgentTurn = NewAgentTurnClient(c.config)
@@ -356,8 +410,13 @@ func (c *Client) init() {
 	c.AlertInstance = NewAlertInstanceClient(c.config)
 	c.AlertInstanceEvent = NewAlertInstanceEventClient(c.config)
 	c.AlertMetrics = NewAlertMetricsClient(c.config)
+	c.AutoWatchDefinition = NewAutoWatchDefinitionClient(c.config)
+	c.ChangeLink = NewChangeLinkClient(c.config)
 	c.ChangePoint = NewChangePointClient(c.config)
 	c.ChangePointInvolvement = NewChangePointInvolvementClient(c.config)
+	c.ChangeProposal = NewChangeProposalClient(c.config)
+	c.ChangeProposalRevision = NewChangeProposalRevisionClient(c.config)
+	c.DeploymentChangeDetails = NewDeploymentChangeDetailsClient(c.config)
 	c.DiscussionComment = NewDiscussionCommentClient(c.config)
 	c.DiscussionThread = NewDiscussionThreadClient(c.config)
 	c.Document = NewDocumentClient(c.config)
@@ -366,7 +425,9 @@ func (c *Client) init() {
 	c.EnvironmentAlias = NewEnvironmentAliasClient(c.config)
 	c.EnvironmentSegment = NewEnvironmentSegmentClient(c.config)
 	c.EventAnnotation = NewEventAnnotationClient(c.config)
+	c.HumanReport = NewHumanReportClient(c.config)
 	c.Incident = NewIncidentClient(c.config)
+	c.IncidentChange = NewIncidentChangeClient(c.config)
 	c.IncidentDebrief = NewIncidentDebriefClient(c.config)
 	c.IncidentDebriefMessage = NewIncidentDebriefMessageClient(c.config)
 	c.IncidentDebriefQuestion = NewIncidentDebriefQuestionClient(c.config)
@@ -403,6 +464,8 @@ func (c *Client) init() {
 	c.KnowledgeProposalDecision = NewKnowledgeProposalDecisionClient(c.config)
 	c.KnowledgeRelationship = NewKnowledgeRelationshipClient(c.config)
 	c.KnowledgeSubjectAlias = NewKnowledgeSubjectAliasClient(c.config)
+	c.LearningContradiction = NewLearningContradictionClient(c.config)
+	c.LearningExtractionRun = NewLearningExtractionRunClient(c.config)
 	c.MeetingSchedule = NewMeetingScheduleClient(c.config)
 	c.MeetingSession = NewMeetingSessionClient(c.config)
 	c.NormalizedEvent = NewNormalizedEventClient(c.config)
@@ -419,11 +482,17 @@ func (c *Client) init() {
 	c.OncallShift = NewOncallShiftClient(c.config)
 	c.OncallShiftHandover = NewOncallShiftHandoverClient(c.config)
 	c.OncallShiftMetrics = NewOncallShiftMetricsClient(c.config)
+	c.OperationalLearning = NewOperationalLearningClient(c.config)
+	c.OperationalLearningEvidence = NewOperationalLearningEvidenceClient(c.config)
+	c.OperationalLearningSubject = NewOperationalLearningSubjectClient(c.config)
 	c.Organization = NewOrganizationClient(c.config)
 	c.OrganizationPreferences = NewOrganizationPreferencesClient(c.config)
+	c.OutcomeVerification = NewOutcomeVerificationClient(c.config)
 	c.Playbook = NewPlaybookClient(c.config)
+	c.ProviderRead = NewProviderReadClient(c.config)
 	c.Retrospective = NewRetrospectiveClient(c.config)
 	c.Review = NewReviewClient(c.config)
+	c.ReviewItem = NewReviewItemClient(c.config)
 	c.SequenceCounter = NewSequenceCounterClient(c.config)
 	c.Situation = NewSituationClient(c.config)
 	c.SituationAction = NewSituationActionClient(c.config)
@@ -447,6 +516,9 @@ func (c *Client) init() {
 	c.User = NewUserClient(c.config)
 	c.UserAuthSession = NewUserAuthSessionClient(c.config)
 	c.VideoConference = NewVideoConferenceClient(c.config)
+	c.Watch = NewWatchClient(c.config)
+	c.WatchCheckResult = NewWatchCheckResultClient(c.config)
+	c.WatchFinding = NewWatchFindingClient(c.config)
 }
 
 type (
@@ -542,9 +614,9 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 	return &Tx{
 		ctx:                             ctx,
 		config:                          cfg,
+		AgentAccessToken:                NewAgentAccessTokenClient(cfg),
 		AgentArtifact:                   NewAgentArtifactClient(cfg),
 		AgentMessage:                    NewAgentMessageClient(cfg),
-		AgentProviderRead:               NewAgentProviderReadClient(cfg),
 		AgentSession:                    NewAgentSessionClient(cfg),
 		AgentSessionBinding:             NewAgentSessionBindingClient(cfg),
 		AgentTurn:                       NewAgentTurnClient(cfg),
@@ -554,8 +626,13 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		AlertInstance:                   NewAlertInstanceClient(cfg),
 		AlertInstanceEvent:              NewAlertInstanceEventClient(cfg),
 		AlertMetrics:                    NewAlertMetricsClient(cfg),
+		AutoWatchDefinition:             NewAutoWatchDefinitionClient(cfg),
+		ChangeLink:                      NewChangeLinkClient(cfg),
 		ChangePoint:                     NewChangePointClient(cfg),
 		ChangePointInvolvement:          NewChangePointInvolvementClient(cfg),
+		ChangeProposal:                  NewChangeProposalClient(cfg),
+		ChangeProposalRevision:          NewChangeProposalRevisionClient(cfg),
+		DeploymentChangeDetails:         NewDeploymentChangeDetailsClient(cfg),
 		DiscussionComment:               NewDiscussionCommentClient(cfg),
 		DiscussionThread:                NewDiscussionThreadClient(cfg),
 		Document:                        NewDocumentClient(cfg),
@@ -564,7 +641,9 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		EnvironmentAlias:                NewEnvironmentAliasClient(cfg),
 		EnvironmentSegment:              NewEnvironmentSegmentClient(cfg),
 		EventAnnotation:                 NewEventAnnotationClient(cfg),
+		HumanReport:                     NewHumanReportClient(cfg),
 		Incident:                        NewIncidentClient(cfg),
+		IncidentChange:                  NewIncidentChangeClient(cfg),
 		IncidentDebrief:                 NewIncidentDebriefClient(cfg),
 		IncidentDebriefMessage:          NewIncidentDebriefMessageClient(cfg),
 		IncidentDebriefQuestion:         NewIncidentDebriefQuestionClient(cfg),
@@ -601,6 +680,8 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		KnowledgeProposalDecision:       NewKnowledgeProposalDecisionClient(cfg),
 		KnowledgeRelationship:           NewKnowledgeRelationshipClient(cfg),
 		KnowledgeSubjectAlias:           NewKnowledgeSubjectAliasClient(cfg),
+		LearningContradiction:           NewLearningContradictionClient(cfg),
+		LearningExtractionRun:           NewLearningExtractionRunClient(cfg),
 		MeetingSchedule:                 NewMeetingScheduleClient(cfg),
 		MeetingSession:                  NewMeetingSessionClient(cfg),
 		NormalizedEvent:                 NewNormalizedEventClient(cfg),
@@ -617,11 +698,17 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		OncallShift:                     NewOncallShiftClient(cfg),
 		OncallShiftHandover:             NewOncallShiftHandoverClient(cfg),
 		OncallShiftMetrics:              NewOncallShiftMetricsClient(cfg),
+		OperationalLearning:             NewOperationalLearningClient(cfg),
+		OperationalLearningEvidence:     NewOperationalLearningEvidenceClient(cfg),
+		OperationalLearningSubject:      NewOperationalLearningSubjectClient(cfg),
 		Organization:                    NewOrganizationClient(cfg),
 		OrganizationPreferences:         NewOrganizationPreferencesClient(cfg),
+		OutcomeVerification:             NewOutcomeVerificationClient(cfg),
 		Playbook:                        NewPlaybookClient(cfg),
+		ProviderRead:                    NewProviderReadClient(cfg),
 		Retrospective:                   NewRetrospectiveClient(cfg),
 		Review:                          NewReviewClient(cfg),
+		ReviewItem:                      NewReviewItemClient(cfg),
 		SequenceCounter:                 NewSequenceCounterClient(cfg),
 		Situation:                       NewSituationClient(cfg),
 		SituationAction:                 NewSituationActionClient(cfg),
@@ -645,6 +732,9 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		User:                            NewUserClient(cfg),
 		UserAuthSession:                 NewUserAuthSessionClient(cfg),
 		VideoConference:                 NewVideoConferenceClient(cfg),
+		Watch:                           NewWatchClient(cfg),
+		WatchCheckResult:                NewWatchCheckResultClient(cfg),
+		WatchFinding:                    NewWatchFindingClient(cfg),
 	}, nil
 }
 
@@ -664,9 +754,9 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 	return &Tx{
 		ctx:                             ctx,
 		config:                          cfg,
+		AgentAccessToken:                NewAgentAccessTokenClient(cfg),
 		AgentArtifact:                   NewAgentArtifactClient(cfg),
 		AgentMessage:                    NewAgentMessageClient(cfg),
-		AgentProviderRead:               NewAgentProviderReadClient(cfg),
 		AgentSession:                    NewAgentSessionClient(cfg),
 		AgentSessionBinding:             NewAgentSessionBindingClient(cfg),
 		AgentTurn:                       NewAgentTurnClient(cfg),
@@ -676,8 +766,13 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		AlertInstance:                   NewAlertInstanceClient(cfg),
 		AlertInstanceEvent:              NewAlertInstanceEventClient(cfg),
 		AlertMetrics:                    NewAlertMetricsClient(cfg),
+		AutoWatchDefinition:             NewAutoWatchDefinitionClient(cfg),
+		ChangeLink:                      NewChangeLinkClient(cfg),
 		ChangePoint:                     NewChangePointClient(cfg),
 		ChangePointInvolvement:          NewChangePointInvolvementClient(cfg),
+		ChangeProposal:                  NewChangeProposalClient(cfg),
+		ChangeProposalRevision:          NewChangeProposalRevisionClient(cfg),
+		DeploymentChangeDetails:         NewDeploymentChangeDetailsClient(cfg),
 		DiscussionComment:               NewDiscussionCommentClient(cfg),
 		DiscussionThread:                NewDiscussionThreadClient(cfg),
 		Document:                        NewDocumentClient(cfg),
@@ -686,7 +781,9 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		EnvironmentAlias:                NewEnvironmentAliasClient(cfg),
 		EnvironmentSegment:              NewEnvironmentSegmentClient(cfg),
 		EventAnnotation:                 NewEventAnnotationClient(cfg),
+		HumanReport:                     NewHumanReportClient(cfg),
 		Incident:                        NewIncidentClient(cfg),
+		IncidentChange:                  NewIncidentChangeClient(cfg),
 		IncidentDebrief:                 NewIncidentDebriefClient(cfg),
 		IncidentDebriefMessage:          NewIncidentDebriefMessageClient(cfg),
 		IncidentDebriefQuestion:         NewIncidentDebriefQuestionClient(cfg),
@@ -723,6 +820,8 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		KnowledgeProposalDecision:       NewKnowledgeProposalDecisionClient(cfg),
 		KnowledgeRelationship:           NewKnowledgeRelationshipClient(cfg),
 		KnowledgeSubjectAlias:           NewKnowledgeSubjectAliasClient(cfg),
+		LearningContradiction:           NewLearningContradictionClient(cfg),
+		LearningExtractionRun:           NewLearningExtractionRunClient(cfg),
 		MeetingSchedule:                 NewMeetingScheduleClient(cfg),
 		MeetingSession:                  NewMeetingSessionClient(cfg),
 		NormalizedEvent:                 NewNormalizedEventClient(cfg),
@@ -739,11 +838,17 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		OncallShift:                     NewOncallShiftClient(cfg),
 		OncallShiftHandover:             NewOncallShiftHandoverClient(cfg),
 		OncallShiftMetrics:              NewOncallShiftMetricsClient(cfg),
+		OperationalLearning:             NewOperationalLearningClient(cfg),
+		OperationalLearningEvidence:     NewOperationalLearningEvidenceClient(cfg),
+		OperationalLearningSubject:      NewOperationalLearningSubjectClient(cfg),
 		Organization:                    NewOrganizationClient(cfg),
 		OrganizationPreferences:         NewOrganizationPreferencesClient(cfg),
+		OutcomeVerification:             NewOutcomeVerificationClient(cfg),
 		Playbook:                        NewPlaybookClient(cfg),
+		ProviderRead:                    NewProviderReadClient(cfg),
 		Retrospective:                   NewRetrospectiveClient(cfg),
 		Review:                          NewReviewClient(cfg),
+		ReviewItem:                      NewReviewItemClient(cfg),
 		SequenceCounter:                 NewSequenceCounterClient(cfg),
 		Situation:                       NewSituationClient(cfg),
 		SituationAction:                 NewSituationActionClient(cfg),
@@ -767,13 +872,16 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		User:                            NewUserClient(cfg),
 		UserAuthSession:                 NewUserAuthSessionClient(cfg),
 		VideoConference:                 NewVideoConferenceClient(cfg),
+		Watch:                           NewWatchClient(cfg),
+		WatchCheckResult:                NewWatchCheckResultClient(cfg),
+		WatchFinding:                    NewWatchFindingClient(cfg),
 	}, nil
 }
 
 // Debug returns a new debug-client. It's used to get verbose logging on specific operations.
 //
 //	client.Debug().
-//		AgentArtifact.
+//		AgentAccessToken.
 //		Query().
 //		Count(ctx)
 func (c *Client) Debug() *Client {
@@ -796,12 +904,14 @@ func (c *Client) Close() error {
 // In order to add hooks to a specific client, call: `client.Node.Use(...)`.
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
-		c.AgentArtifact, c.AgentMessage, c.AgentProviderRead, c.AgentSession,
+		c.AgentAccessToken, c.AgentArtifact, c.AgentMessage, c.AgentSession,
 		c.AgentSessionBinding, c.AgentTurn, c.AlertDefinition, c.AlertEpisode,
-		c.AlertFeedback, c.AlertInstance, c.AlertInstanceEvent, c.ChangePoint,
-		c.ChangePointInvolvement, c.DiscussionComment, c.DiscussionThread, c.Document,
-		c.DocumentAccess, c.Environment, c.EnvironmentAlias, c.EnvironmentSegment,
-		c.EventAnnotation, c.Incident, c.IncidentDebrief, c.IncidentDebriefMessage,
+		c.AlertFeedback, c.AlertInstance, c.AlertInstanceEvent, c.AutoWatchDefinition,
+		c.ChangeLink, c.ChangePoint, c.ChangePointInvolvement, c.ChangeProposal,
+		c.ChangeProposalRevision, c.DeploymentChangeDetails, c.DiscussionComment,
+		c.DiscussionThread, c.Document, c.DocumentAccess, c.Environment,
+		c.EnvironmentAlias, c.EnvironmentSegment, c.EventAnnotation, c.HumanReport,
+		c.Incident, c.IncidentChange, c.IncidentDebrief, c.IncidentDebriefMessage,
 		c.IncidentDebriefQuestion, c.IncidentDebriefSuggestion, c.IncidentField,
 		c.IncidentFieldOption, c.IncidentImpact, c.IncidentLink, c.IncidentMilestone,
 		c.IncidentRole, c.IncidentRoleAssignment, c.IncidentSeverity, c.IncidentTag,
@@ -814,20 +924,24 @@ func (c *Client) Use(hooks ...Hook) {
 		c.InvestigationOutputReference, c.InvestigationReport,
 		c.InvestigationUserInput, c.KnowledgeEntity, c.KnowledgeEntityLinkingAttribute,
 		c.KnowledgeEvidence, c.KnowledgeProposal, c.KnowledgeProposalDecision,
-		c.KnowledgeRelationship, c.KnowledgeSubjectAlias, c.MeetingSchedule,
-		c.MeetingSession, c.NormalizedEvent, c.NormalizedEventProjection,
+		c.KnowledgeRelationship, c.KnowledgeSubjectAlias, c.LearningContradiction,
+		c.LearningExtractionRun, c.MeetingSchedule, c.MeetingSession,
+		c.NormalizedEvent, c.NormalizedEventProjection,
 		c.NormalizedEventProjectionEntity, c.ObservationScope,
 		c.ObservationScopeEntity, c.ObservationSource, c.OncallHandoverTemplate,
 		c.OncallRoster, c.OncallRosterMetrics, c.OncallSchedule,
 		c.OncallScheduleParticipant, c.OncallShift, c.OncallShiftHandover,
-		c.OncallShiftMetrics, c.Organization, c.OrganizationPreferences, c.Playbook,
-		c.Retrospective, c.Review, c.SequenceCounter, c.Situation, c.SituationAction,
+		c.OncallShiftMetrics, c.OperationalLearning, c.OperationalLearningEvidence,
+		c.OperationalLearningSubject, c.Organization, c.OrganizationPreferences,
+		c.OutcomeVerification, c.Playbook, c.ProviderRead, c.Retrospective, c.Review,
+		c.ReviewItem, c.SequenceCounter, c.Situation, c.SituationAction,
 		c.SituationJudgment, c.SituationNotice, c.SituationObservation,
 		c.SituationObservationGroup, c.SystemAnalysis, c.SystemAnalysisEntity,
 		c.SystemAnalysisEntry, c.SystemAnalysisEntrySubject,
 		c.SystemAnalysisRelationship, c.SystemHazard, c.SystemHazardRiskAssessment,
 		c.Task, c.Team, c.TeamMembership, c.Tenant, c.Ticket,
 		c.UnresolvedEnvironmentAlias, c.User, c.UserAuthSession, c.VideoConference,
+		c.Watch, c.WatchCheckResult, c.WatchFinding,
 	} {
 		n.Use(hooks...)
 	}
@@ -837,13 +951,15 @@ func (c *Client) Use(hooks ...Hook) {
 // In order to add interceptors to a specific client, call: `client.Node.Intercept(...)`.
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
-		c.AgentArtifact, c.AgentMessage, c.AgentProviderRead, c.AgentSession,
+		c.AgentAccessToken, c.AgentArtifact, c.AgentMessage, c.AgentSession,
 		c.AgentSessionBinding, c.AgentTurn, c.AlertDefinition, c.AlertEpisode,
 		c.AlertFeedback, c.AlertInstance, c.AlertInstanceEvent, c.AlertMetrics,
-		c.ChangePoint, c.ChangePointInvolvement, c.DiscussionComment,
-		c.DiscussionThread, c.Document, c.DocumentAccess, c.Environment,
-		c.EnvironmentAlias, c.EnvironmentSegment, c.EventAnnotation, c.Incident,
-		c.IncidentDebrief, c.IncidentDebriefMessage, c.IncidentDebriefQuestion,
+		c.AutoWatchDefinition, c.ChangeLink, c.ChangePoint, c.ChangePointInvolvement,
+		c.ChangeProposal, c.ChangeProposalRevision, c.DeploymentChangeDetails,
+		c.DiscussionComment, c.DiscussionThread, c.Document, c.DocumentAccess,
+		c.Environment, c.EnvironmentAlias, c.EnvironmentSegment, c.EventAnnotation,
+		c.HumanReport, c.Incident, c.IncidentChange, c.IncidentDebrief,
+		c.IncidentDebriefMessage, c.IncidentDebriefQuestion,
 		c.IncidentDebriefSuggestion, c.IncidentField, c.IncidentFieldOption,
 		c.IncidentImpact, c.IncidentLink, c.IncidentMilestone, c.IncidentRole,
 		c.IncidentRoleAssignment, c.IncidentSeverity, c.IncidentTag, c.IncidentType,
@@ -855,20 +971,24 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.InvestigationOutputReference, c.InvestigationReport,
 		c.InvestigationUserInput, c.KnowledgeEntity, c.KnowledgeEntityLinkingAttribute,
 		c.KnowledgeEvidence, c.KnowledgeProposal, c.KnowledgeProposalDecision,
-		c.KnowledgeRelationship, c.KnowledgeSubjectAlias, c.MeetingSchedule,
-		c.MeetingSession, c.NormalizedEvent, c.NormalizedEventProjection,
+		c.KnowledgeRelationship, c.KnowledgeSubjectAlias, c.LearningContradiction,
+		c.LearningExtractionRun, c.MeetingSchedule, c.MeetingSession,
+		c.NormalizedEvent, c.NormalizedEventProjection,
 		c.NormalizedEventProjectionEntity, c.ObservationScope,
 		c.ObservationScopeEntity, c.ObservationSource, c.OncallHandoverTemplate,
 		c.OncallRoster, c.OncallRosterMetrics, c.OncallSchedule,
 		c.OncallScheduleParticipant, c.OncallShift, c.OncallShiftHandover,
-		c.OncallShiftMetrics, c.Organization, c.OrganizationPreferences, c.Playbook,
-		c.Retrospective, c.Review, c.SequenceCounter, c.Situation, c.SituationAction,
+		c.OncallShiftMetrics, c.OperationalLearning, c.OperationalLearningEvidence,
+		c.OperationalLearningSubject, c.Organization, c.OrganizationPreferences,
+		c.OutcomeVerification, c.Playbook, c.ProviderRead, c.Retrospective, c.Review,
+		c.ReviewItem, c.SequenceCounter, c.Situation, c.SituationAction,
 		c.SituationJudgment, c.SituationNotice, c.SituationObservation,
 		c.SituationObservationGroup, c.SystemAnalysis, c.SystemAnalysisEntity,
 		c.SystemAnalysisEntry, c.SystemAnalysisEntrySubject,
 		c.SystemAnalysisRelationship, c.SystemHazard, c.SystemHazardRiskAssessment,
 		c.Task, c.Team, c.TeamMembership, c.Tenant, c.Ticket,
 		c.UnresolvedEnvironmentAlias, c.User, c.UserAuthSession, c.VideoConference,
+		c.Watch, c.WatchCheckResult, c.WatchFinding,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -877,12 +997,12 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 // Mutate implements the ent.Mutator interface.
 func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 	switch m := m.(type) {
+	case *AgentAccessTokenMutation:
+		return c.AgentAccessToken.mutate(ctx, m)
 	case *AgentArtifactMutation:
 		return c.AgentArtifact.mutate(ctx, m)
 	case *AgentMessageMutation:
 		return c.AgentMessage.mutate(ctx, m)
-	case *AgentProviderReadMutation:
-		return c.AgentProviderRead.mutate(ctx, m)
 	case *AgentSessionMutation:
 		return c.AgentSession.mutate(ctx, m)
 	case *AgentSessionBindingMutation:
@@ -899,10 +1019,20 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.AlertInstance.mutate(ctx, m)
 	case *AlertInstanceEventMutation:
 		return c.AlertInstanceEvent.mutate(ctx, m)
+	case *AutoWatchDefinitionMutation:
+		return c.AutoWatchDefinition.mutate(ctx, m)
+	case *ChangeLinkMutation:
+		return c.ChangeLink.mutate(ctx, m)
 	case *ChangePointMutation:
 		return c.ChangePoint.mutate(ctx, m)
 	case *ChangePointInvolvementMutation:
 		return c.ChangePointInvolvement.mutate(ctx, m)
+	case *ChangeProposalMutation:
+		return c.ChangeProposal.mutate(ctx, m)
+	case *ChangeProposalRevisionMutation:
+		return c.ChangeProposalRevision.mutate(ctx, m)
+	case *DeploymentChangeDetailsMutation:
+		return c.DeploymentChangeDetails.mutate(ctx, m)
 	case *DiscussionCommentMutation:
 		return c.DiscussionComment.mutate(ctx, m)
 	case *DiscussionThreadMutation:
@@ -919,8 +1049,12 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.EnvironmentSegment.mutate(ctx, m)
 	case *EventAnnotationMutation:
 		return c.EventAnnotation.mutate(ctx, m)
+	case *HumanReportMutation:
+		return c.HumanReport.mutate(ctx, m)
 	case *IncidentMutation:
 		return c.Incident.mutate(ctx, m)
+	case *IncidentChangeMutation:
+		return c.IncidentChange.mutate(ctx, m)
 	case *IncidentDebriefMutation:
 		return c.IncidentDebrief.mutate(ctx, m)
 	case *IncidentDebriefMessageMutation:
@@ -993,6 +1127,10 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.KnowledgeRelationship.mutate(ctx, m)
 	case *KnowledgeSubjectAliasMutation:
 		return c.KnowledgeSubjectAlias.mutate(ctx, m)
+	case *LearningContradictionMutation:
+		return c.LearningContradiction.mutate(ctx, m)
+	case *LearningExtractionRunMutation:
+		return c.LearningExtractionRun.mutate(ctx, m)
 	case *MeetingScheduleMutation:
 		return c.MeetingSchedule.mutate(ctx, m)
 	case *MeetingSessionMutation:
@@ -1025,16 +1163,28 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.OncallShiftHandover.mutate(ctx, m)
 	case *OncallShiftMetricsMutation:
 		return c.OncallShiftMetrics.mutate(ctx, m)
+	case *OperationalLearningMutation:
+		return c.OperationalLearning.mutate(ctx, m)
+	case *OperationalLearningEvidenceMutation:
+		return c.OperationalLearningEvidence.mutate(ctx, m)
+	case *OperationalLearningSubjectMutation:
+		return c.OperationalLearningSubject.mutate(ctx, m)
 	case *OrganizationMutation:
 		return c.Organization.mutate(ctx, m)
 	case *OrganizationPreferencesMutation:
 		return c.OrganizationPreferences.mutate(ctx, m)
+	case *OutcomeVerificationMutation:
+		return c.OutcomeVerification.mutate(ctx, m)
 	case *PlaybookMutation:
 		return c.Playbook.mutate(ctx, m)
+	case *ProviderReadMutation:
+		return c.ProviderRead.mutate(ctx, m)
 	case *RetrospectiveMutation:
 		return c.Retrospective.mutate(ctx, m)
 	case *ReviewMutation:
 		return c.Review.mutate(ctx, m)
+	case *ReviewItemMutation:
+		return c.ReviewItem.mutate(ctx, m)
 	case *SequenceCounterMutation:
 		return c.SequenceCounter.mutate(ctx, m)
 	case *SituationMutation:
@@ -1081,8 +1231,186 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.UserAuthSession.mutate(ctx, m)
 	case *VideoConferenceMutation:
 		return c.VideoConference.mutate(ctx, m)
+	case *WatchMutation:
+		return c.Watch.mutate(ctx, m)
+	case *WatchCheckResultMutation:
+		return c.WatchCheckResult.mutate(ctx, m)
+	case *WatchFindingMutation:
+		return c.WatchFinding.mutate(ctx, m)
 	default:
 		return nil, fmt.Errorf("ent: unknown mutation type %T", m)
+	}
+}
+
+// AgentAccessTokenClient is a client for the AgentAccessToken schema.
+type AgentAccessTokenClient struct {
+	config
+}
+
+// NewAgentAccessTokenClient returns a client for the AgentAccessToken from the given config.
+func NewAgentAccessTokenClient(c config) *AgentAccessTokenClient {
+	return &AgentAccessTokenClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `agentaccesstoken.Hooks(f(g(h())))`.
+func (c *AgentAccessTokenClient) Use(hooks ...Hook) {
+	c.hooks.AgentAccessToken = append(c.hooks.AgentAccessToken, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `agentaccesstoken.Intercept(f(g(h())))`.
+func (c *AgentAccessTokenClient) Intercept(interceptors ...Interceptor) {
+	c.inters.AgentAccessToken = append(c.inters.AgentAccessToken, interceptors...)
+}
+
+// Create returns a builder for creating a AgentAccessToken entity.
+func (c *AgentAccessTokenClient) Create() *AgentAccessTokenCreate {
+	mutation := newAgentAccessTokenMutation(c.config, OpCreate)
+	return &AgentAccessTokenCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of AgentAccessToken entities.
+func (c *AgentAccessTokenClient) CreateBulk(builders ...*AgentAccessTokenCreate) *AgentAccessTokenCreateBulk {
+	return &AgentAccessTokenCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *AgentAccessTokenClient) MapCreateBulk(slice any, setFunc func(*AgentAccessTokenCreate, int)) *AgentAccessTokenCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &AgentAccessTokenCreateBulk{err: fmt.Errorf("calling to AgentAccessTokenClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*AgentAccessTokenCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &AgentAccessTokenCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for AgentAccessToken.
+func (c *AgentAccessTokenClient) Update() *AgentAccessTokenUpdate {
+	mutation := newAgentAccessTokenMutation(c.config, OpUpdate)
+	return &AgentAccessTokenUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *AgentAccessTokenClient) UpdateOne(_m *AgentAccessToken) *AgentAccessTokenUpdateOne {
+	mutation := newAgentAccessTokenMutation(c.config, OpUpdateOne, withAgentAccessToken(_m))
+	return &AgentAccessTokenUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *AgentAccessTokenClient) UpdateOneID(id uuid.UUID) *AgentAccessTokenUpdateOne {
+	mutation := newAgentAccessTokenMutation(c.config, OpUpdateOne, withAgentAccessTokenID(id))
+	return &AgentAccessTokenUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for AgentAccessToken.
+func (c *AgentAccessTokenClient) Delete() *AgentAccessTokenDelete {
+	mutation := newAgentAccessTokenMutation(c.config, OpDelete)
+	return &AgentAccessTokenDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *AgentAccessTokenClient) DeleteOne(_m *AgentAccessToken) *AgentAccessTokenDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *AgentAccessTokenClient) DeleteOneID(id uuid.UUID) *AgentAccessTokenDeleteOne {
+	builder := c.Delete().Where(agentaccesstoken.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &AgentAccessTokenDeleteOne{builder}
+}
+
+// Query returns a query builder for AgentAccessToken.
+func (c *AgentAccessTokenClient) Query() *AgentAccessTokenQuery {
+	return &AgentAccessTokenQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeAgentAccessToken},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a AgentAccessToken entity by its id.
+func (c *AgentAccessTokenClient) Get(ctx context.Context, id uuid.UUID) (*AgentAccessToken, error) {
+	return c.Query().Where(agentaccesstoken.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *AgentAccessTokenClient) GetX(ctx context.Context, id uuid.UUID) *AgentAccessToken {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a AgentAccessToken.
+func (c *AgentAccessTokenClient) QueryTenant(_m *AgentAccessToken) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(agentaccesstoken.Table, agentaccesstoken.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, agentaccesstoken.TenantTable, agentaccesstoken.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.AgentAccessToken
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryUser queries the user edge of a AgentAccessToken.
+func (c *AgentAccessTokenClient) QueryUser(_m *AgentAccessToken) *UserQuery {
+	query := (&UserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(agentaccesstoken.Table, agentaccesstoken.FieldID, id),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, agentaccesstoken.UserTable, agentaccesstoken.UserColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.User
+		step.Edge.Schema = schemaConfig.AgentAccessToken
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *AgentAccessTokenClient) Hooks() []Hook {
+	hooks := c.hooks.AgentAccessToken
+	return append(hooks[:len(hooks):len(hooks)], agentaccesstoken.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *AgentAccessTokenClient) Interceptors() []Interceptor {
+	return c.inters.AgentAccessToken
+}
+
+func (c *AgentAccessTokenClient) mutate(ctx context.Context, m *AgentAccessTokenMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&AgentAccessTokenCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&AgentAccessTokenUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&AgentAccessTokenUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&AgentAccessTokenDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown AgentAccessToken mutation op: %q", m.Op())
 	}
 }
 
@@ -1465,235 +1793,6 @@ func (c *AgentMessageClient) mutate(ctx context.Context, m *AgentMessageMutation
 		return (&AgentMessageDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown AgentMessage mutation op: %q", m.Op())
-	}
-}
-
-// AgentProviderReadClient is a client for the AgentProviderRead schema.
-type AgentProviderReadClient struct {
-	config
-}
-
-// NewAgentProviderReadClient returns a client for the AgentProviderRead from the given config.
-func NewAgentProviderReadClient(c config) *AgentProviderReadClient {
-	return &AgentProviderReadClient{config: c}
-}
-
-// Use adds a list of mutation hooks to the hooks stack.
-// A call to `Use(f, g, h)` equals to `agentproviderread.Hooks(f(g(h())))`.
-func (c *AgentProviderReadClient) Use(hooks ...Hook) {
-	c.hooks.AgentProviderRead = append(c.hooks.AgentProviderRead, hooks...)
-}
-
-// Intercept adds a list of query interceptors to the interceptors stack.
-// A call to `Intercept(f, g, h)` equals to `agentproviderread.Intercept(f(g(h())))`.
-func (c *AgentProviderReadClient) Intercept(interceptors ...Interceptor) {
-	c.inters.AgentProviderRead = append(c.inters.AgentProviderRead, interceptors...)
-}
-
-// Create returns a builder for creating a AgentProviderRead entity.
-func (c *AgentProviderReadClient) Create() *AgentProviderReadCreate {
-	mutation := newAgentProviderReadMutation(c.config, OpCreate)
-	return &AgentProviderReadCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
-}
-
-// CreateBulk returns a builder for creating a bulk of AgentProviderRead entities.
-func (c *AgentProviderReadClient) CreateBulk(builders ...*AgentProviderReadCreate) *AgentProviderReadCreateBulk {
-	return &AgentProviderReadCreateBulk{config: c.config, builders: builders}
-}
-
-// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
-// a builder and applies setFunc on it.
-func (c *AgentProviderReadClient) MapCreateBulk(slice any, setFunc func(*AgentProviderReadCreate, int)) *AgentProviderReadCreateBulk {
-	rv := reflect.ValueOf(slice)
-	if rv.Kind() != reflect.Slice {
-		return &AgentProviderReadCreateBulk{err: fmt.Errorf("calling to AgentProviderReadClient.MapCreateBulk with wrong type %T, need slice", slice)}
-	}
-	builders := make([]*AgentProviderReadCreate, rv.Len())
-	for i := 0; i < rv.Len(); i++ {
-		builders[i] = c.Create()
-		setFunc(builders[i], i)
-	}
-	return &AgentProviderReadCreateBulk{config: c.config, builders: builders}
-}
-
-// Update returns an update builder for AgentProviderRead.
-func (c *AgentProviderReadClient) Update() *AgentProviderReadUpdate {
-	mutation := newAgentProviderReadMutation(c.config, OpUpdate)
-	return &AgentProviderReadUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
-}
-
-// UpdateOne returns an update builder for the given entity.
-func (c *AgentProviderReadClient) UpdateOne(_m *AgentProviderRead) *AgentProviderReadUpdateOne {
-	mutation := newAgentProviderReadMutation(c.config, OpUpdateOne, withAgentProviderRead(_m))
-	return &AgentProviderReadUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
-}
-
-// UpdateOneID returns an update builder for the given id.
-func (c *AgentProviderReadClient) UpdateOneID(id uuid.UUID) *AgentProviderReadUpdateOne {
-	mutation := newAgentProviderReadMutation(c.config, OpUpdateOne, withAgentProviderReadID(id))
-	return &AgentProviderReadUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
-}
-
-// Delete returns a delete builder for AgentProviderRead.
-func (c *AgentProviderReadClient) Delete() *AgentProviderReadDelete {
-	mutation := newAgentProviderReadMutation(c.config, OpDelete)
-	return &AgentProviderReadDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
-}
-
-// DeleteOne returns a builder for deleting the given entity.
-func (c *AgentProviderReadClient) DeleteOne(_m *AgentProviderRead) *AgentProviderReadDeleteOne {
-	return c.DeleteOneID(_m.ID)
-}
-
-// DeleteOneID returns a builder for deleting the given entity by its id.
-func (c *AgentProviderReadClient) DeleteOneID(id uuid.UUID) *AgentProviderReadDeleteOne {
-	builder := c.Delete().Where(agentproviderread.ID(id))
-	builder.mutation.id = &id
-	builder.mutation.op = OpDeleteOne
-	return &AgentProviderReadDeleteOne{builder}
-}
-
-// Query returns a query builder for AgentProviderRead.
-func (c *AgentProviderReadClient) Query() *AgentProviderReadQuery {
-	return &AgentProviderReadQuery{
-		config: c.config,
-		ctx:    &QueryContext{Type: TypeAgentProviderRead},
-		inters: c.Interceptors(),
-	}
-}
-
-// Get returns a AgentProviderRead entity by its id.
-func (c *AgentProviderReadClient) Get(ctx context.Context, id uuid.UUID) (*AgentProviderRead, error) {
-	return c.Query().Where(agentproviderread.ID(id)).Only(ctx)
-}
-
-// GetX is like Get, but panics if an error occurs.
-func (c *AgentProviderReadClient) GetX(ctx context.Context, id uuid.UUID) *AgentProviderRead {
-	obj, err := c.Get(ctx, id)
-	if err != nil {
-		panic(err)
-	}
-	return obj
-}
-
-// QueryTenant queries the tenant edge of a AgentProviderRead.
-func (c *AgentProviderReadClient) QueryTenant(_m *AgentProviderRead) *TenantQuery {
-	query := (&TenantClient{config: c.config}).Query()
-	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
-		id := _m.ID
-		step := sqlgraph.NewStep(
-			sqlgraph.From(agentproviderread.Table, agentproviderread.FieldID, id),
-			sqlgraph.To(tenant.Table, tenant.FieldID),
-			sqlgraph.Edge(sqlgraph.M2O, false, agentproviderread.TenantTable, agentproviderread.TenantColumn),
-		)
-		schemaConfig := _m.schemaConfig
-		step.To.Schema = schemaConfig.Tenant
-		step.Edge.Schema = schemaConfig.AgentProviderRead
-		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
-		return fromV, nil
-	}
-	return query
-}
-
-// QueryAgentSession queries the agent_session edge of a AgentProviderRead.
-func (c *AgentProviderReadClient) QueryAgentSession(_m *AgentProviderRead) *AgentSessionQuery {
-	query := (&AgentSessionClient{config: c.config}).Query()
-	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
-		id := _m.ID
-		step := sqlgraph.NewStep(
-			sqlgraph.From(agentproviderread.Table, agentproviderread.FieldID, id),
-			sqlgraph.To(agentsession.Table, agentsession.FieldID),
-			sqlgraph.Edge(sqlgraph.M2O, false, agentproviderread.AgentSessionTable, agentproviderread.AgentSessionColumn),
-		)
-		schemaConfig := _m.schemaConfig
-		step.To.Schema = schemaConfig.AgentSession
-		step.Edge.Schema = schemaConfig.AgentProviderRead
-		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
-		return fromV, nil
-	}
-	return query
-}
-
-// QueryAgentTurn queries the agent_turn edge of a AgentProviderRead.
-func (c *AgentProviderReadClient) QueryAgentTurn(_m *AgentProviderRead) *AgentTurnQuery {
-	query := (&AgentTurnClient{config: c.config}).Query()
-	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
-		id := _m.ID
-		step := sqlgraph.NewStep(
-			sqlgraph.From(agentproviderread.Table, agentproviderread.FieldID, id),
-			sqlgraph.To(agentturn.Table, agentturn.FieldID),
-			sqlgraph.Edge(sqlgraph.M2O, true, agentproviderread.AgentTurnTable, agentproviderread.AgentTurnColumn),
-		)
-		schemaConfig := _m.schemaConfig
-		step.To.Schema = schemaConfig.AgentTurn
-		step.Edge.Schema = schemaConfig.AgentProviderRead
-		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
-		return fromV, nil
-	}
-	return query
-}
-
-// QuerySubjectEntity queries the subject_entity edge of a AgentProviderRead.
-func (c *AgentProviderReadClient) QuerySubjectEntity(_m *AgentProviderRead) *KnowledgeEntityQuery {
-	query := (&KnowledgeEntityClient{config: c.config}).Query()
-	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
-		id := _m.ID
-		step := sqlgraph.NewStep(
-			sqlgraph.From(agentproviderread.Table, agentproviderread.FieldID, id),
-			sqlgraph.To(knowledgeentity.Table, knowledgeentity.FieldID),
-			sqlgraph.Edge(sqlgraph.M2O, false, agentproviderread.SubjectEntityTable, agentproviderread.SubjectEntityColumn),
-		)
-		schemaConfig := _m.schemaConfig
-		step.To.Schema = schemaConfig.KnowledgeEntity
-		step.Edge.Schema = schemaConfig.AgentProviderRead
-		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
-		return fromV, nil
-	}
-	return query
-}
-
-// QueryIntegration queries the integration edge of a AgentProviderRead.
-func (c *AgentProviderReadClient) QueryIntegration(_m *AgentProviderRead) *IntegrationQuery {
-	query := (&IntegrationClient{config: c.config}).Query()
-	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
-		id := _m.ID
-		step := sqlgraph.NewStep(
-			sqlgraph.From(agentproviderread.Table, agentproviderread.FieldID, id),
-			sqlgraph.To(integration.Table, integration.FieldID),
-			sqlgraph.Edge(sqlgraph.M2O, false, agentproviderread.IntegrationTable, agentproviderread.IntegrationColumn),
-		)
-		schemaConfig := _m.schemaConfig
-		step.To.Schema = schemaConfig.Integration
-		step.Edge.Schema = schemaConfig.AgentProviderRead
-		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
-		return fromV, nil
-	}
-	return query
-}
-
-// Hooks returns the client hooks.
-func (c *AgentProviderReadClient) Hooks() []Hook {
-	hooks := c.hooks.AgentProviderRead
-	return append(hooks[:len(hooks):len(hooks)], agentproviderread.Hooks[:]...)
-}
-
-// Interceptors returns the client interceptors.
-func (c *AgentProviderReadClient) Interceptors() []Interceptor {
-	return c.inters.AgentProviderRead
-}
-
-func (c *AgentProviderReadClient) mutate(ctx context.Context, m *AgentProviderReadMutation) (Value, error) {
-	switch m.Op() {
-	case OpCreate:
-		return (&AgentProviderReadCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
-	case OpUpdate:
-		return (&AgentProviderReadUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
-	case OpUpdateOne:
-		return (&AgentProviderReadUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
-	case OpDelete, OpDeleteOne:
-		return (&AgentProviderReadDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
-	default:
-		return nil, fmt.Errorf("ent: unknown AgentProviderRead mutation op: %q", m.Op())
 	}
 }
 
@@ -2359,18 +2458,18 @@ func (c *AgentTurnClient) QueryArtifacts(_m *AgentTurn) *AgentArtifactQuery {
 }
 
 // QueryProviderReads queries the provider_reads edge of a AgentTurn.
-func (c *AgentTurnClient) QueryProviderReads(_m *AgentTurn) *AgentProviderReadQuery {
-	query := (&AgentProviderReadClient{config: c.config}).Query()
+func (c *AgentTurnClient) QueryProviderReads(_m *AgentTurn) *ProviderReadQuery {
+	query := (&ProviderReadClient{config: c.config}).Query()
 	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
 		id := _m.ID
 		step := sqlgraph.NewStep(
 			sqlgraph.From(agentturn.Table, agentturn.FieldID, id),
-			sqlgraph.To(agentproviderread.Table, agentproviderread.FieldID),
+			sqlgraph.To(providerread.Table, providerread.FieldID),
 			sqlgraph.Edge(sqlgraph.O2M, false, agentturn.ProviderReadsTable, agentturn.ProviderReadsColumn),
 		)
 		schemaConfig := _m.schemaConfig
-		step.To.Schema = schemaConfig.AgentProviderRead
-		step.Edge.Schema = schemaConfig.AgentProviderRead
+		step.To.Schema = schemaConfig.ProviderRead
+		step.Edge.Schema = schemaConfig.ProviderRead
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
 	}
@@ -3521,6 +3620,407 @@ func (c *AlertMetricsClient) Interceptors() []Interceptor {
 	return c.inters.AlertMetrics
 }
 
+// AutoWatchDefinitionClient is a client for the AutoWatchDefinition schema.
+type AutoWatchDefinitionClient struct {
+	config
+}
+
+// NewAutoWatchDefinitionClient returns a client for the AutoWatchDefinition from the given config.
+func NewAutoWatchDefinitionClient(c config) *AutoWatchDefinitionClient {
+	return &AutoWatchDefinitionClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `autowatchdefinition.Hooks(f(g(h())))`.
+func (c *AutoWatchDefinitionClient) Use(hooks ...Hook) {
+	c.hooks.AutoWatchDefinition = append(c.hooks.AutoWatchDefinition, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `autowatchdefinition.Intercept(f(g(h())))`.
+func (c *AutoWatchDefinitionClient) Intercept(interceptors ...Interceptor) {
+	c.inters.AutoWatchDefinition = append(c.inters.AutoWatchDefinition, interceptors...)
+}
+
+// Create returns a builder for creating a AutoWatchDefinition entity.
+func (c *AutoWatchDefinitionClient) Create() *AutoWatchDefinitionCreate {
+	mutation := newAutoWatchDefinitionMutation(c.config, OpCreate)
+	return &AutoWatchDefinitionCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of AutoWatchDefinition entities.
+func (c *AutoWatchDefinitionClient) CreateBulk(builders ...*AutoWatchDefinitionCreate) *AutoWatchDefinitionCreateBulk {
+	return &AutoWatchDefinitionCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *AutoWatchDefinitionClient) MapCreateBulk(slice any, setFunc func(*AutoWatchDefinitionCreate, int)) *AutoWatchDefinitionCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &AutoWatchDefinitionCreateBulk{err: fmt.Errorf("calling to AutoWatchDefinitionClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*AutoWatchDefinitionCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &AutoWatchDefinitionCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for AutoWatchDefinition.
+func (c *AutoWatchDefinitionClient) Update() *AutoWatchDefinitionUpdate {
+	mutation := newAutoWatchDefinitionMutation(c.config, OpUpdate)
+	return &AutoWatchDefinitionUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *AutoWatchDefinitionClient) UpdateOne(_m *AutoWatchDefinition) *AutoWatchDefinitionUpdateOne {
+	mutation := newAutoWatchDefinitionMutation(c.config, OpUpdateOne, withAutoWatchDefinition(_m))
+	return &AutoWatchDefinitionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *AutoWatchDefinitionClient) UpdateOneID(id uuid.UUID) *AutoWatchDefinitionUpdateOne {
+	mutation := newAutoWatchDefinitionMutation(c.config, OpUpdateOne, withAutoWatchDefinitionID(id))
+	return &AutoWatchDefinitionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for AutoWatchDefinition.
+func (c *AutoWatchDefinitionClient) Delete() *AutoWatchDefinitionDelete {
+	mutation := newAutoWatchDefinitionMutation(c.config, OpDelete)
+	return &AutoWatchDefinitionDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *AutoWatchDefinitionClient) DeleteOne(_m *AutoWatchDefinition) *AutoWatchDefinitionDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *AutoWatchDefinitionClient) DeleteOneID(id uuid.UUID) *AutoWatchDefinitionDeleteOne {
+	builder := c.Delete().Where(autowatchdefinition.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &AutoWatchDefinitionDeleteOne{builder}
+}
+
+// Query returns a query builder for AutoWatchDefinition.
+func (c *AutoWatchDefinitionClient) Query() *AutoWatchDefinitionQuery {
+	return &AutoWatchDefinitionQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeAutoWatchDefinition},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a AutoWatchDefinition entity by its id.
+func (c *AutoWatchDefinitionClient) Get(ctx context.Context, id uuid.UUID) (*AutoWatchDefinition, error) {
+	return c.Query().Where(autowatchdefinition.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *AutoWatchDefinitionClient) GetX(ctx context.Context, id uuid.UUID) *AutoWatchDefinition {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a AutoWatchDefinition.
+func (c *AutoWatchDefinitionClient) QueryTenant(_m *AutoWatchDefinition) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(autowatchdefinition.Table, autowatchdefinition.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, autowatchdefinition.TenantTable, autowatchdefinition.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.AutoWatchDefinition
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryEnvironment queries the environment edge of a AutoWatchDefinition.
+func (c *AutoWatchDefinitionClient) QueryEnvironment(_m *AutoWatchDefinition) *EnvironmentQuery {
+	query := (&EnvironmentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(autowatchdefinition.Table, autowatchdefinition.FieldID, id),
+			sqlgraph.To(environment.Table, environment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, autowatchdefinition.EnvironmentTable, autowatchdefinition.EnvironmentColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Environment
+		step.Edge.Schema = schemaConfig.AutoWatchDefinition
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryKnowledgeEntity queries the knowledge_entity edge of a AutoWatchDefinition.
+func (c *AutoWatchDefinitionClient) QueryKnowledgeEntity(_m *AutoWatchDefinition) *KnowledgeEntityQuery {
+	query := (&KnowledgeEntityClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(autowatchdefinition.Table, autowatchdefinition.FieldID, id),
+			sqlgraph.To(knowledgeentity.Table, knowledgeentity.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, autowatchdefinition.KnowledgeEntityTable, autowatchdefinition.KnowledgeEntityColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.KnowledgeEntity
+		step.Edge.Schema = schemaConfig.AutoWatchDefinition
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryObservationSource queries the observation_source edge of a AutoWatchDefinition.
+func (c *AutoWatchDefinitionClient) QueryObservationSource(_m *AutoWatchDefinition) *ObservationSourceQuery {
+	query := (&ObservationSourceClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(autowatchdefinition.Table, autowatchdefinition.FieldID, id),
+			sqlgraph.To(observationsource.Table, observationsource.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, false, autowatchdefinition.ObservationSourceTable, autowatchdefinition.ObservationSourceColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.ObservationSource
+		step.Edge.Schema = schemaConfig.ObservationSource
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *AutoWatchDefinitionClient) Hooks() []Hook {
+	hooks := c.hooks.AutoWatchDefinition
+	return append(hooks[:len(hooks):len(hooks)], autowatchdefinition.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *AutoWatchDefinitionClient) Interceptors() []Interceptor {
+	return c.inters.AutoWatchDefinition
+}
+
+func (c *AutoWatchDefinitionClient) mutate(ctx context.Context, m *AutoWatchDefinitionMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&AutoWatchDefinitionCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&AutoWatchDefinitionUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&AutoWatchDefinitionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&AutoWatchDefinitionDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown AutoWatchDefinition mutation op: %q", m.Op())
+	}
+}
+
+// ChangeLinkClient is a client for the ChangeLink schema.
+type ChangeLinkClient struct {
+	config
+}
+
+// NewChangeLinkClient returns a client for the ChangeLink from the given config.
+func NewChangeLinkClient(c config) *ChangeLinkClient {
+	return &ChangeLinkClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `changelink.Hooks(f(g(h())))`.
+func (c *ChangeLinkClient) Use(hooks ...Hook) {
+	c.hooks.ChangeLink = append(c.hooks.ChangeLink, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `changelink.Intercept(f(g(h())))`.
+func (c *ChangeLinkClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ChangeLink = append(c.inters.ChangeLink, interceptors...)
+}
+
+// Create returns a builder for creating a ChangeLink entity.
+func (c *ChangeLinkClient) Create() *ChangeLinkCreate {
+	mutation := newChangeLinkMutation(c.config, OpCreate)
+	return &ChangeLinkCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ChangeLink entities.
+func (c *ChangeLinkClient) CreateBulk(builders ...*ChangeLinkCreate) *ChangeLinkCreateBulk {
+	return &ChangeLinkCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ChangeLinkClient) MapCreateBulk(slice any, setFunc func(*ChangeLinkCreate, int)) *ChangeLinkCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ChangeLinkCreateBulk{err: fmt.Errorf("calling to ChangeLinkClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ChangeLinkCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ChangeLinkCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ChangeLink.
+func (c *ChangeLinkClient) Update() *ChangeLinkUpdate {
+	mutation := newChangeLinkMutation(c.config, OpUpdate)
+	return &ChangeLinkUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ChangeLinkClient) UpdateOne(_m *ChangeLink) *ChangeLinkUpdateOne {
+	mutation := newChangeLinkMutation(c.config, OpUpdateOne, withChangeLink(_m))
+	return &ChangeLinkUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ChangeLinkClient) UpdateOneID(id uuid.UUID) *ChangeLinkUpdateOne {
+	mutation := newChangeLinkMutation(c.config, OpUpdateOne, withChangeLinkID(id))
+	return &ChangeLinkUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ChangeLink.
+func (c *ChangeLinkClient) Delete() *ChangeLinkDelete {
+	mutation := newChangeLinkMutation(c.config, OpDelete)
+	return &ChangeLinkDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ChangeLinkClient) DeleteOne(_m *ChangeLink) *ChangeLinkDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ChangeLinkClient) DeleteOneID(id uuid.UUID) *ChangeLinkDeleteOne {
+	builder := c.Delete().Where(changelink.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ChangeLinkDeleteOne{builder}
+}
+
+// Query returns a query builder for ChangeLink.
+func (c *ChangeLinkClient) Query() *ChangeLinkQuery {
+	return &ChangeLinkQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeChangeLink},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a ChangeLink entity by its id.
+func (c *ChangeLinkClient) Get(ctx context.Context, id uuid.UUID) (*ChangeLink, error) {
+	return c.Query().Where(changelink.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ChangeLinkClient) GetX(ctx context.Context, id uuid.UUID) *ChangeLink {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a ChangeLink.
+func (c *ChangeLinkClient) QueryTenant(_m *ChangeLink) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(changelink.Table, changelink.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, changelink.TenantTable, changelink.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.ChangeLink
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryChangePoint queries the change_point edge of a ChangeLink.
+func (c *ChangeLinkClient) QueryChangePoint(_m *ChangeLink) *ChangePointQuery {
+	query := (&ChangePointClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(changelink.Table, changelink.FieldID, id),
+			sqlgraph.To(changepoint.Table, changepoint.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, changelink.ChangePointTable, changelink.ChangePointColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.ChangePoint
+		step.Edge.Schema = schemaConfig.ChangeLink
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryChangeProposal queries the change_proposal edge of a ChangeLink.
+func (c *ChangeLinkClient) QueryChangeProposal(_m *ChangeLink) *ChangeProposalQuery {
+	query := (&ChangeProposalClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(changelink.Table, changelink.FieldID, id),
+			sqlgraph.To(changeproposal.Table, changeproposal.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, changelink.ChangeProposalTable, changelink.ChangeProposalColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.ChangeProposal
+		step.Edge.Schema = schemaConfig.ChangeLink
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *ChangeLinkClient) Hooks() []Hook {
+	hooks := c.hooks.ChangeLink
+	return append(hooks[:len(hooks):len(hooks)], changelink.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *ChangeLinkClient) Interceptors() []Interceptor {
+	return c.inters.ChangeLink
+}
+
+func (c *ChangeLinkClient) mutate(ctx context.Context, m *ChangeLinkMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ChangeLinkCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ChangeLinkUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ChangeLinkUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ChangeLinkDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ChangeLink mutation op: %q", m.Op())
+	}
+}
+
 // ChangePointClient is a client for the ChangePoint schema.
 type ChangePointClient struct {
 	config
@@ -3718,6 +4218,44 @@ func (c *ChangePointClient) QueryEnvironmentSegment(_m *ChangePoint) *Environmen
 		schemaConfig := _m.schemaConfig
 		step.To.Schema = schemaConfig.EnvironmentSegment
 		step.Edge.Schema = schemaConfig.ChangePoint
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryDeploymentDetails queries the deployment_details edge of a ChangePoint.
+func (c *ChangePointClient) QueryDeploymentDetails(_m *ChangePoint) *DeploymentChangeDetailsQuery {
+	query := (&DeploymentChangeDetailsClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(changepoint.Table, changepoint.FieldID, id),
+			sqlgraph.To(deploymentchangedetails.Table, deploymentchangedetails.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, false, changepoint.DeploymentDetailsTable, changepoint.DeploymentDetailsColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.DeploymentChangeDetails
+		step.Edge.Schema = schemaConfig.DeploymentChangeDetails
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryChangeLinks queries the change_links edge of a ChangePoint.
+func (c *ChangePointClient) QueryChangeLinks(_m *ChangePoint) *ChangeLinkQuery {
+	query := (&ChangeLinkClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(changepoint.Table, changepoint.FieldID, id),
+			sqlgraph.To(changelink.Table, changelink.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, changepoint.ChangeLinksTable, changepoint.ChangeLinksColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.ChangeLink
+		step.Edge.Schema = schemaConfig.ChangeLink
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
 	}
@@ -3957,6 +4495,636 @@ func (c *ChangePointInvolvementClient) mutate(ctx context.Context, m *ChangePoin
 		return (&ChangePointInvolvementDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown ChangePointInvolvement mutation op: %q", m.Op())
+	}
+}
+
+// ChangeProposalClient is a client for the ChangeProposal schema.
+type ChangeProposalClient struct {
+	config
+}
+
+// NewChangeProposalClient returns a client for the ChangeProposal from the given config.
+func NewChangeProposalClient(c config) *ChangeProposalClient {
+	return &ChangeProposalClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `changeproposal.Hooks(f(g(h())))`.
+func (c *ChangeProposalClient) Use(hooks ...Hook) {
+	c.hooks.ChangeProposal = append(c.hooks.ChangeProposal, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `changeproposal.Intercept(f(g(h())))`.
+func (c *ChangeProposalClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ChangeProposal = append(c.inters.ChangeProposal, interceptors...)
+}
+
+// Create returns a builder for creating a ChangeProposal entity.
+func (c *ChangeProposalClient) Create() *ChangeProposalCreate {
+	mutation := newChangeProposalMutation(c.config, OpCreate)
+	return &ChangeProposalCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ChangeProposal entities.
+func (c *ChangeProposalClient) CreateBulk(builders ...*ChangeProposalCreate) *ChangeProposalCreateBulk {
+	return &ChangeProposalCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ChangeProposalClient) MapCreateBulk(slice any, setFunc func(*ChangeProposalCreate, int)) *ChangeProposalCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ChangeProposalCreateBulk{err: fmt.Errorf("calling to ChangeProposalClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ChangeProposalCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ChangeProposalCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ChangeProposal.
+func (c *ChangeProposalClient) Update() *ChangeProposalUpdate {
+	mutation := newChangeProposalMutation(c.config, OpUpdate)
+	return &ChangeProposalUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ChangeProposalClient) UpdateOne(_m *ChangeProposal) *ChangeProposalUpdateOne {
+	mutation := newChangeProposalMutation(c.config, OpUpdateOne, withChangeProposal(_m))
+	return &ChangeProposalUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ChangeProposalClient) UpdateOneID(id uuid.UUID) *ChangeProposalUpdateOne {
+	mutation := newChangeProposalMutation(c.config, OpUpdateOne, withChangeProposalID(id))
+	return &ChangeProposalUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ChangeProposal.
+func (c *ChangeProposalClient) Delete() *ChangeProposalDelete {
+	mutation := newChangeProposalMutation(c.config, OpDelete)
+	return &ChangeProposalDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ChangeProposalClient) DeleteOne(_m *ChangeProposal) *ChangeProposalDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ChangeProposalClient) DeleteOneID(id uuid.UUID) *ChangeProposalDeleteOne {
+	builder := c.Delete().Where(changeproposal.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ChangeProposalDeleteOne{builder}
+}
+
+// Query returns a query builder for ChangeProposal.
+func (c *ChangeProposalClient) Query() *ChangeProposalQuery {
+	return &ChangeProposalQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeChangeProposal},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a ChangeProposal entity by its id.
+func (c *ChangeProposalClient) Get(ctx context.Context, id uuid.UUID) (*ChangeProposal, error) {
+	return c.Query().Where(changeproposal.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ChangeProposalClient) GetX(ctx context.Context, id uuid.UUID) *ChangeProposal {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a ChangeProposal.
+func (c *ChangeProposalClient) QueryTenant(_m *ChangeProposal) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(changeproposal.Table, changeproposal.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, changeproposal.TenantTable, changeproposal.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.ChangeProposal
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryLatestEvent queries the latest_event edge of a ChangeProposal.
+func (c *ChangeProposalClient) QueryLatestEvent(_m *ChangeProposal) *NormalizedEventQuery {
+	query := (&NormalizedEventClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(changeproposal.Table, changeproposal.FieldID, id),
+			sqlgraph.To(normalizedevent.Table, normalizedevent.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, changeproposal.LatestEventTable, changeproposal.LatestEventColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.NormalizedEvent
+		step.Edge.Schema = schemaConfig.ChangeProposal
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryRepoEntity queries the repo_entity edge of a ChangeProposal.
+func (c *ChangeProposalClient) QueryRepoEntity(_m *ChangeProposal) *KnowledgeEntityQuery {
+	query := (&KnowledgeEntityClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(changeproposal.Table, changeproposal.FieldID, id),
+			sqlgraph.To(knowledgeentity.Table, knowledgeentity.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, changeproposal.RepoEntityTable, changeproposal.RepoEntityColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.KnowledgeEntity
+		step.Edge.Schema = schemaConfig.ChangeProposal
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryRevisions queries the revisions edge of a ChangeProposal.
+func (c *ChangeProposalClient) QueryRevisions(_m *ChangeProposal) *ChangeProposalRevisionQuery {
+	query := (&ChangeProposalRevisionClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(changeproposal.Table, changeproposal.FieldID, id),
+			sqlgraph.To(changeproposalrevision.Table, changeproposalrevision.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, changeproposal.RevisionsTable, changeproposal.RevisionsColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.ChangeProposalRevision
+		step.Edge.Schema = schemaConfig.ChangeProposalRevision
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryChangeLinks queries the change_links edge of a ChangeProposal.
+func (c *ChangeProposalClient) QueryChangeLinks(_m *ChangeProposal) *ChangeLinkQuery {
+	query := (&ChangeLinkClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(changeproposal.Table, changeproposal.FieldID, id),
+			sqlgraph.To(changelink.Table, changelink.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, changeproposal.ChangeLinksTable, changeproposal.ChangeLinksColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.ChangeLink
+		step.Edge.Schema = schemaConfig.ChangeLink
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *ChangeProposalClient) Hooks() []Hook {
+	hooks := c.hooks.ChangeProposal
+	return append(hooks[:len(hooks):len(hooks)], changeproposal.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *ChangeProposalClient) Interceptors() []Interceptor {
+	return c.inters.ChangeProposal
+}
+
+func (c *ChangeProposalClient) mutate(ctx context.Context, m *ChangeProposalMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ChangeProposalCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ChangeProposalUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ChangeProposalUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ChangeProposalDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ChangeProposal mutation op: %q", m.Op())
+	}
+}
+
+// ChangeProposalRevisionClient is a client for the ChangeProposalRevision schema.
+type ChangeProposalRevisionClient struct {
+	config
+}
+
+// NewChangeProposalRevisionClient returns a client for the ChangeProposalRevision from the given config.
+func NewChangeProposalRevisionClient(c config) *ChangeProposalRevisionClient {
+	return &ChangeProposalRevisionClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `changeproposalrevision.Hooks(f(g(h())))`.
+func (c *ChangeProposalRevisionClient) Use(hooks ...Hook) {
+	c.hooks.ChangeProposalRevision = append(c.hooks.ChangeProposalRevision, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `changeproposalrevision.Intercept(f(g(h())))`.
+func (c *ChangeProposalRevisionClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ChangeProposalRevision = append(c.inters.ChangeProposalRevision, interceptors...)
+}
+
+// Create returns a builder for creating a ChangeProposalRevision entity.
+func (c *ChangeProposalRevisionClient) Create() *ChangeProposalRevisionCreate {
+	mutation := newChangeProposalRevisionMutation(c.config, OpCreate)
+	return &ChangeProposalRevisionCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ChangeProposalRevision entities.
+func (c *ChangeProposalRevisionClient) CreateBulk(builders ...*ChangeProposalRevisionCreate) *ChangeProposalRevisionCreateBulk {
+	return &ChangeProposalRevisionCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ChangeProposalRevisionClient) MapCreateBulk(slice any, setFunc func(*ChangeProposalRevisionCreate, int)) *ChangeProposalRevisionCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ChangeProposalRevisionCreateBulk{err: fmt.Errorf("calling to ChangeProposalRevisionClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ChangeProposalRevisionCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ChangeProposalRevisionCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ChangeProposalRevision.
+func (c *ChangeProposalRevisionClient) Update() *ChangeProposalRevisionUpdate {
+	mutation := newChangeProposalRevisionMutation(c.config, OpUpdate)
+	return &ChangeProposalRevisionUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ChangeProposalRevisionClient) UpdateOne(_m *ChangeProposalRevision) *ChangeProposalRevisionUpdateOne {
+	mutation := newChangeProposalRevisionMutation(c.config, OpUpdateOne, withChangeProposalRevision(_m))
+	return &ChangeProposalRevisionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ChangeProposalRevisionClient) UpdateOneID(id uuid.UUID) *ChangeProposalRevisionUpdateOne {
+	mutation := newChangeProposalRevisionMutation(c.config, OpUpdateOne, withChangeProposalRevisionID(id))
+	return &ChangeProposalRevisionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ChangeProposalRevision.
+func (c *ChangeProposalRevisionClient) Delete() *ChangeProposalRevisionDelete {
+	mutation := newChangeProposalRevisionMutation(c.config, OpDelete)
+	return &ChangeProposalRevisionDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ChangeProposalRevisionClient) DeleteOne(_m *ChangeProposalRevision) *ChangeProposalRevisionDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ChangeProposalRevisionClient) DeleteOneID(id uuid.UUID) *ChangeProposalRevisionDeleteOne {
+	builder := c.Delete().Where(changeproposalrevision.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ChangeProposalRevisionDeleteOne{builder}
+}
+
+// Query returns a query builder for ChangeProposalRevision.
+func (c *ChangeProposalRevisionClient) Query() *ChangeProposalRevisionQuery {
+	return &ChangeProposalRevisionQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeChangeProposalRevision},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a ChangeProposalRevision entity by its id.
+func (c *ChangeProposalRevisionClient) Get(ctx context.Context, id uuid.UUID) (*ChangeProposalRevision, error) {
+	return c.Query().Where(changeproposalrevision.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ChangeProposalRevisionClient) GetX(ctx context.Context, id uuid.UUID) *ChangeProposalRevision {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a ChangeProposalRevision.
+func (c *ChangeProposalRevisionClient) QueryTenant(_m *ChangeProposalRevision) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(changeproposalrevision.Table, changeproposalrevision.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, changeproposalrevision.TenantTable, changeproposalrevision.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.ChangeProposalRevision
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryChangeProposal queries the change_proposal edge of a ChangeProposalRevision.
+func (c *ChangeProposalRevisionClient) QueryChangeProposal(_m *ChangeProposalRevision) *ChangeProposalQuery {
+	query := (&ChangeProposalClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(changeproposalrevision.Table, changeproposalrevision.FieldID, id),
+			sqlgraph.To(changeproposal.Table, changeproposal.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, changeproposalrevision.ChangeProposalTable, changeproposalrevision.ChangeProposalColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.ChangeProposal
+		step.Edge.Schema = schemaConfig.ChangeProposalRevision
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryRepositoryEvidence queries the repository_evidence edge of a ChangeProposalRevision.
+func (c *ChangeProposalRevisionClient) QueryRepositoryEvidence(_m *ChangeProposalRevision) *KnowledgeEvidenceQuery {
+	query := (&KnowledgeEvidenceClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(changeproposalrevision.Table, changeproposalrevision.FieldID, id),
+			sqlgraph.To(knowledgeevidence.Table, knowledgeevidence.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, changeproposalrevision.RepositoryEvidenceTable, changeproposalrevision.RepositoryEvidenceColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.KnowledgeEvidence
+		step.Edge.Schema = schemaConfig.ChangeProposalRevision
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *ChangeProposalRevisionClient) Hooks() []Hook {
+	hooks := c.hooks.ChangeProposalRevision
+	return append(hooks[:len(hooks):len(hooks)], changeproposalrevision.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *ChangeProposalRevisionClient) Interceptors() []Interceptor {
+	return c.inters.ChangeProposalRevision
+}
+
+func (c *ChangeProposalRevisionClient) mutate(ctx context.Context, m *ChangeProposalRevisionMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ChangeProposalRevisionCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ChangeProposalRevisionUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ChangeProposalRevisionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ChangeProposalRevisionDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ChangeProposalRevision mutation op: %q", m.Op())
+	}
+}
+
+// DeploymentChangeDetailsClient is a client for the DeploymentChangeDetails schema.
+type DeploymentChangeDetailsClient struct {
+	config
+}
+
+// NewDeploymentChangeDetailsClient returns a client for the DeploymentChangeDetails from the given config.
+func NewDeploymentChangeDetailsClient(c config) *DeploymentChangeDetailsClient {
+	return &DeploymentChangeDetailsClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `deploymentchangedetails.Hooks(f(g(h())))`.
+func (c *DeploymentChangeDetailsClient) Use(hooks ...Hook) {
+	c.hooks.DeploymentChangeDetails = append(c.hooks.DeploymentChangeDetails, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `deploymentchangedetails.Intercept(f(g(h())))`.
+func (c *DeploymentChangeDetailsClient) Intercept(interceptors ...Interceptor) {
+	c.inters.DeploymentChangeDetails = append(c.inters.DeploymentChangeDetails, interceptors...)
+}
+
+// Create returns a builder for creating a DeploymentChangeDetails entity.
+func (c *DeploymentChangeDetailsClient) Create() *DeploymentChangeDetailsCreate {
+	mutation := newDeploymentChangeDetailsMutation(c.config, OpCreate)
+	return &DeploymentChangeDetailsCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of DeploymentChangeDetails entities.
+func (c *DeploymentChangeDetailsClient) CreateBulk(builders ...*DeploymentChangeDetailsCreate) *DeploymentChangeDetailsCreateBulk {
+	return &DeploymentChangeDetailsCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *DeploymentChangeDetailsClient) MapCreateBulk(slice any, setFunc func(*DeploymentChangeDetailsCreate, int)) *DeploymentChangeDetailsCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &DeploymentChangeDetailsCreateBulk{err: fmt.Errorf("calling to DeploymentChangeDetailsClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*DeploymentChangeDetailsCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &DeploymentChangeDetailsCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for DeploymentChangeDetails.
+func (c *DeploymentChangeDetailsClient) Update() *DeploymentChangeDetailsUpdate {
+	mutation := newDeploymentChangeDetailsMutation(c.config, OpUpdate)
+	return &DeploymentChangeDetailsUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *DeploymentChangeDetailsClient) UpdateOne(_m *DeploymentChangeDetails) *DeploymentChangeDetailsUpdateOne {
+	mutation := newDeploymentChangeDetailsMutation(c.config, OpUpdateOne, withDeploymentChangeDetails(_m))
+	return &DeploymentChangeDetailsUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *DeploymentChangeDetailsClient) UpdateOneID(id uuid.UUID) *DeploymentChangeDetailsUpdateOne {
+	mutation := newDeploymentChangeDetailsMutation(c.config, OpUpdateOne, withDeploymentChangeDetailsID(id))
+	return &DeploymentChangeDetailsUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for DeploymentChangeDetails.
+func (c *DeploymentChangeDetailsClient) Delete() *DeploymentChangeDetailsDelete {
+	mutation := newDeploymentChangeDetailsMutation(c.config, OpDelete)
+	return &DeploymentChangeDetailsDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *DeploymentChangeDetailsClient) DeleteOne(_m *DeploymentChangeDetails) *DeploymentChangeDetailsDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *DeploymentChangeDetailsClient) DeleteOneID(id uuid.UUID) *DeploymentChangeDetailsDeleteOne {
+	builder := c.Delete().Where(deploymentchangedetails.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &DeploymentChangeDetailsDeleteOne{builder}
+}
+
+// Query returns a query builder for DeploymentChangeDetails.
+func (c *DeploymentChangeDetailsClient) Query() *DeploymentChangeDetailsQuery {
+	return &DeploymentChangeDetailsQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeDeploymentChangeDetails},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a DeploymentChangeDetails entity by its id.
+func (c *DeploymentChangeDetailsClient) Get(ctx context.Context, id uuid.UUID) (*DeploymentChangeDetails, error) {
+	return c.Query().Where(deploymentchangedetails.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *DeploymentChangeDetailsClient) GetX(ctx context.Context, id uuid.UUID) *DeploymentChangeDetails {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a DeploymentChangeDetails.
+func (c *DeploymentChangeDetailsClient) QueryTenant(_m *DeploymentChangeDetails) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(deploymentchangedetails.Table, deploymentchangedetails.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, deploymentchangedetails.TenantTable, deploymentchangedetails.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.DeploymentChangeDetails
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryChangePoint queries the change_point edge of a DeploymentChangeDetails.
+func (c *DeploymentChangeDetailsClient) QueryChangePoint(_m *DeploymentChangeDetails) *ChangePointQuery {
+	query := (&ChangePointClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(deploymentchangedetails.Table, deploymentchangedetails.FieldID, id),
+			sqlgraph.To(changepoint.Table, changepoint.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, true, deploymentchangedetails.ChangePointTable, deploymentchangedetails.ChangePointColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.ChangePoint
+		step.Edge.Schema = schemaConfig.DeploymentChangeDetails
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryRepoEntity queries the repo_entity edge of a DeploymentChangeDetails.
+func (c *DeploymentChangeDetailsClient) QueryRepoEntity(_m *DeploymentChangeDetails) *KnowledgeEntityQuery {
+	query := (&KnowledgeEntityClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(deploymentchangedetails.Table, deploymentchangedetails.FieldID, id),
+			sqlgraph.To(knowledgeentity.Table, knowledgeentity.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, deploymentchangedetails.RepoEntityTable, deploymentchangedetails.RepoEntityColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.KnowledgeEntity
+		step.Edge.Schema = schemaConfig.DeploymentChangeDetails
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryRevertsChangePoint queries the reverts_change_point edge of a DeploymentChangeDetails.
+func (c *DeploymentChangeDetailsClient) QueryRevertsChangePoint(_m *DeploymentChangeDetails) *ChangePointQuery {
+	query := (&ChangePointClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(deploymentchangedetails.Table, deploymentchangedetails.FieldID, id),
+			sqlgraph.To(changepoint.Table, changepoint.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, deploymentchangedetails.RevertsChangePointTable, deploymentchangedetails.RevertsChangePointColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.ChangePoint
+		step.Edge.Schema = schemaConfig.DeploymentChangeDetails
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *DeploymentChangeDetailsClient) Hooks() []Hook {
+	hooks := c.hooks.DeploymentChangeDetails
+	return append(hooks[:len(hooks):len(hooks)], deploymentchangedetails.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *DeploymentChangeDetailsClient) Interceptors() []Interceptor {
+	return c.inters.DeploymentChangeDetails
+}
+
+func (c *DeploymentChangeDetailsClient) mutate(ctx context.Context, m *DeploymentChangeDetailsMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&DeploymentChangeDetailsCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&DeploymentChangeDetailsUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&DeploymentChangeDetailsUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&DeploymentChangeDetailsDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown DeploymentChangeDetails mutation op: %q", m.Op())
 	}
 }
 
@@ -5754,6 +6922,254 @@ func (c *EventAnnotationClient) mutate(ctx context.Context, m *EventAnnotationMu
 	}
 }
 
+// HumanReportClient is a client for the HumanReport schema.
+type HumanReportClient struct {
+	config
+}
+
+// NewHumanReportClient returns a client for the HumanReport from the given config.
+func NewHumanReportClient(c config) *HumanReportClient {
+	return &HumanReportClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `humanreport.Hooks(f(g(h())))`.
+func (c *HumanReportClient) Use(hooks ...Hook) {
+	c.hooks.HumanReport = append(c.hooks.HumanReport, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `humanreport.Intercept(f(g(h())))`.
+func (c *HumanReportClient) Intercept(interceptors ...Interceptor) {
+	c.inters.HumanReport = append(c.inters.HumanReport, interceptors...)
+}
+
+// Create returns a builder for creating a HumanReport entity.
+func (c *HumanReportClient) Create() *HumanReportCreate {
+	mutation := newHumanReportMutation(c.config, OpCreate)
+	return &HumanReportCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of HumanReport entities.
+func (c *HumanReportClient) CreateBulk(builders ...*HumanReportCreate) *HumanReportCreateBulk {
+	return &HumanReportCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *HumanReportClient) MapCreateBulk(slice any, setFunc func(*HumanReportCreate, int)) *HumanReportCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &HumanReportCreateBulk{err: fmt.Errorf("calling to HumanReportClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*HumanReportCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &HumanReportCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for HumanReport.
+func (c *HumanReportClient) Update() *HumanReportUpdate {
+	mutation := newHumanReportMutation(c.config, OpUpdate)
+	return &HumanReportUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *HumanReportClient) UpdateOne(_m *HumanReport) *HumanReportUpdateOne {
+	mutation := newHumanReportMutation(c.config, OpUpdateOne, withHumanReport(_m))
+	return &HumanReportUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *HumanReportClient) UpdateOneID(id uuid.UUID) *HumanReportUpdateOne {
+	mutation := newHumanReportMutation(c.config, OpUpdateOne, withHumanReportID(id))
+	return &HumanReportUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for HumanReport.
+func (c *HumanReportClient) Delete() *HumanReportDelete {
+	mutation := newHumanReportMutation(c.config, OpDelete)
+	return &HumanReportDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *HumanReportClient) DeleteOne(_m *HumanReport) *HumanReportDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *HumanReportClient) DeleteOneID(id uuid.UUID) *HumanReportDeleteOne {
+	builder := c.Delete().Where(humanreport.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &HumanReportDeleteOne{builder}
+}
+
+// Query returns a query builder for HumanReport.
+func (c *HumanReportClient) Query() *HumanReportQuery {
+	return &HumanReportQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeHumanReport},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a HumanReport entity by its id.
+func (c *HumanReportClient) Get(ctx context.Context, id uuid.UUID) (*HumanReport, error) {
+	return c.Query().Where(humanreport.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *HumanReportClient) GetX(ctx context.Context, id uuid.UUID) *HumanReport {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a HumanReport.
+func (c *HumanReportClient) QueryTenant(_m *HumanReport) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(humanreport.Table, humanreport.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, humanreport.TenantTable, humanreport.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.HumanReport
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryEnvironment queries the environment edge of a HumanReport.
+func (c *HumanReportClient) QueryEnvironment(_m *HumanReport) *EnvironmentQuery {
+	query := (&EnvironmentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(humanreport.Table, humanreport.FieldID, id),
+			sqlgraph.To(environment.Table, environment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, humanreport.EnvironmentTable, humanreport.EnvironmentColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Environment
+		step.Edge.Schema = schemaConfig.HumanReport
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryServiceEntity queries the service_entity edge of a HumanReport.
+func (c *HumanReportClient) QueryServiceEntity(_m *HumanReport) *KnowledgeEntityQuery {
+	query := (&KnowledgeEntityClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(humanreport.Table, humanreport.FieldID, id),
+			sqlgraph.To(knowledgeentity.Table, knowledgeentity.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, humanreport.ServiceEntityTable, humanreport.ServiceEntityColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.KnowledgeEntity
+		step.Edge.Schema = schemaConfig.HumanReport
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryReportedByUser queries the reported_by_user edge of a HumanReport.
+func (c *HumanReportClient) QueryReportedByUser(_m *HumanReport) *UserQuery {
+	query := (&UserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(humanreport.Table, humanreport.FieldID, id),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, humanreport.ReportedByUserTable, humanreport.ReportedByUserColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.User
+		step.Edge.Schema = schemaConfig.HumanReport
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryObservationScope queries the observation_scope edge of a HumanReport.
+func (c *HumanReportClient) QueryObservationScope(_m *HumanReport) *ObservationScopeQuery {
+	query := (&ObservationScopeClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(humanreport.Table, humanreport.FieldID, id),
+			sqlgraph.To(observationscope.Table, observationscope.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, false, humanreport.ObservationScopeTable, humanreport.ObservationScopeColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.ObservationScope
+		step.Edge.Schema = schemaConfig.ObservationScope
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QuerySituationObservations queries the situation_observations edge of a HumanReport.
+func (c *HumanReportClient) QuerySituationObservations(_m *HumanReport) *SituationObservationQuery {
+	query := (&SituationObservationClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(humanreport.Table, humanreport.FieldID, id),
+			sqlgraph.To(situationobservation.Table, situationobservation.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, humanreport.SituationObservationsTable, humanreport.SituationObservationsColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.SituationObservation
+		step.Edge.Schema = schemaConfig.SituationObservation
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *HumanReportClient) Hooks() []Hook {
+	hooks := c.hooks.HumanReport
+	return append(hooks[:len(hooks):len(hooks)], humanreport.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *HumanReportClient) Interceptors() []Interceptor {
+	return c.inters.HumanReport
+}
+
+func (c *HumanReportClient) mutate(ctx context.Context, m *HumanReportMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&HumanReportCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&HumanReportUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&HumanReportUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&HumanReportDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown HumanReport mutation op: %q", m.Op())
+	}
+}
+
 // IncidentClient is a client for the Incident schema.
 type IncidentClient struct {
 	config
@@ -5932,6 +7348,44 @@ func (c *IncidentClient) QueryDeclaredBy(_m *Incident) *UserQuery {
 		schemaConfig := _m.schemaConfig
 		step.To.Schema = schemaConfig.User
 		step.Edge.Schema = schemaConfig.Incident
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QuerySystemAnalysis queries the system_analysis edge of a Incident.
+func (c *IncidentClient) QuerySystemAnalysis(_m *Incident) *SystemAnalysisQuery {
+	query := (&SystemAnalysisClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(incident.Table, incident.FieldID, id),
+			sqlgraph.To(systemanalysis.Table, systemanalysis.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, true, incident.SystemAnalysisTable, incident.SystemAnalysisColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.SystemAnalysis
+		step.Edge.Schema = schemaConfig.Incident
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryChanges queries the changes edge of a Incident.
+func (c *IncidentClient) QueryChanges(_m *Incident) *IncidentChangeQuery {
+	query := (&IncidentChangeClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(incident.Table, incident.FieldID, id),
+			sqlgraph.To(incidentchange.Table, incidentchange.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, incident.ChangesTable, incident.ChangesColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.IncidentChange
+		step.Edge.Schema = schemaConfig.IncidentChange
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
 	}
@@ -6171,6 +7625,216 @@ func (c *IncidentClient) mutate(ctx context.Context, m *IncidentMutation) (Value
 		return (&IncidentDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown Incident mutation op: %q", m.Op())
+	}
+}
+
+// IncidentChangeClient is a client for the IncidentChange schema.
+type IncidentChangeClient struct {
+	config
+}
+
+// NewIncidentChangeClient returns a client for the IncidentChange from the given config.
+func NewIncidentChangeClient(c config) *IncidentChangeClient {
+	return &IncidentChangeClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `incidentchange.Hooks(f(g(h())))`.
+func (c *IncidentChangeClient) Use(hooks ...Hook) {
+	c.hooks.IncidentChange = append(c.hooks.IncidentChange, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `incidentchange.Intercept(f(g(h())))`.
+func (c *IncidentChangeClient) Intercept(interceptors ...Interceptor) {
+	c.inters.IncidentChange = append(c.inters.IncidentChange, interceptors...)
+}
+
+// Create returns a builder for creating a IncidentChange entity.
+func (c *IncidentChangeClient) Create() *IncidentChangeCreate {
+	mutation := newIncidentChangeMutation(c.config, OpCreate)
+	return &IncidentChangeCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of IncidentChange entities.
+func (c *IncidentChangeClient) CreateBulk(builders ...*IncidentChangeCreate) *IncidentChangeCreateBulk {
+	return &IncidentChangeCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *IncidentChangeClient) MapCreateBulk(slice any, setFunc func(*IncidentChangeCreate, int)) *IncidentChangeCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &IncidentChangeCreateBulk{err: fmt.Errorf("calling to IncidentChangeClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*IncidentChangeCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &IncidentChangeCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for IncidentChange.
+func (c *IncidentChangeClient) Update() *IncidentChangeUpdate {
+	mutation := newIncidentChangeMutation(c.config, OpUpdate)
+	return &IncidentChangeUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *IncidentChangeClient) UpdateOne(_m *IncidentChange) *IncidentChangeUpdateOne {
+	mutation := newIncidentChangeMutation(c.config, OpUpdateOne, withIncidentChange(_m))
+	return &IncidentChangeUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *IncidentChangeClient) UpdateOneID(id uuid.UUID) *IncidentChangeUpdateOne {
+	mutation := newIncidentChangeMutation(c.config, OpUpdateOne, withIncidentChangeID(id))
+	return &IncidentChangeUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for IncidentChange.
+func (c *IncidentChangeClient) Delete() *IncidentChangeDelete {
+	mutation := newIncidentChangeMutation(c.config, OpDelete)
+	return &IncidentChangeDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *IncidentChangeClient) DeleteOne(_m *IncidentChange) *IncidentChangeDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *IncidentChangeClient) DeleteOneID(id uuid.UUID) *IncidentChangeDeleteOne {
+	builder := c.Delete().Where(incidentchange.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &IncidentChangeDeleteOne{builder}
+}
+
+// Query returns a query builder for IncidentChange.
+func (c *IncidentChangeClient) Query() *IncidentChangeQuery {
+	return &IncidentChangeQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeIncidentChange},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a IncidentChange entity by its id.
+func (c *IncidentChangeClient) Get(ctx context.Context, id uuid.UUID) (*IncidentChange, error) {
+	return c.Query().Where(incidentchange.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *IncidentChangeClient) GetX(ctx context.Context, id uuid.UUID) *IncidentChange {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a IncidentChange.
+func (c *IncidentChangeClient) QueryTenant(_m *IncidentChange) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(incidentchange.Table, incidentchange.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, incidentchange.TenantTable, incidentchange.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.IncidentChange
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryIncident queries the incident edge of a IncidentChange.
+func (c *IncidentChangeClient) QueryIncident(_m *IncidentChange) *IncidentQuery {
+	query := (&IncidentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(incidentchange.Table, incidentchange.FieldID, id),
+			sqlgraph.To(incident.Table, incident.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, incidentchange.IncidentTable, incidentchange.IncidentColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Incident
+		step.Edge.Schema = schemaConfig.IncidentChange
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryChangePoint queries the change_point edge of a IncidentChange.
+func (c *IncidentChangeClient) QueryChangePoint(_m *IncidentChange) *ChangePointQuery {
+	query := (&ChangePointClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(incidentchange.Table, incidentchange.FieldID, id),
+			sqlgraph.To(changepoint.Table, changepoint.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, incidentchange.ChangePointTable, incidentchange.ChangePointColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.ChangePoint
+		step.Edge.Schema = schemaConfig.IncidentChange
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryChangeProposal queries the change_proposal edge of a IncidentChange.
+func (c *IncidentChangeClient) QueryChangeProposal(_m *IncidentChange) *ChangeProposalQuery {
+	query := (&ChangeProposalClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(incidentchange.Table, incidentchange.FieldID, id),
+			sqlgraph.To(changeproposal.Table, changeproposal.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, incidentchange.ChangeProposalTable, incidentchange.ChangeProposalColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.ChangeProposal
+		step.Edge.Schema = schemaConfig.IncidentChange
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *IncidentChangeClient) Hooks() []Hook {
+	hooks := c.hooks.IncidentChange
+	return append(hooks[:len(hooks):len(hooks)], incidentchange.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *IncidentChangeClient) Interceptors() []Interceptor {
+	return c.inters.IncidentChange
+}
+
+func (c *IncidentChangeClient) mutate(ctx context.Context, m *IncidentChangeMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&IncidentChangeCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&IncidentChangeUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&IncidentChangeUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&IncidentChangeDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown IncidentChange mutation op: %q", m.Op())
 	}
 }
 
@@ -11597,17 +13261,36 @@ func (c *InvestigationOutputReferenceClient) QueryKnowledgeEvidence(_m *Investig
 }
 
 // QueryProviderRead queries the provider_read edge of a InvestigationOutputReference.
-func (c *InvestigationOutputReferenceClient) QueryProviderRead(_m *InvestigationOutputReference) *AgentProviderReadQuery {
-	query := (&AgentProviderReadClient{config: c.config}).Query()
+func (c *InvestigationOutputReferenceClient) QueryProviderRead(_m *InvestigationOutputReference) *ProviderReadQuery {
+	query := (&ProviderReadClient{config: c.config}).Query()
 	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
 		id := _m.ID
 		step := sqlgraph.NewStep(
 			sqlgraph.From(investigationoutputreference.Table, investigationoutputreference.FieldID, id),
-			sqlgraph.To(agentproviderread.Table, agentproviderread.FieldID),
+			sqlgraph.To(providerread.Table, providerread.FieldID),
 			sqlgraph.Edge(sqlgraph.M2O, false, investigationoutputreference.ProviderReadTable, investigationoutputreference.ProviderReadColumn),
 		)
 		schemaConfig := _m.schemaConfig
-		step.To.Schema = schemaConfig.AgentProviderRead
+		step.To.Schema = schemaConfig.ProviderRead
+		step.Edge.Schema = schemaConfig.InvestigationOutputReference
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryOperationalLearning queries the operational_learning edge of a InvestigationOutputReference.
+func (c *InvestigationOutputReferenceClient) QueryOperationalLearning(_m *InvestigationOutputReference) *OperationalLearningQuery {
+	query := (&OperationalLearningClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(investigationoutputreference.Table, investigationoutputreference.FieldID, id),
+			sqlgraph.To(operationallearning.Table, operationallearning.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, investigationoutputreference.OperationalLearningTable, investigationoutputreference.OperationalLearningColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.OperationalLearning
 		step.Edge.Schema = schemaConfig.InvestigationOutputReference
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
@@ -13571,6 +15254,388 @@ func (c *KnowledgeSubjectAliasClient) mutate(ctx context.Context, m *KnowledgeSu
 	}
 }
 
+// LearningContradictionClient is a client for the LearningContradiction schema.
+type LearningContradictionClient struct {
+	config
+}
+
+// NewLearningContradictionClient returns a client for the LearningContradiction from the given config.
+func NewLearningContradictionClient(c config) *LearningContradictionClient {
+	return &LearningContradictionClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `learningcontradiction.Hooks(f(g(h())))`.
+func (c *LearningContradictionClient) Use(hooks ...Hook) {
+	c.hooks.LearningContradiction = append(c.hooks.LearningContradiction, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `learningcontradiction.Intercept(f(g(h())))`.
+func (c *LearningContradictionClient) Intercept(interceptors ...Interceptor) {
+	c.inters.LearningContradiction = append(c.inters.LearningContradiction, interceptors...)
+}
+
+// Create returns a builder for creating a LearningContradiction entity.
+func (c *LearningContradictionClient) Create() *LearningContradictionCreate {
+	mutation := newLearningContradictionMutation(c.config, OpCreate)
+	return &LearningContradictionCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of LearningContradiction entities.
+func (c *LearningContradictionClient) CreateBulk(builders ...*LearningContradictionCreate) *LearningContradictionCreateBulk {
+	return &LearningContradictionCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *LearningContradictionClient) MapCreateBulk(slice any, setFunc func(*LearningContradictionCreate, int)) *LearningContradictionCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &LearningContradictionCreateBulk{err: fmt.Errorf("calling to LearningContradictionClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*LearningContradictionCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &LearningContradictionCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for LearningContradiction.
+func (c *LearningContradictionClient) Update() *LearningContradictionUpdate {
+	mutation := newLearningContradictionMutation(c.config, OpUpdate)
+	return &LearningContradictionUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *LearningContradictionClient) UpdateOne(_m *LearningContradiction) *LearningContradictionUpdateOne {
+	mutation := newLearningContradictionMutation(c.config, OpUpdateOne, withLearningContradiction(_m))
+	return &LearningContradictionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *LearningContradictionClient) UpdateOneID(id uuid.UUID) *LearningContradictionUpdateOne {
+	mutation := newLearningContradictionMutation(c.config, OpUpdateOne, withLearningContradictionID(id))
+	return &LearningContradictionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for LearningContradiction.
+func (c *LearningContradictionClient) Delete() *LearningContradictionDelete {
+	mutation := newLearningContradictionMutation(c.config, OpDelete)
+	return &LearningContradictionDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *LearningContradictionClient) DeleteOne(_m *LearningContradiction) *LearningContradictionDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *LearningContradictionClient) DeleteOneID(id uuid.UUID) *LearningContradictionDeleteOne {
+	builder := c.Delete().Where(learningcontradiction.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &LearningContradictionDeleteOne{builder}
+}
+
+// Query returns a query builder for LearningContradiction.
+func (c *LearningContradictionClient) Query() *LearningContradictionQuery {
+	return &LearningContradictionQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeLearningContradiction},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a LearningContradiction entity by its id.
+func (c *LearningContradictionClient) Get(ctx context.Context, id uuid.UUID) (*LearningContradiction, error) {
+	return c.Query().Where(learningcontradiction.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *LearningContradictionClient) GetX(ctx context.Context, id uuid.UUID) *LearningContradiction {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a LearningContradiction.
+func (c *LearningContradictionClient) QueryTenant(_m *LearningContradiction) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(learningcontradiction.Table, learningcontradiction.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, learningcontradiction.TenantTable, learningcontradiction.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.LearningContradiction
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryLearning queries the learning edge of a LearningContradiction.
+func (c *LearningContradictionClient) QueryLearning(_m *LearningContradiction) *OperationalLearningQuery {
+	query := (&OperationalLearningClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(learningcontradiction.Table, learningcontradiction.FieldID, id),
+			sqlgraph.To(operationallearning.Table, operationallearning.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, learningcontradiction.LearningTable, learningcontradiction.LearningColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.OperationalLearning
+		step.Edge.Schema = schemaConfig.LearningContradiction
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryExtractionRun queries the extraction_run edge of a LearningContradiction.
+func (c *LearningContradictionClient) QueryExtractionRun(_m *LearningContradiction) *LearningExtractionRunQuery {
+	query := (&LearningExtractionRunClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(learningcontradiction.Table, learningcontradiction.FieldID, id),
+			sqlgraph.To(learningextractionrun.Table, learningextractionrun.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, learningcontradiction.ExtractionRunTable, learningcontradiction.ExtractionRunColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.LearningExtractionRun
+		step.Edge.Schema = schemaConfig.LearningContradiction
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *LearningContradictionClient) Hooks() []Hook {
+	hooks := c.hooks.LearningContradiction
+	return append(hooks[:len(hooks):len(hooks)], learningcontradiction.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *LearningContradictionClient) Interceptors() []Interceptor {
+	return c.inters.LearningContradiction
+}
+
+func (c *LearningContradictionClient) mutate(ctx context.Context, m *LearningContradictionMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&LearningContradictionCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&LearningContradictionUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&LearningContradictionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&LearningContradictionDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown LearningContradiction mutation op: %q", m.Op())
+	}
+}
+
+// LearningExtractionRunClient is a client for the LearningExtractionRun schema.
+type LearningExtractionRunClient struct {
+	config
+}
+
+// NewLearningExtractionRunClient returns a client for the LearningExtractionRun from the given config.
+func NewLearningExtractionRunClient(c config) *LearningExtractionRunClient {
+	return &LearningExtractionRunClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `learningextractionrun.Hooks(f(g(h())))`.
+func (c *LearningExtractionRunClient) Use(hooks ...Hook) {
+	c.hooks.LearningExtractionRun = append(c.hooks.LearningExtractionRun, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `learningextractionrun.Intercept(f(g(h())))`.
+func (c *LearningExtractionRunClient) Intercept(interceptors ...Interceptor) {
+	c.inters.LearningExtractionRun = append(c.inters.LearningExtractionRun, interceptors...)
+}
+
+// Create returns a builder for creating a LearningExtractionRun entity.
+func (c *LearningExtractionRunClient) Create() *LearningExtractionRunCreate {
+	mutation := newLearningExtractionRunMutation(c.config, OpCreate)
+	return &LearningExtractionRunCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of LearningExtractionRun entities.
+func (c *LearningExtractionRunClient) CreateBulk(builders ...*LearningExtractionRunCreate) *LearningExtractionRunCreateBulk {
+	return &LearningExtractionRunCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *LearningExtractionRunClient) MapCreateBulk(slice any, setFunc func(*LearningExtractionRunCreate, int)) *LearningExtractionRunCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &LearningExtractionRunCreateBulk{err: fmt.Errorf("calling to LearningExtractionRunClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*LearningExtractionRunCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &LearningExtractionRunCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for LearningExtractionRun.
+func (c *LearningExtractionRunClient) Update() *LearningExtractionRunUpdate {
+	mutation := newLearningExtractionRunMutation(c.config, OpUpdate)
+	return &LearningExtractionRunUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *LearningExtractionRunClient) UpdateOne(_m *LearningExtractionRun) *LearningExtractionRunUpdateOne {
+	mutation := newLearningExtractionRunMutation(c.config, OpUpdateOne, withLearningExtractionRun(_m))
+	return &LearningExtractionRunUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *LearningExtractionRunClient) UpdateOneID(id uuid.UUID) *LearningExtractionRunUpdateOne {
+	mutation := newLearningExtractionRunMutation(c.config, OpUpdateOne, withLearningExtractionRunID(id))
+	return &LearningExtractionRunUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for LearningExtractionRun.
+func (c *LearningExtractionRunClient) Delete() *LearningExtractionRunDelete {
+	mutation := newLearningExtractionRunMutation(c.config, OpDelete)
+	return &LearningExtractionRunDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *LearningExtractionRunClient) DeleteOne(_m *LearningExtractionRun) *LearningExtractionRunDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *LearningExtractionRunClient) DeleteOneID(id uuid.UUID) *LearningExtractionRunDeleteOne {
+	builder := c.Delete().Where(learningextractionrun.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &LearningExtractionRunDeleteOne{builder}
+}
+
+// Query returns a query builder for LearningExtractionRun.
+func (c *LearningExtractionRunClient) Query() *LearningExtractionRunQuery {
+	return &LearningExtractionRunQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeLearningExtractionRun},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a LearningExtractionRun entity by its id.
+func (c *LearningExtractionRunClient) Get(ctx context.Context, id uuid.UUID) (*LearningExtractionRun, error) {
+	return c.Query().Where(learningextractionrun.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *LearningExtractionRunClient) GetX(ctx context.Context, id uuid.UUID) *LearningExtractionRun {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a LearningExtractionRun.
+func (c *LearningExtractionRunClient) QueryTenant(_m *LearningExtractionRun) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(learningextractionrun.Table, learningextractionrun.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, learningextractionrun.TenantTable, learningextractionrun.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.LearningExtractionRun
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryAgentTurn queries the agent_turn edge of a LearningExtractionRun.
+func (c *LearningExtractionRunClient) QueryAgentTurn(_m *LearningExtractionRun) *AgentTurnQuery {
+	query := (&AgentTurnClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(learningextractionrun.Table, learningextractionrun.FieldID, id),
+			sqlgraph.To(agentturn.Table, agentturn.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, learningextractionrun.AgentTurnTable, learningextractionrun.AgentTurnColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.AgentTurn
+		step.Edge.Schema = schemaConfig.LearningExtractionRun
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryContradictions queries the contradictions edge of a LearningExtractionRun.
+func (c *LearningExtractionRunClient) QueryContradictions(_m *LearningExtractionRun) *LearningContradictionQuery {
+	query := (&LearningContradictionClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(learningextractionrun.Table, learningextractionrun.FieldID, id),
+			sqlgraph.To(learningcontradiction.Table, learningcontradiction.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, learningextractionrun.ContradictionsTable, learningextractionrun.ContradictionsColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.LearningContradiction
+		step.Edge.Schema = schemaConfig.LearningContradiction
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *LearningExtractionRunClient) Hooks() []Hook {
+	hooks := c.hooks.LearningExtractionRun
+	return append(hooks[:len(hooks):len(hooks)], learningextractionrun.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *LearningExtractionRunClient) Interceptors() []Interceptor {
+	return c.inters.LearningExtractionRun
+}
+
+func (c *LearningExtractionRunClient) mutate(ctx context.Context, m *LearningExtractionRunMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&LearningExtractionRunCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&LearningExtractionRunUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&LearningExtractionRunUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&LearningExtractionRunDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown LearningExtractionRun mutation op: %q", m.Op())
+	}
+}
+
 // MeetingScheduleClient is a client for the MeetingSchedule schema.
 type MeetingScheduleClient struct {
 	config
@@ -14654,6 +16719,44 @@ func (c *ObservationScopeClient) QueryAlertEpisode(_m *ObservationScope) *AlertE
 	return query
 }
 
+// QueryWatchFinding queries the watch_finding edge of a ObservationScope.
+func (c *ObservationScopeClient) QueryWatchFinding(_m *ObservationScope) *WatchFindingQuery {
+	query := (&WatchFindingClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(observationscope.Table, observationscope.FieldID, id),
+			sqlgraph.To(watchfinding.Table, watchfinding.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, true, observationscope.WatchFindingTable, observationscope.WatchFindingColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.WatchFinding
+		step.Edge.Schema = schemaConfig.ObservationScope
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryHumanReport queries the human_report edge of a ObservationScope.
+func (c *ObservationScopeClient) QueryHumanReport(_m *ObservationScope) *HumanReportQuery {
+	query := (&HumanReportClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(observationscope.Table, observationscope.FieldID, id),
+			sqlgraph.To(humanreport.Table, humanreport.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, true, observationscope.HumanReportTable, observationscope.HumanReportColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.HumanReport
+		step.Edge.Schema = schemaConfig.ObservationScope
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // QueryEntities queries the entities edge of a ObservationScope.
 func (c *ObservationScopeClient) QueryEntities(_m *ObservationScope) *ObservationScopeEntityQuery {
 	query := (&ObservationScopeEntityClient{config: c.config}).Query()
@@ -15048,6 +17151,25 @@ func (c *ObservationSourceClient) QueryAlertDefinition(_m *ObservationSource) *A
 		)
 		schemaConfig := _m.schemaConfig
 		step.To.Schema = schemaConfig.AlertDefinition
+		step.Edge.Schema = schemaConfig.ObservationSource
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryAutoWatchDefinition queries the auto_watch_definition edge of a ObservationSource.
+func (c *ObservationSourceClient) QueryAutoWatchDefinition(_m *ObservationSource) *AutoWatchDefinitionQuery {
+	query := (&AutoWatchDefinitionClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(observationsource.Table, observationsource.FieldID, id),
+			sqlgraph.To(autowatchdefinition.Table, autowatchdefinition.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, true, observationsource.AutoWatchDefinitionTable, observationsource.AutoWatchDefinitionColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.AutoWatchDefinition
 		step.Edge.Schema = schemaConfig.ObservationSource
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
@@ -16687,6 +18809,864 @@ func (c *OncallShiftMetricsClient) mutate(ctx context.Context, m *OncallShiftMet
 	}
 }
 
+// OperationalLearningClient is a client for the OperationalLearning schema.
+type OperationalLearningClient struct {
+	config
+}
+
+// NewOperationalLearningClient returns a client for the OperationalLearning from the given config.
+func NewOperationalLearningClient(c config) *OperationalLearningClient {
+	return &OperationalLearningClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `operationallearning.Hooks(f(g(h())))`.
+func (c *OperationalLearningClient) Use(hooks ...Hook) {
+	c.hooks.OperationalLearning = append(c.hooks.OperationalLearning, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `operationallearning.Intercept(f(g(h())))`.
+func (c *OperationalLearningClient) Intercept(interceptors ...Interceptor) {
+	c.inters.OperationalLearning = append(c.inters.OperationalLearning, interceptors...)
+}
+
+// Create returns a builder for creating a OperationalLearning entity.
+func (c *OperationalLearningClient) Create() *OperationalLearningCreate {
+	mutation := newOperationalLearningMutation(c.config, OpCreate)
+	return &OperationalLearningCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of OperationalLearning entities.
+func (c *OperationalLearningClient) CreateBulk(builders ...*OperationalLearningCreate) *OperationalLearningCreateBulk {
+	return &OperationalLearningCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *OperationalLearningClient) MapCreateBulk(slice any, setFunc func(*OperationalLearningCreate, int)) *OperationalLearningCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &OperationalLearningCreateBulk{err: fmt.Errorf("calling to OperationalLearningClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*OperationalLearningCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &OperationalLearningCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for OperationalLearning.
+func (c *OperationalLearningClient) Update() *OperationalLearningUpdate {
+	mutation := newOperationalLearningMutation(c.config, OpUpdate)
+	return &OperationalLearningUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *OperationalLearningClient) UpdateOne(_m *OperationalLearning) *OperationalLearningUpdateOne {
+	mutation := newOperationalLearningMutation(c.config, OpUpdateOne, withOperationalLearning(_m))
+	return &OperationalLearningUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *OperationalLearningClient) UpdateOneID(id uuid.UUID) *OperationalLearningUpdateOne {
+	mutation := newOperationalLearningMutation(c.config, OpUpdateOne, withOperationalLearningID(id))
+	return &OperationalLearningUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for OperationalLearning.
+func (c *OperationalLearningClient) Delete() *OperationalLearningDelete {
+	mutation := newOperationalLearningMutation(c.config, OpDelete)
+	return &OperationalLearningDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *OperationalLearningClient) DeleteOne(_m *OperationalLearning) *OperationalLearningDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *OperationalLearningClient) DeleteOneID(id uuid.UUID) *OperationalLearningDeleteOne {
+	builder := c.Delete().Where(operationallearning.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &OperationalLearningDeleteOne{builder}
+}
+
+// Query returns a query builder for OperationalLearning.
+func (c *OperationalLearningClient) Query() *OperationalLearningQuery {
+	return &OperationalLearningQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeOperationalLearning},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a OperationalLearning entity by its id.
+func (c *OperationalLearningClient) Get(ctx context.Context, id uuid.UUID) (*OperationalLearning, error) {
+	return c.Query().Where(operationallearning.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *OperationalLearningClient) GetX(ctx context.Context, id uuid.UUID) *OperationalLearning {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a OperationalLearning.
+func (c *OperationalLearningClient) QueryTenant(_m *OperationalLearning) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(operationallearning.Table, operationallearning.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, operationallearning.TenantTable, operationallearning.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.OperationalLearning
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryEnvironment queries the environment edge of a OperationalLearning.
+func (c *OperationalLearningClient) QueryEnvironment(_m *OperationalLearning) *EnvironmentQuery {
+	query := (&EnvironmentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(operationallearning.Table, operationallearning.FieldID, id),
+			sqlgraph.To(environment.Table, environment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, operationallearning.EnvironmentTable, operationallearning.EnvironmentColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Environment
+		step.Edge.Schema = schemaConfig.OperationalLearning
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryPlaybook queries the playbook edge of a OperationalLearning.
+func (c *OperationalLearningClient) QueryPlaybook(_m *OperationalLearning) *PlaybookQuery {
+	query := (&PlaybookClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(operationallearning.Table, operationallearning.FieldID, id),
+			sqlgraph.To(playbook.Table, playbook.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, operationallearning.PlaybookTable, operationallearning.PlaybookColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Playbook
+		step.Edge.Schema = schemaConfig.OperationalLearning
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryAuthor queries the author edge of a OperationalLearning.
+func (c *OperationalLearningClient) QueryAuthor(_m *OperationalLearning) *UserQuery {
+	query := (&UserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(operationallearning.Table, operationallearning.FieldID, id),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, operationallearning.AuthorTable, operationallearning.AuthorColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.User
+		step.Edge.Schema = schemaConfig.OperationalLearning
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QuerySupersededBy queries the superseded_by edge of a OperationalLearning.
+func (c *OperationalLearningClient) QuerySupersededBy(_m *OperationalLearning) *OperationalLearningQuery {
+	query := (&OperationalLearningClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(operationallearning.Table, operationallearning.FieldID, id),
+			sqlgraph.To(operationallearning.Table, operationallearning.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, false, operationallearning.SupersededByTable, operationallearning.SupersededByColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.OperationalLearning
+		step.Edge.Schema = schemaConfig.OperationalLearning
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryRetiredBy queries the retired_by edge of a OperationalLearning.
+func (c *OperationalLearningClient) QueryRetiredBy(_m *OperationalLearning) *UserQuery {
+	query := (&UserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(operationallearning.Table, operationallearning.FieldID, id),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, operationallearning.RetiredByTable, operationallearning.RetiredByColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.User
+		step.Edge.Schema = schemaConfig.OperationalLearning
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryConfirmedBy queries the confirmed_by edge of a OperationalLearning.
+func (c *OperationalLearningClient) QueryConfirmedBy(_m *OperationalLearning) *UserQuery {
+	query := (&UserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(operationallearning.Table, operationallearning.FieldID, id),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, operationallearning.ConfirmedByTable, operationallearning.ConfirmedByColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.User
+		step.Edge.Schema = schemaConfig.OperationalLearning
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QuerySubjects queries the subjects edge of a OperationalLearning.
+func (c *OperationalLearningClient) QuerySubjects(_m *OperationalLearning) *OperationalLearningSubjectQuery {
+	query := (&OperationalLearningSubjectClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(operationallearning.Table, operationallearning.FieldID, id),
+			sqlgraph.To(operationallearningsubject.Table, operationallearningsubject.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, operationallearning.SubjectsTable, operationallearning.SubjectsColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.OperationalLearningSubject
+		step.Edge.Schema = schemaConfig.OperationalLearningSubject
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryEvidence queries the evidence edge of a OperationalLearning.
+func (c *OperationalLearningClient) QueryEvidence(_m *OperationalLearning) *OperationalLearningEvidenceQuery {
+	query := (&OperationalLearningEvidenceClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(operationallearning.Table, operationallearning.FieldID, id),
+			sqlgraph.To(operationallearningevidence.Table, operationallearningevidence.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, operationallearning.EvidenceTable, operationallearning.EvidenceColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.OperationalLearningEvidence
+		step.Edge.Schema = schemaConfig.OperationalLearningEvidence
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryContradictions queries the contradictions edge of a OperationalLearning.
+func (c *OperationalLearningClient) QueryContradictions(_m *OperationalLearning) *LearningContradictionQuery {
+	query := (&LearningContradictionClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(operationallearning.Table, operationallearning.FieldID, id),
+			sqlgraph.To(learningcontradiction.Table, learningcontradiction.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, operationallearning.ContradictionsTable, operationallearning.ContradictionsColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.LearningContradiction
+		step.Edge.Schema = schemaConfig.LearningContradiction
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryReviewItems queries the review_items edge of a OperationalLearning.
+func (c *OperationalLearningClient) QueryReviewItems(_m *OperationalLearning) *ReviewItemQuery {
+	query := (&ReviewItemClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(operationallearning.Table, operationallearning.FieldID, id),
+			sqlgraph.To(reviewitem.Table, reviewitem.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, operationallearning.ReviewItemsTable, operationallearning.ReviewItemsColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.ReviewItem
+		step.Edge.Schema = schemaConfig.ReviewItem
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *OperationalLearningClient) Hooks() []Hook {
+	hooks := c.hooks.OperationalLearning
+	return append(hooks[:len(hooks):len(hooks)], operationallearning.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *OperationalLearningClient) Interceptors() []Interceptor {
+	return c.inters.OperationalLearning
+}
+
+func (c *OperationalLearningClient) mutate(ctx context.Context, m *OperationalLearningMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&OperationalLearningCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&OperationalLearningUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&OperationalLearningUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&OperationalLearningDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown OperationalLearning mutation op: %q", m.Op())
+	}
+}
+
+// OperationalLearningEvidenceClient is a client for the OperationalLearningEvidence schema.
+type OperationalLearningEvidenceClient struct {
+	config
+}
+
+// NewOperationalLearningEvidenceClient returns a client for the OperationalLearningEvidence from the given config.
+func NewOperationalLearningEvidenceClient(c config) *OperationalLearningEvidenceClient {
+	return &OperationalLearningEvidenceClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `operationallearningevidence.Hooks(f(g(h())))`.
+func (c *OperationalLearningEvidenceClient) Use(hooks ...Hook) {
+	c.hooks.OperationalLearningEvidence = append(c.hooks.OperationalLearningEvidence, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `operationallearningevidence.Intercept(f(g(h())))`.
+func (c *OperationalLearningEvidenceClient) Intercept(interceptors ...Interceptor) {
+	c.inters.OperationalLearningEvidence = append(c.inters.OperationalLearningEvidence, interceptors...)
+}
+
+// Create returns a builder for creating a OperationalLearningEvidence entity.
+func (c *OperationalLearningEvidenceClient) Create() *OperationalLearningEvidenceCreate {
+	mutation := newOperationalLearningEvidenceMutation(c.config, OpCreate)
+	return &OperationalLearningEvidenceCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of OperationalLearningEvidence entities.
+func (c *OperationalLearningEvidenceClient) CreateBulk(builders ...*OperationalLearningEvidenceCreate) *OperationalLearningEvidenceCreateBulk {
+	return &OperationalLearningEvidenceCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *OperationalLearningEvidenceClient) MapCreateBulk(slice any, setFunc func(*OperationalLearningEvidenceCreate, int)) *OperationalLearningEvidenceCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &OperationalLearningEvidenceCreateBulk{err: fmt.Errorf("calling to OperationalLearningEvidenceClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*OperationalLearningEvidenceCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &OperationalLearningEvidenceCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for OperationalLearningEvidence.
+func (c *OperationalLearningEvidenceClient) Update() *OperationalLearningEvidenceUpdate {
+	mutation := newOperationalLearningEvidenceMutation(c.config, OpUpdate)
+	return &OperationalLearningEvidenceUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *OperationalLearningEvidenceClient) UpdateOne(_m *OperationalLearningEvidence) *OperationalLearningEvidenceUpdateOne {
+	mutation := newOperationalLearningEvidenceMutation(c.config, OpUpdateOne, withOperationalLearningEvidence(_m))
+	return &OperationalLearningEvidenceUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *OperationalLearningEvidenceClient) UpdateOneID(id uuid.UUID) *OperationalLearningEvidenceUpdateOne {
+	mutation := newOperationalLearningEvidenceMutation(c.config, OpUpdateOne, withOperationalLearningEvidenceID(id))
+	return &OperationalLearningEvidenceUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for OperationalLearningEvidence.
+func (c *OperationalLearningEvidenceClient) Delete() *OperationalLearningEvidenceDelete {
+	mutation := newOperationalLearningEvidenceMutation(c.config, OpDelete)
+	return &OperationalLearningEvidenceDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *OperationalLearningEvidenceClient) DeleteOne(_m *OperationalLearningEvidence) *OperationalLearningEvidenceDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *OperationalLearningEvidenceClient) DeleteOneID(id uuid.UUID) *OperationalLearningEvidenceDeleteOne {
+	builder := c.Delete().Where(operationallearningevidence.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &OperationalLearningEvidenceDeleteOne{builder}
+}
+
+// Query returns a query builder for OperationalLearningEvidence.
+func (c *OperationalLearningEvidenceClient) Query() *OperationalLearningEvidenceQuery {
+	return &OperationalLearningEvidenceQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeOperationalLearningEvidence},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a OperationalLearningEvidence entity by its id.
+func (c *OperationalLearningEvidenceClient) Get(ctx context.Context, id uuid.UUID) (*OperationalLearningEvidence, error) {
+	return c.Query().Where(operationallearningevidence.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *OperationalLearningEvidenceClient) GetX(ctx context.Context, id uuid.UUID) *OperationalLearningEvidence {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a OperationalLearningEvidence.
+func (c *OperationalLearningEvidenceClient) QueryTenant(_m *OperationalLearningEvidence) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(operationallearningevidence.Table, operationallearningevidence.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, operationallearningevidence.TenantTable, operationallearningevidence.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.OperationalLearningEvidence
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryLearning queries the learning edge of a OperationalLearningEvidence.
+func (c *OperationalLearningEvidenceClient) QueryLearning(_m *OperationalLearningEvidence) *OperationalLearningQuery {
+	query := (&OperationalLearningClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(operationallearningevidence.Table, operationallearningevidence.FieldID, id),
+			sqlgraph.To(operationallearning.Table, operationallearning.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, operationallearningevidence.LearningTable, operationallearningevidence.LearningColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.OperationalLearning
+		step.Edge.Schema = schemaConfig.OperationalLearningEvidence
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryProviderRead queries the provider_read edge of a OperationalLearningEvidence.
+func (c *OperationalLearningEvidenceClient) QueryProviderRead(_m *OperationalLearningEvidence) *ProviderReadQuery {
+	query := (&ProviderReadClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(operationallearningevidence.Table, operationallearningevidence.FieldID, id),
+			sqlgraph.To(providerread.Table, providerread.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, operationallearningevidence.ProviderReadTable, operationallearningevidence.ProviderReadColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.ProviderRead
+		step.Edge.Schema = schemaConfig.OperationalLearningEvidence
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryKnowledgeEvidence queries the knowledge_evidence edge of a OperationalLearningEvidence.
+func (c *OperationalLearningEvidenceClient) QueryKnowledgeEvidence(_m *OperationalLearningEvidence) *KnowledgeEvidenceQuery {
+	query := (&KnowledgeEvidenceClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(operationallearningevidence.Table, operationallearningevidence.FieldID, id),
+			sqlgraph.To(knowledgeevidence.Table, knowledgeevidence.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, operationallearningevidence.KnowledgeEvidenceTable, operationallearningevidence.KnowledgeEvidenceColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.KnowledgeEvidence
+		step.Edge.Schema = schemaConfig.OperationalLearningEvidence
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QuerySituation queries the situation edge of a OperationalLearningEvidence.
+func (c *OperationalLearningEvidenceClient) QuerySituation(_m *OperationalLearningEvidence) *SituationQuery {
+	query := (&SituationClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(operationallearningevidence.Table, operationallearningevidence.FieldID, id),
+			sqlgraph.To(situation.Table, situation.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, operationallearningevidence.SituationTable, operationallearningevidence.SituationColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Situation
+		step.Edge.Schema = schemaConfig.OperationalLearningEvidence
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryIncident queries the incident edge of a OperationalLearningEvidence.
+func (c *OperationalLearningEvidenceClient) QueryIncident(_m *OperationalLearningEvidence) *IncidentQuery {
+	query := (&IncidentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(operationallearningevidence.Table, operationallearningevidence.FieldID, id),
+			sqlgraph.To(incident.Table, incident.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, operationallearningevidence.IncidentTable, operationallearningevidence.IncidentColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Incident
+		step.Edge.Schema = schemaConfig.OperationalLearningEvidence
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryChangePoint queries the change_point edge of a OperationalLearningEvidence.
+func (c *OperationalLearningEvidenceClient) QueryChangePoint(_m *OperationalLearningEvidence) *ChangePointQuery {
+	query := (&ChangePointClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(operationallearningevidence.Table, operationallearningevidence.FieldID, id),
+			sqlgraph.To(changepoint.Table, changepoint.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, operationallearningevidence.ChangePointTable, operationallearningevidence.ChangePointColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.ChangePoint
+		step.Edge.Schema = schemaConfig.OperationalLearningEvidence
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryWatch queries the watch edge of a OperationalLearningEvidence.
+func (c *OperationalLearningEvidenceClient) QueryWatch(_m *OperationalLearningEvidence) *WatchQuery {
+	query := (&WatchClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(operationallearningevidence.Table, operationallearningevidence.FieldID, id),
+			sqlgraph.To(watch.Table, watch.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, operationallearningevidence.WatchTable, operationallearningevidence.WatchColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Watch
+		step.Edge.Schema = schemaConfig.OperationalLearningEvidence
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryNormalizedEvent queries the normalized_event edge of a OperationalLearningEvidence.
+func (c *OperationalLearningEvidenceClient) QueryNormalizedEvent(_m *OperationalLearningEvidence) *NormalizedEventQuery {
+	query := (&NormalizedEventClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(operationallearningevidence.Table, operationallearningevidence.FieldID, id),
+			sqlgraph.To(normalizedevent.Table, normalizedevent.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, operationallearningevidence.NormalizedEventTable, operationallearningevidence.NormalizedEventColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.NormalizedEvent
+		step.Edge.Schema = schemaConfig.OperationalLearningEvidence
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *OperationalLearningEvidenceClient) Hooks() []Hook {
+	hooks := c.hooks.OperationalLearningEvidence
+	return append(hooks[:len(hooks):len(hooks)], operationallearningevidence.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *OperationalLearningEvidenceClient) Interceptors() []Interceptor {
+	return c.inters.OperationalLearningEvidence
+}
+
+func (c *OperationalLearningEvidenceClient) mutate(ctx context.Context, m *OperationalLearningEvidenceMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&OperationalLearningEvidenceCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&OperationalLearningEvidenceUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&OperationalLearningEvidenceUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&OperationalLearningEvidenceDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown OperationalLearningEvidence mutation op: %q", m.Op())
+	}
+}
+
+// OperationalLearningSubjectClient is a client for the OperationalLearningSubject schema.
+type OperationalLearningSubjectClient struct {
+	config
+}
+
+// NewOperationalLearningSubjectClient returns a client for the OperationalLearningSubject from the given config.
+func NewOperationalLearningSubjectClient(c config) *OperationalLearningSubjectClient {
+	return &OperationalLearningSubjectClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `operationallearningsubject.Hooks(f(g(h())))`.
+func (c *OperationalLearningSubjectClient) Use(hooks ...Hook) {
+	c.hooks.OperationalLearningSubject = append(c.hooks.OperationalLearningSubject, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `operationallearningsubject.Intercept(f(g(h())))`.
+func (c *OperationalLearningSubjectClient) Intercept(interceptors ...Interceptor) {
+	c.inters.OperationalLearningSubject = append(c.inters.OperationalLearningSubject, interceptors...)
+}
+
+// Create returns a builder for creating a OperationalLearningSubject entity.
+func (c *OperationalLearningSubjectClient) Create() *OperationalLearningSubjectCreate {
+	mutation := newOperationalLearningSubjectMutation(c.config, OpCreate)
+	return &OperationalLearningSubjectCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of OperationalLearningSubject entities.
+func (c *OperationalLearningSubjectClient) CreateBulk(builders ...*OperationalLearningSubjectCreate) *OperationalLearningSubjectCreateBulk {
+	return &OperationalLearningSubjectCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *OperationalLearningSubjectClient) MapCreateBulk(slice any, setFunc func(*OperationalLearningSubjectCreate, int)) *OperationalLearningSubjectCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &OperationalLearningSubjectCreateBulk{err: fmt.Errorf("calling to OperationalLearningSubjectClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*OperationalLearningSubjectCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &OperationalLearningSubjectCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for OperationalLearningSubject.
+func (c *OperationalLearningSubjectClient) Update() *OperationalLearningSubjectUpdate {
+	mutation := newOperationalLearningSubjectMutation(c.config, OpUpdate)
+	return &OperationalLearningSubjectUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *OperationalLearningSubjectClient) UpdateOne(_m *OperationalLearningSubject) *OperationalLearningSubjectUpdateOne {
+	mutation := newOperationalLearningSubjectMutation(c.config, OpUpdateOne, withOperationalLearningSubject(_m))
+	return &OperationalLearningSubjectUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *OperationalLearningSubjectClient) UpdateOneID(id uuid.UUID) *OperationalLearningSubjectUpdateOne {
+	mutation := newOperationalLearningSubjectMutation(c.config, OpUpdateOne, withOperationalLearningSubjectID(id))
+	return &OperationalLearningSubjectUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for OperationalLearningSubject.
+func (c *OperationalLearningSubjectClient) Delete() *OperationalLearningSubjectDelete {
+	mutation := newOperationalLearningSubjectMutation(c.config, OpDelete)
+	return &OperationalLearningSubjectDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *OperationalLearningSubjectClient) DeleteOne(_m *OperationalLearningSubject) *OperationalLearningSubjectDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *OperationalLearningSubjectClient) DeleteOneID(id uuid.UUID) *OperationalLearningSubjectDeleteOne {
+	builder := c.Delete().Where(operationallearningsubject.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &OperationalLearningSubjectDeleteOne{builder}
+}
+
+// Query returns a query builder for OperationalLearningSubject.
+func (c *OperationalLearningSubjectClient) Query() *OperationalLearningSubjectQuery {
+	return &OperationalLearningSubjectQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeOperationalLearningSubject},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a OperationalLearningSubject entity by its id.
+func (c *OperationalLearningSubjectClient) Get(ctx context.Context, id uuid.UUID) (*OperationalLearningSubject, error) {
+	return c.Query().Where(operationallearningsubject.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *OperationalLearningSubjectClient) GetX(ctx context.Context, id uuid.UUID) *OperationalLearningSubject {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a OperationalLearningSubject.
+func (c *OperationalLearningSubjectClient) QueryTenant(_m *OperationalLearningSubject) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(operationallearningsubject.Table, operationallearningsubject.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, operationallearningsubject.TenantTable, operationallearningsubject.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.OperationalLearningSubject
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryLearning queries the learning edge of a OperationalLearningSubject.
+func (c *OperationalLearningSubjectClient) QueryLearning(_m *OperationalLearningSubject) *OperationalLearningQuery {
+	query := (&OperationalLearningClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(operationallearningsubject.Table, operationallearningsubject.FieldID, id),
+			sqlgraph.To(operationallearning.Table, operationallearning.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, operationallearningsubject.LearningTable, operationallearningsubject.LearningColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.OperationalLearning
+		step.Edge.Schema = schemaConfig.OperationalLearningSubject
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryKnowledgeEntity queries the knowledge_entity edge of a OperationalLearningSubject.
+func (c *OperationalLearningSubjectClient) QueryKnowledgeEntity(_m *OperationalLearningSubject) *KnowledgeEntityQuery {
+	query := (&KnowledgeEntityClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(operationallearningsubject.Table, operationallearningsubject.FieldID, id),
+			sqlgraph.To(knowledgeentity.Table, knowledgeentity.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, operationallearningsubject.KnowledgeEntityTable, operationallearningsubject.KnowledgeEntityColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.KnowledgeEntity
+		step.Edge.Schema = schemaConfig.OperationalLearningSubject
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryKnowledgeRelationship queries the knowledge_relationship edge of a OperationalLearningSubject.
+func (c *OperationalLearningSubjectClient) QueryKnowledgeRelationship(_m *OperationalLearningSubject) *KnowledgeRelationshipQuery {
+	query := (&KnowledgeRelationshipClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(operationallearningsubject.Table, operationallearningsubject.FieldID, id),
+			sqlgraph.To(knowledgerelationship.Table, knowledgerelationship.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, operationallearningsubject.KnowledgeRelationshipTable, operationallearningsubject.KnowledgeRelationshipColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.KnowledgeRelationship
+		step.Edge.Schema = schemaConfig.OperationalLearningSubject
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *OperationalLearningSubjectClient) Hooks() []Hook {
+	hooks := c.hooks.OperationalLearningSubject
+	return append(hooks[:len(hooks):len(hooks)], operationallearningsubject.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *OperationalLearningSubjectClient) Interceptors() []Interceptor {
+	return c.inters.OperationalLearningSubject
+}
+
+func (c *OperationalLearningSubjectClient) mutate(ctx context.Context, m *OperationalLearningSubjectMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&OperationalLearningSubjectCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&OperationalLearningSubjectUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&OperationalLearningSubjectUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&OperationalLearningSubjectDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown OperationalLearningSubject mutation op: %q", m.Op())
+	}
+}
+
 // OrganizationClient is a client for the Organization schema.
 type OrganizationClient struct {
 	config
@@ -17031,6 +20011,197 @@ func (c *OrganizationPreferencesClient) mutate(ctx context.Context, m *Organizat
 	}
 }
 
+// OutcomeVerificationClient is a client for the OutcomeVerification schema.
+type OutcomeVerificationClient struct {
+	config
+}
+
+// NewOutcomeVerificationClient returns a client for the OutcomeVerification from the given config.
+func NewOutcomeVerificationClient(c config) *OutcomeVerificationClient {
+	return &OutcomeVerificationClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `outcomeverification.Hooks(f(g(h())))`.
+func (c *OutcomeVerificationClient) Use(hooks ...Hook) {
+	c.hooks.OutcomeVerification = append(c.hooks.OutcomeVerification, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `outcomeverification.Intercept(f(g(h())))`.
+func (c *OutcomeVerificationClient) Intercept(interceptors ...Interceptor) {
+	c.inters.OutcomeVerification = append(c.inters.OutcomeVerification, interceptors...)
+}
+
+// Create returns a builder for creating a OutcomeVerification entity.
+func (c *OutcomeVerificationClient) Create() *OutcomeVerificationCreate {
+	mutation := newOutcomeVerificationMutation(c.config, OpCreate)
+	return &OutcomeVerificationCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of OutcomeVerification entities.
+func (c *OutcomeVerificationClient) CreateBulk(builders ...*OutcomeVerificationCreate) *OutcomeVerificationCreateBulk {
+	return &OutcomeVerificationCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *OutcomeVerificationClient) MapCreateBulk(slice any, setFunc func(*OutcomeVerificationCreate, int)) *OutcomeVerificationCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &OutcomeVerificationCreateBulk{err: fmt.Errorf("calling to OutcomeVerificationClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*OutcomeVerificationCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &OutcomeVerificationCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for OutcomeVerification.
+func (c *OutcomeVerificationClient) Update() *OutcomeVerificationUpdate {
+	mutation := newOutcomeVerificationMutation(c.config, OpUpdate)
+	return &OutcomeVerificationUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *OutcomeVerificationClient) UpdateOne(_m *OutcomeVerification) *OutcomeVerificationUpdateOne {
+	mutation := newOutcomeVerificationMutation(c.config, OpUpdateOne, withOutcomeVerification(_m))
+	return &OutcomeVerificationUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *OutcomeVerificationClient) UpdateOneID(id uuid.UUID) *OutcomeVerificationUpdateOne {
+	mutation := newOutcomeVerificationMutation(c.config, OpUpdateOne, withOutcomeVerificationID(id))
+	return &OutcomeVerificationUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for OutcomeVerification.
+func (c *OutcomeVerificationClient) Delete() *OutcomeVerificationDelete {
+	mutation := newOutcomeVerificationMutation(c.config, OpDelete)
+	return &OutcomeVerificationDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *OutcomeVerificationClient) DeleteOne(_m *OutcomeVerification) *OutcomeVerificationDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *OutcomeVerificationClient) DeleteOneID(id uuid.UUID) *OutcomeVerificationDeleteOne {
+	builder := c.Delete().Where(outcomeverification.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &OutcomeVerificationDeleteOne{builder}
+}
+
+// Query returns a query builder for OutcomeVerification.
+func (c *OutcomeVerificationClient) Query() *OutcomeVerificationQuery {
+	return &OutcomeVerificationQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeOutcomeVerification},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a OutcomeVerification entity by its id.
+func (c *OutcomeVerificationClient) Get(ctx context.Context, id uuid.UUID) (*OutcomeVerification, error) {
+	return c.Query().Where(outcomeverification.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *OutcomeVerificationClient) GetX(ctx context.Context, id uuid.UUID) *OutcomeVerification {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a OutcomeVerification.
+func (c *OutcomeVerificationClient) QueryTenant(_m *OutcomeVerification) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(outcomeverification.Table, outcomeverification.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, outcomeverification.TenantTable, outcomeverification.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.OutcomeVerification
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryWatch queries the watch edge of a OutcomeVerification.
+func (c *OutcomeVerificationClient) QueryWatch(_m *OutcomeVerification) *WatchQuery {
+	query := (&WatchClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(outcomeverification.Table, outcomeverification.FieldID, id),
+			sqlgraph.To(watch.Table, watch.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, outcomeverification.WatchTable, outcomeverification.WatchColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Watch
+		step.Edge.Schema = schemaConfig.OutcomeVerification
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QuerySituation queries the situation edge of a OutcomeVerification.
+func (c *OutcomeVerificationClient) QuerySituation(_m *OutcomeVerification) *SituationQuery {
+	query := (&SituationClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(outcomeverification.Table, outcomeverification.FieldID, id),
+			sqlgraph.To(situation.Table, situation.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, outcomeverification.SituationTable, outcomeverification.SituationColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Situation
+		step.Edge.Schema = schemaConfig.OutcomeVerification
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *OutcomeVerificationClient) Hooks() []Hook {
+	hooks := c.hooks.OutcomeVerification
+	return append(hooks[:len(hooks):len(hooks)], outcomeverification.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *OutcomeVerificationClient) Interceptors() []Interceptor {
+	return c.inters.OutcomeVerification
+}
+
+func (c *OutcomeVerificationClient) mutate(ctx context.Context, m *OutcomeVerificationMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&OutcomeVerificationCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&OutcomeVerificationUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&OutcomeVerificationUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&OutcomeVerificationDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown OutcomeVerification mutation op: %q", m.Op())
+	}
+}
+
 // PlaybookClient is a client for the Playbook schema.
 type PlaybookClient struct {
 	config
@@ -17200,6 +20371,235 @@ func (c *PlaybookClient) mutate(ctx context.Context, m *PlaybookMutation) (Value
 		return (&PlaybookDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown Playbook mutation op: %q", m.Op())
+	}
+}
+
+// ProviderReadClient is a client for the ProviderRead schema.
+type ProviderReadClient struct {
+	config
+}
+
+// NewProviderReadClient returns a client for the ProviderRead from the given config.
+func NewProviderReadClient(c config) *ProviderReadClient {
+	return &ProviderReadClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `providerread.Hooks(f(g(h())))`.
+func (c *ProviderReadClient) Use(hooks ...Hook) {
+	c.hooks.ProviderRead = append(c.hooks.ProviderRead, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `providerread.Intercept(f(g(h())))`.
+func (c *ProviderReadClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ProviderRead = append(c.inters.ProviderRead, interceptors...)
+}
+
+// Create returns a builder for creating a ProviderRead entity.
+func (c *ProviderReadClient) Create() *ProviderReadCreate {
+	mutation := newProviderReadMutation(c.config, OpCreate)
+	return &ProviderReadCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ProviderRead entities.
+func (c *ProviderReadClient) CreateBulk(builders ...*ProviderReadCreate) *ProviderReadCreateBulk {
+	return &ProviderReadCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ProviderReadClient) MapCreateBulk(slice any, setFunc func(*ProviderReadCreate, int)) *ProviderReadCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ProviderReadCreateBulk{err: fmt.Errorf("calling to ProviderReadClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ProviderReadCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ProviderReadCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ProviderRead.
+func (c *ProviderReadClient) Update() *ProviderReadUpdate {
+	mutation := newProviderReadMutation(c.config, OpUpdate)
+	return &ProviderReadUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ProviderReadClient) UpdateOne(_m *ProviderRead) *ProviderReadUpdateOne {
+	mutation := newProviderReadMutation(c.config, OpUpdateOne, withProviderRead(_m))
+	return &ProviderReadUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ProviderReadClient) UpdateOneID(id uuid.UUID) *ProviderReadUpdateOne {
+	mutation := newProviderReadMutation(c.config, OpUpdateOne, withProviderReadID(id))
+	return &ProviderReadUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ProviderRead.
+func (c *ProviderReadClient) Delete() *ProviderReadDelete {
+	mutation := newProviderReadMutation(c.config, OpDelete)
+	return &ProviderReadDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ProviderReadClient) DeleteOne(_m *ProviderRead) *ProviderReadDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ProviderReadClient) DeleteOneID(id uuid.UUID) *ProviderReadDeleteOne {
+	builder := c.Delete().Where(providerread.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ProviderReadDeleteOne{builder}
+}
+
+// Query returns a query builder for ProviderRead.
+func (c *ProviderReadClient) Query() *ProviderReadQuery {
+	return &ProviderReadQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeProviderRead},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a ProviderRead entity by its id.
+func (c *ProviderReadClient) Get(ctx context.Context, id uuid.UUID) (*ProviderRead, error) {
+	return c.Query().Where(providerread.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ProviderReadClient) GetX(ctx context.Context, id uuid.UUID) *ProviderRead {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a ProviderRead.
+func (c *ProviderReadClient) QueryTenant(_m *ProviderRead) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(providerread.Table, providerread.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, providerread.TenantTable, providerread.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.ProviderRead
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryAgentSession queries the agent_session edge of a ProviderRead.
+func (c *ProviderReadClient) QueryAgentSession(_m *ProviderRead) *AgentSessionQuery {
+	query := (&AgentSessionClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(providerread.Table, providerread.FieldID, id),
+			sqlgraph.To(agentsession.Table, agentsession.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, providerread.AgentSessionTable, providerread.AgentSessionColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.AgentSession
+		step.Edge.Schema = schemaConfig.ProviderRead
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryAgentTurn queries the agent_turn edge of a ProviderRead.
+func (c *ProviderReadClient) QueryAgentTurn(_m *ProviderRead) *AgentTurnQuery {
+	query := (&AgentTurnClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(providerread.Table, providerread.FieldID, id),
+			sqlgraph.To(agentturn.Table, agentturn.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, providerread.AgentTurnTable, providerread.AgentTurnColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.AgentTurn
+		step.Edge.Schema = schemaConfig.ProviderRead
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QuerySubjectEntity queries the subject_entity edge of a ProviderRead.
+func (c *ProviderReadClient) QuerySubjectEntity(_m *ProviderRead) *KnowledgeEntityQuery {
+	query := (&KnowledgeEntityClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(providerread.Table, providerread.FieldID, id),
+			sqlgraph.To(knowledgeentity.Table, knowledgeentity.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, providerread.SubjectEntityTable, providerread.SubjectEntityColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.KnowledgeEntity
+		step.Edge.Schema = schemaConfig.ProviderRead
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryIntegration queries the integration edge of a ProviderRead.
+func (c *ProviderReadClient) QueryIntegration(_m *ProviderRead) *IntegrationQuery {
+	query := (&IntegrationClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(providerread.Table, providerread.FieldID, id),
+			sqlgraph.To(integration.Table, integration.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, providerread.IntegrationTable, providerread.IntegrationColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Integration
+		step.Edge.Schema = schemaConfig.ProviderRead
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *ProviderReadClient) Hooks() []Hook {
+	hooks := c.hooks.ProviderRead
+	return append(hooks[:len(hooks):len(hooks)], providerread.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *ProviderReadClient) Interceptors() []Interceptor {
+	return c.inters.ProviderRead
+}
+
+func (c *ProviderReadClient) mutate(ctx context.Context, m *ProviderReadMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ProviderReadCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ProviderReadUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ProviderReadUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ProviderReadDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ProviderRead mutation op: %q", m.Op())
 	}
 }
 
@@ -17438,25 +20838,6 @@ func (c *RetrospectiveClient) QueryReviews(_m *Retrospective) *ReviewQuery {
 		schemaConfig := _m.schemaConfig
 		step.To.Schema = schemaConfig.Review
 		step.Edge.Schema = schemaConfig.Review
-		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
-		return fromV, nil
-	}
-	return query
-}
-
-// QuerySystemAnalysis queries the system_analysis edge of a Retrospective.
-func (c *RetrospectiveClient) QuerySystemAnalysis(_m *Retrospective) *SystemAnalysisQuery {
-	query := (&SystemAnalysisClient{config: c.config}).Query()
-	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
-		id := _m.ID
-		step := sqlgraph.NewStep(
-			sqlgraph.From(retrospective.Table, retrospective.FieldID, id),
-			sqlgraph.To(systemanalysis.Table, systemanalysis.FieldID),
-			sqlgraph.Edge(sqlgraph.M2O, false, retrospective.SystemAnalysisTable, retrospective.SystemAnalysisColumn),
-		)
-		schemaConfig := _m.schemaConfig
-		step.To.Schema = schemaConfig.SystemAnalysis
-		step.Edge.Schema = schemaConfig.Retrospective
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
 	}
@@ -17734,6 +21115,216 @@ func (c *ReviewClient) mutate(ctx context.Context, m *ReviewMutation) (Value, er
 		return (&ReviewDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown Review mutation op: %q", m.Op())
+	}
+}
+
+// ReviewItemClient is a client for the ReviewItem schema.
+type ReviewItemClient struct {
+	config
+}
+
+// NewReviewItemClient returns a client for the ReviewItem from the given config.
+func NewReviewItemClient(c config) *ReviewItemClient {
+	return &ReviewItemClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `reviewitem.Hooks(f(g(h())))`.
+func (c *ReviewItemClient) Use(hooks ...Hook) {
+	c.hooks.ReviewItem = append(c.hooks.ReviewItem, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `reviewitem.Intercept(f(g(h())))`.
+func (c *ReviewItemClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ReviewItem = append(c.inters.ReviewItem, interceptors...)
+}
+
+// Create returns a builder for creating a ReviewItem entity.
+func (c *ReviewItemClient) Create() *ReviewItemCreate {
+	mutation := newReviewItemMutation(c.config, OpCreate)
+	return &ReviewItemCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ReviewItem entities.
+func (c *ReviewItemClient) CreateBulk(builders ...*ReviewItemCreate) *ReviewItemCreateBulk {
+	return &ReviewItemCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ReviewItemClient) MapCreateBulk(slice any, setFunc func(*ReviewItemCreate, int)) *ReviewItemCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ReviewItemCreateBulk{err: fmt.Errorf("calling to ReviewItemClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ReviewItemCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ReviewItemCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ReviewItem.
+func (c *ReviewItemClient) Update() *ReviewItemUpdate {
+	mutation := newReviewItemMutation(c.config, OpUpdate)
+	return &ReviewItemUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ReviewItemClient) UpdateOne(_m *ReviewItem) *ReviewItemUpdateOne {
+	mutation := newReviewItemMutation(c.config, OpUpdateOne, withReviewItem(_m))
+	return &ReviewItemUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ReviewItemClient) UpdateOneID(id uuid.UUID) *ReviewItemUpdateOne {
+	mutation := newReviewItemMutation(c.config, OpUpdateOne, withReviewItemID(id))
+	return &ReviewItemUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ReviewItem.
+func (c *ReviewItemClient) Delete() *ReviewItemDelete {
+	mutation := newReviewItemMutation(c.config, OpDelete)
+	return &ReviewItemDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ReviewItemClient) DeleteOne(_m *ReviewItem) *ReviewItemDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ReviewItemClient) DeleteOneID(id uuid.UUID) *ReviewItemDeleteOne {
+	builder := c.Delete().Where(reviewitem.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ReviewItemDeleteOne{builder}
+}
+
+// Query returns a query builder for ReviewItem.
+func (c *ReviewItemClient) Query() *ReviewItemQuery {
+	return &ReviewItemQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeReviewItem},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a ReviewItem entity by its id.
+func (c *ReviewItemClient) Get(ctx context.Context, id uuid.UUID) (*ReviewItem, error) {
+	return c.Query().Where(reviewitem.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ReviewItemClient) GetX(ctx context.Context, id uuid.UUID) *ReviewItem {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a ReviewItem.
+func (c *ReviewItemClient) QueryTenant(_m *ReviewItem) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(reviewitem.Table, reviewitem.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, reviewitem.TenantTable, reviewitem.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.ReviewItem
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryLearning queries the learning edge of a ReviewItem.
+func (c *ReviewItemClient) QueryLearning(_m *ReviewItem) *OperationalLearningQuery {
+	query := (&OperationalLearningClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(reviewitem.Table, reviewitem.FieldID, id),
+			sqlgraph.To(operationallearning.Table, operationallearning.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, reviewitem.LearningTable, reviewitem.LearningColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.OperationalLearning
+		step.Edge.Schema = schemaConfig.ReviewItem
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryFlaggedBy queries the flagged_by edge of a ReviewItem.
+func (c *ReviewItemClient) QueryFlaggedBy(_m *ReviewItem) *UserQuery {
+	query := (&UserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(reviewitem.Table, reviewitem.FieldID, id),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, reviewitem.FlaggedByTable, reviewitem.FlaggedByColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.User
+		step.Edge.Schema = schemaConfig.ReviewItem
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryResolvedBy queries the resolved_by edge of a ReviewItem.
+func (c *ReviewItemClient) QueryResolvedBy(_m *ReviewItem) *UserQuery {
+	query := (&UserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(reviewitem.Table, reviewitem.FieldID, id),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, reviewitem.ResolvedByTable, reviewitem.ResolvedByColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.User
+		step.Edge.Schema = schemaConfig.ReviewItem
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *ReviewItemClient) Hooks() []Hook {
+	hooks := c.hooks.ReviewItem
+	return append(hooks[:len(hooks):len(hooks)], reviewitem.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *ReviewItemClient) Interceptors() []Interceptor {
+	return c.inters.ReviewItem
+}
+
+func (c *ReviewItemClient) mutate(ctx context.Context, m *ReviewItemMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ReviewItemCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ReviewItemUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ReviewItemUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ReviewItemDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ReviewItem mutation op: %q", m.Op())
 	}
 }
 
@@ -18055,6 +21646,25 @@ func (c *SituationClient) QueryInvestigation(_m *Situation) *InvestigationQuery 
 	return query
 }
 
+// QuerySystemAnalysis queries the system_analysis edge of a Situation.
+func (c *SituationClient) QuerySystemAnalysis(_m *Situation) *SystemAnalysisQuery {
+	query := (&SystemAnalysisClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(situation.Table, situation.FieldID, id),
+			sqlgraph.To(systemanalysis.Table, systemanalysis.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, true, situation.SystemAnalysisTable, situation.SystemAnalysisColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.SystemAnalysis
+		step.Edge.Schema = schemaConfig.Situation
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // QueryObservationGroups queries the observation_groups edge of a Situation.
 func (c *SituationClient) QueryObservationGroups(_m *Situation) *SituationObservationGroupQuery {
 	query := (&SituationObservationGroupClient{config: c.config}).Query()
@@ -18200,6 +21810,25 @@ func (c *SituationClient) QueryMergedSources(_m *Situation) *SituationQuery {
 		)
 		schemaConfig := _m.schemaConfig
 		step.To.Schema = schemaConfig.Situation
+		step.Edge.Schema = schemaConfig.Situation
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryDeclaredIncident queries the declared_incident edge of a Situation.
+func (c *SituationClient) QueryDeclaredIncident(_m *Situation) *IncidentQuery {
+	query := (&IncidentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(situation.Table, situation.FieldID, id),
+			sqlgraph.To(incident.Table, incident.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, situation.DeclaredIncidentTable, situation.DeclaredIncidentColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Incident
 		step.Edge.Schema = schemaConfig.Situation
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
@@ -18971,6 +22600,44 @@ func (c *SituationObservationClient) QueryAlertEpisode(_m *SituationObservation)
 	return query
 }
 
+// QueryWatchFinding queries the watch_finding edge of a SituationObservation.
+func (c *SituationObservationClient) QueryWatchFinding(_m *SituationObservation) *WatchFindingQuery {
+	query := (&WatchFindingClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(situationobservation.Table, situationobservation.FieldID, id),
+			sqlgraph.To(watchfinding.Table, watchfinding.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, situationobservation.WatchFindingTable, situationobservation.WatchFindingColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.WatchFinding
+		step.Edge.Schema = schemaConfig.SituationObservation
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryHumanReport queries the human_report edge of a SituationObservation.
+func (c *SituationObservationClient) QueryHumanReport(_m *SituationObservation) *HumanReportQuery {
+	query := (&HumanReportClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(situationobservation.Table, situationobservation.FieldID, id),
+			sqlgraph.To(humanreport.Table, humanreport.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, situationobservation.HumanReportTable, situationobservation.HumanReportColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.HumanReport
+		step.Edge.Schema = schemaConfig.SituationObservation
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // QueryObservationSource queries the observation_source edge of a SituationObservation.
 func (c *SituationObservationClient) QueryObservationSource(_m *SituationObservation) *ObservationSourceQuery {
 	query := (&ObservationSourceClient{config: c.config}).Query()
@@ -19467,6 +23134,44 @@ func (c *SystemAnalysisClient) QueryInvestigation(_m *SystemAnalysis) *Investiga
 	return query
 }
 
+// QuerySituation queries the situation edge of a SystemAnalysis.
+func (c *SystemAnalysisClient) QuerySituation(_m *SystemAnalysis) *SituationQuery {
+	query := (&SituationClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(systemanalysis.Table, systemanalysis.FieldID, id),
+			sqlgraph.To(situation.Table, situation.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, false, systemanalysis.SituationTable, systemanalysis.SituationColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Situation
+		step.Edge.Schema = schemaConfig.Situation
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryIncident queries the incident edge of a SystemAnalysis.
+func (c *SystemAnalysisClient) QueryIncident(_m *SystemAnalysis) *IncidentQuery {
+	query := (&IncidentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(systemanalysis.Table, systemanalysis.FieldID, id),
+			sqlgraph.To(incident.Table, incident.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, false, systemanalysis.IncidentTable, systemanalysis.IncidentColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Incident
+		step.Edge.Schema = schemaConfig.Incident
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // Hooks returns the client hooks.
 func (c *SystemAnalysisClient) Hooks() []Hook {
 	hooks := c.hooks.SystemAnalysis
@@ -19900,6 +23605,25 @@ func (c *SystemAnalysisEntryClient) QueryReviews(_m *SystemAnalysisEntry) *Revie
 		schemaConfig := _m.schemaConfig
 		step.To.Schema = schemaConfig.Review
 		step.Edge.Schema = schemaConfig.Review
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryChangePoint queries the change_point edge of a SystemAnalysisEntry.
+func (c *SystemAnalysisEntryClient) QueryChangePoint(_m *SystemAnalysisEntry) *ChangePointQuery {
+	query := (&ChangePointClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(systemanalysisentry.Table, systemanalysisentry.FieldID, id),
+			sqlgraph.To(changepoint.Table, changepoint.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, systemanalysisentry.ChangePointTable, systemanalysisentry.ChangePointColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.ChangePoint
+		step.Edge.Schema = schemaConfig.SystemAnalysisEntry
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
 	}
@@ -22759,14 +26483,720 @@ func (c *VideoConferenceClient) mutate(ctx context.Context, m *VideoConferenceMu
 	}
 }
 
+// WatchClient is a client for the Watch schema.
+type WatchClient struct {
+	config
+}
+
+// NewWatchClient returns a client for the Watch from the given config.
+func NewWatchClient(c config) *WatchClient {
+	return &WatchClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `watch.Hooks(f(g(h())))`.
+func (c *WatchClient) Use(hooks ...Hook) {
+	c.hooks.Watch = append(c.hooks.Watch, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `watch.Intercept(f(g(h())))`.
+func (c *WatchClient) Intercept(interceptors ...Interceptor) {
+	c.inters.Watch = append(c.inters.Watch, interceptors...)
+}
+
+// Create returns a builder for creating a Watch entity.
+func (c *WatchClient) Create() *WatchCreate {
+	mutation := newWatchMutation(c.config, OpCreate)
+	return &WatchCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of Watch entities.
+func (c *WatchClient) CreateBulk(builders ...*WatchCreate) *WatchCreateBulk {
+	return &WatchCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *WatchClient) MapCreateBulk(slice any, setFunc func(*WatchCreate, int)) *WatchCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &WatchCreateBulk{err: fmt.Errorf("calling to WatchClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*WatchCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &WatchCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for Watch.
+func (c *WatchClient) Update() *WatchUpdate {
+	mutation := newWatchMutation(c.config, OpUpdate)
+	return &WatchUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *WatchClient) UpdateOne(_m *Watch) *WatchUpdateOne {
+	mutation := newWatchMutation(c.config, OpUpdateOne, withWatch(_m))
+	return &WatchUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *WatchClient) UpdateOneID(id uuid.UUID) *WatchUpdateOne {
+	mutation := newWatchMutation(c.config, OpUpdateOne, withWatchID(id))
+	return &WatchUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for Watch.
+func (c *WatchClient) Delete() *WatchDelete {
+	mutation := newWatchMutation(c.config, OpDelete)
+	return &WatchDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *WatchClient) DeleteOne(_m *Watch) *WatchDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *WatchClient) DeleteOneID(id uuid.UUID) *WatchDeleteOne {
+	builder := c.Delete().Where(watch.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &WatchDeleteOne{builder}
+}
+
+// Query returns a query builder for Watch.
+func (c *WatchClient) Query() *WatchQuery {
+	return &WatchQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeWatch},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a Watch entity by its id.
+func (c *WatchClient) Get(ctx context.Context, id uuid.UUID) (*Watch, error) {
+	return c.Query().Where(watch.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *WatchClient) GetX(ctx context.Context, id uuid.UUID) *Watch {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a Watch.
+func (c *WatchClient) QueryTenant(_m *Watch) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(watch.Table, watch.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, watch.TenantTable, watch.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.Watch
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryChangePoint queries the change_point edge of a Watch.
+func (c *WatchClient) QueryChangePoint(_m *Watch) *ChangePointQuery {
+	query := (&ChangePointClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(watch.Table, watch.FieldID, id),
+			sqlgraph.To(changepoint.Table, changepoint.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, watch.ChangePointTable, watch.ChangePointColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.ChangePoint
+		step.Edge.Schema = schemaConfig.Watch
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryAutoWatchDefinition queries the auto_watch_definition edge of a Watch.
+func (c *WatchClient) QueryAutoWatchDefinition(_m *Watch) *AutoWatchDefinitionQuery {
+	query := (&AutoWatchDefinitionClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(watch.Table, watch.FieldID, id),
+			sqlgraph.To(autowatchdefinition.Table, autowatchdefinition.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, watch.AutoWatchDefinitionTable, watch.AutoWatchDefinitionColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.AutoWatchDefinition
+		step.Edge.Schema = schemaConfig.Watch
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryEnvironment queries the environment edge of a Watch.
+func (c *WatchClient) QueryEnvironment(_m *Watch) *EnvironmentQuery {
+	query := (&EnvironmentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(watch.Table, watch.FieldID, id),
+			sqlgraph.To(environment.Table, environment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, watch.EnvironmentTable, watch.EnvironmentColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Environment
+		step.Edge.Schema = schemaConfig.Watch
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryKnowledgeEntity queries the knowledge_entity edge of a Watch.
+func (c *WatchClient) QueryKnowledgeEntity(_m *Watch) *KnowledgeEntityQuery {
+	query := (&KnowledgeEntityClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(watch.Table, watch.FieldID, id),
+			sqlgraph.To(knowledgeentity.Table, knowledgeentity.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, watch.KnowledgeEntityTable, watch.KnowledgeEntityColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.KnowledgeEntity
+		step.Edge.Schema = schemaConfig.Watch
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryCheckResults queries the check_results edge of a Watch.
+func (c *WatchClient) QueryCheckResults(_m *Watch) *WatchCheckResultQuery {
+	query := (&WatchCheckResultClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(watch.Table, watch.FieldID, id),
+			sqlgraph.To(watchcheckresult.Table, watchcheckresult.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, watch.CheckResultsTable, watch.CheckResultsColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.WatchCheckResult
+		step.Edge.Schema = schemaConfig.WatchCheckResult
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryFinding queries the finding edge of a Watch.
+func (c *WatchClient) QueryFinding(_m *Watch) *WatchFindingQuery {
+	query := (&WatchFindingClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(watch.Table, watch.FieldID, id),
+			sqlgraph.To(watchfinding.Table, watchfinding.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, false, watch.FindingTable, watch.FindingColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.WatchFinding
+		step.Edge.Schema = schemaConfig.WatchFinding
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *WatchClient) Hooks() []Hook {
+	hooks := c.hooks.Watch
+	return append(hooks[:len(hooks):len(hooks)], watch.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *WatchClient) Interceptors() []Interceptor {
+	return c.inters.Watch
+}
+
+func (c *WatchClient) mutate(ctx context.Context, m *WatchMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&WatchCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&WatchUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&WatchUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&WatchDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown Watch mutation op: %q", m.Op())
+	}
+}
+
+// WatchCheckResultClient is a client for the WatchCheckResult schema.
+type WatchCheckResultClient struct {
+	config
+}
+
+// NewWatchCheckResultClient returns a client for the WatchCheckResult from the given config.
+func NewWatchCheckResultClient(c config) *WatchCheckResultClient {
+	return &WatchCheckResultClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `watchcheckresult.Hooks(f(g(h())))`.
+func (c *WatchCheckResultClient) Use(hooks ...Hook) {
+	c.hooks.WatchCheckResult = append(c.hooks.WatchCheckResult, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `watchcheckresult.Intercept(f(g(h())))`.
+func (c *WatchCheckResultClient) Intercept(interceptors ...Interceptor) {
+	c.inters.WatchCheckResult = append(c.inters.WatchCheckResult, interceptors...)
+}
+
+// Create returns a builder for creating a WatchCheckResult entity.
+func (c *WatchCheckResultClient) Create() *WatchCheckResultCreate {
+	mutation := newWatchCheckResultMutation(c.config, OpCreate)
+	return &WatchCheckResultCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of WatchCheckResult entities.
+func (c *WatchCheckResultClient) CreateBulk(builders ...*WatchCheckResultCreate) *WatchCheckResultCreateBulk {
+	return &WatchCheckResultCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *WatchCheckResultClient) MapCreateBulk(slice any, setFunc func(*WatchCheckResultCreate, int)) *WatchCheckResultCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &WatchCheckResultCreateBulk{err: fmt.Errorf("calling to WatchCheckResultClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*WatchCheckResultCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &WatchCheckResultCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for WatchCheckResult.
+func (c *WatchCheckResultClient) Update() *WatchCheckResultUpdate {
+	mutation := newWatchCheckResultMutation(c.config, OpUpdate)
+	return &WatchCheckResultUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *WatchCheckResultClient) UpdateOne(_m *WatchCheckResult) *WatchCheckResultUpdateOne {
+	mutation := newWatchCheckResultMutation(c.config, OpUpdateOne, withWatchCheckResult(_m))
+	return &WatchCheckResultUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *WatchCheckResultClient) UpdateOneID(id uuid.UUID) *WatchCheckResultUpdateOne {
+	mutation := newWatchCheckResultMutation(c.config, OpUpdateOne, withWatchCheckResultID(id))
+	return &WatchCheckResultUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for WatchCheckResult.
+func (c *WatchCheckResultClient) Delete() *WatchCheckResultDelete {
+	mutation := newWatchCheckResultMutation(c.config, OpDelete)
+	return &WatchCheckResultDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *WatchCheckResultClient) DeleteOne(_m *WatchCheckResult) *WatchCheckResultDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *WatchCheckResultClient) DeleteOneID(id uuid.UUID) *WatchCheckResultDeleteOne {
+	builder := c.Delete().Where(watchcheckresult.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &WatchCheckResultDeleteOne{builder}
+}
+
+// Query returns a query builder for WatchCheckResult.
+func (c *WatchCheckResultClient) Query() *WatchCheckResultQuery {
+	return &WatchCheckResultQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeWatchCheckResult},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a WatchCheckResult entity by its id.
+func (c *WatchCheckResultClient) Get(ctx context.Context, id uuid.UUID) (*WatchCheckResult, error) {
+	return c.Query().Where(watchcheckresult.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *WatchCheckResultClient) GetX(ctx context.Context, id uuid.UUID) *WatchCheckResult {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a WatchCheckResult.
+func (c *WatchCheckResultClient) QueryTenant(_m *WatchCheckResult) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(watchcheckresult.Table, watchcheckresult.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, watchcheckresult.TenantTable, watchcheckresult.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.WatchCheckResult
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryWatch queries the watch edge of a WatchCheckResult.
+func (c *WatchCheckResultClient) QueryWatch(_m *WatchCheckResult) *WatchQuery {
+	query := (&WatchClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(watchcheckresult.Table, watchcheckresult.FieldID, id),
+			sqlgraph.To(watch.Table, watch.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, watchcheckresult.WatchTable, watchcheckresult.WatchColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Watch
+		step.Edge.Schema = schemaConfig.WatchCheckResult
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryProviderRead queries the provider_read edge of a WatchCheckResult.
+func (c *WatchCheckResultClient) QueryProviderRead(_m *WatchCheckResult) *ProviderReadQuery {
+	query := (&ProviderReadClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(watchcheckresult.Table, watchcheckresult.FieldID, id),
+			sqlgraph.To(providerread.Table, providerread.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, watchcheckresult.ProviderReadTable, watchcheckresult.ProviderReadColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.ProviderRead
+		step.Edge.Schema = schemaConfig.WatchCheckResult
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *WatchCheckResultClient) Hooks() []Hook {
+	hooks := c.hooks.WatchCheckResult
+	return append(hooks[:len(hooks):len(hooks)], watchcheckresult.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *WatchCheckResultClient) Interceptors() []Interceptor {
+	return c.inters.WatchCheckResult
+}
+
+func (c *WatchCheckResultClient) mutate(ctx context.Context, m *WatchCheckResultMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&WatchCheckResultCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&WatchCheckResultUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&WatchCheckResultUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&WatchCheckResultDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown WatchCheckResult mutation op: %q", m.Op())
+	}
+}
+
+// WatchFindingClient is a client for the WatchFinding schema.
+type WatchFindingClient struct {
+	config
+}
+
+// NewWatchFindingClient returns a client for the WatchFinding from the given config.
+func NewWatchFindingClient(c config) *WatchFindingClient {
+	return &WatchFindingClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `watchfinding.Hooks(f(g(h())))`.
+func (c *WatchFindingClient) Use(hooks ...Hook) {
+	c.hooks.WatchFinding = append(c.hooks.WatchFinding, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `watchfinding.Intercept(f(g(h())))`.
+func (c *WatchFindingClient) Intercept(interceptors ...Interceptor) {
+	c.inters.WatchFinding = append(c.inters.WatchFinding, interceptors...)
+}
+
+// Create returns a builder for creating a WatchFinding entity.
+func (c *WatchFindingClient) Create() *WatchFindingCreate {
+	mutation := newWatchFindingMutation(c.config, OpCreate)
+	return &WatchFindingCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of WatchFinding entities.
+func (c *WatchFindingClient) CreateBulk(builders ...*WatchFindingCreate) *WatchFindingCreateBulk {
+	return &WatchFindingCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *WatchFindingClient) MapCreateBulk(slice any, setFunc func(*WatchFindingCreate, int)) *WatchFindingCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &WatchFindingCreateBulk{err: fmt.Errorf("calling to WatchFindingClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*WatchFindingCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &WatchFindingCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for WatchFinding.
+func (c *WatchFindingClient) Update() *WatchFindingUpdate {
+	mutation := newWatchFindingMutation(c.config, OpUpdate)
+	return &WatchFindingUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *WatchFindingClient) UpdateOne(_m *WatchFinding) *WatchFindingUpdateOne {
+	mutation := newWatchFindingMutation(c.config, OpUpdateOne, withWatchFinding(_m))
+	return &WatchFindingUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *WatchFindingClient) UpdateOneID(id uuid.UUID) *WatchFindingUpdateOne {
+	mutation := newWatchFindingMutation(c.config, OpUpdateOne, withWatchFindingID(id))
+	return &WatchFindingUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for WatchFinding.
+func (c *WatchFindingClient) Delete() *WatchFindingDelete {
+	mutation := newWatchFindingMutation(c.config, OpDelete)
+	return &WatchFindingDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *WatchFindingClient) DeleteOne(_m *WatchFinding) *WatchFindingDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *WatchFindingClient) DeleteOneID(id uuid.UUID) *WatchFindingDeleteOne {
+	builder := c.Delete().Where(watchfinding.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &WatchFindingDeleteOne{builder}
+}
+
+// Query returns a query builder for WatchFinding.
+func (c *WatchFindingClient) Query() *WatchFindingQuery {
+	return &WatchFindingQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeWatchFinding},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a WatchFinding entity by its id.
+func (c *WatchFindingClient) Get(ctx context.Context, id uuid.UUID) (*WatchFinding, error) {
+	return c.Query().Where(watchfinding.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *WatchFindingClient) GetX(ctx context.Context, id uuid.UUID) *WatchFinding {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a WatchFinding.
+func (c *WatchFindingClient) QueryTenant(_m *WatchFinding) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(watchfinding.Table, watchfinding.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, watchfinding.TenantTable, watchfinding.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.WatchFinding
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryWatch queries the watch edge of a WatchFinding.
+func (c *WatchFindingClient) QueryWatch(_m *WatchFinding) *WatchQuery {
+	query := (&WatchClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(watchfinding.Table, watchfinding.FieldID, id),
+			sqlgraph.To(watch.Table, watch.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, true, watchfinding.WatchTable, watchfinding.WatchColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Watch
+		step.Edge.Schema = schemaConfig.WatchFinding
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryObservationScope queries the observation_scope edge of a WatchFinding.
+func (c *WatchFindingClient) QueryObservationScope(_m *WatchFinding) *ObservationScopeQuery {
+	query := (&ObservationScopeClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(watchfinding.Table, watchfinding.FieldID, id),
+			sqlgraph.To(observationscope.Table, observationscope.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, false, watchfinding.ObservationScopeTable, watchfinding.ObservationScopeColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.ObservationScope
+		step.Edge.Schema = schemaConfig.ObservationScope
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QuerySituationObservations queries the situation_observations edge of a WatchFinding.
+func (c *WatchFindingClient) QuerySituationObservations(_m *WatchFinding) *SituationObservationQuery {
+	query := (&SituationObservationClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(watchfinding.Table, watchfinding.FieldID, id),
+			sqlgraph.To(situationobservation.Table, situationobservation.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, watchfinding.SituationObservationsTable, watchfinding.SituationObservationsColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.SituationObservation
+		step.Edge.Schema = schemaConfig.SituationObservation
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *WatchFindingClient) Hooks() []Hook {
+	hooks := c.hooks.WatchFinding
+	return append(hooks[:len(hooks):len(hooks)], watchfinding.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *WatchFindingClient) Interceptors() []Interceptor {
+	return c.inters.WatchFinding
+}
+
+func (c *WatchFindingClient) mutate(ctx context.Context, m *WatchFindingMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&WatchFindingCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&WatchFindingUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&WatchFindingUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&WatchFindingDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown WatchFinding mutation op: %q", m.Op())
+	}
+}
+
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		AgentArtifact, AgentMessage, AgentProviderRead, AgentSession,
+		AgentAccessToken, AgentArtifact, AgentMessage, AgentSession,
 		AgentSessionBinding, AgentTurn, AlertDefinition, AlertEpisode, AlertFeedback,
-		AlertInstance, AlertInstanceEvent, ChangePoint, ChangePointInvolvement,
-		DiscussionComment, DiscussionThread, Document, DocumentAccess, Environment,
-		EnvironmentAlias, EnvironmentSegment, EventAnnotation, Incident,
+		AlertInstance, AlertInstanceEvent, AutoWatchDefinition, ChangeLink,
+		ChangePoint, ChangePointInvolvement, ChangeProposal, ChangeProposalRevision,
+		DeploymentChangeDetails, DiscussionComment, DiscussionThread, Document,
+		DocumentAccess, Environment, EnvironmentAlias, EnvironmentSegment,
+		EventAnnotation, HumanReport, Incident, IncidentChange, IncidentDebrief,
+		IncidentDebriefMessage, IncidentDebriefQuestion, IncidentDebriefSuggestion,
+		IncidentField, IncidentFieldOption, IncidentImpact, IncidentLink,
+		IncidentMilestone, IncidentRole, IncidentRoleAssignment, IncidentSeverity,
+		IncidentTag, IncidentType, Integration, IntegrationActivity,
+		IntegrationEventSyncCursor, IntegrationEventSyncRun,
+		IntegrationUserInstallState, Investigation, InvestigationEvidenceRevision,
+		InvestigationFinding, InvestigationFindingVersion,
+		InvestigationFindingVersionLink, InvestigationHypothesis,
+		InvestigationHypothesisVersion, InvestigationOutputReference,
+		InvestigationReport, InvestigationUserInput, KnowledgeEntity,
+		KnowledgeEntityLinkingAttribute, KnowledgeEvidence, KnowledgeProposal,
+		KnowledgeProposalDecision, KnowledgeRelationship, KnowledgeSubjectAlias,
+		LearningContradiction, LearningExtractionRun, MeetingSchedule, MeetingSession,
+		NormalizedEvent, NormalizedEventProjection, NormalizedEventProjectionEntity,
+		ObservationScope, ObservationScopeEntity, ObservationSource,
+		OncallHandoverTemplate, OncallRoster, OncallRosterMetrics, OncallSchedule,
+		OncallScheduleParticipant, OncallShift, OncallShiftHandover,
+		OncallShiftMetrics, OperationalLearning, OperationalLearningEvidence,
+		OperationalLearningSubject, Organization, OrganizationPreferences,
+		OutcomeVerification, Playbook, ProviderRead, Retrospective, Review, ReviewItem,
+		SequenceCounter, Situation, SituationAction, SituationJudgment,
+		SituationNotice, SituationObservation, SituationObservationGroup,
+		SystemAnalysis, SystemAnalysisEntity, SystemAnalysisEntry,
+		SystemAnalysisEntrySubject, SystemAnalysisRelationship, SystemHazard,
+		SystemHazardRiskAssessment, Task, Team, TeamMembership, Tenant, Ticket,
+		UnresolvedEnvironmentAlias, User, UserAuthSession, VideoConference, Watch,
+		WatchCheckResult, WatchFinding []ent.Hook
+	}
+	inters struct {
+		AgentAccessToken, AgentArtifact, AgentMessage, AgentSession,
+		AgentSessionBinding, AgentTurn, AlertDefinition, AlertEpisode, AlertFeedback,
+		AlertInstance, AlertInstanceEvent, AlertMetrics, AutoWatchDefinition,
+		ChangeLink, ChangePoint, ChangePointInvolvement, ChangeProposal,
+		ChangeProposalRevision, DeploymentChangeDetails, DiscussionComment,
+		DiscussionThread, Document, DocumentAccess, Environment, EnvironmentAlias,
+		EnvironmentSegment, EventAnnotation, HumanReport, Incident, IncidentChange,
 		IncidentDebrief, IncidentDebriefMessage, IncidentDebriefQuestion,
 		IncidentDebriefSuggestion, IncidentField, IncidentFieldOption, IncidentImpact,
 		IncidentLink, IncidentMilestone, IncidentRole, IncidentRoleAssignment,
@@ -22779,58 +27209,30 @@ type (
 		InvestigationReport, InvestigationUserInput, KnowledgeEntity,
 		KnowledgeEntityLinkingAttribute, KnowledgeEvidence, KnowledgeProposal,
 		KnowledgeProposalDecision, KnowledgeRelationship, KnowledgeSubjectAlias,
-		MeetingSchedule, MeetingSession, NormalizedEvent, NormalizedEventProjection,
-		NormalizedEventProjectionEntity, ObservationScope, ObservationScopeEntity,
-		ObservationSource, OncallHandoverTemplate, OncallRoster, OncallRosterMetrics,
-		OncallSchedule, OncallScheduleParticipant, OncallShift, OncallShiftHandover,
-		OncallShiftMetrics, Organization, OrganizationPreferences, Playbook,
-		Retrospective, Review, SequenceCounter, Situation, SituationAction,
-		SituationJudgment, SituationNotice, SituationObservation,
-		SituationObservationGroup, SystemAnalysis, SystemAnalysisEntity,
-		SystemAnalysisEntry, SystemAnalysisEntrySubject, SystemAnalysisRelationship,
-		SystemHazard, SystemHazardRiskAssessment, Task, Team, TeamMembership, Tenant,
-		Ticket, UnresolvedEnvironmentAlias, User, UserAuthSession,
-		VideoConference []ent.Hook
-	}
-	inters struct {
-		AgentArtifact, AgentMessage, AgentProviderRead, AgentSession,
-		AgentSessionBinding, AgentTurn, AlertDefinition, AlertEpisode, AlertFeedback,
-		AlertInstance, AlertInstanceEvent, AlertMetrics, ChangePoint,
-		ChangePointInvolvement, DiscussionComment, DiscussionThread, Document,
-		DocumentAccess, Environment, EnvironmentAlias, EnvironmentSegment,
-		EventAnnotation, Incident, IncidentDebrief, IncidentDebriefMessage,
-		IncidentDebriefQuestion, IncidentDebriefSuggestion, IncidentField,
-		IncidentFieldOption, IncidentImpact, IncidentLink, IncidentMilestone,
-		IncidentRole, IncidentRoleAssignment, IncidentSeverity, IncidentTag,
-		IncidentType, Integration, IntegrationActivity, IntegrationEventSyncCursor,
-		IntegrationEventSyncRun, IntegrationUserInstallState, Investigation,
-		InvestigationEvidenceRevision, InvestigationFinding,
-		InvestigationFindingVersion, InvestigationFindingVersionLink,
-		InvestigationHypothesis, InvestigationHypothesisVersion,
-		InvestigationOutputReference, InvestigationReport, InvestigationUserInput,
-		KnowledgeEntity, KnowledgeEntityLinkingAttribute, KnowledgeEvidence,
-		KnowledgeProposal, KnowledgeProposalDecision, KnowledgeRelationship,
-		KnowledgeSubjectAlias, MeetingSchedule, MeetingSession, NormalizedEvent,
-		NormalizedEventProjection, NormalizedEventProjectionEntity, ObservationScope,
-		ObservationScopeEntity, ObservationSource, OncallHandoverTemplate,
-		OncallRoster, OncallRosterMetrics, OncallSchedule, OncallScheduleParticipant,
-		OncallShift, OncallShiftHandover, OncallShiftMetrics, Organization,
-		OrganizationPreferences, Playbook, Retrospective, Review, SequenceCounter,
-		Situation, SituationAction, SituationJudgment, SituationNotice,
-		SituationObservation, SituationObservationGroup, SystemAnalysis,
-		SystemAnalysisEntity, SystemAnalysisEntry, SystemAnalysisEntrySubject,
-		SystemAnalysisRelationship, SystemHazard, SystemHazardRiskAssessment, Task,
-		Team, TeamMembership, Tenant, Ticket, UnresolvedEnvironmentAlias, User,
-		UserAuthSession, VideoConference []ent.Interceptor
+		LearningContradiction, LearningExtractionRun, MeetingSchedule, MeetingSession,
+		NormalizedEvent, NormalizedEventProjection, NormalizedEventProjectionEntity,
+		ObservationScope, ObservationScopeEntity, ObservationSource,
+		OncallHandoverTemplate, OncallRoster, OncallRosterMetrics, OncallSchedule,
+		OncallScheduleParticipant, OncallShift, OncallShiftHandover,
+		OncallShiftMetrics, OperationalLearning, OperationalLearningEvidence,
+		OperationalLearningSubject, Organization, OrganizationPreferences,
+		OutcomeVerification, Playbook, ProviderRead, Retrospective, Review, ReviewItem,
+		SequenceCounter, Situation, SituationAction, SituationJudgment,
+		SituationNotice, SituationObservation, SituationObservationGroup,
+		SystemAnalysis, SystemAnalysisEntity, SystemAnalysisEntry,
+		SystemAnalysisEntrySubject, SystemAnalysisRelationship, SystemHazard,
+		SystemHazardRiskAssessment, Task, Team, TeamMembership, Tenant, Ticket,
+		UnresolvedEnvironmentAlias, User, UserAuthSession, VideoConference, Watch,
+		WatchCheckResult, WatchFinding []ent.Interceptor
 	}
 )
 
 var (
 	// DefaultSchemaConfig represents the default schema names for all tables as defined in ent/schema.
 	DefaultSchemaConfig = SchemaConfig{
+		AgentAccessToken:                      tableSchemas[0],
 		AgentArtifact:                         tableSchemas[0],
 		AgentMessage:                          tableSchemas[0],
-		AgentProviderRead:                     tableSchemas[0],
 		AgentSession:                          tableSchemas[0],
 		AgentSessionBinding:                   tableSchemas[0],
 		AgentTurn:                             tableSchemas[0],
@@ -22840,8 +27242,13 @@ var (
 		AlertInstance:                         tableSchemas[0],
 		AlertInstanceEvent:                    tableSchemas[0],
 		AlertMetrics:                          tableSchemas[0],
+		AutoWatchDefinition:                   tableSchemas[0],
+		ChangeLink:                            tableSchemas[0],
 		ChangePoint:                           tableSchemas[0],
 		ChangePointInvolvement:                tableSchemas[0],
+		ChangeProposal:                        tableSchemas[0],
+		ChangeProposalRevision:                tableSchemas[0],
+		DeploymentChangeDetails:               tableSchemas[0],
 		DiscussionComment:                     tableSchemas[0],
 		DiscussionThread:                      tableSchemas[0],
 		Document:                              tableSchemas[0],
@@ -22850,10 +27257,12 @@ var (
 		EnvironmentAlias:                      tableSchemas[0],
 		EnvironmentSegment:                    tableSchemas[0],
 		EventAnnotation:                       tableSchemas[0],
+		HumanReport:                           tableSchemas[0],
 		Incident:                              tableSchemas[0],
 		IncidentSituations:                    tableSchemas[0],
 		IncidentFieldSelections:               tableSchemas[0],
 		IncidentTagAssignments:                tableSchemas[0],
+		IncidentChange:                        tableSchemas[0],
 		IncidentDebrief:                       tableSchemas[0],
 		IncidentDebriefMessage:                tableSchemas[0],
 		IncidentDebriefQuestion:               tableSchemas[0],
@@ -22895,6 +27304,8 @@ var (
 		KnowledgeProposalDecision:                 tableSchemas[0],
 		KnowledgeRelationship:                     tableSchemas[0],
 		KnowledgeSubjectAlias:                     tableSchemas[0],
+		LearningContradiction:                     tableSchemas[0],
+		LearningExtractionRun:                     tableSchemas[0],
 		MeetingSchedule:                           tableSchemas[0],
 		MeetingScheduleOwningTeam:                 tableSchemas[0],
 		MeetingSession:                            tableSchemas[0],
@@ -22913,12 +27324,18 @@ var (
 		OncallShiftHandover:                       tableSchemas[0],
 		OncallShiftHandoverPinnedAnnotations:      tableSchemas[0],
 		OncallShiftMetrics:                        tableSchemas[0],
+		OperationalLearning:                       tableSchemas[0],
+		OperationalLearningEvidence:               tableSchemas[0],
+		OperationalLearningSubject:                tableSchemas[0],
 		Organization:                              tableSchemas[0],
 		OrganizationPreferences:                   tableSchemas[0],
+		OutcomeVerification:                       tableSchemas[0],
 		Playbook:                                  tableSchemas[0],
 		PlaybookAlertDefinitions:                  tableSchemas[0],
+		ProviderRead:                              tableSchemas[0],
 		Retrospective:                             tableSchemas[0],
 		Review:                                    tableSchemas[0],
+		ReviewItem:                                tableSchemas[0],
 		SequenceCounter:                           tableSchemas[0],
 		Situation:                                 tableSchemas[0],
 		SituationAction:                           tableSchemas[0],
@@ -22945,6 +27362,9 @@ var (
 		UserWatchedOncallRosters:                  tableSchemas[0],
 		UserAuthSession:                           tableSchemas[0],
 		VideoConference:                           tableSchemas[0],
+		Watch:                                     tableSchemas[0],
+		WatchCheckResult:                          tableSchemas[0],
+		WatchFinding:                              tableSchemas[0],
 	}
 	tableSchemas = [...]string{"rezible"}
 )

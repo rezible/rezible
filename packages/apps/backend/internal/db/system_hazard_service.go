@@ -131,10 +131,12 @@ func (s *SystemHazardService) AddSystemHazardRiskAssessment(ctx context.Context,
 			Order(shra.ByRevision(sql.OrderDesc()))
 		latest, latestErr := lookupByRevision.First(ctx)
 		nextRevision := 1
-		if latestErr == nil {
+		if latestErr != nil {
+			if !ent.IsNotFound(latestErr) {
+				return nil, fmt.Errorf("get latest system hazard risk assessment: %w", latestErr)
+			}
+		} else {
 			nextRevision = latest.Revision + 1
-		} else if !ent.IsNotFound(latestErr) {
-			return nil, fmt.Errorf("get latest system hazard risk assessment: %w", latestErr)
 		}
 
 		createAssessment := tx.SystemHazardRiskAssessment.Create().

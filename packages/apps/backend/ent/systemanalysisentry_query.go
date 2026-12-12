@@ -15,6 +15,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
+	"github.com/rezible/rezible/ent/changepoint"
 	"github.com/rezible/rezible/ent/internal"
 	"github.com/rezible/rezible/ent/predicate"
 	"github.com/rezible/rezible/ent/review"
@@ -39,6 +40,7 @@ type SystemAnalysisEntryQuery struct {
 	withSubjects    *SystemAnalysisEntrySubjectQuery
 	withOriginTasks *TaskQuery
 	withReviews     *ReviewQuery
+	withChangePoint *ChangePointQuery
 	modifiers       []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
@@ -220,6 +222,31 @@ func (_q *SystemAnalysisEntryQuery) QueryReviews() *ReviewQuery {
 		schemaConfig := _q.schemaConfig
 		step.To.Schema = schemaConfig.Review
 		step.Edge.Schema = schemaConfig.Review
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryChangePoint chains the current query on the "change_point" edge.
+func (_q *SystemAnalysisEntryQuery) QueryChangePoint() *ChangePointQuery {
+	query := (&ChangePointClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(systemanalysisentry.Table, systemanalysisentry.FieldID, selector),
+			sqlgraph.To(changepoint.Table, changepoint.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, systemanalysisentry.ChangePointTable, systemanalysisentry.ChangePointColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.ChangePoint
+		step.Edge.Schema = schemaConfig.SystemAnalysisEntry
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
 	}
@@ -424,6 +451,7 @@ func (_q *SystemAnalysisEntryQuery) Clone() *SystemAnalysisEntryQuery {
 		withSubjects:    _q.withSubjects.Clone(),
 		withOriginTasks: _q.withOriginTasks.Clone(),
 		withReviews:     _q.withReviews.Clone(),
+		withChangePoint: _q.withChangePoint.Clone(),
 		// clone intermediate query.
 		sql:       _q.sql.Clone(),
 		path:      _q.path,
@@ -494,6 +522,17 @@ func (_q *SystemAnalysisEntryQuery) WithReviews(opts ...func(*ReviewQuery)) *Sys
 		opt(query)
 	}
 	_q.withReviews = query
+	return _q
+}
+
+// WithChangePoint tells the query-builder to eager-load the nodes that are connected to
+// the "change_point" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *SystemAnalysisEntryQuery) WithChangePoint(opts ...func(*ChangePointQuery)) *SystemAnalysisEntryQuery {
+	query := (&ChangePointClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withChangePoint = query
 	return _q
 }
 
@@ -581,13 +620,14 @@ func (_q *SystemAnalysisEntryQuery) sqlAll(ctx context.Context, hooks ...queryHo
 	var (
 		nodes       = []*SystemAnalysisEntry{}
 		_spec       = _q.querySpec()
-		loadedTypes = [6]bool{
+		loadedTypes = [7]bool{
 			_q.withTenant != nil,
 			_q.withAnalysis != nil,
 			_q.withAuthor != nil,
 			_q.withSubjects != nil,
 			_q.withOriginTasks != nil,
 			_q.withReviews != nil,
+			_q.withChangePoint != nil,
 		}
 	)
 	_spec.ScanValues = func(columns []string) ([]any, error) {
@@ -651,6 +691,12 @@ func (_q *SystemAnalysisEntryQuery) sqlAll(ctx context.Context, hooks ...queryHo
 		if err := _q.loadReviews(ctx, query, nodes,
 			func(n *SystemAnalysisEntry) { n.Edges.Reviews = []*Review{} },
 			func(n *SystemAnalysisEntry, e *Review) { n.Edges.Reviews = append(n.Edges.Reviews, e) }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withChangePoint; query != nil {
+		if err := _q.loadChangePoint(ctx, query, nodes, nil,
+			func(n *SystemAnalysisEntry, e *ChangePoint) { n.Edges.ChangePoint = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -843,6 +889,38 @@ func (_q *SystemAnalysisEntryQuery) loadReviews(ctx context.Context, query *Revi
 	}
 	return nil
 }
+func (_q *SystemAnalysisEntryQuery) loadChangePoint(ctx context.Context, query *ChangePointQuery, nodes []*SystemAnalysisEntry, init func(*SystemAnalysisEntry), assign func(*SystemAnalysisEntry, *ChangePoint)) error {
+	ids := make([]uuid.UUID, 0, len(nodes))
+	nodeids := make(map[uuid.UUID][]*SystemAnalysisEntry)
+	for i := range nodes {
+		if nodes[i].ChangePointID == nil {
+			continue
+		}
+		fk := *nodes[i].ChangePointID
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(changepoint.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "change_point_id" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
 
 func (_q *SystemAnalysisEntryQuery) sqlCount(ctx context.Context) (int, error) {
 	_spec := _q.querySpec()
@@ -882,6 +960,9 @@ func (_q *SystemAnalysisEntryQuery) querySpec() *sqlgraph.QuerySpec {
 		}
 		if _q.withAuthor != nil {
 			_spec.Node.AddColumnOnce(systemanalysisentry.FieldAuthorID)
+		}
+		if _q.withChangePoint != nil {
+			_spec.Node.AddColumnOnce(systemanalysisentry.FieldChangePointID)
 		}
 	}
 	if ps := _q.predicates; len(ps) > 0 {

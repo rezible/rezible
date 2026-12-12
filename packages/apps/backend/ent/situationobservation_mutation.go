@@ -35,6 +35,10 @@ type SituationObservationMutation struct {
 	clearedobservation_group  bool
 	alert_episode             *uuid.UUID
 	clearedalert_episode      bool
+	watch_finding             *uuid.UUID
+	clearedwatch_finding      bool
+	human_report              *uuid.UUID
+	clearedhuman_report       bool
 	observation_source        *uuid.UUID
 	clearedobservation_source bool
 	done                      bool
@@ -314,6 +318,104 @@ func (m *SituationObservationMutation) AlertEpisodeIDCleared() bool {
 func (m *SituationObservationMutation) ResetAlertEpisodeID() {
 	m.alert_episode = nil
 	delete(m.clearedFields, situationobservation.FieldAlertEpisodeID)
+}
+
+// SetWatchFindingID sets the "watch_finding_id" field.
+func (m *SituationObservationMutation) SetWatchFindingID(u uuid.UUID) {
+	m.watch_finding = &u
+}
+
+// WatchFindingID returns the value of the "watch_finding_id" field in the mutation.
+func (m *SituationObservationMutation) WatchFindingID() (r uuid.UUID, exists bool) {
+	v := m.watch_finding
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldWatchFindingID returns the old "watch_finding_id" field's value of the SituationObservation entity.
+// If the SituationObservation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SituationObservationMutation) OldWatchFindingID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldWatchFindingID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldWatchFindingID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldWatchFindingID: %w", err)
+	}
+	return oldValue.WatchFindingID, nil
+}
+
+// ClearWatchFindingID clears the value of the "watch_finding_id" field.
+func (m *SituationObservationMutation) ClearWatchFindingID() {
+	m.watch_finding = nil
+	m.clearedFields[situationobservation.FieldWatchFindingID] = struct{}{}
+}
+
+// WatchFindingIDCleared returns if the "watch_finding_id" field was cleared in this mutation.
+func (m *SituationObservationMutation) WatchFindingIDCleared() bool {
+	_, ok := m.clearedFields[situationobservation.FieldWatchFindingID]
+	return ok
+}
+
+// ResetWatchFindingID resets all changes to the "watch_finding_id" field.
+func (m *SituationObservationMutation) ResetWatchFindingID() {
+	m.watch_finding = nil
+	delete(m.clearedFields, situationobservation.FieldWatchFindingID)
+}
+
+// SetHumanReportID sets the "human_report_id" field.
+func (m *SituationObservationMutation) SetHumanReportID(u uuid.UUID) {
+	m.human_report = &u
+}
+
+// HumanReportID returns the value of the "human_report_id" field in the mutation.
+func (m *SituationObservationMutation) HumanReportID() (r uuid.UUID, exists bool) {
+	v := m.human_report
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldHumanReportID returns the old "human_report_id" field's value of the SituationObservation entity.
+// If the SituationObservation object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SituationObservationMutation) OldHumanReportID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldHumanReportID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldHumanReportID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldHumanReportID: %w", err)
+	}
+	return oldValue.HumanReportID, nil
+}
+
+// ClearHumanReportID clears the value of the "human_report_id" field.
+func (m *SituationObservationMutation) ClearHumanReportID() {
+	m.human_report = nil
+	m.clearedFields[situationobservation.FieldHumanReportID] = struct{}{}
+}
+
+// HumanReportIDCleared returns if the "human_report_id" field was cleared in this mutation.
+func (m *SituationObservationMutation) HumanReportIDCleared() bool {
+	_, ok := m.clearedFields[situationobservation.FieldHumanReportID]
+	return ok
+}
+
+// ResetHumanReportID resets all changes to the "human_report_id" field.
+func (m *SituationObservationMutation) ResetHumanReportID() {
+	m.human_report = nil
+	delete(m.clearedFields, situationobservation.FieldHumanReportID)
 }
 
 // SetObservationSourceID sets the "observation_source_id" field.
@@ -614,6 +716,60 @@ func (m *SituationObservationMutation) ResetAlertEpisode() {
 	m.clearedalert_episode = false
 }
 
+// ClearWatchFinding clears the "watch_finding" edge to the WatchFinding entity.
+func (m *SituationObservationMutation) ClearWatchFinding() {
+	m.clearedwatch_finding = true
+	m.clearedFields[situationobservation.FieldWatchFindingID] = struct{}{}
+}
+
+// WatchFindingCleared reports if the "watch_finding" edge to the WatchFinding entity was cleared.
+func (m *SituationObservationMutation) WatchFindingCleared() bool {
+	return m.WatchFindingIDCleared() || m.clearedwatch_finding
+}
+
+// WatchFindingIDs returns the "watch_finding" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// WatchFindingID instead. It exists only for internal usage by the builders.
+func (m *SituationObservationMutation) WatchFindingIDs() (ids []uuid.UUID) {
+	if id := m.watch_finding; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetWatchFinding resets all changes to the "watch_finding" edge.
+func (m *SituationObservationMutation) ResetWatchFinding() {
+	m.watch_finding = nil
+	m.clearedwatch_finding = false
+}
+
+// ClearHumanReport clears the "human_report" edge to the HumanReport entity.
+func (m *SituationObservationMutation) ClearHumanReport() {
+	m.clearedhuman_report = true
+	m.clearedFields[situationobservation.FieldHumanReportID] = struct{}{}
+}
+
+// HumanReportCleared reports if the "human_report" edge to the HumanReport entity was cleared.
+func (m *SituationObservationMutation) HumanReportCleared() bool {
+	return m.HumanReportIDCleared() || m.clearedhuman_report
+}
+
+// HumanReportIDs returns the "human_report" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// HumanReportID instead. It exists only for internal usage by the builders.
+func (m *SituationObservationMutation) HumanReportIDs() (ids []uuid.UUID) {
+	if id := m.human_report; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetHumanReport resets all changes to the "human_report" edge.
+func (m *SituationObservationMutation) ResetHumanReport() {
+	m.human_report = nil
+	m.clearedhuman_report = false
+}
+
 // ClearObservationSource clears the "observation_source" edge to the ObservationSource entity.
 func (m *SituationObservationMutation) ClearObservationSource() {
 	m.clearedobservation_source = true
@@ -675,7 +831,7 @@ func (m *SituationObservationMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *SituationObservationMutation) Fields() []string {
-	fields := make([]string, 0, 8)
+	fields := make([]string, 0, 10)
 	if m.tenant != nil {
 		fields = append(fields, situationobservation.FieldTenantID)
 	}
@@ -687,6 +843,12 @@ func (m *SituationObservationMutation) Fields() []string {
 	}
 	if m.alert_episode != nil {
 		fields = append(fields, situationobservation.FieldAlertEpisodeID)
+	}
+	if m.watch_finding != nil {
+		fields = append(fields, situationobservation.FieldWatchFindingID)
+	}
+	if m.human_report != nil {
+		fields = append(fields, situationobservation.FieldHumanReportID)
 	}
 	if m.observation_source != nil {
 		fields = append(fields, situationobservation.FieldObservationSourceID)
@@ -716,6 +878,10 @@ func (m *SituationObservationMutation) Field(name string) (ent.Value, bool) {
 		return m.ObservationGroupID()
 	case situationobservation.FieldAlertEpisodeID:
 		return m.AlertEpisodeID()
+	case situationobservation.FieldWatchFindingID:
+		return m.WatchFindingID()
+	case situationobservation.FieldHumanReportID:
+		return m.HumanReportID()
 	case situationobservation.FieldObservationSourceID:
 		return m.ObservationSourceID()
 	case situationobservation.FieldAttachedAt:
@@ -741,6 +907,10 @@ func (m *SituationObservationMutation) OldField(ctx context.Context, name string
 		return m.OldObservationGroupID(ctx)
 	case situationobservation.FieldAlertEpisodeID:
 		return m.OldAlertEpisodeID(ctx)
+	case situationobservation.FieldWatchFindingID:
+		return m.OldWatchFindingID(ctx)
+	case situationobservation.FieldHumanReportID:
+		return m.OldHumanReportID(ctx)
 	case situationobservation.FieldObservationSourceID:
 		return m.OldObservationSourceID(ctx)
 	case situationobservation.FieldAttachedAt:
@@ -785,6 +955,20 @@ func (m *SituationObservationMutation) SetField(name string, value ent.Value) er
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetAlertEpisodeID(v)
+		return nil
+	case situationobservation.FieldWatchFindingID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetWatchFindingID(v)
+		return nil
+	case situationobservation.FieldHumanReportID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetHumanReportID(v)
 		return nil
 	case situationobservation.FieldObservationSourceID:
 		v, ok := value.(uuid.UUID)
@@ -865,6 +1049,12 @@ func (m *SituationObservationMutation) ClearedFields() []string {
 	if m.FieldCleared(situationobservation.FieldAlertEpisodeID) {
 		fields = append(fields, situationobservation.FieldAlertEpisodeID)
 	}
+	if m.FieldCleared(situationobservation.FieldWatchFindingID) {
+		fields = append(fields, situationobservation.FieldWatchFindingID)
+	}
+	if m.FieldCleared(situationobservation.FieldHumanReportID) {
+		fields = append(fields, situationobservation.FieldHumanReportID)
+	}
 	if m.FieldCleared(situationobservation.FieldObservationSourceID) {
 		fields = append(fields, situationobservation.FieldObservationSourceID)
 	}
@@ -890,6 +1080,12 @@ func (m *SituationObservationMutation) ClearField(name string) error {
 		return nil
 	case situationobservation.FieldAlertEpisodeID:
 		m.ClearAlertEpisodeID()
+		return nil
+	case situationobservation.FieldWatchFindingID:
+		m.ClearWatchFindingID()
+		return nil
+	case situationobservation.FieldHumanReportID:
+		m.ClearHumanReportID()
 		return nil
 	case situationobservation.FieldObservationSourceID:
 		m.ClearObservationSourceID()
@@ -917,6 +1113,12 @@ func (m *SituationObservationMutation) ResetField(name string) error {
 	case situationobservation.FieldAlertEpisodeID:
 		m.ResetAlertEpisodeID()
 		return nil
+	case situationobservation.FieldWatchFindingID:
+		m.ResetWatchFindingID()
+		return nil
+	case situationobservation.FieldHumanReportID:
+		m.ResetHumanReportID()
+		return nil
 	case situationobservation.FieldObservationSourceID:
 		m.ResetObservationSourceID()
 		return nil
@@ -935,7 +1137,7 @@ func (m *SituationObservationMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *SituationObservationMutation) AddedEdges() []string {
-	edges := make([]string, 0, 5)
+	edges := make([]string, 0, 7)
 	if m.tenant != nil {
 		edges = append(edges, situationobservation.EdgeTenant)
 	}
@@ -947,6 +1149,12 @@ func (m *SituationObservationMutation) AddedEdges() []string {
 	}
 	if m.alert_episode != nil {
 		edges = append(edges, situationobservation.EdgeAlertEpisode)
+	}
+	if m.watch_finding != nil {
+		edges = append(edges, situationobservation.EdgeWatchFinding)
+	}
+	if m.human_report != nil {
+		edges = append(edges, situationobservation.EdgeHumanReport)
 	}
 	if m.observation_source != nil {
 		edges = append(edges, situationobservation.EdgeObservationSource)
@@ -974,6 +1182,14 @@ func (m *SituationObservationMutation) AddedIDs(name string) []ent.Value {
 		if id := m.alert_episode; id != nil {
 			return []ent.Value{*id}
 		}
+	case situationobservation.EdgeWatchFinding:
+		if id := m.watch_finding; id != nil {
+			return []ent.Value{*id}
+		}
+	case situationobservation.EdgeHumanReport:
+		if id := m.human_report; id != nil {
+			return []ent.Value{*id}
+		}
 	case situationobservation.EdgeObservationSource:
 		if id := m.observation_source; id != nil {
 			return []ent.Value{*id}
@@ -984,7 +1200,7 @@ func (m *SituationObservationMutation) AddedIDs(name string) []ent.Value {
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *SituationObservationMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 5)
+	edges := make([]string, 0, 7)
 	return edges
 }
 
@@ -996,7 +1212,7 @@ func (m *SituationObservationMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *SituationObservationMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 5)
+	edges := make([]string, 0, 7)
 	if m.clearedtenant {
 		edges = append(edges, situationobservation.EdgeTenant)
 	}
@@ -1008,6 +1224,12 @@ func (m *SituationObservationMutation) ClearedEdges() []string {
 	}
 	if m.clearedalert_episode {
 		edges = append(edges, situationobservation.EdgeAlertEpisode)
+	}
+	if m.clearedwatch_finding {
+		edges = append(edges, situationobservation.EdgeWatchFinding)
+	}
+	if m.clearedhuman_report {
+		edges = append(edges, situationobservation.EdgeHumanReport)
 	}
 	if m.clearedobservation_source {
 		edges = append(edges, situationobservation.EdgeObservationSource)
@@ -1027,6 +1249,10 @@ func (m *SituationObservationMutation) EdgeCleared(name string) bool {
 		return m.clearedobservation_group
 	case situationobservation.EdgeAlertEpisode:
 		return m.clearedalert_episode
+	case situationobservation.EdgeWatchFinding:
+		return m.clearedwatch_finding
+	case situationobservation.EdgeHumanReport:
+		return m.clearedhuman_report
 	case situationobservation.EdgeObservationSource:
 		return m.clearedobservation_source
 	}
@@ -1048,6 +1274,12 @@ func (m *SituationObservationMutation) ClearEdge(name string) error {
 		return nil
 	case situationobservation.EdgeAlertEpisode:
 		m.ClearAlertEpisode()
+		return nil
+	case situationobservation.EdgeWatchFinding:
+		m.ClearWatchFinding()
+		return nil
+	case situationobservation.EdgeHumanReport:
+		m.ClearHumanReport()
 		return nil
 	case situationobservation.EdgeObservationSource:
 		m.ClearObservationSource()
@@ -1071,6 +1303,12 @@ func (m *SituationObservationMutation) ResetEdge(name string) error {
 		return nil
 	case situationobservation.EdgeAlertEpisode:
 		m.ResetAlertEpisode()
+		return nil
+	case situationobservation.EdgeWatchFinding:
+		m.ResetWatchFinding()
+		return nil
+	case situationobservation.EdgeHumanReport:
+		m.ResetHumanReport()
 		return nil
 	case situationobservation.EdgeObservationSource:
 		m.ResetObservationSource()

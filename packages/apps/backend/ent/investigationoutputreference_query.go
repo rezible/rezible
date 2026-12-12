@@ -14,31 +14,33 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
-	"github.com/rezible/rezible/ent/agentproviderread"
 	"github.com/rezible/rezible/ent/internal"
 	"github.com/rezible/rezible/ent/investigationfindingversion"
 	"github.com/rezible/rezible/ent/investigationhypothesisversion"
 	"github.com/rezible/rezible/ent/investigationoutputreference"
 	"github.com/rezible/rezible/ent/investigationreport"
 	"github.com/rezible/rezible/ent/knowledgeevidence"
+	"github.com/rezible/rezible/ent/operationallearning"
 	"github.com/rezible/rezible/ent/predicate"
+	"github.com/rezible/rezible/ent/providerread"
 	"github.com/rezible/rezible/ent/tenant"
 )
 
 // InvestigationOutputReferenceQuery is the builder for querying InvestigationOutputReference entities.
 type InvestigationOutputReferenceQuery struct {
 	config
-	ctx                   *QueryContext
-	order                 []investigationoutputreference.OrderOption
-	inters                []Interceptor
-	predicates            []predicate.InvestigationOutputReference
-	withTenant            *TenantQuery
-	withReport            *InvestigationReportQuery
-	withFindingVersion    *InvestigationFindingVersionQuery
-	withHypothesisVersion *InvestigationHypothesisVersionQuery
-	withKnowledgeEvidence *KnowledgeEvidenceQuery
-	withProviderRead      *AgentProviderReadQuery
-	modifiers             []func(*sql.Selector)
+	ctx                     *QueryContext
+	order                   []investigationoutputreference.OrderOption
+	inters                  []Interceptor
+	predicates              []predicate.InvestigationOutputReference
+	withTenant              *TenantQuery
+	withReport              *InvestigationReportQuery
+	withFindingVersion      *InvestigationFindingVersionQuery
+	withHypothesisVersion   *InvestigationHypothesisVersionQuery
+	withKnowledgeEvidence   *KnowledgeEvidenceQuery
+	withProviderRead        *ProviderReadQuery
+	withOperationalLearning *OperationalLearningQuery
+	modifiers               []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
 	path func(context.Context) (*sql.Selector, error)
@@ -201,8 +203,8 @@ func (_q *InvestigationOutputReferenceQuery) QueryKnowledgeEvidence() *Knowledge
 }
 
 // QueryProviderRead chains the current query on the "provider_read" edge.
-func (_q *InvestigationOutputReferenceQuery) QueryProviderRead() *AgentProviderReadQuery {
-	query := (&AgentProviderReadClient{config: _q.config}).Query()
+func (_q *InvestigationOutputReferenceQuery) QueryProviderRead() *ProviderReadQuery {
+	query := (&ProviderReadClient{config: _q.config}).Query()
 	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
 		if err := _q.prepareQuery(ctx); err != nil {
 			return nil, err
@@ -213,11 +215,36 @@ func (_q *InvestigationOutputReferenceQuery) QueryProviderRead() *AgentProviderR
 		}
 		step := sqlgraph.NewStep(
 			sqlgraph.From(investigationoutputreference.Table, investigationoutputreference.FieldID, selector),
-			sqlgraph.To(agentproviderread.Table, agentproviderread.FieldID),
+			sqlgraph.To(providerread.Table, providerread.FieldID),
 			sqlgraph.Edge(sqlgraph.M2O, false, investigationoutputreference.ProviderReadTable, investigationoutputreference.ProviderReadColumn),
 		)
 		schemaConfig := _q.schemaConfig
-		step.To.Schema = schemaConfig.AgentProviderRead
+		step.To.Schema = schemaConfig.ProviderRead
+		step.Edge.Schema = schemaConfig.InvestigationOutputReference
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryOperationalLearning chains the current query on the "operational_learning" edge.
+func (_q *InvestigationOutputReferenceQuery) QueryOperationalLearning() *OperationalLearningQuery {
+	query := (&OperationalLearningClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(investigationoutputreference.Table, investigationoutputreference.FieldID, selector),
+			sqlgraph.To(operationallearning.Table, operationallearning.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, investigationoutputreference.OperationalLearningTable, investigationoutputreference.OperationalLearningColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.OperationalLearning
 		step.Edge.Schema = schemaConfig.InvestigationOutputReference
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -412,17 +439,18 @@ func (_q *InvestigationOutputReferenceQuery) Clone() *InvestigationOutputReferen
 		return nil
 	}
 	return &InvestigationOutputReferenceQuery{
-		config:                _q.config,
-		ctx:                   _q.ctx.Clone(),
-		order:                 append([]investigationoutputreference.OrderOption{}, _q.order...),
-		inters:                append([]Interceptor{}, _q.inters...),
-		predicates:            append([]predicate.InvestigationOutputReference{}, _q.predicates...),
-		withTenant:            _q.withTenant.Clone(),
-		withReport:            _q.withReport.Clone(),
-		withFindingVersion:    _q.withFindingVersion.Clone(),
-		withHypothesisVersion: _q.withHypothesisVersion.Clone(),
-		withKnowledgeEvidence: _q.withKnowledgeEvidence.Clone(),
-		withProviderRead:      _q.withProviderRead.Clone(),
+		config:                  _q.config,
+		ctx:                     _q.ctx.Clone(),
+		order:                   append([]investigationoutputreference.OrderOption{}, _q.order...),
+		inters:                  append([]Interceptor{}, _q.inters...),
+		predicates:              append([]predicate.InvestigationOutputReference{}, _q.predicates...),
+		withTenant:              _q.withTenant.Clone(),
+		withReport:              _q.withReport.Clone(),
+		withFindingVersion:      _q.withFindingVersion.Clone(),
+		withHypothesisVersion:   _q.withHypothesisVersion.Clone(),
+		withKnowledgeEvidence:   _q.withKnowledgeEvidence.Clone(),
+		withProviderRead:        _q.withProviderRead.Clone(),
+		withOperationalLearning: _q.withOperationalLearning.Clone(),
 		// clone intermediate query.
 		sql:       _q.sql.Clone(),
 		path:      _q.path,
@@ -487,12 +515,23 @@ func (_q *InvestigationOutputReferenceQuery) WithKnowledgeEvidence(opts ...func(
 
 // WithProviderRead tells the query-builder to eager-load the nodes that are connected to
 // the "provider_read" edge. The optional arguments are used to configure the query builder of the edge.
-func (_q *InvestigationOutputReferenceQuery) WithProviderRead(opts ...func(*AgentProviderReadQuery)) *InvestigationOutputReferenceQuery {
-	query := (&AgentProviderReadClient{config: _q.config}).Query()
+func (_q *InvestigationOutputReferenceQuery) WithProviderRead(opts ...func(*ProviderReadQuery)) *InvestigationOutputReferenceQuery {
+	query := (&ProviderReadClient{config: _q.config}).Query()
 	for _, opt := range opts {
 		opt(query)
 	}
 	_q.withProviderRead = query
+	return _q
+}
+
+// WithOperationalLearning tells the query-builder to eager-load the nodes that are connected to
+// the "operational_learning" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *InvestigationOutputReferenceQuery) WithOperationalLearning(opts ...func(*OperationalLearningQuery)) *InvestigationOutputReferenceQuery {
+	query := (&OperationalLearningClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withOperationalLearning = query
 	return _q
 }
 
@@ -580,13 +619,14 @@ func (_q *InvestigationOutputReferenceQuery) sqlAll(ctx context.Context, hooks .
 	var (
 		nodes       = []*InvestigationOutputReference{}
 		_spec       = _q.querySpec()
-		loadedTypes = [6]bool{
+		loadedTypes = [7]bool{
 			_q.withTenant != nil,
 			_q.withReport != nil,
 			_q.withFindingVersion != nil,
 			_q.withHypothesisVersion != nil,
 			_q.withKnowledgeEvidence != nil,
 			_q.withProviderRead != nil,
+			_q.withOperationalLearning != nil,
 		}
 	)
 	_spec.ScanValues = func(columns []string) ([]any, error) {
@@ -646,7 +686,13 @@ func (_q *InvestigationOutputReferenceQuery) sqlAll(ctx context.Context, hooks .
 	}
 	if query := _q.withProviderRead; query != nil {
 		if err := _q.loadProviderRead(ctx, query, nodes, nil,
-			func(n *InvestigationOutputReference, e *AgentProviderRead) { n.Edges.ProviderRead = e }); err != nil {
+			func(n *InvestigationOutputReference, e *ProviderRead) { n.Edges.ProviderRead = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withOperationalLearning; query != nil {
+		if err := _q.loadOperationalLearning(ctx, query, nodes, nil,
+			func(n *InvestigationOutputReference, e *OperationalLearning) { n.Edges.OperationalLearning = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -810,14 +856,14 @@ func (_q *InvestigationOutputReferenceQuery) loadKnowledgeEvidence(ctx context.C
 	}
 	return nil
 }
-func (_q *InvestigationOutputReferenceQuery) loadProviderRead(ctx context.Context, query *AgentProviderReadQuery, nodes []*InvestigationOutputReference, init func(*InvestigationOutputReference), assign func(*InvestigationOutputReference, *AgentProviderRead)) error {
+func (_q *InvestigationOutputReferenceQuery) loadProviderRead(ctx context.Context, query *ProviderReadQuery, nodes []*InvestigationOutputReference, init func(*InvestigationOutputReference), assign func(*InvestigationOutputReference, *ProviderRead)) error {
 	ids := make([]uuid.UUID, 0, len(nodes))
 	nodeids := make(map[uuid.UUID][]*InvestigationOutputReference)
 	for i := range nodes {
-		if nodes[i].AgentProviderReadID == nil {
+		if nodes[i].ProviderReadID == nil {
 			continue
 		}
-		fk := *nodes[i].AgentProviderReadID
+		fk := *nodes[i].ProviderReadID
 		if _, ok := nodeids[fk]; !ok {
 			ids = append(ids, fk)
 		}
@@ -826,7 +872,7 @@ func (_q *InvestigationOutputReferenceQuery) loadProviderRead(ctx context.Contex
 	if len(ids) == 0 {
 		return nil
 	}
-	query.Where(agentproviderread.IDIn(ids...))
+	query.Where(providerread.IDIn(ids...))
 	neighbors, err := query.All(ctx)
 	if err != nil {
 		return err
@@ -834,7 +880,39 @@ func (_q *InvestigationOutputReferenceQuery) loadProviderRead(ctx context.Contex
 	for _, n := range neighbors {
 		nodes, ok := nodeids[n.ID]
 		if !ok {
-			return fmt.Errorf(`unexpected foreign-key "agent_provider_read_id" returned %v`, n.ID)
+			return fmt.Errorf(`unexpected foreign-key "provider_read_id" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
+func (_q *InvestigationOutputReferenceQuery) loadOperationalLearning(ctx context.Context, query *OperationalLearningQuery, nodes []*InvestigationOutputReference, init func(*InvestigationOutputReference), assign func(*InvestigationOutputReference, *OperationalLearning)) error {
+	ids := make([]uuid.UUID, 0, len(nodes))
+	nodeids := make(map[uuid.UUID][]*InvestigationOutputReference)
+	for i := range nodes {
+		if nodes[i].OperationalLearningID == nil {
+			continue
+		}
+		fk := *nodes[i].OperationalLearningID
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(operationallearning.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "operational_learning_id" returned %v`, n.ID)
 		}
 		for i := range nodes {
 			assign(nodes[i], n)
@@ -889,7 +967,10 @@ func (_q *InvestigationOutputReferenceQuery) querySpec() *sqlgraph.QuerySpec {
 			_spec.Node.AddColumnOnce(investigationoutputreference.FieldKnowledgeEvidenceID)
 		}
 		if _q.withProviderRead != nil {
-			_spec.Node.AddColumnOnce(investigationoutputreference.FieldAgentProviderReadID)
+			_spec.Node.AddColumnOnce(investigationoutputreference.FieldProviderReadID)
+		}
+		if _q.withOperationalLearning != nil {
+			_spec.Node.AddColumnOnce(investigationoutputreference.FieldOperationalLearningID)
 		}
 	}
 	if ps := _q.predicates; len(ps) > 0 {

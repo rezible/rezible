@@ -22,6 +22,7 @@ import (
 	"github.com/rezible/rezible/ent/userauthsession"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/execution"
+	"github.com/rezible/rezible/pkg/frontend"
 	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/rezible/rezible/test"
@@ -37,19 +38,20 @@ func TestRetrospectiveServiceSuite(t *testing.T) {
 }
 
 func (s *RetrospectiveServiceSuite) createIncident(ctx context.Context, client *ent.Client) *ent.Incident {
-	severity, err := client.IncidentSeverity.Create().
+	severity, createErr := client.IncidentSeverity.Create().
 		SetName("SEV-1 " + uuid.NewString()).
 		SetRank(1).
 		SetDescription("Critical").
 		Save(ctx)
-	s.Require().NoError(err)
+	s.Require().NoError(createErr)
 
-	incidentType, err := client.IncidentType.Create().
+	incidentType, createErr := client.IncidentType.Create().
 		SetName("Customer Impact " + uuid.NewString()).
 		Save(ctx)
-	s.Require().NoError(err)
+	s.Require().NoError(createErr)
 
-	inc, err := client.Incident.Create().
+	inc, createErr := client.Incident.Create().
+		SetSystemAnalysis(client.SystemAnalysis.Create().SaveX(ctx)).
 		SetNumber(1).
 		SetTitle("API outage").
 		SetSeverityID(severity.ID).
@@ -57,7 +59,7 @@ func (s *RetrospectiveServiceSuite) createIncident(ctx context.Context, client *
 		SetResponseState(incident.ResponseStateResolved).
 		SetResolvedAt(time.Now()).
 		Save(ctx)
-	s.Require().NoError(err)
+	s.Require().NoError(createErr)
 	return inc
 }
 
@@ -68,13 +70,10 @@ func (s *RetrospectiveServiceSuite) TestCreateFullRetrospective() {
 	client := tdb.Client(ctx)
 	inc := s.createIncident(ctx, client)
 
-	retro, err := svc.CreateForIncident(ctx, inc.ID)
-	s.Require().NoError(err)
+	retro, createErr := svc.CreateForIncident(ctx, inc.ID)
+	s.Require().NoError(createErr)
 	s.NotNil(retro)
 	s.NotEqual(uuid.Nil, retro.DocumentID)
-	s.NotEqual(uuid.Nil, retro.SystemAnalysisID)
-	_, analysisErr := client.SystemAnalysis.Get(ctx, retro.SystemAnalysisID)
-	s.Require().NoError(analysisErr)
 }
 
 func (s *RetrospectiveServiceSuite) TestRejectUnresolvedIncident() {
@@ -91,7 +90,6 @@ func (s *RetrospectiveServiceSuite) TestRejectUnresolvedIncident() {
 	s.Nil(retro)
 	s.Zero(client.Retrospective.Query().CountX(ctx))
 	s.Zero(client.Document.Query().CountX(ctx))
-	s.Zero(client.SystemAnalysis.Query().CountX(ctx))
 }
 
 func (s *RetrospectiveServiceSuite) TestConcurrentCreationReusesWorkspace() {
@@ -120,7 +118,6 @@ func (s *RetrospectiveServiceSuite) TestConcurrentCreationReusesWorkspace() {
 	}
 	s.Equal(1, client.Retrospective.Query().CountX(ctx))
 	s.Equal(1, client.Document.Query().CountX(ctx))
-	s.Equal(1, client.SystemAnalysis.Query().CountX(ctx))
 }
 
 func (s *RetrospectiveServiceSuite) TestCreationRollsBackWithTransaction() {
@@ -138,7 +135,6 @@ func (s *RetrospectiveServiceSuite) TestCreationRollsBackWithTransaction() {
 	s.ErrorIs(txErr, abort)
 	s.Zero(client.Retrospective.Query().CountX(ctx))
 	s.Zero(client.Document.Query().CountX(ctx))
-	s.Zero(client.SystemAnalysis.Query().CountX(ctx))
 }
 
 // adminContext acts as an admin who is not the retrospective's owner.
@@ -343,7 +339,7 @@ func (s *RetrospectiveServiceSuite) TestReviewerMessages() {
 	installations.EXPECT().ListInstallations(mock.Anything).Return([]*ent.Integration{installation, fallbackInstallation}, nil)
 	installations.EXPECT().AsInstalledIntegration(installation).Return(sender, nil)
 	installations.EXPECT().AsInstalledIntegration(fallbackInstallation).Return(fallback, nil)
-	worker := &sendReviewRequestMessageWorker{db: tdb, cfg: s.Config(), integrations: installations}
+	worker := &sendReviewRequestMessageWorker{db: tdb, links: frontend.NewLinks(s.Config().App), integrations: installations}
 	job := &river.Job[jobs.SendReviewRequestMessage]{JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: 3}, Args: jobs.SendReviewRequestMessage{ReviewID: row.ID}}
 	s.Require().NoError(worker.Work(ctx, job))
 	s.Equal(reviewer.ID, sender.recipient)

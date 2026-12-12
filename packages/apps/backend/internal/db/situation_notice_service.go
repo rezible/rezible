@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/url"
 	"time"
 
 	"entgo.io/ent/dialect/sql"
@@ -18,7 +17,10 @@ import (
 	"github.com/rezible/rezible/ent/incident"
 	sit "github.com/rezible/rezible/ent/situation"
 	sitnot "github.com/rezible/rezible/ent/situationnotice"
+	sitobs "github.com/rezible/rezible/ent/situationobservation"
+	wfd "github.com/rezible/rezible/ent/watchfinding"
 	"github.com/rezible/rezible/pkg/errs"
+	"github.com/rezible/rezible/pkg/frontend"
 	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/rezible/rezible/pkg/messages"
@@ -42,7 +44,7 @@ const (
 // are sent, the hourly limit and failures are decided here.
 type SituationNoticeService struct {
 	db             rez.Database
-	cfg            rez.Config
+	links          frontend.Links
 	clock          rez.Clock
 	jobs           rez.JobService
 	briefs         rez.SituationBriefService
@@ -52,10 +54,10 @@ type SituationNoticeService struct {
 	orgs           rez.OrganizationService
 }
 
-func NewSituationNoticeService(db rez.Database, cfg rez.Config, clock rez.Clock, jobService rez.JobService, briefs rez.SituationBriefService, outputs rez.InvestigationOutputService, investigations rez.InvestigationService, integrationService rez.IntegrationService, orgs rez.OrganizationService) *SituationNoticeService {
+func NewSituationNoticeService(db rez.Database, links frontend.Links, clock rez.Clock, jobService rez.JobService, briefs rez.SituationBriefService, outputs rez.InvestigationOutputService, investigations rez.InvestigationService, integrationService rez.IntegrationService, orgs rez.OrganizationService) *SituationNoticeService {
 	return &SituationNoticeService{
 		db:             db,
-		cfg:            cfg,
+		links:          links,
 		clock:          clock,
 		jobs:           jobService,
 		briefs:         briefs,
@@ -251,8 +253,10 @@ func (s *SituationNoticeService) queueDelivery(ctx context.Context, situationID 
 				Where(sitnot.SituationID(situationID), sitnot.IntegrationID(target.integrationID)).
 				ForUpdate(ent.KeyUpdateLock)
 			notice, queryErr := queryNotice.Only(ctx)
-			if queryErr != nil && !ent.IsNotFound(queryErr) {
-				return nil, fmt.Errorf("get situation notice: %w", queryErr)
+			if queryErr != nil {
+				if !ent.IsNotFound(queryErr) {
+					return nil, fmt.Errorf("get situation notice: %w", queryErr)
+				}
 			}
 			return notice, nil
 		}
@@ -317,7 +321,8 @@ func (s *SituationNoticeService) createNotice(ctx context.Context, tx *ent.Clien
 		SetCreatedAt(now).
 		SetUpdatedAt(now)
 	if recent >= MaxNoticesPerHour {
-		createNotice.SetStatus(sitnot.StatusSkipped).SetError(noticeCapReason)
+		createNotice.SetStatus(sitnot.StatusSkipped).
+			SetError(noticeCapReason)
 	}
 	upsertNotice := createNotice.
 		OnConflictColumns(sitnot.FieldTenantID, sitnot.FieldSituationID, sitnot.FieldIntegrationID).
@@ -341,17 +346,9 @@ func (s *SituationNoticeService) readContent(ctx context.Context, situationID uu
 	}
 	content := &integrations.SituationNoticeContent{Situation: situation, Now: s.clock.Now()}
 
-	situationURL, urlErr := s.cfg.App.GetFrontendUrl("situations", situation.Reference())
-	if urlErr != nil {
-		return nil, fmt.Errorf("situation url: %w", urlErr)
-	}
-	content.SituationURL = situationURL.String()
+	content.SituationURL = s.links.Situation(situation)
 	if target := situation.Edges.MergedInto; target != nil {
-		targetURL, targetURLErr := s.cfg.App.GetFrontendUrl("situations", target.Reference())
-		if targetURLErr != nil {
-			return nil, fmt.Errorf("merge target url: %w", targetURLErr)
-		}
-		content.MergedIntoURL = targetURL.String()
+		content.MergedIntoURL = s.links.Situation(target)
 	}
 
 	if incidentErr := s.readIncidentLinks(ctx, content); incidentErr != nil {
@@ -369,6 +366,22 @@ func (s *SituationNoticeService) readContent(ctx context.Context, situationID uu
 		return nil, fmt.Errorf("list situation segments: %w", segmentsErr)
 	}
 	content.Segments = segments
+
+	queryFindings := s.db.Client(ctx).WatchFinding.Query().
+		Where(wfd.HasSituationObservationsWith(sitobs.SituationID(situation.ID))).
+		WithWatch(func(query *ent.WatchQuery) {
+			query.WithKnowledgeEntity()
+		}).
+		Order(wfd.ByConfirmedAt(), wfd.ByID())
+	findings, findingsErr := queryFindings.All(ctx)
+	if findingsErr != nil {
+		return nil, fmt.Errorf("query situation watch findings: %w", findingsErr)
+	}
+	for _, finding := range findings {
+		entity := finding.Edges.Watch.Edges.KnowledgeEntity
+		watched := integrations.SituationNoticeWatchFinding{Service: entity, Status: finding.Edges.Watch.Status}
+		content.WatchFindings = append(content.WatchFindings, watched)
+	}
 
 	if integrations.CheckSources(ctx, s.integrations).Changes.Available {
 		deployment, deploymentErr := s.briefs.LatestDeploymentBefore(ctx, situation.ID)
@@ -419,15 +432,13 @@ func (s *SituationNoticeService) readIncidentLinks(ctx context.Context, content 
 		).
 		Order(incident.ByOpenedAt(sql.OrderDesc()), incident.ByID(sql.OrderDesc()))
 	unresolved, incidentErr := queryIncident.First(ctx)
-	if incidentErr != nil && !ent.IsNotFound(incidentErr) {
-		return fmt.Errorf("query unresolved incident: %w", incidentErr)
+	if incidentErr != nil {
+		if !ent.IsNotFound(incidentErr) {
+			return fmt.Errorf("query unresolved incident: %w", incidentErr)
+		}
 	}
 	if unresolved != nil {
-		incidentURL, urlErr := s.cfg.App.GetFrontendUrl("incidents", unresolved.Reference())
-		if urlErr != nil {
-			return fmt.Errorf("incident url: %w", urlErr)
-		}
-		content.IncidentURL = incidentURL.String()
+		content.IncidentURL = s.links.Incident(unresolved)
 		return nil
 	}
 
@@ -442,12 +453,7 @@ func (s *SituationNoticeService) readIncidentLinks(ctx context.Context, content 
 	if !enabled {
 		return nil
 	}
-	declareURL, urlErr := s.cfg.App.GetFrontendUrl("situations", situation.Reference())
-	if urlErr != nil {
-		return fmt.Errorf("declare incident url: %w", urlErr)
-	}
-	declareURL.RawQuery = url.Values{"declare": {"incident"}}.Encode()
-	content.DeclareIncidentURL = declareURL.String()
+	content.DeclareIncidentURL = s.links.DeclareIncident(situation)
 	return nil
 }
 
@@ -516,9 +522,11 @@ func (s *SituationNoticeService) deliver(ctx context.Context, noticeID uuid.UUID
 		if sendErr != nil {
 			return s.recordFailure(ctx, notice, sendErr, lastAttempt)
 		}
-		markPosted.SetShownDigest(digest).SetLastAttemptAt(attemptedAt)
+		markPosted.SetShownDigest(digest).
+			SetLastAttemptAt(attemptedAt)
 		if messageRef != "" {
-			markPosted.SetMessageRef(messageRef).SetChannelID(notice.ChannelID)
+			markPosted.SetMessageRef(messageRef).
+				SetChannelID(notice.ChannelID)
 		}
 	}
 	posted, saveErr := markPosted.Save(ctx)

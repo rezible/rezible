@@ -42,8 +42,9 @@ func (s *ServerSuite) newServer() (*Server, *bytes.Buffer) {
 	return server, logs
 }
 
-func (s *ServerSuite) TestRequestLogsOmitWebhookTokens() {
+func (s *ServerSuite) TestRequestLogsOmitIssuedSecrets() {
 	const token = "c2VjcmV0LXdlYmhvb2stdG9rZW4tdmFsdWUtZm9yLXRlc3Rpbmc"
+	const agentSecret = "rez_at_ZHVtbXktYWdlbnQtYWNjZXNzLXNlY3JldA"
 	server, logs := s.newServer()
 
 	rejectDelivery := chi.NewRouter()
@@ -60,6 +61,9 @@ func (s *ServerSuite) TestRequestLogsOmitWebhookTokens() {
 	router.Mount(webhooksPath, server.makeWebhooksRouter(webhooks))
 	router.Post("/v1/integrations/installations/{id}/webhook-token", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"data":{"url":"https://app.test/api/webhooks/alertmanager/` + token + `"}}`))
+	})
+	router.Post(oapiv1.VersionPrefix+oapiv1.CreateAgentAccessToken.Path, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"data":{"secret":"` + agentSecret + `"}}`))
 	})
 	cfg := rez.Config{
 		HttpServer: rez.HttpServerConfig{BasePath: "/api"},
@@ -80,8 +84,12 @@ func (s *ServerSuite) TestRequestLogsOmitWebhookTokens() {
 	}
 	s.Equal(http.StatusOK, serve("/api/v1/integrations/installations/b1a5/webhook-token"))
 
+	s.Equal(http.StatusOK, serve("/api"+oapiv1.VersionPrefix+oapiv1.CreateAgentAccessToken.Path))
+
 	s.Contains(logs.String(), "webhook-token", "the issuance request is logged")
+	s.Contains(logs.String(), "url.path=/api"+oapiv1.VersionPrefix+oapiv1.CreateAgentAccessToken.Path, "the token creation request is logged")
 	s.NotContains(logs.String(), token)
+	s.NotContains(logs.String(), agentSecret)
 }
 
 func (s *ServerSuite) TestPanickingWebhookRequestIsLoggedWithoutItsToken() {
@@ -163,7 +171,7 @@ func (s *ServerSuite) TestRequestSpanReachesResponseAndLogs() {
 		HttpServer: rez.HttpServerConfig{BasePath: "/api"},
 	}
 	webhooks := WebhookHandlers{"webhook": rejectDelivery}
-	server, serverErr := NewServer(cfg, noUserAuth{}, api, webhooks, nil, nil)
+	server, serverErr := NewServer(cfg, noUserAuth{}, api, http.NotFoundHandler(), webhooks, nil, nil)
 	s.Require().NoError(serverErr)
 	handler := server.Handler()
 
@@ -205,7 +213,7 @@ func (s *ServerSuite) TestResponsesCarrySecurityHeaders() {
 func (s *ServerSuite) TestReadyChecksDependencies() {
 	var pingErr error
 	ping := func(context.Context) map[string]error { return map[string]error{"*postgres.ConnectionPool": pingErr} }
-	server, serverErr := NewServer(rez.Config{}, noUserAuth{}, humago.New(http.NewServeMux(), huma.DefaultConfig("Test", "1")), WebhookHandlers{}, nil, ping)
+	server, serverErr := NewServer(rez.Config{}, noUserAuth{}, humago.New(http.NewServeMux(), huma.DefaultConfig("Test", "1")), http.NotFoundHandler(), WebhookHandlers{}, nil, ping)
 	s.Require().NoError(serverErr)
 	ready := func() int {
 		recorder := httptest.NewRecorder()
@@ -295,7 +303,7 @@ func (s *ServerSuite) newFailingAPIServer(minLevel slog.Level) *failingAPIServer
 	cfg := rez.Config{
 		HttpServer: rez.HttpServerConfig{BasePath: "/api"},
 	}
-	server, serverErr := NewServer(cfg, noUserAuth{}, api, WebhookHandlers{}, nil, nil)
+	server, serverErr := NewServer(cfg, noUserAuth{}, api, http.NotFoundHandler(), WebhookHandlers{}, nil, nil)
 	s.Require().NoError(serverErr)
 	return &failingAPIServer{server: server, logs: logs}
 }

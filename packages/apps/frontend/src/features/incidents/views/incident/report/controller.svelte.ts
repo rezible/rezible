@@ -1,6 +1,8 @@
+import type { Editor } from "@tiptap/core";
 import { Context } from "runed";
 import type { RetrospectiveReportSection } from "$lib/api";
 import { useIncidentView } from "../controller.svelte";
+import { useIncidentCollaboration } from "../collaboration.svelte";
 
 const sectionPrompts: Record<string, string> = {
 	summary: "Summarise what happened and how it was resolved…",
@@ -33,6 +35,35 @@ export class IncidentReportController {
 	editMode = $state(false);
 	toggleEdit = () => {
 		if (this.canEdit) this.editMode = !this.editMode;
+	};
+
+	private collab = useIncidentCollaboration();
+	private editors = $state.raw<Record<string, Editor>>({});
+	/** Whether text can be inserted into the report now: it is connected and editable. */
+	canInsert = $derived(this.canEdit && this.collab.canEdit && this.collab.initialSynced);
+
+	registerEditor = (field: string, editor?: Editor) => {
+		const editors = { ...this.editors };
+		if (editor) {
+			editors[field] = editor;
+		} else {
+			delete editors[field];
+		}
+		this.editors = editors;
+	};
+
+	hasSection = (field: string) => {
+		return this.editors[field] !== undefined;
+	};
+
+	/** Appends the HTML to the end of the section, as the person's own edit of the report. */
+	insertIntoSection = (field: string, html: string) => {
+		const editor = this.editors[field];
+		if (!this.canInsert || !editor || editor.isDestroyed) {
+			return;
+		}
+		editor.chain().focus("end").insertContent(html).run();
+		document.getElementById(field)?.scrollIntoView({ block: "nearest" });
 	};
 }
 

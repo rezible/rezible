@@ -11,6 +11,7 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
 	"github.com/rezible/rezible/ent/alertdefinition"
+	"github.com/rezible/rezible/ent/autowatchdefinition"
 	"github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/tenant"
 	"github.com/rezible/rezible/ent/user"
@@ -25,6 +26,8 @@ type ObservationSource struct {
 	TenantID int `json:"tenant_id,omitempty"`
 	// The alert definition that owns it
 	AlertDefinitionID *uuid.UUID `json:"alert_definition_id,omitempty"`
+	// The auto watch definition that owns it
+	AutoWatchDefinitionID *uuid.UUID `json:"auto_watch_definition_id,omitempty"`
 	// How much the source may raise situations
 	AttentionLevel observationsource.AttentionLevel `json:"attention_level,omitempty"`
 	// Processing time the level last changed; unset until it first changes
@@ -45,9 +48,11 @@ type ObservationSourceEdges struct {
 	AttentionSetByUser *User `json:"attention_set_by_user,omitempty"`
 	// AlertDefinition holds the value of the alert_definition edge.
 	AlertDefinition *AlertDefinition `json:"alert_definition,omitempty"`
+	// AutoWatchDefinition holds the value of the auto_watch_definition edge.
+	AutoWatchDefinition *AutoWatchDefinition `json:"auto_watch_definition,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [3]bool
+	loadedTypes [4]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -83,12 +88,23 @@ func (e ObservationSourceEdges) AlertDefinitionOrErr() (*AlertDefinition, error)
 	return nil, &NotLoadedError{edge: "alert_definition"}
 }
 
+// AutoWatchDefinitionOrErr returns the AutoWatchDefinition value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e ObservationSourceEdges) AutoWatchDefinitionOrErr() (*AutoWatchDefinition, error) {
+	if e.AutoWatchDefinition != nil {
+		return e.AutoWatchDefinition, nil
+	} else if e.loadedTypes[3] {
+		return nil, &NotFoundError{label: autowatchdefinition.Label}
+	}
+	return nil, &NotLoadedError{edge: "auto_watch_definition"}
+}
+
 // scanValues returns the types for scanning values from sql.Rows.
 func (*ObservationSource) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case observationsource.FieldAlertDefinitionID, observationsource.FieldAttentionSetByUserID:
+		case observationsource.FieldAlertDefinitionID, observationsource.FieldAutoWatchDefinitionID, observationsource.FieldAttentionSetByUserID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case observationsource.FieldTenantID:
 			values[i] = new(sql.NullInt64)
@@ -131,6 +147,13 @@ func (_m *ObservationSource) assignValues(columns []string, values []any) error 
 			} else if value.Valid {
 				_m.AlertDefinitionID = new(uuid.UUID)
 				*_m.AlertDefinitionID = *value.S.(*uuid.UUID)
+			}
+		case observationsource.FieldAutoWatchDefinitionID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field auto_watch_definition_id", values[i])
+			} else if value.Valid {
+				_m.AutoWatchDefinitionID = new(uuid.UUID)
+				*_m.AutoWatchDefinitionID = *value.S.(*uuid.UUID)
 			}
 		case observationsource.FieldAttentionLevel:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -180,6 +203,11 @@ func (_m *ObservationSource) QueryAlertDefinition() *AlertDefinitionQuery {
 	return NewObservationSourceClient(_m.config).QueryAlertDefinition(_m)
 }
 
+// QueryAutoWatchDefinition queries the "auto_watch_definition" edge of the ObservationSource entity.
+func (_m *ObservationSource) QueryAutoWatchDefinition() *AutoWatchDefinitionQuery {
+	return NewObservationSourceClient(_m.config).QueryAutoWatchDefinition(_m)
+}
+
 // Update returns a builder for updating this ObservationSource.
 // Note that you need to call ObservationSource.Unwrap() before calling this method if this ObservationSource
 // was returned from a transaction, and the transaction was committed or rolled back.
@@ -208,6 +236,11 @@ func (_m *ObservationSource) String() string {
 	builder.WriteString(", ")
 	if v := _m.AlertDefinitionID; v != nil {
 		builder.WriteString("alert_definition_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.AutoWatchDefinitionID; v != nil {
+		builder.WriteString("auto_watch_definition_id=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
 	builder.WriteString(", ")

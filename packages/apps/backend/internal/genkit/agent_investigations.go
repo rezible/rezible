@@ -27,10 +27,13 @@ type investigationDependencies struct {
 	knowledge      rez.KnowledgeGraphQueryService
 	situations     rez.SituationService
 	changePoints   rez.ChangePointService
+	watches        rez.WatchService
+	changes        rez.ChangeProposalService
 	integrations   rez.InstalledIntegrationGetter
-	providerReads  rez.AgentProviderReadService
+	providerReads  rez.ProviderReadService
 	proposals      rez.KnowledgeProposalService
 	sessions       rez.AiAgentSessionService
+	learnings      rez.OperationalLearningService
 }
 
 func NewInvestigationAgent(
@@ -40,10 +43,13 @@ func NewInvestigationAgent(
 	knowledge rez.KnowledgeGraphQueryService,
 	situations rez.SituationService,
 	changePoints rez.ChangePointService,
+	watches rez.WatchService,
+	changes rez.ChangeProposalService,
 	integrations rez.InstalledIntegrationGetter,
-	providerReads rez.AgentProviderReadService,
+	providerReads rez.ProviderReadService,
 	proposals rez.KnowledgeProposalService,
 	sessions rez.AiAgentSessionService,
+	learnings rez.OperationalLearningService,
 ) *InvestigationAgent {
 	deps := investigationDependencies{
 		clock:          clock,
@@ -52,10 +58,13 @@ func NewInvestigationAgent(
 		knowledge:      knowledge,
 		situations:     situations,
 		changePoints:   changePoints,
+		watches:        watches,
+		changes:        changes,
 		integrations:   integrations,
 		providerReads:  providerReads,
 		proposals:      proposals,
 		sessions:       sessions,
+		learnings:      learnings,
 	}
 	return &InvestigationAgent{deps: deps}
 }

@@ -37,8 +37,10 @@ func (s *ProjectionService) handleIncidentEvent(ctx context.Context, e *projecti
 				incident.ProviderResourceRef(incidentRef.ResourceRef),
 			)
 		existing, existingErr := queryExisting.Only(ent.IncludeArchived(ctx))
-		if existingErr != nil && !ent.IsNotFound(existingErr) {
-			return nil, fmt.Errorf("query existing incident: %w", existingErr)
+		if existingErr != nil {
+			if !ent.IsNotFound(existingErr) {
+				return nil, fmt.Errorf("query existing incident: %w", existingErr)
+			}
 		}
 		if existing != nil && existing.ArchiveTime != nil {
 			return projected, nil

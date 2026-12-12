@@ -14,6 +14,10 @@ func TestEmbeddedScenariosLoad(t *testing.T) {
 	require.NotEmpty(t, targets)
 
 	referenceTime := time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC)
+	for _, target := range targets {
+		_, targetErr := loadScenario(target.Name, referenceTime, newAgentHarnesses(&agentHarnessDeps{}))
+		require.NoError(t, targetErr, target.Name)
+	}
 	scenario, loadErr := loadScenario(targets[0].Name, referenceTime, newAgentHarnesses(&agentHarnessDeps{}))
 	require.NoError(t, loadErr)
 	require.NotContains(t, string(scenario.Events[0].Attributes), "{{", "placeholders render inside attributes")

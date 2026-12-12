@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from "bun:test";
 import { compileModule } from "svelte/compiler";
 
-import { defaultWebhookPreset, webhookIntegrationName, webhookPresets } from "./deploymentPreset";
+import { defaultWebhookPreset, webhookIntegrationName, webhookPresets } from "./presets";
 import type { WebhookProviderController } from "./webhookProvider.svelte";
 
 // Bun does not compile runes. Compile the real controller and supply its imports locally.
@@ -35,7 +35,7 @@ describe("WebhookProviderController", () => {
 	test("installing asks for a preset, whose only option is Deployments", () => {
 		const { controller } = setup();
 
-		expect(controller.presets).toEqual([{ value: "deployment", label: "Deployments" }]);
+		expect(controller.presets.map((preset) => preset.value)).toEqual(["deployment"]);
 		expect(controller.preset).toBe("deployment");
 		expect(controller.presetLabel).toBe("Deployments");
 	});

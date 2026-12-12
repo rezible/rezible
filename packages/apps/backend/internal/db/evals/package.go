@@ -34,6 +34,8 @@ var Package = do.Package(
 			do.MustInvoke[rez.SituationObservationService](i),
 			do.MustInvoke[rez.SituationService](i),
 			do.MustInvoke[rez.InvestigationService](i),
+			do.MustInvoke[rez.OperationalLearningService](i),
+			do.MustInvoke[rez.LearningExtractionService](i),
 		), nil
 	}),
 )

@@ -112,11 +112,12 @@ func (a *App) handleIncidentDetailsModalSubmission(ctx context.Context, ii *ent.
 	}
 
 	declareParams := rez.DeclareIncidentParams{
-		Title:        *details.Title,
-		Summary:      *details.Summary,
-		SeverityID:   details.SeverityID,
-		TypeID:       details.TypeID,
-		DeclaredByID: userID,
+		Title:         *details.Title,
+		Summary:       *details.Summary,
+		SeverityID:    details.SeverityID,
+		TypeID:        details.TypeID,
+		EnvironmentID: incidentDetailsModalEnvironment(ic.View.State),
+		DeclaredByID:  userID,
 	}
 	if details.FieldOptionIDs != nil {
 		declareParams.FieldOptionIDs = *details.FieldOptionIDs
@@ -135,11 +136,7 @@ func (a *App) handleIncidentDetailsModalSubmission(ctx context.Context, ii *ent.
 // confirmDeclared tells the declarer, privately in the channel where they ran the command, that the incident
 // was declared. The command may have run where the app can't post, such as a DM, so a failure is only logged.
 func (a *App) confirmDeclared(ctx context.Context, ii *ent.Integration, channelID string, slackUserID string, inc *ent.Incident) {
-	incUrl, urlErr := a.cfg.App.GetFrontendUrl("incidents", inc.Reference())
-	if urlErr != nil {
-		slog.ErrorContext(ctx, "incident url", "error", urlErr, "incident_id", inc.ID.String())
-		return
-	}
+	incUrl := a.links.Incident(inc)
 	title := inc.Reference() + " · " + escaped(inc.Title, maxTitleRunes)
 	text := fmt.Sprintf(":white_check_mark: Incident declared: *%s* · <%s|Open in Rezible>. You'll be invited to its channel.",
 		title, incUrl)

@@ -16,6 +16,7 @@ type Handler struct {
 
 	*aiHandler
 	*alertsHandler
+	*changesHandler
 	*discussionHandler
 	*documentsHandler
 	*environmentsHandler
@@ -36,6 +37,8 @@ type Handler struct {
 	*retrospectivesHandler
 	*systemAnalysisHandler
 	*knowledgeGraphHandler
+	*operationalLearningsHandler
+	*watchesHandler
 	*situationsHandler
 	*teamsHandler
 	*usersHandler
@@ -54,6 +57,8 @@ func NewHandler(
 	alerts rez.AlertService,
 	orgs rez.OrganizationService,
 	environments rez.EnvironmentService,
+	autoWatchDefinitions rez.AutoWatchDefinitionService,
+	watches rez.WatchService,
 	users rez.UserService,
 	documents rez.DocumentsService,
 	debriefs rez.DebriefService,
@@ -63,11 +68,14 @@ func NewHandler(
 	investigations rez.InvestigationService,
 	investigationOutputs rez.InvestigationOutputService,
 	events rez.EventsService,
+	changePoints rez.ChangePointService,
+	changeProposals rez.ChangeProposalService,
 	rosters rez.OncallRostersService,
 	shifts rez.OncallShiftsService,
 	oncallMetrics rez.OncallMetricsService,
 	playbooks rez.PlaybookService,
 	retros rez.RetrospectiveService,
+	retroDrafts rez.RetrospectiveDraftService,
 	tasks rez.TaskService,
 	discussions rez.DiscussionService,
 	systemAnalysis rez.SystemAnalysisService,
@@ -76,40 +84,47 @@ func NewHandler(
 	proposals rez.KnowledgeProposalService,
 	situations rez.SituationService,
 	situationBriefs rez.SituationBriefService,
+	incidentBriefs rez.IncidentBriefService,
 	situationNotices rez.SituationNoticeService,
 	inbox rez.InboxService,
+	learnings rez.OperationalLearningService,
+	outcomes rez.OutcomeVerificationService,
+	agentTokens rez.AgentAccessTokenService,
 ) *Handler {
 	bh := &baseHandler{users: users}
 
 	return &Handler{
 		SecurityProvider: securityProvider,
 
-		alertsHandler:             newAlertsHandler(alerts),
-		aiHandler:                 newAiHandler(agents, agentSessions, messages, shutdown),
-		userSessionsHandler:       newUserSessionsHandler(bh, orgs, inbox),
-		documentsHandler:          newDocumentsHandler(bh, documents),
-		environmentsHandler:       newEnvironmentsHandler(environments),
-		incidentDebriefsHandler:   newIncidentDebriefsHandler(bh, db, debriefs),
-		incidentMetadataHandler:   newIncidentMetadataHandler(db, incidents),
-		tasksHandler:              newTasksHandler(bh, tasks),
-		incidentsHandler:          newIncidentsHandler(bh, incidents, incidentManagement),
-		integrationsHandler:       newIntegrationsHandler(integrations),
-		investigationsHandler:     newInvestigationsHandler(investigations, investigationOutputs),
-		meetingsHandler:           newMeetingsHandler(),
-		observationSourcesHandler: newObservationSourcesHandler(situations),
-		eventsHandler:             newEventsHandler(bh, events),
-		oncallRostersHandler:      newOncallRostersHandler(bh, incidents, rosters, shifts),
-		oncallShiftsHandler:       newOncallShiftsHandler(users, incidents, shifts),
-		oncallMetricsHandler:      newOncallMetricsHandler(oncallMetrics),
-		organizationsHandler:      newOrganizationsHandler(orgs, agentSessions),
-		playbooksHandler:          newPlaybooksHandler(playbooks),
-		retrospectivesHandler:     newRetrospectivesHandler(retros),
-		systemAnalysisHandler:     newSystemAnalysisHandler(systemAnalysis),
-		knowledgeGraphHandler:     newKnowledgeGraphHandler(knowledge, knowledgeAliases, proposals),
-		situationsHandler:         newSituationsHandler(bh, situations, situationBriefs, situationNotices),
-		discussionHandler:         newDiscussionHandler(discussions),
-		teamsHandler:              newTeamsHandler(db),
-		usersHandler:              newUsersHandler(users),
+		alertsHandler:               newAlertsHandler(alerts),
+		aiHandler:                   newAiHandler(agents, agentSessions, messages, shutdown),
+		userSessionsHandler:         newUserSessionsHandler(bh, orgs, inbox, agentTokens),
+		documentsHandler:            newDocumentsHandler(bh, documents),
+		environmentsHandler:         newEnvironmentsHandler(environments),
+		watchesHandler:              newWatchesHandler(autoWatchDefinitions, watches),
+		incidentDebriefsHandler:     newIncidentDebriefsHandler(bh, db, debriefs),
+		incidentMetadataHandler:     newIncidentMetadataHandler(db, incidents),
+		tasksHandler:                newTasksHandler(bh, tasks),
+		incidentsHandler:            newIncidentsHandler(bh, incidents, incidentManagement, incidentBriefs),
+		integrationsHandler:         newIntegrationsHandler(integrations),
+		investigationsHandler:       newInvestigationsHandler(investigations, investigationOutputs),
+		meetingsHandler:             newMeetingsHandler(),
+		observationSourcesHandler:   newObservationSourcesHandler(situations),
+		eventsHandler:               newEventsHandler(bh, events),
+		changesHandler:              newChangesHandler(changePoints, changeProposals),
+		oncallRostersHandler:        newOncallRostersHandler(bh, incidents, rosters, shifts),
+		oncallShiftsHandler:         newOncallShiftsHandler(users, incidents, shifts),
+		oncallMetricsHandler:        newOncallMetricsHandler(oncallMetrics),
+		organizationsHandler:        newOrganizationsHandler(orgs, agentSessions),
+		playbooksHandler:            newPlaybooksHandler(playbooks),
+		retrospectivesHandler:       newRetrospectivesHandler(retros, retroDrafts),
+		systemAnalysisHandler:       newSystemAnalysisHandler(systemAnalysis),
+		knowledgeGraphHandler:       newKnowledgeGraphHandler(knowledge, knowledgeAliases, proposals),
+		operationalLearningsHandler: newOperationalLearningsHandler(learnings),
+		situationsHandler:           newSituationsHandler(bh, situations, situationBriefs, situationNotices, outcomes),
+		discussionHandler:           newDiscussionHandler(discussions),
+		teamsHandler:                newTeamsHandler(db),
+		usersHandler:                newUsersHandler(users),
 	}
 }
 

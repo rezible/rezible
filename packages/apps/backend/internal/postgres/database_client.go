@@ -96,21 +96,21 @@ func (dbc *DatabaseClient) AcquireTxLocks(ctx context.Context, namespace string,
 	return nil
 }
 
-func (dbc *DatabaseClient) IsTransientError(err error) bool {
-	if err == nil {
+func (dbc *DatabaseClient) IsTransientError(cause error) bool {
+	if cause == nil {
 		return false
 	}
-	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](cause); ok {
 		return pgErr.Code == "40P01" || pgErr.Code == "40001"
 	}
 	return false
 }
 
-func (dbc *DatabaseClient) IsConstraintError(err error) (string, bool) {
-	if err == nil {
+func (dbc *DatabaseClient) IsConstraintError(cause error) (string, bool) {
+	if cause == nil {
 		return "", false
 	}
-	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	pgErr, ok := errors.AsType[*pgconn.PgError](cause)
 	if !ok || pgErr.Code != "23505" {
 		return "", false
 	}
@@ -250,10 +250,11 @@ func (dbc *DatabaseClient) canonicalKnowledgeReferencesHook() ent.Hook {
 					resolve = ent.ResolveKnowledgeRelationshipID
 				}
 				canonical, resolveErr := resolve(ctx, m.(clientMutation).Client(), id)
-				if ent.IsNotFound(resolveErr) {
-					// Left to the tenant reference check and the foreign key to report.
-					continue
-				} else if resolveErr != nil {
+				if resolveErr != nil {
+					if ent.IsNotFound(resolveErr) {
+						// Left to the tenant reference check and the foreign key to report.
+						continue
+					}
 					return nil, fmt.Errorf("canonicalize %s.%s: %w", m.Type(), field.Name, resolveErr)
 				}
 				if canonical != id {

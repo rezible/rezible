@@ -26,6 +26,7 @@ import (
 	"github.com/rezible/rezible/ent/situationnotice"
 	"github.com/rezible/rezible/ent/situationobservation"
 	"github.com/rezible/rezible/ent/situationobservationgroup"
+	"github.com/rezible/rezible/ent/systemanalysis"
 	"github.com/rezible/rezible/ent/tenant"
 )
 
@@ -39,6 +40,7 @@ type SituationQuery struct {
 	withTenant            *TenantQuery
 	withEnvironment       *EnvironmentQuery
 	withInvestigation     *InvestigationQuery
+	withSystemAnalysis    *SystemAnalysisQuery
 	withObservationGroups *SituationObservationGroupQuery
 	withIncidents         *IncidentQuery
 	withObservations      *SituationObservationQuery
@@ -47,6 +49,7 @@ type SituationQuery struct {
 	withNotices           *SituationNoticeQuery
 	withMergedInto        *SituationQuery
 	withMergedSources     *SituationQuery
+	withDeclaredIncident  *IncidentQuery
 	modifiers             []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
@@ -152,6 +155,31 @@ func (_q *SituationQuery) QueryInvestigation() *InvestigationQuery {
 		)
 		schemaConfig := _q.schemaConfig
 		step.To.Schema = schemaConfig.Investigation
+		step.Edge.Schema = schemaConfig.Situation
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QuerySystemAnalysis chains the current query on the "system_analysis" edge.
+func (_q *SituationQuery) QuerySystemAnalysis() *SystemAnalysisQuery {
+	query := (&SystemAnalysisClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(situation.Table, situation.FieldID, selector),
+			sqlgraph.To(systemanalysis.Table, systemanalysis.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, true, situation.SystemAnalysisTable, situation.SystemAnalysisColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.SystemAnalysis
 		step.Edge.Schema = schemaConfig.Situation
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -359,6 +387,31 @@ func (_q *SituationQuery) QueryMergedSources() *SituationQuery {
 	return query
 }
 
+// QueryDeclaredIncident chains the current query on the "declared_incident" edge.
+func (_q *SituationQuery) QueryDeclaredIncident() *IncidentQuery {
+	query := (&IncidentClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(situation.Table, situation.FieldID, selector),
+			sqlgraph.To(incident.Table, incident.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, situation.DeclaredIncidentTable, situation.DeclaredIncidentColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.Incident
+		step.Edge.Schema = schemaConfig.Situation
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
 // First returns the first Situation entity from the query.
 // Returns a *NotFoundError when no Situation was found.
 func (_q *SituationQuery) First(ctx context.Context) (*Situation, error) {
@@ -554,6 +607,7 @@ func (_q *SituationQuery) Clone() *SituationQuery {
 		withTenant:            _q.withTenant.Clone(),
 		withEnvironment:       _q.withEnvironment.Clone(),
 		withInvestigation:     _q.withInvestigation.Clone(),
+		withSystemAnalysis:    _q.withSystemAnalysis.Clone(),
 		withObservationGroups: _q.withObservationGroups.Clone(),
 		withIncidents:         _q.withIncidents.Clone(),
 		withObservations:      _q.withObservations.Clone(),
@@ -562,6 +616,7 @@ func (_q *SituationQuery) Clone() *SituationQuery {
 		withNotices:           _q.withNotices.Clone(),
 		withMergedInto:        _q.withMergedInto.Clone(),
 		withMergedSources:     _q.withMergedSources.Clone(),
+		withDeclaredIncident:  _q.withDeclaredIncident.Clone(),
 		// clone intermediate query.
 		sql:       _q.sql.Clone(),
 		path:      _q.path,
@@ -599,6 +654,17 @@ func (_q *SituationQuery) WithInvestigation(opts ...func(*InvestigationQuery)) *
 		opt(query)
 	}
 	_q.withInvestigation = query
+	return _q
+}
+
+// WithSystemAnalysis tells the query-builder to eager-load the nodes that are connected to
+// the "system_analysis" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *SituationQuery) WithSystemAnalysis(opts ...func(*SystemAnalysisQuery)) *SituationQuery {
+	query := (&SystemAnalysisClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withSystemAnalysis = query
 	return _q
 }
 
@@ -690,6 +756,17 @@ func (_q *SituationQuery) WithMergedSources(opts ...func(*SituationQuery)) *Situ
 	return _q
 }
 
+// WithDeclaredIncident tells the query-builder to eager-load the nodes that are connected to
+// the "declared_incident" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *SituationQuery) WithDeclaredIncident(opts ...func(*IncidentQuery)) *SituationQuery {
+	query := (&IncidentClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withDeclaredIncident = query
+	return _q
+}
+
 // GroupBy is used to group vertices by one or more fields/columns.
 // It is often used with aggregate functions, like: count, max, mean, min, sum.
 //
@@ -774,10 +851,11 @@ func (_q *SituationQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Si
 	var (
 		nodes       = []*Situation{}
 		_spec       = _q.querySpec()
-		loadedTypes = [11]bool{
+		loadedTypes = [13]bool{
 			_q.withTenant != nil,
 			_q.withEnvironment != nil,
 			_q.withInvestigation != nil,
+			_q.withSystemAnalysis != nil,
 			_q.withObservationGroups != nil,
 			_q.withIncidents != nil,
 			_q.withObservations != nil,
@@ -786,6 +864,7 @@ func (_q *SituationQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Si
 			_q.withNotices != nil,
 			_q.withMergedInto != nil,
 			_q.withMergedSources != nil,
+			_q.withDeclaredIncident != nil,
 		}
 	)
 	_spec.ScanValues = func(columns []string) ([]any, error) {
@@ -826,6 +905,12 @@ func (_q *SituationQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Si
 	if query := _q.withInvestigation; query != nil {
 		if err := _q.loadInvestigation(ctx, query, nodes, nil,
 			func(n *Situation, e *Investigation) { n.Edges.Investigation = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withSystemAnalysis; query != nil {
+		if err := _q.loadSystemAnalysis(ctx, query, nodes, nil,
+			func(n *Situation, e *SystemAnalysis) { n.Edges.SystemAnalysis = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -883,6 +968,12 @@ func (_q *SituationQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Si
 		if err := _q.loadMergedSources(ctx, query, nodes,
 			func(n *Situation) { n.Edges.MergedSources = []*Situation{} },
 			func(n *Situation, e *Situation) { n.Edges.MergedSources = append(n.Edges.MergedSources, e) }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withDeclaredIncident; query != nil {
+		if err := _q.loadDeclaredIncident(ctx, query, nodes, nil,
+			func(n *Situation, e *Incident) { n.Edges.DeclaredIncident = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -972,6 +1063,38 @@ func (_q *SituationQuery) loadInvestigation(ctx context.Context, query *Investig
 		nodes, ok := nodeids[n.ID]
 		if !ok {
 			return fmt.Errorf(`unexpected foreign-key "investigation_id" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
+func (_q *SituationQuery) loadSystemAnalysis(ctx context.Context, query *SystemAnalysisQuery, nodes []*Situation, init func(*Situation), assign func(*Situation, *SystemAnalysis)) error {
+	ids := make([]uuid.UUID, 0, len(nodes))
+	nodeids := make(map[uuid.UUID][]*Situation)
+	for i := range nodes {
+		if nodes[i].SystemAnalysisID == nil {
+			continue
+		}
+		fk := *nodes[i].SystemAnalysisID
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(systemanalysis.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "system_analysis_id" returned %v`, n.ID)
 		}
 		for i := range nodes {
 			assign(nodes[i], n)
@@ -1256,6 +1379,38 @@ func (_q *SituationQuery) loadMergedSources(ctx context.Context, query *Situatio
 	}
 	return nil
 }
+func (_q *SituationQuery) loadDeclaredIncident(ctx context.Context, query *IncidentQuery, nodes []*Situation, init func(*Situation), assign func(*Situation, *Incident)) error {
+	ids := make([]uuid.UUID, 0, len(nodes))
+	nodeids := make(map[uuid.UUID][]*Situation)
+	for i := range nodes {
+		if nodes[i].DeclaredIncidentID == nil {
+			continue
+		}
+		fk := *nodes[i].DeclaredIncidentID
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(incident.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "declared_incident_id" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
 
 func (_q *SituationQuery) sqlCount(ctx context.Context) (int, error) {
 	_spec := _q.querySpec()
@@ -1296,8 +1451,14 @@ func (_q *SituationQuery) querySpec() *sqlgraph.QuerySpec {
 		if _q.withInvestigation != nil {
 			_spec.Node.AddColumnOnce(situation.FieldInvestigationID)
 		}
+		if _q.withSystemAnalysis != nil {
+			_spec.Node.AddColumnOnce(situation.FieldSystemAnalysisID)
+		}
 		if _q.withMergedInto != nil {
 			_spec.Node.AddColumnOnce(situation.FieldMergedIntoID)
+		}
+		if _q.withDeclaredIncident != nil {
+			_spec.Node.AddColumnOnce(situation.FieldDeclaredIncidentID)
 		}
 	}
 	if ps := _q.predicates; len(ps) > 0 {

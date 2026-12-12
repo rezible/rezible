@@ -3,6 +3,14 @@
 }
 
 :80 {
+    # The MCP endpoint rejects requests it receives on a loopback address under another host name, so its
+    # requests reach the backend under the upstream's own host.
+    handle /api/mcp {
+        uri strip_prefix /api
+        reverse_proxy {env.PROXY_API_UPSTREAM_HOST} {
+            header_up Host {upstream_hostport}
+        }
+    }
     handle_path /api/* {
         reverse_proxy {env.PROXY_API_UPSTREAM_HOST}
     }

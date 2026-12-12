@@ -20,12 +20,16 @@ packages:
       IntegrationService: {}
       IncidentDetailsService: {}
       IncidentManagementService: {}
+      IncidentBriefService: {}
       KnowledgeGraphQueryService: {}
       KnowledgeEntityAliasService: {}
       SystemAnalysisService: {}
       SituationService: {}
+      OutcomeVerificationService: {}
       InvestigationOutputService: {}
       ChangePointService: {}
-      AgentProviderReadService: {}
+      ChangeProposalService: {}
+      ProviderReadService: {}
       KnowledgeProposalService: {}
+      OperationalLearningService: {}
       SituationBriefService: {}

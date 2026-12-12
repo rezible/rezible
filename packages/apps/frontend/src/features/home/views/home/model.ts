@@ -1,11 +1,12 @@
 import { resolve } from "$app/paths";
-import type { InboxItem } from "$lib/api";
+import type { InboxItem, InboxLearningConflict } from "$lib/api";
 import type { StatusPresentation } from "$components/common/status-badge/status";
 import { catalogueProposalPath } from "$features/system/lib/catalogue/links";
 
 import RiAlarmWarningLine from "remixicon-svelte/icons/alarm-warning-line";
 import RiFileTextLine from "remixicon-svelte/icons/file-text-line";
 import RiGitMergeLine from "remixicon-svelte/icons/git-merge-line";
+import RiErrorWarningLine from "remixicon-svelte/icons/error-warning-line";
 
 type InboxKind = InboxItem["attributes"]["kind"];
 
@@ -23,6 +24,7 @@ const inboxKinds = {
 	incident_role: { label: "Incident role", tone: "neutral", icon: RiAlarmWarningLine },
 	review: { label: "Review", tone: "neutral", icon: RiFileTextLine },
 	catalogue_match: { label: "Catalogue match", tone: "neutral", icon: RiGitMergeLine },
+	learning_conflict: { label: "Learning conflict", tone: "neutral", icon: RiErrorWarningLine },
 } satisfies Record<InboxKind, StatusPresentation>;
 
 function incidentHref(ref: string, view?: "report") {
@@ -35,6 +37,22 @@ function joinNames(names: string[]) {
 		return names.join("");
 	}
 	return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+function learningConflictReason(conflict: InboxLearningConflict) {
+	const subjectName = conflict.subject?.name;
+	let reason: string;
+	if (conflict.flaggedByName) {
+		reason = `${conflict.flaggedByName} flagged it as wrong or stale`;
+	} else if (conflict.openContradictions === 1) {
+		reason = "New evidence contradicts it";
+	} else {
+		reason = `${conflict.openContradictions} pieces of new evidence contradict it`;
+	}
+	if (subjectName) {
+		return `${reason} · ${subjectName}`;
+	}
+	return reason;
 }
 
 type InboxContent = Pick<HomeInboxRow, "title" | "reason" | "href" | "actionLabel">;
@@ -67,6 +85,15 @@ function inboxContent(item: InboxItem): InboxContent | undefined {
 			reason: `May be the same ${match.kind}`,
 			href: catalogueProposalPath(item.id),
 			actionLabel: "Decide",
+		};
+	}
+	if (attributes.kind === "learning_conflict" && attributes.learningConflict) {
+		const conflict = attributes.learningConflict;
+		return {
+			title: conflict.learningBody,
+			reason: learningConflictReason(conflict),
+			href: resolve("/learnings/[id]", { id: conflict.learningId }),
+			actionLabel: "Review",
 		};
 	}
 	return undefined;

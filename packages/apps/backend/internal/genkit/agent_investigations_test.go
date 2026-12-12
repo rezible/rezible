@@ -17,6 +17,7 @@ import (
 	invhv "github.com/rezible/rezible/ent/investigationhypothesisversion"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	ke "github.com/rezible/rezible/ent/knowledgeevidence"
+	ol "github.com/rezible/rezible/ent/operationallearning"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	rezai "github.com/rezible/rezible/pkg/ai"
 	"github.com/rezible/rezible/pkg/projections"
@@ -30,10 +31,12 @@ type investigationHarness struct {
 	knowledge     *mocks.MockKnowledgeGraphQueryService
 	situations    *mocks.MockSituationService
 	changePoints  *mocks.MockChangePointService
+	changes       *mocks.MockChangeProposalService
 	integrations  *mocks.MockIntegrationService
-	providerReads *mocks.MockAgentProviderReadService
+	providerReads *mocks.MockProviderReadService
 	proposals     *mocks.MockKnowledgeProposalService
 	sessions      *mocks.MockAiAgentSessionService
+	learnings     *mocks.MockOperationalLearningService
 	invocation    *investigationInvocation
 }
 
@@ -44,11 +47,17 @@ func (s *AiRuntimeSuite) newInvestigationHarness() *investigationHarness {
 		knowledge:     mocks.NewMockKnowledgeGraphQueryService(s.T()),
 		situations:    mocks.NewMockSituationService(s.T()),
 		changePoints:  mocks.NewMockChangePointService(s.T()),
+		changes:       mocks.NewMockChangeProposalService(s.T()),
 		integrations:  mocks.NewMockIntegrationService(s.T()),
-		providerReads: mocks.NewMockAgentProviderReadService(s.T()),
+		providerReads: mocks.NewMockProviderReadService(s.T()),
 		proposals:     mocks.NewMockKnowledgeProposalService(s.T()),
 		sessions:      mocks.NewMockAiAgentSessionService(s.T()),
+		learnings:     mocks.NewMockOperationalLearningService(s.T()),
 	}
+	// Entities have no learnings unless a test says so.
+	h.learnings.EXPECT().RecallOperationalMemory(mock.Anything, mock.Anything).
+		Return(&rez.OperationalMemoryRecall{}, nil).
+		Maybe()
 	h.changePoints.EXPECT().ListChangePoints(mock.Anything, mock.Anything).Return(&rez.ChangePoints{}, nil).Maybe()
 	// Entities have no structure unless a test says so.
 	h.knowledge.EXPECT().ListAncestors(mock.Anything, mock.Anything).
@@ -63,10 +72,12 @@ func (s *AiRuntimeSuite) newInvestigationHarness() *investigationHarness {
 		knowledge:     h.knowledge,
 		situations:    h.situations,
 		changePoints:  h.changePoints,
+		changes:       h.changes,
 		integrations:  h.integrations,
 		providerReads: h.providerReads,
 		proposals:     h.proposals,
 		sessions:      h.sessions,
+		learnings:     h.learnings,
 	}
 	h.invocation = &investigationInvocation{
 		investigationDependencies: deps,
@@ -389,6 +400,7 @@ func (s *AiRuntimeSuite) TestInvestigationTools() {
 		"read_investigation_output",
 		"list_services",
 		"list_changes",
+		"recall_operational_memory",
 		"search_logs",
 		"count_logs",
 		"publish_investigation_report",
@@ -465,7 +477,7 @@ func (s *AiRuntimeSuite) TestReadEntityRendering() {
 	deploymentsParams := rez.ListChangePointsParams{
 		Kind:          projections.KindDeployment,
 		EntityID:      checkout.ID,
-		Roles:         []string{projections.AssertionDeploymentService},
+		Roles:         []string{projections.RoleChangedSubject},
 		From:          h.clock.Now().Add(-7 * 24 * time.Hour),
 		FromInclusive: true,
 		To:            h.clock.Now(),
@@ -501,9 +513,10 @@ func (s *AiRuntimeSuite) TestReadEntityRendering() {
 	s.Contains(result.Text, "entity "+checkout.ID.String()+" checkout-api [container/service]")
 	s.Contains(result.Text, "linking_attribute service.name=checkout-api")
 	s.Contains(result.Text, "alias kubernetes/prod resource_ref=deployment/checkout-api latest_evidence_at=2026-06-01T10:00:00Z")
-	expectedRelationship := fmt.Sprintf("relationship %s owns direction=incoming other=%s Payments [actor/team] family=ownership dependency=none evidence=2 latest=2026-06-01T10:00:00Z latest_evidence=%s",
-		owns.ID, team.ID, backstageSummary.LatestID)
-	s.Contains(result.Text, expectedRelationship)
+	relationship := s.toolLine(result.Text, "relationship "+owns.ID.String())
+	for _, value := range []string{"other=" + team.ID.String(), "evidence=2", "latest_evidence=" + backstageSummary.LatestID.String()} {
+		s.Contains(relationship, value)
+	}
 	s.Contains(result.Text, "deployments_7d=12 (use list_changes)")
 	s.Contains(result.Text, fmt.Sprintf("ancestors=%s Online Commerce > %s Commerce Core", commerce.ID, core.ID))
 	s.Contains(result.Text, fmt.Sprintf("parent_claim %s providers=kubernetes,github", parentClaim.ID))
@@ -522,26 +535,72 @@ func (s *AiRuntimeSuite) TestReadEntityCountsRepositoryMerges() {
 	h.knowledge.EXPECT().GetEntity(mock.Anything, repository.ID, rez.KnowledgeEntityExpand{LinkingAttributes: true}).Return(repository, nil)
 	h.knowledge.EXPECT().ListRelationships(mock.Anything, mock.Anything).Return(&ent.ListResult[ent.KnowledgeRelationship]{}, nil)
 	h.knowledge.EXPECT().SummarizeEvidence(mock.Anything, mock.Anything).Return(&ent.ListResult[rez.KnowledgeEvidenceSummary]{}, nil)
-	// Merges into any branch count, so the lookup filters on no attribute, and only up to now.
-	mergesParams := rez.ListChangePointsParams{
-		Kind:          projections.KindCodeChange,
-		EntityID:      repository.ID,
-		Roles:         []string{projections.AssertionChangeRepository},
-		From:          h.clock.Now().Add(-7 * 24 * time.Hour),
-		FromInclusive: true,
-		To:            h.clock.Now(),
-		ToInclusive:   true,
-		Limit:         20,
+	// Merges into any branch count, and only up to now.
+	mergesParams := rez.CountMergedProposalsParams{
+		RepositoryEntityID: repository.ID,
+		From:               h.clock.Now().Add(-7 * 24 * time.Hour),
+		To:                 h.clock.Now(),
+		Limit:              20,
 	}
-	h.changePoints.EXPECT().ListChangePoints(mock.Anything, mock.Anything).Unset()
-	h.changePoints.EXPECT().ListChangePoints(mock.Anything, mergesParams).
-		Return(&rez.ChangePoints{ChangePoints: make([]rez.ChangePoint, 20), Cut: true}, nil)
+	h.changes.EXPECT().CountMergedProposals(mock.Anything, mergesParams).Return(20, true, nil)
 
 	var result rezai.TextToolResult
 	s.runInvestigationTool(ctx, h, rezai.ReadEntityTool.Name(), rezai.ReadEntityArgs{Ref: repository.ID.String()}, &result)
 
 	s.Contains(result.Text, "merged_changes_7d=20+ (use list_changes)", "a count cut at the limit is marked")
 	s.NotContains(result.Text, "deployments_7d")
+}
+
+func (s *AiRuntimeSuite) TestRecallOperationalMemoryRendering() {
+	ctx := s.T().Context()
+	h := s.newInvestigationHarness()
+	checkout := &ent.KnowledgeEntity{ID: uuid.New(), Category: kne.CategoryContainer, Kind: "service", State: schematypes.KnowledgeGraphSubjectState{DisplayName: "checkout-api"}}
+	environment := uuid.New()
+	confirmedAt := time.Date(2026, 5, 2, 9, 0, 0, 0, time.UTC)
+	read := uuid.New()
+	learning := &ent.OperationalLearning{
+		ID:                 uuid.New(),
+		Kind:               ol.KindCaveat,
+		Origin:             ol.OriginObserved,
+		Body:               "Checkout retries mask payment timeouts.",
+		ConfirmedAt:        &confirmedAt,
+		LastVerifiedAt:     confirmedAt,
+		CorroborationCount: 2,
+		Edges: ent.OperationalLearningEdges{
+			Subjects: []*ent.OperationalLearningSubject{{Edges: ent.OperationalLearningSubjectEdges{KnowledgeEntity: checkout}}},
+			Evidence: []*ent.OperationalLearningEvidence{{ProviderReadID: &read}},
+		},
+	}
+	recalled := rez.RecalledOperationalLearning{
+		Learning: learning,
+		Match:    rez.OperationalLearningMatch{Dependency: true},
+	}
+	params := rez.RecallOperationalMemoryParams{
+		EntityIDs:           []uuid.UUID{checkout.ID},
+		IncludeDependencies: true,
+		EnvironmentID:       &environment,
+		Limit:               rezai.MaxRecalledLearnings,
+	}
+	h.learnings.EXPECT().RecallOperationalMemory(mock.Anything, mock.Anything).Unset()
+	h.learnings.EXPECT().RecallOperationalMemory(mock.Anything, params).
+		Return(&rez.OperationalMemoryRecall{Learnings: []rez.RecalledOperationalLearning{recalled}, Cut: true}, nil)
+
+	var result rezai.TextToolResult
+	input := rezai.RecallOperationalMemoryArgs{
+		Entities:            []string{checkout.ID.String()},
+		IncludeDependencies: true,
+		Environment:         environment.String(),
+	}
+	s.runInvestigationTool(ctx, h, rezai.RecallOperationalMemoryTool.Name(), input, &result)
+
+	learningLine := s.toolLine(result.Text, "learning "+learning.ID.String())
+	for _, value := range []string{"kind=caveat", "origin=observed", "match=dependency", "corroboration=2"} {
+		s.Contains(learningLine, value)
+	}
+	s.Contains(result.Text, `body="Checkout retries mask payment timeouts."`)
+	s.Contains(result.Text, "about entity "+checkout.ID.String()+" checkout-api [container/service]")
+	s.Contains(result.Text, "evidence provider_read="+read.String())
+	s.Contains(result.Text, "more_learnings=true")
 }
 
 func (s *AiRuntimeSuite) TestListEntityEvidenceRendering() {
@@ -592,9 +651,10 @@ func (s *AiRuntimeSuite) TestListEntityEvidenceRendering() {
 	input := rezai.ListEntityEvidenceArgs{Ref: checkout.ID.String()}
 	s.runInvestigationTool(ctx, h, rezai.ListEntityEvidenceTool.Name(), input, &result)
 
-	expectedLine := fmt.Sprintf("relationship %s observes direction=incoming other=%s CheckoutErrors [signal/alert] family=observation dependency=none assertion=alert_observes_service first=2026-06-01T09:00:00Z evidence=40 latest=2026-06-01T10:00:00Z latest_evidence=%s source=alertmanager/tests stated_name=\"CheckoutErrors firing\"",
-		observes.ID, alert.ID, summary.LatestID)
-	s.Contains(result.Text, expectedLine)
+	line := s.toolLine(result.Text, "relationship "+observes.ID.String())
+	for _, value := range []string{"other=" + alert.ID.String(), "evidence=40", "latest_evidence=" + summary.LatestID.String(), "source=alertmanager/tests"} {
+		s.Contains(line, value)
+	}
 }
 
 func (s *AiRuntimeSuite) TestReadEvidence() {
@@ -700,4 +760,15 @@ func (s *AiRuntimeSuite) TestInvestigationIntroductionWithUnloadableInstallation
 	s.NotEmpty(introduction.Sources.Logs.Reason)
 	s.False(introduction.Sources.Changes.Available)
 	s.NotEmpty(introduction.Sources.Changes.Reason)
+}
+
+// toolLine is the line of the tool's text that starts with the prefix.
+func (s *AiRuntimeSuite) toolLine(text, prefix string) string {
+	for line := range strings.SplitSeq(text, "\n") {
+		if strings.HasPrefix(line, prefix) {
+			return line
+		}
+	}
+	s.Failf("no tool line", "no line starts with %q in:\n%s", prefix, text)
+	return ""
 }

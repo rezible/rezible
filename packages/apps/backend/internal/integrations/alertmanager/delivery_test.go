@@ -412,7 +412,7 @@ func (s *DeliverySuite) TestInstallIgnoresClientConfig() {
 	s.Require().NoError(secondErr)
 
 	s.Require().NotEqual(first.InstallationTargetRef().ResourceRef, second.InstallationTargetRef().ResourceRef)
-	s.Require().NoError(first.InstallationTargetRef().Validate())
+	s.Require().NoError(integrations.ValidateResourceRef(first.InstallationTargetRef()))
 	encoded, encodeErr := first.Encode()
 	s.Require().NoError(encodeErr)
 	s.Require().JSONEq(`{}`, string(encoded))

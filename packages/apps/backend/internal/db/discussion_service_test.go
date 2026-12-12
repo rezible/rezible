@@ -41,6 +41,7 @@ func (s *DiscussionSuite) createIncident(client *ent.Client, ctx context.Context
 	s.Require().NoError(kindErr)
 
 	createIncident := client.Incident.Create().
+		SetSystemAnalysis(client.SystemAnalysis.Create().SaveX(ctx)).
 		SetNumber(1).
 		SetTitle("outage").
 		SetSeverity(severity).

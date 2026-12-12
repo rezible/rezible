@@ -11,6 +11,7 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	rezai "github.com/rezible/rezible/pkg/ai"
 )
 
 type OrganizationsHandler interface {
@@ -59,7 +60,7 @@ func InvestigationBudgetFromRez(budget *rez.AgentTokenBudget) InvestigationBudge
 		BudgetTokens: budget.BudgetTokens,
 		PeriodStart:  budget.PeriodStart,
 		ResetsAt:     budget.ResetsAt,
-		Exhausted:    budget.Exhausted(),
+		Exhausted:    rezai.TokenBudgetExhausted(*budget),
 	}
 }
 

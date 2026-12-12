@@ -251,9 +251,136 @@ func (s *KnowledgeGraphQueryService) ListRelationships(ctx context.Context, para
 		query.Order(knr.ByID(params.GetOrder()))
 	}
 	if params.Expand.Endpoints {
-		query.WithSourceEntity().WithTargetEntity()
+		query.WithSourceEntity().
+			WithTargetEntity()
 	}
 	return ent.DoListQuery[ent.KnowledgeRelationship, *ent.KnowledgeRelationshipQuery](ctx, query, params.ListParams)
+}
+
+// ResolveService finds the service the ref names: by ID, or by an exact display name or linking value, ignoring
+// case.
+func (s *KnowledgeGraphQueryService) ResolveService(ctx context.Context, ref string) (*ent.KnowledgeEntity, error) {
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
+		return nil, errs.New(errs.CodeInvalidInput, "name a service")
+	}
+	if id, parseErr := uuid.Parse(ref); parseErr == nil {
+		entity, getErr := s.GetEntity(ctx, id, rez.KnowledgeEntityExpand{})
+		if getErr != nil {
+			if ent.IsNotFound(getErr) {
+				return nil, errs.New(errs.CodeNotFound, "no service has the ID "+ref)
+			}
+			return nil, fmt.Errorf("get entity: %w", getErr)
+		}
+		if !knowledgegraph.IsService(entity.Category, entity.Kind) {
+			return nil, errs.New(errs.CodeInvalidInput, ref+" is not a service")
+		}
+		return entity, nil
+	}
+	params := rez.ListKnowledgeEntitiesParams{
+		ListParams:            ent.ListParams{PageSize: 50},
+		Categories:            []kne.Category{kne.CategoryContainer},
+		WithLinkingAttributes: true,
+		Predicates: []predicate.KnowledgeEntity{kne.Or(
+			s.displayNameEqualFold(ref),
+			kne.HasLinkingAttributesWith(kela.ValueEqualFold(ref)),
+		)},
+	}
+	listed, listErr := s.ListEntities(ctx, params)
+	if listErr != nil {
+		return nil, fmt.Errorf("search entities: %w", listErr)
+	}
+	var matches []*ent.KnowledgeEntity
+	for _, entity := range listed.Data {
+		if knowledgegraph.IsService(entity.Category, entity.Kind) && s.namedBy(entity, ref) {
+			matches = append(matches, entity)
+		}
+	}
+	switch len(matches) {
+	case 0:
+		return nil, errs.New(errs.CodeNotFound, "no service is named "+ref)
+	case 1:
+		return matches[0], nil
+	default:
+		return nil, errs.New(errs.CodeInvalidInput, fmt.Sprintf("%d services are named %s; use an ID", len(matches), ref))
+	}
+}
+
+// displayNameEqualFold matches entities whose state's display name is the text, ignoring case. Ent has no
+// case-folding predicate on a JSON value, so this joins its JSON path and ILIKE predicates.
+func (s *KnowledgeGraphQueryService) displayNameEqualFold(text string) predicate.KnowledgeEntity {
+	return func(sel *sql.Selector) {
+		sel.Where(sql.P(func(b *sql.Builder) {
+			b.Join(sqljson.ValuePath(sel.C(kne.FieldState), sqljson.Path("display_name"), sqljson.Unquote(true)))
+			b.Join(sql.EqualFold("", text))
+		}))
+	}
+}
+
+func (s *KnowledgeGraphQueryService) namedBy(entity *ent.KnowledgeEntity, ref string) bool {
+	if strings.EqualFold(entity.State.DisplayName, ref) {
+		return true
+	}
+	return slices.ContainsFunc(entity.Edges.LinkingAttributes, func(attribute *ent.KnowledgeEntityLinkingAttribute) bool {
+		return strings.EqualFold(attribute.Value, ref)
+	})
+}
+
+func (s *KnowledgeGraphQueryService) ListNeighbours(ctx context.Context, entityIDs []uuid.UUID, limit int) ([]rez.KnowledgeNeighbour, error) {
+	if len(entityIDs) == 0 {
+		return nil, nil
+	}
+	listed := mapset.NewThreadUnsafeSetWithSize[uuid.UUID](len(entityIDs))
+	for _, entityID := range entityIDs {
+		canonicalID, canonicalErr := ent.CanonicalKnowledgeEntityID(ctx, s.db.Client(ctx), entityID)
+		if canonicalErr != nil {
+			return nil, fmt.Errorf("resolve entity redirect: %w", canonicalErr)
+		}
+		listed.Add(canonicalID)
+	}
+	canonicalIDs := listed.ToSlice()
+	queryRelationships := s.db.Client(ctx).KnowledgeRelationship.Query().
+		Where(
+			currentKnowledgeRelationship(),
+			knr.Or(knr.SourceEntityIDIn(canonicalIDs...), knr.TargetEntityIDIn(canonicalIDs...)),
+		).
+		WithSourceEntity().
+		WithTargetEntity().
+		Order(knr.ByID())
+	if limit > 0 {
+		queryRelationships.Limit(limit)
+	}
+	relationships, queryErr := queryRelationships.All(ctx)
+	if queryErr != nil {
+		return nil, fmt.Errorf("query neighbour relationships: %w", queryErr)
+	}
+	var neighbours []rez.KnowledgeNeighbour
+	for _, relationship := range relationships {
+		source, target := relationship.Edges.SourceEntity, relationship.Edges.TargetEntity
+		dependency := knowledgegraph.PredicateSpecOf(relationship.Predicate).Dependency
+		mutual := dependency == knowledgegraph.DependencyMutual
+		sourceOnTarget := mutual || dependency == knowledgegraph.DependencySourceOnTarget
+		targetOnSource := mutual || dependency == knowledgegraph.DependencyTargetOnSource
+		if listed.Contains(source.ID) {
+			neighbours = append(neighbours, rez.KnowledgeNeighbour{
+				Relationship: relationship,
+				EntityID:     source.ID,
+				Neighbour:    target,
+				DependsOn:    sourceOnTarget,
+				DependedOn:   targetOnSource,
+			})
+		}
+		if listed.Contains(target.ID) {
+			neighbours = append(neighbours, rez.KnowledgeNeighbour{
+				Relationship: relationship,
+				EntityID:     target.ID,
+				Neighbour:    source,
+				DependsOn:    targetOnSource,
+				DependedOn:   sourceOnTarget,
+			})
+		}
+	}
+	return neighbours, nil
 }
 
 // byLatestEvidence orders relationships by the effective time of their latest evidence, newest first. Ent's
@@ -306,9 +433,6 @@ func (s *KnowledgeGraphQueryService) ListSubjectAliases(ctx context.Context, par
 	query := s.db.Client(ctx).KnowledgeSubjectAlias.Query().
 		Where(params.Predicates...).
 		Order(ksa.ByID(params.GetOrder()))
-	if len(params.Predicates) > 0 {
-		query.Where(params.Predicates...)
-	}
 	return ent.DoListQuery[ent.KnowledgeSubjectAlias, *ent.KnowledgeSubjectAliasQuery](ctx, query, params.ListParams)
 }
 
@@ -322,9 +446,6 @@ func (s *KnowledgeGraphQueryService) ListEvidence(ctx context.Context, params re
 	query := s.db.Client(ctx).KnowledgeEvidence.Query().
 		Where(params.Predicates...).
 		Order(ke.ByID(params.GetOrder()))
-	if len(params.Predicates) > 0 {
-		query.Where(params.Predicates...)
-	}
 	return ent.DoListQuery[ent.KnowledgeEvidence, *ent.KnowledgeEvidenceQuery](ctx, query, params.ListParams)
 }
 
@@ -341,9 +462,11 @@ func (s *KnowledgeGraphQueryService) GetEvidence(ctx context.Context, id uuid.UU
 
 // withAliasSubject loads the alias's entity, or its relationship and the relationship's endpoints.
 func withAliasSubject(aq *ent.KnowledgeSubjectAliasQuery) {
-	aq.WithEntity().WithRelationship(func(rq *ent.KnowledgeRelationshipQuery) {
-		rq.WithSourceEntity().WithTargetEntity()
-	})
+	aq.WithEntity().
+		WithRelationship(func(rq *ent.KnowledgeRelationshipQuery) {
+			rq.WithSourceEntity().
+				WithTargetEntity()
+		})
 }
 
 // SummarizeEvidence summarizes nothing when given neither an entity nor aliases.
@@ -457,7 +580,8 @@ func (s *KnowledgeGraphQueryService) summarizeEvidenceGroups(ctx context.Context
 		Where(grouping.predicates...).
 		Order(newestGroupFirst)
 	if limit > 0 {
-		queryEvidence.Offset(offset).Limit(limit)
+		queryEvidence.Offset(offset).
+			Limit(limit)
 	}
 	groupEvidence := queryEvidence.
 		GroupBy(groupColumns[0], groupColumns[1:]...).
@@ -500,7 +624,8 @@ func (s *KnowledgeGraphQueryService) summarizeEvidenceGroups(ctx context.Context
 		queryAliases := client.KnowledgeSubjectAlias.Query().
 			Where(ksa.IDIn(aliasIDs...)).
 			WithRelationship(func(rq *ent.KnowledgeRelationshipQuery) {
-				rq.WithSourceEntity().WithTargetEntity()
+				rq.WithSourceEntity().
+					WithTargetEntity()
 			})
 		aliases, aliasesErr := queryAliases.All(ctx)
 		if aliasesErr != nil {
@@ -622,7 +747,8 @@ func (s *KnowledgeGraphQueryService) selectedEntitiesQuery(ctx context.Context, 
 	if selection.AfterID != nil {
 		query.Where(kne.IDGT(*selection.AfterID))
 	}
-	return query.Order(kne.ByID()).Limit(selection.Limit + extraAmount)
+	return query.Order(kne.ByID()).
+		Limit(selection.Limit + extraAmount)
 }
 
 const (

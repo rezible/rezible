@@ -122,9 +122,19 @@ func InvestigationID(v uuid.UUID) predicate.Situation {
 	return predicate.Situation(sql.FieldEQ(FieldInvestigationID, v))
 }
 
+// SystemAnalysisID applies equality check predicate on the "system_analysis_id" field. It's identical to SystemAnalysisIDEQ.
+func SystemAnalysisID(v uuid.UUID) predicate.Situation {
+	return predicate.Situation(sql.FieldEQ(FieldSystemAnalysisID, v))
+}
+
 // MergedIntoID applies equality check predicate on the "merged_into_id" field. It's identical to MergedIntoIDEQ.
 func MergedIntoID(v uuid.UUID) predicate.Situation {
 	return predicate.Situation(sql.FieldEQ(FieldMergedIntoID, v))
+}
+
+// DeclaredIncidentID applies equality check predicate on the "declared_incident_id" field. It's identical to DeclaredIncidentIDEQ.
+func DeclaredIncidentID(v uuid.UUID) predicate.Situation {
+	return predicate.Situation(sql.FieldEQ(FieldDeclaredIncidentID, v))
 }
 
 // TenantIDEQ applies the EQ predicate on the "tenant_id" field.
@@ -757,6 +767,36 @@ func InvestigationIDNotNil() predicate.Situation {
 	return predicate.Situation(sql.FieldNotNull(FieldInvestigationID))
 }
 
+// SystemAnalysisIDEQ applies the EQ predicate on the "system_analysis_id" field.
+func SystemAnalysisIDEQ(v uuid.UUID) predicate.Situation {
+	return predicate.Situation(sql.FieldEQ(FieldSystemAnalysisID, v))
+}
+
+// SystemAnalysisIDNEQ applies the NEQ predicate on the "system_analysis_id" field.
+func SystemAnalysisIDNEQ(v uuid.UUID) predicate.Situation {
+	return predicate.Situation(sql.FieldNEQ(FieldSystemAnalysisID, v))
+}
+
+// SystemAnalysisIDIn applies the In predicate on the "system_analysis_id" field.
+func SystemAnalysisIDIn(vs ...uuid.UUID) predicate.Situation {
+	return predicate.Situation(sql.FieldIn(FieldSystemAnalysisID, vs...))
+}
+
+// SystemAnalysisIDNotIn applies the NotIn predicate on the "system_analysis_id" field.
+func SystemAnalysisIDNotIn(vs ...uuid.UUID) predicate.Situation {
+	return predicate.Situation(sql.FieldNotIn(FieldSystemAnalysisID, vs...))
+}
+
+// SystemAnalysisIDIsNil applies the IsNil predicate on the "system_analysis_id" field.
+func SystemAnalysisIDIsNil() predicate.Situation {
+	return predicate.Situation(sql.FieldIsNull(FieldSystemAnalysisID))
+}
+
+// SystemAnalysisIDNotNil applies the NotNil predicate on the "system_analysis_id" field.
+func SystemAnalysisIDNotNil() predicate.Situation {
+	return predicate.Situation(sql.FieldNotNull(FieldSystemAnalysisID))
+}
+
 // InvestigationNotStartedReasonEQ applies the EQ predicate on the "investigation_not_started_reason" field.
 func InvestigationNotStartedReasonEQ(v InvestigationNotStartedReason) predicate.Situation {
 	return predicate.Situation(sql.FieldEQ(FieldInvestigationNotStartedReason, v))
@@ -815,6 +855,36 @@ func MergedIntoIDIsNil() predicate.Situation {
 // MergedIntoIDNotNil applies the NotNil predicate on the "merged_into_id" field.
 func MergedIntoIDNotNil() predicate.Situation {
 	return predicate.Situation(sql.FieldNotNull(FieldMergedIntoID))
+}
+
+// DeclaredIncidentIDEQ applies the EQ predicate on the "declared_incident_id" field.
+func DeclaredIncidentIDEQ(v uuid.UUID) predicate.Situation {
+	return predicate.Situation(sql.FieldEQ(FieldDeclaredIncidentID, v))
+}
+
+// DeclaredIncidentIDNEQ applies the NEQ predicate on the "declared_incident_id" field.
+func DeclaredIncidentIDNEQ(v uuid.UUID) predicate.Situation {
+	return predicate.Situation(sql.FieldNEQ(FieldDeclaredIncidentID, v))
+}
+
+// DeclaredIncidentIDIn applies the In predicate on the "declared_incident_id" field.
+func DeclaredIncidentIDIn(vs ...uuid.UUID) predicate.Situation {
+	return predicate.Situation(sql.FieldIn(FieldDeclaredIncidentID, vs...))
+}
+
+// DeclaredIncidentIDNotIn applies the NotIn predicate on the "declared_incident_id" field.
+func DeclaredIncidentIDNotIn(vs ...uuid.UUID) predicate.Situation {
+	return predicate.Situation(sql.FieldNotIn(FieldDeclaredIncidentID, vs...))
+}
+
+// DeclaredIncidentIDIsNil applies the IsNil predicate on the "declared_incident_id" field.
+func DeclaredIncidentIDIsNil() predicate.Situation {
+	return predicate.Situation(sql.FieldIsNull(FieldDeclaredIncidentID))
+}
+
+// DeclaredIncidentIDNotNil applies the NotNil predicate on the "declared_incident_id" field.
+func DeclaredIncidentIDNotNil() predicate.Situation {
+	return predicate.Situation(sql.FieldNotNull(FieldDeclaredIncidentID))
 }
 
 // HasTenant applies the HasEdge predicate on the "tenant" edge.
@@ -895,6 +965,35 @@ func HasInvestigationWith(preds ...predicate.Investigation) predicate.Situation 
 		step := newInvestigationStep()
 		schemaConfig := internal.SchemaConfigFromContext(s.Context())
 		step.To.Schema = schemaConfig.Investigation
+		step.Edge.Schema = schemaConfig.Situation
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasSystemAnalysis applies the HasEdge predicate on the "system_analysis" edge.
+func HasSystemAnalysis() predicate.Situation {
+	return predicate.Situation(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, true, SystemAnalysisTable, SystemAnalysisColumn),
+		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.SystemAnalysis
+		step.Edge.Schema = schemaConfig.Situation
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasSystemAnalysisWith applies the HasEdge predicate on the "system_analysis" edge with a given conditions (other predicates).
+func HasSystemAnalysisWith(preds ...predicate.SystemAnalysis) predicate.Situation {
+	return predicate.Situation(func(s *sql.Selector) {
+		step := newSystemAnalysisStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.SystemAnalysis
 		step.Edge.Schema = schemaConfig.Situation
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
@@ -1127,6 +1226,35 @@ func HasMergedSourcesWith(preds ...predicate.Situation) predicate.Situation {
 		step := newMergedSourcesStep()
 		schemaConfig := internal.SchemaConfigFromContext(s.Context())
 		step.To.Schema = schemaConfig.Situation
+		step.Edge.Schema = schemaConfig.Situation
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasDeclaredIncident applies the HasEdge predicate on the "declared_incident" edge.
+func HasDeclaredIncident() predicate.Situation {
+	return predicate.Situation(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, DeclaredIncidentTable, DeclaredIncidentColumn),
+		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.Incident
+		step.Edge.Schema = schemaConfig.Situation
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasDeclaredIncidentWith applies the HasEdge predicate on the "declared_incident" edge with a given conditions (other predicates).
+func HasDeclaredIncidentWith(preds ...predicate.Incident) predicate.Situation {
+	return predicate.Situation(func(s *sql.Selector) {
+		step := newDeclaredIncidentStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.Incident
 		step.Edge.Schema = schemaConfig.Situation
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {

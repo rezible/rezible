@@ -13,8 +13,10 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
+	"github.com/rezible/rezible/ent/changelink"
 	"github.com/rezible/rezible/ent/changepoint"
 	"github.com/rezible/rezible/ent/changepointinvolvement"
+	"github.com/rezible/rezible/ent/deploymentchangedetails"
 	"github.com/rezible/rezible/ent/environment"
 	"github.com/rezible/rezible/ent/environmentsegment"
 	"github.com/rezible/rezible/ent/normalizedevent"
@@ -99,17 +101,43 @@ func (_c *ChangePointCreate) SetLatestEventID(v uuid.UUID) *ChangePointCreate {
 	return _c
 }
 
-// SetEnvironmentID sets the "environment_id" field.
-func (_c *ChangePointCreate) SetEnvironmentID(v uuid.UUID) *ChangePointCreate {
-	_c.mutation.SetEnvironmentID(v)
+// SetFirstObservedAt sets the "first_observed_at" field.
+func (_c *ChangePointCreate) SetFirstObservedAt(v time.Time) *ChangePointCreate {
+	_c.mutation.SetFirstObservedAt(v)
 	return _c
 }
 
-// SetNillableEnvironmentID sets the "environment_id" field if the given value is not nil.
-func (_c *ChangePointCreate) SetNillableEnvironmentID(v *uuid.UUID) *ChangePointCreate {
+// SetEffectiveAt sets the "effective_at" field.
+func (_c *ChangePointCreate) SetEffectiveAt(v time.Time) *ChangePointCreate {
+	_c.mutation.SetEffectiveAt(v)
+	return _c
+}
+
+// SetNillableEffectiveAt sets the "effective_at" field if the given value is not nil.
+func (_c *ChangePointCreate) SetNillableEffectiveAt(v *time.Time) *ChangePointCreate {
 	if v != nil {
-		_c.SetEnvironmentID(*v)
+		_c.SetEffectiveAt(*v)
 	}
+	return _c
+}
+
+// SetExternalURL sets the "external_url" field.
+func (_c *ChangePointCreate) SetExternalURL(v string) *ChangePointCreate {
+	_c.mutation.SetExternalURL(v)
+	return _c
+}
+
+// SetNillableExternalURL sets the "external_url" field if the given value is not nil.
+func (_c *ChangePointCreate) SetNillableExternalURL(v *string) *ChangePointCreate {
+	if v != nil {
+		_c.SetExternalURL(*v)
+	}
+	return _c
+}
+
+// SetEnvironmentID sets the "environment_id" field.
+func (_c *ChangePointCreate) SetEnvironmentID(v uuid.UUID) *ChangePointCreate {
+	_c.mutation.SetEnvironmentID(v)
 	return _c
 }
 
@@ -174,6 +202,40 @@ func (_c *ChangePointCreate) SetEnvironment(v *Environment) *ChangePointCreate {
 // SetEnvironmentSegment sets the "environment_segment" edge to the EnvironmentSegment entity.
 func (_c *ChangePointCreate) SetEnvironmentSegment(v *EnvironmentSegment) *ChangePointCreate {
 	return _c.SetEnvironmentSegmentID(v.ID)
+}
+
+// SetDeploymentDetailsID sets the "deployment_details" edge to the DeploymentChangeDetails entity by ID.
+func (_c *ChangePointCreate) SetDeploymentDetailsID(id uuid.UUID) *ChangePointCreate {
+	_c.mutation.SetDeploymentDetailsID(id)
+	return _c
+}
+
+// SetNillableDeploymentDetailsID sets the "deployment_details" edge to the DeploymentChangeDetails entity by ID if the given value is not nil.
+func (_c *ChangePointCreate) SetNillableDeploymentDetailsID(id *uuid.UUID) *ChangePointCreate {
+	if id != nil {
+		_c = _c.SetDeploymentDetailsID(*id)
+	}
+	return _c
+}
+
+// SetDeploymentDetails sets the "deployment_details" edge to the DeploymentChangeDetails entity.
+func (_c *ChangePointCreate) SetDeploymentDetails(v *DeploymentChangeDetails) *ChangePointCreate {
+	return _c.SetDeploymentDetailsID(v.ID)
+}
+
+// AddChangeLinkIDs adds the "change_links" edge to the ChangeLink entity by IDs.
+func (_c *ChangePointCreate) AddChangeLinkIDs(ids ...uuid.UUID) *ChangePointCreate {
+	_c.mutation.AddChangeLinkIDs(ids...)
+	return _c
+}
+
+// AddChangeLinks adds the "change_links" edges to the ChangeLink entity.
+func (_c *ChangePointCreate) AddChangeLinks(v ...*ChangeLink) *ChangePointCreate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddChangeLinkIDs(ids...)
 }
 
 // Mutation returns the ChangePointMutation object of the builder.
@@ -281,11 +343,20 @@ func (_c *ChangePointCreate) check() error {
 	if _, ok := _c.mutation.LatestEventID(); !ok {
 		return &ValidationError{Name: "latest_event_id", err: errors.New(`ent: missing required field "ChangePoint.latest_event_id"`)}
 	}
+	if _, ok := _c.mutation.FirstObservedAt(); !ok {
+		return &ValidationError{Name: "first_observed_at", err: errors.New(`ent: missing required field "ChangePoint.first_observed_at"`)}
+	}
+	if _, ok := _c.mutation.EnvironmentID(); !ok {
+		return &ValidationError{Name: "environment_id", err: errors.New(`ent: missing required field "ChangePoint.environment_id"`)}
+	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "ChangePoint.tenant"`)}
 	}
 	if len(_c.mutation.LatestEventIDs()) == 0 {
 		return &ValidationError{Name: "latest_event", err: errors.New(`ent: missing required edge "ChangePoint.latest_event"`)}
+	}
+	if len(_c.mutation.EnvironmentIDs()) == 0 {
+		return &ValidationError{Name: "environment", err: errors.New(`ent: missing required edge "ChangePoint.environment"`)}
 	}
 	return nil
 }
@@ -351,6 +422,18 @@ func (_c *ChangePointCreate) createSpec() (*ChangePoint, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.OccurredAt(); ok {
 		_spec.SetField(changepoint.FieldOccurredAt, field.TypeTime, value)
 		_node.OccurredAt = value
+	}
+	if value, ok := _c.mutation.FirstObservedAt(); ok {
+		_spec.SetField(changepoint.FieldFirstObservedAt, field.TypeTime, value)
+		_node.FirstObservedAt = value
+	}
+	if value, ok := _c.mutation.EffectiveAt(); ok {
+		_spec.SetField(changepoint.FieldEffectiveAt, field.TypeTime, value)
+		_node.EffectiveAt = &value
+	}
+	if value, ok := _c.mutation.ExternalURL(); ok {
+		_spec.SetField(changepoint.FieldExternalURL, field.TypeString, value)
+		_node.ExternalURL = &value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -420,7 +503,7 @@ func (_c *ChangePointCreate) createSpec() (*ChangePoint, *sqlgraph.CreateSpec) {
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
-		_node.EnvironmentID = &nodes[0]
+		_node.EnvironmentID = nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	if nodes := _c.mutation.EnvironmentSegmentIDs(); len(nodes) > 0 {
@@ -439,6 +522,40 @@ func (_c *ChangePointCreate) createSpec() (*ChangePoint, *sqlgraph.CreateSpec) {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
 		_node.EnvironmentSegmentID = &nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.DeploymentDetailsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   changepoint.DeploymentDetailsTable,
+			Columns: []string{changepoint.DeploymentDetailsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(deploymentchangedetails.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.DeploymentChangeDetails
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.ChangeLinksIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   changepoint.ChangeLinksTable,
+			Columns: []string{changepoint.ChangeLinksColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(changelink.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.ChangeLink
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	return _node, _spec
@@ -538,6 +655,54 @@ func (u *ChangePointUpsert) SetLatestEventID(v uuid.UUID) *ChangePointUpsert {
 // UpdateLatestEventID sets the "latest_event_id" field to the value that was provided on create.
 func (u *ChangePointUpsert) UpdateLatestEventID() *ChangePointUpsert {
 	u.SetExcluded(changepoint.FieldLatestEventID)
+	return u
+}
+
+// SetFirstObservedAt sets the "first_observed_at" field.
+func (u *ChangePointUpsert) SetFirstObservedAt(v time.Time) *ChangePointUpsert {
+	u.Set(changepoint.FieldFirstObservedAt, v)
+	return u
+}
+
+// UpdateFirstObservedAt sets the "first_observed_at" field to the value that was provided on create.
+func (u *ChangePointUpsert) UpdateFirstObservedAt() *ChangePointUpsert {
+	u.SetExcluded(changepoint.FieldFirstObservedAt)
+	return u
+}
+
+// SetEffectiveAt sets the "effective_at" field.
+func (u *ChangePointUpsert) SetEffectiveAt(v time.Time) *ChangePointUpsert {
+	u.Set(changepoint.FieldEffectiveAt, v)
+	return u
+}
+
+// UpdateEffectiveAt sets the "effective_at" field to the value that was provided on create.
+func (u *ChangePointUpsert) UpdateEffectiveAt() *ChangePointUpsert {
+	u.SetExcluded(changepoint.FieldEffectiveAt)
+	return u
+}
+
+// ClearEffectiveAt clears the value of the "effective_at" field.
+func (u *ChangePointUpsert) ClearEffectiveAt() *ChangePointUpsert {
+	u.SetNull(changepoint.FieldEffectiveAt)
+	return u
+}
+
+// SetExternalURL sets the "external_url" field.
+func (u *ChangePointUpsert) SetExternalURL(v string) *ChangePointUpsert {
+	u.Set(changepoint.FieldExternalURL, v)
+	return u
+}
+
+// UpdateExternalURL sets the "external_url" field to the value that was provided on create.
+func (u *ChangePointUpsert) UpdateExternalURL() *ChangePointUpsert {
+	u.SetExcluded(changepoint.FieldExternalURL)
+	return u
+}
+
+// ClearExternalURL clears the value of the "external_url" field.
+func (u *ChangePointUpsert) ClearExternalURL() *ChangePointUpsert {
+	u.SetNull(changepoint.FieldExternalURL)
 	return u
 }
 
@@ -663,6 +828,62 @@ func (u *ChangePointUpsertOne) SetLatestEventID(v uuid.UUID) *ChangePointUpsertO
 func (u *ChangePointUpsertOne) UpdateLatestEventID() *ChangePointUpsertOne {
 	return u.Update(func(s *ChangePointUpsert) {
 		s.UpdateLatestEventID()
+	})
+}
+
+// SetFirstObservedAt sets the "first_observed_at" field.
+func (u *ChangePointUpsertOne) SetFirstObservedAt(v time.Time) *ChangePointUpsertOne {
+	return u.Update(func(s *ChangePointUpsert) {
+		s.SetFirstObservedAt(v)
+	})
+}
+
+// UpdateFirstObservedAt sets the "first_observed_at" field to the value that was provided on create.
+func (u *ChangePointUpsertOne) UpdateFirstObservedAt() *ChangePointUpsertOne {
+	return u.Update(func(s *ChangePointUpsert) {
+		s.UpdateFirstObservedAt()
+	})
+}
+
+// SetEffectiveAt sets the "effective_at" field.
+func (u *ChangePointUpsertOne) SetEffectiveAt(v time.Time) *ChangePointUpsertOne {
+	return u.Update(func(s *ChangePointUpsert) {
+		s.SetEffectiveAt(v)
+	})
+}
+
+// UpdateEffectiveAt sets the "effective_at" field to the value that was provided on create.
+func (u *ChangePointUpsertOne) UpdateEffectiveAt() *ChangePointUpsertOne {
+	return u.Update(func(s *ChangePointUpsert) {
+		s.UpdateEffectiveAt()
+	})
+}
+
+// ClearEffectiveAt clears the value of the "effective_at" field.
+func (u *ChangePointUpsertOne) ClearEffectiveAt() *ChangePointUpsertOne {
+	return u.Update(func(s *ChangePointUpsert) {
+		s.ClearEffectiveAt()
+	})
+}
+
+// SetExternalURL sets the "external_url" field.
+func (u *ChangePointUpsertOne) SetExternalURL(v string) *ChangePointUpsertOne {
+	return u.Update(func(s *ChangePointUpsert) {
+		s.SetExternalURL(v)
+	})
+}
+
+// UpdateExternalURL sets the "external_url" field to the value that was provided on create.
+func (u *ChangePointUpsertOne) UpdateExternalURL() *ChangePointUpsertOne {
+	return u.Update(func(s *ChangePointUpsert) {
+		s.UpdateExternalURL()
+	})
+}
+
+// ClearExternalURL clears the value of the "external_url" field.
+func (u *ChangePointUpsertOne) ClearExternalURL() *ChangePointUpsertOne {
+	return u.Update(func(s *ChangePointUpsert) {
+		s.ClearExternalURL()
 	})
 }
 
@@ -955,6 +1176,62 @@ func (u *ChangePointUpsertBulk) SetLatestEventID(v uuid.UUID) *ChangePointUpsert
 func (u *ChangePointUpsertBulk) UpdateLatestEventID() *ChangePointUpsertBulk {
 	return u.Update(func(s *ChangePointUpsert) {
 		s.UpdateLatestEventID()
+	})
+}
+
+// SetFirstObservedAt sets the "first_observed_at" field.
+func (u *ChangePointUpsertBulk) SetFirstObservedAt(v time.Time) *ChangePointUpsertBulk {
+	return u.Update(func(s *ChangePointUpsert) {
+		s.SetFirstObservedAt(v)
+	})
+}
+
+// UpdateFirstObservedAt sets the "first_observed_at" field to the value that was provided on create.
+func (u *ChangePointUpsertBulk) UpdateFirstObservedAt() *ChangePointUpsertBulk {
+	return u.Update(func(s *ChangePointUpsert) {
+		s.UpdateFirstObservedAt()
+	})
+}
+
+// SetEffectiveAt sets the "effective_at" field.
+func (u *ChangePointUpsertBulk) SetEffectiveAt(v time.Time) *ChangePointUpsertBulk {
+	return u.Update(func(s *ChangePointUpsert) {
+		s.SetEffectiveAt(v)
+	})
+}
+
+// UpdateEffectiveAt sets the "effective_at" field to the value that was provided on create.
+func (u *ChangePointUpsertBulk) UpdateEffectiveAt() *ChangePointUpsertBulk {
+	return u.Update(func(s *ChangePointUpsert) {
+		s.UpdateEffectiveAt()
+	})
+}
+
+// ClearEffectiveAt clears the value of the "effective_at" field.
+func (u *ChangePointUpsertBulk) ClearEffectiveAt() *ChangePointUpsertBulk {
+	return u.Update(func(s *ChangePointUpsert) {
+		s.ClearEffectiveAt()
+	})
+}
+
+// SetExternalURL sets the "external_url" field.
+func (u *ChangePointUpsertBulk) SetExternalURL(v string) *ChangePointUpsertBulk {
+	return u.Update(func(s *ChangePointUpsert) {
+		s.SetExternalURL(v)
+	})
+}
+
+// UpdateExternalURL sets the "external_url" field to the value that was provided on create.
+func (u *ChangePointUpsertBulk) UpdateExternalURL() *ChangePointUpsertBulk {
+	return u.Update(func(s *ChangePointUpsert) {
+		s.UpdateExternalURL()
+	})
+}
+
+// ClearExternalURL clears the value of the "external_url" field.
+func (u *ChangePointUpsertBulk) ClearExternalURL() *ChangePointUpsertBulk {
+	return u.Update(func(s *ChangePointUpsert) {
+		s.ClearExternalURL()
 	})
 }
 

@@ -75,6 +75,27 @@ type (
 	}
 )
 
+// ValidateResourceRef checks the ref names a provider and resource, and a namespace for any provider but rezible.
+func ValidateResourceRef(ref rez.ProviderResourceRef) error {
+	if strings.TrimSpace(ref.Provider) == "" {
+		return fmt.Errorf("provider is required")
+	}
+	if strings.TrimSpace(ref.ResourceRef) == "" {
+		return fmt.Errorf("resource_ref is required")
+	}
+	if ref.Provider != "rezible" && strings.TrimSpace(ref.ProviderNamespace) == "" {
+		return fmt.Errorf("provider_namespace is required for provider %q", ref.Provider)
+	}
+	return nil
+}
+
+// SourceCursor returns the cursor to query the event source from, and whether to query it: a source with a
+// cursor, or every source when there are no cursors.
+func SourceCursor(cursors rez.ProviderEventSourceCursors, source string) (string, bool) {
+	cursor, ok := cursors[source]
+	return cursor, ok || len(cursors) == 0
+}
+
 // As returns the installed integration as capability T, or ErrCapabilityNotSupported.
 func As[T any](ii rez.InstalledIntegration) (T, error) {
 	capability, supported := ii.(T)
@@ -93,6 +114,40 @@ func LookupInstallationAs[T any](ctx context.Context, getter rez.InstalledIntegr
 		return zero, getErr
 	}
 	return As[T](ii)
+}
+
+// LookupRepositoryReader returns the oldest installation that reads a repository with one of the aliases, with
+// that alias, or nil when none does.
+func LookupRepositoryReader(ctx context.Context, getter rez.InstalledIntegrationGetter, aliases []rez.ProviderResourceRef) (RepositoryReader, *rez.ProviderResourceRef, error) {
+	return lookupRepositoryInstallation(ctx, getter, aliases, RepositoryReader.ReadsRepository)
+}
+
+// lookupRepositoryInstallation returns the oldest installation with capability T that supports a repository with
+// one of the aliases, with that alias.
+func lookupRepositoryInstallation[T any](ctx context.Context, getter rez.InstalledIntegrationGetter, aliases []rez.ProviderResourceRef, supports func(T, rez.ProviderResourceRef) bool) (T, *rez.ProviderResourceRef, error) {
+	var none T
+	installed, listErr := getter.ListAllInstalled(ctx)
+	if listErr != nil {
+		return none, nil, fmt.Errorf("list installed integrations: %w", listErr)
+	}
+	slices.SortFunc(installed, func(a, b rez.InstalledIntegration) int {
+		if order := a.Integration().CreatedAt.Compare(b.Integration().CreatedAt); order != 0 {
+			return order
+		}
+		return strings.Compare(a.Integration().ID.String(), b.Integration().ID.String())
+	})
+	for _, ii := range installed {
+		capability, supported := ii.(T)
+		if !supported {
+			continue
+		}
+		for _, alias := range aliases {
+			if supports(capability, alias) {
+				return capability, &alias, nil
+			}
+		}
+	}
+	return none, nil, nil
 }
 
 // DirectMessageSenders are the installations that can send members direct messages.
@@ -295,6 +350,9 @@ const (
 	// CapabilityEnvironments is what an installation whose events report the environment they happened in
 	// says it provides. Its reported values map to the organization's environments.
 	CapabilityEnvironments = "environments"
+	// CapabilityWatchMetrics is what an installation that reads watch metrics (WatchMetricReader)
+	// says it provides.
+	CapabilityWatchMetrics = "watch_metrics"
 )
 
 // Sources says which sources the organization's installations can read, and why not.

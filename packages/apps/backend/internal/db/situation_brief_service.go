@@ -9,14 +9,18 @@ import (
 	"strings"
 	"time"
 
+	"entgo.io/ent/dialect/sql"
 	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/google/uuid"
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	cprev "github.com/rezible/rezible/ent/changeproposalrevision"
+	ol "github.com/rezible/rezible/ent/operationallearning"
 	sit "github.com/rezible/rezible/ent/situation"
 	rezai "github.com/rezible/rezible/pkg/ai"
 	"github.com/rezible/rezible/pkg/environments"
+	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/knowledgegraph"
 	"github.com/rezible/rezible/pkg/projections"
@@ -27,6 +31,13 @@ import (
 // The changes lookup's start is inclusive, so a deployment at the opening is listed once, before it opened.
 const briefChangesAfterOpenedStart = time.Millisecond
 
+const (
+	// maxBriefServices is how many of a situation's services its brief shows.
+	maxBriefServices = 10
+	// briefChangesLeadIn is how long before a situation opened its brief lists deployments.
+	briefChangesLeadIn = 24 * time.Hour
+)
+
 type SituationBriefService struct {
 	db           rez.Database
 	clock        rez.Clock
@@ -34,6 +45,11 @@ type SituationBriefService struct {
 	proposals    rez.KnowledgeProposalService
 	integrations rez.InstalledIntegrationGetter
 	situations   rez.SituationService
+	// investigations and learnings are read by GetSituationSummary.
+	investigations rez.InvestigationOutputService
+	learnings      rez.OperationalLearningService
+	// knowledge resolves the service a situation ref names.
+	knowledge rez.KnowledgeGraphQueryService
 }
 
 func NewSituationBriefService(
@@ -43,14 +59,20 @@ func NewSituationBriefService(
 	proposals rez.KnowledgeProposalService,
 	integrations rez.InstalledIntegrationGetter,
 	situations rez.SituationService,
+	investigations rez.InvestigationOutputService,
+	learnings rez.OperationalLearningService,
+	knowledge rez.KnowledgeGraphQueryService,
 ) (*SituationBriefService, error) {
 	s := &SituationBriefService{
-		db:           db,
-		clock:        clock,
-		changePoints: changePoints,
-		proposals:    proposals,
-		integrations: integrations,
-		situations:   situations,
+		db:             db,
+		clock:          clock,
+		changePoints:   changePoints,
+		proposals:      proposals,
+		integrations:   integrations,
+		situations:     situations,
+		investigations: investigations,
+		learnings:      learnings,
+		knowledge:      knowledge,
 	}
 	return s, nil
 }
@@ -62,7 +84,7 @@ type briefSituation struct {
 	scopes    map[rez.SituationObservationRef]*ent.ObservationScope
 	// envelopes, observedSegments and tree are set by loadEnvironmentScopes.
 	envelopes map[rez.SituationObservationRef]rez.SituationObservationEnvelope
-	// services are at most rez.MaxBriefServices; total counts all of them.
+	// services are at most maxBriefServices; total counts all of them.
 	services []*ent.KnowledgeEntity
 	total    int
 	// observedSegments are, by service, the segments of the observations whose scope holds it.
@@ -113,7 +135,7 @@ func (s *SituationBriefService) loadSituation(ctx context.Context, situationID u
 	})
 
 	loaded := &briefSituation{situation: situation, refs: refs, scopes: scopes, total: len(members)}
-	for _, member := range members[:min(len(members), rez.MaxBriefServices)] {
+	for _, member := range members[:min(len(members), maxBriefServices)] {
 		loaded.services = append(loaded.services, member.Entity)
 	}
 	return loaded, nil
@@ -145,7 +167,17 @@ func (s *SituationBriefService) ListBriefServices(ctx context.Context, situation
 }
 
 func (s *SituationBriefService) ListBriefSegments(ctx context.Context, situationID uuid.UUID) ([]rez.EnvironmentScopeSegment, error) {
-	querySituation := s.db.Client(ctx).Situation.Query().
+	return situationSegments{db: s.db, situations: s.situations}.list(ctx, situationID)
+}
+
+// situationSegments lists the segments a situation's observations stated, as its brief shows them.
+type situationSegments struct {
+	db         rez.Database
+	situations rez.SituationService
+}
+
+func (l situationSegments) list(ctx context.Context, situationID uuid.UUID) ([]rez.EnvironmentScopeSegment, error) {
+	querySituation := l.db.Client(ctx).Situation.Query().
 		Where(sit.ID(situationID)).
 		WithObservations()
 	situation, queryErr := querySituation.Only(ctx)
@@ -156,19 +188,19 @@ func (s *SituationBriefService) ListBriefSegments(ctx context.Context, situation
 	for i, observation := range situation.Edges.Observations {
 		refs[i] = observation.Ref()
 	}
-	envelopes, envelopesErr := s.situations.LoadObservationEnvelopes(ctx, refs)
+	envelopes, envelopesErr := l.situations.LoadObservationEnvelopes(ctx, refs)
 	if envelopesErr != nil {
 		return nil, fmt.Errorf("load observation envelopes: %w", envelopesErr)
 	}
-	tree, treeErr := newSegmentTrees(s.db).get(ctx, situation.EnvironmentID)
+	tree, treeErr := newSegmentTrees(l.db).get(ctx, situation.EnvironmentID)
 	if treeErr != nil {
 		return nil, treeErr
 	}
-	return s.segments(tree, envelopes), nil
+	return l.fromEnvelopes(tree, envelopes), nil
 }
 
-// segments are the distinct segments the observations stated, sorted by path.
-func (s *SituationBriefService) segments(tree *environments.SegmentTree, envelopes map[rez.SituationObservationRef]rez.SituationObservationEnvelope) []rez.EnvironmentScopeSegment {
+// fromEnvelopes are the distinct segments the observations stated, sorted by path.
+func (l situationSegments) fromEnvelopes(tree *environments.SegmentTree, envelopes map[rez.SituationObservationRef]rez.SituationObservationEnvelope) []rez.EnvironmentScopeSegment {
 	ids := mapset.NewThreadUnsafeSet[uuid.UUID]()
 	for _, envelope := range envelopes {
 		if envelope.EnvironmentSegmentID != nil {
@@ -218,7 +250,7 @@ func (s *SituationBriefService) GetSituationBrief(ctx context.Context, situation
 	brief := &rez.SituationBrief{
 		Services:    make([]rez.BriefService, len(loaded.services)),
 		Environment: loaded.situation.Edges.Environment,
-		Segments:    s.segments(loaded.tree, loaded.envelopes),
+		Segments:    situationSegments{}.fromEnvelopes(loaded.tree, loaded.envelopes),
 		Unseen:      s.unseen(sources, loaded, len(metricSources) > 0, withoutExpression),
 	}
 	for index, service := range loaded.services {
@@ -238,7 +270,7 @@ type changesWindow struct {
 
 func (s *SituationBriefService) changesWindow(situation *ent.Situation) changesWindow {
 	window := changesWindow{
-		start:      situation.OpenedAt.Add(-rez.BriefChangesLeadIn),
+		start:      situation.OpenedAt.Add(-briefChangesLeadIn),
 		openedAt:   situation.OpenedAt,
 		afterStart: situation.OpenedAt.Add(briefChangesAfterOpenedStart),
 		end:        s.clock.Now(),
@@ -329,7 +361,7 @@ func (s *SituationBriefService) listServiceChanges(ctx context.Context, service 
 		serviceChanges.Limits = append(serviceChanges.Limits, "before the situation opened: "+limit)
 	}
 	// Each lookup is ranked, after opening first; the stable sort keeps that order within each relation.
-	slices.SortStableFunc(serviceChanges.Deployments, func(a, b rez.SituationBriefDeployment) int {
+	slices.SortStableFunc(serviceChanges.Deployments, func(a, b rez.ServiceDeployment) int {
 		return cmp.Compare(environments.EnvironmentScopeRelationRank(a.Relation), environments.EnvironmentScopeRelationRank(b.Relation))
 	})
 	if window.afterStartMoved && window.hasAfter() {
@@ -339,22 +371,22 @@ func (s *SituationBriefService) listServiceChanges(ctx context.Context, service 
 	return serviceChanges, nil
 }
 
-func (s *SituationBriefService) briefDeployments(deployments []rez.ServiceDeployment, afterOpened bool) []rez.SituationBriefDeployment {
-	briefed := make([]rez.SituationBriefDeployment, len(deployments))
+func (s *SituationBriefService) briefDeployments(deployments []rez.ServiceDeployment, afterOpened bool) []rez.ServiceDeployment {
+	briefed := make([]rez.ServiceDeployment, len(deployments))
 	for index, deployment := range deployments {
 		briefed[index] = s.briefDeployment(deployment, afterOpened)
 	}
 	return briefed
 }
 
-func (s *SituationBriefService) briefDeployment(deployment rez.ServiceDeployment, afterOpened bool) rez.SituationBriefDeployment {
-	briefed := rez.SituationBriefDeployment{ServiceDeployment: deployment, AfterOpened: afterOpened}
+func (s *SituationBriefService) briefDeployment(deployment rez.ServiceDeployment, afterOpened bool) rez.ServiceDeployment {
+	deployment.AfterOpened = afterOpened
 	if deployment.RepositoryEntityID == nil {
-		briefed.MergedChangesUnlinked = rez.SituationBriefUnlinkedNoRepository
+		deployment.MergedChangesUnlinked = rez.SituationBriefUnlinkedNoRepository
 	} else if !deployment.RepositorySeenByCodeForge {
-		briefed.MergedChangesUnlinked = rez.SituationBriefUnlinkedRepositoryNotForge
+		deployment.MergedChangesUnlinked = rez.SituationBriefUnlinkedRepositoryNotForge
 	}
-	return briefed
+	return deployment
 }
 
 // listSourcesWithoutExpression returns the titles of the sources whose metric, read from each one's newest
@@ -425,7 +457,7 @@ func (s *SituationBriefService) unseen(sources integrations.Sources, loaded *bri
 	return unseen
 }
 
-func (s *SituationBriefService) LatestDeploymentBefore(ctx context.Context, situationID uuid.UUID) (*rez.SituationLatestDeployment, error) {
+func (s *SituationBriefService) LatestDeploymentBefore(ctx context.Context, situationID uuid.UUID) (*rez.ServiceDeployment, error) {
 	loaded, loadErr := s.loadSituation(ctx, situationID)
 	if loadErr != nil {
 		return nil, loadErr
@@ -448,13 +480,12 @@ func (s *SituationBriefService) LatestDeploymentBefore(ctx context.Context, situ
 	if latest == nil {
 		return nil, nil
 	}
-	latest.deployment.Environment = loaded.situation.Edges.Environment
 	return latest.deployment, nil
 }
 
 // noticeDeployment is a deployment the notice may show, with its change point to order ties by.
 type noticeDeployment struct {
-	deployment    *rez.SituationLatestDeployment
+	deployment    *rez.ServiceDeployment
 	changePointID uuid.UUID
 }
 
@@ -475,7 +506,7 @@ func (d *noticeDeployment) before(other *noticeDeployment) bool {
 func (s *SituationBriefService) latestServiceDeploymentBefore(ctx context.Context, tree *environments.SegmentTree, service *ent.KnowledgeEntity, envScope rez.EnvironmentScope, window changesWindow) (*noticeDeployment, error) {
 	params := rez.ListChangePointsParams{
 		EntityID:      service.ID,
-		Roles:         []string{projections.AssertionDeploymentService},
+		Roles:         []string{projections.RoleChangedSubject},
 		Kind:          projections.KindDeployment,
 		From:          window.start,
 		FromInclusive: true,
@@ -501,20 +532,177 @@ func (s *SituationBriefService) latestServiceDeploymentBefore(ctx context.Contex
 	if len(deployments.ChangePoints) == 0 {
 		return nil, nil
 	}
-	deployment := deployments.ChangePoints[0].ChangePoint
-	decoded, decodeErr := projections.DecodeDeploymentEvent(deployment.Edges.LatestEvent)
-	if decodeErr != nil {
-		return nil, fmt.Errorf("decode deployment: %w", decodeErr)
+	listed := deployments.ChangePoints[0]
+	deployment := listed.ChangePoint
+	details := deployment.Edges.DeploymentDetails
+	if details == nil {
+		return nil, fmt.Errorf("deployment %s has no details", deployment.ID)
 	}
-	attributes := decoded.Attributes
-	latest := &rez.SituationLatestDeployment{
+	latest := &rez.ServiceDeployment{
+		Deployment: listed,
 		Service:    service,
 		DeployedAt: deployment.OccurredAt,
 		Segment:    tree.Segment(deployment.EnvironmentSegmentID),
 		Relation:   tree.Relate(envScope, envScope.EnvironmentID, deployment.EnvironmentSegmentID),
-		Status:     attributes.Status,
-		Version:    attributes.Version,
-		Sha:        attributes.Sha,
+		Status:     string(details.RolloutStatus),
+	}
+	if details.VersionLabel != nil {
+		latest.Version = *details.VersionLabel
+	}
+	if details.RevisionSha != nil {
+		latest.Sha = *details.RevisionSha
 	}
 	return &noticeDeployment{deployment: latest, changePointID: deployment.ID}, nil
+}
+
+// GetSituationSummary is the situation's brief with its investigation's latest outputs, the actions recorded on
+// it, the merged proposals of its brief's deployments and the learnings drawn from it.
+func (s *SituationBriefService) GetSituationSummary(ctx context.Context, situationID uuid.UUID) (*rez.SituationSummary, error) {
+	situation, situationErr := s.db.Client(ctx).Situation.Query().
+		Where(sit.ID(situationID)).
+		WithEnvironment().
+		Only(ctx)
+	if situationErr != nil {
+		return nil, fmt.Errorf("get situation: %w", situationErr)
+	}
+	summary := &rez.SituationSummary{Situation: situation}
+	brief, briefErr := s.GetSituationBrief(ctx, situation.ID)
+	if briefErr != nil {
+		return nil, fmt.Errorf("get situation brief: %w", briefErr)
+	}
+	summary.Brief = brief
+
+	if situation.InvestigationID != nil {
+		reportParams := rez.GetInvestigationReportParams{
+			InvestigationID: *situation.InvestigationID,
+			Selection:       rez.InvestigationReportSelectionCompleted,
+		}
+		report, reportErr := s.investigations.GetInvestigationReport(ctx, reportParams)
+		if reportErr != nil {
+			return nil, fmt.Errorf("get investigation report: %w", reportErr)
+		}
+		summary.Report = report
+		findingsParams := rez.ListInvestigationFindingsParams{
+			ListParams:      ent.ListParams{PageSize: 20},
+			InvestigationID: *situation.InvestigationID,
+		}
+		findings, findingsErr := s.investigations.ListInvestigationFindings(ctx, findingsParams)
+		if findingsErr != nil {
+			return nil, fmt.Errorf("list investigation findings: %w", findingsErr)
+		}
+		summary.Findings = findings.Data
+	}
+
+	actions, actionsErr := s.situations.ListSituationActions(ctx, situation.ID)
+	if actionsErr != nil {
+		return nil, fmt.Errorf("list situation actions: %w", actionsErr)
+	}
+	summary.Actions = actions
+
+	revisions, revisionsErr := s.listBriefProposalRevisions(ctx, brief)
+	if revisionsErr != nil {
+		return nil, revisionsErr
+	}
+	summary.Proposals = revisions
+
+	learningsParams := rez.ListOperationalLearningsParams{
+		ListParams:  ent.ListParams{PageSize: rezai.MaxRecalledLearnings},
+		SituationID: &situation.ID,
+		Statuses:    []ol.Status{ol.StatusActive},
+	}
+	learnings, learningsErr := s.learnings.ListOperationalLearnings(ctx, learningsParams)
+	if learningsErr != nil {
+		return nil, fmt.Errorf("list situation learnings: %w", learningsErr)
+	}
+	summary.Learnings = learnings.Data
+	return summary, nil
+}
+
+// listBriefProposalRevisions lists the latest revision of each merged proposal linked to the brief's
+// deployments, with its proposal, in the brief's order.
+func (s *SituationBriefService) listBriefProposalRevisions(ctx context.Context, brief *rez.SituationBrief) ([]*ent.ChangeProposalRevision, error) {
+	var proposalIDs []uuid.UUID
+	seen := mapset.NewThreadUnsafeSet[uuid.UUID]()
+	for _, service := range brief.Changes.Services {
+		for _, deployments := range [][]rez.ServiceDeployment{service.Deployments, service.OtherEnvironments} {
+			for _, deployment := range deployments {
+				for _, merged := range deployment.MergedChanges {
+					if seen.Add(merged.Proposal.ID) {
+						proposalIDs = append(proposalIDs, merged.Proposal.ID)
+					}
+				}
+			}
+		}
+	}
+	if len(proposalIDs) == 0 {
+		return nil, nil
+	}
+	queryRevisions := s.db.Client(ctx).ChangeProposalRevision.Query().
+		Where(cprev.ChangeProposalIDIn(proposalIDs...)).
+		WithChangeProposal().
+		Order(ent.Asc(cprev.FieldRecordedAt), ent.Asc(cprev.FieldID))
+	revisions, queryErr := queryRevisions.All(ctx)
+	if queryErr != nil {
+		return nil, fmt.Errorf("list proposal revisions: %w", queryErr)
+	}
+	latest := make(map[uuid.UUID]*ent.ChangeProposalRevision, len(proposalIDs))
+	for _, revision := range revisions {
+		latest[revision.ChangeProposalID] = revision
+	}
+	listed := make([]*ent.ChangeProposalRevision, 0, len(latest))
+	for _, id := range proposalIDs {
+		if revision, found := latest[id]; found {
+			listed = append(listed, revision)
+		}
+	}
+	return listed, nil
+}
+
+func (s *SituationBriefService) ResolveSituation(ctx context.Context, ref string) (uuid.UUID, error) {
+	situation, resolveErr := s.resolveSituation(ctx, strings.TrimSpace(ref))
+	if resolveErr != nil {
+		return uuid.Nil, resolveErr
+	}
+	return situation.ID, nil
+}
+
+// resolveSituation finds the situation the ref names: its ID or reference, or else a service whose newest
+// unclosed unmerged situation, or newest unmerged situation, it is.
+func (s *SituationBriefService) resolveSituation(ctx context.Context, ref string) (*ent.Situation, error) {
+	client := s.db.Client(ctx)
+	if number, isReference := ent.ParseSituationReference(ref); isReference {
+		return s.getSituation(ctx, client.Situation.Query().Where(sit.Number(number)), ref)
+	}
+	if id, parseErr := uuid.Parse(ref); parseErr == nil {
+		exists, existsErr := client.Situation.Query().Where(sit.ID(id)).Exist(ctx)
+		if existsErr != nil {
+			return nil, fmt.Errorf("look up situation: %w", existsErr)
+		}
+		if exists {
+			return s.getSituation(ctx, client.Situation.Query().Where(sit.ID(id)), ref)
+		}
+	}
+	service, serviceErr := s.knowledge.ResolveService(ctx, ref)
+	if serviceErr != nil {
+		return nil, serviceErr
+	}
+	newest := client.Situation.Query().
+		Where(
+			sit.MergedIntoIDIsNil(),
+			sit.HasObservationsWith(s.situations.ObservesEntities(service.ID)),
+		).
+		Order(sit.ByClosedAt(sql.OrderNullsFirst(), sql.OrderDesc()), ent.Desc(sit.FieldOpenedAt), ent.Desc(sit.FieldID)).
+		Limit(1)
+	return s.getSituation(ctx, newest, ref)
+}
+
+func (s *SituationBriefService) getSituation(ctx context.Context, query *ent.SituationQuery, ref string) (*ent.Situation, error) {
+	situation, queryErr := query.WithEnvironment().First(ctx)
+	if queryErr != nil {
+		if ent.IsNotFound(queryErr) {
+			return nil, errs.New(errs.CodeNotFound, "no situation matches "+ref)
+		}
+		return nil, fmt.Errorf("get situation: %w", queryErr)
+	}
+	return situation, nil
 }

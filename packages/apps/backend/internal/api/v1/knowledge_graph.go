@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 
 	rez "github.com/rezible/rezible"
+	"github.com/rezible/rezible/ent"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	ke "github.com/rezible/rezible/ent/knowledgeevidence"
 	kp "github.com/rezible/rezible/ent/knowledgeproposal"
@@ -47,12 +48,16 @@ func (h *knowledgeGraphHandler) ListKnowledgeGraphEntities(ctx context.Context, 
 	if request.ProviderNamespace != "" {
 		preds = append(preds, kne.HasAliasesWith(ksa.ProviderNamespace(request.ProviderNamespace)))
 	}
+	if request.Withdrawn {
+		preds = append(preds, kne.WithdrawnAtNotNil())
+	}
 	listParams := request.ListParams()
 	listParams.Search = request.Search
 	params := rez.ListKnowledgeEntitiesParams{
 		ListParams:            listParams,
 		Predicates:            preds,
 		WithLinkingAttributes: true,
+		IncludeWithdrawn:      request.Withdrawn,
 	}
 	result, listErr := h.aliases.ListEntitiesWithAliases(ctx, params)
 	if listErr != nil {
@@ -92,10 +97,14 @@ func (h *knowledgeGraphHandler) ListKnowledgeGraphRelationships(ctx context.Cont
 	if request.TargetEntityId != uuid.Nil {
 		preds = append(preds, kr.TargetEntityID(request.TargetEntityId))
 	}
+	if request.Withdrawn {
+		preds = append(preds, kr.WithdrawnAtNotNil())
+	}
 	params := rez.ListKnowledgeRelationshipsParams{
-		ListParams: request.ListParams(),
-		Predicates: preds,
-		EntityID:   request.EntityId,
+		ListParams:       request.ListParams(),
+		Predicates:       preds,
+		EntityID:         request.EntityId,
+		IncludeWithdrawn: request.Withdrawn,
 	}
 	result, queryErr := h.knowledge.ListRelationships(ctx, params)
 	if queryErr != nil {
@@ -252,12 +261,17 @@ func (h *knowledgeGraphHandler) GetKnowledgeProposal(ctx context.Context, reques
 	if getErr != nil {
 		return nil, oapi.Error(ctx, "failed to get knowledge proposal", getErr)
 	}
-	implied, impliedErr := h.proposals.ListImpliedProposals(ctx, proposal.Proposal)
-	if impliedErr != nil {
-		return nil, oapi.Error(ctx, "failed to list implied knowledge proposals", impliedErr)
+	preview, previewErr := h.proposals.PreviewMerge(ctx, proposal.Proposal)
+	if previewErr != nil {
+		return nil, oapi.Error(ctx, "failed to preview knowledge proposal merge", previewErr)
 	}
 	converted := oapi.KnowledgeProposalFromRez(proposal)
+	var implied []*ent.KnowledgeProposal
+	if preview != nil {
+		implied = preview.ImpliedProposals
+	}
 	converted.Attributes.Implies = oapi.ConvertSlice(implied, oapi.KnowledgeProposalImplicationFromEnt)
+	converted.Attributes.MergeImpact = oapi.KnowledgeProposalMergeImpactFromRez(preview)
 
 	var response oapi.GetKnowledgeProposalResponse
 	response.Body.Data = converted
@@ -265,7 +279,7 @@ func (h *knowledgeGraphHandler) GetKnowledgeProposal(ctx context.Context, reques
 }
 
 func (h *knowledgeGraphHandler) ConfirmKnowledgeProposal(ctx context.Context, request *oapi.ConfirmKnowledgeProposalRequest) (*oapi.ConfirmKnowledgeProposalResponse, error) {
-	proposal, confirmErr := h.proposals.ConfirmProposal(ctx, request.Id)
+	proposal, confirmErr := h.proposals.ConfirmProposal(ctx, request.Id, request.Body.Attributes.ExpectedMergeImpact)
 	if confirmErr != nil {
 		return nil, oapi.Error(ctx, "failed to confirm knowledge proposal", confirmErr)
 	}

@@ -4,7 +4,11 @@
 	import * as AlertDialog from "$components/ui/alert-dialog";
 	import { Button } from "$components/ui/button";
 	import { Spinner } from "$components/ui/spinner";
-	import type { ConfirmQuestion, ImpliedProposalView } from "$features/system/lib/catalogue/proposals";
+	import type {
+		ConfirmQuestion,
+		ImpliedProposalView,
+		MergeImpactView,
+	} from "$features/system/lib/catalogue/proposals";
 	import { watch } from "runed";
 	import { useCatalogueController } from "../controller.svelte";
 
@@ -13,6 +17,7 @@
 	// Keep the last question while the dialog animates closed; a newly selected proposal replaces it.
 	let question = $state.raw<ConfirmQuestion>();
 	let implies = $state.raw<ImpliedProposalView[]>([]);
+	let impact = $state.raw<MergeImpactView>();
 	watch(
 		() => [controller.confirmCandidateId, controller.confirmCandidateQuestion] as const,
 		([candidateId, candidateQuestion]) => {
@@ -21,6 +26,7 @@
 			}
 			question = candidateQuestion;
 			implies = controller.confirmCandidateImplies;
+			impact = controller.confirmCandidateImpact;
 		}
 	);
 </script>
@@ -55,6 +61,23 @@
 							</li>
 						{/each}
 					</ul>
+				</div>
+			{/if}
+
+			{#if impact}
+				<div class="space-y-1 text-sm">
+					<p>{impact.survivor}</p>
+					{#if impact.moves.length > 0}
+						<p class="font-medium">Affected records, moved to it:</p>
+						<ul class="list-disc space-y-0.5 pl-5">
+							{#each impact.moves as move (move)}
+								<li>{move}</li>
+							{/each}
+						</ul>
+						<p class="text-xs text-muted-foreground">
+							A record it already has is consolidated with the moved one rather than duplicated.
+						</p>
+					{/if}
 				</div>
 			{/if}
 		{:else if controller.confirmCandidateLoading}

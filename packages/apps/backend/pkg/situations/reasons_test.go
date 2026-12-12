@@ -37,6 +37,19 @@ func activeAlert(ref string, active time.Duration) schematypes.SituationObservat
 	}
 }
 
+// watchFinding is a default-attention seeding watch finding from its own source.
+func watchFinding(ref string) schematypes.SituationObservationFacts {
+	return schematypes.SituationObservationFacts{
+		Ref:                     ref,
+		SituationObservationRef: schematypes.SituationObservationRef{WatchFindingID: uuid.New()},
+		Kind:                    schematypes.SituationObservationKindWatchFinding,
+		SourceID:                new(uuid.New()),
+		Seeding:                 true,
+		Attention:               string(obsrc.AttentionLevelDefault),
+		WatchFinding:            &schematypes.SituationWatchFindingFacts{Status: schematypes.WatchStatusRegression, NoticesEnabled: true},
+	}
+}
+
 // withAlert is the observation with a copy of its alert facts changed by edit.
 func withAlert(observation schematypes.SituationObservationFacts, edit func(*schematypes.SituationAlertFacts)) schematypes.SituationObservationFacts {
 	alert := *observation.Alert
@@ -212,6 +225,53 @@ func TestCheckReasons(t *testing.T) {
 			expect: map[schematypes.SituationRaiseReason]expectation{schematypes.SituationRaiseReasonBreadth: {}},
 		},
 		{
+			name:         "a watch finding meets hard change watch alone",
+			observations: []schematypes.SituationObservationFacts{watchFinding("o1")},
+			expect: map[schematypes.SituationRaiseReason]expectation{
+				schematypes.SituationRaiseReasonWatchFinding: {met: true, hard: true},
+				schematypes.SituationRaiseReasonBreadth:      {},
+			},
+		},
+		{
+			name:         "a watch-only finding alone does not meet change watch",
+			observations: []schematypes.SituationObservationFacts{withAttention(watchFinding("o1"), obsrc.AttentionLevelWatchOnly)},
+			expect:       map[schematypes.SituationRaiseReason]expectation{schematypes.SituationRaiseReasonWatchFinding: {}},
+		},
+		{
+			name: "a watch-only finding with another seeding source meets change watch",
+			observations: []schematypes.SituationObservationFacts{
+				withAttention(watchFinding("o1"), obsrc.AttentionLevelWatchOnly),
+				activeAlert("o2", time.Minute),
+			},
+			expect: map[schematypes.SituationRaiseReason]expectation{schematypes.SituationRaiseReasonWatchFinding: {met: true, hard: true}},
+		},
+		{
+			name: "a join-only finding does not seed, so it meets nothing",
+			observations: []schematypes.SituationObservationFacts{func() schematypes.SituationObservationFacts {
+				finding := withAttention(watchFinding("o1"), obsrc.AttentionLevelJoinOnly)
+				finding.Seeding = false
+				return finding
+			}()},
+			expect: map[schematypes.SituationRaiseReason]expectation{schematypes.SituationRaiseReasonWatchFinding: {}},
+		},
+		{
+			name: "a finding joining a watch-only alert keeps the alert's gate and adds no breadth",
+			observations: []schematypes.SituationObservationFacts{
+				withAttention(withPastIncident(activeAlert("o1", time.Minute)), obsrc.AttentionLevelWatchOnly),
+				watchFinding("o2"),
+			},
+			expect: map[schematypes.SituationRaiseReason]expectation{
+				schematypes.SituationRaiseReasonWatchFinding: {met: true, hard: true},
+				schematypes.SituationRaiseReasonBreadth:      {},
+				schematypes.SituationRaiseReasonPastIncident: {},
+			},
+		},
+		{
+			name:         "a finding's source with an earlier incident is not an alert past incident",
+			observations: []schematypes.SituationObservationFacts{withPastIncident(watchFinding("o1"))},
+			expect:       map[schematypes.SituationRaiseReason]expectation{schematypes.SituationRaiseReasonPastIncident: {}},
+		},
+		{
 			name:         "the watch-only gate keeps a linked incident",
 			observations: []schematypes.SituationObservationFacts{withAttention(activeAlert("o1", time.Minute), obsrc.AttentionLevelWatchOnly)},
 			incidents:    1,
@@ -225,7 +285,7 @@ func TestCheckReasons(t *testing.T) {
 				facts.LinkedIncidents = append(facts.LinkedIncidents, schematypes.SituationIncidentFacts{ID: uuid.New()})
 			}
 			reasons := CheckReasons(facts)
-			assert.Len(t, reasons, 5)
+			assert.Len(t, reasons, 6)
 			for name, want := range tc.expect {
 				result := reason(t, reasons, name)
 				assert.Equal(t, want.met, result.Met, "%s met", name)

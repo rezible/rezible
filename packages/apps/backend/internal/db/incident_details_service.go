@@ -9,7 +9,10 @@ import (
 	"github.com/google/uuid"
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/ent/changepoint"
+	"github.com/rezible/rezible/ent/changeproposal"
 	"github.com/rezible/rezible/ent/incident"
+	"github.com/rezible/rezible/ent/incidentchange"
 	im "github.com/rezible/rezible/ent/incidentmilestone"
 	"github.com/rezible/rezible/ent/incidentrole"
 	ira "github.com/rezible/rezible/ent/incidentroleassignment"
@@ -18,6 +21,8 @@ import (
 	"github.com/rezible/rezible/ent/retrospective"
 	"github.com/rezible/rezible/ent/sequencecounter"
 	"github.com/rezible/rezible/ent/situation"
+	sae "github.com/rezible/rezible/ent/systemanalysisentry"
+	"github.com/rezible/rezible/pkg/errs"
 )
 
 // IncidentDetailsService reads incidents and makes the writes that do not depend on incident management being
@@ -25,12 +30,15 @@ import (
 type IncidentDetailsService struct {
 	db         rez.Database
 	msgs       rez.MessageQueue
+	jobs       rez.JobService
 	situations rez.SituationService
 }
 
-func NewIncidentDetailsService(db rez.Database, msgs rez.MessageQueue, situations rez.SituationService) (*IncidentDetailsService, error) {
-	return &IncidentDetailsService{db: db, msgs: msgs, situations: situations}, nil
+func NewIncidentDetailsService(db rez.Database, msgs rez.MessageQueue, jobService rez.JobService, situations rez.SituationService) (*IncidentDetailsService, error) {
+	return &IncidentDetailsService{db: db, msgs: msgs, jobs: jobService, situations: situations}, nil
 }
+
+var errIncidentNeedsSituation = errs.New(errs.CodeConflict, "An incident keeps at least one situation. Link another situation before unlinking this one.")
 
 func (s *IncidentDetailsService) allQueryEdges(q *ent.IncidentQuery) {
 	q.WithRetrospective(func(rq *ent.RetrospectiveQuery) {
@@ -44,7 +52,8 @@ func (s *IncidentDetailsService) allQueryEdges(q *ent.IncidentQuery) {
 	})
 	q.WithTagAssignments()
 	q.WithRoleAssignments(func(raq *ent.IncidentRoleAssignmentQuery) {
-		raq.WithRole().WithUser()
+		raq.WithRole().
+			WithUser()
 	})
 	q.WithMilestones(func(mq *ent.IncidentMilestoneQuery) {
 		mq.Order(im.ByTimestamp(sql.OrderAsc()), im.ByID(sql.OrderAsc()))
@@ -81,14 +90,10 @@ func (s *IncidentDetailsService) ListIncidents(ctx context.Context, params rez.L
 	}
 
 	if params.UserId != uuid.Nil {
-		preds := []predicate.IncidentRoleAssignment{
+		query.Where(incident.HasRoleAssignmentsWith(
 			ira.HasRoleWith(incidentrole.ArchiveTimeIsNil()),
 			ira.UserID(params.UserId),
-		}
-		query.Where(incident.HasRoleAssignmentsWith(preds...))
-		query.WithRoleAssignments(func(q *ent.IncidentRoleAssignmentQuery) {
-			q.Where(preds...).WithRole().WithUser()
-		})
+		))
 	}
 	s.allQueryEdges(query)
 
@@ -131,10 +136,12 @@ func (s *IncidentDetailsService) UpdateIncident(ctx context.Context, id uuid.UUI
 			update.SetTypeID(*params.TypeID)
 		}
 		if params.FieldOptionIDs != nil {
-			update.ClearFieldSelections().AddFieldSelectionIDs(*params.FieldOptionIDs...)
+			update.ClearFieldSelections().
+				AddFieldSelectionIDs(*params.FieldOptionIDs...)
 		}
 		if params.TagIDs != nil {
-			update.ClearTagAssignments().AddTagAssignmentIDs(*params.TagIDs...)
+			update.ClearTagAssignments().
+				AddTagAssignmentIDs(*params.TagIDs...)
 		}
 		if updateErr := update.Exec(ctx); updateErr != nil {
 			return fmt.Errorf("update incident: %w", updateErr)
@@ -155,10 +162,24 @@ func (s *IncidentDetailsService) UnlinkSituation(ctx context.Context, incidentID
 	return s.syncLinks(ctx, incidentID, rez.IncidentSituationLinkChanges{Removed: []uuid.UUID{situationID}})
 }
 
+// syncLinks applies the link changes. An incident declared in Rezible must keep a situation: the links are
+// counted after the change, under the incident row lock that linking takes, and a merge moving a link removes
+// and adds it in one transaction.
 func (s *IncidentDetailsService) syncLinks(ctx context.Context, incidentID uuid.UUID, changes rez.IncidentSituationLinkChanges) error {
 	return s.db.WithTx(ctx, func(ctx context.Context, tx *ent.Client) error {
 		if syncErr := s.situations.SyncIncidentLinks(ctx, incidentID, changes); syncErr != nil {
 			return fmt.Errorf("sync incident situations: %w", syncErr)
+		}
+		if len(changes.Removed) > 0 {
+			queryUnlinked := tx.Incident.Query().
+				Where(incident.ID(incidentID), incident.DeclaredByIDNotNil(), incident.Not(incident.HasSituations()))
+			unlinked, unlinkedErr := queryUnlinked.Exist(ctx)
+			if unlinkedErr != nil {
+				return fmt.Errorf("check incident situations: %w", unlinkedErr)
+			}
+			if unlinked {
+				return errIncidentNeedsSituation
+			}
 		}
 		return s.publishUpdated(ctx, incidentID)
 	})
@@ -227,8 +248,10 @@ func (s *IncidentDetailsService) RecordObservedIncident(ctx context.Context, par
 				incident.ProviderResourceRef(ref.ResourceRef),
 			)
 		existing, queryErr := queryExisting.Only(ent.IncludeArchived(ctx))
-		if queryErr != nil && !ent.IsNotFound(queryErr) {
-			return uuid.Nil, fmt.Errorf("query observed incident: %w", queryErr)
+		if queryErr != nil {
+			if !ent.IsNotFound(queryErr) {
+				return uuid.Nil, fmt.Errorf("query observed incident: %w", queryErr)
+			}
 		}
 		if existing != nil && existing.ArchiveTime != nil {
 			return existing.ID, nil
@@ -250,8 +273,13 @@ func (s *IncidentDetailsService) RecordObservedIncident(ctx context.Context, par
 		if numberErr != nil {
 			return uuid.Nil, fmt.Errorf("allocate incident number: %w", numberErr)
 		}
+		analysis, analysisErr := tx.SystemAnalysis.Create().Save(ctx)
+		if analysisErr != nil {
+			return uuid.Nil, fmt.Errorf("create incident analysis: %w", analysisErr)
+		}
 		create := tx.Incident.Create().
 			SetNumber(number).
+			SetSystemAnalysisID(analysis.ID).
 			SetProvider(ref.Provider).
 			SetProviderNamespace(ref.ProviderNamespace).
 			SetProviderResourceRef(ref.ResourceRef).
@@ -265,6 +293,152 @@ func (s *IncidentDetailsService) RecordObservedIncident(ctx context.Context, par
 			return uuid.Nil, fmt.Errorf("create observed incident: %w", createErr)
 		}
 		return created.ID, nil
+	})
+}
+
+func (s *IncidentDetailsService) ListIncidentActions(ctx context.Context, incidentID uuid.UUID) ([]*ent.SystemAnalysisEntry, error) {
+	client := s.db.Client(ctx)
+	inc, incidentErr := client.Incident.Get(ctx, incidentID)
+	if incidentErr != nil {
+		return nil, fmt.Errorf("get incident: %w", incidentErr)
+	}
+	// A linked situation lists the actions of the situations merged into it.
+	linked := situation.HasIncidentsWith(incident.ID(incidentID))
+	querySituations := client.Situation.Query().
+		Where(situation.SystemAnalysisIDNotNil(), situation.Or(linked, situation.HasMergedIntoWith(linked))).
+		Select(situation.FieldSystemAnalysisID)
+	situations, situationsErr := querySituations.All(ctx)
+	if situationsErr != nil {
+		return nil, fmt.Errorf("query incident situations: %w", situationsErr)
+	}
+	analysisIDs := []uuid.UUID{inc.SystemAnalysisID}
+	for _, listed := range situations {
+		analysisIDs = append(analysisIDs, *listed.SystemAnalysisID)
+	}
+	queryActions := client.SystemAnalysisEntry.Query().
+		Where(sae.KindEQ(sae.KindAction), sae.AnalysisIDIn(analysisIDs...)).
+		WithAuthor().
+		WithSubjects(func(query *ent.SystemAnalysisEntrySubjectQuery) {
+			query.WithKnowledgeEntity()
+		}).
+		Order(sae.ByOccurredAt(), sae.ByID())
+	actions, actionsErr := queryActions.All(ctx)
+	if actionsErr != nil {
+		return nil, fmt.Errorf("query incident actions: %w", actionsErr)
+	}
+	return actions, nil
+}
+
+func (s *IncidentDetailsService) ListIncidentChanges(ctx context.Context, incidentID uuid.UUID) ([]*ent.IncidentChange, error) {
+	queryChanges := s.db.Client(ctx).IncidentChange.Query().
+		Where(incidentchange.IncidentID(incidentID)).
+		WithChangePoint(func(query *ent.ChangePointQuery) {
+			withRuntimeChange(query)
+		}).
+		WithChangeProposal(func(query *ent.ChangeProposalQuery) {
+			query.WithRepoEntity()
+		}).
+		Order(incidentchange.ByCreatedAt(), incidentchange.ByID())
+	changes, queryErr := queryChanges.All(ctx)
+	if queryErr != nil {
+		return nil, fmt.Errorf("query incident changes: %w", queryErr)
+	}
+	return changes, nil
+}
+
+func (s *IncidentDetailsService) SetIncidentChange(ctx context.Context, incidentID uuid.UUID, params rez.SetIncidentChangeParams) (*ent.IncidentChange, error) {
+	if (params.ChangePointID == nil) == (params.ChangeProposalID == nil) {
+		return nil, errs.New(errs.CodeInvalidInput, "Link either a runtime change or a proposed change.")
+	}
+	if roleErr := incidentchange.RoleValidator(params.Role); roleErr != nil {
+		return nil, fmt.Errorf("%w: %w", errs.ErrInvalidInput, roleErr)
+	}
+	note := strings.TrimSpace(params.Note)
+	linkID, txErr := ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (uuid.UUID, error) {
+		// The incident row lock keeps one link per change when two people link it at once.
+		lockIncident := tx.Incident.Query().
+			Where(incident.ID(incidentID)).
+			ForUpdate()
+		if _, lockErr := lockIncident.Only(ctx); lockErr != nil {
+			return uuid.Nil, fmt.Errorf("lock incident: %w", lockErr)
+		}
+		queryExisting := tx.IncidentChange.Query().
+			Where(incidentchange.IncidentID(incidentID))
+		if params.ChangePointID != nil {
+			exists, existsErr := tx.ChangePoint.Query().Where(changepoint.ID(*params.ChangePointID)).Exist(ctx)
+			if existsErr != nil {
+				return uuid.Nil, fmt.Errorf("check runtime change: %w", existsErr)
+			}
+			if !exists {
+				return uuid.Nil, errs.New(errs.CodeNotFound, "The runtime change does not exist.")
+			}
+			queryExisting.Where(incidentchange.ChangePointID(*params.ChangePointID))
+		} else {
+			exists, existsErr := tx.ChangeProposal.Query().Where(changeproposal.ID(*params.ChangeProposalID)).Exist(ctx)
+			if existsErr != nil {
+				return uuid.Nil, fmt.Errorf("check proposed change: %w", existsErr)
+			}
+			if !exists {
+				return uuid.Nil, errs.New(errs.CodeNotFound, "The proposed change does not exist.")
+			}
+			queryExisting.Where(incidentchange.ChangeProposalID(*params.ChangeProposalID))
+		}
+		existing, existingErr := queryExisting.Only(ctx)
+		if existingErr != nil {
+			if !ent.IsNotFound(existingErr) {
+				return uuid.Nil, fmt.Errorf("query incident change: %w", existingErr)
+			}
+		}
+		linkID := uuid.Nil
+		if existing != nil {
+			linkID = existing.ID
+			update := tx.IncidentChange.UpdateOne(existing).
+				SetRole(params.Role).
+				SetNote(note)
+			if updateErr := update.Exec(ctx); updateErr != nil {
+				return uuid.Nil, fmt.Errorf("update incident change: %w", updateErr)
+			}
+		} else {
+			create := tx.IncidentChange.Create().
+				SetIncidentID(incidentID).
+				SetRole(params.Role).
+				SetNillableChangePointID(params.ChangePointID).
+				SetNillableChangeProposalID(params.ChangeProposalID).
+				SetNote(note)
+			created, createErr := create.Save(ctx)
+			if createErr != nil {
+				return uuid.Nil, fmt.Errorf("create incident change: %w", createErr)
+			}
+			linkID = created.ID
+		}
+		return linkID, s.publishUpdated(ctx, incidentID)
+	})
+	if txErr != nil {
+		return nil, txErr
+	}
+	return s.db.Client(ctx).IncidentChange.Query().
+		Where(incidentchange.ID(linkID)).
+		WithChangePoint(func(query *ent.ChangePointQuery) {
+			withRuntimeChange(query)
+		}).
+		WithChangeProposal(func(query *ent.ChangeProposalQuery) {
+			query.WithRepoEntity()
+		}).
+		Only(ctx)
+}
+
+func (s *IncidentDetailsService) RemoveIncidentChange(ctx context.Context, incidentID, linkID uuid.UUID) error {
+	return s.db.WithTx(ctx, func(ctx context.Context, tx *ent.Client) error {
+		removeLink := tx.IncidentChange.Delete().
+			Where(incidentchange.ID(linkID), incidentchange.IncidentID(incidentID))
+		removed, removeErr := removeLink.Exec(ctx)
+		if removeErr != nil {
+			return fmt.Errorf("remove incident change: %w", removeErr)
+		}
+		if removed == 0 {
+			return errs.New(errs.CodeNotFound, "The change is not linked to this incident.")
+		}
+		return s.publishUpdated(ctx, incidentID)
 	})
 }
 

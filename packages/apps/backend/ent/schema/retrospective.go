@@ -30,7 +30,6 @@ func (Retrospective) Fields() []ent.Field {
 	return []ent.Field{
 		field.UUID("incident_id", uuid.UUID{}),
 		field.UUID("document_id", uuid.UUID{}),
-		field.UUID("system_analysis_id", uuid.UUID{}),
 		field.Enum("state").Values(retrospectiveStates...),
 		field.UUID("owner_id", uuid.UUID{}).Optional().Nillable(),
 		field.Time("closed_at").Optional().Nillable(),
@@ -58,10 +57,6 @@ func (Retrospective) Edges() []ent.Edge {
 			Ref("retrospective"),
 		edge.From("reviews", Review.Type).
 			Ref("retrospective"),
-		edge.To("system_analysis", SystemAnalysis.Type).
-			Field("system_analysis_id").
-			Unique().
-			Required(),
 	}
 }
 

@@ -17,10 +17,11 @@ type incidentsHandler struct {
 	*baseHandler
 	incidents  rez.IncidentDetailsService
 	management rez.IncidentManagementService
+	briefs     rez.IncidentBriefService
 }
 
-func newIncidentsHandler(base *baseHandler, incidents rez.IncidentDetailsService, management rez.IncidentManagementService) *incidentsHandler {
-	return &incidentsHandler{baseHandler: base, incidents: incidents, management: management}
+func newIncidentsHandler(base *baseHandler, incidents rez.IncidentDetailsService, management rez.IncidentManagementService, briefs rez.IncidentBriefService) *incidentsHandler {
+	return &incidentsHandler{baseHandler: base, incidents: incidents, management: management, briefs: briefs}
 }
 
 func incidentIdPredicate(id oapi.FlexibleId) (predicate.Incident, error) {
@@ -77,13 +78,15 @@ func (h *incidentsHandler) CreateIncident(ctx context.Context, input *oapi.Creat
 	}
 	attr := input.Body.Attributes
 	params := rez.DeclareIncidentParams{
-		Title:          attr.Title,
-		SeverityID:     attr.SeverityId,
-		TypeID:         attr.TypeId,
-		FieldOptionIDs: attr.FieldSelectionIds,
-		TagIDs:         attr.TagIds,
-		SituationIDs:   attr.SituationIds,
-		DeclaredByID:   userID,
+		Title:           attr.Title,
+		SeverityID:      attr.SeverityId,
+		TypeID:          attr.TypeId,
+		FieldOptionIDs:  attr.FieldSelectionIds,
+		TagIDs:          attr.TagIds,
+		SituationIDs:    attr.SituationIds,
+		EnvironmentID:   attr.EnvironmentId,
+		ServiceEntityID: attr.ServiceId,
+		DeclaredByID:    userID,
 	}
 	if attr.Summary != nil {
 		params.Summary = *attr.Summary
@@ -212,4 +215,68 @@ func (h *incidentsHandler) ListIncidentUpdates(ctx context.Context, req *oapi.Li
 
 func (*incidentsHandler) CreateIncidentUpdate(ctx context.Context, _ *oapi.CreateIncidentUpdateRequest) (*oapi.CreateIncidentUpdateResponse, error) {
 	return nil, oapi.Error(ctx, "incident updates are not implemented", errs.ErrNotImplemented)
+}
+
+func (h *incidentsHandler) GetIncidentBrief(ctx context.Context, request *oapi.GetIncidentBriefRequest) (*oapi.GetIncidentBriefResponse, error) {
+	brief, briefErr := h.briefs.GetIncidentBrief(ctx, request.Id)
+	if briefErr != nil {
+		return nil, oapi.Error(ctx, "get incident brief", briefErr)
+	}
+	var response oapi.GetIncidentBriefResponse
+	response.Body.Data = oapi.IncidentBriefFromRez(brief)
+	return &response, nil
+}
+
+func (h *incidentsHandler) ListIncidentActions(ctx context.Context, request *oapi.ListIncidentActionsRequest) (*oapi.ListIncidentActionsResponse, error) {
+	actions, listErr := h.incidents.ListIncidentActions(ctx, request.Id)
+	if listErr != nil {
+		return nil, oapi.Error(ctx, "list incident actions", listErr)
+	}
+	var response oapi.ListIncidentActionsResponse
+	response.Body.Data = oapi.ConvertSlice(actions, oapi.SituationActionFromEnt)
+	return &response, nil
+}
+
+func (h *incidentsHandler) RecordIncidentAction(ctx context.Context, request *oapi.RecordIncidentActionRequest) (*oapi.RecordIncidentActionResponse, error) {
+	attrs := request.Body.Attributes
+	params := rez.RecordIncidentActionParams{
+		Reference:        attrs.Reference,
+		Kind:             attrs.Kind,
+		Title:            attrs.Title,
+		Body:             attrs.Body,
+		OccurredAt:       attrs.OccurredAt,
+		Remedial:         attrs.Remedial,
+		SubjectEntityIDs: attrs.SubjectEntityIds,
+	}
+	recorded, recordErr := h.management.RecordIncidentAction(ctx, request.Id, params)
+	if recordErr != nil {
+		return nil, oapi.Error(ctx, "record incident action", recordErr)
+	}
+	var response oapi.RecordIncidentActionResponse
+	response.Body.Data = oapi.SituationActionFromEnt(recorded)
+	return &response, nil
+}
+
+func (h *incidentsHandler) SetIncidentChange(ctx context.Context, request *oapi.SetIncidentChangeRequest) (*oapi.SetIncidentChangeResponse, error) {
+	attrs := request.Body.Attributes
+	params := rez.SetIncidentChangeParams{
+		ChangePointID:    attrs.RuntimeChangeId,
+		ChangeProposalID: attrs.ChangeProposalId,
+		Role:             attrs.Role,
+		Note:             attrs.Note,
+	}
+	linked, linkErr := h.incidents.SetIncidentChange(ctx, request.Id, params)
+	if linkErr != nil {
+		return nil, oapi.Error(ctx, "link incident change", linkErr)
+	}
+	var response oapi.SetIncidentChangeResponse
+	response.Body.Data = oapi.IncidentChangeFromEnt(linked)
+	return &response, nil
+}
+
+func (h *incidentsHandler) RemoveIncidentChange(ctx context.Context, request *oapi.RemoveIncidentChangeRequest) (*oapi.RemoveIncidentChangeResponse, error) {
+	if removeErr := h.incidents.RemoveIncidentChange(ctx, request.Id, request.ChangeId); removeErr != nil {
+		return nil, oapi.Error(ctx, "unlink incident change", removeErr)
+	}
+	return &oapi.RemoveIncidentChangeResponse{}, nil
 }

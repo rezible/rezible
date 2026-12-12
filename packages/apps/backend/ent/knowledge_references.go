@@ -31,16 +31,6 @@ type KnowledgeReference struct {
 // KnowledgeEntityReferences are the columns, outside the knowledge graph, that refer to a knowledge entity.
 var KnowledgeEntityReferences = []KnowledgeReference{
 	{
-		Table:  "agent_provider_reads",
-		Column: "subject_entity_id",
-		Update: func(ctx context.Context, client *Client, where func(*sql.Selector), id uuid.UUID) error {
-			update := client.AgentProviderRead.Update().
-				Where(predicate.AgentProviderRead(where)).
-				SetSubjectEntityID(id)
-			return update.Exec(ctx)
-		},
-	},
-	{
 		Table:  "alert_definitions",
 		Column: "knowledge_entity_id",
 		Update: func(ctx context.Context, client *Client, where func(*sql.Selector), id uuid.UUID) error {
@@ -51,12 +41,52 @@ var KnowledgeEntityReferences = []KnowledgeReference{
 		},
 	},
 	{
+		Table:  "auto_watch_definitions",
+		Column: "knowledge_entity_id",
+		Update: func(ctx context.Context, client *Client, where func(*sql.Selector), id uuid.UUID) error {
+			update := client.AutoWatchDefinition.Update().
+				Where(predicate.AutoWatchDefinition(where)).
+				SetKnowledgeEntityID(id)
+			return update.Exec(ctx)
+		},
+	},
+	{
+		Table:  "change_proposals",
+		Column: "repo_entity_id",
+		Update: func(ctx context.Context, client *Client, where func(*sql.Selector), id uuid.UUID) error {
+			update := client.ChangeProposal.Update().
+				Where(predicate.ChangeProposal(where)).
+				SetRepoEntityID(id)
+			return update.Exec(ctx)
+		},
+	},
+	{
+		Table:  "deployment_change_details",
+		Column: "repo_entity_id",
+		Update: func(ctx context.Context, client *Client, where func(*sql.Selector), id uuid.UUID) error {
+			update := client.DeploymentChangeDetails.Update().
+				Where(predicate.DeploymentChangeDetails(where)).
+				SetRepoEntityID(id)
+			return update.Exec(ctx)
+		},
+	},
+	{
 		Table:  "discussion_threads",
 		Column: "target_knowledge_entity_id",
 		Update: func(ctx context.Context, client *Client, where func(*sql.Selector), id uuid.UUID) error {
 			update := client.DiscussionThread.Update().
 				Where(predicate.DiscussionThread(where)).
 				SetTargetKnowledgeEntityID(id)
+			return update.Exec(ctx)
+		},
+	},
+	{
+		Table:  "human_reports",
+		Column: "service_entity_id",
+		Update: func(ctx context.Context, client *Client, where func(*sql.Selector), id uuid.UUID) error {
+			update := client.HumanReport.Update().
+				Where(predicate.HumanReport(where)).
+				SetServiceEntityID(id)
 			return update.Exec(ctx)
 		},
 	},
@@ -92,6 +122,33 @@ var KnowledgeEntityReferences = []KnowledgeReference{
 			deleteRows := client.ObservationScopeEntity.Delete().
 				Where(predicate.ObservationScopeEntity(where))
 			return deleteRows.Exec(ctx)
+		},
+	},
+	{
+		Table:            "operational_learning_subjects",
+		Column:           "knowledge_entity_id",
+		DeleteDuplicates: true,
+		UniqueWith:       []string{"tenant_id", "learning_id"},
+		Update: func(ctx context.Context, client *Client, where func(*sql.Selector), id uuid.UUID) error {
+			update := client.OperationalLearningSubject.Update().
+				Where(predicate.OperationalLearningSubject(where)).
+				SetKnowledgeEntityID(id)
+			return update.Exec(ctx)
+		},
+		Delete: func(ctx context.Context, client *Client, where func(*sql.Selector)) (int, error) {
+			deleteRows := client.OperationalLearningSubject.Delete().
+				Where(predicate.OperationalLearningSubject(where))
+			return deleteRows.Exec(ctx)
+		},
+	},
+	{
+		Table:  "provider_reads",
+		Column: "subject_entity_id",
+		Update: func(ctx context.Context, client *Client, where func(*sql.Selector), id uuid.UUID) error {
+			update := client.ProviderRead.Update().
+				Where(predicate.ProviderRead(where)).
+				SetSubjectEntityID(id)
+			return update.Exec(ctx)
 		},
 	},
 	{
@@ -178,6 +235,16 @@ var KnowledgeEntityReferences = []KnowledgeReference{
 			return update.Exec(ctx)
 		},
 	},
+	{
+		Table:  "watches",
+		Column: "knowledge_entity_id",
+		Update: func(ctx context.Context, client *Client, where func(*sql.Selector), id uuid.UUID) error {
+			update := client.Watch.Update().
+				Where(predicate.Watch(where)).
+				SetKnowledgeEntityID(id)
+			return update.Exec(ctx)
+		},
+	},
 }
 
 // KnowledgeRelationshipReferences are the columns, outside the knowledge graph, that refer to a knowledge relationship.
@@ -190,6 +257,23 @@ var KnowledgeRelationshipReferences = []KnowledgeReference{
 				Where(predicate.DiscussionThread(where)).
 				SetTargetKnowledgeRelationshipID(id)
 			return update.Exec(ctx)
+		},
+	},
+	{
+		Table:            "operational_learning_subjects",
+		Column:           "knowledge_relationship_id",
+		DeleteDuplicates: true,
+		UniqueWith:       []string{"tenant_id", "learning_id"},
+		Update: func(ctx context.Context, client *Client, where func(*sql.Selector), id uuid.UUID) error {
+			update := client.OperationalLearningSubject.Update().
+				Where(predicate.OperationalLearningSubject(where)).
+				SetKnowledgeRelationshipID(id)
+			return update.Exec(ctx)
+		},
+		Delete: func(ctx context.Context, client *Client, where func(*sql.Selector)) (int, error) {
+			deleteRows := client.OperationalLearningSubject.Delete().
+				Where(predicate.OperationalLearningSubject(where))
+			return deleteRows.Exec(ctx)
 		},
 	},
 	{
@@ -248,15 +332,24 @@ type KnowledgeReferenceField struct {
 // KnowledgeReferenceFields are the fields holding every column that refers to a knowledge entity or
 // relationship, the knowledge graph's own included, by schema type.
 var KnowledgeReferenceFields = map[string][]KnowledgeReferenceField{
-	"AgentProviderRead": {
-		{Name: "subject_entity_id"},
-	},
 	"AlertDefinition": {
 		{Name: "knowledge_entity_id"},
+	},
+	"AutoWatchDefinition": {
+		{Name: "knowledge_entity_id"},
+	},
+	"ChangeProposal": {
+		{Name: "repo_entity_id"},
+	},
+	"DeploymentChangeDetails": {
+		{Name: "repo_entity_id"},
 	},
 	"DiscussionThread": {
 		{Name: "target_knowledge_entity_id"},
 		{Name: "target_knowledge_relationship_id", Relationship: true},
+	},
+	"HumanReport": {
+		{Name: "service_entity_id"},
 	},
 	"IncidentImpact": {
 		{Name: "knowledge_entity_id"},
@@ -278,6 +371,13 @@ var KnowledgeReferenceFields = map[string][]KnowledgeReferenceField{
 	},
 	"ObservationScopeEntity": {
 		{Name: "knowledge_entity_id"},
+	},
+	"OperationalLearningSubject": {
+		{Name: "knowledge_entity_id"},
+		{Name: "knowledge_relationship_id", Relationship: true},
+	},
+	"ProviderRead": {
+		{Name: "subject_entity_id"},
 	},
 	"SystemAnalysis": {
 		{Name: "scope_entity_id"},
@@ -303,6 +403,9 @@ var KnowledgeReferenceFields = map[string][]KnowledgeReferenceField{
 		{Name: "knowledge_relationship_id", Relationship: true},
 	},
 	"User": {
+		{Name: "knowledge_entity_id"},
+	},
+	"Watch": {
 		{Name: "knowledge_entity_id"},
 	},
 }

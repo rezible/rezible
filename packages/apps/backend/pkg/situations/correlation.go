@@ -137,8 +137,14 @@ func (r CorrelationRelationship) has(dependency knowledgegraph.Dependency) bool 
 // DecideCorrelation places an observation. The first step with a match decides: a shared entity or dependency
 // match joins the best-ranked situation; a dependent or adjacent match joins only when it is the only one.
 // Otherwise a seeding observation starts a candidate and any other observation is not placed.
+//
+// A watch finding is placed by a shared entity only: it never joins a situation through a relationship.
 func DecideCorrelation(input CorrelationInput) CorrelationDecision {
-	for _, step := range correlationSteps {
+	steps := correlationSteps
+	if SharedEntityOnly(input.Observation) {
+		steps = steps[:1]
+	}
+	for _, step := range steps {
 		matches := step.match(input)
 		if len(matches) == 0 {
 			continue
@@ -161,6 +167,12 @@ func DecideCorrelation(input CorrelationInput) CorrelationDecision {
 		return CorrelationDecision{MatchKind: MatchKindSeed}
 	}
 	return CorrelationDecision{}
+}
+
+// SharedEntityOnly reports whether the observation joins situations only by a shared entity, never through a
+// relationship to one: a watch finding, which is about its service alone.
+func SharedEntityOnly(observation rez.SituationObservation) bool {
+	return observation.WatchFinding != nil
 }
 
 func (step correlationStep) match(input CorrelationInput) []CorrelationSituation {

@@ -13,6 +13,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/google/uuid"
+	"github.com/rezible/rezible/ent/changepoint"
 	"github.com/rezible/rezible/ent/review"
 	"github.com/rezible/rezible/ent/systemanalysis"
 	"github.com/rezible/rezible/ent/systemanalysisentry"
@@ -172,6 +173,62 @@ func (_c *SystemAnalysisEntryCreate) SetProperties(v map[string]interface{}) *Sy
 	return _c
 }
 
+// SetActionKind sets the "action_kind" field.
+func (_c *SystemAnalysisEntryCreate) SetActionKind(v systemanalysisentry.ActionKind) *SystemAnalysisEntryCreate {
+	_c.mutation.SetActionKind(v)
+	return _c
+}
+
+// SetNillableActionKind sets the "action_kind" field if the given value is not nil.
+func (_c *SystemAnalysisEntryCreate) SetNillableActionKind(v *systemanalysisentry.ActionKind) *SystemAnalysisEntryCreate {
+	if v != nil {
+		_c.SetActionKind(*v)
+	}
+	return _c
+}
+
+// SetActionOrigin sets the "action_origin" field.
+func (_c *SystemAnalysisEntryCreate) SetActionOrigin(v systemanalysisentry.ActionOrigin) *SystemAnalysisEntryCreate {
+	_c.mutation.SetActionOrigin(v)
+	return _c
+}
+
+// SetNillableActionOrigin sets the "action_origin" field if the given value is not nil.
+func (_c *SystemAnalysisEntryCreate) SetNillableActionOrigin(v *systemanalysisentry.ActionOrigin) *SystemAnalysisEntryCreate {
+	if v != nil {
+		_c.SetActionOrigin(*v)
+	}
+	return _c
+}
+
+// SetRemedialIntent sets the "remedial_intent" field.
+func (_c *SystemAnalysisEntryCreate) SetRemedialIntent(v systemanalysisentry.RemedialIntent) *SystemAnalysisEntryCreate {
+	_c.mutation.SetRemedialIntent(v)
+	return _c
+}
+
+// SetNillableRemedialIntent sets the "remedial_intent" field if the given value is not nil.
+func (_c *SystemAnalysisEntryCreate) SetNillableRemedialIntent(v *systemanalysisentry.RemedialIntent) *SystemAnalysisEntryCreate {
+	if v != nil {
+		_c.SetRemedialIntent(*v)
+	}
+	return _c
+}
+
+// SetChangePointID sets the "change_point_id" field.
+func (_c *SystemAnalysisEntryCreate) SetChangePointID(v uuid.UUID) *SystemAnalysisEntryCreate {
+	_c.mutation.SetChangePointID(v)
+	return _c
+}
+
+// SetNillableChangePointID sets the "change_point_id" field if the given value is not nil.
+func (_c *SystemAnalysisEntryCreate) SetNillableChangePointID(v *uuid.UUID) *SystemAnalysisEntryCreate {
+	if v != nil {
+		_c.SetChangePointID(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *SystemAnalysisEntryCreate) SetID(v uuid.UUID) *SystemAnalysisEntryCreate {
 	_c.mutation.SetID(v)
@@ -244,6 +301,11 @@ func (_c *SystemAnalysisEntryCreate) AddReviews(v ...*Review) *SystemAnalysisEnt
 		ids[i] = v[i].ID
 	}
 	return _c.AddReviewIDs(ids...)
+}
+
+// SetChangePoint sets the "change_point" edge to the ChangePoint entity.
+func (_c *SystemAnalysisEntryCreate) SetChangePoint(v *ChangePoint) *SystemAnalysisEntryCreate {
+	return _c.SetChangePointID(v.ID)
 }
 
 // Mutation returns the SystemAnalysisEntryMutation object of the builder.
@@ -351,6 +413,21 @@ func (_c *SystemAnalysisEntryCreate) check() error {
 	if _, ok := _c.mutation.Version(); !ok {
 		return &ValidationError{Name: "version", err: errors.New(`ent: missing required field "SystemAnalysisEntry.version"`)}
 	}
+	if v, ok := _c.mutation.ActionKind(); ok {
+		if err := systemanalysisentry.ActionKindValidator(v); err != nil {
+			return &ValidationError{Name: "action_kind", err: fmt.Errorf(`ent: validator failed for field "SystemAnalysisEntry.action_kind": %w`, err)}
+		}
+	}
+	if v, ok := _c.mutation.ActionOrigin(); ok {
+		if err := systemanalysisentry.ActionOriginValidator(v); err != nil {
+			return &ValidationError{Name: "action_origin", err: fmt.Errorf(`ent: validator failed for field "SystemAnalysisEntry.action_origin": %w`, err)}
+		}
+	}
+	if v, ok := _c.mutation.RemedialIntent(); ok {
+		if err := systemanalysisentry.RemedialIntentValidator(v); err != nil {
+			return &ValidationError{Name: "remedial_intent", err: fmt.Errorf(`ent: validator failed for field "SystemAnalysisEntry.remedial_intent": %w`, err)}
+		}
+	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "SystemAnalysisEntry.tenant"`)}
 	}
@@ -433,6 +510,18 @@ func (_c *SystemAnalysisEntryCreate) createSpec() (*SystemAnalysisEntry, *sqlgra
 	if value, ok := _c.mutation.Properties(); ok {
 		_spec.SetField(systemanalysisentry.FieldProperties, field.TypeJSON, value)
 		_node.Properties = value
+	}
+	if value, ok := _c.mutation.ActionKind(); ok {
+		_spec.SetField(systemanalysisentry.FieldActionKind, field.TypeEnum, value)
+		_node.ActionKind = &value
+	}
+	if value, ok := _c.mutation.ActionOrigin(); ok {
+		_spec.SetField(systemanalysisentry.FieldActionOrigin, field.TypeEnum, value)
+		_node.ActionOrigin = &value
+	}
+	if value, ok := _c.mutation.RemedialIntent(); ok {
+		_spec.SetField(systemanalysisentry.FieldRemedialIntent, field.TypeEnum, value)
+		_node.RemedialIntent = &value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -537,6 +626,24 @@ func (_c *SystemAnalysisEntryCreate) createSpec() (*SystemAnalysisEntry, *sqlgra
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.ChangePointIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   systemanalysisentry.ChangePointTable,
+			Columns: []string{systemanalysisentry.ChangePointColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(changepoint.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.SystemAnalysisEntry
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.ChangePointID = &nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	return _node, _spec
@@ -729,6 +836,42 @@ func (u *SystemAnalysisEntryUpsert) ClearProperties() *SystemAnalysisEntryUpsert
 	return u
 }
 
+// SetActionKind sets the "action_kind" field.
+func (u *SystemAnalysisEntryUpsert) SetActionKind(v systemanalysisentry.ActionKind) *SystemAnalysisEntryUpsert {
+	u.Set(systemanalysisentry.FieldActionKind, v)
+	return u
+}
+
+// UpdateActionKind sets the "action_kind" field to the value that was provided on create.
+func (u *SystemAnalysisEntryUpsert) UpdateActionKind() *SystemAnalysisEntryUpsert {
+	u.SetExcluded(systemanalysisentry.FieldActionKind)
+	return u
+}
+
+// ClearActionKind clears the value of the "action_kind" field.
+func (u *SystemAnalysisEntryUpsert) ClearActionKind() *SystemAnalysisEntryUpsert {
+	u.SetNull(systemanalysisentry.FieldActionKind)
+	return u
+}
+
+// SetRemedialIntent sets the "remedial_intent" field.
+func (u *SystemAnalysisEntryUpsert) SetRemedialIntent(v systemanalysisentry.RemedialIntent) *SystemAnalysisEntryUpsert {
+	u.Set(systemanalysisentry.FieldRemedialIntent, v)
+	return u
+}
+
+// UpdateRemedialIntent sets the "remedial_intent" field to the value that was provided on create.
+func (u *SystemAnalysisEntryUpsert) UpdateRemedialIntent() *SystemAnalysisEntryUpsert {
+	u.SetExcluded(systemanalysisentry.FieldRemedialIntent)
+	return u
+}
+
+// ClearRemedialIntent clears the value of the "remedial_intent" field.
+func (u *SystemAnalysisEntryUpsert) ClearRemedialIntent() *SystemAnalysisEntryUpsert {
+	u.SetNull(systemanalysisentry.FieldRemedialIntent)
+	return u
+}
+
 // UpdateNewValues updates the mutable fields using the new values that were set on create except the ID field.
 // Using this option is equivalent to using:
 //
@@ -757,6 +900,12 @@ func (u *SystemAnalysisEntryUpsertOne) UpdateNewValues() *SystemAnalysisEntryUps
 		}
 		if _, exists := u.create.mutation.Reference(); exists {
 			s.SetIgnore(systemanalysisentry.FieldReference)
+		}
+		if _, exists := u.create.mutation.ActionOrigin(); exists {
+			s.SetIgnore(systemanalysisentry.FieldActionOrigin)
+		}
+		if _, exists := u.create.mutation.ChangePointID(); exists {
+			s.SetIgnore(systemanalysisentry.FieldChangePointID)
 		}
 	}))
 	return u
@@ -947,6 +1096,48 @@ func (u *SystemAnalysisEntryUpsertOne) UpdateProperties() *SystemAnalysisEntryUp
 func (u *SystemAnalysisEntryUpsertOne) ClearProperties() *SystemAnalysisEntryUpsertOne {
 	return u.Update(func(s *SystemAnalysisEntryUpsert) {
 		s.ClearProperties()
+	})
+}
+
+// SetActionKind sets the "action_kind" field.
+func (u *SystemAnalysisEntryUpsertOne) SetActionKind(v systemanalysisentry.ActionKind) *SystemAnalysisEntryUpsertOne {
+	return u.Update(func(s *SystemAnalysisEntryUpsert) {
+		s.SetActionKind(v)
+	})
+}
+
+// UpdateActionKind sets the "action_kind" field to the value that was provided on create.
+func (u *SystemAnalysisEntryUpsertOne) UpdateActionKind() *SystemAnalysisEntryUpsertOne {
+	return u.Update(func(s *SystemAnalysisEntryUpsert) {
+		s.UpdateActionKind()
+	})
+}
+
+// ClearActionKind clears the value of the "action_kind" field.
+func (u *SystemAnalysisEntryUpsertOne) ClearActionKind() *SystemAnalysisEntryUpsertOne {
+	return u.Update(func(s *SystemAnalysisEntryUpsert) {
+		s.ClearActionKind()
+	})
+}
+
+// SetRemedialIntent sets the "remedial_intent" field.
+func (u *SystemAnalysisEntryUpsertOne) SetRemedialIntent(v systemanalysisentry.RemedialIntent) *SystemAnalysisEntryUpsertOne {
+	return u.Update(func(s *SystemAnalysisEntryUpsert) {
+		s.SetRemedialIntent(v)
+	})
+}
+
+// UpdateRemedialIntent sets the "remedial_intent" field to the value that was provided on create.
+func (u *SystemAnalysisEntryUpsertOne) UpdateRemedialIntent() *SystemAnalysisEntryUpsertOne {
+	return u.Update(func(s *SystemAnalysisEntryUpsert) {
+		s.UpdateRemedialIntent()
+	})
+}
+
+// ClearRemedialIntent clears the value of the "remedial_intent" field.
+func (u *SystemAnalysisEntryUpsertOne) ClearRemedialIntent() *SystemAnalysisEntryUpsertOne {
+	return u.Update(func(s *SystemAnalysisEntryUpsert) {
+		s.ClearRemedialIntent()
 	})
 }
 
@@ -1145,6 +1336,12 @@ func (u *SystemAnalysisEntryUpsertBulk) UpdateNewValues() *SystemAnalysisEntryUp
 			if _, exists := b.mutation.Reference(); exists {
 				s.SetIgnore(systemanalysisentry.FieldReference)
 			}
+			if _, exists := b.mutation.ActionOrigin(); exists {
+				s.SetIgnore(systemanalysisentry.FieldActionOrigin)
+			}
+			if _, exists := b.mutation.ChangePointID(); exists {
+				s.SetIgnore(systemanalysisentry.FieldChangePointID)
+			}
 		}
 	}))
 	return u
@@ -1335,6 +1532,48 @@ func (u *SystemAnalysisEntryUpsertBulk) UpdateProperties() *SystemAnalysisEntryU
 func (u *SystemAnalysisEntryUpsertBulk) ClearProperties() *SystemAnalysisEntryUpsertBulk {
 	return u.Update(func(s *SystemAnalysisEntryUpsert) {
 		s.ClearProperties()
+	})
+}
+
+// SetActionKind sets the "action_kind" field.
+func (u *SystemAnalysisEntryUpsertBulk) SetActionKind(v systemanalysisentry.ActionKind) *SystemAnalysisEntryUpsertBulk {
+	return u.Update(func(s *SystemAnalysisEntryUpsert) {
+		s.SetActionKind(v)
+	})
+}
+
+// UpdateActionKind sets the "action_kind" field to the value that was provided on create.
+func (u *SystemAnalysisEntryUpsertBulk) UpdateActionKind() *SystemAnalysisEntryUpsertBulk {
+	return u.Update(func(s *SystemAnalysisEntryUpsert) {
+		s.UpdateActionKind()
+	})
+}
+
+// ClearActionKind clears the value of the "action_kind" field.
+func (u *SystemAnalysisEntryUpsertBulk) ClearActionKind() *SystemAnalysisEntryUpsertBulk {
+	return u.Update(func(s *SystemAnalysisEntryUpsert) {
+		s.ClearActionKind()
+	})
+}
+
+// SetRemedialIntent sets the "remedial_intent" field.
+func (u *SystemAnalysisEntryUpsertBulk) SetRemedialIntent(v systemanalysisentry.RemedialIntent) *SystemAnalysisEntryUpsertBulk {
+	return u.Update(func(s *SystemAnalysisEntryUpsert) {
+		s.SetRemedialIntent(v)
+	})
+}
+
+// UpdateRemedialIntent sets the "remedial_intent" field to the value that was provided on create.
+func (u *SystemAnalysisEntryUpsertBulk) UpdateRemedialIntent() *SystemAnalysisEntryUpsertBulk {
+	return u.Update(func(s *SystemAnalysisEntryUpsert) {
+		s.UpdateRemedialIntent()
+	})
+}
+
+// ClearRemedialIntent clears the value of the "remedial_intent" field.
+func (u *SystemAnalysisEntryUpsertBulk) ClearRemedialIntent() *SystemAnalysisEntryUpsertBulk {
+	return u.Update(func(s *SystemAnalysisEntryUpsert) {
+		s.ClearRemedialIntent()
 	})
 }
 

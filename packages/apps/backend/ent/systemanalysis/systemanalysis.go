@@ -44,6 +44,10 @@ const (
 	EdgeDiscussionThreads = "discussion_threads"
 	// EdgeInvestigation holds the string denoting the investigation edge name in mutations.
 	EdgeInvestigation = "investigation"
+	// EdgeSituation holds the string denoting the situation edge name in mutations.
+	EdgeSituation = "situation"
+	// EdgeIncident holds the string denoting the incident edge name in mutations.
+	EdgeIncident = "incident"
 	// Table holds the table name of the systemanalysis in the database.
 	Table = "system_analyses"
 	// TenantTable is the table that holds the tenant relation/edge.
@@ -102,6 +106,20 @@ const (
 	InvestigationInverseTable = "investigations"
 	// InvestigationColumn is the table column denoting the investigation relation/edge.
 	InvestigationColumn = "system_analysis_id"
+	// SituationTable is the table that holds the situation relation/edge.
+	SituationTable = "situations"
+	// SituationInverseTable is the table name for the Situation entity.
+	// It exists in this package in order to avoid circular dependency with the "situation" package.
+	SituationInverseTable = "situations"
+	// SituationColumn is the table column denoting the situation relation/edge.
+	SituationColumn = "system_analysis_id"
+	// IncidentTable is the table that holds the incident relation/edge.
+	IncidentTable = "incidents"
+	// IncidentInverseTable is the table name for the Incident entity.
+	// It exists in this package in order to avoid circular dependency with the "incident" package.
+	IncidentInverseTable = "incidents"
+	// IncidentColumn is the table column denoting the incident relation/edge.
+	IncidentColumn = "system_analysis_id"
 )
 
 // Columns holds all SQL columns for systemanalysis fields.
@@ -264,6 +282,20 @@ func ByInvestigationField(field string, opts ...sql.OrderTermOption) OrderOption
 		sqlgraph.OrderByNeighborTerms(s, newInvestigationStep(), sql.OrderByField(field, opts...))
 	}
 }
+
+// BySituationField orders the results by situation field.
+func BySituationField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newSituationStep(), sql.OrderByField(field, opts...))
+	}
+}
+
+// ByIncidentField orders the results by incident field.
+func ByIncidentField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newIncidentStep(), sql.OrderByField(field, opts...))
+	}
+}
 func newTenantStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
@@ -318,5 +350,19 @@ func newInvestigationStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(InvestigationInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2O, false, InvestigationTable, InvestigationColumn),
+	)
+}
+func newSituationStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(SituationInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2O, false, SituationTable, SituationColumn),
+	)
+}
+func newIncidentStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(IncidentInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2O, false, IncidentTable, IncidentColumn),
 	)
 }

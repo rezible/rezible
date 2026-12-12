@@ -49,9 +49,9 @@ func (h *teamsHandler) CreateTeam(ctx context.Context, request *oapi.CreateTeamR
 	query := h.db.Client(ctx).Team.Create().
 		SetName(attr.Name)
 
-	team, err := query.Save(ctx)
-	if err != nil {
-		return nil, oapi.Error(ctx, "failed to create team", err)
+	team, createErr := query.Save(ctx)
+	if createErr != nil {
+		return nil, oapi.Error(ctx, "failed to create team", createErr)
 	}
 	resp.Body.Data = oapi.TeamFromEnt(team)
 
@@ -81,9 +81,9 @@ func (h *teamsHandler) UpdateTeam(ctx context.Context, request *oapi.UpdateTeamR
 	query := h.db.Client(ctx).Team.UpdateOneID(request.Id).
 		SetNillableName(attr.Name.NillableValue())
 
-	team, err := query.Save(ctx)
-	if err != nil {
-		return nil, oapi.Error(ctx, "failed to update team", err)
+	team, updateErr := query.Save(ctx)
+	if updateErr != nil {
+		return nil, oapi.Error(ctx, "failed to update team", updateErr)
 	}
 	resp.Body.Data = oapi.TeamFromEnt(team)
 
@@ -93,9 +93,9 @@ func (h *teamsHandler) UpdateTeam(ctx context.Context, request *oapi.UpdateTeamR
 func (h *teamsHandler) ArchiveTeam(ctx context.Context, request *oapi.ArchiveTeamRequest) (*oapi.ArchiveTeamResponse, error) {
 	var resp oapi.ArchiveTeamResponse
 
-	err := h.db.Client(ctx).Team.DeleteOneID(request.Id).Exec(ctx)
-	if err != nil {
-		return nil, oapi.Error(ctx, "failed to archive team", err)
+	deleteErr := h.db.Client(ctx).Team.DeleteOneID(request.Id).Exec(ctx)
+	if deleteErr != nil {
+		return nil, oapi.Error(ctx, "failed to archive team", deleteErr)
 	}
 
 	return &resp, nil
@@ -158,7 +158,7 @@ func (h *teamsHandler) UpdateTeamMembership(ctx context.Context, request *oapi.U
 	if attr.Role != nil {
 		query = query.SetRole(teammembership.Role(*attr.Role))
 	}
-	if _, saveErr := query.Save(ctx); saveErr != nil {
+	if saveErr := query.Exec(ctx); saveErr != nil {
 		return nil, oapi.Error(ctx, "failed to update team membership", saveErr)
 	}
 

@@ -18,6 +18,7 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	intgactivity "github.com/rezible/rezible/ent/integrationactivity"
+	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/jobs"
 )
 
@@ -223,7 +224,7 @@ func (s *ProviderEventPipelineService) validateProviderEvent(ev rez.ProviderEven
 		ProviderNamespace: ev.ProviderNamespace,
 		ResourceRef:       "event",
 	}
-	if refErr := eventRef.Validate(); refErr != nil {
+	if refErr := integrations.ValidateResourceRef(eventRef); refErr != nil {
 		return fmt.Errorf("invalid event provider identity: %w", refErr)
 	}
 	if ev.ProviderEventSource == "" {
@@ -266,14 +267,14 @@ func newProviderEventTelemetry() *providerEventTelemetry {
 	}
 }
 
-func (m *providerEventTelemetry) recordIngested(ctx context.Context, ev rez.ProviderEvent, duplicate bool, err error) {
+func (m *providerEventTelemetry) recordIngested(ctx context.Context, ev rez.ProviderEvent, duplicate bool, ingestErr error) {
 	if m == nil {
 		return
 	}
 	m.ingested.Add(ctx, 1, metric.WithAttributes(
 		attribute.String("provider", ev.Provider),
 		attribute.String("provider_event_source", ev.ProviderEventSource),
-		attribute.Bool("success", err == nil),
+		attribute.Bool("success", ingestErr == nil),
 		attribute.Bool("duplicate", duplicate),
 	))
 	if duplicate {
@@ -284,7 +285,7 @@ func (m *providerEventTelemetry) recordIngested(ctx context.Context, ev rez.Prov
 	}
 }
 
-func (m *providerEventTelemetry) recordProcessed(ctx context.Context, ev rez.ProviderEvent, duration time.Duration, savedCount int, err error) {
+func (m *providerEventTelemetry) recordProcessed(ctx context.Context, ev rez.ProviderEvent, duration time.Duration, savedCount int, processErr error) {
 	if m == nil {
 		return
 	}
@@ -292,16 +293,16 @@ func (m *providerEventTelemetry) recordProcessed(ctx context.Context, ev rez.Pro
 	attrs := []attribute.KeyValue{
 		attribute.String("provider", ev.Provider),
 		attribute.String("provider_event_source", ev.ProviderEventSource),
-		attribute.Bool("success", err == nil),
+		attribute.Bool("success", processErr == nil),
 	}
 	m.processed.Add(ctx, 1, metric.WithAttributes(attrs...))
 
 	logAttrs := []slog.Attr{
 		slog.Any("provider", ev.Provider),
 		slog.Any("provider_event_source", ev.ProviderEventSource),
-		slog.Any("error", err),
+		slog.Any("error", processErr),
 	}
-	if err == nil {
+	if processErr == nil {
 		logAttrs = append(logAttrs, slog.Any("normalized_count", savedCount))
 		m.processSeconds.Record(ctx, duration.Seconds(), metric.WithAttributes(attrs...))
 		if savedCount > 0 {

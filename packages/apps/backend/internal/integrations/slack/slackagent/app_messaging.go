@@ -67,8 +67,10 @@ func (a *App) onAgentMentionedByUser(ctx context.Context, userID uuid.UUID, cw *
 	}
 
 	binding, bindingErr := a.lookupSlackThreadBinding(ctx, cw.Integration().ID, res)
-	if bindingErr != nil && !ent.IsNotFound(bindingErr) {
-		return fmt.Errorf("failed to lookup agent session binding: %w", bindingErr)
+	if bindingErr != nil {
+		if !ent.IsNotFound(bindingErr) {
+			return fmt.Errorf("failed to lookup agent session binding: %w", bindingErr)
+		}
 	}
 
 	cleanedText := strings.TrimSpace(mentionRe.ReplaceAllString(data.Text, ""))
@@ -208,9 +210,9 @@ func (a *App) getThreadMessageContext(ctx context.Context, client *slack.Client,
 	}
 	prevBatch := make([]slack.Message, 0, limit)
 	for {
-		replies, hasMore, nextCursor, err := client.GetConversationRepliesContext(ctx, params)
-		if err != nil {
-			return nil, fmt.Errorf("failed to get thread replies: %w", err)
+		replies, hasMore, nextCursor, repliesErr := client.GetConversationRepliesContext(ctx, params)
+		if repliesErr != nil {
+			return nil, fmt.Errorf("failed to get thread replies: %w", repliesErr)
 		}
 
 		batch := replies[max(0, len(replies)-limit):]

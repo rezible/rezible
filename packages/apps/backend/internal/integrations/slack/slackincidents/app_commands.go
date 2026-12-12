@@ -121,9 +121,6 @@ func (a *App) helpText() string {
 		"`/incident status` · record that it is still impacted, mitigated or resolved (in its channel)",
 		"`/incident help` · show this",
 	}
-	webLine := "Roles and linked situations are edited in Rezible."
-	if incidentsUrl, urlErr := a.cfg.App.GetFrontendUrl("incidents"); urlErr == nil {
-		webLine = fmt.Sprintf("Roles and linked situations are edited in Rezible: <%s|Open incidents>", incidentsUrl)
-	}
+	webLine := fmt.Sprintf("Roles and linked situations are edited in Rezible: <%s|Open incidents>", a.links.Incidents())
 	return strings.Join(append(lines, webLine), "\n")
 }

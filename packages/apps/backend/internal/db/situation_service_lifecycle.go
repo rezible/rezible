@@ -2,8 +2,10 @@ package db
 
 import (
 	"context"
+	stdsql "database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	mapset "github.com/deckarep/golang-set/v2"
@@ -11,14 +13,24 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/ent/environment"
+	hr "github.com/rezible/rezible/ent/humanreport"
 	inc "github.com/rezible/rezible/ent/incident"
 	sit "github.com/rezible/rezible/ent/situation"
 	sitact "github.com/rezible/rezible/ent/situationaction"
+	sitobs "github.com/rezible/rezible/ent/situationobservation"
 	"github.com/rezible/rezible/pkg/errs"
+	"github.com/rezible/rezible/pkg/execution"
+	"github.com/rezible/rezible/pkg/knowledgegraph"
 	"github.com/rezible/rezible/pkg/situations"
 )
 
-const situationIncidentRaiseReason = "linked incident"
+const declaredSituationCloseNote = "The incident it was created for was resolved."
+
+const (
+	situationIncidentRaiseReason = "linked incident"
+	situationReportRaiseReason   = "reported by a person"
+)
 
 // situationVerb changes a locked, unclosed situation at the captured processing time.
 type situationVerb func(ctx context.Context, situation *ent.Situation, now time.Time) error
@@ -54,6 +66,133 @@ func (s *SituationService) RaiseSituation(ctx context.Context, id uuid.UUID, par
 		}
 		return s.raiseLocked(ctx, situation, params, now)
 	})
+}
+
+// ReportSituation records the current user's report in its environment, opens a situation observing it and raises
+// that situation as the user, starting its investigation; over the investigation budget it is raised without one.
+// The report's scope is stored at once, so observations of its service correlate into the situation.
+func (s *SituationService) ReportSituation(ctx context.Context, params rez.ReportSituationParams) (*ent.Situation, error) {
+	title := strings.TrimSpace(params.Title)
+	if title == "" {
+		return nil, errs.New(errs.CodeInvalidInput, "Say what is happening.")
+	}
+	userID, hasUser := execution.GetContext(ctx).UserID()
+	if !hasUser {
+		return nil, fmt.Errorf("%w: reporting a situation requires a user", errs.ErrForbidden)
+	}
+	reference := params.Reference
+	if reference != nil && strings.TrimSpace(*reference) == "" {
+		reference = nil
+	}
+	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*ent.Situation, error) {
+		if reference != nil {
+			reported, reportedErr := s.reportedSituation(ctx, *reference)
+			if reportedErr != nil || reported != nil {
+				return reported, reportedErr
+			}
+		}
+		environmentID, environmentErr := s.lockReportEnvironment(ctx, params.EnvironmentID)
+		if environmentErr != nil {
+			return nil, environmentErr
+		}
+		serviceID, serviceErr := s.resolveReportService(ctx, params.ServiceEntityID)
+		if serviceErr != nil {
+			return nil, serviceErr
+		}
+		description := strings.TrimSpace(params.Description)
+		createReport := tx.HumanReport.Create().
+			SetEnvironmentID(environmentID).
+			SetNillableServiceEntityID(serviceID).
+			SetTitle(title).
+			SetDescription(description).
+			SetReportedByUserID(userID).
+			SetReportedAt(s.clock.Now()).
+			SetNillableReference(reference).
+			OnConflictColumns(hr.FieldTenantID, hr.FieldReference).
+			DoNothing()
+		reportID, createErr := createReport.ID(ctx)
+		if createErr != nil {
+			// A retry with the same reference inserted first; the insert waited for its transaction to commit.
+			if errors.Is(createErr, stdsql.ErrNoRows) && reference != nil {
+				return s.reportedSituation(ctx, *reference)
+			}
+			return nil, fmt.Errorf("create human report: %w", createErr)
+		}
+		ref := rez.SituationObservationRef{HumanReportID: reportID}
+		observations, loadErr := s.LoadObservations(ctx, []rez.SituationObservationRef{ref}, rez.LoadSituationObservationsOptions{})
+		if loadErr != nil {
+			return nil, loadErr
+		}
+		if storeErr := s.storeObservationScope(ctx, observations[ref]); storeErr != nil {
+			return nil, storeErr
+		}
+		createParams := rez.CreateSituationParams{
+			Title:              title,
+			Summary:            description,
+			Observations:       []rez.SituationObservationRef{ref},
+			Raise:              &rez.RaiseSituationParams{StartInvestigation: true, Reason: situationReportRaiseReason},
+			DeclaredIncidentID: params.DeclaredIncidentID,
+		}
+		return s.CreateSituation(ctx, createParams)
+	})
+}
+
+// reportedSituation returns the situation observing the report with the reference, or nil when there is none.
+func (s *SituationService) reportedSituation(ctx context.Context, reference string) (*ent.Situation, error) {
+	reported, getErr := s.GetSituation(ctx, sit.HasObservationsWith(sitobs.HasHumanReportWith(hr.Reference(reference))))
+	if getErr != nil {
+		if ent.IsNotFound(getErr) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("get reported situation: %w", getErr)
+	}
+	return reported, nil
+}
+
+// lockReportEnvironment takes a share lock on the report's active environment, which archiving waits for. Without
+// one, it is the organization's only active production environment.
+func (s *SituationService) lockReportEnvironment(ctx context.Context, id *uuid.UUID) (uuid.UUID, error) {
+	lockEnvironments := s.db.Client(ctx).Environment.Query().
+		Where(environment.ArchivedAtIsNil())
+	if id != nil {
+		lockEnvironments.Where(environment.ID(*id))
+	} else {
+		lockEnvironments.Where(environment.IsProduction(true))
+	}
+	ids, lockErr := lockEnvironments.ForShare().IDs(ctx)
+	if lockErr != nil {
+		return uuid.Nil, fmt.Errorf("lock report environment: %w", lockErr)
+	}
+	if len(ids) == 1 {
+		return ids[0], nil
+	}
+	if id != nil {
+		return uuid.Nil, errs.New(errs.CodeInvalidInput, "The environment does not exist or is archived.")
+	}
+	return uuid.Nil, errs.New(errs.CodeInvalidInput, "Choose the environment where it is happening.")
+}
+
+// resolveReportService resolves the picked entity to its surviving entity, which must be a service.
+func (s *SituationService) resolveReportService(ctx context.Context, id *uuid.UUID) (*uuid.UUID, error) {
+	if id == nil {
+		return nil, nil
+	}
+	client := s.db.Client(ctx)
+	serviceID, resolveErr := ent.ResolveKnowledgeEntityID(ctx, client, *id)
+	if resolveErr != nil {
+		if ent.IsNotFound(resolveErr) {
+			return nil, errs.New(errs.CodeInvalidInput, "The service does not exist.")
+		}
+		return nil, fmt.Errorf("resolve report service: %w", resolveErr)
+	}
+	entity, getErr := client.KnowledgeEntity.Get(ctx, serviceID)
+	if getErr != nil {
+		return nil, fmt.Errorf("get report service: %w", getErr)
+	}
+	if !knowledgegraph.IsService(entity.Category, entity.Kind) {
+		return nil, errs.New(errs.CodeInvalidInput, "Only a service can be picked.")
+	}
+	return &serviceID, nil
 }
 
 // StartSituationInvestigation is a person's start of an open situation's investigation; it does not raise a
@@ -207,6 +346,42 @@ func (s *SituationService) CloseSituation(ctx context.Context, id uuid.UUID, par
 			return nil, closeErr
 		}
 		return s.GetSituation(ctx, sit.ID(id))
+	})
+}
+
+// CloseDeclaredSituation closes the situation created for the incident through a person's close, when it is open
+// and observes only the report written when the incident was declared. Any other observation keeps it open.
+func (s *SituationService) CloseDeclaredSituation(ctx context.Context, incidentID uuid.UUID) error {
+	return s.db.WithTx(ctx, func(ctx context.Context, tx *ent.Client) error {
+		queryDeclared := tx.Situation.Query().
+			Where(sit.DeclaredIncidentID(incidentID), sit.ClosedAtIsNil())
+		declaredID, queryErr := queryDeclared.OnlyID(ctx)
+		if queryErr != nil {
+			if ent.IsNotFound(queryErr) {
+				return nil
+			}
+			return fmt.Errorf("query declared situation: %w", queryErr)
+		}
+		// Locked before its observations are read, so one joining now waits and keeps it open after.
+		locked, lockErr := s.lockSituations(ctx, declaredID)
+		if lockErr != nil {
+			return lockErr
+		}
+		declared := locked[declaredID]
+		if declared.ClosedAt != nil {
+			return nil
+		}
+		observations, observationsErr := tx.SituationObservation.Query().
+			Where(sitobs.SituationID(declaredID)).
+			All(ctx)
+		if observationsErr != nil {
+			return fmt.Errorf("query declared situation observations: %w", observationsErr)
+		}
+		if len(observations) != 1 || observations[0].HumanReportID == nil {
+			return nil
+		}
+		now := s.clock.Now()
+		return s.closeLocked(ctx, declared, sit.CloseReasonClosed, nil, declaredSituationCloseNote, now, now)
 	})
 }
 

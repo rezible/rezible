@@ -165,6 +165,7 @@ func (s *JobServiceSuite) SetupTest() {
 			return s.observe(ctx, job.ID)
 		})),
 		jobs.DefineWorkerFunc(func(context.Context, jobs.ScanOncallShifts) error { return nil }),
+		jobs.DefineWorkerFunc(func(context.Context, jobs.StartLearningExtraction) error { return nil }),
 		jobs.DefineWorker[failingJobArgs](failingWorker{}),
 		jobs.DefineWorker(river.WorkFunc(func(ctx context.Context, job *river.Job[blockingJobArgs]) error {
 			s.started <- job.ID
@@ -235,6 +236,23 @@ func (s *JobServiceSuite) TestInsertionPreparesArgsWithAndWithoutTransaction() {
 			s.False(other[0].UniqueSkippedAsDuplicate)
 		})
 	}
+}
+
+func (s *JobServiceSuite) TestALearningExtractionStartIsUniqueOnlyWhenDeferred() {
+	ctx := execution.NewTenantContext(s.T().Context(), 101)
+	runID := uuid.New()
+	insert := func(args jobs.StartLearningExtraction, opts *river.InsertOpts) *rivertype.JobInsertResult {
+		result, insertErr := s.service.Insert(ctx, args, opts)
+		s.Require().NoError(insertErr)
+		return result
+	}
+	insert(jobs.StartLearningExtraction{RunID: runID}, nil)
+	s.False(insert(jobs.StartLearningExtraction{RunID: runID}, nil).UniqueSkippedAsDuplicate, "a reset run's start is never dropped")
+
+	resetsAt := time.Now().Add(time.Hour).UTC()
+	deferred := jobs.StartLearningExtraction{RunID: runID, DueAt: resetsAt}
+	insert(deferred, &river.InsertOpts{ScheduledAt: resetsAt})
+	s.True(insert(deferred, &river.InsertOpts{ScheduledAt: resetsAt}).UniqueSkippedAsDuplicate, "a deferred start is scheduled once per reset")
 }
 
 func (s *JobServiceSuite) TestPreparationFailureInsertsNoJobs() {

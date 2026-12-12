@@ -31,6 +31,8 @@ type ObservationSourceMutation struct {
 	clearedattention_set_by_user bool
 	alert_definition             *uuid.UUID
 	clearedalert_definition      bool
+	auto_watch_definition        *uuid.UUID
+	clearedauto_watch_definition bool
 	done                         bool
 	oldValue                     func(context.Context) (*ObservationSource, error)
 	predicates                   []predicate.ObservationSource
@@ -223,6 +225,55 @@ func (m *ObservationSourceMutation) AlertDefinitionIDCleared() bool {
 func (m *ObservationSourceMutation) ResetAlertDefinitionID() {
 	m.alert_definition = nil
 	delete(m.clearedFields, observationsource.FieldAlertDefinitionID)
+}
+
+// SetAutoWatchDefinitionID sets the "auto_watch_definition_id" field.
+func (m *ObservationSourceMutation) SetAutoWatchDefinitionID(u uuid.UUID) {
+	m.auto_watch_definition = &u
+}
+
+// AutoWatchDefinitionID returns the value of the "auto_watch_definition_id" field in the mutation.
+func (m *ObservationSourceMutation) AutoWatchDefinitionID() (r uuid.UUID, exists bool) {
+	v := m.auto_watch_definition
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAutoWatchDefinitionID returns the old "auto_watch_definition_id" field's value of the ObservationSource entity.
+// If the ObservationSource object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ObservationSourceMutation) OldAutoWatchDefinitionID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAutoWatchDefinitionID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAutoWatchDefinitionID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAutoWatchDefinitionID: %w", err)
+	}
+	return oldValue.AutoWatchDefinitionID, nil
+}
+
+// ClearAutoWatchDefinitionID clears the value of the "auto_watch_definition_id" field.
+func (m *ObservationSourceMutation) ClearAutoWatchDefinitionID() {
+	m.auto_watch_definition = nil
+	m.clearedFields[observationsource.FieldAutoWatchDefinitionID] = struct{}{}
+}
+
+// AutoWatchDefinitionIDCleared returns if the "auto_watch_definition_id" field was cleared in this mutation.
+func (m *ObservationSourceMutation) AutoWatchDefinitionIDCleared() bool {
+	_, ok := m.clearedFields[observationsource.FieldAutoWatchDefinitionID]
+	return ok
+}
+
+// ResetAutoWatchDefinitionID resets all changes to the "auto_watch_definition_id" field.
+func (m *ObservationSourceMutation) ResetAutoWatchDefinitionID() {
+	m.auto_watch_definition = nil
+	delete(m.clearedFields, observationsource.FieldAutoWatchDefinitionID)
 }
 
 // SetAttentionLevel sets the "attention_level" field.
@@ -440,6 +491,33 @@ func (m *ObservationSourceMutation) ResetAlertDefinition() {
 	m.clearedalert_definition = false
 }
 
+// ClearAutoWatchDefinition clears the "auto_watch_definition" edge to the AutoWatchDefinition entity.
+func (m *ObservationSourceMutation) ClearAutoWatchDefinition() {
+	m.clearedauto_watch_definition = true
+	m.clearedFields[observationsource.FieldAutoWatchDefinitionID] = struct{}{}
+}
+
+// AutoWatchDefinitionCleared reports if the "auto_watch_definition" edge to the AutoWatchDefinition entity was cleared.
+func (m *ObservationSourceMutation) AutoWatchDefinitionCleared() bool {
+	return m.AutoWatchDefinitionIDCleared() || m.clearedauto_watch_definition
+}
+
+// AutoWatchDefinitionIDs returns the "auto_watch_definition" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// AutoWatchDefinitionID instead. It exists only for internal usage by the builders.
+func (m *ObservationSourceMutation) AutoWatchDefinitionIDs() (ids []uuid.UUID) {
+	if id := m.auto_watch_definition; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetAutoWatchDefinition resets all changes to the "auto_watch_definition" edge.
+func (m *ObservationSourceMutation) ResetAutoWatchDefinition() {
+	m.auto_watch_definition = nil
+	m.clearedauto_watch_definition = false
+}
+
 // Where appends a list predicates to the ObservationSourceMutation builder.
 func (m *ObservationSourceMutation) Where(ps ...predicate.ObservationSource) {
 	m.predicates = append(m.predicates, ps...)
@@ -474,12 +552,15 @@ func (m *ObservationSourceMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ObservationSourceMutation) Fields() []string {
-	fields := make([]string, 0, 5)
+	fields := make([]string, 0, 6)
 	if m.tenant != nil {
 		fields = append(fields, observationsource.FieldTenantID)
 	}
 	if m.alert_definition != nil {
 		fields = append(fields, observationsource.FieldAlertDefinitionID)
+	}
+	if m.auto_watch_definition != nil {
+		fields = append(fields, observationsource.FieldAutoWatchDefinitionID)
 	}
 	if m.attention_level != nil {
 		fields = append(fields, observationsource.FieldAttentionLevel)
@@ -502,6 +583,8 @@ func (m *ObservationSourceMutation) Field(name string) (ent.Value, bool) {
 		return m.TenantID()
 	case observationsource.FieldAlertDefinitionID:
 		return m.AlertDefinitionID()
+	case observationsource.FieldAutoWatchDefinitionID:
+		return m.AutoWatchDefinitionID()
 	case observationsource.FieldAttentionLevel:
 		return m.AttentionLevel()
 	case observationsource.FieldAttentionSetAt:
@@ -521,6 +604,8 @@ func (m *ObservationSourceMutation) OldField(ctx context.Context, name string) (
 		return m.OldTenantID(ctx)
 	case observationsource.FieldAlertDefinitionID:
 		return m.OldAlertDefinitionID(ctx)
+	case observationsource.FieldAutoWatchDefinitionID:
+		return m.OldAutoWatchDefinitionID(ctx)
 	case observationsource.FieldAttentionLevel:
 		return m.OldAttentionLevel(ctx)
 	case observationsource.FieldAttentionSetAt:
@@ -549,6 +634,13 @@ func (m *ObservationSourceMutation) SetField(name string, value ent.Value) error
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetAlertDefinitionID(v)
+		return nil
+	case observationsource.FieldAutoWatchDefinitionID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAutoWatchDefinitionID(v)
 		return nil
 	case observationsource.FieldAttentionLevel:
 		v, ok := value.(observationsource.AttentionLevel)
@@ -607,6 +699,9 @@ func (m *ObservationSourceMutation) ClearedFields() []string {
 	if m.FieldCleared(observationsource.FieldAlertDefinitionID) {
 		fields = append(fields, observationsource.FieldAlertDefinitionID)
 	}
+	if m.FieldCleared(observationsource.FieldAutoWatchDefinitionID) {
+		fields = append(fields, observationsource.FieldAutoWatchDefinitionID)
+	}
 	if m.FieldCleared(observationsource.FieldAttentionSetAt) {
 		fields = append(fields, observationsource.FieldAttentionSetAt)
 	}
@@ -630,6 +725,9 @@ func (m *ObservationSourceMutation) ClearField(name string) error {
 	case observationsource.FieldAlertDefinitionID:
 		m.ClearAlertDefinitionID()
 		return nil
+	case observationsource.FieldAutoWatchDefinitionID:
+		m.ClearAutoWatchDefinitionID()
+		return nil
 	case observationsource.FieldAttentionSetAt:
 		m.ClearAttentionSetAt()
 		return nil
@@ -650,6 +748,9 @@ func (m *ObservationSourceMutation) ResetField(name string) error {
 	case observationsource.FieldAlertDefinitionID:
 		m.ResetAlertDefinitionID()
 		return nil
+	case observationsource.FieldAutoWatchDefinitionID:
+		m.ResetAutoWatchDefinitionID()
+		return nil
 	case observationsource.FieldAttentionLevel:
 		m.ResetAttentionLevel()
 		return nil
@@ -665,7 +766,7 @@ func (m *ObservationSourceMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *ObservationSourceMutation) AddedEdges() []string {
-	edges := make([]string, 0, 3)
+	edges := make([]string, 0, 4)
 	if m.tenant != nil {
 		edges = append(edges, observationsource.EdgeTenant)
 	}
@@ -674,6 +775,9 @@ func (m *ObservationSourceMutation) AddedEdges() []string {
 	}
 	if m.alert_definition != nil {
 		edges = append(edges, observationsource.EdgeAlertDefinition)
+	}
+	if m.auto_watch_definition != nil {
+		edges = append(edges, observationsource.EdgeAutoWatchDefinition)
 	}
 	return edges
 }
@@ -694,13 +798,17 @@ func (m *ObservationSourceMutation) AddedIDs(name string) []ent.Value {
 		if id := m.alert_definition; id != nil {
 			return []ent.Value{*id}
 		}
+	case observationsource.EdgeAutoWatchDefinition:
+		if id := m.auto_watch_definition; id != nil {
+			return []ent.Value{*id}
+		}
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *ObservationSourceMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 3)
+	edges := make([]string, 0, 4)
 	return edges
 }
 
@@ -712,7 +820,7 @@ func (m *ObservationSourceMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *ObservationSourceMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 3)
+	edges := make([]string, 0, 4)
 	if m.clearedtenant {
 		edges = append(edges, observationsource.EdgeTenant)
 	}
@@ -721,6 +829,9 @@ func (m *ObservationSourceMutation) ClearedEdges() []string {
 	}
 	if m.clearedalert_definition {
 		edges = append(edges, observationsource.EdgeAlertDefinition)
+	}
+	if m.clearedauto_watch_definition {
+		edges = append(edges, observationsource.EdgeAutoWatchDefinition)
 	}
 	return edges
 }
@@ -735,6 +846,8 @@ func (m *ObservationSourceMutation) EdgeCleared(name string) bool {
 		return m.clearedattention_set_by_user
 	case observationsource.EdgeAlertDefinition:
 		return m.clearedalert_definition
+	case observationsource.EdgeAutoWatchDefinition:
+		return m.clearedauto_watch_definition
 	}
 	return false
 }
@@ -752,6 +865,9 @@ func (m *ObservationSourceMutation) ClearEdge(name string) error {
 	case observationsource.EdgeAlertDefinition:
 		m.ClearAlertDefinition()
 		return nil
+	case observationsource.EdgeAutoWatchDefinition:
+		m.ClearAutoWatchDefinition()
+		return nil
 	}
 	return fmt.Errorf("unknown ObservationSource unique edge %s", name)
 }
@@ -768,6 +884,9 @@ func (m *ObservationSourceMutation) ResetEdge(name string) error {
 		return nil
 	case observationsource.EdgeAlertDefinition:
 		m.ResetAlertDefinition()
+		return nil
+	case observationsource.EdgeAutoWatchDefinition:
+		m.ResetAutoWatchDefinition()
 		return nil
 	}
 	return fmt.Errorf("unknown ObservationSource edge %s", name)

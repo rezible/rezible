@@ -19,7 +19,6 @@ import (
 	"github.com/rezible/rezible/ent/predicate"
 	"github.com/rezible/rezible/ent/retrospective"
 	"github.com/rezible/rezible/ent/review"
-	"github.com/rezible/rezible/ent/systemanalysis"
 	"github.com/rezible/rezible/ent/user"
 )
 
@@ -61,20 +60,6 @@ func (_u *RetrospectiveUpdate) SetDocumentID(v uuid.UUID) *RetrospectiveUpdate {
 func (_u *RetrospectiveUpdate) SetNillableDocumentID(v *uuid.UUID) *RetrospectiveUpdate {
 	if v != nil {
 		_u.SetDocumentID(*v)
-	}
-	return _u
-}
-
-// SetSystemAnalysisID sets the "system_analysis_id" field.
-func (_u *RetrospectiveUpdate) SetSystemAnalysisID(v uuid.UUID) *RetrospectiveUpdate {
-	_u.mutation.SetSystemAnalysisID(v)
-	return _u
-}
-
-// SetNillableSystemAnalysisID sets the "system_analysis_id" field if the given value is not nil.
-func (_u *RetrospectiveUpdate) SetNillableSystemAnalysisID(v *uuid.UUID) *RetrospectiveUpdate {
-	if v != nil {
-		_u.SetSystemAnalysisID(*v)
 	}
 	return _u
 }
@@ -223,11 +208,6 @@ func (_u *RetrospectiveUpdate) AddReviews(v ...*Review) *RetrospectiveUpdate {
 	return _u.AddReviewIDs(ids...)
 }
 
-// SetSystemAnalysis sets the "system_analysis" edge to the SystemAnalysis entity.
-func (_u *RetrospectiveUpdate) SetSystemAnalysis(v *SystemAnalysis) *RetrospectiveUpdate {
-	return _u.SetSystemAnalysisID(v.ID)
-}
-
 // Mutation returns the RetrospectiveMutation object of the builder.
 func (_u *RetrospectiveUpdate) Mutation() *RetrospectiveMutation {
 	return _u.mutation
@@ -299,12 +279,6 @@ func (_u *RetrospectiveUpdate) RemoveReviews(v ...*Review) *RetrospectiveUpdate 
 	return _u.RemoveReviewIDs(ids...)
 }
 
-// ClearSystemAnalysis clears the "system_analysis" edge to the SystemAnalysis entity.
-func (_u *RetrospectiveUpdate) ClearSystemAnalysis() *RetrospectiveUpdate {
-	_u.mutation.ClearSystemAnalysis()
-	return _u
-}
-
 // Save executes the query and returns the number of nodes affected by the update operation.
 func (_u *RetrospectiveUpdate) Save(ctx context.Context) (int, error) {
 	return withHooks(ctx, _u.sqlSave, _u.mutation, _u.hooks)
@@ -347,9 +321,6 @@ func (_u *RetrospectiveUpdate) check() error {
 	}
 	if _u.mutation.DocumentCleared() && len(_u.mutation.DocumentIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "Retrospective.document"`)
-	}
-	if _u.mutation.SystemAnalysisCleared() && len(_u.mutation.SystemAnalysisIDs()) > 0 {
-		return errors.New(`ent: clearing a required unique edge "Retrospective.system_analysis"`)
 	}
 	return nil
 }
@@ -607,37 +578,6 @@ func (_u *RetrospectiveUpdate) sqlSave(ctx context.Context) (_node int, err erro
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
-	if _u.mutation.SystemAnalysisCleared() {
-		edge := &sqlgraph.EdgeSpec{
-			Rel:     sqlgraph.M2O,
-			Inverse: false,
-			Table:   retrospective.SystemAnalysisTable,
-			Columns: []string{retrospective.SystemAnalysisColumn},
-			Bidi:    false,
-			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(systemanalysis.FieldID, field.TypeUUID),
-			},
-		}
-		edge.Schema = _u.schemaConfig.Retrospective
-		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
-	}
-	if nodes := _u.mutation.SystemAnalysisIDs(); len(nodes) > 0 {
-		edge := &sqlgraph.EdgeSpec{
-			Rel:     sqlgraph.M2O,
-			Inverse: false,
-			Table:   retrospective.SystemAnalysisTable,
-			Columns: []string{retrospective.SystemAnalysisColumn},
-			Bidi:    false,
-			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(systemanalysis.FieldID, field.TypeUUID),
-			},
-		}
-		edge.Schema = _u.schemaConfig.Retrospective
-		for _, k := range nodes {
-			edge.Target.Nodes = append(edge.Target.Nodes, k)
-		}
-		_spec.Edges.Add = append(_spec.Edges.Add, edge)
-	}
 	_spec.Node.Schema = _u.schemaConfig.Retrospective
 	ctx = internal.NewSchemaConfigContext(ctx, _u.schemaConfig)
 	_spec.AddModifiers(_u.modifiers...)
@@ -686,20 +626,6 @@ func (_u *RetrospectiveUpdateOne) SetDocumentID(v uuid.UUID) *RetrospectiveUpdat
 func (_u *RetrospectiveUpdateOne) SetNillableDocumentID(v *uuid.UUID) *RetrospectiveUpdateOne {
 	if v != nil {
 		_u.SetDocumentID(*v)
-	}
-	return _u
-}
-
-// SetSystemAnalysisID sets the "system_analysis_id" field.
-func (_u *RetrospectiveUpdateOne) SetSystemAnalysisID(v uuid.UUID) *RetrospectiveUpdateOne {
-	_u.mutation.SetSystemAnalysisID(v)
-	return _u
-}
-
-// SetNillableSystemAnalysisID sets the "system_analysis_id" field if the given value is not nil.
-func (_u *RetrospectiveUpdateOne) SetNillableSystemAnalysisID(v *uuid.UUID) *RetrospectiveUpdateOne {
-	if v != nil {
-		_u.SetSystemAnalysisID(*v)
 	}
 	return _u
 }
@@ -848,11 +774,6 @@ func (_u *RetrospectiveUpdateOne) AddReviews(v ...*Review) *RetrospectiveUpdateO
 	return _u.AddReviewIDs(ids...)
 }
 
-// SetSystemAnalysis sets the "system_analysis" edge to the SystemAnalysis entity.
-func (_u *RetrospectiveUpdateOne) SetSystemAnalysis(v *SystemAnalysis) *RetrospectiveUpdateOne {
-	return _u.SetSystemAnalysisID(v.ID)
-}
-
 // Mutation returns the RetrospectiveMutation object of the builder.
 func (_u *RetrospectiveUpdateOne) Mutation() *RetrospectiveMutation {
 	return _u.mutation
@@ -924,12 +845,6 @@ func (_u *RetrospectiveUpdateOne) RemoveReviews(v ...*Review) *RetrospectiveUpda
 	return _u.RemoveReviewIDs(ids...)
 }
 
-// ClearSystemAnalysis clears the "system_analysis" edge to the SystemAnalysis entity.
-func (_u *RetrospectiveUpdateOne) ClearSystemAnalysis() *RetrospectiveUpdateOne {
-	_u.mutation.ClearSystemAnalysis()
-	return _u
-}
-
 // Where appends a list predicates to the RetrospectiveUpdate builder.
 func (_u *RetrospectiveUpdateOne) Where(ps ...predicate.Retrospective) *RetrospectiveUpdateOne {
 	_u.mutation.Where(ps...)
@@ -985,9 +900,6 @@ func (_u *RetrospectiveUpdateOne) check() error {
 	}
 	if _u.mutation.DocumentCleared() && len(_u.mutation.DocumentIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "Retrospective.document"`)
-	}
-	if _u.mutation.SystemAnalysisCleared() && len(_u.mutation.SystemAnalysisIDs()) > 0 {
-		return errors.New(`ent: clearing a required unique edge "Retrospective.system_analysis"`)
 	}
 	return nil
 }
@@ -1257,37 +1169,6 @@ func (_u *RetrospectiveUpdateOne) sqlSave(ctx context.Context) (_node *Retrospec
 			},
 		}
 		edge.Schema = _u.schemaConfig.Review
-		for _, k := range nodes {
-			edge.Target.Nodes = append(edge.Target.Nodes, k)
-		}
-		_spec.Edges.Add = append(_spec.Edges.Add, edge)
-	}
-	if _u.mutation.SystemAnalysisCleared() {
-		edge := &sqlgraph.EdgeSpec{
-			Rel:     sqlgraph.M2O,
-			Inverse: false,
-			Table:   retrospective.SystemAnalysisTable,
-			Columns: []string{retrospective.SystemAnalysisColumn},
-			Bidi:    false,
-			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(systemanalysis.FieldID, field.TypeUUID),
-			},
-		}
-		edge.Schema = _u.schemaConfig.Retrospective
-		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
-	}
-	if nodes := _u.mutation.SystemAnalysisIDs(); len(nodes) > 0 {
-		edge := &sqlgraph.EdgeSpec{
-			Rel:     sqlgraph.M2O,
-			Inverse: false,
-			Table:   retrospective.SystemAnalysisTable,
-			Columns: []string{retrospective.SystemAnalysisColumn},
-			Bidi:    false,
-			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(systemanalysis.FieldID, field.TypeUUID),
-			},
-		}
-		edge.Schema = _u.schemaConfig.Retrospective
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}

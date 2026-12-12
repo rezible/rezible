@@ -47,7 +47,7 @@ type deliveryOutcome struct {
 	status         int
 	queued         int
 	skipped        int
-	err            error
+	failure        error
 }
 
 func (h *webhookHandler) handleDelivery(w http.ResponseWriter, r *http.Request) {
@@ -68,7 +68,7 @@ func (h *webhookHandler) receiveDelivery(w http.ResponseWriter, r *http.Request)
 		if ent.IsNotFound(lookupErr) {
 			return deliveryOutcome{status: http.StatusNotFound}
 		}
-		return deliveryOutcome{status: http.StatusServiceUnavailable, err: lookupErr}
+		return deliveryOutcome{status: http.StatusServiceUnavailable, failure: lookupErr}
 	}
 	outcome := deliveryOutcome{installationID: intg.ID}
 	ctx := execution.NewTenantContext(r.Context(), intg.TenantID)
@@ -81,14 +81,14 @@ func (h *webhookHandler) receiveDelivery(w http.ResponseWriter, r *http.Request)
 		} else {
 			outcome.status = http.StatusBadRequest
 		}
-		outcome.err = readErr
+		outcome.failure = readErr
 		return outcome
 	}
 
 	settings, settingsErr := parseInstallationSettings(intg.UserSettings, integrations.StoredSettings)
 	if settingsErr != nil {
 		outcome.status = http.StatusServiceUnavailable
-		outcome.err = settingsErr
+		outcome.failure = settingsErr
 		return outcome
 	}
 
@@ -96,7 +96,7 @@ func (h *webhookHandler) receiveDelivery(w http.ResponseWriter, r *http.Request)
 	delivery, mapErr := mapDelivery(intg.ID, settings, body, receivedAt)
 	if mapErr != nil {
 		outcome.status = http.StatusBadRequest
-		outcome.err = mapErr
+		outcome.failure = mapErr
 		return outcome
 	}
 	h.logDeliveryNotes(ctx, intg.ID, delivery)
@@ -107,18 +107,18 @@ func (h *webhookHandler) receiveDelivery(w http.ResponseWriter, r *http.Request)
 	envScopes, resolveErr := h.environments.ResolveEnvironmentScopes(ctx, intg.ID, delivery.reportedEnvironmentScopes())
 	if resolveErr != nil {
 		outcome.status = http.StatusServiceUnavailable
-		outcome.err = resolveErr
+		outcome.failure = resolveErr
 		return outcome
 	}
 	events, eventsErr := delivery.events(envScopes)
 	if eventsErr != nil {
 		outcome.status = http.StatusServiceUnavailable
-		outcome.err = eventsErr
+		outcome.failure = eventsErr
 		return outcome
 	}
 	if ingestErr := h.events.IngestMany(ctx, events); ingestErr != nil {
 		outcome.status = http.StatusServiceUnavailable
-		outcome.err = ingestErr
+		outcome.failure = ingestErr
 		return outcome
 	}
 	outcome.status = http.StatusNoContent
@@ -155,8 +155,8 @@ func (h *webhookHandler) logOutcome(ctx context.Context, outcome deliveryOutcome
 	if outcome.installationID != uuid.Nil {
 		attrs = append(attrs, slog.String("integration_id", outcome.installationID.String()))
 	}
-	if outcome.err != nil {
-		attrs = append(attrs, slog.String("error", outcome.err.Error()))
+	if outcome.failure != nil {
+		attrs = append(attrs, slog.String("error", outcome.failure.Error()))
 	}
 	slog.LogAttrs(ctx, level, "alertmanager webhook delivery", attrs...)
 }

@@ -9,6 +9,7 @@ import {
 	closeRetrospectiveMutation,
 	skipRetrospectiveMutation,
 	getRetrospectiveQueryKey,
+	getRetrospectiveDraftQueryKey,
 	getDirectMessageDeliveryOptions,
 	type ApiError,
 	type DirectMessageDelivery,
@@ -103,9 +104,13 @@ export class ReviewPanelController {
 		this.error = undefined;
 		try {
 			await action(id);
-			await this.queryClient.invalidateQueries({
-				queryKey: getRetrospectiveQueryKey({ path: { id } }),
-			});
+			// Closing or skipping freezes the draft, so it is read again with the review.
+			await Promise.all([
+				this.queryClient.invalidateQueries({ queryKey: getRetrospectiveQueryKey({ path: { id } }) }),
+				this.queryClient.invalidateQueries({
+					queryKey: getRetrospectiveDraftQueryKey({ path: { id } }),
+				}),
+			]);
 			this.dialog = undefined;
 			this.showFeedback = false;
 		} catch (error) {

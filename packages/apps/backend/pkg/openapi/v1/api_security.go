@@ -32,8 +32,13 @@ const (
 	AppAuthSessionCookieName = "rez_auth_session"
 )
 
+// DefaultOperationSecurityMethodOptions admit a session. Bearer tokens reach no default operation.
 var DefaultOperationSecurityMethodOptions = OperationSecurityOptions{
 	{SecurityMethodAppCookie: {}},
+}
+
+// AgentTokenSecurity restricts an operation to manual agent access tokens.
+var AgentTokenSecurity = OperationSecurityOptions{
 	{SecurityMethodApiToken: {}},
 }
 
@@ -50,9 +55,8 @@ func MethodSecuritySchemes() map[string]*SecurityScheme {
 			In:   "cookie",
 		},
 		SecurityMethodApiToken: {
-			Type:         "http",
-			Scheme:       "bearer",
-			BearerFormat: "JWT",
+			Type:   "http",
+			Scheme: "bearer",
 		},
 	}
 }
@@ -95,7 +99,7 @@ func (c *AuthSessionCookie) set(w http.ResponseWriter, value string, maxAge int)
 }
 
 type SecurityProvider interface {
-	CreateRequestSecurityContext(http.ResponseWriter, *http.Request) (context.Context, error)
+	AuthenticateRequest(http.ResponseWriter, *http.Request) (context.Context, error)
 	VerifyRequestSecurity(context.Context, OperationSecurityOptions) error
 }
 
@@ -109,15 +113,15 @@ func makeRequestMethodSecurityMiddleware(api openapi.API, p SecurityProvider, un
 		}
 		return defaultSecurityOpts
 	}
-	writeSecurityError := func(c huma.Context, err error) {
-		apiErr := Error(c.Context(), "verify request security", err)
+	writeSecurityError := func(c huma.Context, authErr error) {
+		apiErr := Error(c.Context(), "verify request security", authErr)
 		if writeErr := huma.WriteErr(api, c, apiErr.(huma.StatusError).GetStatus(), "", apiErr); writeErr != nil {
 			slog.ErrorContext(c.Context(), "failed to write api error response", "error", writeErr)
 		}
 	}
 	return func(c huma.Context, next func(huma.Context)) {
 		r, w := unwrapCtx(c)
-		secCtx, sessErr := p.CreateRequestSecurityContext(w, r)
+		secCtx, sessErr := p.AuthenticateRequest(w, r)
 		if sessErr != nil {
 			writeSecurityError(c, sessErr)
 			return

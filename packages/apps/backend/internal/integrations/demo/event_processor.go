@@ -20,6 +20,7 @@ const (
 	sourceTeamMembers = "team_memberships"
 	sourceCodeRepos   = "code_repositories"
 	sourceCodeChanges = "code_changes"
+	sourceDeployments = "deployments"
 	sourceTopology    = "system_topology"
 )
 
@@ -50,6 +51,8 @@ func (p *eventProcessor) process() (ent.NormalizedEvents, error) {
 		return p.processCodeRepository()
 	case sourceCodeChanges:
 		return p.processCodeChange()
+	case sourceDeployments:
+		return p.processDeployment()
 	case sourceTopology:
 		return p.processTopology()
 	default:
@@ -137,8 +140,8 @@ func (p *eventProcessor) processTeamMembership() (ent.NormalizedEvents, error) {
 
 func (p *eventProcessor) processAlert() (ent.NormalizedEvents, error) {
 	var payload alertObservedPayload
-	if err := json.Unmarshal(p.event.Attributes, &payload); err != nil {
-		return nil, fmt.Errorf("unmarshal alert observed payload: %w", err)
+	if decodeErr := json.Unmarshal(p.event.Attributes, &payload); decodeErr != nil {
+		return nil, fmt.Errorf("unmarshal alert observed payload: %w", decodeErr)
 	}
 	occurredAt := payload.OccurredAt
 	if occurredAt.IsZero() {
@@ -192,8 +195,8 @@ func (p *eventProcessor) processAlert() (ent.NormalizedEvents, error) {
 
 func (p *eventProcessor) processUser() (ent.NormalizedEvents, error) {
 	var payload userObservedPayload
-	if err := json.Unmarshal(p.event.Attributes, &payload); err != nil {
-		return nil, fmt.Errorf("unmarshal user observed payload: %w", err)
+	if decodeErr := json.Unmarshal(p.event.Attributes, &payload); decodeErr != nil {
+		return nil, fmt.Errorf("unmarshal user observed payload: %w", decodeErr)
 	}
 	occurredAt := payload.UpdatedAt
 	if occurredAt.IsZero() {
@@ -228,8 +231,8 @@ func (p *eventProcessor) processUser() (ent.NormalizedEvents, error) {
 
 func (p *eventProcessor) processCodeRepository() (ent.NormalizedEvents, error) {
 	var payload codeRepositoryObservedPayload
-	if err := json.Unmarshal(p.event.Attributes, &payload); err != nil {
-		return nil, fmt.Errorf("unmarshal code repository observed payload: %w", err)
+	if decodeErr := json.Unmarshal(p.event.Attributes, &payload); decodeErr != nil {
+		return nil, fmt.Errorf("unmarshal code repository observed payload: %w", decodeErr)
 	}
 	occurredAt := payload.ObservedAt
 	if occurredAt.IsZero() {
@@ -283,12 +286,26 @@ func (p *eventProcessor) processCodeChange() (ent.NormalizedEvents, error) {
 		DisplayName: payload.RepositoryRef,
 	}
 	merge := payload.Merge
-	merge.MergedAt = occurredAt
 	attrs := projections.CodeChangeEventAttributes{
 		Repository:       repository,
 		DisplayName:      payload.Title,
 		ImpactedEntities: payload.ImpactedEntities,
-		Merge:            &merge,
+		Proposal: &projections.CodeChangeProposal{
+			Kind:              projections.ProposalKindPullRequest,
+			State:             projections.ProposalStateMerged,
+			Number:            merge.Number,
+			Title:             payload.Title,
+			Author:            merge.AuthorLogin,
+			BaseRef:           merge.BaseRef,
+			BaseSha:           merge.BaseSha,
+			HeadRef:           merge.HeadRef,
+			HeadSha:           merge.HeadSha,
+			IntoDefaultBranch: merge.IntoDefaultBranch,
+			MergeCommitSha:    merge.MergeCommitSha,
+			MergedAt:          &occurredAt,
+			URL:               merge.URL,
+			ChangedFiles:      merge.ChangedFiles,
+		},
 	}
 	encodedAttrs, encodeErr := projections.EncodeAttributes(attrs)
 	if encodeErr != nil {
@@ -303,6 +320,63 @@ func (p *eventProcessor) processCodeChange() (ent.NormalizedEvents, error) {
 		Kind:                projections.KindCodeChange,
 		OccurredAt:          occurredAt,
 		ReceivedAt:          p.event.ReceivedAt,
+		Attributes:          encodedAttrs,
+	}
+	return ent.NormalizedEvents{result}, nil
+}
+
+func (p *eventProcessor) processDeployment() (ent.NormalizedEvents, error) {
+	var payload deploymentObservedPayload
+	if decodeErr := json.Unmarshal(p.event.Attributes, &payload); decodeErr != nil {
+		return nil, fmt.Errorf("unmarshal deployment observed payload: %w", decodeErr)
+	}
+	occurredAt := payload.FinishedAt
+	if occurredAt.IsZero() {
+		occurredAt = payload.StartedAt
+	}
+	if occurredAt.IsZero() {
+		occurredAt = p.event.ReceivedAt
+	}
+	if occurredAt.IsZero() {
+		occurredAt = time.Now().UTC()
+	}
+	service := payload.Service
+	repository := payload.Repository
+	attrs := projections.DeploymentEventAttributes{
+		ExternalID:       payload.ExternalID,
+		Status:           payload.Status,
+		Service:          &service,
+		EnvironmentScope: payload.EnvironmentScope,
+		Repository:       &repository,
+		Sha:              payload.Sha,
+		Version:          payload.Version,
+		URL:              payload.URL,
+	}
+	if !payload.StartedAt.IsZero() {
+		startedAt := payload.StartedAt
+		attrs.StartedAt = &startedAt
+	}
+	if !payload.FinishedAt.IsZero() {
+		finishedAt := payload.FinishedAt
+		attrs.FinishedAt = &finishedAt
+	}
+	encodedAttrs, encodeErr := projections.EncodeAttributes(attrs)
+	if encodeErr != nil {
+		return nil, fmt.Errorf("encode deployment attributes: %w", encodeErr)
+	}
+	receivedAt := p.event.ReceivedAt
+	if receivedAt.IsZero() {
+		receivedAt = occurredAt
+	}
+	result := &ent.NormalizedEvent{
+		Provider:            ProviderName,
+		ProviderNamespace:   p.event.ProviderNamespace,
+		ProviderResourceRef: payload.resourceRef(),
+		ProviderEventSource: p.event.ProviderEventSource,
+		ProviderEventRef:    p.event.ProviderEventRef,
+		Kind:                projections.KindDeployment,
+		OccurredAt:          occurredAt,
+		ReceivedAt:          receivedAt,
 		Attributes:          encodedAttrs,
 	}
 	return ent.NormalizedEvents{result}, nil
@@ -368,23 +442,23 @@ func (p *eventProcessor) processTopology() (ent.NormalizedEvents, error) {
 	var envelope struct {
 		Source topologyRelationshipObservedPayloadComponent `json:"source"`
 	}
-	if err := json.Unmarshal(p.event.Attributes, &envelope); err != nil {
-		return nil, fmt.Errorf("inspect topology payload: %w", err)
+	if decodeErr := json.Unmarshal(p.event.Attributes, &envelope); decodeErr != nil {
+		return nil, fmt.Errorf("inspect topology payload: %w", decodeErr)
 	}
 	var kind string
 	var attributes any
 	var resourceRef string
 	if envelope.Source.ResourceRef != "" {
 		var payload topologyRelationshipObservedPayload
-		if err := json.Unmarshal(p.event.Attributes, &payload); err != nil {
-			return nil, fmt.Errorf("unmarshal topology relationship payload: %w", err)
+		if decodeErr := json.Unmarshal(p.event.Attributes, &payload); decodeErr != nil {
+			return nil, fmt.Errorf("unmarshal topology relationship payload: %w", decodeErr)
 		}
 		kind, attributes = projections.KindSystemRelationship, payload.getAttributes(p.event.ProviderNamespace)
 		resourceRef = payload.ResourceRef
 	} else {
 		var payload topologyComponentObservedPayload
-		if err := json.Unmarshal(p.event.Attributes, &payload); err != nil {
-			return nil, fmt.Errorf("unmarshal topology component payload: %w", err)
+		if decodeErr := json.Unmarshal(p.event.Attributes, &payload); decodeErr != nil {
+			return nil, fmt.Errorf("unmarshal topology component payload: %w", decodeErr)
 		}
 		kind, attributes = projections.KindSystemComponent, payload.getAttributes()
 		resourceRef = payload.ResourceRef

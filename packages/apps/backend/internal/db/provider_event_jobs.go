@@ -109,8 +109,10 @@ func (s *ProviderEventPipelineService) classifyEventJobError(ctx context.Context
 	markFailed := s.db.Client(ctx).NormalizedEvent.UpdateOneID(eventID).
 		SetFailedAt(time.Now()).
 		SetFailureReason(reason)
-	if markErr := markFailed.Exec(ctx); markErr != nil && !ent.IsNotFound(markErr) {
-		return fmt.Errorf("mark event failed: %w", markErr)
+	if markErr := markFailed.Exec(ctx); markErr != nil {
+		if !ent.IsNotFound(markErr) {
+			return fmt.Errorf("mark event failed: %w", markErr)
+		}
 	}
 	return river.JobCancel(jobErr)
 }

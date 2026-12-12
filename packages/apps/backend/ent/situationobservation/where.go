@@ -77,6 +77,16 @@ func AlertEpisodeID(v uuid.UUID) predicate.SituationObservation {
 	return predicate.SituationObservation(sql.FieldEQ(FieldAlertEpisodeID, v))
 }
 
+// WatchFindingID applies equality check predicate on the "watch_finding_id" field. It's identical to WatchFindingIDEQ.
+func WatchFindingID(v uuid.UUID) predicate.SituationObservation {
+	return predicate.SituationObservation(sql.FieldEQ(FieldWatchFindingID, v))
+}
+
+// HumanReportID applies equality check predicate on the "human_report_id" field. It's identical to HumanReportIDEQ.
+func HumanReportID(v uuid.UUID) predicate.SituationObservation {
+	return predicate.SituationObservation(sql.FieldEQ(FieldHumanReportID, v))
+}
+
 // ObservationSourceID applies equality check predicate on the "observation_source_id" field. It's identical to ObservationSourceIDEQ.
 func ObservationSourceID(v uuid.UUID) predicate.SituationObservation {
 	return predicate.SituationObservation(sql.FieldEQ(FieldObservationSourceID, v))
@@ -195,6 +205,66 @@ func AlertEpisodeIDIsNil() predicate.SituationObservation {
 // AlertEpisodeIDNotNil applies the NotNil predicate on the "alert_episode_id" field.
 func AlertEpisodeIDNotNil() predicate.SituationObservation {
 	return predicate.SituationObservation(sql.FieldNotNull(FieldAlertEpisodeID))
+}
+
+// WatchFindingIDEQ applies the EQ predicate on the "watch_finding_id" field.
+func WatchFindingIDEQ(v uuid.UUID) predicate.SituationObservation {
+	return predicate.SituationObservation(sql.FieldEQ(FieldWatchFindingID, v))
+}
+
+// WatchFindingIDNEQ applies the NEQ predicate on the "watch_finding_id" field.
+func WatchFindingIDNEQ(v uuid.UUID) predicate.SituationObservation {
+	return predicate.SituationObservation(sql.FieldNEQ(FieldWatchFindingID, v))
+}
+
+// WatchFindingIDIn applies the In predicate on the "watch_finding_id" field.
+func WatchFindingIDIn(vs ...uuid.UUID) predicate.SituationObservation {
+	return predicate.SituationObservation(sql.FieldIn(FieldWatchFindingID, vs...))
+}
+
+// WatchFindingIDNotIn applies the NotIn predicate on the "watch_finding_id" field.
+func WatchFindingIDNotIn(vs ...uuid.UUID) predicate.SituationObservation {
+	return predicate.SituationObservation(sql.FieldNotIn(FieldWatchFindingID, vs...))
+}
+
+// WatchFindingIDIsNil applies the IsNil predicate on the "watch_finding_id" field.
+func WatchFindingIDIsNil() predicate.SituationObservation {
+	return predicate.SituationObservation(sql.FieldIsNull(FieldWatchFindingID))
+}
+
+// WatchFindingIDNotNil applies the NotNil predicate on the "watch_finding_id" field.
+func WatchFindingIDNotNil() predicate.SituationObservation {
+	return predicate.SituationObservation(sql.FieldNotNull(FieldWatchFindingID))
+}
+
+// HumanReportIDEQ applies the EQ predicate on the "human_report_id" field.
+func HumanReportIDEQ(v uuid.UUID) predicate.SituationObservation {
+	return predicate.SituationObservation(sql.FieldEQ(FieldHumanReportID, v))
+}
+
+// HumanReportIDNEQ applies the NEQ predicate on the "human_report_id" field.
+func HumanReportIDNEQ(v uuid.UUID) predicate.SituationObservation {
+	return predicate.SituationObservation(sql.FieldNEQ(FieldHumanReportID, v))
+}
+
+// HumanReportIDIn applies the In predicate on the "human_report_id" field.
+func HumanReportIDIn(vs ...uuid.UUID) predicate.SituationObservation {
+	return predicate.SituationObservation(sql.FieldIn(FieldHumanReportID, vs...))
+}
+
+// HumanReportIDNotIn applies the NotIn predicate on the "human_report_id" field.
+func HumanReportIDNotIn(vs ...uuid.UUID) predicate.SituationObservation {
+	return predicate.SituationObservation(sql.FieldNotIn(FieldHumanReportID, vs...))
+}
+
+// HumanReportIDIsNil applies the IsNil predicate on the "human_report_id" field.
+func HumanReportIDIsNil() predicate.SituationObservation {
+	return predicate.SituationObservation(sql.FieldIsNull(FieldHumanReportID))
+}
+
+// HumanReportIDNotNil applies the NotNil predicate on the "human_report_id" field.
+func HumanReportIDNotNil() predicate.SituationObservation {
+	return predicate.SituationObservation(sql.FieldNotNull(FieldHumanReportID))
 }
 
 // ObservationSourceIDEQ applies the EQ predicate on the "observation_source_id" field.
@@ -489,6 +559,64 @@ func HasAlertEpisodeWith(preds ...predicate.AlertEpisode) predicate.SituationObs
 		step := newAlertEpisodeStep()
 		schemaConfig := internal.SchemaConfigFromContext(s.Context())
 		step.To.Schema = schemaConfig.AlertEpisode
+		step.Edge.Schema = schemaConfig.SituationObservation
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasWatchFinding applies the HasEdge predicate on the "watch_finding" edge.
+func HasWatchFinding() predicate.SituationObservation {
+	return predicate.SituationObservation(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, WatchFindingTable, WatchFindingColumn),
+		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.WatchFinding
+		step.Edge.Schema = schemaConfig.SituationObservation
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasWatchFindingWith applies the HasEdge predicate on the "watch_finding" edge with a given conditions (other predicates).
+func HasWatchFindingWith(preds ...predicate.WatchFinding) predicate.SituationObservation {
+	return predicate.SituationObservation(func(s *sql.Selector) {
+		step := newWatchFindingStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.WatchFinding
+		step.Edge.Schema = schemaConfig.SituationObservation
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasHumanReport applies the HasEdge predicate on the "human_report" edge.
+func HasHumanReport() predicate.SituationObservation {
+	return predicate.SituationObservation(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, HumanReportTable, HumanReportColumn),
+		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.HumanReport
+		step.Edge.Schema = schemaConfig.SituationObservation
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasHumanReportWith applies the HasEdge predicate on the "human_report" edge with a given conditions (other predicates).
+func HasHumanReportWith(preds ...predicate.HumanReport) predicate.SituationObservation {
+	return predicate.SituationObservation(func(s *sql.Selector) {
+		step := newHumanReportStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.HumanReport
 		step.Edge.Schema = schemaConfig.SituationObservation
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {

@@ -46,8 +46,8 @@ type AliasRecord struct {
 }
 
 // ApplyEvidence returns the alias record after one more evidence row. Rows are ordered by key, so applying
-// them in any order gives the result of RebuildAliasState over them. A row whose key is already stored is a
-// replay and changes nothing.
+// them in any order gives the result of RebuildAliasState over them. A row whose key is already stored is a replay
+// and changes nothing.
 func ApplyEvidence(record AliasRecord, evidence AliasEvidence) AliasRecord {
 	if original := evidence.ReobservationOf; original != nil {
 		if original.ExpiresAt == nil {
@@ -59,11 +59,12 @@ func ApplyEvidence(record AliasRecord, evidence AliasEvidence) AliasRecord {
 	}
 	k := evidence.Key()
 	state := &record.State
-	if evidence.Kind == ke.KindDeleted {
-		if keyBefore(state.LastObserved, k) {
-			state.Withdrawn = latestKey(state.Withdrawn, &k)
+	switch evidence.Kind {
+	case ke.KindDeleted:
+		if keyBefore(state.LastObserved, k) && keyBefore(state.Withdrawn, k) {
+			state.Withdrawn = &k
 		}
-	} else {
+	default:
 		*state = applyStatements(*state, evidence)
 		if keyBefore(state.LastObserved, k) {
 			state.LastObserved = &k
@@ -86,22 +87,39 @@ func applyStatements(state schematypes.KnowledgeAliasState, evidence AliasEviden
 	writable := func(stored *schematypes.KnowledgeStateValue) bool {
 		return stored == nil || stored.Compare(k) < 0
 	}
-	if name := evidence.State.DisplayName; name != "" && writable(state.DisplayName) {
-		state.DisplayName = &schematypes.KnowledgeStateValue{Value: name, KnowledgeEvidenceKey: k}
+	// state is a copy, so a field's entry is replaced rather than changed in place.
+	stateField := func(stored *schematypes.KnowledgeStateValue, value any, unset bool) *schematypes.KnowledgeStateValue {
+		if writable(stored) {
+			return &schematypes.KnowledgeStateValue{Value: value, Unset: unset, KnowledgeEvidenceKey: k}
+		}
+		return stored
 	}
-	if description := evidence.State.Description; description != "" && writable(state.Description) {
-		state.Description = &schematypes.KnowledgeStateValue{Value: description, KnowledgeEvidenceKey: k}
+	switch {
+	case evidence.State.DisplayName != "":
+		state.DisplayName = stateField(state.DisplayName, evidence.State.DisplayName, false)
+	case evidence.State.UnsetDisplayName:
+		state.DisplayName = stateField(state.DisplayName, nil, true)
+	}
+	switch {
+	case evidence.State.Description != "":
+		state.Description = stateField(state.Description, evidence.State.Description, false)
+	case evidence.State.UnsetDescription:
+		state.Description = stateField(state.Description, nil, true)
 	}
 	properties := make(map[string]schematypes.KnowledgeStateValue, len(state.Properties)+len(evidence.State.Properties))
 	for key, stored := range state.Properties {
 		properties[key] = stored
+	}
+	stated := make(map[string]schematypes.KnowledgeStateValue, len(evidence.State.Properties))
+	for key, value := range evidence.State.Properties {
+		stated[key] = schematypes.KnowledgeStateValue{Value: value, Unset: value == nil}
 	}
 	// Only properties are gated by the latest replace: a replace unsets the properties it omits but never the
 	// display name or description, so gating those too would depend on arrival order.
 	if state.Replaced != nil && k.Compare(*state.Replaced) < 0 {
 		// The later replace omitted any property this row states that it has no entry for, and would have
 		// unset it had this row arrived first. Every stored entry is at or after the replace, so it stays.
-		for key := range evidence.State.Properties {
+		for key := range stated {
 			if _, found := properties[key]; !found {
 				properties[key] = schematypes.KnowledgeStateValue{Unset: true, KnowledgeEvidenceKey: *state.Replaced}
 			}
@@ -110,16 +128,20 @@ func applyStatements(state schematypes.KnowledgeAliasState, evidence AliasEviden
 		return state
 	}
 	for key, stored := range properties {
-		_, stated := evidence.State.Properties[key]
-		if evidence.StateMode == ke.StateModeReplace && !stated && writable(&stored) {
+		if _, isStated := stated[key]; isStated || evidence.StateMode != ke.StateModeReplace {
+			continue
+		}
+		if writable(&stored) {
 			properties[key] = schematypes.KnowledgeStateValue{Unset: true, KnowledgeEvidenceKey: k}
 		}
 	}
-	for key, value := range evidence.State.Properties {
-		if stored, found := properties[key]; found && !writable(&stored) {
-			continue
+	for key, statement := range stated {
+		stored, found := properties[key]
+		var storedEntry *schematypes.KnowledgeStateValue
+		if found {
+			storedEntry = &stored
 		}
-		properties[key] = schematypes.KnowledgeStateValue{Value: value, Unset: value == nil, KnowledgeEvidenceKey: k}
+		properties[key] = *stateField(storedEntry, statement.Value, statement.Unset)
 	}
 	state.Properties = properties
 	if evidence.StateMode == ke.StateModeReplace {
@@ -183,9 +205,11 @@ type SubjectState struct {
 	ExpiresAt        *time.Time
 }
 
-// MergeSubjectState merges a subject from its aliases. Each field comes from the highest authority tier with a
-// live entry for it: the latest set value by evidence key, or absent when the tier only unsets it. A subject whose
-// aliases are all withdrawn is withdrawn, and keeps the fields merged from all of them, so it still has a name.
+// MergeSubjectState merges a subject from its aliases.
+//
+// A field comes from the highest source tier with a live entry for it: the latest set value by evidence key, or
+// absent when the tier only unsets it. The subject exists while any alias is not withdrawn. A withdrawn subject
+// keeps the fields merged from all its aliases, so it still has a name.
 func MergeSubjectState(aliases []SubjectAlias) SubjectState {
 	var merged SubjectState
 	live := make([]SubjectAlias, 0, len(aliases))
@@ -195,16 +219,15 @@ func MergeSubjectState(aliases []SubjectAlias) SubjectState {
 		}
 		merged.WithdrawnAt = latestTime(merged.WithdrawnAt, alias.Record.WithdrawnAt)
 	}
-	fieldAliases := live
+	fieldSources := aliases
 	if len(live) > 0 {
 		merged.WithdrawnAt = nil
-	} else {
-		fieldAliases = aliases
+		fieldSources = live
 	}
 
 	var displayName, description *fieldChoice
 	properties := make(map[string]*fieldChoice)
-	for _, alias := range fieldAliases {
+	for _, alias := range fieldSources {
 		state := alias.Record.State
 		displayName = displayName.consider(alias, state.DisplayName)
 		description = description.consider(alias, state.Description)

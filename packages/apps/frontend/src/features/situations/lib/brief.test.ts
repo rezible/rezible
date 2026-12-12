@@ -38,6 +38,7 @@ const deployment = (
 	mergedChangesUnlinked: "",
 	mergedChanges: [],
 	mergedChangesCut: false,
+	linkageCoverage: "",
 	...overrides,
 });
 
@@ -203,7 +204,7 @@ test("changesState: deployments link to their source, else their evidence, and s
 							author: "alice",
 							mergedAt: "2026-10-15T09:00:00Z",
 							url: "https://forge.example/acme/checkout/pull/42",
-							link: "merge_commit",
+							link: "exact_sha",
 						},
 					],
 				}),

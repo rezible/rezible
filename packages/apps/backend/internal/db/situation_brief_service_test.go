@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -18,7 +19,6 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/agentmessage"
-	apr "github.com/rezible/rezible/ent/agentproviderread"
 	"github.com/rezible/rezible/ent/agentturn"
 	ale "github.com/rezible/rezible/ent/alertepisode"
 	ali "github.com/rezible/rezible/ent/alertinstance"
@@ -28,10 +28,13 @@ import (
 	ke "github.com/rezible/rezible/ent/knowledgeevidence"
 	kp "github.com/rezible/rezible/ent/knowledgeproposal"
 	"github.com/rezible/rezible/ent/predicate"
+	provread "github.com/rezible/rezible/ent/providerread"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	sit "github.com/rezible/rezible/ent/situation"
 	sitjudg "github.com/rezible/rezible/ent/situationjudgment"
 	sitobs "github.com/rezible/rezible/ent/situationobservation"
+	rezai "github.com/rezible/rezible/pkg/ai"
+	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/execution"
 	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/projections"
@@ -81,7 +84,7 @@ func (b *briefInstallations) GetInstalledIntegration(_ context.Context, id uuid.
 			return ii, nil
 		}
 	}
-	return nil, &ent.NotFoundError{}
+	return nil, fmt.Errorf("%w: integration installation %s", errs.ErrNotFound, id)
 }
 
 func (b *briefInstallations) ListAllInstalled(context.Context, ...predicate.Integration) ([]rez.InstalledIntegration, error) {
@@ -183,7 +186,7 @@ func (s *SituationBriefServiceSuite) newFixture(tdb rez.Database) *briefFixture 
 		Maybe()
 	knowledgeQuery, queryErr := NewKnowledgeGraphQueryService(tdb)
 	s.Require().NoError(queryErr)
-	knowledge, knowledgeErr := NewKnowledgeGraphIngestionService(tdb, NewSituationObservationService(h.clock, jobService))
+	knowledge, knowledgeErr := NewKnowledgeGraphIngestionService(tdb, NewSituationObservationService(h.clock, jobService), mergingChangePoints(tdb))
 	s.Require().NoError(knowledgeErr)
 	analyses, analysesErr := NewSystemAnalysisService(tdb, knowledgeQuery)
 	s.Require().NoError(analysesErr)
@@ -204,7 +207,7 @@ func (s *SituationBriefServiceSuite) newFixture(tdb rez.Database) *briefFixture 
 	proposals, proposalsErr := NewKnowledgeProposalService(tdb, knowledge, knowledgeAliases, nil)
 	s.Require().NoError(proposalsErr)
 
-	briefs, briefsErr := NewSituationBriefService(tdb, h.clock, h.lookups, proposals, h.installed, situations)
+	briefs, briefsErr := NewSituationBriefService(tdb, h.clock, h.lookups, proposals, h.installed, situations, nil, nil, knowledgeQuery)
 	s.Require().NoError(briefsErr)
 
 	h.knowledge = knowledge
@@ -398,7 +401,7 @@ func (s *SituationBriefServiceSuite) TestSituationBriefChanges() {
 		s.True(listed[0].AfterOpened)
 		s.False(listed[1].AfterOpened)
 		s.Require().Len(listed[1].MergedChanges, 1, "merged changes are linked")
-		s.Equal(7, listed[1].MergedChanges[0].Number)
+		s.Equal(7, listed[1].MergedChanges[0].Proposal.Number)
 		s.Empty(listed[1].MergedChangesUnlinked)
 		s.NotNil(listed[1].Deployment.Involvement, "a deployment carries its involvement")
 	})
@@ -674,7 +677,7 @@ func (s *SituationBriefServiceSuite) TestLatestDeploymentBefore() {
 	s.Equal("payments-api", latest.Service.State.DisplayName)
 	s.True(changesAt(-30).Equal(latest.DeployedAt))
 	s.Equal(projections.DeploymentStatusFailed, latest.Status, "a deployment of any status counts")
-	s.Equal("Production", latest.Environment.DisplayName)
+	s.Equal("Production", latest.Deployment.ChangePoint.Edges.Environment.DisplayName)
 	s.Equal(rez.EnvironmentScopeSame, latest.Relation)
 	s.Equal("abc123", latest.Sha)
 }
@@ -687,7 +690,7 @@ func (s *SituationBriefServiceSuite) TestLatestDeploymentBeforeByPlace() {
 	us := s.CreateEnvironmentSegment(ctx, tdb, production, nil, "US")
 	h.alertSegment = &eu
 	situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
-	latest := func() *rez.SituationLatestDeployment {
+	latest := func() *rez.ServiceDeployment {
 		deployment, latestErr := h.briefs.LatestDeploymentBefore(ctx, situation.ID)
 		s.Require().NoError(latestErr)
 		return deployment
@@ -734,7 +737,7 @@ func (s *SituationBriefServiceSuite) TestLatestDeploymentBeforeWhereNoSegmentWas
 	ctx, tdb := s.SetupTestDatabase()
 	h := s.newFixture(tdb)
 	situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
-	latest := func() *rez.SituationLatestDeployment {
+	latest := func() *rez.ServiceDeployment {
 		deployment, latestErr := h.briefs.LatestDeploymentBefore(ctx, situation.ID)
 		s.Require().NoError(latestErr)
 		s.Require().NotNil(deployment)
@@ -891,7 +894,7 @@ func (s *SituationBriefServiceSuite) TestSituationBriefUnseen() {
 
 		brief := s.brief(ctx, h, situation)
 
-		s.Len(brief.Services, rez.MaxBriefServices)
+		s.Len(brief.Services, maxBriefServices)
 		s.Equal([]rez.SituationBriefUnseenKind{
 			rez.SituationBriefUnseenServicesCut,
 			rez.SituationBriefUnseenNotRead,
@@ -987,14 +990,14 @@ func (s *SituationBriefServiceSuite) TestReadersAfterServiceMerge() {
 		SetRiverJobID(1).
 		SetStatus(agentturn.StatusRunning)
 	turn := createTurn.SaveX(ctx)
-	readParams := rez.StartAgentProviderReadParams{
+	readParams := rez.StartProviderReadParams{
 		AgentTurnID:     turn.ID,
 		ToolName:        "search_logs",
-		SubjectEntityID: otherID,
+		SubjectEntityID: &otherID,
 		IntegrationID:   createTestIntegration(ctx, s.Require(), tdb, "installation-1").ID,
 		Input:           json.RawMessage(`{"service":"` + otherID.String() + `"}`),
 	}
-	providerRead, _, readErr := NewAgentProviderReadService(tdb, h.clock).StartProviderRead(ctx, readParams)
+	providerRead, _, readErr := NewProviderReadService(tdb, h.clock).StartProviderRead(ctx, readParams)
 	s.Require().NoError(readErr)
 	toolCall := ai.NewToolRequestPart(&ai.ToolRequest{Name: "read_entity", Input: map[string]any{"ref": otherID.String()}})
 	toolResult := ai.NewToolResponsePart(&ai.ToolResponse{Name: "read_entity", Output: map[string]any{"id": otherID.String()}})
@@ -1015,7 +1018,7 @@ func (s *SituationBriefServiceSuite) TestReadersAfterServiceMerge() {
 		TenantID:  member.TenantID,
 		ExpiresAt: time.Now().Add(time.Hour),
 	})
-	_, confirmErr := h.proposals.ConfirmProposal(memberCtx, proposal.ID)
+	_, confirmErr := confirmAsShown(memberCtx, h.proposals, proposal.ID)
 	s.Require().NoError(confirmErr)
 	survivorID := client.KnowledgeEntity.Query().Where(kne.Kind("service"), kne.MergedIntoIDIsNil()).OnlyIDX(ctx)
 
@@ -1051,8 +1054,8 @@ func (s *SituationBriefServiceSuite) TestReadersAfterServiceMerge() {
 	})
 
 	s.Run("the provider read names the survivor and keeps its input", func() {
-		queryRead := client.AgentProviderRead.Query().
-			Where(apr.ID(providerRead.ID)).
+		queryRead := client.ProviderRead.Query().
+			Where(provread.ID(providerRead.ID)).
 			WithSubjectEntity()
 		read := queryRead.OnlyX(ctx)
 		s.Equal(survivorID, read.Edges.SubjectEntity.ID)
@@ -1064,7 +1067,7 @@ func (s *SituationBriefServiceSuite) TestReadersAfterServiceMerge() {
 		messages, messagesErr := (&AiAgentSessionService{db: tdb}).ListAgentMessages(ctx, messagesParams)
 		s.Require().NoError(messagesErr)
 		s.Require().Len(messages.Data, 1)
-		s.Len(messages.Data[0].MakeGenkitMessage().Content, 2)
+		s.Len(rezai.GenkitMessage(messages.Data[0]).Content, 2)
 
 		queryService, serviceErr := NewKnowledgeGraphQueryService(tdb)
 		s.Require().NoError(serviceErr)

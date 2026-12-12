@@ -1,6 +1,7 @@
 package evals
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"reflect"
@@ -11,6 +12,8 @@ import (
 	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/google/uuid"
 
+	ol "github.com/rezible/rezible/ent/operationallearning"
+	"github.com/rezible/rezible/ent/schema/schematypes"
 	rezai "github.com/rezible/rezible/pkg/ai"
 )
 
@@ -32,6 +35,10 @@ const (
 	CheckTurnCount          = "turn_count"
 	CheckTokenCount         = "token_count"
 	CheckSituationCandidate = "situation_candidate"
+	// CheckExtractionCompleted, CheckLearningDecisions and CheckLearningsUnchanged are the learning extractor's.
+	CheckExtractionCompleted = "extraction_completed"
+	CheckLearningDecisions   = "learning_decisions"
+	CheckLearningsUnchanged  = "learnings_unchanged"
 	// CheckTurnCompleted is recorded for each turn a phase waits for; a scenario does not name it.
 	CheckTurnCompleted = "turn_completed"
 )
@@ -54,12 +61,17 @@ type CheckSpec struct {
 	EventKind  string         `json:"event_kind,omitempty"`
 	Attribute  map[string]any `json:"attribute,omitempty"`
 	// Subject, Tool and Outcome select provider reads: the display name of the service or alert read, the
-	// tool, and "succeeded" or "failed".
+	// tool, and "succeeded" or "failed". Outcome also selects learning decisions by what recording them changed.
 	Subject string `json:"subject,omitempty"`
 	Tool    string `json:"tool,omitempty"`
 	Outcome string `json:"outcome,omitempty"`
 	// Pattern is the regular expression mentions matches.
 	Pattern string `json:"pattern,omitempty"`
+	// Action, LearningKind and Learning select learning decisions: new, reinforce or contradict, the kind of
+	// learning a new decision creates, and the ref of the seeded learning a decision is about.
+	Action       string `json:"action,omitempty"`
+	LearningKind string `json:"learning_kind,omitempty"`
+	Learning     string `json:"learning,omitempty"`
 }
 
 // genericCheckKinds read any agent's session.
@@ -71,23 +83,29 @@ var investigationCheckKinds = []string{
 	CheckCitesProviderRead, CheckCitesMetricRead, CheckNextChecks, CheckMentions, CheckSituationCandidate,
 }
 
+// learningExtractorCheckKinds read an extraction run's decisions and the learnings its scenario seeded.
+var learningExtractorCheckKinds = []string{CheckExtractionCompleted, CheckLearningDecisions, CheckLearningsUnchanged}
+
 // checkParameters lists the parameters each kind takes.
 var checkParameters = map[string][]string{
-	CheckReportPublished:    {},
-	CheckAnswerPublished:    {},
-	CheckOutputCount:        {"output", "min", "max"},
-	CheckOutputsCite:        {},
-	CheckCitesEntity:        {"entity_kind", "name"},
-	CheckCitesChangePoint:   {"event_kind", "attribute", "scope"},
-	CheckOmitsChangePoint:   {"event_kind", "attribute", "scope"},
-	CheckProviderReads:      {"subject", "tool", "outcome", "min", "max"},
-	CheckCitesProviderRead:  {"subject", "tool"},
-	CheckCitesMetricRead:    {},
-	CheckNextChecks:         {"min"},
-	CheckMentions:           {"part", "pattern", "min", "max"},
-	CheckTurnCount:          {"min", "max"},
-	CheckTokenCount:         {"min", "max"},
-	CheckSituationCandidate: {},
+	CheckReportPublished:     {},
+	CheckAnswerPublished:     {},
+	CheckOutputCount:         {"output", "min", "max"},
+	CheckOutputsCite:         {},
+	CheckCitesEntity:         {"entity_kind", "name"},
+	CheckCitesChangePoint:    {"event_kind", "attribute", "scope"},
+	CheckOmitsChangePoint:    {"event_kind", "attribute", "scope"},
+	CheckProviderReads:       {"subject", "tool", "outcome", "min", "max"},
+	CheckCitesProviderRead:   {"subject", "tool"},
+	CheckCitesMetricRead:     {},
+	CheckNextChecks:          {"min"},
+	CheckMentions:            {"part", "pattern", "min", "max"},
+	CheckTurnCount:           {"min", "max"},
+	CheckTokenCount:          {"min", "max"},
+	CheckSituationCandidate:  {},
+	CheckExtractionCompleted: {},
+	CheckLearningDecisions:   {"action", "learning_kind", "learning", "outcome", "min", "max"},
+	CheckLearningsUnchanged:  {},
 }
 
 func (c CheckSpec) given() []string {
@@ -110,6 +128,9 @@ func (c CheckSpec) given() []string {
 	add("tool", c.Tool != "")
 	add("outcome", c.Outcome != "")
 	add("pattern", c.Pattern != "")
+	add("action", c.Action != "")
+	add("learning_kind", c.LearningKind != "")
+	add("learning", c.Learning != "")
 	return given
 }
 
@@ -151,6 +172,20 @@ func (c CheckSpec) validate() error {
 		}
 		return c.validateBounds()
 	case CheckNextChecks, CheckTurnCount, CheckTokenCount:
+		return c.validateBounds()
+	case CheckLearningDecisions:
+		if c.Action != "" && !slices.Contains([]schematypes.LearningExtractionAction{schematypes.LearningExtractionActionNew,
+			schematypes.LearningExtractionActionReinforce, schematypes.LearningExtractionActionContradict}, schematypes.LearningExtractionAction(c.Action)) {
+			return fmt.Errorf("%s: action must be new, reinforce or contradict", c.Kind)
+		}
+		if c.LearningKind != "" && ol.KindValidator(ol.Kind(c.LearningKind)) != nil {
+			return fmt.Errorf("%s: unknown learning_kind %q", c.Kind, c.LearningKind)
+		}
+		if c.Outcome != "" && !slices.Contains([]schematypes.LearningExtractionOutcome{schematypes.LearningExtractionCreated,
+			schematypes.LearningExtractionReinforced, schematypes.LearningExtractionContradicted, schematypes.LearningExtractionAlreadyRecorded},
+			schematypes.LearningExtractionOutcome(c.Outcome)) {
+			return fmt.Errorf("%s: outcome must be created, reinforced, contradicted or already_recorded", c.Kind)
+		}
 		return c.validateBounds()
 	case CheckMentions:
 		if c.Part != "text" && c.Part != "next_checks" {
@@ -209,6 +244,12 @@ func (c CheckSpec) id() string {
 		}
 	case CheckMentions:
 		parts = append(parts, c.Part, c.Pattern)
+	case CheckLearningDecisions:
+		for _, value := range []string{c.Action, c.LearningKind, c.Learning, c.Outcome} {
+			if value != "" {
+				parts = append(parts, value)
+			}
+		}
 	case CheckProviderReads, CheckCitesProviderRead:
 		for _, value := range []string{c.Subject, c.Tool, c.Outcome} {
 			if value != "" {
@@ -226,8 +267,9 @@ type Records struct {
 	// Turns counts the session's turns.
 	Turns int
 	// Tokens sums the input and output tokens of the session's turns, cached input included.
-	Tokens        int
-	Investigation InvestigationRecords
+	Tokens             int
+	Investigation      InvestigationRecords
+	LearningExtraction LearningExtractionRecords
 }
 
 // InvestigationRecords is an investigation's published outputs.
@@ -239,6 +281,8 @@ type InvestigationRecords struct {
 	Findings   []RecordedOutput
 	Hypotheses []RecordedOutput
 	Answers    []RecordedOutput
+	// Citations are what every published version of every output cites.
+	Citations []OutputCitations
 	// LatestCompletedTurnID is the newest turn that completed, or nil.
 	LatestCompletedTurnID uuid.UUID
 	// Candidate is whether the investigation's situation is an open candidate.
@@ -258,22 +302,28 @@ type RecordedOutput struct {
 
 // CitedEvidence is the entities cited evidence is about: its subject, or a relationship's two ends.
 type CitedEvidence struct {
-	Entities   []RecordedEntity
-	EventKind  string
-	Attributes map[string]any
+	// Ref is the evidence's ref, as the agent cites it.
+	Ref        string           `json:"ref"`
+	Entities   []RecordedEntity `json:"entities"`
+	EventKind  string           `json:"event_kind"`
+	Attributes map[string]any   `json:"attributes,omitempty"`
 }
 
 type RecordedEntity struct {
-	Kind string
-	Name string
+	Kind string `json:"kind"`
+	Name string `json:"name"`
 }
 
 type RecordedRead struct {
-	Tool    string
-	Subject string
-	Outcome string
-	// Record is what the read recorded about itself.
-	Record rezai.ProviderReadRecord
+	// Ref is the read's ref, as the agent cites it.
+	Ref     string `json:"ref"`
+	Tool    string `json:"tool"`
+	Subject string `json:"subject,omitempty"`
+	Outcome string `json:"outcome"`
+	// Read is what the read recorded about itself, as stored. Its shape is the reading tool's.
+	Read json.RawMessage `json:"read,omitempty"`
+	// Record is Read as an agent's provider read records it, for checks.
+	Record rezai.ProviderReadRecord `json:"-"`
 }
 
 // namesItsMetric reports whether the read is a succeeded metric read whose record names its data source, the
@@ -444,6 +494,32 @@ func (c CheckSpec) Evaluate(checkID string, records Records) Check {
 		if investigation.Candidate {
 			check.Observed = "a candidate"
 		}
+	case CheckExtractionCompleted:
+		extraction := records.LearningExtraction
+		check.Passed = extraction.Status == "completed"
+		check.Expected = "the extraction run completed with its decisions recorded"
+		check.Observed = strings.TrimSpace(extraction.Status + " " + extraction.Error)
+	case CheckLearningDecisions:
+		matching := 0
+		for _, decision := range records.LearningExtraction.Decisions {
+			if c.matchesDecision(decision.LearningExtractionDecision, records.LearningExtraction.Seeds) {
+				matching++
+			}
+		}
+		check.Passed = c.withinBounds(matching)
+		check.Expected = c.boundsText() + " matching decisions"
+		check.Observed = matching
+	case CheckLearningsUnchanged:
+		changed := make([]string, 0)
+		for ref, seed := range records.LearningExtraction.Seeds {
+			if !seed.unchanged() {
+				changed = append(changed, fmt.Sprintf("%s: %+v became %+v", ref, seed.Before, seed.After))
+			}
+		}
+		slices.Sort(changed)
+		check.Passed = len(records.LearningExtraction.Seeds) > 0 && len(changed) == 0
+		check.Expected = "every seeded learning keeps its body, status and confirmation"
+		check.Observed = changed
 	case CheckTurnCount:
 		check.Passed = c.withinBounds(records.Turns)
 		check.Expected = c.boundsText() + " turns"
@@ -490,6 +566,29 @@ func (c CheckSpec) matchesChangePoint(evidence CitedEvidence) bool {
 		}
 	}
 	return true
+}
+
+// matchesDecision reports whether the decision has the check's action, learning kind and outcome, and is about
+// the seeded learning it names: the one a reinforce or contradict targets, or that a new one found already
+// holding its observation.
+func (c CheckSpec) matchesDecision(decision schematypes.LearningExtractionDecision, seeds map[string]SeededLearning) bool {
+	if (c.Action != "" && string(decision.Action) != c.Action) ||
+		(c.LearningKind != "" && decision.Kind != c.LearningKind) ||
+		(c.Outcome != "" && string(decision.Outcome) != c.Outcome) {
+		return false
+	}
+	if c.Learning == "" {
+		return true
+	}
+	seed, seeded := seeds[c.Learning]
+	if !seeded {
+		return false
+	}
+	about := decision.TargetLearningID
+	if about == nil {
+		about = decision.LearningID
+	}
+	return about != nil && *about == seed.Before.ID
 }
 
 func (c CheckSpec) entityText() string {
@@ -541,6 +640,20 @@ type InvestigationOutputs struct {
 	Findings   []string `json:"findings"`
 	Hypotheses []string `json:"hypotheses"`
 	Answers    []string `json:"answers"`
+	// Citations are what every published output cites, each reference resolved to what it is.
+	Citations []OutputCitations `json:"citations"`
+}
+
+// OutputCitations is what one published version of an output cites: knowledge evidence and provider reads,
+// whether the session made them or not.
+type OutputCitations struct {
+	// Output names the output: "report <n>" in publication order, or its kind and the version's title. An
+	// output's versions are listed oldest first.
+	Output string `json:"output"`
+	// TurnSequence is the sequence of the turn that published the version, as in the result's turns.
+	TurnSequence int             `json:"turn_sequence"`
+	Evidence     []CitedEvidence `json:"evidence"`
+	Reads        []RecordedRead  `json:"reads"`
 }
 
 // Outputs returns the latest report and the latest version of each other output.
@@ -562,5 +675,6 @@ func (r InvestigationRecords) Outputs() InvestigationOutputs {
 	for _, answer := range r.Answers {
 		outputs.Answers = append(outputs.Answers, titled(answer))
 	}
+	outputs.Citations = append([]OutputCitations{}, r.Citations...)
 	return outputs
 }

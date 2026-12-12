@@ -21,7 +21,7 @@ export class IncidentEventDialogController {
 	analysis = useSystemAnalysisController();
 	incident = useIncidentView();
 	open = $state(false);
-	canEdit = $derived(this.incident.documentAccess?.canEdit ?? false);
+	canEdit = $derived(this.incident.analysisCanEdit);
 	editingEntry = $state.raw<SystemAnalysisEntry>();
 	title = $state("");
 	kind = $state<SystemAnalysisEntry["attributes"]["kind"]>("observation");

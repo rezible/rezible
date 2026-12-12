@@ -16,7 +16,9 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/ent/user"
 	"github.com/rezible/rezible/ent/userauthsession"
+	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/execution"
 	oapi "github.com/rezible/rezible/pkg/openapi/v1"
 )
@@ -30,10 +32,33 @@ func newUserAPI(t *testing.T, session *ent.UserAuthSession) humatest.TestAPI {
 	return api
 }
 
-// storedSessions holds the only sessions LookupSession finds.
+// storedSessions holds the only sessions LookupSession finds and the only token secrets CreateForToken accepts.
 type storedSessions struct {
 	rez.AuthSessionService
 	sessions map[uuid.UUID]*ent.UserAuthSession
+	tokens   map[string]*rez.AuthenticatedToken
+}
+
+// testMcpResource is the MCP endpoint's resource URI in these tests.
+const testMcpResource = "https://app.test/api/mcp"
+
+// agentToken is a verified manual agent access token of a user with the role.
+func agentToken(role user.Role) *rez.AuthenticatedToken {
+	return &rez.AuthenticatedToken{
+		ID:        uuid.New(),
+		Kind:      rez.TokenKindAgentAccess,
+		User:      &ent.User{ID: uuid.New(), TenantID: 1, Role: role},
+		ExpiresAt: time.Now().Add(time.Hour),
+		Audience:  testMcpResource,
+		Scopes:    []string{execution.ScopeMcpRead},
+	}
+}
+
+func (s storedSessions) CreateForToken(_ context.Context, secret string) (*rez.AuthenticatedToken, error) {
+	if token, found := s.tokens[secret]; found {
+		return token, nil
+	}
+	return nil, errs.ErrAuthSessionInvalid
 }
 
 func (s storedSessions) LookupSession(_ context.Context, id uuid.UUID) (*ent.UserAuthSession, error) {
@@ -49,8 +74,8 @@ type securedHandler struct {
 	provider *SecurityProvider
 }
 
-func (h securedHandler) CreateRequestSecurityContext(w http.ResponseWriter, r *http.Request) (context.Context, error) {
-	return h.provider.CreateRequestSecurityContext(w, r)
+func (h securedHandler) AuthenticateRequest(w http.ResponseWriter, r *http.Request) (context.Context, error) {
+	return h.provider.AuthenticateRequest(w, r)
 }
 
 func (h securedHandler) VerifyRequestSecurity(ctx context.Context, opts oapi.OperationSecurityOptions) error {
@@ -104,6 +129,51 @@ func TestSecurityProviderRejectedSessions(t *testing.T) {
 	}
 }
 
+func TestSecurityProviderPrefersTheBearerTokenToTheCookie(t *testing.T) {
+	token := agentToken(user.RoleMember)
+	unknownKind := agentToken(user.RoleMember)
+	unknownKind.Kind = "unknown"
+	session := &ent.UserAuthSession{ID: uuid.New(), TenantID: 1, UserID: uuid.New(), Role: userauthsession.RoleAdmin, ExpiresAt: time.Now().Add(time.Hour)}
+	sessions := storedSessions{
+		sessions: map[uuid.UUID]*ent.UserAuthSession{session.ID: session},
+		tokens:   map[string]*rez.AuthenticatedToken{"valid-secret": token, "unknown-kind": unknownKind},
+	}
+	provider := NewRequestSecurityProvider(sessions, oapi.NewAppAuthSessionCookie("/api"))
+
+	authenticate := func(header, cookie string) (context.Context, *httptest.ResponseRecorder, error) {
+		request := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+		request.AddCookie(&http.Cookie{Name: oapi.AppAuthSessionCookieName, Value: cookie})
+		request.Header.Set("Authorization", header)
+		recorder := httptest.NewRecorder()
+		ctx, authErr := provider.AuthenticateRequest(recorder, request)
+		return ctx, recorder, authErr
+	}
+
+	t.Run("stale cookie with a valid token", func(t *testing.T) {
+		ctx, recorder, authErr := authenticate("bearer  valid-secret", uuid.NewString())
+		require.NoError(t, authErr)
+		ec := execution.GetContext(ctx)
+		authenticated, viaToken := ec.Token()
+		require.True(t, viaToken)
+		require.Equal(t, execution.Token{ID: token.ID, Kind: rez.TokenKindAgentAccess, Audience: testMcpResource}, authenticated)
+		require.Equal(t, []string{execution.ScopeMcpRead}, ec.Auth.Scopes)
+		require.Empty(t, recorder.Result().Cookies())
+	})
+
+	t.Run("valid cookie does not rescue a bad token", func(t *testing.T) {
+		for _, header := range []string{"Bearer wrong-secret", "Bearer", "Bearer valid-secret extra"} {
+			_, recorder, authErr := authenticate(header, session.ID.String())
+			require.ErrorIs(t, authErr, errs.ErrAuthSessionInvalid, header)
+			require.Empty(t, recorder.Result().Cookies())
+		}
+	})
+
+	t.Run("token of an unknown kind is rejected", func(t *testing.T) {
+		_, _, authErr := authenticate("Bearer unknown-kind", session.ID.String())
+		require.ErrorIs(t, authErr, errs.ErrAuthSessionInvalid)
+	})
+}
+
 // scopedHandler answers an admin-only operation and a default one once the security middleware lets them through.
 // scopedHandler records whether a request reached an operation's handler.
 type scopedHandler struct {
@@ -155,12 +225,15 @@ func TestSecurityProviderOperationScopes(t *testing.T) {
 		{"member on admin operation", member, http.MethodPost, setupPath, http.StatusForbidden},
 		{"admin on admin operation", admin, http.MethodPost, setupPath, http.StatusOK},
 		{"member on document session", member, http.MethodGet, documentSessionPath, http.StatusOK},
-		{"member confirms proposal", member, http.MethodPost, proposalPath + "/confirm", http.StatusForbidden},
-		{"admin confirms proposal", admin, http.MethodPost, proposalPath + "/confirm", http.StatusOK},
+		{"member confirms proposal", member, http.MethodPost, proposalPath + "/confirm", http.StatusOK},
 		{"member rejects proposal", member, http.MethodPost, proposalPath + "/reject", http.StatusOK},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			request := httptest.NewRequest(tc.method, tc.path, strings.NewReader(`{"attributes":{"name":"Org"}}`))
+			body := `{"attributes":{}}`
+			if tc.path == setupPath {
+				body = `{"attributes":{"name":"Org"}}`
+			}
+			request := httptest.NewRequest(tc.method, tc.path, strings.NewReader(body))
 			request.Header.Set("Content-Type", "application/json")
 			request.AddCookie(&http.Cookie{Name: oapi.AppAuthSessionCookieName, Value: tc.session.ID.String()})
 			recorder := httptest.NewRecorder()
@@ -172,4 +245,25 @@ func TestSecurityProviderOperationScopes(t *testing.T) {
 			require.Equal(t, tc.status == http.StatusOK, reached, "handler reached")
 		})
 	}
+}
+
+func TestVerifyRequestSecurityMatchesTheAuthenticationMethod(t *testing.T) {
+	provider := NewRequestSecurityProvider(storedSessions{}, oapi.NewAppAuthSessionCookie("/api"))
+	session := &ent.UserAuthSession{ID: uuid.New(), UserID: uuid.New(), TenantID: 1, ExpiresAt: time.Now().Add(time.Hour), Role: userauthsession.RoleAdmin}
+	sessionCtx := execution.NewUserContext(t.Context(), session)
+	adminToken := agentToken(user.RoleAdmin)
+	tokens := storedSessions{tokens: map[string]*rez.AuthenticatedToken{"admin-secret": adminToken}}
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	request.Header.Set("Authorization", "Bearer admin-secret")
+	tokenCtx, authErr := NewRequestSecurityProvider(tokens, oapi.NewAppAuthSessionCookie("/api")).AuthenticateRequest(httptest.NewRecorder(), request)
+	require.NoError(t, authErr)
+
+	require.NoError(t, provider.VerifyRequestSecurity(sessionCtx, oapi.DefaultOperationSecurityMethodOptions))
+	require.ErrorIs(t, provider.VerifyRequestSecurity(sessionCtx, oapi.AgentTokenSecurity), errs.ErrForbidden)
+	require.NoError(t, provider.VerifyRequestSecurity(tokenCtx, oapi.AgentTokenSecurity))
+	require.ErrorIs(t, provider.VerifyRequestSecurity(tokenCtx, oapi.DefaultOperationSecurityMethodOptions), errs.ErrForbidden)
+	require.ErrorIs(t, provider.VerifyRequestSecurity(tokenCtx, oapi.ManageOrganizationSecurity), errs.ErrForbidden, "an admin's token cannot manage the organization")
+	unknownMethod := oapi.OperationSecurityOptions{{"unknown": {}}}
+	require.ErrorIs(t, provider.VerifyRequestSecurity(sessionCtx, unknownMethod), errs.ErrForbidden, "an unknown method fails closed")
+	require.ErrorIs(t, provider.VerifyRequestSecurity(tokenCtx, unknownMethod), errs.ErrForbidden, "an unknown method fails closed")
 }

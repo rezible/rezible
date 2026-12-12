@@ -17,6 +17,7 @@
 	import { useIncidentResponse } from "../response.svelte";
 	import { initIncidentOverviewController, type LinkedSituationView } from "./controller.svelte";
 	import IncidentOverviewContext from "./IncidentOverviewContext.svelte";
+	import ResolutionBrief from "./ResolutionBrief.svelte";
 
 	const overview = initIncidentOverviewController();
 	const response = useIncidentResponse();
@@ -173,6 +174,9 @@
 									{situation.title}
 								</a>
 								<StatusBadge status={situation.status} variant="inline" />
+								{#if situation.createdForIncident}
+									<Badge variant="neutral">Created for this incident</Badge>
+								{/if}
 								{#if situation.closedAt}
 									<span class="text-xs text-muted-foreground">
 										closed <Timestamp value={situation.closedAt} format="absolute" />
@@ -204,6 +208,8 @@
 				<p class="text-sm text-muted-foreground">No situations are linked to this incident.</p>
 			{/if}
 		</section>
+
+		<ResolutionBrief />
 
 		<section aria-labelledby="milestones-title" class="flex flex-col gap-3">
 			<SectionHeading id="milestones-title" title="Milestones" count={overview.milestones.length}>

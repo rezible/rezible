@@ -23,13 +23,14 @@ import (
 	"github.com/rezible/rezible/ent"
 	agta "github.com/rezible/rezible/ent/agentartifact"
 	agtm "github.com/rezible/rezible/ent/agentmessage"
-	apr "github.com/rezible/rezible/ent/agentproviderread"
 	agts "github.com/rezible/rezible/ent/agentsession"
 	agtsb "github.com/rezible/rezible/ent/agentsessionbinding"
 	agtt "github.com/rezible/rezible/ent/agentturn"
 	"github.com/rezible/rezible/ent/predicate"
+	provread "github.com/rezible/rezible/ent/providerread"
 	rezai "github.com/rezible/rezible/pkg/ai"
 	"github.com/rezible/rezible/pkg/errs"
+	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/jobs"
 )
 
@@ -59,24 +60,22 @@ func NewAiAgentSessionService(db rez.Database, jobSvc rez.JobService, msgs rez.M
 // agentTokenBudget is every organization's model token budget per calendar month (UTC).
 const agentTokenBudget = 20_000_000
 
+// nonReactiveAgentTokenBudgets caps the monthly tokens of each agent that does not respond to people or
+// situations, within the organization's agentTokenBudget. Reactive agents (investigation, chat) have only the
+// organization's budget, of which the caps always leave 17M for them.
+var nonReactiveAgentTokenBudgets = map[string]int{
+	rezai.LearningExtractorAgentName: 3_000_000,
+}
+
 // GetAgentTokenBudget sums the input and output tokens of the organization's turns whose latest attempt
 // started this month. A turn's tokens are added when its attempt ends. A turn with no attempt started has used
 // tokens only when a person's retry of it waits in the queue; its retry will count this month, so it does now.
 func (s *AiAgentSessionService) GetAgentTokenBudget(ctx context.Context) (*rez.AgentTokenBudget, error) {
 	now := time.Now().UTC()
 	periodStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
-	// Ent's sum is NULL over no rows and sums one column, so the expression is written as SQL.
-	sumTokens := s.db.Client(ctx).AgentTurn.Query().
-		Where(agtt.Or(
-			agtt.StartedAtGTE(periodStart),
-			agtt.And(agtt.StartedAtIsNil(), agtt.StatusEQ(agtt.StatusQueued)),
-		)).
-		Aggregate(func(sel *sql.Selector) string {
-			return fmt.Sprintf("COALESCE(SUM(%s + %s), 0)", sel.C(agtt.FieldInputTokens), sel.C(agtt.FieldOutputTokens))
-		})
-	used, sumErr := sumTokens.Int(ctx)
+	used, sumErr := s.sumAgentTurnTokens(ctx, periodStart)
 	if sumErr != nil {
-		return nil, fmt.Errorf("sum agent turn tokens: %w", sumErr)
+		return nil, sumErr
 	}
 	budget := &rez.AgentTokenBudget{
 		UsedTokens:   used,
@@ -87,27 +86,64 @@ func (s *AiAgentSessionService) GetAgentTokenBudget(ctx context.Context) (*rez.A
 	return budget, nil
 }
 
-// CheckAgentTokenBudget refuses agent work once the organization's usage reached its budget. It reads
-// committed usage and takes no lock, so concurrent starts can pass the budget by what they use.
-func (s *AiAgentSessionService) CheckAgentTokenBudget(ctx context.Context) error {
+// sumAgentTurnTokens sums the tokens of the turns counted in the budget period that match the predicates.
+func (s *AiAgentSessionService) sumAgentTurnTokens(ctx context.Context, periodStart time.Time, preds ...predicate.AgentTurn) (int, error) {
+	// Ent's sum is NULL over no rows and sums one column, so the expression is written as SQL.
+	sumTokens := s.db.Client(ctx).AgentTurn.Query().
+		Where(agtt.Or(
+			agtt.StartedAtGTE(periodStart),
+			agtt.And(agtt.StartedAtIsNil(), agtt.StatusEQ(agtt.StatusQueued)),
+		)).
+		Where(preds...).
+		Aggregate(func(sel *sql.Selector) string {
+			return fmt.Sprintf("COALESCE(SUM(%s + %s), 0)", sel.C(agtt.FieldInputTokens), sel.C(agtt.FieldOutputTokens))
+		})
+	used, sumErr := sumTokens.Int(ctx)
+	if sumErr != nil {
+		return 0, fmt.Errorf("sum agent turn tokens: %w", sumErr)
+	}
+	return used, nil
+}
+
+// CheckAgentTokenBudget refuses the agent's work once the organization's usage reached its budget, or a
+// non-reactive agent's usage reached its own cap. It reads committed usage and takes no lock, so concurrent
+// starts can pass a budget by what they use.
+func (s *AiAgentSessionService) CheckAgentTokenBudget(ctx context.Context, agentName string) error {
 	budget, budgetErr := s.GetAgentTokenBudget(ctx)
 	if budgetErr != nil {
 		return fmt.Errorf("read agent token budget: %w", budgetErr)
 	}
-	if !budget.Exhausted() {
+	if rezai.TokenBudgetExhausted(*budget) {
+		s.budgetRefusals.Add(ctx, 1)
+		slog.InfoContext(ctx, "agent work refused: token budget used",
+			"agent", agentName,
+			"used_tokens", budget.UsedTokens,
+			"budget_tokens", budget.BudgetTokens)
+		return errs.ErrAgentTokenBudgetUsed
+	}
+	agentBudget, capped := nonReactiveAgentTokenBudgets[agentName]
+	if !capped {
+		return nil
+	}
+	agentUsed, sumErr := s.sumAgentTurnTokens(ctx, budget.PeriodStart, agtt.HasAgentSessionWith(agts.AgentName(agentName)))
+	if sumErr != nil {
+		return sumErr
+	}
+	if agentUsed < agentBudget {
 		return nil
 	}
 	s.budgetRefusals.Add(ctx, 1)
-	slog.InfoContext(ctx, "agent work refused: token budget used",
-		"used_tokens", budget.UsedTokens,
-		"budget_tokens", budget.BudgetTokens)
-	return errs.ErrAgentTokenBudgetUsed
+	slog.InfoContext(ctx, "agent work refused: agent token budget used",
+		"agent", agentName,
+		"used_tokens", agentUsed,
+		"budget_tokens", agentBudget)
+	return errs.ErrAgentClassTokenBudgetUsed
 }
 
 func (s *AiAgentSessionService) GetAgentSession(ctx context.Context, id uuid.UUID) (*ent.AgentSession, error) {
-	query := s.db.Client(ctx).AgentSession.Query().
-		Where(agts.ID(id))
-	return query.Only(ctx)
+	return s.db.Client(ctx).AgentSession.Query().
+		Where(agts.ID(id)).
+		Only(ctx)
 }
 
 func (s *AiAgentSessionService) ListAgentSessions(ctx context.Context, params rez.ListAiAgentSessionsParams) (*ent.ListResult[ent.AgentSession], error) {
@@ -157,12 +193,12 @@ func (s *AiAgentSessionService) CreateAgentSession(ctx context.Context, params r
 	metadata := make(map[string]any, len(params.Metadata))
 	maps.Copy(metadata, params.Metadata)
 	for i, binding := range params.Bindings {
-		if validateErr := binding.ProviderResourceRef.Validate(); validateErr != nil {
+		if validateErr := integrations.ValidateResourceRef(binding.ProviderResourceRef); validateErr != nil {
 			return nil, fmt.Errorf("%w: binding %d: %v", errs.ErrInvalidInput, i, validateErr)
 		}
 	}
 	if params.InitialTurnBinding != nil {
-		if validateErr := params.InitialTurnBinding.ProviderResourceRef.Validate(); validateErr != nil {
+		if validateErr := integrations.ValidateResourceRef(params.InitialTurnBinding.ProviderResourceRef); validateErr != nil {
 			return nil, fmt.Errorf("%w: initial turn binding: %v", errs.ErrInvalidInput, validateErr)
 		}
 	}
@@ -180,7 +216,7 @@ func (s *AiAgentSessionService) CreateAgentSession(ctx context.Context, params r
 			}
 		}
 
-		if budgetErr := s.CheckAgentTokenBudget(ctx); budgetErr != nil {
+		if budgetErr := s.CheckAgentTokenBudget(ctx, name); budgetErr != nil {
 			return nil, budgetErr
 		}
 
@@ -298,17 +334,17 @@ func (s *AiAgentSessionService) validateSessionBindingIntegration(ctx context.Co
 }
 
 func (s *AiAgentSessionService) ListAgentSessionBindings(ctx context.Context, params rez.ListAiAgentSessionBindingsParams) (ent.AgentSessionBindings, error) {
-	query := s.db.Client(ctx).AgentSessionBinding.Query().
-		Where(params.Predicates...)
-	return query.All(ctx)
+	return s.db.Client(ctx).AgentSessionBinding.Query().
+		Where(params.Predicates...).
+		All(ctx)
 }
 
 func (s *AiAgentSessionService) LookupAgentSessionBinding(ctx context.Context, preds ...predicate.AgentSessionBinding) (*ent.AgentSessionBinding, error) {
-	query := s.db.Client(ctx).AgentSessionBinding.Query().
+	return s.db.Client(ctx).AgentSessionBinding.Query().
 		Where(preds...).
 		WithAgentSession().
-		WithIntegration()
-	return query.Only(ctx)
+		WithIntegration().
+		Only(ctx)
 }
 
 func (s *AiAgentSessionService) queryAgentTurns(ctx context.Context) *ent.AgentTurnQuery {
@@ -329,10 +365,10 @@ func (s *AiAgentSessionService) ListAgentTurns(ctx context.Context, params rez.L
 }
 
 func (s *AiAgentSessionService) GetLatestTurnForSession(ctx context.Context, sessionId uuid.UUID) (*ent.AgentTurn, error) {
-	query := s.queryAgentTurns(ctx).
+	return s.queryAgentTurns(ctx).
 		Where(agtt.AgentSessionID(sessionId)).
-		Order(agtt.BySequence(sql.OrderDesc()))
-	return query.First(ctx)
+		Order(agtt.BySequence(sql.OrderDesc())).
+		First(ctx)
 }
 
 func (s *AiAgentSessionService) GetLastSuccessfulAgentTurn(ctx context.Context, sessionID uuid.UUID) (*ent.AgentTurn, error) {
@@ -340,8 +376,10 @@ func (s *AiAgentSessionService) GetLastSuccessfulAgentTurn(ctx context.Context, 
 		Where(agtt.AgentSessionID(sessionID), agtt.StatusEQ(agtt.StatusCompleted)).
 		Order(agtt.BySequence(sql.OrderDesc()))
 	turn, turnErr := queryTurn.First(ctx)
-	if turnErr != nil && !ent.IsNotFound(turnErr) {
-		return nil, turnErr
+	if turnErr != nil {
+		if !ent.IsNotFound(turnErr) {
+			return nil, turnErr
+		}
 	}
 	return turn, nil
 }
@@ -408,7 +446,7 @@ func (s *AiAgentSessionService) RequestAgentTurn(ctx context.Context, sessionID 
 	}
 	resourceRef := params.ProviderResourceRef
 	if resourceRef != nil {
-		if validateErr := resourceRef.Validate(); validateErr != nil {
+		if validateErr := integrations.ValidateResourceRef(*resourceRef); validateErr != nil {
 			return nil, fmt.Errorf("%w: turn provider resource: %v", errs.ErrInvalidInput, validateErr)
 		}
 	}
@@ -424,6 +462,9 @@ func (s *AiAgentSessionService) RequestAgentTurn(ctx context.Context, sessionID 
 		}
 		if sess.TranscriptPrunedAt != nil {
 			return nil, errs.ErrAgentSessionPruned
+		}
+		if rezai.IsServiceOwnedAgent(sess.AgentName) {
+			return nil, errs.Wrap(errs.ErrForbidden, errs.CodeForbidden, "This session runs one turn for Rezible and cannot be continued.")
 		}
 
 		if resourceRef != nil {
@@ -451,7 +492,7 @@ func (s *AiAgentSessionService) RequestAgentTurn(ctx context.Context, sessionID 
 		if activeExists {
 			return nil, fmt.Errorf("%w: agent session already has an active turn", errs.ErrAgentSessionBusy)
 		}
-		if budgetErr := s.CheckAgentTokenBudget(ctx); budgetErr != nil {
+		if budgetErr := s.CheckAgentTokenBudget(ctx, sess.AgentName); budgetErr != nil {
 			return nil, budgetErr
 		}
 
@@ -598,9 +639,9 @@ func (s *AiAgentSessionService) AbortAgentTurn(ctx context.Context, turnID uuid.
 		if saveTurnErr != nil {
 			return nil, fmt.Errorf("abort agent turn: %w", saveTurnErr)
 		}
-		failUnfinishedReads := tx.AgentProviderRead.Update().
-			Where(apr.AgentTurnID(turn.ID), apr.StatusEQ(apr.StatusRunning)).
-			SetStatus(apr.StatusFailed).
+		failUnfinishedReads := tx.ProviderRead.Update().
+			Where(provread.AgentTurnID(turn.ID), provread.StatusEQ(provread.StatusRunning)).
+			SetStatus(provread.StatusFailed).
 			SetError(unfinishedProviderReadError).
 			SetNillableFinishedAt(savedTurn.FinishedAt)
 		if failReadsErr := failUnfinishedReads.Exec(ctx); failReadsErr != nil {
@@ -623,6 +664,11 @@ func (s *AiAgentSessionService) RetryAgentTurn(ctx context.Context, turnID uuid.
 		if sess.TranscriptPrunedAt != nil {
 			return nil, errs.ErrAgentSessionPruned
 		}
+		// A service-owned turn decides for the evidence it was prompted with, within its service's limits.
+		// Retrying it could record an outcome after that evidence changed; its service starts a new run instead.
+		if sess.AgentName == rezai.LearningExtractorAgentName {
+			return nil, errs.Wrap(errs.ErrConflict, errs.CodeConflict, "A learning extraction turn is not retried; a newer outcome starts a new extraction.")
+		}
 
 		turn, turnErr := tx.AgentTurn.Get(ctx, turnID)
 		if turnErr != nil {
@@ -640,7 +686,7 @@ func (s *AiAgentSessionService) RetryAgentTurn(ctx context.Context, turnID uuid.
 		if activeExists {
 			return nil, fmt.Errorf("%w: agent session already has an active turn", errs.ErrAgentSessionBusy)
 		}
-		if budgetErr := s.CheckAgentTokenBudget(ctx); budgetErr != nil {
+		if budgetErr := s.CheckAgentTokenBudget(ctx, sess.AgentName); budgetErr != nil {
 			return nil, budgetErr
 		}
 

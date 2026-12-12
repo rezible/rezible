@@ -15,6 +15,8 @@
 	import UnseenSection from "./UnseenSection.svelte";
 	import BriefContext from "./BriefContext.svelte";
 	import SituationNotices from "./SituationNotices.svelte";
+	import OutcomeSection from "./OutcomeSection.svelte";
+	import { OperationalLearnings } from "$features/learnings/components/operational-learnings";
 
 	const controller = initSituationOverviewController();
 	const attributes = $derived(controller.situationAttributes);
@@ -91,6 +93,13 @@
 				<UnseenSection state={section.state} />
 			{/if}
 		{/each}
+		<OutcomeSection outcomes={controller.outcomes} />
+		{#if controller.situationId}
+			<!-- A learnings panel is created for one subject, so another situation gets its own. -->
+			{#key controller.situationId}
+				<OperationalLearnings subject={{ kind: "situation", id: controller.situationId }} />
+			{/key}
+		{/if}
 		<WhyPanel />
 	</PageCanvas>
 {:else if situationQuery.isError}

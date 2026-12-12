@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -11,7 +12,8 @@ import (
 )
 
 type githubClient struct {
-	ii     *InstalledIntegration
+	ii *InstalledIntegration
+	// client authenticates as the installation.
 	client *github.Client
 }
 
@@ -37,9 +39,9 @@ func (c *githubClient) ListRepositories(ctx context.Context) ([]*github.Reposito
 	}
 	for page := 1; ; page++ {
 		opts.Page = page
-		repos, resp, err := c.client.Repositories.ListByOrg(ctx, c.ii.config.Org, opts)
-		if err != nil {
-			return nil, fmt.Errorf("list org repos page %d: %w", page, err)
+		repos, resp, listErr := c.client.Repositories.ListByOrg(ctx, c.ii.config.Org, opts)
+		if listErr != nil {
+			return nil, fmt.Errorf("list org repos page %d: %w", page, listErr)
 		}
 		all = append(all, repos...)
 		if resp.NextPage == 0 {
@@ -47,4 +49,34 @@ func (c *githubClient) ListRepositories(ctx context.Context) ([]*github.Reposito
 		}
 	}
 	return all, nil
+}
+
+// classifyRefusal marks a refusal retrying does not change with the sentinel: a repository the installation
+// cannot read (403 without a rate limit, or 404) or revisions or content GitHub does not know or cannot process
+// (404, 422). Rate limits, server errors and transport failures stay retryable.
+func classifyRefusal(readErr error, sentinel error) error {
+	if isRateLimited(readErr) {
+		return readErr
+	}
+	switch statusOf(readErr) {
+	case http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity:
+		return fmt.Errorf("%w: %w", sentinel, readErr)
+	}
+	return readErr
+}
+
+// isRateLimited reports whether GitHub refused the request for a primary or secondary rate limit.
+func isRateLimited(requestErr error) bool {
+	var rateLimited *github.RateLimitError
+	var abuseLimited *github.AbuseRateLimitError
+	return errors.As(requestErr, &rateLimited) || errors.As(requestErr, &abuseLimited)
+}
+
+// statusOf is a GitHub error response's status, or 0.
+func statusOf(requestErr error) int {
+	var response *github.ErrorResponse
+	if errors.As(requestErr, &response) && response.Response != nil {
+		return response.Response.StatusCode
+	}
+	return 0
 }

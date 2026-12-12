@@ -38,7 +38,8 @@ func (s *KnowledgeEntityAliasService) ListEntityAliases(ctx context.Context, ent
 		Where(ksa.EntityIDIn(entityIDs...)).
 		WithMergedByProposal(func(pq *ent.KnowledgeProposalQuery) {
 			pq.WithDecisions(func(dq *ent.KnowledgeProposalDecisionQuery) {
-				dq.WithUser().Order(kpd.ByCreatedAt(), kpd.ByID())
+				dq.WithUser().
+					Order(kpd.ByCreatedAt(), kpd.ByID())
 			})
 		}).
 		Order(ksa.ByID())

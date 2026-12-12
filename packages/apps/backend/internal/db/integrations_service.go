@@ -24,6 +24,7 @@ import (
 	in "github.com/rezible/rezible/ent/integration"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/execution"
+	"github.com/rezible/rezible/pkg/frontend"
 	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/jobs"
 )
@@ -54,8 +55,8 @@ type IntegrationsService struct {
 	webhookUrlBase       *url.URL
 }
 
-func NewIntegrationsService(cfg rez.Config, db rez.Database, jobSvc rez.JobService, installations rez.IntegrationInstallationLookup, reg *integrations.Registry) (*IntegrationsService, error) {
-	redirectUrl, redirectUrlErr := cfg.App.GetFrontendUrl("/connect")
+func NewIntegrationsService(cfg rez.Config, links frontend.Links, db rez.Database, jobSvc rez.JobService, installations rez.IntegrationInstallationLookup, reg *integrations.Registry) (*IntegrationsService, error) {
+	redirectUrl, redirectUrlErr := url.Parse(links.Connect())
 	if redirectUrlErr != nil {
 		return nil, fmt.Errorf("invalid oauth callback url: %w", redirectUrlErr)
 	}
@@ -122,8 +123,10 @@ func (s *IntegrationsService) getInstallState(ctx context.Context) (*integration
 	}
 
 	prefs, prefsErr := s.db.Client(ctx).OrganizationPreferences.Query().Only(ctx)
-	if prefsErr != nil && !ent.IsNotFound(prefsErr) {
-		return nil, fmt.Errorf("query organization preferences: %w", prefsErr)
+	if prefsErr != nil {
+		if !ent.IsNotFound(prefsErr) {
+			return nil, fmt.Errorf("query organization preferences: %w", prefsErr)
+		}
 	}
 
 	return &integrations.IntegrationInstallState{
@@ -175,7 +178,10 @@ func (s *IntegrationsService) ListInstalled(ctx context.Context, params rez.List
 
 // ListAllInstalled loads each installation with its activity.
 func (s *IntegrationsService) ListAllInstalled(ctx context.Context, predicates ...predicate.Integration) ([]rez.InstalledIntegration, error) {
-	intgs, listErr := s.db.Client(ctx).Integration.Query().Where(predicates...).WithActivity().All(ctx)
+	intgs, listErr := s.db.Client(ctx).Integration.Query().
+		Where(predicates...).
+		WithActivity().
+		All(ctx)
 	if listErr != nil {
 		return nil, fmt.Errorf("query: %w", listErr)
 	}
@@ -217,7 +223,10 @@ func (s *IntegrationsService) GetAvailableAgentTools(ctx context.Context, params
 
 // GetInstalledIntegration loads the installation with its activity.
 func (s *IntegrationsService) GetInstalledIntegration(ctx context.Context, id uuid.UUID) (rez.InstalledIntegration, error) {
-	intg, getErr := s.db.Client(ctx).Integration.Query().Where(in.ID(id)).WithActivity().Only(ctx)
+	intg, getErr := s.db.Client(ctx).Integration.Query().
+		Where(in.ID(id)).
+		WithActivity().
+		Only(ctx)
 	if getErr != nil {
 		if ent.IsNotFound(getErr) {
 			return nil, fmt.Errorf("%w: integration installation %s", errs.ErrNotFound, id)
@@ -252,7 +261,7 @@ func (s *IntegrationsService) InstallNew(ctx context.Context, name string, rawCf
 
 func (s *IntegrationsService) InstallFromTarget(ctx context.Context, target rez.IntegrationInstallationTarget) (rez.InstalledIntegration, error) {
 	ref := target.Config.InstallationTargetRef()
-	if validateErr := ref.Validate(); validateErr != nil {
+	if validateErr := integrations.ValidateResourceRef(ref); validateErr != nil {
 		return nil, fmt.Errorf("invalid installation target: %w", validateErr)
 	}
 	p, pErr := s.registry.Get(ref.ProviderNamespace)
@@ -288,10 +297,10 @@ func (s *IntegrationsService) InstallFromTarget(ctx context.Context, target rez.
 		in.ProviderInstallationRef(ref.ResourceRef),
 	)
 	installationID, queryExistingErr := existingQuery.OnlyID(ctx)
-	if queryExistingErr != nil && !ent.IsNotFound(queryExistingErr) {
-		return nil, fmt.Errorf("query existing installation: %w", queryExistingErr)
-	}
-	if ent.IsNotFound(queryExistingErr) {
+	if queryExistingErr != nil {
+		if !ent.IsNotFound(queryExistingErr) {
+			return nil, fmt.Errorf("query existing installation: %w", queryExistingErr)
+		}
 		if installErr := s.checkCanInstallNew(ctx, p, ref); installErr != nil {
 			return nil, fmt.Errorf("check can install: %w", installErr)
 		}
@@ -386,8 +395,10 @@ func (s *IntegrationsService) LookupByProviderInstallationRef(ctx context.Contex
 
 func (s *IntegrationsService) set(ctx context.Context, id uuid.UUID, setFn func(*ent.IntegrationMutation)) (*ent.Integration, error) {
 	curr, getCurrErr := s.LookupInstallation(ctx, in.ID(id))
-	if getCurrErr != nil && !ent.IsNotFound(getCurrErr) {
-		return nil, fmt.Errorf("failed to get integration: %w", getCurrErr)
+	if getCurrErr != nil {
+		if !ent.IsNotFound(getCurrErr) {
+			return nil, fmt.Errorf("failed to get integration: %w", getCurrErr)
+		}
 	}
 
 	var upsert ent.EntityMutator[*ent.Integration, *ent.IntegrationMutation]
@@ -622,8 +633,10 @@ func (s *IntegrationsService) ListUserInstallationTargets(ctx context.Context) (
 		Where(iuis.UserID(userId)).
 		Where(iuis.InstallationTargetConfigsNotNil())
 	states, queryErr := query.All(ctx)
-	if queryErr != nil && !ent.IsNotFound(queryErr) {
-		return nil, fmt.Errorf("query failed: %w", queryErr)
+	if queryErr != nil {
+		if !ent.IsNotFound(queryErr) {
+			return nil, fmt.Errorf("query failed: %w", queryErr)
+		}
 	}
 	targets := make([]rez.IntegrationInstallationTarget, 0, len(states))
 	for _, state := range states {
@@ -745,9 +758,9 @@ func (s *IntegrationsService) syncScheduledIntegrationSources(ctx context.Contex
 }
 
 func (s *IntegrationsService) ListIntegrationEventSyncRuns(ctx context.Context, id uuid.UUID) ([]*ent.IntegrationEventSyncRun, error) {
-	query := s.db.Client(ctx).IntegrationEventSyncRun.Query().
+	return s.db.Client(ctx).IntegrationEventSyncRun.Query().
 		Where(iesr.IntegrationID(id)).
 		Order(iesr.ByStartedAt(sql.OrderDesc()), iesr.ByID(sql.OrderDesc())).
-		Limit(5)
-	return query.All(ctx)
+		Limit(5).
+		All(ctx)
 }

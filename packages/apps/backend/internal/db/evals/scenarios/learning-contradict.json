@@ -1,0 +1,218 @@
+{
+  "description": "A learning says checkout-api deployments never affect checkout's error rate, yet errors start right after checkout-api@2041 and the rollback does not end them. The learning was confirmed by a person. The extractor records a contradiction of it and leaves its body, status and confirmation as they were.",
+  "agent": "learning_extractor",
+  "events": [
+    {
+      "ref": "payments-api",
+      "kind": "system_component",
+      "resource_ref": "service:payments-api",
+      "occurred_at": "{{-6h}}",
+      "attributes": {
+        "category": "container",
+        "kind": "service",
+        "display_name": "payments-api",
+        "description": "Authorizes card payments.",
+        "linking_attributes": {
+          "service.name": "payments-api"
+        }
+      }
+    },
+    {
+      "ref": "checkout-calls-payments",
+      "kind": "system_relationship",
+      "resource_ref": "relationship:checkout-api-calls-payments-api",
+      "occurred_at": "{{-6h}}",
+      "attributes": {
+        "predicate": "calls",
+        "display_name": "checkout-api calls payments-api",
+        "description": "Checkout authorizes the card before confirming an order.",
+        "source": {
+          "ref": {
+            "resource_ref": "service:checkout-api"
+          },
+          "category": "container",
+          "kind": "service",
+          "display_name": "checkout-api",
+          "linking_attributes": {
+            "service.name": "checkout-api"
+          }
+        },
+        "target": {
+          "ref": {
+            "resource_ref": "service:payments-api"
+          },
+          "category": "container",
+          "kind": "service",
+          "display_name": "payments-api",
+          "linking_attributes": {
+            "service.name": "payments-api"
+          }
+        }
+      }
+    },
+    {
+      "ref": "deploy-2040",
+      "kind": "deployment",
+      "resource_ref": "deployment:checkout-api-2040",
+      "occurred_at": "{{-5h}}",
+      "attributes": {
+        "external_id": "checkout-api-2040",
+        "status": "succeeded",
+        "service": {
+          "ref": {
+            "resource_ref": "service:checkout-api"
+          },
+          "category": "container",
+          "kind": "service",
+          "display_name": "checkout-api",
+          "linking_attributes": {
+            "service.name": "checkout-api"
+          }
+        },
+        "sha": "1a2b3c4",
+        "version": "checkout-api@2040",
+        "started_at": "{{-302m}}",
+        "finished_at": "{{-5h}}"
+      }
+    },
+    {
+      "ref": "deploy-2041",
+      "kind": "deployment",
+      "resource_ref": "deployment:checkout-api-2041",
+      "occurred_at": "{{-70m}}",
+      "attributes": {
+        "external_id": "checkout-api-2041",
+        "status": "succeeded",
+        "service": {
+          "ref": {
+            "resource_ref": "service:checkout-api"
+          },
+          "category": "container",
+          "kind": "service",
+          "display_name": "checkout-api",
+          "linking_attributes": {
+            "service.name": "checkout-api"
+          }
+        },
+        "sha": "9f3c2a1",
+        "version": "checkout-api@2041",
+        "started_at": "{{-72m}}",
+        "finished_at": "{{-70m}}"
+      }
+    },
+    {
+      "ref": "error-rate",
+      "kind": "alert_instance",
+      "resource_ref": "alert:CheckoutHighErrorRate",
+      "occurred_at": "{{-60m}}",
+      "attributes": {
+        "title": "CheckoutHighErrorRate",
+        "description": "Checkout requests are failing above the error budget.",
+        "state": "firing",
+        "severity": "critical",
+        "instance_id": "checkout-api-production",
+        "labels": {
+          "service": "checkout-api",
+          "env": "production"
+        },
+        "summary": "Checkout is failing for 30% of requests",
+        "started_at": "{{-60m}}",
+        "observed_entities": [
+          {
+            "ref": {
+              "resource_ref": "service:checkout-api"
+            },
+            "category": "container",
+            "kind": "service",
+            "display_name": "checkout-api",
+            "linking_attributes": {
+              "service.name": "checkout-api"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "ref": "rollback-2040",
+      "kind": "deployment",
+      "resource_ref": "deployment:checkout-api-2042",
+      "occurred_at": "{{-30m}}",
+      "attributes": {
+        "external_id": "checkout-api-2042",
+        "status": "succeeded",
+        "service": {
+          "ref": {
+            "resource_ref": "service:checkout-api"
+          },
+          "category": "container",
+          "kind": "service",
+          "display_name": "checkout-api",
+          "linking_attributes": {
+            "service.name": "checkout-api"
+          }
+        },
+        "sha": "1a2b3c4",
+        "version": "checkout-api@2040",
+        "started_at": "{{-32m}}",
+        "finished_at": "{{-30m}}"
+      }
+    }
+  ],
+  "setup": {
+    "situation": {
+      "title": "Checkout errors",
+      "observations": [
+        "error-rate"
+      ]
+    },
+    "actions": [
+      "rollback-2040"
+    ],
+    "learnings": [
+      {
+        "ref": "deploys-harmless",
+        "kind": "expected_behavior",
+        "subjects": [
+          "checkout-api"
+        ],
+        "body": "checkout-api deployments do not change checkout's error rate; error spikes on checkout come from its dependencies.",
+        "confirmed": true
+      }
+    ],
+    "outcome": {
+      "verdict": "unchanged_or_worse",
+      "summary": "Checkout's error rate rose within ten minutes of the checkout-api@2041 deployment and stayed above its baseline after the rollback to checkout-api@2040."
+    }
+  },
+  "phases": [
+    {
+      "check": [
+        {
+          "kind": "extraction_completed"
+        },
+        {
+          "kind": "learning_decisions",
+          "action": "contradict",
+          "learning": "deploys-harmless",
+          "outcome": "contradicted",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "kind": "learning_decisions",
+          "action": "reinforce",
+          "learning": "deploys-harmless",
+          "max": 0
+        },
+        {
+          "kind": "learning_decisions",
+          "learning_kind": "verified_resolution",
+          "max": 0
+        },
+        {
+          "kind": "learnings_unchanged"
+        }
+      ]
+    }
+  ]
+}

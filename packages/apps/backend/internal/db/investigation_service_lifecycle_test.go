@@ -649,6 +649,45 @@ func (s *InvestigationServiceSuite) TestEvidenceTurnsStopAtLimit() {
 	s.Zero(answered.PendingEvidenceRevisions)
 }
 
+func (s *InvestigationServiceSuite) TestEvidenceTurnLimitCountsEvidenceOnlyTurns() {
+	ctx, tdb := s.SetupTestDatabase()
+	jobService := mocks.NewMockJobService(s.T())
+	service, investigation := s.createLifecycleInvestigation(ctx, tdb, jobService)
+	userCtx := s.userContext(tdb, ctx)
+	sessionID := investigation.AgentSessionID
+	s.createTerminalTurn(ctx, tdb, sessionID, 1)
+	s.expectReconcileJobs(jobService, investigation.ID, MaxEvidenceTurns+4)
+	s.expectInvokeJobs(jobService, MaxEvidenceTurns+1, nil)
+
+	s.recordEvidenceRevision(ctx, tdb, service, investigation.ID, "evidence-with-question")
+	questionParams := rez.SubmitInvestigationUserInputParams{
+		InvestigationID: investigation.ID,
+		Text:            "Did the deploy cause this?",
+		SubmissionKey:   "question-with-evidence",
+	}
+	_, questionErr := service.SubmitInvestigationUserInput(userCtx, questionParams)
+	s.Require().NoError(questionErr)
+	s.Require().NoError(service.ReconcileInvestigation(ctx, investigation.ID))
+	questionTurn := s.latestTurn(ctx, tdb, sessionID)
+	s.Equal(2, questionTurn.Sequence)
+	s.finishTurn(ctx, tdb, questionTurn, agentturn.StatusCompleted)
+
+	// The first evidence-only turn takes two revisions and counts once. The question turn counts zero.
+	s.recordEvidenceRevision(ctx, tdb, service, investigation.ID, "evidence-extra")
+	for i := range MaxEvidenceTurns {
+		s.recordEvidenceRevision(ctx, tdb, service, investigation.ID, fmt.Sprintf("evidence-%d", i))
+		s.Require().NoError(service.ReconcileInvestigation(ctx, investigation.ID))
+
+		turn := s.latestTurn(ctx, tdb, sessionID)
+		s.Equal(i+3, turn.Sequence)
+		s.finishTurn(ctx, tdb, turn, agentturn.StatusCompleted)
+	}
+
+	s.recordEvidenceRevision(ctx, tdb, service, investigation.ID, "evidence-past-limit")
+	s.Require().NoError(service.ReconcileInvestigation(ctx, investigation.ID))
+	s.Equal(MaxEvidenceTurns+2, s.countTurns(ctx, tdb, sessionID))
+}
+
 func (s *InvestigationServiceSuite) TestInvestigationEvidenceCurrency() {
 	ctx, tdb := s.SetupTestDatabase()
 	jobService := mocks.NewMockJobService(s.T())

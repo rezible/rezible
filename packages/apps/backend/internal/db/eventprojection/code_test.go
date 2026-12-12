@@ -4,60 +4,124 @@ import (
 	"time"
 
 	rez "github.com/rezible/rezible"
+	"github.com/rezible/rezible/ent"
+	cprop "github.com/rezible/rezible/ent/changeproposal"
+	cprev "github.com/rezible/rezible/ent/changeproposalrevision"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
+	"github.com/rezible/rezible/ent/schema/schematypes"
 	"github.com/rezible/rezible/pkg/projections"
 )
 
 func (s *ProjectionServiceSuite) TestCodeChangeProjection() {
 	ctx, tdb := s.SetupTestDatabase()
 	service := s.projectionService(tdb)
-	mergedAt := time.Date(2026, 10, 7, 13, 50, 0, 0, time.UTC)
+	openedAt := time.Date(2026, 10, 7, 13, 0, 0, 0, time.UTC)
 	impacted := projections.EntityObservation{
 		Ref:      rez.ProviderResourceRef{Provider: "test", ProviderNamespace: "projection-tests", ResourceRef: "service:checkout"},
 		Category: kne.CategoryContainer, Kind: "service", DisplayName: "Checkout",
 		Description: "Original description", Properties: map[string]any{"criticality": "high"},
 	}
 	topology := projections.SystemComponentEventAttributes{Category: impacted.Category, Kind: impacted.Kind, DisplayName: impacted.DisplayName, Description: impacted.Description, Properties: impacted.Properties}
-	topologyEvent := s.createNormalizedEvent(ctx, tdb, projections.KindSystemComponent, impacted.Ref.ResourceRef, mergedAt.Add(-time.Hour), topology)
+	topologyEvent := s.createNormalizedEvent(ctx, tdb, projections.KindSystemComponent, impacted.Ref.ResourceRef, openedAt.Add(-time.Hour), topology)
 	_, topologyErr := runProjection(ctx, service, topologyEvent)
 	s.Require().NoError(topologyErr)
 	impacted.Description = "Untrusted change description"
 	impacted.Properties = map[string]any{"criticality": "low"}
 	repository := githubRepositoryObservation("42", "Acme/Checkout", "acme/checkout")
-	attributes := projections.CodeChangeEventAttributes{
-		Repository: repository, DisplayName: "Raise checkout timeout",
-		// The repository takes priority when the same alias appears in both roles.
-		ImpactedEntities: []projections.EntityObservation{impacted, repository},
-		Merge: &projections.CodeChangeMerge{
-			MergedAt: mergedAt, MergeCommitSha: "abc123", BaseRef: "main", IntoDefaultBranch: true, Number: 7,
-		},
+
+	state := projections.CodeChangeProposal{
+		Kind: projections.ProposalKindPullRequest, State: projections.ProposalStateOpen, Number: 7,
+		Title: "Raise checkout timeout", Author: "octocat", BaseRef: "main", BaseSha: "base1", HeadRef: "timeout",
+		HeadSha: "head1", IntoDefaultBranch: true, URL: "https://github.test/acme/checkout/pull/7",
+		ChangedFiles: schematypes.ChangedFilesSummary{Files: []schematypes.ChangedFile{{Path: "api/timeout.go", Status: schematypes.ChangedFileModified}}, TotalFiles: 1},
 	}
-	event := s.createNormalizedEvent(ctx, tdb, projections.KindCodeChange, "change:42:pr:7", mergedAt.Add(time.Minute), attributes)
-	for range 2 {
+	project := func(at time.Time, state projections.CodeChangeProposal, impactedEntities ...projections.EntityObservation) *ent.NormalizedEvent {
+		attributes := projections.CodeChangeEventAttributes{
+			Repository: repository, DisplayName: state.Title, ImpactedEntities: impactedEntities, Proposal: &state,
+		}
+		event := s.createNormalizedEvent(ctx, tdb, projections.KindCodeChange, "change:42:pr:7", at, attributes)
 		_, projectErr := runProjection(ctx, service, event)
 		s.Require().NoError(projectErr)
+		return event
 	}
-	point, pointErr := tdb.Client(ctx).ChangePoint.Query().Only(ctx)
-	s.Require().NoError(pointErr)
-	s.Equal(event.ID, point.LatestEventID)
-	s.True(mergedAt.Equal(point.OccurredAt))
+	proposal := func() *ent.ChangeProposal {
+		row, queryErr := tdb.Client(ctx).ChangeProposal.Query().Only(ctx)
+		s.Require().NoError(queryErr)
+		return row
+	}
+	revisions := func() []*ent.ChangeProposalRevision {
+		rows, queryErr := tdb.Client(ctx).ChangeProposalRevision.Query().
+			Order(cprev.ByRecordedAt()).
+			All(ctx)
+		s.Require().NoError(queryErr)
+		return rows
+	}
+
+	// The repository takes priority when the same alias appears in both roles.
+	opened := project(openedAt, state, impacted, repository)
+	_, reprojectErr := runProjection(ctx, service, opened)
+	s.Require().NoError(reprojectErr)
+	s.Equal(opened.ID, proposal().LatestEventID)
+	s.Equal(cprop.StateOpen, proposal().State)
+	s.Nil(proposal().MergeCommitSha)
+	s.Require().Len(revisions(), 1, "projecting an event again records its revision once")
+	cited := tdb.Client(ctx).KnowledgeEvidence.GetX(ctx, revisions()[0].RepositoryEvidenceID)
+	s.Equal(projections.AssertionChangeRepository, cited.Assertion, "the revision cites its event's repository evidence")
+	s.Equal(opened.ID, cited.EventID)
+	s.Equal(state.ChangedFiles, revisions()[0].ChangedFilesSummary)
 	services := s.entitiesOfKind(ctx, tdb, kne.CategoryContainer, "service")
 	s.Require().Len(services, 1)
 	s.Equal("Original description", services[0].State.Description)
 	s.Equal(map[string]any{"criticality": "high"}, services[0].State.Properties)
 	repositories := s.entitiesOfKind(ctx, tdb, kne.CategoryCode, "repository")
 	s.Require().Len(repositories, 1)
+	s.Equal(repositories[0].ID, proposal().RepoEntityID)
 	s.assertInvolvement(ctx, tdb, projections.AssertionChangeRepository, repositories[0].ID, 1)
 	s.assertInvolvement(ctx, tdb, projections.AssertionChangeImpacted, services[0].ID, 1)
 
-	attributes.Merge = nil
-	attributes.ImpactedEntities = nil
-	push := s.createNormalizedEvent(ctx, tdb, projections.KindCodeChange, "change:42:push:abc", mergedAt.Add(2*time.Minute), attributes)
-	_, pushErr := runProjection(ctx, service, push)
+	// A force-push changes the head and the files; the first revision keeps its evidence.
+	pushed := state
+	pushed.HeadSha = "head2"
+	project(openedAt.Add(time.Minute), pushed)
+	// Editing the base branch keeps the head.
+	rebased := pushed
+	rebased.BaseRef, rebased.BaseSha, rebased.IntoDefaultBranch = "release", "base2", false
+	project(openedAt.Add(2*time.Minute), rebased)
+	recorded := revisions()
+	s.Require().Len(recorded, 3)
+	s.Equal(cited.ID, recorded[0].RepositoryEvidenceID, "an earlier revision keeps its evidence")
+	s.NotEqual(cited.ID, recorded[1].RepositoryEvidenceID, "a later revision cites its own event's evidence")
+	s.Equal([2]string{"base2", "head2"}, [2]string{recorded[2].BaseSha, recorded[2].HeadSha})
+	s.Equal("release", proposal().BaseRef)
+
+	// A state fetched earlier but projected later is not the proposal's state.
+	closed := rebased
+	closed.State = projections.ProposalStateClosed
+	project(openedAt.Add(time.Minute+time.Second), closed)
+	s.Equal(cprop.StateOpen, proposal().State, "an out-of-order state does not replace a later one")
+	s.Len(revisions(), 3, "its revision was already recorded")
+
+	// Reopened, then merged.
+	merged := rebased
+	merged.State, merged.MergeCommitSha = projections.ProposalStateMerged, "abc123"
+	mergedAt := openedAt.Add(4 * time.Minute)
+	merged.MergedAt = &mergedAt
+	project(openedAt.Add(3*time.Minute), closed)
+	s.Equal(cprop.StateClosed, proposal().State)
+	mergedEvent := project(openedAt.Add(5*time.Minute), merged)
+	s.Equal(mergedEvent.ID, proposal().LatestEventID)
+	s.Equal(cprop.StateMerged, proposal().State)
+	s.Equal("abc123", *proposal().MergeCommitSha)
+	s.True(mergedAt.Equal(*proposal().MergedAt))
+	s.Equal(&state.URL, proposal().ExternalURL)
+	s.Len(revisions(), 3)
+
+	push := projections.CodeChangeEventAttributes{Repository: repository, DisplayName: "refs/heads/main"}
+	pushEvent := s.createNormalizedEvent(ctx, tdb, projections.KindCodeChange, "change:42:push:abc", openedAt.Add(6*time.Minute), push)
+	_, pushErr := runProjection(ctx, service, pushEvent)
 	s.Require().NoError(pushErr)
-	points, countErr := tdb.Client(ctx).ChangePoint.Query().Count(ctx)
-	s.Require().NoError(countErr)
-	s.Equal(1, points, "a push creates no change point")
+	s.Equal(1, tdb.Client(ctx).ChangeProposal.Query().CountX(ctx), "a push records no proposal")
+	s.Zero(tdb.Client(ctx).ChangePoint.Query().CountX(ctx), "code changes record no change point")
 	entities, entityErr := tdb.Client(ctx).KnowledgeEntity.Query().Count(ctx)
 	s.Require().NoError(entityErr)
 	s.Equal(2, entities, "changes create only involved entities")

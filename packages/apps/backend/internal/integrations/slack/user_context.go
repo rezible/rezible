@@ -23,10 +23,10 @@ const UnknownUserText = "Rezible hasn't seen your Slack account yet. It is picke
 // ErrChatUserNotFound when there is none.
 func LookupUserContext(ctx context.Context, users rez.UserService, chatID string) (context.Context, error) {
 	usr, getErr := users.Get(ctx, user.ChatID(chatID))
-	if ent.IsNotFound(getErr) {
-		return nil, fmt.Errorf("%w: %s", ErrChatUserNotFound, chatID)
-	}
 	if getErr != nil {
+		if ent.IsNotFound(getErr) {
+			return nil, fmt.Errorf("%w: %s", ErrChatUserNotFound, chatID)
+		}
 		return nil, fmt.Errorf("lookup user by chat id: %w", getErr)
 	}
 	sess := &ent.UserAuthSession{

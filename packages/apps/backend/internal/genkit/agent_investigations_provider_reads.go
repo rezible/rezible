@@ -202,16 +202,24 @@ func (i *investigationInvocation) renderDeploymentLine(deployment rez.ServiceDep
 	if deployment.PreviousDeployedAt != nil {
 		fields = append(fields, "previous_deployed_at="+deployment.PreviousDeployedAt.UTC().Format(time.RFC3339Nano))
 	}
+	if deployment.LinkageCoverage != nil {
+		fields = append(fields, "merged_change_coverage="+string(*deployment.LinkageCoverage))
+	}
 	return strings.Join(fields, " ")
 }
 
 func (i *investigationInvocation) renderMergedChangeLine(change rez.LinkedMergedChange) string {
+	proposal := change.Proposal
+	mergedAt := ""
+	if proposal.MergedAt != nil {
+		mergedAt = proposal.MergedAt.UTC().Format(time.RFC3339Nano)
+	}
 	fields := []string{
-		"merged_change " + i.formatRef(change.Change.Involvement.EvidenceID),
-		"number=" + strconv.Itoa(change.Number),
-		fmt.Sprintf("title=%q", limitedAnalysisDescription(change.Title)),
-		"author=" + change.Author,
-		"merged_at=" + change.MergedAt.UTC().Format(time.RFC3339Nano),
+		"merged_change " + i.formatRef(change.RepositoryEvidenceID),
+		"number=" + strconv.Itoa(proposal.Number),
+		fmt.Sprintf("title=%q", limitedAnalysisDescription(proposal.Title)),
+		"author=" + proposal.Author,
+		"merged_at=" + mergedAt,
 		"link=" + string(change.Link),
 	}
 	return strings.Join(fields, " ")
@@ -761,10 +769,10 @@ func (i *investigationInvocation) startProviderRead(ctx context.Context, toolNam
 	if encodeErr != nil {
 		return nil, fmt.Errorf("encode provider read input: %w", encodeErr)
 	}
-	params := rez.StartAgentProviderReadParams{
+	params := rez.StartProviderReadParams{
 		AgentTurnID:     i.turnID,
 		ToolName:        toolName,
-		SubjectEntityID: entityID,
+		SubjectEntityID: &entityID,
 		IntegrationID:   integrationID,
 		Input:           encodedInput,
 	}
@@ -780,7 +788,7 @@ func (i *investigationInvocation) finishProviderRead(ctx context.Context, run *p
 	if recordErr != nil {
 		return fmt.Errorf("encode provider read record: %w", recordErr)
 	}
-	params := rez.FinishAgentProviderReadParams{ID: run.id, Read: encodedRecord}
+	params := rez.FinishProviderReadParams{ID: run.id, Read: encodedRecord}
 	if finishErr := i.providerReads.FinishProviderRead(ctx, params); finishErr != nil {
 		return fmt.Errorf("record provider read: %w", finishErr)
 	}
@@ -793,7 +801,7 @@ func (i *investigationInvocation) failProviderRead(ctx context.Context, run *pro
 	if ctx.Err() != nil {
 		return fmt.Errorf("provider read: %w", readErr)
 	}
-	params := rez.FinishAgentProviderReadParams{ID: run.id, Error: readErr.Error()}
+	params := rez.FinishProviderReadParams{ID: run.id, Error: readErr.Error()}
 	if record != nil {
 		encodedRecord, recordErr := json.Marshal(record)
 		if recordErr != nil {

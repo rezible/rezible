@@ -134,8 +134,10 @@ func (h *oncallShiftsHandler) GetOncallShiftHandover(ctx context.Context, reques
 	var resp oapi.GetOncallShiftHandoverResponse
 
 	handover, handoverErr := h.shifts.GetHandoverForShift(ctx, request.Id)
-	if handoverErr != nil && !ent.IsNotFound(handoverErr) {
-		return nil, oapi.Error(ctx, "failed to get handover", handoverErr)
+	if handoverErr != nil {
+		if !ent.IsNotFound(handoverErr) {
+			return nil, oapi.Error(ctx, "failed to get handover", handoverErr)
+		}
 	}
 	resp.Body.Data = oapi.OncallShiftHandoverFromEnt(handover)
 

@@ -112,6 +112,11 @@ func Version(v int) predicate.SystemAnalysisEntry {
 	return predicate.SystemAnalysisEntry(sql.FieldEQ(FieldVersion, v))
 }
 
+// ChangePointID applies equality check predicate on the "change_point_id" field. It's identical to ChangePointIDEQ.
+func ChangePointID(v uuid.UUID) predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldEQ(FieldChangePointID, v))
+}
+
 // TenantIDEQ applies the EQ predicate on the "tenant_id" field.
 func TenantIDEQ(v int) predicate.SystemAnalysisEntry {
 	return predicate.SystemAnalysisEntry(sql.FieldEQ(FieldTenantID, v))
@@ -637,6 +642,126 @@ func PropertiesNotNil() predicate.SystemAnalysisEntry {
 	return predicate.SystemAnalysisEntry(sql.FieldNotNull(FieldProperties))
 }
 
+// ActionKindEQ applies the EQ predicate on the "action_kind" field.
+func ActionKindEQ(v ActionKind) predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldEQ(FieldActionKind, v))
+}
+
+// ActionKindNEQ applies the NEQ predicate on the "action_kind" field.
+func ActionKindNEQ(v ActionKind) predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldNEQ(FieldActionKind, v))
+}
+
+// ActionKindIn applies the In predicate on the "action_kind" field.
+func ActionKindIn(vs ...ActionKind) predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldIn(FieldActionKind, vs...))
+}
+
+// ActionKindNotIn applies the NotIn predicate on the "action_kind" field.
+func ActionKindNotIn(vs ...ActionKind) predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldNotIn(FieldActionKind, vs...))
+}
+
+// ActionKindIsNil applies the IsNil predicate on the "action_kind" field.
+func ActionKindIsNil() predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldIsNull(FieldActionKind))
+}
+
+// ActionKindNotNil applies the NotNil predicate on the "action_kind" field.
+func ActionKindNotNil() predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldNotNull(FieldActionKind))
+}
+
+// ActionOriginEQ applies the EQ predicate on the "action_origin" field.
+func ActionOriginEQ(v ActionOrigin) predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldEQ(FieldActionOrigin, v))
+}
+
+// ActionOriginNEQ applies the NEQ predicate on the "action_origin" field.
+func ActionOriginNEQ(v ActionOrigin) predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldNEQ(FieldActionOrigin, v))
+}
+
+// ActionOriginIn applies the In predicate on the "action_origin" field.
+func ActionOriginIn(vs ...ActionOrigin) predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldIn(FieldActionOrigin, vs...))
+}
+
+// ActionOriginNotIn applies the NotIn predicate on the "action_origin" field.
+func ActionOriginNotIn(vs ...ActionOrigin) predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldNotIn(FieldActionOrigin, vs...))
+}
+
+// ActionOriginIsNil applies the IsNil predicate on the "action_origin" field.
+func ActionOriginIsNil() predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldIsNull(FieldActionOrigin))
+}
+
+// ActionOriginNotNil applies the NotNil predicate on the "action_origin" field.
+func ActionOriginNotNil() predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldNotNull(FieldActionOrigin))
+}
+
+// RemedialIntentEQ applies the EQ predicate on the "remedial_intent" field.
+func RemedialIntentEQ(v RemedialIntent) predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldEQ(FieldRemedialIntent, v))
+}
+
+// RemedialIntentNEQ applies the NEQ predicate on the "remedial_intent" field.
+func RemedialIntentNEQ(v RemedialIntent) predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldNEQ(FieldRemedialIntent, v))
+}
+
+// RemedialIntentIn applies the In predicate on the "remedial_intent" field.
+func RemedialIntentIn(vs ...RemedialIntent) predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldIn(FieldRemedialIntent, vs...))
+}
+
+// RemedialIntentNotIn applies the NotIn predicate on the "remedial_intent" field.
+func RemedialIntentNotIn(vs ...RemedialIntent) predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldNotIn(FieldRemedialIntent, vs...))
+}
+
+// RemedialIntentIsNil applies the IsNil predicate on the "remedial_intent" field.
+func RemedialIntentIsNil() predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldIsNull(FieldRemedialIntent))
+}
+
+// RemedialIntentNotNil applies the NotNil predicate on the "remedial_intent" field.
+func RemedialIntentNotNil() predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldNotNull(FieldRemedialIntent))
+}
+
+// ChangePointIDEQ applies the EQ predicate on the "change_point_id" field.
+func ChangePointIDEQ(v uuid.UUID) predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldEQ(FieldChangePointID, v))
+}
+
+// ChangePointIDNEQ applies the NEQ predicate on the "change_point_id" field.
+func ChangePointIDNEQ(v uuid.UUID) predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldNEQ(FieldChangePointID, v))
+}
+
+// ChangePointIDIn applies the In predicate on the "change_point_id" field.
+func ChangePointIDIn(vs ...uuid.UUID) predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldIn(FieldChangePointID, vs...))
+}
+
+// ChangePointIDNotIn applies the NotIn predicate on the "change_point_id" field.
+func ChangePointIDNotIn(vs ...uuid.UUID) predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldNotIn(FieldChangePointID, vs...))
+}
+
+// ChangePointIDIsNil applies the IsNil predicate on the "change_point_id" field.
+func ChangePointIDIsNil() predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldIsNull(FieldChangePointID))
+}
+
+// ChangePointIDNotNil applies the NotNil predicate on the "change_point_id" field.
+func ChangePointIDNotNil() predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(sql.FieldNotNull(FieldChangePointID))
+}
+
 // HasTenant applies the HasEdge predicate on the "tenant" edge.
 func HasTenant() predicate.SystemAnalysisEntry {
 	return predicate.SystemAnalysisEntry(func(s *sql.Selector) {
@@ -803,6 +928,35 @@ func HasReviewsWith(preds ...predicate.Review) predicate.SystemAnalysisEntry {
 		schemaConfig := internal.SchemaConfigFromContext(s.Context())
 		step.To.Schema = schemaConfig.Review
 		step.Edge.Schema = schemaConfig.Review
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasChangePoint applies the HasEdge predicate on the "change_point" edge.
+func HasChangePoint() predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, ChangePointTable, ChangePointColumn),
+		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.ChangePoint
+		step.Edge.Schema = schemaConfig.SystemAnalysisEntry
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasChangePointWith applies the HasEdge predicate on the "change_point" edge with a given conditions (other predicates).
+func HasChangePointWith(preds ...predicate.ChangePoint) predicate.SystemAnalysisEntry {
+	return predicate.SystemAnalysisEntry(func(s *sql.Selector) {
+		step := newChangePointStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.ChangePoint
+		step.Edge.Schema = schemaConfig.SystemAnalysisEntry
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
 				p(s)

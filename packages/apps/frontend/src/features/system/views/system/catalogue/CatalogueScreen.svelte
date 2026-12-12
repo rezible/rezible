@@ -60,11 +60,6 @@
 				<Label for="show-rejected" class="text-xs">Show rejected</Label>
 			</div>
 		</div>
-		{#if !controller.canConfirm}
-			<p class="text-xs text-muted-foreground">
-				Only admins can confirm a match, because confirming merges them and can't be undone.
-			</p>
-		{/if}
 
 		<LoadingQueryWrapper query={controller.pendingQuery} isEmpty={(proposals) => proposals.length === 0}>
 			{#snippet empty()}
@@ -105,7 +100,7 @@
 		<div class="flex flex-wrap items-end justify-between gap-2">
 			<Tabs.List aria-label="Catalogue">
 				<Tabs.Trigger value="services">Services</Tabs.Trigger>
-				<Tabs.Trigger value="repositories">Repositories</Tabs.Trigger>
+				<Tabs.Trigger value="withdrawn">Withdrawn</Tabs.Trigger>
 			</Tabs.List>
 			<div class="grid w-full max-w-xs gap-1">
 				<Label for="catalogue-search" class="text-xs text-muted-foreground">Filter by name</Label>
@@ -130,10 +125,12 @@
 								</Button>
 							{/snippet}
 						</EmptyState>
+					{:else if controller.showsWithdrawn}
+						<EmptyState message={controller.emptyEntitiesMessage} />
 					{:else}
 						<EmptyState
 							message={controller.emptyEntitiesMessage}
-							detail="Services and repositories come from connected integrations."
+							detail="Services come from connected integrations."
 						>
 							{#snippet actions()}
 								<IntegrationsLink />

@@ -907,6 +907,16 @@ func PeakInputTokensLTE(v int) predicate.AgentTurn {
 	return predicate.AgentTurn(sql.FieldLTE(FieldPeakInputTokens, v))
 }
 
+// OfferedToolsIsNil applies the IsNil predicate on the "offered_tools" field.
+func OfferedToolsIsNil() predicate.AgentTurn {
+	return predicate.AgentTurn(sql.FieldIsNull(FieldOfferedTools))
+}
+
+// OfferedToolsNotNil applies the NotNil predicate on the "offered_tools" field.
+func OfferedToolsNotNil() predicate.AgentTurn {
+	return predicate.AgentTurn(sql.FieldNotNull(FieldOfferedTools))
+}
+
 // HasTenant applies the HasEdge predicate on the "tenant" edge.
 func HasTenant() predicate.AgentTurn {
 	return predicate.AgentTurn(func(s *sql.Selector) {
@@ -1060,19 +1070,19 @@ func HasProviderReads() predicate.AgentTurn {
 			sqlgraph.Edge(sqlgraph.O2M, false, ProviderReadsTable, ProviderReadsColumn),
 		)
 		schemaConfig := internal.SchemaConfigFromContext(s.Context())
-		step.To.Schema = schemaConfig.AgentProviderRead
-		step.Edge.Schema = schemaConfig.AgentProviderRead
+		step.To.Schema = schemaConfig.ProviderRead
+		step.Edge.Schema = schemaConfig.ProviderRead
 		sqlgraph.HasNeighbors(s, step)
 	})
 }
 
 // HasProviderReadsWith applies the HasEdge predicate on the "provider_reads" edge with a given conditions (other predicates).
-func HasProviderReadsWith(preds ...predicate.AgentProviderRead) predicate.AgentTurn {
+func HasProviderReadsWith(preds ...predicate.ProviderRead) predicate.AgentTurn {
 	return predicate.AgentTurn(func(s *sql.Selector) {
 		step := newProviderReadsStep()
 		schemaConfig := internal.SchemaConfigFromContext(s.Context())
-		step.To.Schema = schemaConfig.AgentProviderRead
-		step.Edge.Schema = schemaConfig.AgentProviderRead
+		step.To.Schema = schemaConfig.ProviderRead
+		step.Edge.Schema = schemaConfig.ProviderRead
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
 				p(s)

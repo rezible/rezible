@@ -48,7 +48,7 @@ func (s *SituationsHandlerSuite) TestGetSituationByReference() {
 	s.Require().NoError(situationsErr)
 
 	api := newUserAPI(s.T(), identity.Session)
-	huma.Register(api, oapi.GetSituation, newSituationsHandler(nil, situations, nil, nil).GetSituation)
+	huma.Register(api, oapi.GetSituation, newSituationsHandler(nil, situations, nil, nil, nil).GetSituation)
 
 	for _, key := range []string{"SIT-2", "sit-2", "2"} {
 		response := api.Get("/situations/" + key)
@@ -76,7 +76,7 @@ func TestRaiseSituationErrorMapping(t *testing.T) {
 			service := mocks.NewMockSituationService(t)
 			service.EXPECT().RaiseSituation(ctx, id, rez.RaiseSituationParams{StartInvestigation: true}).
 				Return(nil, fmt.Errorf("raise: %w", tc.serviceErr))
-			handler := newSituationsHandler(nil, service, nil, nil)
+			handler := newSituationsHandler(nil, service, nil, nil, nil)
 			response, raiseErr := handler.RaiseSituation(ctx, &oapi.RaiseSituationRequest{Id: id})
 			require.Nil(t, response)
 			var statusErr huma.StatusError
@@ -104,7 +104,7 @@ func TestListSituationsMutedQuery(t *testing.T) {
 					return &ent.ListResult[rez.ListedSituation]{}, nil
 				})
 			_, api := humatest.New(t)
-			huma.Register(api, oapi.ListSituations, newSituationsHandler(nil, service, nil, nil).ListSituations)
+			huma.Register(api, oapi.ListSituations, newSituationsHandler(nil, service, nil, nil, nil).ListSituations)
 
 			response := api.Get("/situations" + tc.query)
 			require.Equal(t, http.StatusOK, response.Code, response.Body.String())
@@ -114,7 +114,7 @@ func TestListSituationsMutedQuery(t *testing.T) {
 	t.Run("invalid", func(t *testing.T) {
 		service := mocks.NewMockSituationService(t)
 		_, api := humatest.New(t)
-		huma.Register(api, oapi.ListSituations, newSituationsHandler(nil, service, nil, nil).ListSituations)
+		huma.Register(api, oapi.ListSituations, newSituationsHandler(nil, service, nil, nil, nil).ListSituations)
 
 		response := api.Get("/situations?muted=sometimes")
 		require.Equal(t, http.StatusUnprocessableEntity, response.Code, response.Body.String())

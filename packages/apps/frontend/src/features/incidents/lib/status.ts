@@ -66,7 +66,6 @@ export function retrospectiveStatus(
 					outcome,
 					reviews: [],
 					documentId: "",
-					systemAnalysisId: "",
 					reportSections: [],
 				}
 			: undefined

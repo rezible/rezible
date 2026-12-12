@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,7 +22,12 @@ var ErrWorkflowInvalidOutput = errors.New("workflow output does not match its sc
 // ErrNoModel is returned by a workflow or agent turn when no model is configured for it.
 var ErrNoModel = errors.New("no model is configured: set ai.models.default or enable a provider under ai.providers")
 
-type AiPromptWorkflowDefinition[I rez.ValidatingInput, O any] struct {
+// AiWorkflow runs a workflow from its input to its output.
+type AiWorkflow[I, O any] interface {
+	Run(context.Context, I) (O, error)
+}
+
+type AiPromptWorkflowDefinition[I rez.AiInput, O any] struct {
 	Name         string
 	Description  string
 	SystemPrompt string
@@ -38,7 +44,7 @@ type (
 		ShouldReply bool `json:"should_reply"`
 	}
 
-	AiClassifyAgentThreadResponseWorkflow = rez.AiWorkflow[ClassifyAgentThreadResponseInput, ClassifyAgentThreadResponseOutput]
+	AiClassifyAgentThreadResponseWorkflow = AiWorkflow[ClassifyAgentThreadResponseInput, ClassifyAgentThreadResponseOutput]
 )
 
 func (i ClassifyAgentThreadResponseInput) Validate() error {
@@ -94,7 +100,7 @@ type (
 		Explanation string                             `json:"explanation"`
 	}
 
-	JudgeSituationCandidateWorkflow = rez.AiWorkflow[SituationJudgeInput, SituationJudgeOutput]
+	JudgeSituationCandidateWorkflow = AiWorkflow[SituationJudgeInput, SituationJudgeOutput]
 )
 
 func (i SituationJudgeInput) Validate() error {

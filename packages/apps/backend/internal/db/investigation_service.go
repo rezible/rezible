@@ -34,10 +34,19 @@ type InvestigationService struct {
 	jobs     rez.JobService
 	msgs     rez.MessageQueue
 	analyses rez.SystemAnalysisService
+
+	citations *citationValidator
 }
 
 func NewInvestigationService(database rez.Database, agents rez.AiAgentSessionService, jobService rez.JobService, msgs rez.MessageQueue, analyses rez.SystemAnalysisService) *InvestigationService {
-	return &InvestigationService{db: database, agents: agents, jobs: jobService, msgs: msgs, analyses: analyses}
+	return &InvestigationService{
+		db:        database,
+		agents:    agents,
+		jobs:      jobService,
+		msgs:      msgs,
+		analyses:  analyses,
+		citations: newCitationValidator(database),
+	}
 }
 
 func (s *InvestigationService) MessageHandlers() []rez.MessageEventHandler {
@@ -175,15 +184,19 @@ func (s *InvestigationService) ReadInvestigationDetail(ctx context.Context, invI
 			Order(at.BySequence(sql.OrderDesc()), at.ByID(sql.OrderDesc()))
 
 		latestTurn, latestErr := queryTurns.Clone().First(ctx)
-		if latestErr != nil && !ent.IsNotFound(latestErr) {
-			return nil, fmt.Errorf("load latest investigation turn: %w", latestErr)
+		if latestErr != nil {
+			if !ent.IsNotFound(latestErr) {
+				return nil, fmt.Errorf("load latest investigation turn: %w", latestErr)
+			}
 		}
 
 		queryActiveTurn := queryTurns.Clone().
 			Where(at.StatusIn(at.StatusQueued, at.StatusRunning))
 		activeTurn, activeErr := queryActiveTurn.First(ctx)
-		if activeErr != nil && !ent.IsNotFound(activeErr) {
-			return nil, fmt.Errorf("load active investigation turn: %w", activeErr)
+		if activeErr != nil {
+			if !ent.IsNotFound(activeErr) {
+				return nil, fmt.Errorf("load active investigation turn: %w", activeErr)
+			}
 		}
 
 		queryPendingInputs := curr.QueryUserInputs().
@@ -214,10 +227,12 @@ func (s *InvestigationService) ReadInvestigationDetail(ctx context.Context, invI
 			Where(inver.HasAgentTurnWith(at.StatusEQ(at.StatusCompleted))).
 			Order(inver.ByCreatedAt(sql.OrderDesc()), inver.ByID(sql.OrderDesc()))
 		reflectedRevision, reflectedErr := queryReflectedRevision.First(ctx)
-		if reflectedErr == nil {
+		if reflectedErr != nil {
+			if !ent.IsNotFound(reflectedErr) {
+				return nil, fmt.Errorf("load newest reflected investigation evidence revision: %w", reflectedErr)
+			}
+		} else {
 			evidenceCurrentAsOf = reflectedRevision.CreatedAt
-		} else if !ent.IsNotFound(reflectedErr) {
-			return nil, fmt.Errorf("load newest reflected investigation evidence revision: %w", reflectedErr)
 		}
 
 		detail := &rez.InvestigationDetail{
@@ -315,16 +330,12 @@ func (s *InvestigationService) SubmitInvestigationUserInput(ctx context.Context,
 			invui.Key(submissionKey),
 		)
 		existing, queryErr := existingQuery.Only(ctx)
-		if queryErr == nil {
-			if existing.Text != text || existing.UserID != userID {
-				return uuid.Nil, fmt.Errorf("%w: submission key was already used for different content", errs.ErrConflict)
+		if queryErr != nil {
+			if !ent.IsNotFound(queryErr) {
+				return uuid.Nil, fmt.Errorf("lookup investigation user input submission: %w", queryErr)
 			}
-			inputID = existing.ID
-		} else if !ent.IsNotFound(queryErr) {
-			return uuid.Nil, fmt.Errorf("lookup investigation user input submission: %w", queryErr)
-		} else {
 			// The question's turn is requested later, so a question that could not start one is refused here.
-			if budgetErr := s.agents.CheckAgentTokenBudget(ctx); budgetErr != nil {
+			if budgetErr := s.agents.CheckAgentTokenBudget(ctx, rezai.InvestigationAgent.Name); budgetErr != nil {
 				return uuid.Nil, budgetErr
 			}
 			createInput := tx.InvestigationUserInput.Create().
@@ -337,6 +348,11 @@ func (s *InvestigationService) SubmitInvestigationUserInput(ctx context.Context,
 				return uuid.Nil, fmt.Errorf("save investigation user input: %w", saveErr)
 			}
 			inputID = created.ID
+		} else {
+			if existing.Text != text || existing.UserID != userID {
+				return uuid.Nil, fmt.Errorf("%w: submission key was already used for different content", errs.ErrConflict)
+			}
+			inputID = existing.ID
 		}
 
 		if requestErr := s.requestReconcile(ctx, params.InvestigationID); requestErr != nil {
@@ -377,13 +393,15 @@ func (s *InvestigationService) RecordInvestigationEvidenceRevision(ctx context.C
 			inver.Key(key),
 		)
 		existing, queryErr := existingQuery.Only(ctx)
-		if queryErr == nil {
+		if queryErr != nil {
+			if !ent.IsNotFound(queryErr) {
+				return nil, fmt.Errorf("lookup investigation evidence revision: %w", queryErr)
+			}
+		} else {
 			if existing.Explanation != explanation {
 				return nil, fmt.Errorf("%w: evidence revision key was already used for a different explanation", errs.ErrConflict)
 			}
 			return existing, nil
-		} else if !ent.IsNotFound(queryErr) {
-			return nil, fmt.Errorf("lookup investigation evidence revision: %w", queryErr)
 		}
 		createRevision := tx.InvestigationEvidenceRevision.Create().
 			SetInvestigationID(params.InvestigationID).
@@ -461,8 +479,10 @@ func (s *InvestigationService) reconcile(ctx context.Context, investigationID uu
 			Where(invui.InvestigationID(investigationID), invui.AgentTurnIDIsNil()).
 			Order(invui.ByCreatedAt(sql.OrderAsc()), invui.ByID(sql.OrderAsc()))
 		userInput, userInputErr := userInputQuery.First(ctx)
-		if userInputErr != nil && !ent.IsNotFound(userInputErr) {
-			return fmt.Errorf("select next investigation user input: %w", userInputErr)
+		if userInputErr != nil {
+			if !ent.IsNotFound(userInputErr) {
+				return fmt.Errorf("select next investigation user input: %w", userInputErr)
+			}
 		}
 		hasUserInput := userInputErr == nil
 
@@ -568,20 +588,26 @@ func (s *InvestigationService) turnMessage(userInput *ent.InvestigationUserInput
 
 // countEvidenceTurns counts the investigation's turns that took evidence revisions and no question.
 func (s *InvestigationService) countEvidenceTurns(ctx context.Context, investigationID uuid.UUID) (int, error) {
-	client := s.db.Client(ctx)
-	queryQuestionTurns := client.InvestigationUserInput.Query().
-		Where(invui.InvestigationID(investigationID), invui.AgentTurnIDNotNil()).
-		Select(invui.FieldAgentTurnID)
-	var questionTurnIDs []uuid.UUID
-	if scanErr := queryQuestionTurns.Scan(ctx, &questionTurnIDs); scanErr != nil {
-		return 0, fmt.Errorf("list investigation question turns: %w", scanErr)
+	// Ent's predicates cannot match another entity's rows by a shared turn without an edge, so this is a NOT
+	// EXISTS subquery on the investigation's questions. The subquery bypasses privacy rules, so it matches the
+	// tenant too.
+	withoutQuestion := func(sel *sql.Selector) {
+		builder := sql.Dialect(sel.Dialect())
+		questions := builder.Table(invui.Table)
+		turnQuestions := builder.Select(questions.C(invui.FieldID)).
+			From(questions).
+			Where(sql.And(
+				sql.ColumnsEQ(questions.C(invui.FieldTenantID), sel.C(inver.FieldTenantID)),
+				sql.ColumnsEQ(questions.C(invui.FieldInvestigationID), sel.C(inver.FieldInvestigationID)),
+				sql.ColumnsEQ(questions.C(invui.FieldAgentTurnID), sel.C(inver.FieldAgentTurnID)),
+			))
+		sel.Where(sql.NotExists(turnQuestions))
 	}
-
-	queryEvidenceTurns := client.InvestigationEvidenceRevision.Query().
+	queryEvidenceTurns := s.db.Client(ctx).InvestigationEvidenceRevision.Query().
 		Where(
 			inver.InvestigationID(investigationID),
 			inver.AgentTurnIDNotNil(),
-			inver.AgentTurnIDNotIn(questionTurnIDs...),
+			withoutQuestion,
 		).
 		Unique(true).
 		Select(inver.FieldAgentTurnID)

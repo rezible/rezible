@@ -29,9 +29,9 @@ func (i *Integration) RetrieveInstallationTargetOptions(ctx context.Context, t *
 	if t == nil || t.AccessToken == "" {
 		return nil, fmt.Errorf("missing access token")
 	}
-	installations, err := i.listUserInstallations(ctx, t.AccessToken)
-	if err != nil {
-		return nil, fmt.Errorf("list github installations: %w", err)
+	installations, listErr := i.listUserInstallations(ctx, t.AccessToken)
+	if listErr != nil {
+		return nil, fmt.Errorf("list github installations: %w", listErr)
 	}
 	return i.makeInstallationTargetOptions(installations)
 }
@@ -42,9 +42,9 @@ func (i *Integration) listUserInstallations(ctx context.Context, accessToken str
 	opts := &gh.ListOptions{PerPage: 100}
 	for page := 1; ; page++ {
 		opts.Page = page
-		installations, resp, err := client.Apps.ListUserInstallations(ctx, opts)
-		if err != nil {
-			return nil, fmt.Errorf("list user installations page %d: %w", page, err)
+		installations, resp, listErr := client.Apps.ListUserInstallations(ctx, opts)
+		if listErr != nil {
+			return nil, fmt.Errorf("list user installations page %d: %w", page, listErr)
 		}
 		all = append(all, installations...)
 		if resp.NextPage == 0 {

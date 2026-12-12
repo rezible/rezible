@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/rezible/rezible/ent/agentaccesstoken"
 	"github.com/rezible/rezible/ent/agentartifact"
 	"github.com/rezible/rezible/ent/agentmessage"
-	"github.com/rezible/rezible/ent/agentproviderread"
 	"github.com/rezible/rezible/ent/agentsession"
 	"github.com/rezible/rezible/ent/agentsessionbinding"
 	"github.com/rezible/rezible/ent/agentturn"
@@ -20,8 +20,13 @@ import (
 	"github.com/rezible/rezible/ent/alertinstance"
 	"github.com/rezible/rezible/ent/alertinstanceevent"
 	"github.com/rezible/rezible/ent/alertmetrics"
+	"github.com/rezible/rezible/ent/autowatchdefinition"
+	"github.com/rezible/rezible/ent/changelink"
 	"github.com/rezible/rezible/ent/changepoint"
 	"github.com/rezible/rezible/ent/changepointinvolvement"
+	"github.com/rezible/rezible/ent/changeproposal"
+	"github.com/rezible/rezible/ent/changeproposalrevision"
+	"github.com/rezible/rezible/ent/deploymentchangedetails"
 	"github.com/rezible/rezible/ent/discussioncomment"
 	"github.com/rezible/rezible/ent/discussionthread"
 	"github.com/rezible/rezible/ent/document"
@@ -30,7 +35,9 @@ import (
 	"github.com/rezible/rezible/ent/environmentalias"
 	"github.com/rezible/rezible/ent/environmentsegment"
 	"github.com/rezible/rezible/ent/eventannotation"
+	"github.com/rezible/rezible/ent/humanreport"
 	"github.com/rezible/rezible/ent/incident"
+	"github.com/rezible/rezible/ent/incidentchange"
 	"github.com/rezible/rezible/ent/incidentdebrief"
 	"github.com/rezible/rezible/ent/incidentdebriefmessage"
 	"github.com/rezible/rezible/ent/incidentdebriefquestion"
@@ -67,6 +74,8 @@ import (
 	"github.com/rezible/rezible/ent/knowledgeproposaldecision"
 	"github.com/rezible/rezible/ent/knowledgerelationship"
 	"github.com/rezible/rezible/ent/knowledgesubjectalias"
+	"github.com/rezible/rezible/ent/learningcontradiction"
+	"github.com/rezible/rezible/ent/learningextractionrun"
 	"github.com/rezible/rezible/ent/meetingschedule"
 	"github.com/rezible/rezible/ent/meetingsession"
 	"github.com/rezible/rezible/ent/normalizedevent"
@@ -83,11 +92,17 @@ import (
 	"github.com/rezible/rezible/ent/oncallshift"
 	"github.com/rezible/rezible/ent/oncallshifthandover"
 	"github.com/rezible/rezible/ent/oncallshiftmetrics"
+	"github.com/rezible/rezible/ent/operationallearning"
+	"github.com/rezible/rezible/ent/operationallearningevidence"
+	"github.com/rezible/rezible/ent/operationallearningsubject"
 	"github.com/rezible/rezible/ent/organization"
 	"github.com/rezible/rezible/ent/organizationpreferences"
+	"github.com/rezible/rezible/ent/outcomeverification"
 	"github.com/rezible/rezible/ent/playbook"
+	"github.com/rezible/rezible/ent/providerread"
 	"github.com/rezible/rezible/ent/retrospective"
 	"github.com/rezible/rezible/ent/review"
+	"github.com/rezible/rezible/ent/reviewitem"
 	"github.com/rezible/rezible/ent/schema"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	"github.com/rezible/rezible/ent/sequencecounter"
@@ -113,6 +128,9 @@ import (
 	"github.com/rezible/rezible/ent/user"
 	"github.com/rezible/rezible/ent/userauthsession"
 	"github.com/rezible/rezible/ent/videoconference"
+	"github.com/rezible/rezible/ent/watch"
+	"github.com/rezible/rezible/ent/watchcheckresult"
+	"github.com/rezible/rezible/ent/watchfinding"
 
 	"entgo.io/ent"
 	"entgo.io/ent/privacy"
@@ -123,6 +141,44 @@ import (
 // (default values, validators, hooks and policies) and stitches it
 // to their package variables.
 func init() {
+	agentaccesstokenMixin := schema.AgentAccessToken{}.Mixin()
+	agentaccesstoken.Policy = privacy.NewPolicies(agentaccesstokenMixin[1], agentaccesstokenMixin[2], schema.AgentAccessToken{})
+	agentaccesstoken.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := agentaccesstoken.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	agentaccesstokenMixinFields0 := agentaccesstokenMixin[0].Fields()
+	_ = agentaccesstokenMixinFields0
+	agentaccesstokenMixinFields3 := agentaccesstokenMixin[3].Fields()
+	_ = agentaccesstokenMixinFields3
+	agentaccesstokenFields := schema.AgentAccessToken{}.Fields()
+	_ = agentaccesstokenFields
+	// agentaccesstokenDescCreatedAt is the schema descriptor for created_at field.
+	agentaccesstokenDescCreatedAt := agentaccesstokenMixinFields3[0].Descriptor()
+	// agentaccesstoken.DefaultCreatedAt holds the default value on creation for the created_at field.
+	agentaccesstoken.DefaultCreatedAt = agentaccesstokenDescCreatedAt.Default.(func() time.Time)
+	// agentaccesstokenDescUpdatedAt is the schema descriptor for updated_at field.
+	agentaccesstokenDescUpdatedAt := agentaccesstokenMixinFields3[1].Descriptor()
+	// agentaccesstoken.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	agentaccesstoken.DefaultUpdatedAt = agentaccesstokenDescUpdatedAt.Default.(func() time.Time)
+	// agentaccesstoken.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	agentaccesstoken.UpdateDefaultUpdatedAt = agentaccesstokenDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// agentaccesstokenDescName is the schema descriptor for name field.
+	agentaccesstokenDescName := agentaccesstokenFields[1].Descriptor()
+	// agentaccesstoken.NameValidator is a validator for the "name" field. It is called by the builders before save.
+	agentaccesstoken.NameValidator = agentaccesstokenDescName.Validators[0].(func(string) error)
+	// agentaccesstokenDescTokenHash is the schema descriptor for token_hash field.
+	agentaccesstokenDescTokenHash := agentaccesstokenFields[2].Descriptor()
+	// agentaccesstoken.TokenHashValidator is a validator for the "token_hash" field. It is called by the builders before save.
+	agentaccesstoken.TokenHashValidator = agentaccesstokenDescTokenHash.Validators[0].(func(string) error)
+	// agentaccesstokenDescID is the schema descriptor for id field.
+	agentaccesstokenDescID := agentaccesstokenMixinFields0[0].Descriptor()
+	// agentaccesstoken.DefaultID holds the default value on creation for the id field.
+	agentaccesstoken.DefaultID = agentaccesstokenDescID.Default.(func() uuid.UUID)
 	agentartifactMixin := schema.AgentArtifact{}.Mixin()
 	agentartifact.Policy = privacy.NewPolicies(agentartifactMixin[1], agentartifactMixin[2], schema.AgentArtifact{})
 	agentartifact.Hooks[0] = func(next ent.Mutator) ent.Mutator {
@@ -203,40 +259,6 @@ func init() {
 	agentmessageDescID := agentmessageMixinFields0[0].Descriptor()
 	// agentmessage.DefaultID holds the default value on creation for the id field.
 	agentmessage.DefaultID = agentmessageDescID.Default.(func() uuid.UUID)
-	agentproviderreadMixin := schema.AgentProviderRead{}.Mixin()
-	agentproviderread.Policy = privacy.NewPolicies(agentproviderreadMixin[1], agentproviderreadMixin[2], schema.AgentProviderRead{})
-	agentproviderread.Hooks[0] = func(next ent.Mutator) ent.Mutator {
-		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
-			if err := agentproviderread.Policy.EvalMutation(ctx, m); err != nil {
-				return nil, err
-			}
-			return next.Mutate(ctx, m)
-		})
-	}
-	agentproviderreadMixinFields0 := agentproviderreadMixin[0].Fields()
-	_ = agentproviderreadMixinFields0
-	agentproviderreadMixinFields3 := agentproviderreadMixin[3].Fields()
-	_ = agentproviderreadMixinFields3
-	agentproviderreadFields := schema.AgentProviderRead{}.Fields()
-	_ = agentproviderreadFields
-	// agentproviderreadDescCreatedAt is the schema descriptor for created_at field.
-	agentproviderreadDescCreatedAt := agentproviderreadMixinFields3[0].Descriptor()
-	// agentproviderread.DefaultCreatedAt holds the default value on creation for the created_at field.
-	agentproviderread.DefaultCreatedAt = agentproviderreadDescCreatedAt.Default.(func() time.Time)
-	// agentproviderreadDescUpdatedAt is the schema descriptor for updated_at field.
-	agentproviderreadDescUpdatedAt := agentproviderreadMixinFields3[1].Descriptor()
-	// agentproviderread.DefaultUpdatedAt holds the default value on creation for the updated_at field.
-	agentproviderread.DefaultUpdatedAt = agentproviderreadDescUpdatedAt.Default.(func() time.Time)
-	// agentproviderread.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
-	agentproviderread.UpdateDefaultUpdatedAt = agentproviderreadDescUpdatedAt.UpdateDefault.(func() time.Time)
-	// agentproviderreadDescToolName is the schema descriptor for tool_name field.
-	agentproviderreadDescToolName := agentproviderreadFields[2].Descriptor()
-	// agentproviderread.ToolNameValidator is a validator for the "tool_name" field. It is called by the builders before save.
-	agentproviderread.ToolNameValidator = agentproviderreadDescToolName.Validators[0].(func(string) error)
-	// agentproviderreadDescID is the schema descriptor for id field.
-	agentproviderreadDescID := agentproviderreadMixinFields0[0].Descriptor()
-	// agentproviderread.DefaultID holds the default value on creation for the id field.
-	agentproviderread.DefaultID = agentproviderreadDescID.Default.(func() uuid.UUID)
 	agentsessionMixin := schema.AgentSession{}.Mixin()
 	agentsession.Policy = privacy.NewPolicies(agentsessionMixin[1], agentsessionMixin[2], schema.AgentSession{})
 	agentsession.Hooks[0] = func(next ent.Mutator) ent.Mutator {
@@ -503,6 +525,64 @@ func init() {
 			return next.Mutate(ctx, m)
 		})
 	}
+	autowatchdefinitionMixin := schema.AutoWatchDefinition{}.Mixin()
+	autowatchdefinition.Policy = privacy.NewPolicies(autowatchdefinitionMixin[1], autowatchdefinitionMixin[2], schema.AutoWatchDefinition{})
+	autowatchdefinition.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := autowatchdefinition.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	autowatchdefinitionMixinFields0 := autowatchdefinitionMixin[0].Fields()
+	_ = autowatchdefinitionMixinFields0
+	autowatchdefinitionMixinFields3 := autowatchdefinitionMixin[3].Fields()
+	_ = autowatchdefinitionMixinFields3
+	autowatchdefinitionFields := schema.AutoWatchDefinition{}.Fields()
+	_ = autowatchdefinitionFields
+	// autowatchdefinitionDescCreatedAt is the schema descriptor for created_at field.
+	autowatchdefinitionDescCreatedAt := autowatchdefinitionMixinFields3[0].Descriptor()
+	// autowatchdefinition.DefaultCreatedAt holds the default value on creation for the created_at field.
+	autowatchdefinition.DefaultCreatedAt = autowatchdefinitionDescCreatedAt.Default.(func() time.Time)
+	// autowatchdefinitionDescUpdatedAt is the schema descriptor for updated_at field.
+	autowatchdefinitionDescUpdatedAt := autowatchdefinitionMixinFields3[1].Descriptor()
+	// autowatchdefinition.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	autowatchdefinition.DefaultUpdatedAt = autowatchdefinitionDescUpdatedAt.Default.(func() time.Time)
+	// autowatchdefinition.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	autowatchdefinition.UpdateDefaultUpdatedAt = autowatchdefinitionDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// autowatchdefinitionDescTitle is the schema descriptor for title field.
+	autowatchdefinitionDescTitle := autowatchdefinitionFields[2].Descriptor()
+	// autowatchdefinition.TitleValidator is a validator for the "title" field. It is called by the builders before save.
+	autowatchdefinition.TitleValidator = autowatchdefinitionDescTitle.Validators[0].(func(string) error)
+	// autowatchdefinitionDescCheckRevision is the schema descriptor for check_revision field.
+	autowatchdefinitionDescCheckRevision := autowatchdefinitionFields[6].Descriptor()
+	// autowatchdefinition.DefaultCheckRevision holds the default value on creation for the check_revision field.
+	autowatchdefinition.DefaultCheckRevision = autowatchdefinitionDescCheckRevision.Default.(int)
+	// autowatchdefinition.CheckRevisionValidator is a validator for the "check_revision" field. It is called by the builders before save.
+	autowatchdefinition.CheckRevisionValidator = autowatchdefinitionDescCheckRevision.Validators[0].(func(int) error)
+	// autowatchdefinitionDescID is the schema descriptor for id field.
+	autowatchdefinitionDescID := autowatchdefinitionMixinFields0[0].Descriptor()
+	// autowatchdefinition.DefaultID holds the default value on creation for the id field.
+	autowatchdefinition.DefaultID = autowatchdefinitionDescID.Default.(func() uuid.UUID)
+	changelinkMixin := schema.ChangeLink{}.Mixin()
+	changelink.Policy = privacy.NewPolicies(changelinkMixin[1], changelinkMixin[2], schema.ChangeLink{})
+	changelink.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := changelink.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	changelinkMixinFields0 := changelinkMixin[0].Fields()
+	_ = changelinkMixinFields0
+	changelinkFields := schema.ChangeLink{}.Fields()
+	_ = changelinkFields
+	// changelinkDescID is the schema descriptor for id field.
+	changelinkDescID := changelinkMixinFields0[0].Descriptor()
+	// changelink.DefaultID holds the default value on creation for the id field.
+	changelink.DefaultID = changelinkDescID.Default.(func() uuid.UUID)
 	changepointMixin := schema.ChangePoint{}.Mixin()
 	changepoint.Policy = privacy.NewPolicies(changepointMixin[1], changepointMixin[2], schema.ChangePoint{})
 	changepoint.Hooks[0] = func(next ent.Mutator) ent.Mutator {
@@ -569,6 +649,106 @@ func init() {
 	changepointinvolvementDescID := changepointinvolvementMixinFields0[0].Descriptor()
 	// changepointinvolvement.DefaultID holds the default value on creation for the id field.
 	changepointinvolvement.DefaultID = changepointinvolvementDescID.Default.(func() uuid.UUID)
+	changeproposalMixin := schema.ChangeProposal{}.Mixin()
+	changeproposal.Policy = privacy.NewPolicies(changeproposalMixin[1], changeproposalMixin[2], schema.ChangeProposal{})
+	changeproposal.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := changeproposal.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	changeproposalMixinFields0 := changeproposalMixin[0].Fields()
+	_ = changeproposalMixinFields0
+	changeproposalMixinFields3 := changeproposalMixin[3].Fields()
+	_ = changeproposalMixinFields3
+	changeproposalMixinFields4 := changeproposalMixin[4].Fields()
+	_ = changeproposalMixinFields4
+	changeproposalFields := schema.ChangeProposal{}.Fields()
+	_ = changeproposalFields
+	// changeproposalDescCreatedAt is the schema descriptor for created_at field.
+	changeproposalDescCreatedAt := changeproposalMixinFields3[0].Descriptor()
+	// changeproposal.DefaultCreatedAt holds the default value on creation for the created_at field.
+	changeproposal.DefaultCreatedAt = changeproposalDescCreatedAt.Default.(func() time.Time)
+	// changeproposalDescUpdatedAt is the schema descriptor for updated_at field.
+	changeproposalDescUpdatedAt := changeproposalMixinFields3[1].Descriptor()
+	// changeproposal.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	changeproposal.DefaultUpdatedAt = changeproposalDescUpdatedAt.Default.(func() time.Time)
+	// changeproposal.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	changeproposal.UpdateDefaultUpdatedAt = changeproposalDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// changeproposalDescProvider is the schema descriptor for provider field.
+	changeproposalDescProvider := changeproposalMixinFields4[0].Descriptor()
+	// changeproposal.ProviderValidator is a validator for the "provider" field. It is called by the builders before save.
+	changeproposal.ProviderValidator = changeproposalDescProvider.Validators[0].(func(string) error)
+	// changeproposalDescProviderResourceRef is the schema descriptor for provider_resource_ref field.
+	changeproposalDescProviderResourceRef := changeproposalMixinFields4[2].Descriptor()
+	// changeproposal.ProviderResourceRefValidator is a validator for the "provider_resource_ref" field. It is called by the builders before save.
+	changeproposal.ProviderResourceRefValidator = changeproposalDescProviderResourceRef.Validators[0].(func(string) error)
+	// changeproposalDescIsDraft is the schema descriptor for is_draft field.
+	changeproposalDescIsDraft := changeproposalFields[4].Descriptor()
+	// changeproposal.DefaultIsDraft holds the default value on creation for the is_draft field.
+	changeproposal.DefaultIsDraft = changeproposalDescIsDraft.Default.(bool)
+	// changeproposalDescIntoDefaultBranch is the schema descriptor for into_default_branch field.
+	changeproposalDescIntoDefaultBranch := changeproposalFields[13].Descriptor()
+	// changeproposal.DefaultIntoDefaultBranch holds the default value on creation for the into_default_branch field.
+	changeproposal.DefaultIntoDefaultBranch = changeproposalDescIntoDefaultBranch.Default.(bool)
+	// changeproposalDescID is the schema descriptor for id field.
+	changeproposalDescID := changeproposalMixinFields0[0].Descriptor()
+	// changeproposal.DefaultID holds the default value on creation for the id field.
+	changeproposal.DefaultID = changeproposalDescID.Default.(func() uuid.UUID)
+	changeproposalrevisionMixin := schema.ChangeProposalRevision{}.Mixin()
+	changeproposalrevision.Policy = privacy.NewPolicies(changeproposalrevisionMixin[1], changeproposalrevisionMixin[2], schema.ChangeProposalRevision{})
+	changeproposalrevision.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := changeproposalrevision.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	changeproposalrevisionMixinFields0 := changeproposalrevisionMixin[0].Fields()
+	_ = changeproposalrevisionMixinFields0
+	changeproposalrevisionFields := schema.ChangeProposalRevision{}.Fields()
+	_ = changeproposalrevisionFields
+	// changeproposalrevisionDescID is the schema descriptor for id field.
+	changeproposalrevisionDescID := changeproposalrevisionMixinFields0[0].Descriptor()
+	// changeproposalrevision.DefaultID holds the default value on creation for the id field.
+	changeproposalrevision.DefaultID = changeproposalrevisionDescID.Default.(func() uuid.UUID)
+	deploymentchangedetailsMixin := schema.DeploymentChangeDetails{}.Mixin()
+	deploymentchangedetails.Policy = privacy.NewPolicies(deploymentchangedetailsMixin[1], deploymentchangedetailsMixin[2], schema.DeploymentChangeDetails{})
+	deploymentchangedetails.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := deploymentchangedetails.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	deploymentchangedetailsMixinFields0 := deploymentchangedetailsMixin[0].Fields()
+	_ = deploymentchangedetailsMixinFields0
+	deploymentchangedetailsMixinFields3 := deploymentchangedetailsMixin[3].Fields()
+	_ = deploymentchangedetailsMixinFields3
+	deploymentchangedetailsFields := schema.DeploymentChangeDetails{}.Fields()
+	_ = deploymentchangedetailsFields
+	// deploymentchangedetailsDescCreatedAt is the schema descriptor for created_at field.
+	deploymentchangedetailsDescCreatedAt := deploymentchangedetailsMixinFields3[0].Descriptor()
+	// deploymentchangedetails.DefaultCreatedAt holds the default value on creation for the created_at field.
+	deploymentchangedetails.DefaultCreatedAt = deploymentchangedetailsDescCreatedAt.Default.(func() time.Time)
+	// deploymentchangedetailsDescUpdatedAt is the schema descriptor for updated_at field.
+	deploymentchangedetailsDescUpdatedAt := deploymentchangedetailsMixinFields3[1].Descriptor()
+	// deploymentchangedetails.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	deploymentchangedetails.DefaultUpdatedAt = deploymentchangedetailsDescUpdatedAt.Default.(func() time.Time)
+	// deploymentchangedetails.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	deploymentchangedetails.UpdateDefaultUpdatedAt = deploymentchangedetailsDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// deploymentchangedetailsDescStartedAtFromReceipt is the schema descriptor for started_at_from_receipt field.
+	deploymentchangedetailsDescStartedAtFromReceipt := deploymentchangedetailsFields[3].Descriptor()
+	// deploymentchangedetails.DefaultStartedAtFromReceipt holds the default value on creation for the started_at_from_receipt field.
+	deploymentchangedetails.DefaultStartedAtFromReceipt = deploymentchangedetailsDescStartedAtFromReceipt.Default.(bool)
+	// deploymentchangedetailsDescID is the schema descriptor for id field.
+	deploymentchangedetailsDescID := deploymentchangedetailsMixinFields0[0].Descriptor()
+	// deploymentchangedetails.DefaultID holds the default value on creation for the id field.
+	deploymentchangedetails.DefaultID = deploymentchangedetailsDescID.Default.(func() uuid.UUID)
 	discussioncommentMixin := schema.DiscussionComment{}.Mixin()
 	discussioncomment.Policy = privacy.NewPolicies(discussioncommentMixin[1], discussioncommentMixin[2], schema.DiscussionComment{})
 	discussioncomment.Hooks[0] = func(next ent.Mutator) ent.Mutator {
@@ -831,6 +1011,40 @@ func init() {
 	eventannotationDescID := eventannotationMixinFields0[0].Descriptor()
 	// eventannotation.DefaultID holds the default value on creation for the id field.
 	eventannotation.DefaultID = eventannotationDescID.Default.(func() uuid.UUID)
+	humanreportMixin := schema.HumanReport{}.Mixin()
+	humanreport.Policy = privacy.NewPolicies(humanreportMixin[1], humanreportMixin[2], schema.HumanReport{})
+	humanreport.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := humanreport.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	humanreportMixinFields0 := humanreportMixin[0].Fields()
+	_ = humanreportMixinFields0
+	humanreportMixinFields3 := humanreportMixin[3].Fields()
+	_ = humanreportMixinFields3
+	humanreportFields := schema.HumanReport{}.Fields()
+	_ = humanreportFields
+	// humanreportDescCreatedAt is the schema descriptor for created_at field.
+	humanreportDescCreatedAt := humanreportMixinFields3[0].Descriptor()
+	// humanreport.DefaultCreatedAt holds the default value on creation for the created_at field.
+	humanreport.DefaultCreatedAt = humanreportDescCreatedAt.Default.(func() time.Time)
+	// humanreportDescUpdatedAt is the schema descriptor for updated_at field.
+	humanreportDescUpdatedAt := humanreportMixinFields3[1].Descriptor()
+	// humanreport.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	humanreport.DefaultUpdatedAt = humanreportDescUpdatedAt.Default.(func() time.Time)
+	// humanreport.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	humanreport.UpdateDefaultUpdatedAt = humanreportDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// humanreportDescTitle is the schema descriptor for title field.
+	humanreportDescTitle := humanreportFields[2].Descriptor()
+	// humanreport.TitleValidator is a validator for the "title" field. It is called by the builders before save.
+	humanreport.TitleValidator = humanreportDescTitle.Validators[0].(func(string) error)
+	// humanreportDescID is the schema descriptor for id field.
+	humanreportDescID := humanreportMixinFields0[0].Descriptor()
+	// humanreport.DefaultID holds the default value on creation for the id field.
+	humanreport.DefaultID = humanreportDescID.Default.(func() uuid.UUID)
 	incidentMixin := schema.Incident{}.Mixin()
 	incident.Policy = privacy.NewPolicies(incidentMixin[1], incidentMixin[2], schema.Incident{})
 	incident.Hooks[0] = func(next ent.Mutator) ent.Mutator {
@@ -884,6 +1098,36 @@ func init() {
 	incidentDescID := incidentMixinFields0[0].Descriptor()
 	// incident.DefaultID holds the default value on creation for the id field.
 	incident.DefaultID = incidentDescID.Default.(func() uuid.UUID)
+	incidentchangeMixin := schema.IncidentChange{}.Mixin()
+	incidentchange.Policy = privacy.NewPolicies(incidentchangeMixin[1], incidentchangeMixin[2], schema.IncidentChange{})
+	incidentchange.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := incidentchange.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	incidentchangeMixinFields0 := incidentchangeMixin[0].Fields()
+	_ = incidentchangeMixinFields0
+	incidentchangeMixinFields3 := incidentchangeMixin[3].Fields()
+	_ = incidentchangeMixinFields3
+	incidentchangeFields := schema.IncidentChange{}.Fields()
+	_ = incidentchangeFields
+	// incidentchangeDescCreatedAt is the schema descriptor for created_at field.
+	incidentchangeDescCreatedAt := incidentchangeMixinFields3[0].Descriptor()
+	// incidentchange.DefaultCreatedAt holds the default value on creation for the created_at field.
+	incidentchange.DefaultCreatedAt = incidentchangeDescCreatedAt.Default.(func() time.Time)
+	// incidentchangeDescUpdatedAt is the schema descriptor for updated_at field.
+	incidentchangeDescUpdatedAt := incidentchangeMixinFields3[1].Descriptor()
+	// incidentchange.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	incidentchange.DefaultUpdatedAt = incidentchangeDescUpdatedAt.Default.(func() time.Time)
+	// incidentchange.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	incidentchange.UpdateDefaultUpdatedAt = incidentchangeDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// incidentchangeDescID is the schema descriptor for id field.
+	incidentchangeDescID := incidentchangeMixinFields0[0].Descriptor()
+	// incidentchange.DefaultID holds the default value on creation for the id field.
+	incidentchange.DefaultID = incidentchangeDescID.Default.(func() uuid.UUID)
 	incidentdebriefMixin := schema.IncidentDebrief{}.Mixin()
 	incidentdebrief.Policy = privacy.NewPolicies(incidentdebriefMixin[1], incidentdebriefMixin[2], schema.IncidentDebrief{})
 	incidentdebrief.Hooks[0] = func(next ent.Mutator) ent.Mutator {
@@ -1940,6 +2184,82 @@ func init() {
 	knowledgesubjectaliasDescID := knowledgesubjectaliasMixinFields0[0].Descriptor()
 	// knowledgesubjectalias.DefaultID holds the default value on creation for the id field.
 	knowledgesubjectalias.DefaultID = knowledgesubjectaliasDescID.Default.(func() uuid.UUID)
+	learningcontradictionMixin := schema.LearningContradiction{}.Mixin()
+	learningcontradiction.Policy = privacy.NewPolicies(learningcontradictionMixin[1], learningcontradictionMixin[2], schema.LearningContradiction{})
+	learningcontradiction.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := learningcontradiction.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	learningcontradictionMixinFields0 := learningcontradictionMixin[0].Fields()
+	_ = learningcontradictionMixinFields0
+	learningcontradictionMixinFields3 := learningcontradictionMixin[3].Fields()
+	_ = learningcontradictionMixinFields3
+	learningcontradictionFields := schema.LearningContradiction{}.Fields()
+	_ = learningcontradictionFields
+	// learningcontradictionDescCreatedAt is the schema descriptor for created_at field.
+	learningcontradictionDescCreatedAt := learningcontradictionMixinFields3[0].Descriptor()
+	// learningcontradiction.DefaultCreatedAt holds the default value on creation for the created_at field.
+	learningcontradiction.DefaultCreatedAt = learningcontradictionDescCreatedAt.Default.(func() time.Time)
+	// learningcontradictionDescRationale is the schema descriptor for rationale field.
+	learningcontradictionDescRationale := learningcontradictionFields[3].Descriptor()
+	// learningcontradiction.RationaleValidator is a validator for the "rationale" field. It is called by the builders before save.
+	learningcontradiction.RationaleValidator = learningcontradictionDescRationale.Validators[0].(func(string) error)
+	// learningcontradictionDescEvidenceRefs is the schema descriptor for evidence_refs field.
+	learningcontradictionDescEvidenceRefs := learningcontradictionFields[5].Descriptor()
+	// learningcontradiction.DefaultEvidenceRefs holds the default value on creation for the evidence_refs field.
+	learningcontradiction.DefaultEvidenceRefs = learningcontradictionDescEvidenceRefs.Default.([]uuid.UUID)
+	// learningcontradictionDescID is the schema descriptor for id field.
+	learningcontradictionDescID := learningcontradictionMixinFields0[0].Descriptor()
+	// learningcontradiction.DefaultID holds the default value on creation for the id field.
+	learningcontradiction.DefaultID = learningcontradictionDescID.Default.(func() uuid.UUID)
+	learningextractionrunMixin := schema.LearningExtractionRun{}.Mixin()
+	learningextractionrun.Policy = privacy.NewPolicies(learningextractionrunMixin[1], learningextractionrunMixin[2], schema.LearningExtractionRun{})
+	learningextractionrun.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := learningextractionrun.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	learningextractionrunMixinFields0 := learningextractionrunMixin[0].Fields()
+	_ = learningextractionrunMixinFields0
+	learningextractionrunMixinFields3 := learningextractionrunMixin[3].Fields()
+	_ = learningextractionrunMixinFields3
+	learningextractionrunFields := schema.LearningExtractionRun{}.Fields()
+	_ = learningextractionrunFields
+	// learningextractionrunDescCreatedAt is the schema descriptor for created_at field.
+	learningextractionrunDescCreatedAt := learningextractionrunMixinFields3[0].Descriptor()
+	// learningextractionrun.DefaultCreatedAt holds the default value on creation for the created_at field.
+	learningextractionrun.DefaultCreatedAt = learningextractionrunDescCreatedAt.Default.(func() time.Time)
+	// learningextractionrunDescUpdatedAt is the schema descriptor for updated_at field.
+	learningextractionrunDescUpdatedAt := learningextractionrunMixinFields3[1].Descriptor()
+	// learningextractionrun.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	learningextractionrun.DefaultUpdatedAt = learningextractionrunDescUpdatedAt.Default.(func() time.Time)
+	// learningextractionrun.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	learningextractionrun.UpdateDefaultUpdatedAt = learningextractionrunDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// learningextractionrunDescObservationKey is the schema descriptor for observation_key field.
+	learningextractionrunDescObservationKey := learningextractionrunFields[3].Descriptor()
+	// learningextractionrun.ObservationKeyValidator is a validator for the "observation_key" field. It is called by the builders before save.
+	learningextractionrun.ObservationKeyValidator = learningextractionrunDescObservationKey.Validators[0].(func(string) error)
+	// learningextractionrunDescAttempts is the schema descriptor for attempts field.
+	learningextractionrunDescAttempts := learningextractionrunFields[6].Descriptor()
+	// learningextractionrun.DefaultAttempts holds the default value on creation for the attempts field.
+	learningextractionrun.DefaultAttempts = learningextractionrunDescAttempts.Default.(int)
+	// learningextractionrun.AttemptsValidator is a validator for the "attempts" field. It is called by the builders before save.
+	learningextractionrun.AttemptsValidator = learningextractionrunDescAttempts.Validators[0].(func(int) error)
+	// learningextractionrunDescDecisionsJSON is the schema descriptor for decisions_json field.
+	learningextractionrunDescDecisionsJSON := learningextractionrunFields[9].Descriptor()
+	// learningextractionrun.DefaultDecisionsJSON holds the default value on creation for the decisions_json field.
+	learningextractionrun.DefaultDecisionsJSON = learningextractionrunDescDecisionsJSON.Default.([]schematypes.LearningExtractionDecision)
+	// learningextractionrunDescID is the schema descriptor for id field.
+	learningextractionrunDescID := learningextractionrunMixinFields0[0].Descriptor()
+	// learningextractionrun.DefaultID holds the default value on creation for the id field.
+	learningextractionrun.DefaultID = learningextractionrunDescID.Default.(func() uuid.UUID)
 	meetingscheduleMixin := schema.MeetingSchedule{}.Mixin()
 	meetingschedule.Policy = privacy.NewPolicies(meetingscheduleMixin[1], meetingscheduleMixin[2], schema.MeetingSchedule{})
 	meetingschedule.Hooks[0] = func(next ent.Mutator) ent.Mutator {
@@ -2096,7 +2416,7 @@ func init() {
 	observationscopeFields := schema.ObservationScope{}.Fields()
 	_ = observationscopeFields
 	// observationscopeDescRevision is the schema descriptor for revision field.
-	observationscopeDescRevision := observationscopeFields[1].Descriptor()
+	observationscopeDescRevision := observationscopeFields[3].Descriptor()
 	// observationscope.RevisionValidator is a validator for the "revision" field. It is called by the builders before save.
 	observationscope.RevisionValidator = observationscopeDescRevision.Validators[0].(func(int) error)
 	// observationscopeDescID is the schema descriptor for id field.
@@ -2317,6 +2637,100 @@ func init() {
 	oncallshiftmetricsDescID := oncallshiftmetricsMixinFields0[0].Descriptor()
 	// oncallshiftmetrics.DefaultID holds the default value on creation for the id field.
 	oncallshiftmetrics.DefaultID = oncallshiftmetricsDescID.Default.(func() uuid.UUID)
+	operationallearningMixin := schema.OperationalLearning{}.Mixin()
+	operationallearning.Policy = privacy.NewPolicies(operationallearningMixin[1], operationallearningMixin[2], schema.OperationalLearning{})
+	operationallearning.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := operationallearning.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	operationallearningMixinFields0 := operationallearningMixin[0].Fields()
+	_ = operationallearningMixinFields0
+	operationallearningMixinFields3 := operationallearningMixin[3].Fields()
+	_ = operationallearningMixinFields3
+	operationallearningFields := schema.OperationalLearning{}.Fields()
+	_ = operationallearningFields
+	// operationallearningDescCreatedAt is the schema descriptor for created_at field.
+	operationallearningDescCreatedAt := operationallearningMixinFields3[0].Descriptor()
+	// operationallearning.DefaultCreatedAt holds the default value on creation for the created_at field.
+	operationallearning.DefaultCreatedAt = operationallearningDescCreatedAt.Default.(func() time.Time)
+	// operationallearningDescUpdatedAt is the schema descriptor for updated_at field.
+	operationallearningDescUpdatedAt := operationallearningMixinFields3[1].Descriptor()
+	// operationallearning.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	operationallearning.DefaultUpdatedAt = operationallearningDescUpdatedAt.Default.(func() time.Time)
+	// operationallearning.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	operationallearning.UpdateDefaultUpdatedAt = operationallearningDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// operationallearningDescBody is the schema descriptor for body field.
+	operationallearningDescBody := operationallearningFields[2].Descriptor()
+	// operationallearning.BodyValidator is a validator for the "body" field. It is called by the builders before save.
+	operationallearning.BodyValidator = operationallearningDescBody.Validators[0].(func(string) error)
+	// operationallearningDescCorroborationCount is the schema descriptor for corroboration_count field.
+	operationallearningDescCorroborationCount := operationallearningFields[16].Descriptor()
+	// operationallearning.DefaultCorroborationCount holds the default value on creation for the corroboration_count field.
+	operationallearning.DefaultCorroborationCount = operationallearningDescCorroborationCount.Default.(int)
+	// operationallearning.CorroborationCountValidator is a validator for the "corroboration_count" field. It is called by the builders before save.
+	operationallearning.CorroborationCountValidator = operationallearningDescCorroborationCount.Validators[0].(func(int) error)
+	// operationallearningDescID is the schema descriptor for id field.
+	operationallearningDescID := operationallearningMixinFields0[0].Descriptor()
+	// operationallearning.DefaultID holds the default value on creation for the id field.
+	operationallearning.DefaultID = operationallearningDescID.Default.(func() uuid.UUID)
+	operationallearningevidenceMixin := schema.OperationalLearningEvidence{}.Mixin()
+	operationallearningevidence.Policy = privacy.NewPolicies(operationallearningevidenceMixin[1], operationallearningevidenceMixin[2], schema.OperationalLearningEvidence{})
+	operationallearningevidence.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := operationallearningevidence.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	operationallearningevidenceMixinFields0 := operationallearningevidenceMixin[0].Fields()
+	_ = operationallearningevidenceMixinFields0
+	operationallearningevidenceMixinFields3 := operationallearningevidenceMixin[3].Fields()
+	_ = operationallearningevidenceMixinFields3
+	operationallearningevidenceFields := schema.OperationalLearningEvidence{}.Fields()
+	_ = operationallearningevidenceFields
+	// operationallearningevidenceDescCreatedAt is the schema descriptor for created_at field.
+	operationallearningevidenceDescCreatedAt := operationallearningevidenceMixinFields3[0].Descriptor()
+	// operationallearningevidence.DefaultCreatedAt holds the default value on creation for the created_at field.
+	operationallearningevidence.DefaultCreatedAt = operationallearningevidenceDescCreatedAt.Default.(func() time.Time)
+	// operationallearningevidenceDescObservationKey is the schema descriptor for observation_key field.
+	operationallearningevidenceDescObservationKey := operationallearningevidenceFields[1].Descriptor()
+	// operationallearningevidence.ObservationKeyValidator is a validator for the "observation_key" field. It is called by the builders before save.
+	operationallearningevidence.ObservationKeyValidator = operationallearningevidenceDescObservationKey.Validators[0].(func(string) error)
+	// operationallearningevidenceDescCitedProviderReadIds is the schema descriptor for cited_provider_read_ids field.
+	operationallearningevidenceDescCitedProviderReadIds := operationallearningevidenceFields[9].Descriptor()
+	// operationallearningevidence.DefaultCitedProviderReadIds holds the default value on creation for the cited_provider_read_ids field.
+	operationallearningevidence.DefaultCitedProviderReadIds = operationallearningevidenceDescCitedProviderReadIds.Default.([]uuid.UUID)
+	// operationallearningevidenceDescCitedChangePointIds is the schema descriptor for cited_change_point_ids field.
+	operationallearningevidenceDescCitedChangePointIds := operationallearningevidenceFields[10].Descriptor()
+	// operationallearningevidence.DefaultCitedChangePointIds holds the default value on creation for the cited_change_point_ids field.
+	operationallearningevidence.DefaultCitedChangePointIds = operationallearningevidenceDescCitedChangePointIds.Default.([]uuid.UUID)
+	// operationallearningevidenceDescID is the schema descriptor for id field.
+	operationallearningevidenceDescID := operationallearningevidenceMixinFields0[0].Descriptor()
+	// operationallearningevidence.DefaultID holds the default value on creation for the id field.
+	operationallearningevidence.DefaultID = operationallearningevidenceDescID.Default.(func() uuid.UUID)
+	operationallearningsubjectMixin := schema.OperationalLearningSubject{}.Mixin()
+	operationallearningsubject.Policy = privacy.NewPolicies(operationallearningsubjectMixin[1], operationallearningsubjectMixin[2], schema.OperationalLearningSubject{})
+	operationallearningsubject.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := operationallearningsubject.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	operationallearningsubjectMixinFields0 := operationallearningsubjectMixin[0].Fields()
+	_ = operationallearningsubjectMixinFields0
+	operationallearningsubjectFields := schema.OperationalLearningSubject{}.Fields()
+	_ = operationallearningsubjectFields
+	// operationallearningsubjectDescID is the schema descriptor for id field.
+	operationallearningsubjectDescID := operationallearningsubjectMixinFields0[0].Descriptor()
+	// operationallearningsubject.DefaultID holds the default value on creation for the id field.
+	operationallearningsubject.DefaultID = operationallearningsubjectDescID.Default.(func() uuid.UUID)
 	organizationMixin := schema.Organization{}.Mixin()
 	organization.Policy = privacy.NewPolicies(organizationMixin[1], organizationMixin[2], schema.Organization{})
 	organization.Hooks[0] = func(next ent.Mutator) ent.Mutator {
@@ -2357,6 +2771,40 @@ func init() {
 	organizationpreferencesDescID := organizationpreferencesMixinFields0[0].Descriptor()
 	// organizationpreferences.DefaultID holds the default value on creation for the id field.
 	organizationpreferences.DefaultID = organizationpreferencesDescID.Default.(func() uuid.UUID)
+	outcomeverificationMixin := schema.OutcomeVerification{}.Mixin()
+	outcomeverification.Policy = privacy.NewPolicies(outcomeverificationMixin[1], outcomeverificationMixin[2], schema.OutcomeVerification{})
+	outcomeverification.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := outcomeverification.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	outcomeverificationMixinFields0 := outcomeverificationMixin[0].Fields()
+	_ = outcomeverificationMixinFields0
+	outcomeverificationMixinFields3 := outcomeverificationMixin[3].Fields()
+	_ = outcomeverificationMixinFields3
+	outcomeverificationFields := schema.OutcomeVerification{}.Fields()
+	_ = outcomeverificationFields
+	// outcomeverificationDescCreatedAt is the schema descriptor for created_at field.
+	outcomeverificationDescCreatedAt := outcomeverificationMixinFields3[0].Descriptor()
+	// outcomeverification.DefaultCreatedAt holds the default value on creation for the created_at field.
+	outcomeverification.DefaultCreatedAt = outcomeverificationDescCreatedAt.Default.(func() time.Time)
+	// outcomeverificationDescUpdatedAt is the schema descriptor for updated_at field.
+	outcomeverificationDescUpdatedAt := outcomeverificationMixinFields3[1].Descriptor()
+	// outcomeverification.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	outcomeverification.DefaultUpdatedAt = outcomeverificationDescUpdatedAt.Default.(func() time.Time)
+	// outcomeverification.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	outcomeverification.UpdateDefaultUpdatedAt = outcomeverificationDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// outcomeverificationDescObservationKey is the schema descriptor for observation_key field.
+	outcomeverificationDescObservationKey := outcomeverificationFields[2].Descriptor()
+	// outcomeverification.ObservationKeyValidator is a validator for the "observation_key" field. It is called by the builders before save.
+	outcomeverification.ObservationKeyValidator = outcomeverificationDescObservationKey.Validators[0].(func(string) error)
+	// outcomeverificationDescID is the schema descriptor for id field.
+	outcomeverificationDescID := outcomeverificationMixinFields0[0].Descriptor()
+	// outcomeverification.DefaultID holds the default value on creation for the id field.
+	outcomeverification.DefaultID = outcomeverificationDescID.Default.(func() uuid.UUID)
 	playbookMixin := schema.Playbook{}.Mixin()
 	playbook.Policy = privacy.NewPolicies(playbookMixin[1], playbookMixin[2], schema.Playbook{})
 	playbook.Hooks[0] = func(next ent.Mutator) ent.Mutator {
@@ -2375,6 +2823,40 @@ func init() {
 	playbookDescID := playbookMixinFields0[0].Descriptor()
 	// playbook.DefaultID holds the default value on creation for the id field.
 	playbook.DefaultID = playbookDescID.Default.(func() uuid.UUID)
+	providerreadMixin := schema.ProviderRead{}.Mixin()
+	providerread.Policy = privacy.NewPolicies(providerreadMixin[1], providerreadMixin[2], schema.ProviderRead{})
+	providerread.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := providerread.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	providerreadMixinFields0 := providerreadMixin[0].Fields()
+	_ = providerreadMixinFields0
+	providerreadMixinFields3 := providerreadMixin[3].Fields()
+	_ = providerreadMixinFields3
+	providerreadFields := schema.ProviderRead{}.Fields()
+	_ = providerreadFields
+	// providerreadDescCreatedAt is the schema descriptor for created_at field.
+	providerreadDescCreatedAt := providerreadMixinFields3[0].Descriptor()
+	// providerread.DefaultCreatedAt holds the default value on creation for the created_at field.
+	providerread.DefaultCreatedAt = providerreadDescCreatedAt.Default.(func() time.Time)
+	// providerreadDescUpdatedAt is the schema descriptor for updated_at field.
+	providerreadDescUpdatedAt := providerreadMixinFields3[1].Descriptor()
+	// providerread.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	providerread.DefaultUpdatedAt = providerreadDescUpdatedAt.Default.(func() time.Time)
+	// providerread.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	providerread.UpdateDefaultUpdatedAt = providerreadDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// providerreadDescToolName is the schema descriptor for tool_name field.
+	providerreadDescToolName := providerreadFields[2].Descriptor()
+	// providerread.ToolNameValidator is a validator for the "tool_name" field. It is called by the builders before save.
+	providerread.ToolNameValidator = providerreadDescToolName.Validators[0].(func(string) error)
+	// providerreadDescID is the schema descriptor for id field.
+	providerreadDescID := providerreadMixinFields0[0].Descriptor()
+	// providerread.DefaultID holds the default value on creation for the id field.
+	providerread.DefaultID = providerreadDescID.Default.(func() uuid.UUID)
 	retrospectiveMixin := schema.Retrospective{}.Mixin()
 	retrospective.Policy = privacy.NewPolicies(retrospectiveMixin[1], retrospectiveMixin[2], schema.Retrospective{})
 	retrospective.Hooks[0] = func(next ent.Mutator) ent.Mutator {
@@ -2423,6 +2905,36 @@ func init() {
 	reviewDescID := reviewMixinFields0[0].Descriptor()
 	// review.DefaultID holds the default value on creation for the id field.
 	review.DefaultID = reviewDescID.Default.(func() uuid.UUID)
+	reviewitemMixin := schema.ReviewItem{}.Mixin()
+	reviewitem.Policy = privacy.NewPolicies(reviewitemMixin[1], reviewitemMixin[2], schema.ReviewItem{})
+	reviewitem.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := reviewitem.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	reviewitemMixinFields0 := reviewitemMixin[0].Fields()
+	_ = reviewitemMixinFields0
+	reviewitemMixinFields3 := reviewitemMixin[3].Fields()
+	_ = reviewitemMixinFields3
+	reviewitemFields := schema.ReviewItem{}.Fields()
+	_ = reviewitemFields
+	// reviewitemDescCreatedAt is the schema descriptor for created_at field.
+	reviewitemDescCreatedAt := reviewitemMixinFields3[0].Descriptor()
+	// reviewitem.DefaultCreatedAt holds the default value on creation for the created_at field.
+	reviewitem.DefaultCreatedAt = reviewitemDescCreatedAt.Default.(func() time.Time)
+	// reviewitemDescUpdatedAt is the schema descriptor for updated_at field.
+	reviewitemDescUpdatedAt := reviewitemMixinFields3[1].Descriptor()
+	// reviewitem.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	reviewitem.DefaultUpdatedAt = reviewitemDescUpdatedAt.Default.(func() time.Time)
+	// reviewitem.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	reviewitem.UpdateDefaultUpdatedAt = reviewitemDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// reviewitemDescID is the schema descriptor for id field.
+	reviewitemDescID := reviewitemMixinFields0[0].Descriptor()
+	// reviewitem.DefaultID holds the default value on creation for the id field.
+	reviewitem.DefaultID = reviewitemDescID.Default.(func() uuid.UUID)
 	sequencecounterMixin := schema.SequenceCounter{}.Mixin()
 	sequencecounter.Policy = privacy.NewPolicies(sequencecounterMixin[1], sequencecounterMixin[2], schema.SequenceCounter{})
 	sequencecounter.Hooks[0] = func(next ent.Mutator) ent.Mutator {
@@ -2568,7 +3080,7 @@ func init() {
 	situationobservationFields := schema.SituationObservation{}.Fields()
 	_ = situationobservationFields
 	// situationobservationDescObservedRevision is the schema descriptor for observed_revision field.
-	situationobservationDescObservedRevision := situationobservationFields[6].Descriptor()
+	situationobservationDescObservedRevision := situationobservationFields[8].Descriptor()
 	// situationobservation.DefaultObservedRevision holds the default value on creation for the observed_revision field.
 	situationobservation.DefaultObservedRevision = situationobservationDescObservedRevision.Default.(int)
 	// situationobservation.ObservedRevisionValidator is a validator for the "observed_revision" field. It is called by the builders before save.
@@ -3092,6 +3604,116 @@ func init() {
 	videoconferenceDescID := videoconferenceMixinFields0[0].Descriptor()
 	// videoconference.DefaultID holds the default value on creation for the id field.
 	videoconference.DefaultID = videoconferenceDescID.Default.(func() uuid.UUID)
+	watchMixin := schema.Watch{}.Mixin()
+	watch.Policy = privacy.NewPolicies(watchMixin[1], watchMixin[2], schema.Watch{})
+	watch.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := watch.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	watchMixinFields0 := watchMixin[0].Fields()
+	_ = watchMixinFields0
+	watchMixinFields3 := watchMixin[3].Fields()
+	_ = watchMixinFields3
+	watchFields := schema.Watch{}.Fields()
+	_ = watchFields
+	// watchDescCreatedAt is the schema descriptor for created_at field.
+	watchDescCreatedAt := watchMixinFields3[0].Descriptor()
+	// watch.DefaultCreatedAt holds the default value on creation for the created_at field.
+	watch.DefaultCreatedAt = watchDescCreatedAt.Default.(func() time.Time)
+	// watchDescUpdatedAt is the schema descriptor for updated_at field.
+	watchDescUpdatedAt := watchMixinFields3[1].Descriptor()
+	// watch.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	watch.DefaultUpdatedAt = watchDescUpdatedAt.Default.(func() time.Time)
+	// watch.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	watch.UpdateDefaultUpdatedAt = watchDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// watchDescEvalEndProvisional is the schema descriptor for eval_end_provisional field.
+	watchDescEvalEndProvisional := watchFields[13].Descriptor()
+	// watch.DefaultEvalEndProvisional holds the default value on creation for the eval_end_provisional field.
+	watch.DefaultEvalEndProvisional = watchDescEvalEndProvisional.Default.(bool)
+	// watchDescOverlappingChangePointIds is the schema descriptor for overlapping_change_point_ids field.
+	watchDescOverlappingChangePointIds := watchFields[15].Descriptor()
+	// watch.DefaultOverlappingChangePointIds holds the default value on creation for the overlapping_change_point_ids field.
+	watch.DefaultOverlappingChangePointIds = watchDescOverlappingChangePointIds.Default.([]uuid.UUID)
+	// watchDescAssessmentRevision is the schema descriptor for assessment_revision field.
+	watchDescAssessmentRevision := watchFields[19].Descriptor()
+	// watch.DefaultAssessmentRevision holds the default value on creation for the assessment_revision field.
+	watch.DefaultAssessmentRevision = watchDescAssessmentRevision.Default.(int)
+	// watch.AssessmentRevisionValidator is a validator for the "assessment_revision" field. It is called by the builders before save.
+	watch.AssessmentRevisionValidator = watchDescAssessmentRevision.Validators[0].(func(int) error)
+	// watchDescReadsConsumed is the schema descriptor for reads_consumed field.
+	watchDescReadsConsumed := watchFields[21].Descriptor()
+	// watch.DefaultReadsConsumed holds the default value on creation for the reads_consumed field.
+	watch.DefaultReadsConsumed = watchDescReadsConsumed.Default.(int)
+	// watch.ReadsConsumedValidator is a validator for the "reads_consumed" field. It is called by the builders before save.
+	watch.ReadsConsumedValidator = watchDescReadsConsumed.Validators[0].(func(int) error)
+	// watchDescID is the schema descriptor for id field.
+	watchDescID := watchMixinFields0[0].Descriptor()
+	// watch.DefaultID holds the default value on creation for the id field.
+	watch.DefaultID = watchDescID.Default.(func() uuid.UUID)
+	watchcheckresultMixin := schema.WatchCheckResult{}.Mixin()
+	watchcheckresult.Policy = privacy.NewPolicies(watchcheckresultMixin[1], watchcheckresultMixin[2], schema.WatchCheckResult{})
+	watchcheckresult.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := watchcheckresult.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	watchcheckresultMixinFields0 := watchcheckresultMixin[0].Fields()
+	_ = watchcheckresultMixinFields0
+	watchcheckresultMixinFields3 := watchcheckresultMixin[3].Fields()
+	_ = watchcheckresultMixinFields3
+	watchcheckresultFields := schema.WatchCheckResult{}.Fields()
+	_ = watchcheckresultFields
+	// watchcheckresultDescCreatedAt is the schema descriptor for created_at field.
+	watchcheckresultDescCreatedAt := watchcheckresultMixinFields3[0].Descriptor()
+	// watchcheckresult.DefaultCreatedAt holds the default value on creation for the created_at field.
+	watchcheckresult.DefaultCreatedAt = watchcheckresultDescCreatedAt.Default.(func() time.Time)
+	// watchcheckresultDescUpdatedAt is the schema descriptor for updated_at field.
+	watchcheckresultDescUpdatedAt := watchcheckresultMixinFields3[1].Descriptor()
+	// watchcheckresult.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	watchcheckresult.DefaultUpdatedAt = watchcheckresultDescUpdatedAt.Default.(func() time.Time)
+	// watchcheckresult.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	watchcheckresult.UpdateDefaultUpdatedAt = watchcheckresultDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// watchcheckresultDescID is the schema descriptor for id field.
+	watchcheckresultDescID := watchcheckresultMixinFields0[0].Descriptor()
+	// watchcheckresult.DefaultID holds the default value on creation for the id field.
+	watchcheckresult.DefaultID = watchcheckresultDescID.Default.(func() uuid.UUID)
+	watchfindingMixin := schema.WatchFinding{}.Mixin()
+	watchfinding.Policy = privacy.NewPolicies(watchfindingMixin[1], watchfindingMixin[2], schema.WatchFinding{})
+	watchfinding.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := watchfinding.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	watchfindingMixinFields0 := watchfindingMixin[0].Fields()
+	_ = watchfindingMixinFields0
+	watchfindingMixinFields3 := watchfindingMixin[3].Fields()
+	_ = watchfindingMixinFields3
+	watchfindingFields := schema.WatchFinding{}.Fields()
+	_ = watchfindingFields
+	// watchfindingDescCreatedAt is the schema descriptor for created_at field.
+	watchfindingDescCreatedAt := watchfindingMixinFields3[0].Descriptor()
+	// watchfinding.DefaultCreatedAt holds the default value on creation for the created_at field.
+	watchfinding.DefaultCreatedAt = watchfindingDescCreatedAt.Default.(func() time.Time)
+	// watchfindingDescUpdatedAt is the schema descriptor for updated_at field.
+	watchfindingDescUpdatedAt := watchfindingMixinFields3[1].Descriptor()
+	// watchfinding.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	watchfinding.DefaultUpdatedAt = watchfindingDescUpdatedAt.Default.(func() time.Time)
+	// watchfinding.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	watchfinding.UpdateDefaultUpdatedAt = watchfindingDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// watchfindingDescID is the schema descriptor for id field.
+	watchfindingDescID := watchfindingMixinFields0[0].Descriptor()
+	// watchfinding.DefaultID holds the default value on creation for the id field.
+	watchfinding.DefaultID = watchfindingDescID.Default.(func() uuid.UUID)
 }
 
 const (

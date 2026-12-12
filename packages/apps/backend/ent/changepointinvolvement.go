@@ -25,7 +25,7 @@ type ChangePointInvolvement struct {
 	TenantID int `json:"tenant_id,omitempty"`
 	// ChangePointID holds the value of the "change_point_id" field.
 	ChangePointID uuid.UUID `json:"change_point_id,omitempty"`
-	// The involvement evidence's assertion, for example deployment_service.
+	// How the entity is involved, for example changed_subject.
 	Role string `json:"role,omitempty"`
 	// SubjectAliasID holds the value of the "subject_alias_id" field.
 	SubjectAliasID uuid.UUID `json:"subject_alias_id,omitempty"`
