@@ -640,6 +640,79 @@ func (s *WatchServiceSuite) TestOverlappingDeploymentsAreFlaggedInBothWatches() 
 	s.Equal(firstWatch.ID, detail.Overlapping[0].ID)
 }
 
+// slowReads answers bucket reads as the read does, each taking readTime on the fixture's clock.
+func (f *watchServiceFixture) slowReads(readTime time.Duration, read func(integrations.WatchBucketReadParams) (*integrations.WatchBucketReadResult, error)) {
+	f.reader.readBuckets = func(params integrations.WatchBucketReadParams) (*integrations.WatchBucketReadResult, error) {
+		f.clock.Advance(readTime)
+		return read(params)
+	}
+}
+
+// providerReadOf is the provider read the phase's first bucket was filled from.
+func (f *watchServiceFixture) providerReadOf(watch *ent.Watch, phase wcr.Phase) *ent.ProviderRead {
+	buckets := f.buckets(watch, phase)
+	f.s.Require().NotEmpty(buckets)
+	f.s.Require().NotNil(buckets[0].ProviderReadID)
+	read := f.tdb.Client(f.ctx).ProviderRead.GetX(f.ctx, *buckets[0].ProviderReadID)
+	f.s.Require().NotNil(read.FinishedAt)
+	return read
+}
+
+func (s *WatchServiceSuite) TestTheFirstReadIsWhenTheFirstSuccessfulReadReturned() {
+	healthy := scriptedBuckets(func(time.Time) bucketCounts {
+		return bucketCounts{requests: 1000, errors: 10}
+	})
+
+	s.Run("a delayed check's baseline read is its first", func() {
+		f := s.newFixture()
+		f.deploy("setup", "checkout", nil)
+		f.define(f.serviceID("checkout"))
+		f.slowReads(3*time.Second, healthy)
+		watch := f.onlyWatch(f.phase("d-1", projections.DeploymentStatusSucceeded, changesAt(10)))
+
+		watch = f.readAt(watch, changesAt(17))
+		baseline := f.providerReadOf(watch, wcr.PhaseBaseline)
+		evaluation := f.providerReadOf(watch, wcr.PhaseEvaluation)
+		s.True(changesAt(17).Add(3*time.Second).Equal(*baseline.FinishedAt), "the baseline read finished when it returned")
+		s.True(changesAt(17).Add(6*time.Second).Equal(*evaluation.FinishedAt), "the evaluation read finished after it")
+		s.Require().NotNil(watch.FirstReadAt)
+		s.True(baseline.FinishedAt.Equal(*watch.FirstReadAt))
+
+		watch = f.readAt(watch, changesAt(22))
+		s.Require().NotNil(watch.FirstReadAt)
+		s.True(baseline.FinishedAt.Equal(*watch.FirstReadAt), "a later read keeps the first")
+	})
+
+	s.Run("a failed baseline read on the last attempt leaves the first read to the evaluation", func() {
+		f := s.newFixture()
+		f.deploy("setup", "checkout", nil)
+		f.define(f.serviceID("checkout"))
+		calls := 0
+		f.slowReads(3*time.Second, func(params integrations.WatchBucketReadParams) (*integrations.WatchBucketReadResult, error) {
+			calls++
+			if calls == 1 {
+				partial := &integrations.WatchBucketReadResult{
+					RequestRead:   &integrations.ReadRecord{Query: "requests"},
+					FailureReason: integrations.WatchReadTimeout,
+				}
+				return partial, errors.New("read timed out")
+			}
+			return healthy(params)
+		})
+		watch := f.onlyWatch(f.phase("d-1", projections.DeploymentStatusSucceeded, changesAt(10)))
+
+		watch = f.readAt(watch, changesAt(17))
+		baseline := f.providerReadOf(watch, wcr.PhaseBaseline)
+		evaluation := f.providerReadOf(watch, wcr.PhaseEvaluation)
+		s.Equal(providerread.StatusFailed, baseline.Status)
+		s.True(changesAt(17).Add(3*time.Second).Equal(*baseline.FinishedAt), "the failed read finished when it returned")
+		s.True(changesAt(17).Add(6 * time.Second).Equal(*evaluation.FinishedAt))
+		s.Require().NotNil(watch.FirstReadAt)
+		s.True(evaluation.FinishedAt.Equal(*watch.FirstReadAt), "only a successful read is the first")
+		s.Equal(3, watch.ReadsConsumed, "the failed read's request query and both of the evaluation's are charged")
+	})
+}
+
 func (s *WatchServiceSuite) TestWatchIsKeptWhenEveryReadFails() {
 	f := s.newFixture()
 	f.deploy("setup", "checkout", nil)
@@ -735,7 +808,9 @@ func (s *WatchServiceSuite) TestFailedReadsBeforeTheLastAttempt() {
 		s.Empty(f.buckets(watch, wcr.PhaseBaseline))
 		s.Empty(f.buckets(watch, wcr.PhaseEvaluation))
 		s.Zero(f.tdb.Client(f.ctx).ProviderRead.Query().Where(providerread.ToolName(watchReadTool)).CountX(f.ctx))
-		s.Zero(f.tdb.Client(f.ctx).Watch.GetX(f.ctx, watch.ID).ReadsConsumed)
+		stored := f.tdb.Client(f.ctx).Watch.GetX(f.ctx, watch.ID)
+		s.Zero(stored.ReadsConsumed)
+		s.Nil(stored.FirstReadAt, "the rolled-back baseline read is not the first")
 	})
 
 	s.Run("a changed datasource is recorded at once", func() {

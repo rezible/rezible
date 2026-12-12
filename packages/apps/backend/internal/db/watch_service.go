@@ -631,7 +631,8 @@ func (s *WatchService) RunWatchChecks(ctx context.Context, watchID uuid.UUID, la
 			}
 			reads.sent += read.sent
 			if read.succeeded && reads.firstAt == nil && watch.FirstReadAt == nil {
-				reads.firstAt = &now
+				finishedAt := read.finishedAt
+				reads.firstAt = &finishedAt
 			}
 			saved, saveErr := s.saveResults(ctx, tx, run, read)
 			if saveErr != nil {
@@ -664,7 +665,7 @@ func (s *WatchService) RunWatchChecks(ctx context.Context, watchID uuid.UUID, la
 	})
 }
 
-// watchReads are the provider queries a check run sent, and when its first successful read completed when it was
+// watchReads are the provider queries a check run sent, and when its first successful read returned when it was
 // the watch's first.
 type watchReads struct {
 	sent    int
@@ -822,6 +823,8 @@ type runRead struct {
 	sent      int
 	succeeded bool
 	readID    *uuid.UUID
+	// finishedAt is when the provider read returned, recorded with it.
+	finishedAt time.Time
 }
 
 // readRun runs the watch's check over the run's buckets. The only kind of check is a provider read of the error
@@ -864,6 +867,7 @@ func (s *WatchService) readErrorRatio(ctx context.Context, tx *ent.Client, run b
 		End:        run.end(),
 	}
 	result, readErr := reader.ReadWatchBuckets(ctx, params)
+	finishedAt := s.clock.Now()
 	if readErr != nil && !lastAttempt && !errors.Is(readErr, integrations.ErrWatchDatasourceChanged) {
 		return nil, fmt.Errorf("read watch buckets: %w", readErr)
 	}
@@ -879,9 +883,9 @@ func (s *WatchService) readErrorRatio(ctx context.Context, tx *ent.Client, run b
 		return &runRead{reason: reason}, nil
 	}
 
-	read := &runRead{succeeded: readErr == nil}
+	read := &runRead{succeeded: readErr == nil, finishedAt: finishedAt}
 	read.sent = watchReadRecord{Requests: result.RequestRead, Errors: result.ErrorRead}.queries()
-	readID, recordErr := s.recordProviderRead(ctx, tx, run, check.IntegrationID, result, readErr)
+	readID, recordErr := s.recordProviderRead(ctx, tx, run, check.IntegrationID, result, readErr, finishedAt)
 	if recordErr != nil {
 		return nil, recordErr
 	}
@@ -937,8 +941,9 @@ func (r watchReadRecord) queries() int {
 	return sent
 }
 
-// recordProviderRead records the run's range read as one session-less provider read.
-func (s *WatchService) recordProviderRead(ctx context.Context, tx *ent.Client, run bucketRun, integrationID uuid.UUID, result *integrations.WatchBucketReadResult, readErr error) (uuid.UUID, error) {
+// recordProviderRead records the run's range read as one session-less provider read, finished when the provider
+// returned.
+func (s *WatchService) recordProviderRead(ctx context.Context, tx *ent.Client, run bucketRun, integrationID uuid.UUID, result *integrations.WatchBucketReadResult, readErr error, finishedAt time.Time) (uuid.UUID, error) {
 	input, inputErr := json.Marshal(watchReadInput{WatchID: run.watch.ID, Phase: run.phase, Start: run.starts[0], End: run.end()})
 	if inputErr != nil {
 		return uuid.Nil, fmt.Errorf("encode watch read input: %w", inputErr)
@@ -953,7 +958,7 @@ func (s *WatchService) recordProviderRead(ctx context.Context, tx *ent.Client, r
 		SetIntegrationID(integrationID).
 		SetInput(input).
 		SetRead(record).
-		SetFinishedAt(s.clock.Now())
+		SetFinishedAt(finishedAt)
 	if readErr != nil {
 		createRead.SetStatus(providerread.StatusFailed).
 			SetError(string(result.FailureReason))
