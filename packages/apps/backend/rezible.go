@@ -2820,6 +2820,10 @@ type (
 		SeverityID          uuid.UUID
 		TypeID              uuid.UUID
 		OpenedAt            time.Time
+		// ResolvedAt is the provider's resolution time, nil while the incident is unresolved.
+		ResolvedAt *time.Time
+		// ObservedAt is the provider's time for the observation, which orders observations of the incident.
+		ObservedAt time.Time
 	}
 
 	// IncidentDetailsService reads incidents and writes what does not depend on incident management being on.
@@ -2845,6 +2849,11 @@ type (
 		ArchiveIncident(context.Context, uuid.UUID) error
 		SetChatChannel(ctx context.Context, id uuid.UUID, channelID string) error
 		SetChatDetailsMessage(ctx context.Context, id uuid.UUID, messageID string) error
+		// IsObservationFresh reports whether the observation would change its incident. It serializes the
+		// incident's observations until the caller's transaction ends.
+		IsObservationFresh(context.Context, RecordObservedIncidentParams) (bool, error)
+		// RecordObservedIncident creates or updates the incident observed through a provider, and returns its ID.
+		// An observation that is not fresh changes nothing.
 		RecordObservedIncident(context.Context, RecordObservedIncidentParams) (uuid.UUID, error)
 
 		// ListIncidentActions lists the actions of the incident's analysis and of its linked situations' analyses,

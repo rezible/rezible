@@ -387,12 +387,14 @@ func (p *eventProcessor) processIncident() (ent.NormalizedEvents, error) {
 	if unmarshalErr := json.Unmarshal(p.event.Attributes, &payload); unmarshalErr != nil {
 		return nil, fmt.Errorf("unmarshal incident observed payload: %w", unmarshalErr)
 	}
+	// The provider's time orders the incident's observations, so an observation without one is rejected rather
+	// than timed by its receipt.
 	occurredAt := payload.OccurredAt
 	if occurredAt.IsZero() {
-		occurredAt = p.event.ReceivedAt
+		occurredAt = payload.SourceUpdatedAt
 	}
 	if occurredAt.IsZero() {
-		occurredAt = time.Now().UTC()
+		return nil, fmt.Errorf("incident observed payload %s has no provider time", payload.ObservationID)
 	}
 	var sourceUpdatedAt *time.Time
 	if !payload.SourceUpdatedAt.IsZero() {
@@ -413,6 +415,7 @@ func (p *eventProcessor) processIncident() (ent.NormalizedEvents, error) {
 		SeverityRank:    severityRank,
 		TypeRef:         payload.TypeRef,
 		OpenedAt:        occurredAt,
+		ResolvedAt:      payload.ResolvedAt,
 		SourceUpdatedAt: sourceUpdatedAt,
 		SourceURL:       sourceURL,
 	}

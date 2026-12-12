@@ -314,7 +314,9 @@ type incidentObservedPayload struct {
 	SourceUpdatedAt time.Time `json:"source_updated_at"`
 	SourceURL       string    `json:"source_url"`
 	OccurredAt      time.Time `json:"occurred_at"`
-	ObservationID   string    `json:"observation_id"`
+	// ResolvedAt is when the incident was resolved, nil while it is unresolved.
+	ResolvedAt    *time.Time `json:"resolved_at,omitempty"`
+	ObservationID string     `json:"observation_id"`
 }
 
 func (p incidentObservedPayload) resourceRef() string {
@@ -340,6 +342,7 @@ var demoIncidentEvents = []incidentObservedPayload{
 		SourceUpdatedAt: time.Date(2026, 4, 18, 3, 5, 0, 0, time.UTC),
 		SourceURL:       "https://status.demo.example/incidents/catalog-search-stale-results",
 		OccurredAt:      time.Date(2026, 4, 18, 2, 30, 0, 0, time.UTC),
+		ResolvedAt:      new(time.Date(2026, 4, 18, 3, 5, 0, 0, time.UTC)),
 		ObservationID:   "catalog-search-stale-results-resolved-time-unknown",
 	},
 	{
@@ -352,6 +355,7 @@ var demoIncidentEvents = []incidentObservedPayload{
 		SourceUpdatedAt: time.Date(2026, 5, 12, 10, 5, 0, 0, time.UTC),
 		SourceURL:       "https://status.demo.example/incidents/checkout-search-timeouts",
 		OccurredAt:      time.Date(2026, 5, 12, 9, 35, 0, 0, time.UTC),
+		ResolvedAt:      new(time.Date(2026, 5, 12, 10, 5, 0, 0, time.UTC)),
 		ObservationID:   "checkout-search-timeouts-resolved",
 	},
 	{
@@ -364,6 +368,7 @@ var demoIncidentEvents = []incidentObservedPayload{
 		SourceUpdatedAt: time.Date(2026, 5, 12, 10, 5, 0, 0, time.UTC),
 		SourceURL:       "https://status.demo.example/incidents/checkout-search-timeouts",
 		OccurredAt:      time.Date(2026, 5, 12, 9, 35, 0, 0, time.UTC),
+		ResolvedAt:      new(time.Date(2026, 5, 12, 10, 5, 0, 0, time.UTC)),
 		ObservationID:   "checkout-search-timeouts-resolved-repeat",
 	},
 	{
@@ -373,9 +378,10 @@ var demoIncidentEvents = []incidentObservedPayload{
 		SeverityRef:     "SEV-3",
 		SeverityRank:    3,
 		TypeRef:         "Internal Tooling",
-		SourceUpdatedAt: time.Date(2026, 5, 14, 5, 0, 0, 0, time.UTC),
+		SourceUpdatedAt: time.Date(2026, 5, 14, 5, 40, 0, 0, time.UTC),
 		SourceURL:       "https://status.demo.example/incidents/search-admin-dashboard-degraded",
 		OccurredAt:      time.Date(2026, 5, 14, 5, 0, 0, 0, time.UTC),
+		ResolvedAt:      new(time.Date(2026, 5, 14, 5, 40, 0, 0, time.UTC)),
 		ObservationID:   "search-admin-dashboard-resolved-first-observation",
 	},
 }

@@ -14,7 +14,9 @@ import (
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/incident"
 	ic "github.com/rezible/rezible/ent/incidentchange"
+	im "github.com/rezible/rezible/ent/incidentmilestone"
 	"github.com/rezible/rezible/ent/incidentseverity"
+	"github.com/rezible/rezible/ent/retrospective"
 	sae "github.com/rezible/rezible/ent/systemanalysisentry"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/test"
@@ -39,7 +41,8 @@ type incidentDetailsServiceFixture struct {
 }
 
 func (s *IncidentDetailsServiceSuite) newIncidentDetailsServiceFixture(ctx context.Context, tdb rez.Database) *incidentDetailsServiceFixture {
-	svc, svcErr := NewIncidentDetailsService(tdb, mocks.NewMockMessageQueue(s.T()), mocks.NewMockSituationService(s.T()))
+	// The strict mocks and the missing retrospective service fail any test that runs milestone lifecycle effects.
+	svc, svcErr := NewIncidentDetailsService(tdb, mocks.NewMockMessageQueue(s.T()), mocks.NewMockSituationService(s.T()), nil)
 	s.Require().NoError(svcErr)
 	return &incidentDetailsServiceFixture{s: s, tdb: tdb, service: svc}
 }
@@ -69,13 +72,16 @@ func (s *IncidentDetailsServiceSuite) TestRecordObservedIncident() {
 	severityID := client.IncidentSeverity.Create().SetName("SEV-" + uuid.NewString()).SetRank(1).SaveX(ctx).ID
 	typeID := client.IncidentType.Create().SetName("Type " + uuid.NewString()).SaveX(ctx).ID
 	ref := rez.ProviderResourceRef{Provider: "test", ProviderNamespace: "incidents", ResourceRef: "incident-" + uuid.NewString()}
+	observedAt := time.Now()
 	record := func(ref rez.ProviderResourceRef, title string) uuid.UUID {
+		observedAt = observedAt.Add(time.Minute)
 		params := rez.RecordObservedIncidentParams{
 			ProviderResourceRef: ref,
 			Title:               title,
 			SeverityID:          severityID,
 			TypeID:              typeID,
 			OpenedAt:            time.Now(),
+			ObservedAt:          observedAt,
 		}
 		id, recordErr := f.service.RecordObservedIncident(ctx, params)
 		s.Require().NoError(recordErr)
@@ -89,6 +95,259 @@ func (s *IncidentDetailsServiceSuite) TestRecordObservedIncident() {
 	otherNamespace := ref
 	otherNamespace.ProviderNamespace = "other"
 	s.NotEqual(first, record(otherNamespace, "Search outage"), "the namespace is part of the reference")
+}
+
+// observedIncident records observations of one provider incident, opened at 10:00.
+type observedIncident struct {
+	s       *dbTestSuite
+	service *IncidentDetailsService
+	params  rez.RecordObservedIncidentParams
+}
+
+func (f *incidentDetailsServiceFixture) observedIncident(ctx context.Context) *observedIncident {
+	return f.s.dbTestSuite.observedIncident(ctx, f.tdb, f.service)
+}
+
+func (s *dbTestSuite) observedIncident(ctx context.Context, tdb rez.Database, service *IncidentDetailsService) *observedIncident {
+	client := tdb.Client(ctx)
+	params := rez.RecordObservedIncidentParams{
+		ProviderResourceRef: rez.ProviderResourceRef{Provider: "test", ProviderNamespace: "incidents", ResourceRef: "incident-" + uuid.NewString()},
+		Title:               "Search outage",
+		SeverityID:          client.IncidentSeverity.Create().SetName("SEV-" + uuid.NewString()).SetRank(1).SaveX(ctx).ID,
+		TypeID:              client.IncidentType.Create().SetName("Type " + uuid.NewString()).SaveX(ctx).ID,
+		OpenedAt:            observedClock(0),
+	}
+	return &observedIncident{s: s, service: service, params: params}
+}
+
+// observedClock is the time the given minutes after 10:00.
+func observedClock(minutes int) time.Time {
+	return time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC).Add(time.Duration(minutes) * time.Minute)
+}
+
+// observe records the observation at the minute, resolved at the given minute or unresolved when it is nil.
+func (o *observedIncident) observe(ctx context.Context, minute int, resolvedMinute *int) (uuid.UUID, error) {
+	params := o.params
+	params.ObservedAt = observedClock(minute)
+	if resolvedMinute != nil {
+		params.ResolvedAt = new(observedClock(*resolvedMinute))
+	}
+	return o.service.RecordObservedIncident(ctx, params)
+}
+
+func (o *observedIncident) mustObserve(ctx context.Context, minute int, resolvedMinute *int) uuid.UUID {
+	id, observeErr := o.observe(ctx, minute, resolvedMinute)
+	o.s.Require().NoError(observeErr)
+	return id
+}
+
+func (s *IncidentDetailsServiceSuite) TestFirstImportOfAnObservedIncident() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newIncidentDetailsServiceFixture(ctx, tdb)
+	client := tdb.Client(ctx)
+
+	s.Run("a resolved incident is created resolved, without lifecycle effects", func() {
+		id := f.observedIncident(ctx).mustObserve(ctx, 40, new(30))
+		inc := client.Incident.Query().
+			Where(incident.ID(id)).
+			WithMilestones().
+			WithRetrospective().
+			OnlyX(ctx)
+		s.Equal(incident.ResponseStateResolved, inc.ResponseState)
+		s.Require().NotNil(inc.ResolvedAt)
+		s.True(inc.ResolvedAt.Equal(observedClock(30)))
+		s.Require().NotNil(inc.ProviderObservedAt)
+		s.True(inc.ProviderObservedAt.Equal(observedClock(40)))
+		s.Require().Len(inc.Edges.Milestones, 1)
+		resolution := inc.Edges.Milestones[0]
+		s.Equal(im.KindResolution, resolution.Kind)
+		s.True(resolution.Timestamp.Equal(observedClock(30)))
+		s.Equal("test", resolution.Source, "the provider recorded it")
+		s.Nil(resolution.UserID)
+		s.Nil(inc.Edges.Retrospective, "a resolved import starts no retrospective")
+	})
+
+	s.Run("an unresolved incident is created started, without milestones", func() {
+		id := f.observedIncident(ctx).mustObserve(ctx, 5, nil)
+		inc := client.Incident.Query().
+			Where(incident.ID(id)).
+			WithMilestones().
+			OnlyX(ctx)
+		s.Equal(incident.ResponseStateStarted, inc.ResponseState)
+		s.Nil(inc.ResolvedAt)
+		s.Empty(inc.Edges.Milestones)
+	})
+
+	s.Run("a resolution before the opening is invalid", func() {
+		before := client.Incident.Query().CountX(ctx)
+		_, observeErr := f.observedIncident(ctx).observe(ctx, 5, new(-1))
+		s.Equal(errs.CodeInvalidInput, errs.CodeOf(observeErr))
+		s.Equal(before, client.Incident.Query().CountX(ctx))
+	})
+
+	s.Run("an observation without a provider time is invalid", func() {
+		observed := f.observedIncident(ctx)
+		_, observeErr := observed.service.RecordObservedIncident(ctx, observed.params)
+		s.Equal(errs.CodeInvalidInput, errs.CodeOf(observeErr))
+	})
+}
+
+// observedLifecycleFixture records observed incidents through details services that run the real milestone
+// lifecycle, with incident management off.
+func (s *dbTestSuite) observedLifecycleFixture(ctx context.Context, tdb rez.Database) (*situationServiceFixture, *incidentsFixture) {
+	f := s.newSituationServiceFixture(ctx, tdb)
+	incs := f.newIncidentsFixture(ctx)
+	organizationID, organizationErr := tdb.Client(ctx).Organization.Query().OnlyID(ctx)
+	s.Require().NoError(organizationErr)
+	orgs, orgsErr := NewOrganizationService(tdb, nil)
+	s.Require().NoError(orgsErr)
+	_, disableErr := orgs.SetPreferences(ctx, organizationID, func(m *ent.OrganizationPreferencesMutation) {
+		m.SetEnableIncidentManagement(false)
+	})
+	s.Require().NoError(disableErr)
+	return f, incs
+}
+
+func (s *IncidentDetailsServiceSuite) TestObservedIncidentFollowsTheProvidersLatestObservation() {
+	ctx, tdb := s.SetupTestDatabase()
+	f, incs := s.observedLifecycleFixture(ctx, tdb)
+	client := tdb.Client(ctx)
+	observed := s.observedIncident(ctx, tdb, incs.details)
+	id := observed.mustObserve(ctx, 0, nil)
+	linked := f.create(ctx, map[string][]uuid.UUID{"Search": {f.alertEpisode(ctx, "search-errors", 5)}})
+	s.Require().NoError(incs.details.LinkSituation(ctx, id, linked.ID))
+	refreshed := rez.EventOnSituationUpdated{SituationID: linked.ID}
+	load := func() *ent.Incident {
+		return client.Incident.Query().
+			Where(incident.ID(id)).
+			WithMilestones().
+			OnlyX(ctx)
+	}
+	retrospectives := func() ent.Retrospectives {
+		return client.Retrospective.Query().Where(retrospective.IncidentID(id)).AllX(ctx)
+	}
+
+	f.situationUpdates = nil
+	observed.mustObserve(ctx, 30, new(35))
+	resolved := load()
+	s.Equal(incident.ResponseStateResolved, resolved.ResponseState)
+	s.True(resolved.ResolvedAt.Equal(observedClock(35)), "at the provider's resolution time")
+	s.Contains(f.situationUpdates, refreshed, "resolving refreshes the linked situation")
+	retros := retrospectives()
+	s.Require().Len(retros, 1, "resolving starts the retrospective while incident management is off")
+	s.Equal(retrospective.StateDraft, retros[0].State)
+	s.Nil(retros[0].OwnerID, "an observed incident has no declarer to own it")
+	resolution := resolved.Edges.Milestones[0]
+	s.Equal("test", resolution.Source)
+	s.Nil(resolution.UserID)
+
+	s.Run("an unresolved observation at or before the resolution is stale", func() {
+		observed.mustObserve(ctx, 33, nil)
+		s.Equal(incident.ResponseStateResolved, load().ResponseState, "the provider has not reopened it")
+		s.True(load().ProviderObservedAt.Equal(observedClock(30)), "a stale observation keeps the stored time")
+	})
+
+	f.situationUpdates = nil
+	observed.mustObserve(ctx, 40, nil)
+	reopened := load()
+	s.Equal(incident.ResponseStateStarted, reopened.ResponseState)
+	s.Nil(reopened.ResolvedAt)
+	s.Contains(f.situationUpdates, refreshed, "reopening refreshes the linked situation")
+	reopening := ent.IncidentMilestones(reopened.Edges.Milestones).GetLatest(im.KindImpact)
+	s.Require().NotNil(reopening)
+	s.True(reopening.Timestamp.Equal(observedClock(40)), "at the observation's time")
+
+	s.Run("an older observation changes nothing", func() {
+		observed.params.Title = "Search outage, earlier"
+		observed.mustObserve(ctx, 35, new(35))
+		unchanged := load()
+		s.Equal("Search outage", unchanged.Title)
+		s.Equal(incident.ResponseStateStarted, unchanged.ResponseState)
+		s.True(unchanged.ProviderObservedAt.Equal(observedClock(40)))
+		observed.params.Title = "Search outage"
+	})
+
+	s.Run("replaying the resolution after the reopening changes nothing", func() {
+		observed.mustObserve(ctx, 50, new(35))
+		replayed := load()
+		s.Equal(incident.ResponseStateStarted, replayed.ResponseState)
+		s.Len(replayed.Edges.Milestones, 2)
+		s.True(replayed.ProviderObservedAt.Equal(observedClock(40)), "a stale resolution keeps the stored time")
+	})
+
+	s.Run("a newer unchanged observation advances the stored time only", func() {
+		f.situationUpdates = nil
+		observed.mustObserve(ctx, 55, nil)
+		advanced := load()
+		s.True(advanced.ProviderObservedAt.Equal(observedClock(55)))
+		s.Len(advanced.Edges.Milestones, 2)
+		s.Empty(f.situationUpdates)
+	})
+
+	observed.mustObserve(ctx, 70, new(65))
+	again := load()
+	s.Equal(incident.ResponseStateResolved, again.ResponseState)
+	s.True(again.ResolvedAt.Equal(observedClock(65)))
+	s.Len(retrospectives(), 1, "resolving again starts no second retrospective")
+
+	s.Run("a resolved observation keeps the recorded resolution", func() {
+		observed.mustObserve(ctx, 80, new(75))
+		kept := load()
+		s.True(kept.ResolvedAt.Equal(observedClock(65)))
+		s.Len(kept.Edges.Milestones, 3)
+	})
+}
+
+func (s *IncidentDetailsServiceSuite) TestAReplayWithinAMicrosecondCannotReopen() {
+	ctx, tdb := s.SetupTestDatabase()
+	_, incs := s.observedLifecycleFixture(ctx, tdb)
+	observed := s.observedIncident(ctx, tdb, incs.details)
+	// The provider's time has nanoseconds, which the database does not store.
+	resolvedAt := observedClock(30).Add(700 * time.Nanosecond)
+	resolved := observed.params
+	resolved.ObservedAt = resolvedAt
+	resolved.ResolvedAt = &resolvedAt
+	id, resolveErr := incs.details.RecordObservedIncident(ctx, resolved)
+	s.Require().NoError(resolveErr)
+
+	replay := observed.params
+	replay.ObservedAt = resolvedAt
+	_, replayErr := incs.details.RecordObservedIncident(ctx, replay)
+	s.Require().NoError(replayErr)
+	inc := tdb.Client(ctx).Incident.Query().
+		Where(incident.ID(id)).
+		WithMilestones().
+		OnlyX(ctx)
+	s.Equal(incident.ResponseStateResolved, inc.ResponseState, "an observation at the stored time is stale")
+	s.Len(inc.Edges.Milestones, 1)
+}
+
+func (s *IncidentDetailsServiceSuite) TestResolvedImportGetsOneRetrospectiveWhenResolvedAgain() {
+	ctx, tdb := s.SetupTestDatabase()
+	f, incs := s.observedLifecycleFixture(ctx, tdb)
+	client := tdb.Client(ctx)
+	declarerCtx, declarerID := f.declarer(ctx)
+	observed := s.observedIncident(ctx, tdb, incs.details)
+
+	id := observed.mustObserve(ctx, 20, new(10))
+	s.False(client.Retrospective.Query().Where(retrospective.IncidentID(id)).ExistX(ctx))
+	observed.mustObserve(ctx, 30, nil)
+	observed.mustObserve(ctx, 40, new(35))
+	retro := client.Retrospective.Query().Where(retrospective.IncidentID(id)).OnlyX(ctx)
+	s.Equal(retrospective.StateDraft, retro.State)
+
+	retros, retrosErr := NewRetrospectiveService(tdb, nil)
+	s.Require().NoError(retrosErr)
+	_, ownErr := retros.SetOwner(declarerCtx, retro.ID, declarerID)
+	s.Require().NoError(ownErr)
+	_, skipErr := retros.SkipReview(declarerCtx, retro.ID, "Handled in the provider")
+	s.Require().NoError(skipErr)
+
+	observed.mustObserve(ctx, 50, nil)
+	observed.mustObserve(ctx, 60, new(55))
+	kept := client.Retrospective.Query().Where(retrospective.IncidentID(id)).OnlyX(ctx)
+	s.Equal(retro.ID, kept.ID)
+	s.Equal(retrospective.StateClosed, kept.State, "a skipped retrospective stays skipped")
 }
 
 func (s *IncidentDetailsServiceSuite) TestListIncidentsFindsAReference() {

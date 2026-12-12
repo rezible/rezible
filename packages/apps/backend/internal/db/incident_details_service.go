@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
@@ -31,10 +32,22 @@ type IncidentDetailsService struct {
 	db         rez.Database
 	msgs       rez.MessageQueue
 	situations rez.SituationService
+	milestones *incidentMilestoneLifecycle
 }
 
-func NewIncidentDetailsService(db rez.Database, msgs rez.MessageQueue, situations rez.SituationService) (*IncidentDetailsService, error) {
-	return &IncidentDetailsService{db: db, msgs: msgs, situations: situations}, nil
+func NewIncidentDetailsService(db rez.Database, msgs rez.MessageQueue, situations rez.SituationService, retrospectives rez.RetrospectiveService) (*IncidentDetailsService, error) {
+	svc := &IncidentDetailsService{
+		db:         db,
+		msgs:       msgs,
+		situations: situations,
+		milestones: &incidentMilestoneLifecycle{
+			db:             db,
+			msgs:           msgs,
+			situations:     situations,
+			retrospectives: retrospectives,
+		},
+	}
+	return svc, nil
 }
 
 var errIncidentNeedsSituation = errs.New(errs.CodeConflict, "An incident keeps at least one situation. Link another situation before unlinking this one.")
@@ -235,64 +248,199 @@ func (s *IncidentDetailsService) SetChatDetailsMessage(ctx context.Context, id u
 	})
 }
 
+var (
+	errObservedIncidentUntimed      = errs.New(errs.CodeInvalidInput, "The incident observation has no provider time.")
+	errObservedResolutionBeforeOpen = errs.New(errs.CodeInvalidInput, "The incident can't be resolved before it opened.")
+)
+
+// observedIncidentLockNamespace serializes the observations of one provider incident, including its first
+// import, when no incident row exists to lock.
+const observedIncidentLockNamespace = "observed_incident"
+
+// IsObservationFresh reports whether the observation would change its incident. An observation of an archived
+// incident, one at or before the latest recorded observation, and a stale resolution or reopening change nothing.
+// It serializes the incident's observations until the caller's transaction ends, so the answer holds for a
+// RecordObservedIncident in the same transaction.
+func (s *IncidentDetailsService) IsObservationFresh(ctx context.Context, params rez.RecordObservedIncidentParams) (bool, error) {
+	observation, validErr := s.validObservation(params)
+	if validErr != nil {
+		return false, validErr
+	}
+	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (bool, error) {
+		inc, before, lockErr := s.lockObservedIncident(ctx, tx, observation.ProviderResourceRef)
+		if lockErr != nil || inc == nil {
+			return inc == nil, lockErr
+		}
+		fresh, _ := s.observationChange(inc, before, observation)
+		return fresh, nil
+	})
+}
+
 // RecordObservedIncident creates or updates the incident observed through a provider, and returns its ID. An
-// archived incident is left as it is. An observed incident is not run in Rezible, so nothing is published.
+// archived incident is left as it is. Observations apply in the provider's order: one that IsObservationFresh
+// rejects changes nothing.
 func (s *IncidentDetailsService) RecordObservedIncident(ctx context.Context, params rez.RecordObservedIncidentParams) (uuid.UUID, error) {
+	observation, validErr := s.validObservation(params)
+	if validErr != nil {
+		return uuid.Nil, validErr
+	}
 	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (uuid.UUID, error) {
-		ref := params.ProviderResourceRef
-		queryExisting := tx.Incident.Query().
-			Where(
-				incident.Provider(ref.Provider),
-				incident.ProviderNamespace(ref.ProviderNamespace),
-				incident.ProviderResourceRef(ref.ResourceRef),
-			)
-		existing, queryErr := queryExisting.Only(ent.IncludeArchived(ctx))
-		if queryErr != nil {
-			if !ent.IsNotFound(queryErr) {
-				return uuid.Nil, fmt.Errorf("query observed incident: %w", queryErr)
-			}
+		inc, before, lockErr := s.lockObservedIncident(ctx, tx, observation.ProviderResourceRef)
+		if lockErr != nil {
+			return uuid.Nil, lockErr
 		}
-		if existing != nil && existing.ArchiveTime != nil {
-			return existing.ID, nil
+		if inc == nil {
+			return s.importObservedIncident(ctx, tx, *observation)
 		}
-		if existing != nil {
-			update := existing.Update().
-				SetTitle(params.Title).
-				SetSummary(params.Summary).
-				SetSeverityID(params.SeverityID).
-				SetTypeID(params.TypeID).
-				SetOpenedAt(params.OpenedAt)
-			if updateErr := update.Exec(ctx); updateErr != nil {
-				return uuid.Nil, fmt.Errorf("update observed incident: %w", updateErr)
-			}
-			return existing.ID, nil
+		fresh, change := s.observationChange(inc, before, observation)
+		if !fresh {
+			return inc.ID, nil
 		}
 
-		number, numberErr := tx.SequenceCounter.Next(ctx, sequencecounter.KindIncident)
-		if numberErr != nil {
-			return uuid.Nil, fmt.Errorf("allocate incident number: %w", numberErr)
+		update := tx.Incident.UpdateOneID(inc.ID).
+			SetTitle(observation.Title).
+			SetSummary(observation.Summary).
+			SetSeverityID(observation.SeverityID).
+			SetTypeID(observation.TypeID).
+			SetOpenedAt(observation.OpenedAt).
+			SetProviderObservedAt(observation.ObservedAt)
+		if updateErr := update.Exec(ctx); updateErr != nil {
+			return uuid.Nil, fmt.Errorf("update observed incident: %w", updateErr)
 		}
-		analysis, analysisErr := tx.SystemAnalysis.Create().Save(ctx)
-		if analysisErr != nil {
-			return uuid.Nil, fmt.Errorf("create incident analysis: %w", analysisErr)
+		if change == nil {
+			return inc.ID, nil
 		}
-		create := tx.Incident.Create().
-			SetNumber(number).
-			SetSystemAnalysisID(analysis.ID).
-			SetProvider(ref.Provider).
-			SetProviderNamespace(ref.ProviderNamespace).
-			SetProviderResourceRef(ref.ResourceRef).
-			SetTitle(params.Title).
-			SetSummary(params.Summary).
-			SetSeverityID(params.SeverityID).
-			SetTypeID(params.TypeID).
-			SetOpenedAt(params.OpenedAt)
-		created, createErr := create.Save(ctx)
-		if createErr != nil {
-			return uuid.Nil, fmt.Errorf("create observed incident: %w", createErr)
+		change.IncidentID = inc.ID
+		change.Source = *inc.Provider
+		if _, addErr := s.milestones.addMilestone(ctx, tx, before, *change); addErr != nil {
+			return uuid.Nil, fmt.Errorf("record observed incident milestone: %w", addErr)
 		}
-		return created.ID, nil
+		return inc.ID, nil
 	})
+}
+
+// validObservation returns the observation with its times at the database's microsecond precision, so they
+// compare with the stored times as they will be stored.
+func (s *IncidentDetailsService) validObservation(params rez.RecordObservedIncidentParams) (*rez.RecordObservedIncidentParams, error) {
+	if params.ObservedAt.IsZero() {
+		return nil, errObservedIncidentUntimed
+	}
+	params.OpenedAt = params.OpenedAt.Truncate(time.Microsecond)
+	params.ObservedAt = params.ObservedAt.Truncate(time.Microsecond)
+	if params.ResolvedAt != nil {
+		params.ResolvedAt = new(params.ResolvedAt.Truncate(time.Microsecond))
+		if params.ResolvedAt.Before(params.OpenedAt) {
+			return nil, errObservedResolutionBeforeOpen
+		}
+	}
+	return &params, nil
+}
+
+// lockObservedIncident returns the observed incident with its milestones, or nil before its first import. The
+// advisory lock serializes the incident's observations, including concurrent first imports, which have no row to
+// lock. The incident row lock, taken after it, also holds off milestone writes from incident management.
+func (s *IncidentDetailsService) lockObservedIncident(ctx context.Context, tx *ent.Client, ref rez.ProviderResourceRef) (*ent.Incident, ent.IncidentMilestones, error) {
+	refKey := strings.Join([]string{ref.Provider, ref.ProviderNamespace, ref.ResourceRef}, "\x1f")
+	if lockErr := s.db.AcquireTxLocks(ctx, observedIncidentLockNamespace, refKey); lockErr != nil {
+		return nil, nil, fmt.Errorf("lock incident observations: %w", lockErr)
+	}
+	queryExisting := tx.Incident.Query().
+		Where(
+			incident.Provider(ref.Provider),
+			incident.ProviderNamespace(ref.ProviderNamespace),
+			incident.ProviderResourceRef(ref.ResourceRef),
+		).
+		ForUpdate()
+	inc, queryErr := queryExisting.Only(ent.IncludeArchived(ctx))
+	if queryErr != nil {
+		if ent.IsNotFound(queryErr) {
+			return nil, nil, nil
+		}
+		return nil, nil, fmt.Errorf("query observed incident: %w", queryErr)
+	}
+	if inc.ArchiveTime != nil {
+		return inc, nil, nil
+	}
+	milestones, milestonesErr := s.milestones.lockIncidentMilestones(ctx, tx, inc.ID)
+	if milestonesErr != nil {
+		return nil, nil, milestonesErr
+	}
+	return inc, milestones, nil
+}
+
+// observationChange reports whether the observation changes the locked incident, and the milestone it adds. An
+// archived incident and an observation at or before the latest recorded one are stale. A reported resolution
+// adds one at the provider's resolution time, unless it is before the latest impact or mitigation, such as a
+// reopening; one at that time keeps the incident resolved. A reported reopening of a resolved incident adds an
+// impact at the observation's time, unless that is at or before the recorded resolution.
+func (s *IncidentDetailsService) observationChange(inc *ent.Incident, before ent.IncidentMilestones, params *rez.RecordObservedIncidentParams) (bool, *rez.AddIncidentMilestoneParams) {
+	if inc.ArchiveTime != nil {
+		return false, nil
+	}
+	if inc.ProviderObservedAt != nil && !params.ObservedAt.After(*inc.ProviderObservedAt) {
+		return false, nil
+	}
+	state, resolvedAt := s.milestones.responseState(before)
+	recordedResolved := state == incident.ResponseStateResolved
+	if params.ResolvedAt != nil && !recordedResolved {
+		resolution := &ent.IncidentMilestone{Kind: im.KindResolution, Timestamp: *params.ResolvedAt}
+		if resolvedState, _ := s.milestones.responseState(append(ent.IncidentMilestones{resolution}, before...)); resolvedState != incident.ResponseStateResolved {
+			return false, nil
+		}
+		return true, &rez.AddIncidentMilestoneParams{Kind: im.KindResolution, Timestamp: *params.ResolvedAt}
+	}
+	if params.ResolvedAt == nil && recordedResolved {
+		if !params.ObservedAt.After(*resolvedAt) {
+			return false, nil
+		}
+		return true, &rez.AddIncidentMilestoneParams{Kind: im.KindImpact, Timestamp: params.ObservedAt}
+	}
+	return true, nil
+}
+
+// importObservedIncident creates an incident on its first observation. One already resolved is created resolved,
+// with its resolution milestone. A new incident has no situations, and its resolution starts no retrospective.
+func (s *IncidentDetailsService) importObservedIncident(ctx context.Context, tx *ent.Client, params rez.RecordObservedIncidentParams) (uuid.UUID, error) {
+	ref := params.ProviderResourceRef
+	number, numberErr := tx.SequenceCounter.Next(ctx, sequencecounter.KindIncident)
+	if numberErr != nil {
+		return uuid.Nil, fmt.Errorf("allocate incident number: %w", numberErr)
+	}
+	analysis, analysisErr := tx.SystemAnalysis.Create().Save(ctx)
+	if analysisErr != nil {
+		return uuid.Nil, fmt.Errorf("create incident analysis: %w", analysisErr)
+	}
+	create := tx.Incident.Create().
+		SetNumber(number).
+		SetSystemAnalysisID(analysis.ID).
+		SetProvider(ref.Provider).
+		SetProviderNamespace(ref.ProviderNamespace).
+		SetProviderResourceRef(ref.ResourceRef).
+		SetTitle(params.Title).
+		SetSummary(params.Summary).
+		SetSeverityID(params.SeverityID).
+		SetTypeID(params.TypeID).
+		SetOpenedAt(params.OpenedAt).
+		SetProviderObservedAt(params.ObservedAt)
+	if params.ResolvedAt != nil {
+		create.SetResponseState(incident.ResponseStateResolved).
+			SetResolvedAt(*params.ResolvedAt)
+	}
+	created, createErr := create.Save(ctx)
+	if createErr != nil {
+		return uuid.Nil, fmt.Errorf("create observed incident: %w", createErr)
+	}
+	if params.ResolvedAt != nil {
+		createResolution := tx.IncidentMilestone.Create().
+			SetIncidentID(created.ID).
+			SetKind(im.KindResolution).
+			SetTimestamp(*params.ResolvedAt).
+			SetSource(ref.Provider)
+		if resolutionErr := createResolution.Exec(ctx); resolutionErr != nil {
+			return uuid.Nil, fmt.Errorf("create observed incident resolution: %w", resolutionErr)
+		}
+	}
+	return created.ID, nil
 }
 
 func (s *IncidentDetailsService) ListIncidentActions(ctx context.Context, incidentID uuid.UUID) ([]*ent.SystemAnalysisEntry, error) {

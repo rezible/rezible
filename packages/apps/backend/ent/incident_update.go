@@ -247,6 +247,26 @@ func (_u *IncidentUpdate) ClearResolvedAt() *IncidentUpdate {
 	return _u
 }
 
+// SetProviderObservedAt sets the "provider_observed_at" field.
+func (_u *IncidentUpdate) SetProviderObservedAt(v time.Time) *IncidentUpdate {
+	_u.mutation.SetProviderObservedAt(v)
+	return _u
+}
+
+// SetNillableProviderObservedAt sets the "provider_observed_at" field if the given value is not nil.
+func (_u *IncidentUpdate) SetNillableProviderObservedAt(v *time.Time) *IncidentUpdate {
+	if v != nil {
+		_u.SetProviderObservedAt(*v)
+	}
+	return _u
+}
+
+// ClearProviderObservedAt clears the value of the "provider_observed_at" field.
+func (_u *IncidentUpdate) ClearProviderObservedAt() *IncidentUpdate {
+	_u.mutation.ClearProviderObservedAt()
+	return _u
+}
+
 // SetDeclaredByID sets the "declared_by_id" field.
 func (_u *IncidentUpdate) SetDeclaredByID(v uuid.UUID) *IncidentUpdate {
 	_u.mutation.SetDeclaredByID(v)
@@ -855,6 +875,12 @@ func (_u *IncidentUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.ResolvedAtCleared() {
 		_spec.ClearField(incident.FieldResolvedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.ProviderObservedAt(); ok {
+		_spec.SetField(incident.FieldProviderObservedAt, field.TypeTime, value)
+	}
+	if _u.mutation.ProviderObservedAtCleared() {
+		_spec.ClearField(incident.FieldProviderObservedAt, field.TypeTime)
 	}
 	if _u.mutation.SeverityCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -1734,6 +1760,26 @@ func (_u *IncidentUpdateOne) ClearResolvedAt() *IncidentUpdateOne {
 	return _u
 }
 
+// SetProviderObservedAt sets the "provider_observed_at" field.
+func (_u *IncidentUpdateOne) SetProviderObservedAt(v time.Time) *IncidentUpdateOne {
+	_u.mutation.SetProviderObservedAt(v)
+	return _u
+}
+
+// SetNillableProviderObservedAt sets the "provider_observed_at" field if the given value is not nil.
+func (_u *IncidentUpdateOne) SetNillableProviderObservedAt(v *time.Time) *IncidentUpdateOne {
+	if v != nil {
+		_u.SetProviderObservedAt(*v)
+	}
+	return _u
+}
+
+// ClearProviderObservedAt clears the value of the "provider_observed_at" field.
+func (_u *IncidentUpdateOne) ClearProviderObservedAt() *IncidentUpdateOne {
+	_u.mutation.ClearProviderObservedAt()
+	return _u
+}
+
 // SetDeclaredByID sets the "declared_by_id" field.
 func (_u *IncidentUpdateOne) SetDeclaredByID(v uuid.UUID) *IncidentUpdateOne {
 	_u.mutation.SetDeclaredByID(v)
@@ -2372,6 +2418,12 @@ func (_u *IncidentUpdateOne) sqlSave(ctx context.Context) (_node *Incident, err 
 	}
 	if _u.mutation.ResolvedAtCleared() {
 		_spec.ClearField(incident.FieldResolvedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.ProviderObservedAt(); ok {
+		_spec.SetField(incident.FieldProviderObservedAt, field.TypeTime, value)
+	}
+	if _u.mutation.ProviderObservedAtCleared() {
+		_spec.ClearField(incident.FieldProviderObservedAt, field.TypeTime)
 	}
 	if _u.mutation.SeverityCleared() {
 		edge := &sqlgraph.EdgeSpec{

@@ -1536,6 +1536,7 @@ var (
 		{Name: "opened_at", Type: field.TypeTime},
 		{Name: "response_state", Type: field.TypeEnum, Enums: []string{"started", "mitigated", "resolved"}, Default: "started"},
 		{Name: "resolved_at", Type: field.TypeTime, Nullable: true},
+		{Name: "provider_observed_at", Type: field.TypeTime, Nullable: true},
 		{Name: "tenant_id", Type: field.TypeInt},
 		{Name: "severity_id", Type: field.TypeUUID, Nullable: true},
 		{Name: "type_id", Type: field.TypeUUID, Nullable: true},
@@ -1550,31 +1551,31 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "incidents_tenants_tenant",
-				Columns:    []*schema.Column{IncidentsColumns[15]},
+				Columns:    []*schema.Column{IncidentsColumns[16]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "incidents_incident_severities_severity",
-				Columns:    []*schema.Column{IncidentsColumns[16]},
+				Columns:    []*schema.Column{IncidentsColumns[17]},
 				RefColumns: []*schema.Column{IncidentSeveritiesColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "incidents_incident_types_type",
-				Columns:    []*schema.Column{IncidentsColumns[17]},
+				Columns:    []*schema.Column{IncidentsColumns[18]},
 				RefColumns: []*schema.Column{IncidentTypesColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "incidents_users_declared_by",
-				Columns:    []*schema.Column{IncidentsColumns[18]},
+				Columns:    []*schema.Column{IncidentsColumns[19]},
 				RefColumns: []*schema.Column{UsersColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "incidents_system_analyses_incident",
-				Columns:    []*schema.Column{IncidentsColumns[19]},
+				Columns:    []*schema.Column{IncidentsColumns[20]},
 				RefColumns: []*schema.Column{SystemAnalysesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -1583,17 +1584,17 @@ var (
 			{
 				Name:    "incident_tenant_id",
 				Unique:  false,
-				Columns: []*schema.Column{IncidentsColumns[15]},
+				Columns: []*schema.Column{IncidentsColumns[16]},
 			},
 			{
 				Name:    "incidents_number_key",
 				Unique:  true,
-				Columns: []*schema.Column{IncidentsColumns[15], IncidentsColumns[7]},
+				Columns: []*schema.Column{IncidentsColumns[16], IncidentsColumns[7]},
 			},
 			{
 				Name:    "incident_tenant_id_provider_provider_namespace_provider_resource_ref",
 				Unique:  true,
-				Columns: []*schema.Column{IncidentsColumns[15], IncidentsColumns[4], IncidentsColumns[5], IncidentsColumns[6]},
+				Columns: []*schema.Column{IncidentsColumns[16], IncidentsColumns[4], IncidentsColumns[5], IncidentsColumns[6]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "provider IS NOT NULL",
 				},
@@ -1601,7 +1602,7 @@ var (
 			{
 				Name:    "incident_tenant_id_chat_channel_id",
 				Unique:  true,
-				Columns: []*schema.Column{IncidentsColumns[15], IncidentsColumns[10]},
+				Columns: []*schema.Column{IncidentsColumns[16], IncidentsColumns[10]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "chat_channel_id IS NOT NULL",
 				},

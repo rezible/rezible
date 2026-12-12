@@ -12,6 +12,7 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/document"
+	im "github.com/rezible/rezible/ent/incidentmilestone"
 	ol "github.com/rezible/rezible/ent/operationallearning"
 	ov "github.com/rezible/rezible/ent/outcomeverification"
 	"github.com/rezible/rezible/ent/retrospective"
@@ -172,4 +173,34 @@ func (s *RetrospectiveDraftServiceSuite) TestTheDraftIsComposedFromTheIncidentsE
 		s.Nil(client.OperationalLearning.GetX(ctx, flags.ID).ConfirmedAt)
 		s.Equal(writtenContent, documentContent())
 	})
+}
+
+func (s *RetrospectiveDraftServiceSuite) TestAnObservedResolutionsDraftListsTheProvidersMilestones() {
+	ctx, tdb := s.SetupTestDatabase()
+	f, incs := s.observedLifecycleFixture(ctx, tdb)
+	client := tdb.Client(ctx)
+	observed := s.observedIncident(ctx, tdb, incs.details)
+	id := observed.mustObserve(ctx, 0, nil)
+	observed.mustObserve(ctx, 30, new(25))
+	observed.mustObserve(ctx, 40, nil)
+	observed.mustObserve(ctx, 60, new(55))
+
+	learnings := NewOperationalLearningService(tdb, f.clock, &KnowledgeGraphQueryService{db: tdb})
+	incidentBriefs := NewIncidentBriefService(incs.details, mocks.NewMockSituationBriefService(s.T()), mocks.NewMockOutcomeVerificationService(s.T()), &WatchService{db: tdb}, learnings)
+	drafts := NewRetrospectiveDraftService(tdb, f.clock, incidentBriefs, learnings)
+	retro := client.Retrospective.Query().Where(retrospective.IncidentID(id)).OnlyX(ctx)
+	draft, draftErr := drafts.GetRetrospectiveDraft(ctx, retro.ID)
+	s.Require().NoError(draftErr)
+
+	var timeline []rez.RetrospectiveDraftCitation
+	for _, block := range draft.Blocks {
+		if block.Kind == rez.RetrospectiveDraftTimeline {
+			timeline = append(timeline, block.Citations...)
+		}
+	}
+	milestones := client.IncidentMilestone.Query().Where(im.IncidentID(id)).AllX(ctx)
+	s.Require().Len(milestones, 3, "two resolutions and the reopening")
+	for _, milestone := range milestones {
+		s.Contains(timeline, rez.RetrospectiveDraftCitation{Kind: rez.RetrospectiveDraftCitesMilestone, ID: milestone.ID}, "the timeline cites the %s", milestone.Kind)
+	}
 }

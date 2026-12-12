@@ -37,6 +37,7 @@ type IncidentMutation struct {
 	opened_at                *time.Time
 	response_state           *incident.ResponseState
 	resolved_at              *time.Time
+	provider_observed_at     *time.Time
 	clearedFields            map[string]struct{}
 	tenant                   *int
 	clearedtenant            bool
@@ -954,6 +955,55 @@ func (m *IncidentMutation) ResetResolvedAt() {
 	delete(m.clearedFields, incident.FieldResolvedAt)
 }
 
+// SetProviderObservedAt sets the "provider_observed_at" field.
+func (m *IncidentMutation) SetProviderObservedAt(t time.Time) {
+	m.provider_observed_at = &t
+}
+
+// ProviderObservedAt returns the value of the "provider_observed_at" field in the mutation.
+func (m *IncidentMutation) ProviderObservedAt() (r time.Time, exists bool) {
+	v := m.provider_observed_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProviderObservedAt returns the old "provider_observed_at" field's value of the Incident entity.
+// If the Incident object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *IncidentMutation) OldProviderObservedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProviderObservedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProviderObservedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProviderObservedAt: %w", err)
+	}
+	return oldValue.ProviderObservedAt, nil
+}
+
+// ClearProviderObservedAt clears the value of the "provider_observed_at" field.
+func (m *IncidentMutation) ClearProviderObservedAt() {
+	m.provider_observed_at = nil
+	m.clearedFields[incident.FieldProviderObservedAt] = struct{}{}
+}
+
+// ProviderObservedAtCleared returns if the "provider_observed_at" field was cleared in this mutation.
+func (m *IncidentMutation) ProviderObservedAtCleared() bool {
+	_, ok := m.clearedFields[incident.FieldProviderObservedAt]
+	return ok
+}
+
+// ResetProviderObservedAt resets all changes to the "provider_observed_at" field.
+func (m *IncidentMutation) ResetProviderObservedAt() {
+	m.provider_observed_at = nil
+	delete(m.clearedFields, incident.FieldProviderObservedAt)
+}
+
 // SetDeclaredByID sets the "declared_by_id" field.
 func (m *IncidentMutation) SetDeclaredByID(u uuid.UUID) {
 	m.declared_by = &u
@@ -1841,7 +1891,7 @@ func (m *IncidentMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *IncidentMutation) Fields() []string {
-	fields := make([]string, 0, 19)
+	fields := make([]string, 0, 20)
 	if m.tenant != nil {
 		fields = append(fields, incident.FieldTenantID)
 	}
@@ -1893,6 +1943,9 @@ func (m *IncidentMutation) Fields() []string {
 	if m.resolved_at != nil {
 		fields = append(fields, incident.FieldResolvedAt)
 	}
+	if m.provider_observed_at != nil {
+		fields = append(fields, incident.FieldProviderObservedAt)
+	}
 	if m.declared_by != nil {
 		fields = append(fields, incident.FieldDeclaredByID)
 	}
@@ -1941,6 +1994,8 @@ func (m *IncidentMutation) Field(name string) (ent.Value, bool) {
 		return m.ResponseState()
 	case incident.FieldResolvedAt:
 		return m.ResolvedAt()
+	case incident.FieldProviderObservedAt:
+		return m.ProviderObservedAt()
 	case incident.FieldDeclaredByID:
 		return m.DeclaredByID()
 	case incident.FieldSystemAnalysisID:
@@ -1988,6 +2043,8 @@ func (m *IncidentMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldResponseState(ctx)
 	case incident.FieldResolvedAt:
 		return m.OldResolvedAt(ctx)
+	case incident.FieldProviderObservedAt:
+		return m.OldProviderObservedAt(ctx)
 	case incident.FieldDeclaredByID:
 		return m.OldDeclaredByID(ctx)
 	case incident.FieldSystemAnalysisID:
@@ -2120,6 +2177,13 @@ func (m *IncidentMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetResolvedAt(v)
 		return nil
+	case incident.FieldProviderObservedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProviderObservedAt(v)
+		return nil
 	case incident.FieldDeclaredByID:
 		v, ok := value.(uuid.UUID)
 		if !ok {
@@ -2209,6 +2273,9 @@ func (m *IncidentMutation) ClearedFields() []string {
 	if m.FieldCleared(incident.FieldResolvedAt) {
 		fields = append(fields, incident.FieldResolvedAt)
 	}
+	if m.FieldCleared(incident.FieldProviderObservedAt) {
+		fields = append(fields, incident.FieldProviderObservedAt)
+	}
 	if m.FieldCleared(incident.FieldDeclaredByID) {
 		fields = append(fields, incident.FieldDeclaredByID)
 	}
@@ -2255,6 +2322,9 @@ func (m *IncidentMutation) ClearField(name string) error {
 		return nil
 	case incident.FieldResolvedAt:
 		m.ClearResolvedAt()
+		return nil
+	case incident.FieldProviderObservedAt:
+		m.ClearProviderObservedAt()
 		return nil
 	case incident.FieldDeclaredByID:
 		m.ClearDeclaredByID()
@@ -2317,6 +2387,9 @@ func (m *IncidentMutation) ResetField(name string) error {
 		return nil
 	case incident.FieldResolvedAt:
 		m.ResetResolvedAt()
+		return nil
+	case incident.FieldProviderObservedAt:
+		m.ResetProviderObservedAt()
 		return nil
 	case incident.FieldDeclaredByID:
 		m.ResetDeclaredByID()

@@ -51,6 +51,8 @@ const (
 	FieldResponseState = "response_state"
 	// FieldResolvedAt holds the string denoting the resolved_at field in the database.
 	FieldResolvedAt = "resolved_at"
+	// FieldProviderObservedAt holds the string denoting the provider_observed_at field in the database.
+	FieldProviderObservedAt = "provider_observed_at"
 	// FieldDeclaredByID holds the string denoting the declared_by_id field in the database.
 	FieldDeclaredByID = "declared_by_id"
 	// FieldSystemAnalysisID holds the string denoting the system_analysis_id field in the database.
@@ -221,6 +223,7 @@ var Columns = []string{
 	FieldOpenedAt,
 	FieldResponseState,
 	FieldResolvedAt,
+	FieldProviderObservedAt,
 	FieldDeclaredByID,
 	FieldSystemAnalysisID,
 }
@@ -395,6 +398,11 @@ func ByResponseState(opts ...sql.OrderTermOption) OrderOption {
 // ByResolvedAt orders the results by the resolved_at field.
 func ByResolvedAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldResolvedAt, opts...).ToFunc()
+}
+
+// ByProviderObservedAt orders the results by the provider_observed_at field.
+func ByProviderObservedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldProviderObservedAt, opts...).ToFunc()
 }
 
 // ByDeclaredByID orders the results by the declared_by_id field.

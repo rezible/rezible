@@ -53,6 +53,11 @@ func (Incident) Fields() []ent.Field {
 		field.Time("resolved_at").
 			Optional().
 			Nillable(),
+		// The provider's time of the latest observation recorded for an observed incident. An observation at or
+		// before it is stale. A declared incident has none.
+		field.Time("provider_observed_at").
+			Optional().
+			Nillable(),
 		// Set on an incident declared in Rezible, which always keeps a linked situation. An observed incident has
 		// none and may have no situation.
 		field.UUID("declared_by_id", uuid.UUID{}).

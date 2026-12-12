@@ -52,7 +52,7 @@ func (s *IncidentManagementServiceSuite) newIncidentManagementServiceFixture(ctx
 	situations.EXPECT().CloseDeclaredSituation(mock.Anything, mock.Anything).Return(nil).Maybe()
 	retrospectives, retrospectivesErr := NewRetrospectiveService(tdb, nil)
 	s.Require().NoError(retrospectivesErr)
-	details, detailsErr := NewIncidentDetailsService(tdb, msgs, situations)
+	details, detailsErr := NewIncidentDetailsService(tdb, msgs, situations, retrospectives)
 	s.Require().NoError(detailsErr)
 	orgs, orgsErr := NewOrganizationService(tdb, nil)
 	s.Require().NoError(orgsErr)
@@ -153,6 +153,7 @@ func (s *IncidentManagementServiceSuite) TestDeclaredAndObservedIncidentsShareOn
 		SeverityID:          client.IncidentSeverity.Create().SetName("SEV-1").SetRank(1).SaveX(ctx).ID,
 		TypeID:              client.IncidentType.Create().SetName("Customer Impact").SaveX(ctx).ID,
 		OpenedAt:            time.Now(),
+		ObservedAt:          time.Now(),
 	}
 	observedID, recordErr := f.service.details.RecordObservedIncident(ctx, params)
 	s.Require().NoError(recordErr)
@@ -160,7 +161,7 @@ func (s *IncidentManagementServiceSuite) TestDeclaredAndObservedIncidentsShareOn
 }
 
 func (s *IncidentManagementServiceSuite) TestResponseState() {
-	svc := &IncidentManagementService{}
+	lifecycle := &incidentMilestoneLifecycle{}
 	at := func(minutes int) time.Time {
 		return time.Date(2026, 10, 23, 9, 0, 0, 0, time.UTC).Add(time.Duration(minutes) * time.Minute)
 	}
@@ -205,7 +206,7 @@ func (s *IncidentManagementServiceSuite) TestResponseState() {
 		}, incident.ResponseStateStarted},
 	} {
 		s.Run(tc.name, func() {
-			state, _ := svc.responseState(tc.milestones)
+			state, _ := lifecycle.responseState(tc.milestones)
 			s.Equal(tc.want, state)
 		})
 	}

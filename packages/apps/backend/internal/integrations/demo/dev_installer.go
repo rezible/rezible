@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"time"
 
 	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/google/uuid"
@@ -19,8 +18,6 @@ import (
 	cp "github.com/rezible/rezible/ent/changepoint"
 	"github.com/rezible/rezible/ent/incident"
 	"github.com/rezible/rezible/ent/incidentimpact"
-	"github.com/rezible/rezible/ent/incidentmilestone"
-	"github.com/rezible/rezible/ent/incidentrole"
 	ksa "github.com/rezible/rezible/ent/knowledgesubjectalias"
 	"github.com/rezible/rezible/ent/normalizedevent"
 	ol "github.com/rezible/rezible/ent/operationallearning"
@@ -31,7 +28,6 @@ import (
 	"github.com/rezible/rezible/ent/situationobservation"
 	sae "github.com/rezible/rezible/ent/systemanalysisentity"
 	wch "github.com/rezible/rezible/ent/watch"
-	"github.com/rezible/rezible/pkg/execution"
 	"github.com/rezible/rezible/pkg/projections"
 )
 
@@ -47,7 +43,6 @@ type Seeder struct {
 	knowledge        rez.KnowledgeGraphQueryService
 	orgs             rez.OrganizationService
 	incidents        rez.IncidentDetailsService
-	management       rez.IncidentManagementService
 	retrospectives   rez.RetrospectiveService
 	systemAnalysis   rez.SystemAnalysisService
 	events           rez.EventsService
@@ -66,7 +61,6 @@ func NewSeeder(
 	knowledge rez.KnowledgeGraphQueryService,
 	orgs rez.OrganizationService,
 	incidents rez.IncidentDetailsService,
-	management rez.IncidentManagementService,
 	retrospectives rez.RetrospectiveService,
 	systemAnalysis rez.SystemAnalysisService,
 	events rez.EventsService,
@@ -84,7 +78,6 @@ func NewSeeder(
 		knowledge:        knowledge,
 		orgs:             orgs,
 		incidents:        incidents,
-		management:       management,
 		retrospectives:   retrospectives,
 		systemAnalysis:   systemAnalysis,
 		events:           events,
@@ -110,7 +103,6 @@ func (s *Seeder) Seed(ctx context.Context) error {
 		knowledge:        s.knowledge,
 		orgs:             s.orgs,
 		incidents:        s.incidents,
-		management:       s.management,
 		retrospectives:   s.retrospectives,
 		systemAnalysis:   s.systemAnalysis,
 		events:           s.events,
@@ -132,7 +124,6 @@ type dataSeeder struct {
 	knowledge        rez.KnowledgeGraphQueryService
 	orgs             rez.OrganizationService
 	incidents        rez.IncidentDetailsService
-	management       rez.IncidentManagementService
 	retrospectives   rez.RetrospectiveService
 	systemAnalysis   rez.SystemAnalysisService
 	events           rez.EventsService
@@ -151,19 +142,6 @@ func (d *dataSeeder) seedData(ctx context.Context) error {
 		return ingestErr
 	}
 
-	for _, earlier := range earlierDemoIncidents {
-		earlierInc, earlierErr := d.lookupIncident(ctx, earlier.resourceID)
-		if earlierErr != nil {
-			return earlierErr
-		}
-		if earlierInc == nil {
-			return fmt.Errorf("demo source incident %s has not been imported", earlier.resourceID)
-		}
-		if milestonesErr := d.createMilestones(ctx, earlierInc, earlier.milestones); milestonesErr != nil {
-			return milestonesErr
-		}
-	}
-
 	inc, lookupErr := d.lookupIncident(ctx, "checkout-search-timeouts")
 	if lookupErr != nil {
 		return lookupErr
@@ -172,12 +150,6 @@ func (d *dataSeeder) seedData(ctx context.Context) error {
 		return fmt.Errorf("demo source incident has not been imported")
 	}
 
-	if assignmentsErr := d.createRoleAssignments(ctx, inc); assignmentsErr != nil {
-		return assignmentsErr
-	}
-	if milestonesErr := d.createMilestones(ctx, inc, checkoutIncidentMilestones); milestonesErr != nil {
-		return milestonesErr
-	}
 	if impactsErr := d.createImpacts(ctx, inc); impactsErr != nil {
 		return impactsErr
 	}
@@ -196,7 +168,7 @@ func (d *dataSeeder) seedData(ctx context.Context) error {
 	return nil
 }
 
-// enableIncidentManagement turns incident management on, since the seeded incident is run in Rezible.
+// enableIncidentManagement turns incident management on, so the demo shows declaring incidents.
 func (d *dataSeeder) enableIncidentManagement(ctx context.Context) error {
 	orgID, orgErr := d.db.Client(ctx).Organization.Query().OnlyID(ctx)
 	if orgErr != nil {
@@ -279,94 +251,6 @@ func (d *dataSeeder) lookupIncident(ctx context.Context, resourceID string) (*en
 		return nil, fmt.Errorf("lookup demo incident %q: %w", resourceID, getErr)
 	}
 	return inc, nil
-}
-
-func (d *dataSeeder) ensureIncidentRole(ctx context.Context, name string) (*ent.IncidentRole, error) {
-	roleQuery := d.db.Client(ctx).IncidentRole.Query().Where(incidentrole.Name(name))
-	role, queryErr := roleQuery.Only(ctx)
-	if queryErr != nil {
-		if !ent.IsNotFound(queryErr) {
-			return nil, fmt.Errorf("lookup demo incident role %q: %w", name, queryErr)
-		}
-	} else {
-		return role, nil
-	}
-	created, createErr := d.db.Client(ctx).IncidentRole.Create().SetName(name).Save(ctx)
-	if createErr != nil {
-		return nil, fmt.Errorf("create demo incident role %q: %w", name, createErr)
-	}
-	return created, nil
-}
-
-func (d *dataSeeder) createRoleAssignments(ctx context.Context, inc *ent.Incident) error {
-	userID, userOK := execution.GetContext(ctx).UserID()
-	if !userOK || userID == uuid.Nil {
-		return fmt.Errorf("demo incident role assignments require a user context")
-	}
-	commander, commanderErr := d.ensureIncidentRole(ctx, "Incident Commander")
-	if commanderErr != nil {
-		return commanderErr
-	}
-	if _, assignErr := d.management.SetRoleAssignment(ctx, inc.ID, commander.ID, userID); assignErr != nil {
-		return fmt.Errorf("assign demo incident commander: %w", assignErr)
-	}
-	return nil
-}
-
-// demoMilestone is a seeded milestone, timed from the incident's opening.
-type demoMilestone struct {
-	kind        incidentmilestone.Kind
-	after       time.Duration
-	description string
-}
-
-var checkoutIncidentMilestones = []demoMilestone{
-	{kind: incidentmilestone.KindDetection, description: "The first customer reports identified elevated checkout timeouts."},
-	{kind: incidentmilestone.KindInvestigation, after: 8 * time.Minute, description: "The team isolated failures to optional search enrichment."},
-	{kind: incidentmilestone.KindMitigation, after: 25 * time.Minute, description: "Optional search enrichment was disabled for checkout requests."},
-	{kind: incidentmilestone.KindResolution, after: 30 * time.Minute, description: "Checkout requests returned to normal after mitigation."},
-}
-
-// earlierDemoIncidents are the other demo incidents, seeded as resolved.
-var earlierDemoIncidents = []struct {
-	resourceID string
-	milestones []demoMilestone
-}{
-	{resourceID: "catalog-search-stale-results", milestones: []demoMilestone{
-		{kind: incidentmilestone.KindImpact, description: "Catalog search started returning results from before the nightly import."},
-		{kind: incidentmilestone.KindMitigation, after: 20 * time.Minute, description: "The search index refresh was run again."},
-		{kind: incidentmilestone.KindResolution, after: 35 * time.Minute, description: "Catalog search returned current results."},
-	}},
-	{resourceID: "search-admin-dashboard-degraded", milestones: []demoMilestone{
-		{kind: incidentmilestone.KindImpact, description: "Search administration views loaded slowly and intermittently failed."},
-		{kind: incidentmilestone.KindResolution, after: 40 * time.Minute, description: "Search administration views loaded normally."},
-	}},
-}
-
-func (d *dataSeeder) createMilestones(ctx context.Context, inc *ent.Incident, items []demoMilestone) error {
-	for _, item := range items {
-		present := false
-		for _, existing := range inc.Edges.Milestones {
-			if existing.Kind == item.kind && existing.Source == "demo" {
-				present = true
-				break
-			}
-		}
-		if present {
-			continue
-		}
-		milestoneParams := rez.AddIncidentMilestoneParams{
-			IncidentID:  inc.ID,
-			Kind:        item.kind,
-			Timestamp:   inc.OpenedAt.Add(item.after),
-			Description: item.description,
-			Source:      "demo",
-		}
-		if _, milestoneErr := d.management.AddMilestone(ctx, milestoneParams); milestoneErr != nil {
-			return fmt.Errorf("create demo incident %s milestone: %w", item.kind, milestoneErr)
-		}
-	}
-	return nil
 }
 
 func (d *dataSeeder) createImpacts(ctx context.Context, inc *ent.Incident) error {

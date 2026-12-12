@@ -58,6 +58,8 @@ type Incident struct {
 	ResponseState incident.ResponseState `json:"response_state,omitempty"`
 	// ResolvedAt holds the value of the "resolved_at" field.
 	ResolvedAt *time.Time `json:"resolved_at,omitempty"`
+	// ProviderObservedAt holds the value of the "provider_observed_at" field.
+	ProviderObservedAt *time.Time `json:"provider_observed_at,omitempty"`
 	// DeclaredByID holds the value of the "declared_by_id" field.
 	DeclaredByID *uuid.UUID `json:"declared_by_id,omitempty"`
 	// Its analysis, created with it: its actions and timeline, which its retrospective reads
@@ -285,7 +287,7 @@ func (*Incident) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullInt64)
 		case incident.FieldProvider, incident.FieldProviderNamespace, incident.FieldProviderResourceRef, incident.FieldTitle, incident.FieldSummary, incident.FieldChatChannelID, incident.FieldChatDetailsMessageID, incident.FieldResponseState:
 			values[i] = new(sql.NullString)
-		case incident.FieldCreatedAt, incident.FieldUpdatedAt, incident.FieldArchiveTime, incident.FieldOpenedAt, incident.FieldResolvedAt:
+		case incident.FieldCreatedAt, incident.FieldUpdatedAt, incident.FieldArchiveTime, incident.FieldOpenedAt, incident.FieldResolvedAt, incident.FieldProviderObservedAt:
 			values[i] = new(sql.NullTime)
 		case incident.FieldID, incident.FieldSystemAnalysisID:
 			values[i] = new(uuid.UUID)
@@ -418,6 +420,13 @@ func (_m *Incident) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.ResolvedAt = new(time.Time)
 				*_m.ResolvedAt = value.Time
+			}
+		case incident.FieldProviderObservedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field provider_observed_at", values[i])
+			} else if value.Valid {
+				_m.ProviderObservedAt = new(time.Time)
+				*_m.ProviderObservedAt = value.Time
 			}
 		case incident.FieldDeclaredByID:
 			if value, ok := values[i].(*sql.NullScanner); !ok {
@@ -615,6 +624,11 @@ func (_m *Incident) String() string {
 	builder.WriteString(", ")
 	if v := _m.ResolvedAt; v != nil {
 		builder.WriteString("resolved_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	if v := _m.ProviderObservedAt; v != nil {
+		builder.WriteString("provider_observed_at=")
 		builder.WriteString(v.Format(time.ANSIC))
 	}
 	builder.WriteString(", ")

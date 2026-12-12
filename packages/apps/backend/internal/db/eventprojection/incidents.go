@@ -7,12 +7,14 @@ import (
 	"github.com/google/uuid"
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
-	"github.com/rezible/rezible/ent/incident"
 	incsev "github.com/rezible/rezible/ent/incidentseverity"
 	"github.com/rezible/rezible/ent/incidenttype"
 	"github.com/rezible/rezible/pkg/projections"
 )
 
+// handleIncidentEvent records the incident observation. Observations apply in the provider's order: its update
+// time, or else its event time. One that would not change the incident is skipped before it upserts its
+// severity and type.
 func (s *ProjectionService) handleIncidentEvent(ctx context.Context, e *projections.IncidentEvent) ([]rez.ProjectedEntityRef, error) {
 	event := e.Event
 	attrs := e.Attributes
@@ -21,68 +23,50 @@ func (s *ProjectionService) handleIncidentEvent(ctx context.Context, e *projecti
 	if openedAt.IsZero() {
 		openedAt = event.OccurredAt
 	}
-
-	incidentRef := rez.ProviderResourceRef{
-		Provider:          event.Provider,
-		ProviderNamespace: event.ProviderNamespace,
-		ResourceRef:       event.ProviderResourceRef,
+	observedAt := event.OccurredAt
+	if attrs.SourceUpdatedAt != nil && !attrs.SourceUpdatedAt.IsZero() {
+		observedAt = *attrs.SourceUpdatedAt
+	}
+	observeParams := rez.RecordObservedIncidentParams{
+		ProviderResourceRef: rez.ProviderResourceRef{
+			Provider:          event.Provider,
+			ProviderNamespace: event.ProviderNamespace,
+			ResourceRef:       event.ProviderResourceRef,
+		},
+		Title:      attrs.Title,
+		Summary:    attrs.Summary,
+		OpenedAt:   openedAt,
+		ResolvedAt: attrs.ResolvedAt,
+		ObservedAt: observedAt,
 	}
 
 	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) ([]rez.ProjectedEntityRef, error) {
-		var projected []rez.ProjectedEntityRef
-		queryExisting := tx.Incident.Query().
-			Where(
-				incident.Provider(incidentRef.Provider),
-				incident.ProviderNamespace(incidentRef.ProviderNamespace),
-				incident.ProviderResourceRef(incidentRef.ResourceRef),
-			)
-		existing, existingErr := queryExisting.Only(ent.IncludeArchived(ctx))
-		if existingErr != nil {
-			if !ent.IsNotFound(existingErr) {
-				return nil, fmt.Errorf("query existing incident: %w", existingErr)
-			}
+		// The freshness check serializes the incident's observations until this transaction ends, so the
+		// observation is still fresh when it is recorded.
+		fresh, freshErr := s.incidents.IsObservationFresh(ctx, observeParams)
+		if freshErr != nil {
+			return nil, fmt.Errorf("check incident observation: %w", freshErr)
 		}
-		if existing != nil && existing.ArchiveTime != nil {
-			return projected, nil
+		if !fresh {
+			return nil, nil
 		}
 
 		severityID, severityErr := s.saveProjectedIncidentSeverity(ctx, attrs)
 		if severityErr != nil {
 			return nil, fmt.Errorf("upsert incident severity: %w", severityErr)
 		}
-
 		typeID, typeErr := s.saveProjectedIncidentType(ctx, attrs)
 		if typeErr != nil {
 			return nil, fmt.Errorf("upsert incident type: %w", typeErr)
 		}
 
-		if existing != nil &&
-			existing.Title == attrs.Title &&
-			existing.Summary == attrs.Summary &&
-			existing.SeverityID != nil && *existing.SeverityID == severityID &&
-			existing.TypeID != nil && *existing.TypeID == typeID &&
-			existing.OpenedAt.Equal(openedAt) {
-			return projected, nil
-		}
-
-		observeParams := rez.RecordObservedIncidentParams{
-			ProviderResourceRef: incidentRef,
-			Title:               attrs.Title,
-			Summary:             attrs.Summary,
-			SeverityID:          severityID,
-			TypeID:              typeID,
-			OpenedAt:            openedAt,
-		}
+		observeParams.SeverityID = severityID
+		observeParams.TypeID = typeID
 		incidentID, observeErr := s.incidents.RecordObservedIncident(ctx, observeParams)
 		if observeErr != nil {
 			return nil, fmt.Errorf("observe incident: %w", observeErr)
 		}
-		projected = append(projected, rez.ProjectedEntityRef{
-			Kind: projections.KindIncident,
-			Id:   incidentID,
-		})
-
-		return projected, nil
+		return []rez.ProjectedEntityRef{{Kind: projections.KindIncident, Id: incidentID}}, nil
 	})
 }
 

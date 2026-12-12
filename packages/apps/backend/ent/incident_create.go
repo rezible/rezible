@@ -254,6 +254,20 @@ func (_c *IncidentCreate) SetNillableResolvedAt(v *time.Time) *IncidentCreate {
 	return _c
 }
 
+// SetProviderObservedAt sets the "provider_observed_at" field.
+func (_c *IncidentCreate) SetProviderObservedAt(v time.Time) *IncidentCreate {
+	_c.mutation.SetProviderObservedAt(v)
+	return _c
+}
+
+// SetNillableProviderObservedAt sets the "provider_observed_at" field if the given value is not nil.
+func (_c *IncidentCreate) SetNillableProviderObservedAt(v *time.Time) *IncidentCreate {
+	if v != nil {
+		_c.SetProviderObservedAt(*v)
+	}
+	return _c
+}
+
 // SetDeclaredByID sets the "declared_by_id" field.
 func (_c *IncidentCreate) SetDeclaredByID(v uuid.UUID) *IncidentCreate {
 	_c.mutation.SetDeclaredByID(v)
@@ -713,6 +727,10 @@ func (_c *IncidentCreate) createSpec() (*Incident, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.ResolvedAt(); ok {
 		_spec.SetField(incident.FieldResolvedAt, field.TypeTime, value)
 		_node.ResolvedAt = &value
+	}
+	if value, ok := _c.mutation.ProviderObservedAt(); ok {
+		_spec.SetField(incident.FieldProviderObservedAt, field.TypeTime, value)
+		_node.ProviderObservedAt = &value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -1246,6 +1264,24 @@ func (u *IncidentUpsert) ClearResolvedAt() *IncidentUpsert {
 	return u
 }
 
+// SetProviderObservedAt sets the "provider_observed_at" field.
+func (u *IncidentUpsert) SetProviderObservedAt(v time.Time) *IncidentUpsert {
+	u.Set(incident.FieldProviderObservedAt, v)
+	return u
+}
+
+// UpdateProviderObservedAt sets the "provider_observed_at" field to the value that was provided on create.
+func (u *IncidentUpsert) UpdateProviderObservedAt() *IncidentUpsert {
+	u.SetExcluded(incident.FieldProviderObservedAt)
+	return u
+}
+
+// ClearProviderObservedAt clears the value of the "provider_observed_at" field.
+func (u *IncidentUpsert) ClearProviderObservedAt() *IncidentUpsert {
+	u.SetNull(incident.FieldProviderObservedAt)
+	return u
+}
+
 // SetDeclaredByID sets the "declared_by_id" field.
 func (u *IncidentUpsert) SetDeclaredByID(v uuid.UUID) *IncidentUpsert {
 	u.Set(incident.FieldDeclaredByID, v)
@@ -1544,6 +1580,27 @@ func (u *IncidentUpsertOne) UpdateResolvedAt() *IncidentUpsertOne {
 func (u *IncidentUpsertOne) ClearResolvedAt() *IncidentUpsertOne {
 	return u.Update(func(s *IncidentUpsert) {
 		s.ClearResolvedAt()
+	})
+}
+
+// SetProviderObservedAt sets the "provider_observed_at" field.
+func (u *IncidentUpsertOne) SetProviderObservedAt(v time.Time) *IncidentUpsertOne {
+	return u.Update(func(s *IncidentUpsert) {
+		s.SetProviderObservedAt(v)
+	})
+}
+
+// UpdateProviderObservedAt sets the "provider_observed_at" field to the value that was provided on create.
+func (u *IncidentUpsertOne) UpdateProviderObservedAt() *IncidentUpsertOne {
+	return u.Update(func(s *IncidentUpsert) {
+		s.UpdateProviderObservedAt()
+	})
+}
+
+// ClearProviderObservedAt clears the value of the "provider_observed_at" field.
+func (u *IncidentUpsertOne) ClearProviderObservedAt() *IncidentUpsertOne {
+	return u.Update(func(s *IncidentUpsert) {
+		s.ClearProviderObservedAt()
 	})
 }
 
@@ -2015,6 +2072,27 @@ func (u *IncidentUpsertBulk) UpdateResolvedAt() *IncidentUpsertBulk {
 func (u *IncidentUpsertBulk) ClearResolvedAt() *IncidentUpsertBulk {
 	return u.Update(func(s *IncidentUpsert) {
 		s.ClearResolvedAt()
+	})
+}
+
+// SetProviderObservedAt sets the "provider_observed_at" field.
+func (u *IncidentUpsertBulk) SetProviderObservedAt(v time.Time) *IncidentUpsertBulk {
+	return u.Update(func(s *IncidentUpsert) {
+		s.SetProviderObservedAt(v)
+	})
+}
+
+// UpdateProviderObservedAt sets the "provider_observed_at" field to the value that was provided on create.
+func (u *IncidentUpsertBulk) UpdateProviderObservedAt() *IncidentUpsertBulk {
+	return u.Update(func(s *IncidentUpsert) {
+		s.UpdateProviderObservedAt()
+	})
+}
+
+// ClearProviderObservedAt clears the value of the "provider_observed_at" field.
+func (u *IncidentUpsertBulk) ClearProviderObservedAt() *IncidentUpsertBulk {
+	return u.Update(func(s *IncidentUpsert) {
+		s.ClearProviderObservedAt()
 	})
 }
 

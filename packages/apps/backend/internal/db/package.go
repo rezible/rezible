@@ -202,6 +202,7 @@ var Package = do.Package(
 			do.MustInvoke[rez.Database](i),
 			do.MustInvoke[rez.MessageQueue](i),
 			do.MustInvoke[rez.SituationService](i),
+			do.MustInvoke[rez.RetrospectiveService](i),
 		)
 	}),
 	do.Bind[*IncidentDetailsService, rez.IncidentDetailsService](),

@@ -864,7 +864,7 @@ func (f *situationServiceFixture) newIncidentsFixture(ctx context.Context) *inci
 		Maybe()
 	retrospectives, retrospectivesErr := NewRetrospectiveService(tdb, nil)
 	f.s.Require().NoError(retrospectivesErr)
-	details, detailsErr := NewIncidentDetailsService(tdb, msgs, f.situations)
+	details, detailsErr := NewIncidentDetailsService(tdb, msgs, f.situations, retrospectives)
 	f.s.Require().NoError(detailsErr)
 	orgs, orgsErr := NewOrganizationService(tdb, nil)
 	f.s.Require().NoError(orgsErr)

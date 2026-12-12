@@ -137,6 +137,11 @@ func ResolvedAt(v time.Time) predicate.Incident {
 	return predicate.Incident(sql.FieldEQ(FieldResolvedAt, v))
 }
 
+// ProviderObservedAt applies equality check predicate on the "provider_observed_at" field. It's identical to ProviderObservedAtEQ.
+func ProviderObservedAt(v time.Time) predicate.Incident {
+	return predicate.Incident(sql.FieldEQ(FieldProviderObservedAt, v))
+}
+
 // DeclaredByID applies equality check predicate on the "declared_by_id" field. It's identical to DeclaredByIDEQ.
 func DeclaredByID(v uuid.UUID) predicate.Incident {
 	return predicate.Incident(sql.FieldEQ(FieldDeclaredByID, v))
@@ -1020,6 +1025,56 @@ func ResolvedAtIsNil() predicate.Incident {
 // ResolvedAtNotNil applies the NotNil predicate on the "resolved_at" field.
 func ResolvedAtNotNil() predicate.Incident {
 	return predicate.Incident(sql.FieldNotNull(FieldResolvedAt))
+}
+
+// ProviderObservedAtEQ applies the EQ predicate on the "provider_observed_at" field.
+func ProviderObservedAtEQ(v time.Time) predicate.Incident {
+	return predicate.Incident(sql.FieldEQ(FieldProviderObservedAt, v))
+}
+
+// ProviderObservedAtNEQ applies the NEQ predicate on the "provider_observed_at" field.
+func ProviderObservedAtNEQ(v time.Time) predicate.Incident {
+	return predicate.Incident(sql.FieldNEQ(FieldProviderObservedAt, v))
+}
+
+// ProviderObservedAtIn applies the In predicate on the "provider_observed_at" field.
+func ProviderObservedAtIn(vs ...time.Time) predicate.Incident {
+	return predicate.Incident(sql.FieldIn(FieldProviderObservedAt, vs...))
+}
+
+// ProviderObservedAtNotIn applies the NotIn predicate on the "provider_observed_at" field.
+func ProviderObservedAtNotIn(vs ...time.Time) predicate.Incident {
+	return predicate.Incident(sql.FieldNotIn(FieldProviderObservedAt, vs...))
+}
+
+// ProviderObservedAtGT applies the GT predicate on the "provider_observed_at" field.
+func ProviderObservedAtGT(v time.Time) predicate.Incident {
+	return predicate.Incident(sql.FieldGT(FieldProviderObservedAt, v))
+}
+
+// ProviderObservedAtGTE applies the GTE predicate on the "provider_observed_at" field.
+func ProviderObservedAtGTE(v time.Time) predicate.Incident {
+	return predicate.Incident(sql.FieldGTE(FieldProviderObservedAt, v))
+}
+
+// ProviderObservedAtLT applies the LT predicate on the "provider_observed_at" field.
+func ProviderObservedAtLT(v time.Time) predicate.Incident {
+	return predicate.Incident(sql.FieldLT(FieldProviderObservedAt, v))
+}
+
+// ProviderObservedAtLTE applies the LTE predicate on the "provider_observed_at" field.
+func ProviderObservedAtLTE(v time.Time) predicate.Incident {
+	return predicate.Incident(sql.FieldLTE(FieldProviderObservedAt, v))
+}
+
+// ProviderObservedAtIsNil applies the IsNil predicate on the "provider_observed_at" field.
+func ProviderObservedAtIsNil() predicate.Incident {
+	return predicate.Incident(sql.FieldIsNull(FieldProviderObservedAt))
+}
+
+// ProviderObservedAtNotNil applies the NotNil predicate on the "provider_observed_at" field.
+func ProviderObservedAtNotNil() predicate.Incident {
+	return predicate.Incident(sql.FieldNotNull(FieldProviderObservedAt))
 }
 
 // DeclaredByIDEQ applies the EQ predicate on the "declared_by_id" field.

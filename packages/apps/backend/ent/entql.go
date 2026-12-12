@@ -793,6 +793,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			incident.FieldOpenedAt:             {Type: field.TypeTime, Column: incident.FieldOpenedAt},
 			incident.FieldResponseState:        {Type: field.TypeEnum, Column: incident.FieldResponseState},
 			incident.FieldResolvedAt:           {Type: field.TypeTime, Column: incident.FieldResolvedAt},
+			incident.FieldProviderObservedAt:   {Type: field.TypeTime, Column: incident.FieldProviderObservedAt},
 			incident.FieldDeclaredByID:         {Type: field.TypeUUID, Column: incident.FieldDeclaredByID},
 			incident.FieldSystemAnalysisID:     {Type: field.TypeUUID, Column: incident.FieldSystemAnalysisID},
 		},
@@ -13209,6 +13210,11 @@ func (f *IncidentFilter) WhereResponseState(p entql.StringP) {
 // WhereResolvedAt applies the entql time.Time predicate on the resolved_at field.
 func (f *IncidentFilter) WhereResolvedAt(p entql.TimeP) {
 	f.Where(p.Field(incident.FieldResolvedAt))
+}
+
+// WhereProviderObservedAt applies the entql time.Time predicate on the provider_observed_at field.
+func (f *IncidentFilter) WhereProviderObservedAt(p entql.TimeP) {
+	f.Where(p.Field(incident.FieldProviderObservedAt))
 }
 
 // WhereDeclaredByID applies the entql [16]byte predicate on the declared_by_id field.

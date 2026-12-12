@@ -84,8 +84,20 @@ func (f *projectionServiceFixture) projectionServiceWith(msgs rez.MessageQueue) 
 	users, usersErr := db.NewUserService(f.tdb)
 	f.s.Require().NoError(usersErr)
 
-	// Observing an incident publishes nothing and touches no situation.
-	incidents, incidentsErr := db.NewIncidentDetailsService(f.tdb, mocks.NewMockMessageQueue(f.s.T()), mocks.NewMockSituationService(f.s.T()))
+	// Observing an incident's resolution or reopening lets its situations re-evaluate and closes its declared
+	// situation, which an observed incident does not have.
+	situations := mocks.NewMockSituationService(f.s.T())
+	situations.EXPECT().
+		SyncIncidentLinks(mock.Anything, mock.Anything, mock.Anything).
+		Return(nil).
+		Maybe()
+	situations.EXPECT().
+		CloseDeclaredSituation(mock.Anything, mock.Anything).
+		Return(nil).
+		Maybe()
+	retrospectives, retrospectivesErr := db.NewRetrospectiveService(f.tdb, nil)
+	f.s.Require().NoError(retrospectivesErr)
+	incidents, incidentsErr := db.NewIncidentDetailsService(f.tdb, msgs, situations, retrospectives)
 	f.s.Require().NoError(incidentsErr)
 
 	knowledge := f.ingestionService()

@@ -239,9 +239,11 @@ type (
 		Summary     string `json:"summary"`
 		SeverityRef string `json:"severity_ref" validate:"required"`
 		// SeverityRank orders severities, 1 being the most severe. Omitted when the provider has no ordering.
-		SeverityRank    *int       `json:"severity_rank,omitempty" validate:"omitempty,min=0"`
-		TypeRef         string     `json:"type_ref" validate:"required"`
-		OpenedAt        time.Time  `json:"opened_at"`
+		SeverityRank *int      `json:"severity_rank,omitempty" validate:"omitempty,min=0"`
+		TypeRef      string    `json:"type_ref" validate:"required"`
+		OpenedAt     time.Time `json:"opened_at"`
+		// ResolvedAt is the provider's resolution time, omitted while the incident is unresolved.
+		ResolvedAt      *time.Time `json:"resolved_at,omitempty"`
 		SourceUpdatedAt *time.Time `json:"source_updated_at,omitempty"`
 		SourceURL       *string    `json:"source_url,omitempty"`
 	}

@@ -21,7 +21,6 @@ var Package = do.Package(
 			do.MustInvoke[rez.KnowledgeGraphQueryService](i),
 			do.MustInvoke[rez.OrganizationService](i),
 			do.MustInvoke[rez.IncidentDetailsService](i),
-			do.MustInvoke[rez.IncidentManagementService](i),
 			do.MustInvoke[rez.RetrospectiveService](i),
 			do.MustInvoke[rez.SystemAnalysisService](i),
 			do.MustInvoke[rez.EventsService](i),
