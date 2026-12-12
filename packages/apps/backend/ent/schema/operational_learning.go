@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/rezible/rezible/ent/schema/annotations"
-	"github.com/rezible/rezible/ent/schema/schematypes"
 )
 
 // OperationalLearning is a durable operational note about entities, relationships or repository paths. Its body
@@ -58,7 +57,6 @@ func (OperationalLearning) Fields() []ent.Field {
 			Optional().
 			Nillable().
 			Immutable(),
-
 		field.Enum("status").
 			Values("active", "superseded", "retired").
 			Default("active"),
@@ -74,14 +72,12 @@ func (OperationalLearning) Fields() []ent.Field {
 		field.Text("retired_reason").
 			Optional().
 			Nillable(),
-
 		field.Time("confirmed_at").
 			Optional().
 			Nillable(),
 		field.UUID("confirmed_by_user_id", uuid.UUID{}).
 			Optional().
 			Nillable(),
-
 		field.Time("disputed_at").
 			Optional().
 			Nillable().
@@ -89,8 +85,8 @@ func (OperationalLearning) Fields() []ent.Field {
 		field.Time("last_verified_at").
 			Comment("When evidence last supported the learning; its creation until new evidence arrives."),
 		field.Int("corroboration_count").
-			NonNegative().
 			Default(0).
+			NonNegative().
 			Comment("How many independent observations support the learning: its evidence rows, one per observation key."),
 	}
 }
@@ -108,39 +104,35 @@ func (OperationalLearning) Edges() []ent.Edge {
 	return []ent.Edge{
 		// Deleting an environment must not widen a learning to every environment.
 		edge.To("environment", Environment.Type).
+			Field("environment_id").
 			Unique().
 			Immutable().
-			Field("environment_id").
 			Annotations(entsql.OnDelete(entsql.NoAction)),
 		edge.To("playbook", Playbook.Type).
+			Field("playbook_id").
 			Unique().
-			Immutable().
-			Field("playbook_id"),
+			Immutable(),
 		edge.To("author", User.Type).
+			Field("author_user_id").
 			Unique().
 			Immutable().
-			Field("author_user_id").
 			Annotations(entsql.OnDelete(entsql.NoAction)),
 		// Unique without an inverse, so the column is unique: a learning replaces at most one other.
 		edge.To("superseded_by", OperationalLearning.Type).
-			Unique().
-			Field("superseded_by_id"),
+			Field("superseded_by_id").
+			Unique(),
 		edge.To("retired_by", User.Type).
-			Unique().
 			Field("retired_by_user_id").
+			Unique().
 			Annotations(entsql.OnDelete(entsql.SetNull)),
 		edge.To("confirmed_by", User.Type).
-			Unique().
 			Field("confirmed_by_user_id").
+			Unique().
 			Annotations(entsql.OnDelete(entsql.SetNull)),
-		edge.From("subjects", OperationalLearningSubject.Type).
-			Ref("learning"),
-		edge.From("evidence", OperationalLearningEvidence.Type).
-			Ref("learning"),
-		edge.From("contradictions", LearningContradiction.Type).
-			Ref("learning"),
-		edge.From("review_items", ReviewItem.Type).
-			Ref("learning"),
+		edge.From("subjects", OperationalLearningSubject.Type).Ref("learning"),
+		edge.From("evidence", OperationalLearningEvidence.Type).Ref("learning"),
+		edge.From("contradictions", LearningContradiction.Type).Ref("learning"),
+		edge.From("review_items", ReviewItem.Type).Ref("learning"),
 	}
 }
 
@@ -184,19 +176,25 @@ func (OperationalLearningSubject) Annotations() []schema.Annotation {
 func (OperationalLearningSubject) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("learning", OperationalLearning.Type).
-			Required().
-			Unique().
-			Immutable().
 			Field("learning_id").
+			Unique().
+			Required().
+			Immutable().
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 		edge.To("knowledge_entity", KnowledgeEntity.Type).
-			Unique().
 			Field("knowledge_entity_id").
-			Annotations(annotations.EntityMergeDeletesDuplicateRows(), entsql.OnDelete(entsql.NoAction)),
-		edge.To("knowledge_relationship", KnowledgeRelationship.Type).
 			Unique().
+			Annotations(
+				annotations.EntityMergeDeletesDuplicateRows(),
+				entsql.OnDelete(entsql.NoAction),
+			),
+		edge.To("knowledge_relationship", KnowledgeRelationship.Type).
 			Field("knowledge_relationship_id").
-			Annotations(annotations.EntityMergeDeletesDuplicateRows(), entsql.OnDelete(entsql.NoAction)),
+			Unique().
+			Annotations(
+				annotations.EntityMergeDeletesDuplicateRows(),
+				entsql.OnDelete(entsql.NoAction),
+			),
 	}
 }
 
@@ -230,13 +228,34 @@ func (OperationalLearningEvidence) Fields() []ent.Field {
 		field.String("observation_key").
 			NotEmpty().
 			Immutable(),
-		field.UUID("provider_read_id", uuid.UUID{}).Optional().Nillable().Immutable(),
-		field.UUID("knowledge_evidence_id", uuid.UUID{}).Optional().Nillable().Immutable(),
-		field.UUID("situation_id", uuid.UUID{}).Optional().Nillable().Immutable(),
-		field.UUID("incident_id", uuid.UUID{}).Optional().Nillable().Immutable(),
-		field.UUID("change_point_id", uuid.UUID{}).Optional().Nillable().Immutable(),
-		field.UUID("watch_id", uuid.UUID{}).Optional().Nillable().Immutable(),
-		field.UUID("normalized_event_id", uuid.UUID{}).Optional().Nillable().Immutable(),
+		field.UUID("provider_read_id", uuid.UUID{}).
+			Optional().
+			Nillable().
+			Immutable(),
+		field.UUID("knowledge_evidence_id", uuid.UUID{}).
+			Optional().
+			Nillable().
+			Immutable(),
+		field.UUID("situation_id", uuid.UUID{}).
+			Optional().
+			Nillable().
+			Immutable(),
+		field.UUID("incident_id", uuid.UUID{}).
+			Optional().
+			Nillable().
+			Immutable(),
+		field.UUID("change_point_id", uuid.UUID{}).
+			Optional().
+			Nillable().
+			Immutable(),
+		field.UUID("watch_id", uuid.UUID{}).
+			Optional().
+			Nillable().
+			Immutable(),
+		field.UUID("normalized_event_id", uuid.UUID{}).
+			Optional().
+			Nillable().
+			Immutable(),
 		field.JSON("cited_provider_read_ids", []uuid.UUID{}).
 			SchemaType(schemaTypeJsonB).
 			Default([]uuid.UUID{}).
@@ -262,45 +281,45 @@ func (OperationalLearningEvidence) Annotations() []schema.Annotation {
 func (OperationalLearningEvidence) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("learning", OperationalLearning.Type).
-			Required().
-			Unique().
-			Immutable().
 			Field("learning_id").
+			Unique().
+			Required().
+			Immutable().
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 		edge.To("provider_read", ProviderRead.Type).
+			Field("provider_read_id").
 			Unique().
 			Immutable().
-			Field("provider_read_id").
 			Annotations(entsql.OnDelete(entsql.NoAction)),
 		edge.To("knowledge_evidence", KnowledgeEvidence.Type).
+			Field("knowledge_evidence_id").
 			Unique().
 			Immutable().
-			Field("knowledge_evidence_id").
 			Annotations(entsql.OnDelete(entsql.NoAction)),
 		edge.To("situation", Situation.Type).
+			Field("situation_id").
 			Unique().
 			Immutable().
-			Field("situation_id").
 			Annotations(entsql.OnDelete(entsql.NoAction)),
 		edge.To("incident", Incident.Type).
+			Field("incident_id").
 			Unique().
 			Immutable().
-			Field("incident_id").
 			Annotations(entsql.OnDelete(entsql.NoAction)),
 		edge.To("change_point", ChangePoint.Type).
+			Field("change_point_id").
 			Unique().
 			Immutable().
-			Field("change_point_id").
 			Annotations(entsql.OnDelete(entsql.NoAction)),
 		edge.To("watch", Watch.Type).
+			Field("watch_id").
 			Unique().
 			Immutable().
-			Field("watch_id").
 			Annotations(entsql.OnDelete(entsql.NoAction)),
 		edge.To("normalized_event", NormalizedEvent.Type).
+			Field("normalized_event_id").
 			Unique().
 			Immutable().
-			Field("normalized_event_id").
 			Annotations(entsql.OnDelete(entsql.NoAction)),
 	}
 }
@@ -308,81 +327,6 @@ func (OperationalLearningEvidence) Edges() []ent.Edge {
 func (OperationalLearningEvidence) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("tenant_id", "learning_id", "observation_key").Unique(),
-	}
-}
-
-// LearningExtractionRun is the extraction of operational learnings from one source's outcome evidence, one row per
-// source. The watermark and the source's observation key are the evidence version the run is prompted with. New
-// evidence resets the row to the new version unless a turn is running; the same evidence starts one extraction
-// however often it is announced. A run whose source moved past its version while its turn ran applies no
-// decisions and is reset to the current version.
-type LearningExtractionRun struct {
-	ent.Schema
-}
-
-func (LearningExtractionRun) Mixin() []ent.Mixin {
-	return []ent.Mixin{
-		IDMixin{},
-		BaseMixin{},
-		TenantMixin{},
-		TimestampsMixin{},
-	}
-}
-
-func (LearningExtractionRun) Fields() []ent.Field {
-	return []ent.Field{
-		field.Enum("source_kind").
-			Values("outcome_verification", "situation").
-			Immutable(),
-		field.UUID("source_id", uuid.UUID{}).
-			Immutable(),
-		field.Time("evidence_watermark").
-			Comment("When the source's evidence last changed: a verification's evaluated_at, a situation's closed_at"),
-		field.String("observation_key").
-			NotEmpty().
-			Comment("The source's observation key at the watermark; a changed key is new evidence even at the same watermark"),
-		field.UUID("agent_turn_id", uuid.UUID{}).
-			Optional().
-			Nillable().
-			Comment("The extractor's turn; a run deferred and started again names its newest"),
-		field.Enum("status").
-			Values("pending", "running", "deferred", "completed", "failed").
-			Default("pending").
-			Comment("deferred: the extractor's token budget was used, so the run starts again when it resets; failed: its last attempt ended without recording decisions, or the source has nothing left to learn from"),
-		field.Int("attempts").
-			NonNegative().
-			Default(0).
-			Comment("Turns started for the current evidence version. A turn's failure arrives as a turn update rather than a job error, so retries are counted here."),
-		field.Text("error").
-			Optional().
-			Nillable(),
-		field.Time("deferred_until").
-			Optional().
-			Nillable(),
-		field.JSON("decisions_json", []schematypes.LearningExtractionDecision{}).
-			SchemaType(schemaTypeJsonB).
-			Default([]schematypes.LearningExtractionDecision{}).
-			Comment("The decisions recorded, as validated, with what each changed"),
-	}
-}
-
-func (LearningExtractionRun) Edges() []ent.Edge {
-	return []ent.Edge{
-		edge.To("agent_turn", AgentTurn.Type).
-			Field("agent_turn_id").
-			Unique().
-			Annotations(entsql.OnDelete(entsql.SetNull)),
-		edge.From("contradictions", LearningContradiction.Type).
-			Ref("extraction_run"),
-	}
-}
-
-func (LearningExtractionRun) Indexes() []ent.Index {
-	return []ent.Index{
-		index.Fields("tenant_id", "source_kind", "source_id").
-			Unique(),
-		index.Fields("agent_turn_id").
-			Unique(),
 	}
 }
 
@@ -404,10 +348,8 @@ func (LearningContradiction) Mixin() []ent.Mixin {
 
 func (LearningContradiction) Fields() []ent.Field {
 	return []ent.Field{
-		field.UUID("operational_learning_id", uuid.UUID{}).
-			Immutable(),
-		field.UUID("extraction_run_id", uuid.UUID{}).
-			Immutable(),
+		field.UUID("operational_learning_id", uuid.UUID{}).Immutable(),
+		field.UUID("extraction_run_id", uuid.UUID{}).Immutable(),
 		field.JSON("observation_keys", []string{}).
 			SchemaType(schemaTypeJsonB).
 			Immutable().
@@ -431,14 +373,14 @@ func (LearningContradiction) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("learning", OperationalLearning.Type).
 			Field("operational_learning_id").
-			Required().
 			Unique().
+			Required().
 			Immutable().
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 		edge.To("extraction_run", LearningExtractionRun.Type).
 			Field("extraction_run_id").
-			Required().
 			Unique().
+			Required().
 			Immutable().
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 	}
@@ -468,8 +410,7 @@ func (ReviewItem) Mixin() []ent.Mixin {
 
 func (ReviewItem) Fields() []ent.Field {
 	return []ent.Field{
-		field.UUID("operational_learning_id", uuid.UUID{}).
-			Immutable(),
+		field.UUID("operational_learning_id", uuid.UUID{}).Immutable(),
 		field.Enum("status").
 			Values("pending", "resolved", "dismissed").
 			Default("pending"),
@@ -508,8 +449,8 @@ func (ReviewItem) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("learning", OperationalLearning.Type).
 			Field("operational_learning_id").
-			Required().
 			Unique().
+			Required().
 			Immutable().
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 		edge.To("flagged_by", User.Type).

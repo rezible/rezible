@@ -22,6 +22,7 @@ type NormalizedEventMutation struct {
 	op                    Op
 	typ                   string
 	id                    *uuid.UUID
+	created_at            *time.Time
 	provider              *string
 	provider_namespace    *string
 	provider_resource_ref *string
@@ -29,7 +30,6 @@ type NormalizedEventMutation struct {
 	provider_event_source *string
 	provider_event_ref    *string
 	attributes            *[]byte
-	created_at            *time.Time
 	occurred_at           *time.Time
 	last_occurred_at      *time.Time
 	received_at           *time.Time
@@ -185,6 +185,42 @@ func (m *NormalizedEventMutation) OldTenantID(ctx context.Context) (v int, err e
 // ResetTenantID resets all changes to the "tenant_id" field.
 func (m *NormalizedEventMutation) ResetTenantID() {
 	m.tenant = nil
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *NormalizedEventMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *NormalizedEventMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the NormalizedEvent entity.
+// If the NormalizedEvent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NormalizedEventMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *NormalizedEventMutation) ResetCreatedAt() {
+	m.created_at = nil
 }
 
 // SetProvider sets the "provider" field.
@@ -486,42 +522,6 @@ func (m *NormalizedEventMutation) OldAttributes(ctx context.Context) (v []byte, 
 // ResetAttributes resets all changes to the "attributes" field.
 func (m *NormalizedEventMutation) ResetAttributes() {
 	m.attributes = nil
-}
-
-// SetCreatedAt sets the "created_at" field.
-func (m *NormalizedEventMutation) SetCreatedAt(t time.Time) {
-	m.created_at = &t
-}
-
-// CreatedAt returns the value of the "created_at" field in the mutation.
-func (m *NormalizedEventMutation) CreatedAt() (r time.Time, exists bool) {
-	v := m.created_at
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldCreatedAt returns the old "created_at" field's value of the NormalizedEvent entity.
-// If the NormalizedEvent object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *NormalizedEventMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
-	}
-	return oldValue.CreatedAt, nil
-}
-
-// ResetCreatedAt resets all changes to the "created_at" field.
-func (m *NormalizedEventMutation) ResetCreatedAt() {
-	m.created_at = nil
 }
 
 // SetOccurredAt sets the "occurred_at" field.
@@ -861,6 +861,9 @@ func (m *NormalizedEventMutation) Fields() []string {
 	if m.tenant != nil {
 		fields = append(fields, normalizedevent.FieldTenantID)
 	}
+	if m.created_at != nil {
+		fields = append(fields, normalizedevent.FieldCreatedAt)
+	}
 	if m.provider != nil {
 		fields = append(fields, normalizedevent.FieldProvider)
 	}
@@ -884,9 +887,6 @@ func (m *NormalizedEventMutation) Fields() []string {
 	}
 	if m.attributes != nil {
 		fields = append(fields, normalizedevent.FieldAttributes)
-	}
-	if m.created_at != nil {
-		fields = append(fields, normalizedevent.FieldCreatedAt)
 	}
 	if m.occurred_at != nil {
 		fields = append(fields, normalizedevent.FieldOccurredAt)
@@ -913,6 +913,8 @@ func (m *NormalizedEventMutation) Field(name string) (ent.Value, bool) {
 	switch name {
 	case normalizedevent.FieldTenantID:
 		return m.TenantID()
+	case normalizedevent.FieldCreatedAt:
+		return m.CreatedAt()
 	case normalizedevent.FieldProvider:
 		return m.Provider()
 	case normalizedevent.FieldProviderNamespace:
@@ -929,8 +931,6 @@ func (m *NormalizedEventMutation) Field(name string) (ent.Value, bool) {
 		return m.ProviderEventRef()
 	case normalizedevent.FieldAttributes:
 		return m.Attributes()
-	case normalizedevent.FieldCreatedAt:
-		return m.CreatedAt()
 	case normalizedevent.FieldOccurredAt:
 		return m.OccurredAt()
 	case normalizedevent.FieldLastOccurredAt:
@@ -952,6 +952,8 @@ func (m *NormalizedEventMutation) OldField(ctx context.Context, name string) (en
 	switch name {
 	case normalizedevent.FieldTenantID:
 		return m.OldTenantID(ctx)
+	case normalizedevent.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
 	case normalizedevent.FieldProvider:
 		return m.OldProvider(ctx)
 	case normalizedevent.FieldProviderNamespace:
@@ -968,8 +970,6 @@ func (m *NormalizedEventMutation) OldField(ctx context.Context, name string) (en
 		return m.OldProviderEventRef(ctx)
 	case normalizedevent.FieldAttributes:
 		return m.OldAttributes(ctx)
-	case normalizedevent.FieldCreatedAt:
-		return m.OldCreatedAt(ctx)
 	case normalizedevent.FieldOccurredAt:
 		return m.OldOccurredAt(ctx)
 	case normalizedevent.FieldLastOccurredAt:
@@ -995,6 +995,13 @@ func (m *NormalizedEventMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetTenantID(v)
+		return nil
+	case normalizedevent.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
 		return nil
 	case normalizedevent.FieldProvider:
 		v, ok := value.(string)
@@ -1051,13 +1058,6 @@ func (m *NormalizedEventMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetAttributes(v)
-		return nil
-	case normalizedevent.FieldCreatedAt:
-		v, ok := value.(time.Time)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetCreatedAt(v)
 		return nil
 	case normalizedevent.FieldOccurredAt:
 		v, ok := value.(time.Time)
@@ -1170,6 +1170,9 @@ func (m *NormalizedEventMutation) ResetField(name string) error {
 	case normalizedevent.FieldTenantID:
 		m.ResetTenantID()
 		return nil
+	case normalizedevent.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
 	case normalizedevent.FieldProvider:
 		m.ResetProvider()
 		return nil
@@ -1193,9 +1196,6 @@ func (m *NormalizedEventMutation) ResetField(name string) error {
 		return nil
 	case normalizedevent.FieldAttributes:
 		m.ResetAttributes()
-		return nil
-	case normalizedevent.FieldCreatedAt:
-		m.ResetCreatedAt()
 		return nil
 	case normalizedevent.FieldOccurredAt:
 		m.ResetOccurredAt()

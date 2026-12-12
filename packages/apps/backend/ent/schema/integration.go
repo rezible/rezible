@@ -13,7 +13,6 @@ import (
 	"github.com/rezible/rezible/ent/schema/schematypes"
 )
 
-// Integration holds the schema definition for the Integration entity.
 type Integration struct {
 	ent.Schema
 }
@@ -27,7 +26,6 @@ func (Integration) Mixin() []ent.Mixin {
 	}
 }
 
-// Fields of the Integration.
 func (Integration) Fields() []ent.Field {
 	return []ent.Field{
 		field.String("provider").NotEmpty(),
@@ -41,13 +39,12 @@ func (Integration) Fields() []ent.Field {
 		field.JSON("user_settings", json.RawMessage{}).
 			Optional().
 			SchemaType(schemaTypeJsonB),
-		// WebhookTokenHash is the SHA-256 of the installation's webhook URL token. Only handlers that read it
-		// give it meaning.
+		// SHA-256 of the installation's webhook URL token. Only handlers that read it give it meaning.
 		field.Bytes("webhook_token_hash").
 			Optional().
 			Nillable().
 			Sensitive(),
-		// DefaultEnvironmentID is the environment the integration's events are in when they report none.
+		// The environment of the integration's events when they report none.
 		field.UUID("default_environment_id", uuid.UUID{}).
 			Optional().
 			Nillable(),
@@ -96,9 +93,8 @@ func (IntegrationUserInstallState) Fields() []ent.Field {
 		field.UUID("user_id", uuid.New()),
 		field.String("integration_name"),
 		field.Time("expires_at"),
-		field.String("oauth_state").
-			Optional(),
-		// InstallationTargetConfigs is the JSON-encoded map of target display names to installation configs.
+		field.String("oauth_state").Optional(),
+		// JSON-encoded map of target display names to installation configs.
 		field.Bytes("installation_target_configs").
 			Optional().
 			ValueScanner(schematypes.EncryptedBytes[[]byte]{}).
@@ -115,8 +111,51 @@ func (IntegrationUserInstallState) Indexes() []ent.Index {
 func (IntegrationUserInstallState) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("user", User.Type).
+			Field("user_id").
 			Unique().
-			Required().
-			Field("user_id"),
+			Required(),
+	}
+}
+
+// IntegrationActivity records when an installation last sent Rezible data. It is kept apart from the
+// integration so that frequent writes leave the installation's own row alone.
+type IntegrationActivity struct {
+	ent.Schema
+}
+
+func (IntegrationActivity) Mixin() []ent.Mixin {
+	return []ent.Mixin{
+		IDMixin{},
+		BaseMixin{},
+		TenantMixin{},
+	}
+}
+
+func (IntegrationActivity) Fields() []ent.Field {
+	return []ent.Field{
+		field.UUID("integration_id", uuid.UUID{}),
+		// Written at most once a minute.
+		field.Time("last_event_received_at").
+			Optional().
+			Nillable(),
+		// Set only by a sync that finished without errors.
+		field.Time("last_synced_at").
+			Optional().
+			Nillable(),
+		// Includes events whose values are no longer among the installation's bounded unresolved environment
+		// values.
+		field.Int("unresolved_environment_events").
+			Default(0).
+			NonNegative(),
+	}
+}
+
+func (IntegrationActivity) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.From("integration", Integration.Type).
+			Ref("activity").
+			Field("integration_id").
+			Unique().
+			Required(),
 	}
 }

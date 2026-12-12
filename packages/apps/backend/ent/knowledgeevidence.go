@@ -25,6 +25,8 @@ type KnowledgeEvidence struct {
 	ID uuid.UUID `json:"id,omitempty"`
 	// TenantID holds the value of the "tenant_id" field.
 	TenantID int `json:"tenant_id,omitempty"`
+	// CreatedAt holds the value of the "created_at" field.
+	CreatedAt time.Time `json:"created_at,omitempty"`
 	// Normalized event that produced this evidence record.
 	EventID uuid.UUID `json:"event_id,omitempty"`
 	// Alias used to resolve a single entity or relationship.
@@ -33,8 +35,6 @@ type KnowledgeEvidence struct {
 	Kind knowledgeevidence.Kind `json:"kind,omitempty"`
 	// Domain assertion supported by this evidence (eg service_exists, team_owns_service)
 	Assertion string `json:"assertion,omitempty"`
-	// CreatedAt holds the value of the "created_at" field.
-	CreatedAt time.Time `json:"created_at,omitempty"`
 	// Domain effective time (may differ from the event occurred_at)
 	EffectiveAt time.Time `json:"effective_at,omitempty"`
 	// SubjectState holds the value of the "subject_state" field.
@@ -139,6 +139,12 @@ func (_m *KnowledgeEvidence) assignValues(columns []string, values []any) error 
 			} else if value.Valid {
 				_m.TenantID = int(value.Int64)
 			}
+		case knowledgeevidence.FieldCreatedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field created_at", values[i])
+			} else if value.Valid {
+				_m.CreatedAt = value.Time
+			}
 		case knowledgeevidence.FieldEventID:
 			if value, ok := values[i].(*uuid.UUID); !ok {
 				return fmt.Errorf("unexpected type %T for field event_id", values[i])
@@ -162,12 +168,6 @@ func (_m *KnowledgeEvidence) assignValues(columns []string, values []any) error 
 				return fmt.Errorf("unexpected type %T for field assertion", values[i])
 			} else if value.Valid {
 				_m.Assertion = value.String
-			}
-		case knowledgeevidence.FieldCreatedAt:
-			if value, ok := values[i].(*sql.NullTime); !ok {
-				return fmt.Errorf("unexpected type %T for field created_at", values[i])
-			} else if value.Valid {
-				_m.CreatedAt = value.Time
 			}
 		case knowledgeevidence.FieldEffectiveAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -257,6 +257,9 @@ func (_m *KnowledgeEvidence) String() string {
 	builder.WriteString("tenant_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.TenantID))
 	builder.WriteString(", ")
+	builder.WriteString("created_at=")
+	builder.WriteString(_m.CreatedAt.Format(time.ANSIC))
+	builder.WriteString(", ")
 	builder.WriteString("event_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.EventID))
 	builder.WriteString(", ")
@@ -268,9 +271,6 @@ func (_m *KnowledgeEvidence) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("assertion=")
 	builder.WriteString(_m.Assertion)
-	builder.WriteString(", ")
-	builder.WriteString("created_at=")
-	builder.WriteString(_m.CreatedAt.Format(time.ANSIC))
 	builder.WriteString(", ")
 	builder.WriteString("effective_at=")
 	builder.WriteString(_m.EffectiveAt.Format(time.ANSIC))

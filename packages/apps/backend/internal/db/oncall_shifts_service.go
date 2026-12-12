@@ -252,8 +252,6 @@ func (s *OncallShiftsService) createShiftHandover(ctx context.Context, shiftId u
 	return s.db.Client(ctx).OncallShiftHandover.Create().
 		SetShiftID(shiftId).
 		SetContents(contents).
-		SetCreatedAt(time.Now()).
-		SetUpdatedAt(time.Now()).
 		Save(ctx)
 }
 
@@ -329,9 +327,7 @@ func (s *OncallShiftsService) SendShiftHandover(ctx context.Context, handoverId 
 
 func (s *OncallShiftsService) sendShiftHandover(ctx context.Context, ho *ent.OncallShiftHandover) (*ent.OncallShiftHandover, error) {
 	var sections []rez.OncallShiftHandoverSection
-	if ho.UpdatedAt.IsZero() {
-		// TODO: fill in from template
-	} else if jsonErr := json.Unmarshal(ho.Contents, &sections); jsonErr != nil {
+	if jsonErr := json.Unmarshal(ho.Contents, &sections); jsonErr != nil {
 		return nil, fmt.Errorf("failed to unmarshal content: %w", jsonErr)
 	}
 

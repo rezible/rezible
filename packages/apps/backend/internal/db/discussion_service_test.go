@@ -317,3 +317,78 @@ func (s *DiscussionSuite) TestListThreadsByTarget() {
 		s.ErrorIs(listErr, errs.ErrInvalidInput)
 	})
 }
+
+func (s *DiscussionSuite) TestThreadResolutionIsComplete() {
+	ctx, db := s.SetupTestDatabase()
+	client := db.Client(ctx)
+	user, userErr := client.User.Query().Only(ctx)
+	s.Require().NoError(userErr)
+	analysis, analysisErr := client.SystemAnalysis.Create().Save(ctx)
+	s.Require().NoError(analysisErr)
+	resolvedAt := time.Now()
+	newThread := func() *ent.DiscussionThreadCreate {
+		return client.DiscussionThread.Create().
+			SetUser(user).
+			SetAnalysis(analysis)
+	}
+
+	s.Run("an incomplete resolution is refused", func() {
+		incomplete := map[string]*ent.DiscussionThreadCreate{
+			"time without resolver": newThread().SetResolvedAt(resolvedAt),
+			"resolver without time": newThread().SetResolvedByID(user.ID),
+			"note without time":     newThread().SetResolutionNote("fixed"),
+		}
+		for name, create := range incomplete {
+			createErr := create.Exec(ctx)
+			s.True(ent.IsConstraintError(createErr), "%s: %v", name, createErr)
+		}
+	})
+
+	s.Run("a resolver from another tenant is not found", func() {
+		otherCtx, _ := s.SetupTestDatabase()
+		otherUser, otherUserErr := db.Client(otherCtx).User.Query().Only(otherCtx)
+		s.Require().NoError(otherUserErr)
+		createErr := newThread().
+			SetResolvedAt(resolvedAt).
+			SetResolvedByID(otherUser.ID).
+			Exec(ctx)
+		s.True(ent.IsNotFound(createErr), "%v", createErr)
+	})
+
+	createResolver := client.User.Create().
+		SetName("Resolver").
+		SetEmail(uuid.NewString() + "@example.com")
+	resolver, resolverErr := createResolver.Save(ctx)
+	s.Require().NoError(resolverErr)
+	open, openErr := newThread().Save(ctx)
+	s.Require().NoError(openErr)
+	// resolution_state disagrees: resolved_at decides.
+	createResolved := newThread().
+		SetResolutionState(discussionthread.ResolutionStateOpen).
+		SetResolvedAt(resolvedAt).
+		SetResolvedByID(resolver.ID).
+		SetResolutionNote("fixed")
+	resolved, resolvedErr := createResolved.Save(ctx)
+	s.Require().NoError(resolvedErr)
+
+	s.Run("the resolver is not cleared apart from the time", func() {
+		clearErr := client.DiscussionThread.UpdateOneID(resolved.ID).ClearResolvedByID().Exec(ctx)
+		s.True(ent.IsConstraintError(clearErr), "%v", clearErr)
+		deleteErr := client.User.DeleteOneID(resolver.ID).Exec(ctx)
+		s.True(ent.IsConstraintError(deleteErr), "a resolver cannot be deleted: %v", deleteErr)
+	})
+
+	service := NewDiscussionService(db)
+	listThreadIDs := func(isResolved bool) []uuid.UUID {
+		params := rez.ListDiscussionThreadsParams{AnalysisID: analysis.ID, Resolved: &isResolved}
+		result, listErr := service.ListThreads(ctx, params)
+		s.Require().NoError(listErr)
+		ids := make([]uuid.UUID, len(result.Data))
+		for i, thread := range result.Data {
+			ids[i] = thread.ID
+		}
+		return ids
+	}
+	s.Equal([]uuid.UUID{resolved.ID}, listThreadIDs(true))
+	s.Equal([]uuid.UUID{open.ID}, listThreadIDs(false))
+}

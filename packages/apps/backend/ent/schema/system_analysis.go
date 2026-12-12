@@ -45,20 +45,18 @@ func (SystemAnalysis) Fields() []ent.Field {
 func (SystemAnalysis) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("scope_entity", KnowledgeEntity.Type).
-			Unique().
-			Field("scope_entity_id"),
+			Field("scope_entity_id").
+			Unique(),
 		edge.To("subject_entity", KnowledgeEntity.Type).
-			Unique().
-			Field("subject_entity_id"),
+			Field("subject_entity_id").
+			Unique(),
 		edge.From("analysis_entities", SystemAnalysisEntity.Type).
 			Ref("analysis"),
 		edge.From("analysis_relationships", SystemAnalysisRelationship.Type).
 			Ref("analysis"),
 		edge.From("entries", SystemAnalysisEntry.Type).
 			Ref("analysis"),
-
 		edge.From("discussion_threads", DiscussionThread.Type).Ref("analysis"),
-
 		edge.To("investigation", Investigation.Type).Unique(),
 		edge.To("situation", Situation.Type).Unique(),
 		edge.To("incident", Incident.Type).Unique(),
@@ -113,14 +111,14 @@ func (SystemAnalysisEntity) Fields() []ent.Field {
 func (SystemAnalysisEntity) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("analysis", SystemAnalysis.Type).
-			Required().
+			Field("analysis_id").
 			Unique().
-			Immutable().
-			Field("analysis_id"),
+			Required().
+			Immutable(),
 		edge.To("knowledge_entity", KnowledgeEntity.Type).
-			Required().
-			Unique().
 			Field("knowledge_entity_id").
+			Unique().
+			Required().
 			Annotations(annotations.EntityMergeDeletesDuplicateRows()),
 	}
 }
@@ -170,14 +168,14 @@ func (SystemAnalysisRelationship) Fields() []ent.Field {
 func (SystemAnalysisRelationship) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("analysis", SystemAnalysis.Type).
-			Required().
+			Field("analysis_id").
 			Unique().
-			Immutable().
-			Field("analysis_id"),
+			Required().
+			Immutable(),
 		edge.To("knowledge_relationship", KnowledgeRelationship.Type).
-			Required().
-			Unique().
 			Field("knowledge_relationship_id").
+			Unique().
+			Required().
 			Annotations(annotations.EntityMergeDeletesDuplicateRows()),
 	}
 }
@@ -266,14 +264,14 @@ func (SystemAnalysisEntry) Annotations() []entschema.Annotation {
 func (SystemAnalysisEntry) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("analysis", SystemAnalysis.Type).
+			Field("analysis_id").
+			Unique().
 			Required().
-			Unique().
-			Immutable().
-			Field("analysis_id"),
+			Immutable(),
 		edge.To("author", User.Type).
+			Field("author_id").
 			Unique().
-			Immutable().
-			Field("author_id"),
+			Immutable(),
 		edge.From("subjects", SystemAnalysisEntrySubject.Type).
 			Ref("entry"),
 		edge.From("origin_tasks", Task.Type).
@@ -281,9 +279,9 @@ func (SystemAnalysisEntry) Edges() []ent.Edge {
 		edge.From("reviews", Review.Type).
 			Ref("analysis_entry"),
 		edge.To("change_point", ChangePoint.Type).
+			Field("change_point_id").
 			Unique().
 			Immutable().
-			Field("change_point_id").
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 	}
 }
@@ -339,29 +337,29 @@ func (SystemAnalysisEntrySubject) Annotations() []entschema.Annotation {
 func (SystemAnalysisEntrySubject) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("entry", SystemAnalysisEntry.Type).
-			Required().
-			Unique().
-			Immutable().
 			Field("entry_id").
+			Unique().
+			Required().
+			Immutable().
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 		edge.To("knowledge_entity", KnowledgeEntity.Type).
-			Unique().
 			Field("knowledge_entity_id").
+			Unique().
 			Annotations(annotations.EntityMergeDeletesDuplicateRows()),
 		edge.To("knowledge_relationship", KnowledgeRelationship.Type).
-			Unique().
 			Field("knowledge_relationship_id").
+			Unique().
 			Annotations(annotations.EntityMergeDeletesDuplicateRows()),
 		edge.To("knowledge_evidence", KnowledgeEvidence.Type).
+			Field("knowledge_evidence_id").
 			Unique().
-			Immutable().
-			Field("knowledge_evidence_id"),
+			Immutable(),
 	}
 }
 
 func (SystemAnalysisEntrySubject) Indexes() []ent.Index {
 	return []ent.Index{
-		// TODO: clean these up
+		// One per nullable target: a subject names an entity, relationship or evidence at most once per role.
 		index.Fields("tenant_id", "entry_id", "knowledge_entity_id", "role").Unique(),
 		index.Fields("tenant_id", "entry_id", "knowledge_relationship_id", "role").Unique(),
 		index.Fields("tenant_id", "entry_id", "knowledge_evidence_id", "role").Unique(),

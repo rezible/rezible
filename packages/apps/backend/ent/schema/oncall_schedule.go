@@ -7,7 +7,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// OncallSchedule holds the schema definition for the OncallSchedule entity.
 type OncallSchedule struct {
 	ent.Schema
 }
@@ -21,22 +20,22 @@ func (OncallSchedule) Mixin() []ent.Mixin {
 	}
 }
 
-// Fields of the OncallSchedule.
 func (OncallSchedule) Fields() []ent.Field {
 	return []ent.Field{
 		field.String("name"),
 		field.UUID("roster_id", uuid.UUID{}),
 		field.String("timezone").Optional(),
-		// start, end, cadence, etc
 	}
 }
 
-// Edges of the OncallSchedule.
 func (OncallSchedule) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("participants", OncallScheduleParticipant.Type),
-		edge.From("roster", OncallRoster.Type).Ref("schedules").
-			Unique().Required().Field("roster_id"),
+		edge.From("roster", OncallRoster.Type).
+			Ref("schedules").
+			Field("roster_id").
+			Unique().
+			Required(),
 	}
 }
 
@@ -64,12 +63,12 @@ func (OncallScheduleParticipant) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.From("schedule", OncallSchedule.Type).
 			Ref("participants").
+			Field("schedule_id").
 			Unique().
-			Required().
-			Field("schedule_id"),
+			Required(),
 		edge.To("user", User.Type).
+			Field("user_id").
 			Unique().
-			Required().
-			Field("user_id"),
+			Required(),
 	}
 }

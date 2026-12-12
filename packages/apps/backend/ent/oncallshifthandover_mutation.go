@@ -23,8 +23,8 @@ type OncallShiftHandoverMutation struct {
 	typ                       string
 	id                        *uuid.UUID
 	created_at                *time.Time
-	reminder_sent             *bool
 	updated_at                *time.Time
+	reminder_sent             *bool
 	sent_at                   *time.Time
 	contents                  *[]byte
 	clearedFields             map[string]struct{}
@@ -180,42 +180,6 @@ func (m *OncallShiftHandoverMutation) ResetTenantID() {
 	m.tenant = nil
 }
 
-// SetShiftID sets the "shift_id" field.
-func (m *OncallShiftHandoverMutation) SetShiftID(u uuid.UUID) {
-	m.shift = &u
-}
-
-// ShiftID returns the value of the "shift_id" field in the mutation.
-func (m *OncallShiftHandoverMutation) ShiftID() (r uuid.UUID, exists bool) {
-	v := m.shift
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldShiftID returns the old "shift_id" field's value of the OncallShiftHandover entity.
-// If the OncallShiftHandover object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *OncallShiftHandoverMutation) OldShiftID(ctx context.Context) (v uuid.UUID, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldShiftID is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldShiftID requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldShiftID: %w", err)
-	}
-	return oldValue.ShiftID, nil
-}
-
-// ResetShiftID resets all changes to the "shift_id" field.
-func (m *OncallShiftHandoverMutation) ResetShiftID() {
-	m.shift = nil
-}
-
 // SetCreatedAt sets the "created_at" field.
 func (m *OncallShiftHandoverMutation) SetCreatedAt(t time.Time) {
 	m.created_at = &t
@@ -252,42 +216,6 @@ func (m *OncallShiftHandoverMutation) ResetCreatedAt() {
 	m.created_at = nil
 }
 
-// SetReminderSent sets the "reminder_sent" field.
-func (m *OncallShiftHandoverMutation) SetReminderSent(b bool) {
-	m.reminder_sent = &b
-}
-
-// ReminderSent returns the value of the "reminder_sent" field in the mutation.
-func (m *OncallShiftHandoverMutation) ReminderSent() (r bool, exists bool) {
-	v := m.reminder_sent
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldReminderSent returns the old "reminder_sent" field's value of the OncallShiftHandover entity.
-// If the OncallShiftHandover object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *OncallShiftHandoverMutation) OldReminderSent(ctx context.Context) (v bool, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldReminderSent is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldReminderSent requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldReminderSent: %w", err)
-	}
-	return oldValue.ReminderSent, nil
-}
-
-// ResetReminderSent resets all changes to the "reminder_sent" field.
-func (m *OncallShiftHandoverMutation) ResetReminderSent() {
-	m.reminder_sent = nil
-}
-
 // SetUpdatedAt sets the "updated_at" field.
 func (m *OncallShiftHandoverMutation) SetUpdatedAt(t time.Time) {
 	m.updated_at = &t
@@ -322,6 +250,78 @@ func (m *OncallShiftHandoverMutation) OldUpdatedAt(ctx context.Context) (v time.
 // ResetUpdatedAt resets all changes to the "updated_at" field.
 func (m *OncallShiftHandoverMutation) ResetUpdatedAt() {
 	m.updated_at = nil
+}
+
+// SetShiftID sets the "shift_id" field.
+func (m *OncallShiftHandoverMutation) SetShiftID(u uuid.UUID) {
+	m.shift = &u
+}
+
+// ShiftID returns the value of the "shift_id" field in the mutation.
+func (m *OncallShiftHandoverMutation) ShiftID() (r uuid.UUID, exists bool) {
+	v := m.shift
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldShiftID returns the old "shift_id" field's value of the OncallShiftHandover entity.
+// If the OncallShiftHandover object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OncallShiftHandoverMutation) OldShiftID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldShiftID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldShiftID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldShiftID: %w", err)
+	}
+	return oldValue.ShiftID, nil
+}
+
+// ResetShiftID resets all changes to the "shift_id" field.
+func (m *OncallShiftHandoverMutation) ResetShiftID() {
+	m.shift = nil
+}
+
+// SetReminderSent sets the "reminder_sent" field.
+func (m *OncallShiftHandoverMutation) SetReminderSent(b bool) {
+	m.reminder_sent = &b
+}
+
+// ReminderSent returns the value of the "reminder_sent" field in the mutation.
+func (m *OncallShiftHandoverMutation) ReminderSent() (r bool, exists bool) {
+	v := m.reminder_sent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReminderSent returns the old "reminder_sent" field's value of the OncallShiftHandover entity.
+// If the OncallShiftHandover object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OncallShiftHandoverMutation) OldReminderSent(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReminderSent is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReminderSent requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReminderSent: %w", err)
+	}
+	return oldValue.ReminderSent, nil
+}
+
+// ResetReminderSent resets all changes to the "reminder_sent" field.
+func (m *OncallShiftHandoverMutation) ResetReminderSent() {
+	m.reminder_sent = nil
 }
 
 // SetSentAt sets the "sent_at" field.
@@ -555,17 +555,17 @@ func (m *OncallShiftHandoverMutation) Fields() []string {
 	if m.tenant != nil {
 		fields = append(fields, oncallshifthandover.FieldTenantID)
 	}
-	if m.shift != nil {
-		fields = append(fields, oncallshifthandover.FieldShiftID)
-	}
 	if m.created_at != nil {
 		fields = append(fields, oncallshifthandover.FieldCreatedAt)
 	}
-	if m.reminder_sent != nil {
-		fields = append(fields, oncallshifthandover.FieldReminderSent)
-	}
 	if m.updated_at != nil {
 		fields = append(fields, oncallshifthandover.FieldUpdatedAt)
+	}
+	if m.shift != nil {
+		fields = append(fields, oncallshifthandover.FieldShiftID)
+	}
+	if m.reminder_sent != nil {
+		fields = append(fields, oncallshifthandover.FieldReminderSent)
 	}
 	if m.sent_at != nil {
 		fields = append(fields, oncallshifthandover.FieldSentAt)
@@ -583,14 +583,14 @@ func (m *OncallShiftHandoverMutation) Field(name string) (ent.Value, bool) {
 	switch name {
 	case oncallshifthandover.FieldTenantID:
 		return m.TenantID()
-	case oncallshifthandover.FieldShiftID:
-		return m.ShiftID()
 	case oncallshifthandover.FieldCreatedAt:
 		return m.CreatedAt()
-	case oncallshifthandover.FieldReminderSent:
-		return m.ReminderSent()
 	case oncallshifthandover.FieldUpdatedAt:
 		return m.UpdatedAt()
+	case oncallshifthandover.FieldShiftID:
+		return m.ShiftID()
+	case oncallshifthandover.FieldReminderSent:
+		return m.ReminderSent()
 	case oncallshifthandover.FieldSentAt:
 		return m.SentAt()
 	case oncallshifthandover.FieldContents:
@@ -606,14 +606,14 @@ func (m *OncallShiftHandoverMutation) OldField(ctx context.Context, name string)
 	switch name {
 	case oncallshifthandover.FieldTenantID:
 		return m.OldTenantID(ctx)
-	case oncallshifthandover.FieldShiftID:
-		return m.OldShiftID(ctx)
 	case oncallshifthandover.FieldCreatedAt:
 		return m.OldCreatedAt(ctx)
-	case oncallshifthandover.FieldReminderSent:
-		return m.OldReminderSent(ctx)
 	case oncallshifthandover.FieldUpdatedAt:
 		return m.OldUpdatedAt(ctx)
+	case oncallshifthandover.FieldShiftID:
+		return m.OldShiftID(ctx)
+	case oncallshifthandover.FieldReminderSent:
+		return m.OldReminderSent(ctx)
 	case oncallshifthandover.FieldSentAt:
 		return m.OldSentAt(ctx)
 	case oncallshifthandover.FieldContents:
@@ -634,13 +634,6 @@ func (m *OncallShiftHandoverMutation) SetField(name string, value ent.Value) err
 		}
 		m.SetTenantID(v)
 		return nil
-	case oncallshifthandover.FieldShiftID:
-		v, ok := value.(uuid.UUID)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetShiftID(v)
-		return nil
 	case oncallshifthandover.FieldCreatedAt:
 		v, ok := value.(time.Time)
 		if !ok {
@@ -648,19 +641,26 @@ func (m *OncallShiftHandoverMutation) SetField(name string, value ent.Value) err
 		}
 		m.SetCreatedAt(v)
 		return nil
-	case oncallshifthandover.FieldReminderSent:
-		v, ok := value.(bool)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetReminderSent(v)
-		return nil
 	case oncallshifthandover.FieldUpdatedAt:
 		v, ok := value.(time.Time)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetUpdatedAt(v)
+		return nil
+	case oncallshifthandover.FieldShiftID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetShiftID(v)
+		return nil
+	case oncallshifthandover.FieldReminderSent:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReminderSent(v)
 		return nil
 	case oncallshifthandover.FieldSentAt:
 		v, ok := value.(time.Time)
@@ -740,17 +740,17 @@ func (m *OncallShiftHandoverMutation) ResetField(name string) error {
 	case oncallshifthandover.FieldTenantID:
 		m.ResetTenantID()
 		return nil
-	case oncallshifthandover.FieldShiftID:
-		m.ResetShiftID()
-		return nil
 	case oncallshifthandover.FieldCreatedAt:
 		m.ResetCreatedAt()
 		return nil
-	case oncallshifthandover.FieldReminderSent:
-		m.ResetReminderSent()
-		return nil
 	case oncallshifthandover.FieldUpdatedAt:
 		m.ResetUpdatedAt()
+		return nil
+	case oncallshifthandover.FieldShiftID:
+		m.ResetShiftID()
+		return nil
+	case oncallshifthandover.FieldReminderSent:
+		m.ResetReminderSent()
 		return nil
 	case oncallshifthandover.FieldSentAt:
 		m.ResetSentAt()

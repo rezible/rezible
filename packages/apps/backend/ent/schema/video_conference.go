@@ -26,15 +26,21 @@ func (VideoConference) Mixin() []ent.Mixin {
 
 func (VideoConference) Fields() []ent.Field {
 	return []ent.Field{
-		field.UUID("incident_id", uuid.UUID{}).Optional().Nillable(),
-		field.UUID("meeting_session_id", uuid.UUID{}).Optional().Nillable(),
+		field.UUID("incident_id", uuid.UUID{}).
+			Optional().
+			Nillable(),
+		field.UUID("meeting_session_id", uuid.UUID{}).
+			Optional().
+			Nillable(),
 		field.String("provider"),
 		field.String("external_id").Optional(),
 		field.String("join_url"),
 		field.String("host_url").Optional(),
 		field.String("dial_in").Optional(),
 		field.String("passcode").Optional(),
-		field.Enum("status").Values("creating", "active", "ended", "failed").Default("creating"),
+		field.Enum("status").
+			Values("creating", "active", "ended", "failed").
+			Default("creating"),
 		field.JSON("metadata", json.RawMessage{}).
 			Optional().
 			SchemaType(map[string]string{dialect.Postgres: "jsonb"}),
@@ -45,18 +51,17 @@ func (VideoConference) Fields() []ent.Field {
 func (VideoConference) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("incident", Incident.Type).
-			Unique().
-			Field("incident_id"),
+			Field("incident_id").
+			Unique(),
 		edge.From("meeting_session", MeetingSession.Type).
 			Ref("video_conference").
-			Unique().
-			Field("meeting_session_id"),
+			Field("meeting_session_id").
+			Unique(),
 	}
 }
 
 func (VideoConference) Indexes() []ent.Index {
 	return []ent.Index{
-		//index.Fields("provider", "external_id").Unique(),
 		index.Fields("incident_id", "status"),
 		index.Fields("meeting_session_id", "status"),
 	}

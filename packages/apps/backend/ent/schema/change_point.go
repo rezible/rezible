@@ -63,15 +63,15 @@ func (ChangePoint) Edges() []ent.Edge {
 		// A change point records its latest event, so it goes with it.
 		edge.To("latest_event", NormalizedEvent.Type).
 			Field("latest_event_id").
-			Required().
 			Unique().
+			Required().
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 		edge.From("involvement", ChangePointInvolvement.Type).
 			Ref("change_point"),
 		edge.To("environment", Environment.Type).
 			Field("environment_id").
-			Required().
 			Unique().
+			Required().
 			Immutable().
 			Annotations(entsql.OnDelete(entsql.NoAction)),
 		edge.To("environment_segment", EnvironmentSegment.Type).
@@ -128,17 +128,17 @@ func (ChangePointInvolvement) Edges() []ent.Edge {
 		// An involvement row goes with the change point it belongs to and the evidence it copies.
 		edge.To("change_point", ChangePoint.Type).
 			Field("change_point_id").
-			Required().
 			Unique().
+			Required().
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 		edge.To("subject_alias", KnowledgeSubjectAlias.Type).
 			Field("subject_alias_id").
-			Required().
-			Unique(),
+			Unique().
+			Required(),
 		edge.To("evidence", KnowledgeEvidence.Type).
 			Field("evidence_id").
-			Required().
 			Unique().
+			Required().
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 	}
 }
@@ -232,8 +232,8 @@ func (DeploymentChangeDetails) Edges() []ent.Edge {
 		edge.From("change_point", ChangePoint.Type).
 			Ref("deployment_details").
 			Field("change_point_id").
-			Required().
 			Unique().
+			Required().
 			Immutable(),
 		edge.To("repo_entity", KnowledgeEntity.Type).
 			Field("repo_entity_id").

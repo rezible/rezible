@@ -22,8 +22,8 @@ type KnowledgeProposalDecisionMutation struct {
 	op                         Op
 	typ                        string
 	id                         *uuid.UUID
-	status                     *knowledgeproposaldecision.Status
 	created_at                 *time.Time
+	status                     *knowledgeproposaldecision.Status
 	clearedFields              map[string]struct{}
 	tenant                     *int
 	clearedtenant              bool
@@ -176,6 +176,42 @@ func (m *KnowledgeProposalDecisionMutation) OldTenantID(ctx context.Context) (v 
 // ResetTenantID resets all changes to the "tenant_id" field.
 func (m *KnowledgeProposalDecisionMutation) ResetTenantID() {
 	m.tenant = nil
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *KnowledgeProposalDecisionMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *KnowledgeProposalDecisionMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the KnowledgeProposalDecision entity.
+// If the KnowledgeProposalDecision object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *KnowledgeProposalDecisionMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *KnowledgeProposalDecisionMutation) ResetCreatedAt() {
+	m.created_at = nil
 }
 
 // SetProposalID sets the "proposal_id" field.
@@ -335,42 +371,6 @@ func (m *KnowledgeProposalDecisionMutation) ResetImpliedByProposalID() {
 	delete(m.clearedFields, knowledgeproposaldecision.FieldImpliedByProposalID)
 }
 
-// SetCreatedAt sets the "created_at" field.
-func (m *KnowledgeProposalDecisionMutation) SetCreatedAt(t time.Time) {
-	m.created_at = &t
-}
-
-// CreatedAt returns the value of the "created_at" field in the mutation.
-func (m *KnowledgeProposalDecisionMutation) CreatedAt() (r time.Time, exists bool) {
-	v := m.created_at
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldCreatedAt returns the old "created_at" field's value of the KnowledgeProposalDecision entity.
-// If the KnowledgeProposalDecision object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *KnowledgeProposalDecisionMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
-	}
-	return oldValue.CreatedAt, nil
-}
-
-// ResetCreatedAt resets all changes to the "created_at" field.
-func (m *KnowledgeProposalDecisionMutation) ResetCreatedAt() {
-	m.created_at = nil
-}
-
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *KnowledgeProposalDecisionMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -517,6 +517,9 @@ func (m *KnowledgeProposalDecisionMutation) Fields() []string {
 	if m.tenant != nil {
 		fields = append(fields, knowledgeproposaldecision.FieldTenantID)
 	}
+	if m.created_at != nil {
+		fields = append(fields, knowledgeproposaldecision.FieldCreatedAt)
+	}
 	if m.proposal != nil {
 		fields = append(fields, knowledgeproposaldecision.FieldProposalID)
 	}
@@ -529,9 +532,6 @@ func (m *KnowledgeProposalDecisionMutation) Fields() []string {
 	if m.implied_by_proposal != nil {
 		fields = append(fields, knowledgeproposaldecision.FieldImpliedByProposalID)
 	}
-	if m.created_at != nil {
-		fields = append(fields, knowledgeproposaldecision.FieldCreatedAt)
-	}
 	return fields
 }
 
@@ -542,6 +542,8 @@ func (m *KnowledgeProposalDecisionMutation) Field(name string) (ent.Value, bool)
 	switch name {
 	case knowledgeproposaldecision.FieldTenantID:
 		return m.TenantID()
+	case knowledgeproposaldecision.FieldCreatedAt:
+		return m.CreatedAt()
 	case knowledgeproposaldecision.FieldProposalID:
 		return m.ProposalID()
 	case knowledgeproposaldecision.FieldStatus:
@@ -550,8 +552,6 @@ func (m *KnowledgeProposalDecisionMutation) Field(name string) (ent.Value, bool)
 		return m.UserID()
 	case knowledgeproposaldecision.FieldImpliedByProposalID:
 		return m.ImpliedByProposalID()
-	case knowledgeproposaldecision.FieldCreatedAt:
-		return m.CreatedAt()
 	}
 	return nil, false
 }
@@ -563,6 +563,8 @@ func (m *KnowledgeProposalDecisionMutation) OldField(ctx context.Context, name s
 	switch name {
 	case knowledgeproposaldecision.FieldTenantID:
 		return m.OldTenantID(ctx)
+	case knowledgeproposaldecision.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
 	case knowledgeproposaldecision.FieldProposalID:
 		return m.OldProposalID(ctx)
 	case knowledgeproposaldecision.FieldStatus:
@@ -571,8 +573,6 @@ func (m *KnowledgeProposalDecisionMutation) OldField(ctx context.Context, name s
 		return m.OldUserID(ctx)
 	case knowledgeproposaldecision.FieldImpliedByProposalID:
 		return m.OldImpliedByProposalID(ctx)
-	case knowledgeproposaldecision.FieldCreatedAt:
-		return m.OldCreatedAt(ctx)
 	}
 	return nil, fmt.Errorf("unknown KnowledgeProposalDecision field %s", name)
 }
@@ -588,6 +588,13 @@ func (m *KnowledgeProposalDecisionMutation) SetField(name string, value ent.Valu
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetTenantID(v)
+		return nil
+	case knowledgeproposaldecision.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
 		return nil
 	case knowledgeproposaldecision.FieldProposalID:
 		v, ok := value.(uuid.UUID)
@@ -616,13 +623,6 @@ func (m *KnowledgeProposalDecisionMutation) SetField(name string, value ent.Valu
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetImpliedByProposalID(v)
-		return nil
-	case knowledgeproposaldecision.FieldCreatedAt:
-		v, ok := value.(time.Time)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetCreatedAt(v)
 		return nil
 	}
 	return fmt.Errorf("unknown KnowledgeProposalDecision field %s", name)
@@ -688,6 +688,9 @@ func (m *KnowledgeProposalDecisionMutation) ResetField(name string) error {
 	case knowledgeproposaldecision.FieldTenantID:
 		m.ResetTenantID()
 		return nil
+	case knowledgeproposaldecision.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
 	case knowledgeproposaldecision.FieldProposalID:
 		m.ResetProposalID()
 		return nil
@@ -699,9 +702,6 @@ func (m *KnowledgeProposalDecisionMutation) ResetField(name string) error {
 		return nil
 	case knowledgeproposaldecision.FieldImpliedByProposalID:
 		m.ResetImpliedByProposalID()
-		return nil
-	case knowledgeproposaldecision.FieldCreatedAt:
-		m.ResetCreatedAt()
 		return nil
 	}
 	return fmt.Errorf("unknown KnowledgeProposalDecision field %s", name)

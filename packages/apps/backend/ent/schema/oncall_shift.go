@@ -21,35 +21,33 @@ func (OncallShift) Mixin() []ent.Mixin {
 	}
 }
 
-// Fields of the OncallShift.
 func (OncallShift) Fields() []ent.Field {
 	return []ent.Field{
 		field.UUID("user_id", uuid.UUID{}),
 		field.UUID("roster_id", uuid.UUID{}),
-		field.Enum("role").Values("primary", "secondary", "shadow", "covering").Default("primary").Optional(),
+		field.Enum("role").
+			Values("primary", "secondary", "shadow", "covering").
+			Default("primary").
+			Optional(),
 		field.UUID("primary_shift_id", uuid.UUID{}).Optional(),
 		field.Time("start_at"),
 		field.Time("end_at"),
 	}
 }
 
-// Edges of the OncallShift.
 func (OncallShift) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("user", User.Type).
+			Field("user_id").
 			Unique().
-			Required().
-			Field("user_id"),
-
+			Required(),
 		edge.To("roster", OncallRoster.Type).
+			Field("roster_id").
 			Unique().
-			Required().
-			Field("roster_id"),
-
+			Required(),
 		edge.To("primary_shift", OncallShift.Type).
-			Unique().
-			Field("primary_shift_id"),
-
+			Field("primary_shift_id").
+			Unique(),
 		edge.To("handover", OncallShiftHandover.Type).Unique(),
 		edge.To("metrics", OncallShiftMetrics.Type).Unique(),
 	}
@@ -64,15 +62,14 @@ func (OncallShiftHandover) Mixin() []ent.Mixin {
 		IDMixin{},
 		BaseMixin{},
 		TenantMixin{},
+		TimestampsMixin{},
 	}
 }
 
 func (OncallShiftHandover) Fields() []ent.Field {
 	return []ent.Field{
 		field.UUID("shift_id", uuid.UUID{}),
-		field.Time("created_at"),
 		field.Bool("reminder_sent").Default(false),
-		field.Time("updated_at").Default(time.Now),
 		field.Time("sent_at").Optional(),
 		field.Bytes("contents"),
 	}
@@ -82,9 +79,9 @@ func (OncallShiftHandover) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.From("shift", OncallShift.Type).
 			Ref("handover").
+			Field("shift_id").
 			Unique().
-			Required().
-			Field("shift_id"),
+			Required(),
 		edge.To("pinned_annotations", EventAnnotation.Type),
 	}
 }
@@ -128,8 +125,8 @@ func (OncallShiftMetrics) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.From("shift", OncallShift.Type).
 			Ref("metrics").
+			Field("shift_id").
 			Unique().
-			Required().
-			Field("shift_id"),
+			Required(),
 	}
 }

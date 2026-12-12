@@ -9,6 +9,7 @@ import (
 	"entgo.io/ent/schema/field"
 	"entgo.io/ent/schema/index"
 	"github.com/google/uuid"
+
 	"github.com/rezible/rezible/ent/schema/schematypes"
 )
 
@@ -21,30 +22,42 @@ func (NormalizedEvent) Mixin() []ent.Mixin {
 		IDMixin{},
 		BaseMixin{},
 		TenantMixin{},
+		CreatedAtMixin{},
 		ProviderResourceReferenceMixin{},
 	}
 }
 
 func (NormalizedEvent) Fields() []ent.Field {
 	return []ent.Field{
-		field.UUID("integration_id", uuid.UUID{}).Optional().Nillable(),
-		field.String("kind").Immutable().NotEmpty().
+		field.UUID("integration_id", uuid.UUID{}).
+			Optional().
+			Nillable(),
+		field.String("kind").
+			Immutable().
+			NotEmpty().
 			Comment("Normalized kind of the primary subject this event is about."),
-		field.String("provider_event_source").Immutable().NotEmpty().
+		field.String("provider_event_source").
+			Immutable().
+			NotEmpty().
 			Comment("Provider-specific event stream or webhook source the event came from."),
-		field.String("provider_event_ref").Immutable().NotEmpty().
+		field.String("provider_event_ref").
+			Immutable().
+			NotEmpty().
 			Comment("Stable provider reference for the source event, used with the provider fields for idempotency."),
 		field.Bytes("attributes").
 			SchemaType(schemaTypeJsonB).
 			Immutable().
 			Comment("Normalized JSON attributes for this event kind. Stored as jsonb, so queries filter on them; jsonb keeps neither key order nor whitespace."),
-		field.Time("created_at").Immutable().Default(time.Now),
 		field.Time("occurred_at").Immutable(),
 		field.Time("last_occurred_at"),
 		field.Time("received_at").Immutable(),
-		field.Time("failed_at").Optional().Nillable().
+		field.Time("failed_at").
+			Optional().
+			Nillable().
 			Comment("When work on the event last failed in a way a retry would not fix."),
-		field.String("failure_reason").Optional().Nillable().
+		field.String("failure_reason").
+			Optional().
+			Nillable().
 			Comment("Why work on the event failed, in words safe to show to members."),
 	}
 }
@@ -52,8 +65,8 @@ func (NormalizedEvent) Fields() []ent.Field {
 func (NormalizedEvent) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("integration", Integration.Type).
-			Unique().
 			Field("integration_id").
+			Unique().
 			Annotations(entsql.OnDelete(entsql.SetNull)),
 		edge.To("projection", NormalizedEventProjection.Type).
 			Unique(),
@@ -86,7 +99,9 @@ func (NormalizedEventProjection) Mixin() []ent.Mixin {
 func (NormalizedEventProjection) Fields() []ent.Field {
 	return []ent.Field{
 		field.UUID("event_id", uuid.UUID{}).Immutable(),
-		field.Time("completed_at").Default(time.Now).Immutable(),
+		field.Time("completed_at").
+			Default(time.Now).
+			Immutable(),
 		field.JSON("skipped_refs", []schematypes.SkippedEvidenceRef{}).Default([]schematypes.SkippedEvidenceRef{}),
 	}
 }
@@ -96,10 +111,10 @@ func (NormalizedEventProjection) Edges() []ent.Edge {
 		// The inverse of NormalizedEvent.projection: an event's receipt, held by event_id.
 		edge.From("event", NormalizedEvent.Type).
 			Ref("projection").
-			Immutable().
-			Required().
+			Field("event_id").
 			Unique().
-			Field("event_id"),
+			Required().
+			Immutable(),
 		edge.From("projection_entities", NormalizedEventProjectionEntity.Type).
 			Ref("projection"),
 	}
@@ -138,9 +153,9 @@ func (NormalizedEventProjectionEntity) Fields() []ent.Field {
 func (NormalizedEventProjectionEntity) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("projection", NormalizedEventProjection.Type).
+			Field("projection_id").
 			Unique().
-			Required().
-			Field("projection_id"),
+			Required(),
 	}
 }
 
@@ -177,14 +192,13 @@ func (EventAnnotation) Fields() []ent.Field {
 func (EventAnnotation) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("event", NormalizedEvent.Type).
+			Field("event_id").
 			Unique().
-			Required().
-			Field("event_id"),
+			Required(),
 		edge.To("creator", User.Type).
+			Field("creator_id").
 			Unique().
-			Required().
-			Field("creator_id"),
-
+			Required(),
 		edge.From("handovers", OncallShiftHandover.Type).
 			Ref("pinned_annotations"),
 	}

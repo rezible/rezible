@@ -40,7 +40,7 @@ type SituationJudgment struct {
 	Facts schematypes.SituationFacts `json:"facts,omitempty"`
 	// Explanation holds the value of the "explanation" field.
 	Explanation string `json:"explanation,omitempty"`
-	// Which judge decided
+	// Judge holds the value of the "judge" field.
 	Judge string `json:"judge,omitempty"`
 	// Hash of the inputs that can change the decision
 	Fingerprint string `json:"fingerprint,omitempty"`

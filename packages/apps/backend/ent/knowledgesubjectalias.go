@@ -26,6 +26,8 @@ type KnowledgeSubjectAlias struct {
 	ID uuid.UUID `json:"id,omitempty"`
 	// TenantID holds the value of the "tenant_id" field.
 	TenantID int `json:"tenant_id,omitempty"`
+	// CreatedAt holds the value of the "created_at" field.
+	CreatedAt time.Time `json:"created_at,omitempty"`
 	// Provider holds the value of the "provider" field.
 	Provider string `json:"provider,omitempty"`
 	// ProviderNamespace holds the value of the "provider_namespace" field.
@@ -40,8 +42,6 @@ type KnowledgeSubjectAlias struct {
 	RelationshipID *uuid.UUID `json:"relationship_id,omitempty"`
 	// The confirmed proposal whose merge moved the alias to its current subject.
 	MergedByProposalID *uuid.UUID `json:"merged_by_proposal_id,omitempty"`
-	// CreatedAt holds the value of the "created_at" field.
-	CreatedAt time.Time `json:"created_at,omitempty"`
 	// The highest authority of the alias's evidence; it only rises. Ranks the alias's fields and parent claims.
 	Authority schematypes.KnowledgeAuthority `json:"authority,omitempty"`
 	// What this alias's evidence says, field by field, with each field's effective time.
@@ -176,6 +176,12 @@ func (_m *KnowledgeSubjectAlias) assignValues(columns []string, values []any) er
 			} else if value.Valid {
 				_m.TenantID = int(value.Int64)
 			}
+		case knowledgesubjectalias.FieldCreatedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field created_at", values[i])
+			} else if value.Valid {
+				_m.CreatedAt = value.Time
+			}
 		case knowledgesubjectalias.FieldProvider:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field provider", values[i])
@@ -220,12 +226,6 @@ func (_m *KnowledgeSubjectAlias) assignValues(columns []string, values []any) er
 			} else if value.Valid {
 				_m.MergedByProposalID = new(uuid.UUID)
 				*_m.MergedByProposalID = *value.S.(*uuid.UUID)
-			}
-		case knowledgesubjectalias.FieldCreatedAt:
-			if value, ok := values[i].(*sql.NullTime); !ok {
-				return fmt.Errorf("unexpected type %T for field created_at", values[i])
-			} else if value.Valid {
-				_m.CreatedAt = value.Time
 			}
 		case knowledgesubjectalias.FieldAuthority:
 			if value, ok := values[i].(*schematypes.KnowledgeAuthority); !ok {
@@ -333,6 +333,9 @@ func (_m *KnowledgeSubjectAlias) String() string {
 	builder.WriteString("tenant_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.TenantID))
 	builder.WriteString(", ")
+	builder.WriteString("created_at=")
+	builder.WriteString(_m.CreatedAt.Format(time.ANSIC))
+	builder.WriteString(", ")
 	builder.WriteString("provider=")
 	builder.WriteString(_m.Provider)
 	builder.WriteString(", ")
@@ -359,9 +362,6 @@ func (_m *KnowledgeSubjectAlias) String() string {
 		builder.WriteString("merged_by_proposal_id=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
-	builder.WriteString(", ")
-	builder.WriteString("created_at=")
-	builder.WriteString(_m.CreatedAt.Format(time.ANSIC))
 	builder.WriteString(", ")
 	builder.WriteString("authority=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Authority))

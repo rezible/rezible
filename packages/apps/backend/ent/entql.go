@@ -1419,11 +1419,11 @@ var schemaGraph = func() *sqlgraph.Schema {
 		Type: "KnowledgeEvidence",
 		Fields: map[string]*sqlgraph.FieldSpec{
 			knowledgeevidence.FieldTenantID:       {Type: field.TypeInt, Column: knowledgeevidence.FieldTenantID},
+			knowledgeevidence.FieldCreatedAt:      {Type: field.TypeTime, Column: knowledgeevidence.FieldCreatedAt},
 			knowledgeevidence.FieldEventID:        {Type: field.TypeUUID, Column: knowledgeevidence.FieldEventID},
 			knowledgeevidence.FieldSubjectAliasID: {Type: field.TypeUUID, Column: knowledgeevidence.FieldSubjectAliasID},
 			knowledgeevidence.FieldKind:           {Type: field.TypeEnum, Column: knowledgeevidence.FieldKind},
 			knowledgeevidence.FieldAssertion:      {Type: field.TypeString, Column: knowledgeevidence.FieldAssertion},
-			knowledgeevidence.FieldCreatedAt:      {Type: field.TypeTime, Column: knowledgeevidence.FieldCreatedAt},
 			knowledgeevidence.FieldEffectiveAt:    {Type: field.TypeTime, Column: knowledgeevidence.FieldEffectiveAt},
 			knowledgeevidence.FieldSubjectState:   {Type: field.TypeJSON, Column: knowledgeevidence.FieldSubjectState},
 			knowledgeevidence.FieldStateMode:      {Type: field.TypeEnum, Column: knowledgeevidence.FieldStateMode},
@@ -1468,11 +1468,11 @@ var schemaGraph = func() *sqlgraph.Schema {
 		Type: "KnowledgeProposalDecision",
 		Fields: map[string]*sqlgraph.FieldSpec{
 			knowledgeproposaldecision.FieldTenantID:            {Type: field.TypeInt, Column: knowledgeproposaldecision.FieldTenantID},
+			knowledgeproposaldecision.FieldCreatedAt:           {Type: field.TypeTime, Column: knowledgeproposaldecision.FieldCreatedAt},
 			knowledgeproposaldecision.FieldProposalID:          {Type: field.TypeUUID, Column: knowledgeproposaldecision.FieldProposalID},
 			knowledgeproposaldecision.FieldStatus:              {Type: field.TypeEnum, Column: knowledgeproposaldecision.FieldStatus},
 			knowledgeproposaldecision.FieldUserID:              {Type: field.TypeUUID, Column: knowledgeproposaldecision.FieldUserID},
 			knowledgeproposaldecision.FieldImpliedByProposalID: {Type: field.TypeUUID, Column: knowledgeproposaldecision.FieldImpliedByProposalID},
-			knowledgeproposaldecision.FieldCreatedAt:           {Type: field.TypeTime, Column: knowledgeproposaldecision.FieldCreatedAt},
 		},
 	}
 	graph.Nodes[64] = &sqlgraph.Node{
@@ -1514,6 +1514,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 		Type: "KnowledgeSubjectAlias",
 		Fields: map[string]*sqlgraph.FieldSpec{
 			knowledgesubjectalias.FieldTenantID:            {Type: field.TypeInt, Column: knowledgesubjectalias.FieldTenantID},
+			knowledgesubjectalias.FieldCreatedAt:           {Type: field.TypeTime, Column: knowledgesubjectalias.FieldCreatedAt},
 			knowledgesubjectalias.FieldProvider:            {Type: field.TypeString, Column: knowledgesubjectalias.FieldProvider},
 			knowledgesubjectalias.FieldProviderNamespace:   {Type: field.TypeString, Column: knowledgesubjectalias.FieldProviderNamespace},
 			knowledgesubjectalias.FieldProviderResourceRef: {Type: field.TypeString, Column: knowledgesubjectalias.FieldProviderResourceRef},
@@ -1521,7 +1522,6 @@ var schemaGraph = func() *sqlgraph.Schema {
 			knowledgesubjectalias.FieldEntityID:            {Type: field.TypeUUID, Column: knowledgesubjectalias.FieldEntityID},
 			knowledgesubjectalias.FieldRelationshipID:      {Type: field.TypeUUID, Column: knowledgesubjectalias.FieldRelationshipID},
 			knowledgesubjectalias.FieldMergedByProposalID:  {Type: field.TypeUUID, Column: knowledgesubjectalias.FieldMergedByProposalID},
-			knowledgesubjectalias.FieldCreatedAt:           {Type: field.TypeTime, Column: knowledgesubjectalias.FieldCreatedAt},
 			knowledgesubjectalias.FieldAuthority:           {Type: field.TypeString, Column: knowledgesubjectalias.FieldAuthority},
 			knowledgesubjectalias.FieldState:               {Type: field.TypeJSON, Column: knowledgesubjectalias.FieldState},
 			knowledgesubjectalias.FieldFirstObservedAt:     {Type: field.TypeTime, Column: knowledgesubjectalias.FieldFirstObservedAt},
@@ -1633,6 +1633,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 		Type: "NormalizedEvent",
 		Fields: map[string]*sqlgraph.FieldSpec{
 			normalizedevent.FieldTenantID:            {Type: field.TypeInt, Column: normalizedevent.FieldTenantID},
+			normalizedevent.FieldCreatedAt:           {Type: field.TypeTime, Column: normalizedevent.FieldCreatedAt},
 			normalizedevent.FieldProvider:            {Type: field.TypeString, Column: normalizedevent.FieldProvider},
 			normalizedevent.FieldProviderNamespace:   {Type: field.TypeString, Column: normalizedevent.FieldProviderNamespace},
 			normalizedevent.FieldProviderResourceRef: {Type: field.TypeString, Column: normalizedevent.FieldProviderResourceRef},
@@ -1641,7 +1642,6 @@ var schemaGraph = func() *sqlgraph.Schema {
 			normalizedevent.FieldProviderEventSource: {Type: field.TypeString, Column: normalizedevent.FieldProviderEventSource},
 			normalizedevent.FieldProviderEventRef:    {Type: field.TypeString, Column: normalizedevent.FieldProviderEventRef},
 			normalizedevent.FieldAttributes:          {Type: field.TypeBytes, Column: normalizedevent.FieldAttributes},
-			normalizedevent.FieldCreatedAt:           {Type: field.TypeTime, Column: normalizedevent.FieldCreatedAt},
 			normalizedevent.FieldOccurredAt:          {Type: field.TypeTime, Column: normalizedevent.FieldOccurredAt},
 			normalizedevent.FieldLastOccurredAt:      {Type: field.TypeTime, Column: normalizedevent.FieldLastOccurredAt},
 			normalizedevent.FieldReceivedAt:          {Type: field.TypeTime, Column: normalizedevent.FieldReceivedAt},
@@ -1858,10 +1858,10 @@ var schemaGraph = func() *sqlgraph.Schema {
 		Type: "OncallShiftHandover",
 		Fields: map[string]*sqlgraph.FieldSpec{
 			oncallshifthandover.FieldTenantID:     {Type: field.TypeInt, Column: oncallshifthandover.FieldTenantID},
-			oncallshifthandover.FieldShiftID:      {Type: field.TypeUUID, Column: oncallshifthandover.FieldShiftID},
 			oncallshifthandover.FieldCreatedAt:    {Type: field.TypeTime, Column: oncallshifthandover.FieldCreatedAt},
-			oncallshifthandover.FieldReminderSent: {Type: field.TypeBool, Column: oncallshifthandover.FieldReminderSent},
 			oncallshifthandover.FieldUpdatedAt:    {Type: field.TypeTime, Column: oncallshifthandover.FieldUpdatedAt},
+			oncallshifthandover.FieldShiftID:      {Type: field.TypeUUID, Column: oncallshifthandover.FieldShiftID},
+			oncallshifthandover.FieldReminderSent: {Type: field.TypeBool, Column: oncallshifthandover.FieldReminderSent},
 			oncallshifthandover.FieldSentAt:       {Type: field.TypeTime, Column: oncallshifthandover.FieldSentAt},
 			oncallshifthandover.FieldContents:     {Type: field.TypeBytes, Column: oncallshifthandover.FieldContents},
 		},
@@ -3756,6 +3756,18 @@ var schemaGraph = func() *sqlgraph.Schema {
 			Inverse: false,
 			Table:   discussionthread.UserTable,
 			Columns: []string{discussionthread.UserColumn},
+			Bidi:    false,
+		},
+		"DiscussionThread",
+		"User",
+	)
+	graph.MustAddE(
+		"resolved_by",
+		&sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   discussionthread.ResolvedByTable,
+			Columns: []string{discussionthread.ResolvedByColumn},
 			Bidi:    false,
 		},
 		"DiscussionThread",
@@ -5668,6 +5680,18 @@ var schemaGraph = func() *sqlgraph.Schema {
 		},
 		"InvestigationUserInput",
 		"Investigation",
+	)
+	graph.MustAddE(
+		"user",
+		&sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   investigationuserinput.UserTable,
+			Columns: []string{investigationuserinput.UserColumn},
+			Bidi:    false,
+		},
+		"InvestigationUserInput",
+		"User",
 	)
 	graph.MustAddE(
 		"agent_turn",
@@ -12047,6 +12071,20 @@ func (f *DiscussionThreadFilter) WhereHasUserWith(preds ...predicate.User) {
 	})))
 }
 
+// WhereHasResolvedBy applies a predicate to check if query has an edge resolved_by.
+func (f *DiscussionThreadFilter) WhereHasResolvedBy() {
+	f.Where(entql.HasEdge("resolved_by"))
+}
+
+// WhereHasResolvedByWith applies a predicate to check if query has an edge resolved_by with a given conditions (other predicates).
+func (f *DiscussionThreadFilter) WhereHasResolvedByWith(preds ...predicate.User) {
+	f.Where(entql.HasEdgeWith("resolved_by", sqlgraph.WrapFunc(func(s *sql.Selector) {
+		for _, p := range preds {
+			p(s)
+		}
+	})))
+}
+
 // WhereHasComments applies a predicate to check if query has an edge comments.
 func (f *DiscussionThreadFilter) WhereHasComments() {
 	f.Where(entql.HasEdge("comments"))
@@ -17018,6 +17056,20 @@ func (f *InvestigationUserInputFilter) WhereHasInvestigationWith(preds ...predic
 	})))
 }
 
+// WhereHasUser applies a predicate to check if query has an edge user.
+func (f *InvestigationUserInputFilter) WhereHasUser() {
+	f.Where(entql.HasEdge("user"))
+}
+
+// WhereHasUserWith applies a predicate to check if query has an edge user with a given conditions (other predicates).
+func (f *InvestigationUserInputFilter) WhereHasUserWith(preds ...predicate.User) {
+	f.Where(entql.HasEdgeWith("user", sqlgraph.WrapFunc(func(s *sql.Selector) {
+		for _, p := range preds {
+			p(s)
+		}
+	})))
+}
+
 // WhereHasAgentTurn applies a predicate to check if query has an edge agent_turn.
 func (f *InvestigationUserInputFilter) WhereHasAgentTurn() {
 	f.Where(entql.HasEdge("agent_turn"))
@@ -17382,6 +17434,11 @@ func (f *KnowledgeEvidenceFilter) WhereTenantID(p entql.IntP) {
 	f.Where(p.Field(knowledgeevidence.FieldTenantID))
 }
 
+// WhereCreatedAt applies the entql time.Time predicate on the created_at field.
+func (f *KnowledgeEvidenceFilter) WhereCreatedAt(p entql.TimeP) {
+	f.Where(p.Field(knowledgeevidence.FieldCreatedAt))
+}
+
 // WhereEventID applies the entql [16]byte predicate on the event_id field.
 func (f *KnowledgeEvidenceFilter) WhereEventID(p entql.ValueP) {
 	f.Where(p.Field(knowledgeevidence.FieldEventID))
@@ -17400,11 +17457,6 @@ func (f *KnowledgeEvidenceFilter) WhereKind(p entql.StringP) {
 // WhereAssertion applies the entql string predicate on the assertion field.
 func (f *KnowledgeEvidenceFilter) WhereAssertion(p entql.StringP) {
 	f.Where(p.Field(knowledgeevidence.FieldAssertion))
-}
-
-// WhereCreatedAt applies the entql time.Time predicate on the created_at field.
-func (f *KnowledgeEvidenceFilter) WhereCreatedAt(p entql.TimeP) {
-	f.Where(p.Field(knowledgeevidence.FieldCreatedAt))
 }
 
 // WhereEffectiveAt applies the entql time.Time predicate on the effective_at field.
@@ -17661,6 +17713,11 @@ func (f *KnowledgeProposalDecisionFilter) WhereTenantID(p entql.IntP) {
 	f.Where(p.Field(knowledgeproposaldecision.FieldTenantID))
 }
 
+// WhereCreatedAt applies the entql time.Time predicate on the created_at field.
+func (f *KnowledgeProposalDecisionFilter) WhereCreatedAt(p entql.TimeP) {
+	f.Where(p.Field(knowledgeproposaldecision.FieldCreatedAt))
+}
+
 // WhereProposalID applies the entql [16]byte predicate on the proposal_id field.
 func (f *KnowledgeProposalDecisionFilter) WhereProposalID(p entql.ValueP) {
 	f.Where(p.Field(knowledgeproposaldecision.FieldProposalID))
@@ -17679,11 +17736,6 @@ func (f *KnowledgeProposalDecisionFilter) WhereUserID(p entql.ValueP) {
 // WhereImpliedByProposalID applies the entql [16]byte predicate on the implied_by_proposal_id field.
 func (f *KnowledgeProposalDecisionFilter) WhereImpliedByProposalID(p entql.ValueP) {
 	f.Where(p.Field(knowledgeproposaldecision.FieldImpliedByProposalID))
-}
-
-// WhereCreatedAt applies the entql time.Time predicate on the created_at field.
-func (f *KnowledgeProposalDecisionFilter) WhereCreatedAt(p entql.TimeP) {
-	f.Where(p.Field(knowledgeproposaldecision.FieldCreatedAt))
 }
 
 // WhereHasTenant applies a predicate to check if query has an edge tenant.
@@ -17981,6 +18033,11 @@ func (f *KnowledgeSubjectAliasFilter) WhereTenantID(p entql.IntP) {
 	f.Where(p.Field(knowledgesubjectalias.FieldTenantID))
 }
 
+// WhereCreatedAt applies the entql time.Time predicate on the created_at field.
+func (f *KnowledgeSubjectAliasFilter) WhereCreatedAt(p entql.TimeP) {
+	f.Where(p.Field(knowledgesubjectalias.FieldCreatedAt))
+}
+
 // WhereProvider applies the entql string predicate on the provider field.
 func (f *KnowledgeSubjectAliasFilter) WhereProvider(p entql.StringP) {
 	f.Where(p.Field(knowledgesubjectalias.FieldProvider))
@@ -18014,11 +18071,6 @@ func (f *KnowledgeSubjectAliasFilter) WhereRelationshipID(p entql.ValueP) {
 // WhereMergedByProposalID applies the entql [16]byte predicate on the merged_by_proposal_id field.
 func (f *KnowledgeSubjectAliasFilter) WhereMergedByProposalID(p entql.ValueP) {
 	f.Where(p.Field(knowledgesubjectalias.FieldMergedByProposalID))
-}
-
-// WhereCreatedAt applies the entql time.Time predicate on the created_at field.
-func (f *KnowledgeSubjectAliasFilter) WhereCreatedAt(p entql.TimeP) {
-	f.Where(p.Field(knowledgesubjectalias.FieldCreatedAt))
 }
 
 // WhereAuthority applies the entql string predicate on the authority field.
@@ -18689,6 +18741,11 @@ func (f *NormalizedEventFilter) WhereTenantID(p entql.IntP) {
 	f.Where(p.Field(normalizedevent.FieldTenantID))
 }
 
+// WhereCreatedAt applies the entql time.Time predicate on the created_at field.
+func (f *NormalizedEventFilter) WhereCreatedAt(p entql.TimeP) {
+	f.Where(p.Field(normalizedevent.FieldCreatedAt))
+}
+
 // WhereProvider applies the entql string predicate on the provider field.
 func (f *NormalizedEventFilter) WhereProvider(p entql.StringP) {
 	f.Where(p.Field(normalizedevent.FieldProvider))
@@ -18727,11 +18784,6 @@ func (f *NormalizedEventFilter) WhereProviderEventRef(p entql.StringP) {
 // WhereAttributes applies the entql []byte predicate on the attributes field.
 func (f *NormalizedEventFilter) WhereAttributes(p entql.BytesP) {
 	f.Where(p.Field(normalizedevent.FieldAttributes))
-}
-
-// WhereCreatedAt applies the entql time.Time predicate on the created_at field.
-func (f *NormalizedEventFilter) WhereCreatedAt(p entql.TimeP) {
-	f.Where(p.Field(normalizedevent.FieldCreatedAt))
 }
 
 // WhereOccurredAt applies the entql time.Time predicate on the occurred_at field.
@@ -20116,24 +20168,24 @@ func (f *OncallShiftHandoverFilter) WhereTenantID(p entql.IntP) {
 	f.Where(p.Field(oncallshifthandover.FieldTenantID))
 }
 
-// WhereShiftID applies the entql [16]byte predicate on the shift_id field.
-func (f *OncallShiftHandoverFilter) WhereShiftID(p entql.ValueP) {
-	f.Where(p.Field(oncallshifthandover.FieldShiftID))
-}
-
 // WhereCreatedAt applies the entql time.Time predicate on the created_at field.
 func (f *OncallShiftHandoverFilter) WhereCreatedAt(p entql.TimeP) {
 	f.Where(p.Field(oncallshifthandover.FieldCreatedAt))
 }
 
-// WhereReminderSent applies the entql bool predicate on the reminder_sent field.
-func (f *OncallShiftHandoverFilter) WhereReminderSent(p entql.BoolP) {
-	f.Where(p.Field(oncallshifthandover.FieldReminderSent))
-}
-
 // WhereUpdatedAt applies the entql time.Time predicate on the updated_at field.
 func (f *OncallShiftHandoverFilter) WhereUpdatedAt(p entql.TimeP) {
 	f.Where(p.Field(oncallshifthandover.FieldUpdatedAt))
+}
+
+// WhereShiftID applies the entql [16]byte predicate on the shift_id field.
+func (f *OncallShiftHandoverFilter) WhereShiftID(p entql.ValueP) {
+	f.Where(p.Field(oncallshifthandover.FieldShiftID))
+}
+
+// WhereReminderSent applies the entql bool predicate on the reminder_sent field.
+func (f *OncallShiftHandoverFilter) WhereReminderSent(p entql.BoolP) {
+	f.Where(p.Field(oncallshifthandover.FieldReminderSent))
 }
 
 // WhereSentAt applies the entql time.Time predicate on the sent_at field.

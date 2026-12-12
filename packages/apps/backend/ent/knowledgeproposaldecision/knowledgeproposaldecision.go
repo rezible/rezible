@@ -19,6 +19,8 @@ const (
 	FieldID = "id"
 	// FieldTenantID holds the string denoting the tenant_id field in the database.
 	FieldTenantID = "tenant_id"
+	// FieldCreatedAt holds the string denoting the created_at field in the database.
+	FieldCreatedAt = "created_at"
 	// FieldProposalID holds the string denoting the proposal_id field in the database.
 	FieldProposalID = "proposal_id"
 	// FieldStatus holds the string denoting the status field in the database.
@@ -27,8 +29,6 @@ const (
 	FieldUserID = "user_id"
 	// FieldImpliedByProposalID holds the string denoting the implied_by_proposal_id field in the database.
 	FieldImpliedByProposalID = "implied_by_proposal_id"
-	// FieldCreatedAt holds the string denoting the created_at field in the database.
-	FieldCreatedAt = "created_at"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeProposal holds the string denoting the proposal edge name in mutations.
@@ -73,11 +73,11 @@ const (
 var Columns = []string{
 	FieldID,
 	FieldTenantID,
+	FieldCreatedAt,
 	FieldProposalID,
 	FieldStatus,
 	FieldUserID,
 	FieldImpliedByProposalID,
-	FieldCreatedAt,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -140,6 +140,11 @@ func ByTenantID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldTenantID, opts...).ToFunc()
 }
 
+// ByCreatedAt orders the results by the created_at field.
+func ByCreatedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldCreatedAt, opts...).ToFunc()
+}
+
 // ByProposalID orders the results by the proposal_id field.
 func ByProposalID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldProposalID, opts...).ToFunc()
@@ -158,11 +163,6 @@ func ByUserID(opts ...sql.OrderTermOption) OrderOption {
 // ByImpliedByProposalID orders the results by the implied_by_proposal_id field.
 func ByImpliedByProposalID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldImpliedByProposalID, opts...).ToFunc()
-}
-
-// ByCreatedAt orders the results by the created_at field.
-func ByCreatedAt(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldCreatedAt, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.

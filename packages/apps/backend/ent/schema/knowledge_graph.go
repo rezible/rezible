@@ -4,7 +4,6 @@ import (
 	"context"
 	"strconv"
 	"strings"
-	"time"
 
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/entsql"
@@ -80,7 +79,8 @@ func (KnowledgeEntity) Fields() []ent.Field {
 			Values(knowledgeEntityCategories...).
 			Comment("Stable semantic category used by graph queries, generated views, and agent reasoning.").
 			Immutable(),
-		field.String("kind").NotEmpty().
+		field.String("kind").
+			NotEmpty().
 			Comment("Canonical domain type within the entity category.").
 			Immutable(),
 		field.Bool("parent_is_fallback").
@@ -135,15 +135,21 @@ func (KnowledgeEntityLinkingAttribute) Fields() []ent.Field {
 	return []ent.Field{
 		field.UUID("entity_id", uuid.UUID{}).
 			Comment("Changed only when a confirmed match merges two entities."),
-		field.String("attribute").NotEmpty().Immutable(),
-		field.String("value").NotEmpty().Immutable(),
+		field.String("attribute").
+			NotEmpty().
+			Immutable(),
+		field.String("value").
+			NotEmpty().
+			Immutable(),
 	}
 }
 
 func (KnowledgeEntityLinkingAttribute) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("entity", KnowledgeEntity.Type).
-			Required().Unique().Field("entity_id").
+			Field("entity_id").
+			Unique().
+			Required().
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 	}
 }
@@ -198,13 +204,13 @@ func (KnowledgeRelationship) Fields() []ent.Field {
 func (KnowledgeRelationship) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("source_entity", KnowledgeEntity.Type).
-			Required().
+			Field("source_entity_id").
 			Unique().
-			Field("source_entity_id"),
+			Required(),
 		edge.To("target_entity", KnowledgeEntity.Type).
-			Required().
+			Field("target_entity_id").
 			Unique().
-			Field("target_entity_id"),
+			Required(),
 		edge.From("aliases", KnowledgeSubjectAlias.Type).
 			Ref("relationship"),
 		// A survivor with redirects cannot be deleted: setting them null would make the merged rows current.
@@ -248,17 +254,16 @@ func (KnowledgeSubjectAlias) Mixin() []ent.Mixin {
 		IDMixin{},
 		BaseMixin{},
 		TenantMixin{},
+		CreatedAtMixin{},
 		ProviderResourceReferenceMixin{},
 	}
 }
 
 func (KnowledgeSubjectAlias) Fields() []ent.Field {
 	return []ent.Field{
-
 		field.Enum("subject_kind").
 			Values("entity", "relationship").
 			Immutable(),
-
 		field.UUID("entity_id", uuid.UUID{}).
 			Optional().
 			Nillable(),
@@ -269,23 +274,29 @@ func (KnowledgeSubjectAlias) Fields() []ent.Field {
 			Optional().
 			Nillable().
 			Comment("The confirmed proposal whose merge moved the alias to its current subject."),
-		field.Time("created_at").Default(time.Now).Immutable(),
 		// Stored as its rank, so SQL orders and compares authorities in authority order; the numeric order is
 		// significant.
 		field.String("authority").
 			GoType(schematypes.KnowledgeAuthorityObserved).
 			SchemaType(postgresSchemaType("smallint")).
 			Comment("The highest authority of the alias's evidence; it only rises. Ranks the alias's fields and parent claims."),
-
 		field.JSON("state", schematypes.KnowledgeAliasState{}).
 			Optional().
 			SchemaType(schemaTypeJsonB).
 			Comment("What this alias's evidence says, field by field, with each field's effective time."),
-		field.Time("first_observed_at").Optional().Nillable(),
-		field.Time("last_observed_at").Optional().Nillable(),
-		field.Time("withdrawn_at").Optional().Nillable().
+		field.Time("first_observed_at").
+			Optional().
+			Nillable(),
+		field.Time("last_observed_at").
+			Optional().
+			Nillable(),
+		field.Time("withdrawn_at").
+			Optional().
+			Nillable().
 			Comment("Set when the alias's latest evidence says the subject no longer exists."),
-		field.Time("expires_at").Optional().Nillable().
+		field.Time("expires_at").
+			Optional().
+			Nillable().
 			Comment("When the latest observation stops holding unless observed again; null never expires."),
 	}
 }
@@ -301,18 +312,16 @@ func (KnowledgeSubjectAlias) Indexes() []ent.Index {
 func (KnowledgeSubjectAlias) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("entity", KnowledgeEntity.Type).
-			Unique().
 			Field("entity_id").
+			Unique().
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 		edge.To("relationship", KnowledgeRelationship.Type).
-			Unique().
 			Field("relationship_id").
-			Annotations(entsql.OnDelete(entsql.Cascade)),
-
-		edge.To("merged_by_proposal", KnowledgeProposal.Type).
 			Unique().
-			Field("merged_by_proposal_id"),
-
+			Annotations(entsql.OnDelete(entsql.Cascade)),
+		edge.To("merged_by_proposal", KnowledgeProposal.Type).
+			Field("merged_by_proposal_id").
+			Unique(),
 		edge.From("evidence", KnowledgeEvidence.Type).
 			Ref("subject_alias"),
 	}
@@ -337,38 +346,45 @@ func (KnowledgeEvidence) Mixin() []ent.Mixin {
 		IDMixin{},
 		BaseMixin{},
 		TenantMixin{},
+		CreatedAtMixin{},
 	}
 }
 
 func (KnowledgeEvidence) Fields() []ent.Field {
 	return []ent.Field{
-
-		field.UUID("event_id", uuid.UUID{}).Immutable().
+		field.UUID("event_id", uuid.UUID{}).
+			Immutable().
 			Comment("Normalized event that produced this evidence record."),
-		field.UUID("subject_alias_id", uuid.UUID{}).Immutable().
+		field.UUID("subject_alias_id", uuid.UUID{}).
+			Immutable().
 			Comment("Alias used to resolve a single entity or relationship."),
-
-		field.Enum("kind").Immutable().
+		field.Enum("kind").
+			Immutable().
 			Values("observed", "deleted").
 			Comment("How this event affects evidence for the assertion: observed and deleted say whether the subject exists."),
-
-		field.String("assertion").NotEmpty().Immutable().
+		field.String("assertion").
+			NotEmpty().
+			Immutable().
 			Comment("Domain assertion supported by this evidence (eg service_exists, team_owns_service)"),
-
-		field.Time("created_at").Default(time.Now).Immutable(),
-		field.Time("effective_at").Immutable().
+		field.Time("effective_at").
+			Immutable().
 			Comment("Domain effective time (may differ from the event occurred_at)"),
-
 		field.JSON("subject_state", schematypes.KnowledgeGraphSubjectState{}).
 			SchemaType(schemaTypeJsonB).
 			Immutable(),
-		field.Enum("state_mode").Immutable().
+		field.Enum("state_mode").
+			Immutable().
 			Values("merge", "replace").
 			Default("merge").
 			Comment("merge sets the fields stated; replace is a full snapshot that also unsets the properties it omits."),
-		field.Time("reobserved_at").Optional().Nillable().
+		field.Time("reobserved_at").
+			Optional().
+			Nillable().
 			Comment("Latest provider statement time repeating this time-bounded observation."),
-		field.Time("expires_at").Optional().Nillable().Immutable().
+		field.Time("expires_at").
+			Optional().
+			Nillable().
+			Immutable().
 			Comment("Effective time plus the producer's validity: the observation holds until then unless observed again."),
 	}
 }
@@ -376,11 +392,15 @@ func (KnowledgeEvidence) Fields() []ent.Field {
 func (KnowledgeEvidence) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("event", NormalizedEvent.Type).
-			Unique().Required().Immutable().
-			Field("event_id"),
+			Field("event_id").
+			Unique().
+			Required().
+			Immutable(),
 		edge.To("subject_alias", KnowledgeSubjectAlias.Type).
-			Unique().Required().Immutable().
-			Field("subject_alias_id"),
+			Field("subject_alias_id").
+			Unique().
+			Required().
+			Immutable(),
 	}
 }
 
@@ -453,10 +473,16 @@ func (KnowledgeSubjectStateMixin) Fields() []ent.Field {
 			Optional().
 			Nillable().
 			Comment("Latest effective time among the state's fields. For event entities this is when the event happened, as currently known: projections set an event's evidence effective time to the event's own time."),
-		field.Time("last_observed_at").Optional().Nillable(),
-		field.Time("withdrawn_at").Optional().Nillable().
+		field.Time("last_observed_at").
+			Optional().
+			Nillable(),
+		field.Time("withdrawn_at").
+			Optional().
+			Nillable().
 			Comment("Set when the subject has aliases and all are withdrawn. Default reads exclude withdrawn subjects."),
-		field.Time("expires_at").Optional().Nillable().
+		field.Time("expires_at").
+			Optional().
+			Nillable().
 			Comment("When the subject goes stale; null when any live alias never expires."),
 	}
 }

@@ -65,8 +65,8 @@ func (OrganizationPreferences) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.From("organization", Organization.Type).
 			Ref("preferences").
+			Field("organization_id").
 			Unique().
-			Required().
-			Field("organization_id"),
+			Required(),
 	}
 }

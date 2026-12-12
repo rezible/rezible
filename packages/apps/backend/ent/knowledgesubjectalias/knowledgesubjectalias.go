@@ -19,6 +19,8 @@ const (
 	FieldID = "id"
 	// FieldTenantID holds the string denoting the tenant_id field in the database.
 	FieldTenantID = "tenant_id"
+	// FieldCreatedAt holds the string denoting the created_at field in the database.
+	FieldCreatedAt = "created_at"
 	// FieldProvider holds the string denoting the provider field in the database.
 	FieldProvider = "provider"
 	// FieldProviderNamespace holds the string denoting the provider_namespace field in the database.
@@ -33,8 +35,6 @@ const (
 	FieldRelationshipID = "relationship_id"
 	// FieldMergedByProposalID holds the string denoting the merged_by_proposal_id field in the database.
 	FieldMergedByProposalID = "merged_by_proposal_id"
-	// FieldCreatedAt holds the string denoting the created_at field in the database.
-	FieldCreatedAt = "created_at"
 	// FieldAuthority holds the string denoting the authority field in the database.
 	FieldAuthority = "authority"
 	// FieldState holds the string denoting the state field in the database.
@@ -100,6 +100,7 @@ const (
 var Columns = []string{
 	FieldID,
 	FieldTenantID,
+	FieldCreatedAt,
 	FieldProvider,
 	FieldProviderNamespace,
 	FieldProviderResourceRef,
@@ -107,7 +108,6 @@ var Columns = []string{
 	FieldEntityID,
 	FieldRelationshipID,
 	FieldMergedByProposalID,
-	FieldCreatedAt,
 	FieldAuthority,
 	FieldState,
 	FieldFirstObservedAt,
@@ -134,12 +134,12 @@ func ValidColumn(column string) bool {
 var (
 	Hooks  [1]ent.Hook
 	Policy ent.Policy
+	// DefaultCreatedAt holds the default value on creation for the "created_at" field.
+	DefaultCreatedAt func() time.Time
 	// ProviderValidator is a validator for the "provider" field. It is called by the builders before save.
 	ProviderValidator func(string) error
 	// ProviderResourceRefValidator is a validator for the "provider_resource_ref" field. It is called by the builders before save.
 	ProviderResourceRefValidator func(string) error
-	// DefaultCreatedAt holds the default value on creation for the "created_at" field.
-	DefaultCreatedAt func() time.Time
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
@@ -180,6 +180,11 @@ func ByTenantID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldTenantID, opts...).ToFunc()
 }
 
+// ByCreatedAt orders the results by the created_at field.
+func ByCreatedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldCreatedAt, opts...).ToFunc()
+}
+
 // ByProvider orders the results by the provider field.
 func ByProvider(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldProvider, opts...).ToFunc()
@@ -213,11 +218,6 @@ func ByRelationshipID(opts ...sql.OrderTermOption) OrderOption {
 // ByMergedByProposalID orders the results by the merged_by_proposal_id field.
 func ByMergedByProposalID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldMergedByProposalID, opts...).ToFunc()
-}
-
-// ByCreatedAt orders the results by the created_at field.
-func ByCreatedAt(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldCreatedAt, opts...).ToFunc()
 }
 
 // ByAuthority orders the results by the authority field.

@@ -192,26 +192,6 @@ func UserIDNotIn(vs ...uuid.UUID) predicate.InvestigationUserInput {
 	return predicate.InvestigationUserInput(sql.FieldNotIn(FieldUserID, vs...))
 }
 
-// UserIDGT applies the GT predicate on the "user_id" field.
-func UserIDGT(v uuid.UUID) predicate.InvestigationUserInput {
-	return predicate.InvestigationUserInput(sql.FieldGT(FieldUserID, v))
-}
-
-// UserIDGTE applies the GTE predicate on the "user_id" field.
-func UserIDGTE(v uuid.UUID) predicate.InvestigationUserInput {
-	return predicate.InvestigationUserInput(sql.FieldGTE(FieldUserID, v))
-}
-
-// UserIDLT applies the LT predicate on the "user_id" field.
-func UserIDLT(v uuid.UUID) predicate.InvestigationUserInput {
-	return predicate.InvestigationUserInput(sql.FieldLT(FieldUserID, v))
-}
-
-// UserIDLTE applies the LTE predicate on the "user_id" field.
-func UserIDLTE(v uuid.UUID) predicate.InvestigationUserInput {
-	return predicate.InvestigationUserInput(sql.FieldLTE(FieldUserID, v))
-}
-
 // TextEQ applies the EQ predicate on the "text" field.
 func TextEQ(v string) predicate.InvestigationUserInput {
 	return predicate.InvestigationUserInput(sql.FieldEQ(FieldText, v))
@@ -421,6 +401,35 @@ func HasInvestigationWith(preds ...predicate.Investigation) predicate.Investigat
 		step := newInvestigationStep()
 		schemaConfig := internal.SchemaConfigFromContext(s.Context())
 		step.To.Schema = schemaConfig.Investigation
+		step.Edge.Schema = schemaConfig.InvestigationUserInput
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasUser applies the HasEdge predicate on the "user" edge.
+func HasUser() predicate.InvestigationUserInput {
+	return predicate.InvestigationUserInput(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, UserTable, UserColumn),
+		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.User
+		step.Edge.Schema = schemaConfig.InvestigationUserInput
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasUserWith applies the HasEdge predicate on the "user" edge with a given conditions (other predicates).
+func HasUserWith(preds ...predicate.User) predicate.InvestigationUserInput {
+	return predicate.InvestigationUserInput(func(s *sql.Selector) {
+		step := newUserStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.User
 		step.Edge.Schema = schemaConfig.InvestigationUserInput
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {

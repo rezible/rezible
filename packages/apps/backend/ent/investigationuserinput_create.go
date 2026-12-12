@@ -18,6 +18,7 @@ import (
 	"github.com/rezible/rezible/ent/investigationfinding"
 	"github.com/rezible/rezible/ent/investigationuserinput"
 	"github.com/rezible/rezible/ent/tenant"
+	"github.com/rezible/rezible/ent/user"
 )
 
 // InvestigationUserInputCreate is the builder for creating a InvestigationUserInput entity.
@@ -108,6 +109,11 @@ func (_c *InvestigationUserInputCreate) SetTenant(v *Tenant) *InvestigationUserI
 // SetInvestigation sets the "investigation" edge to the Investigation entity.
 func (_c *InvestigationUserInputCreate) SetInvestigation(v *Investigation) *InvestigationUserInputCreate {
 	return _c.SetInvestigationID(v.ID)
+}
+
+// SetUser sets the "user" edge to the User entity.
+func (_c *InvestigationUserInputCreate) SetUser(v *User) *InvestigationUserInputCreate {
+	return _c.SetUserID(v.ID)
 }
 
 // SetAgentTurn sets the "agent_turn" edge to the AgentTurn entity.
@@ -220,6 +226,9 @@ func (_c *InvestigationUserInputCreate) check() error {
 	if len(_c.mutation.InvestigationIDs()) == 0 {
 		return &ValidationError{Name: "investigation", err: errors.New(`ent: missing required edge "InvestigationUserInput.investigation"`)}
 	}
+	if len(_c.mutation.UserIDs()) == 0 {
+		return &ValidationError{Name: "user", err: errors.New(`ent: missing required edge "InvestigationUserInput.user"`)}
+	}
 	return nil
 }
 
@@ -260,10 +269,6 @@ func (_c *InvestigationUserInputCreate) createSpec() (*InvestigationUserInput, *
 	if value, ok := _c.mutation.CreatedAt(); ok {
 		_spec.SetField(investigationuserinput.FieldCreatedAt, field.TypeTime, value)
 		_node.CreatedAt = value
-	}
-	if value, ok := _c.mutation.UserID(); ok {
-		_spec.SetField(investigationuserinput.FieldUserID, field.TypeUUID, value)
-		_node.UserID = value
 	}
 	if value, ok := _c.mutation.Text(); ok {
 		_spec.SetField(investigationuserinput.FieldText, field.TypeString, value)
@@ -307,6 +312,24 @@ func (_c *InvestigationUserInputCreate) createSpec() (*InvestigationUserInput, *
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
 		_node.InvestigationID = nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.UserIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   investigationuserinput.UserTable,
+			Columns: []string{investigationuserinput.UserColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(user.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.InvestigationUserInput
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.UserID = nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	if nodes := _c.mutation.AgentTurnIDs(); len(nodes) > 0 {

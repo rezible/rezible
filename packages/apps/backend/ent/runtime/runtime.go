@@ -2016,16 +2016,18 @@ func init() {
 	}
 	knowledgeevidenceMixinFields0 := knowledgeevidenceMixin[0].Fields()
 	_ = knowledgeevidenceMixinFields0
+	knowledgeevidenceMixinFields3 := knowledgeevidenceMixin[3].Fields()
+	_ = knowledgeevidenceMixinFields3
 	knowledgeevidenceFields := schema.KnowledgeEvidence{}.Fields()
 	_ = knowledgeevidenceFields
+	// knowledgeevidenceDescCreatedAt is the schema descriptor for created_at field.
+	knowledgeevidenceDescCreatedAt := knowledgeevidenceMixinFields3[0].Descriptor()
+	// knowledgeevidence.DefaultCreatedAt holds the default value on creation for the created_at field.
+	knowledgeevidence.DefaultCreatedAt = knowledgeevidenceDescCreatedAt.Default.(func() time.Time)
 	// knowledgeevidenceDescAssertion is the schema descriptor for assertion field.
 	knowledgeevidenceDescAssertion := knowledgeevidenceFields[3].Descriptor()
 	// knowledgeevidence.AssertionValidator is a validator for the "assertion" field. It is called by the builders before save.
 	knowledgeevidence.AssertionValidator = knowledgeevidenceDescAssertion.Validators[0].(func(string) error)
-	// knowledgeevidenceDescCreatedAt is the schema descriptor for created_at field.
-	knowledgeevidenceDescCreatedAt := knowledgeevidenceFields[4].Descriptor()
-	// knowledgeevidence.DefaultCreatedAt holds the default value on creation for the created_at field.
-	knowledgeevidence.DefaultCreatedAt = knowledgeevidenceDescCreatedAt.Default.(func() time.Time)
 	// knowledgeevidenceDescID is the schema descriptor for id field.
 	knowledgeevidenceDescID := knowledgeevidenceMixinFields0[0].Descriptor()
 	// knowledgeevidence.DefaultID holds the default value on creation for the id field.
@@ -2106,10 +2108,12 @@ func init() {
 	}
 	knowledgeproposaldecisionMixinFields0 := knowledgeproposaldecisionMixin[0].Fields()
 	_ = knowledgeproposaldecisionMixinFields0
+	knowledgeproposaldecisionMixinFields3 := knowledgeproposaldecisionMixin[3].Fields()
+	_ = knowledgeproposaldecisionMixinFields3
 	knowledgeproposaldecisionFields := schema.KnowledgeProposalDecision{}.Fields()
 	_ = knowledgeproposaldecisionFields
 	// knowledgeproposaldecisionDescCreatedAt is the schema descriptor for created_at field.
-	knowledgeproposaldecisionDescCreatedAt := knowledgeproposaldecisionFields[4].Descriptor()
+	knowledgeproposaldecisionDescCreatedAt := knowledgeproposaldecisionMixinFields3[0].Descriptor()
 	// knowledgeproposaldecision.DefaultCreatedAt holds the default value on creation for the created_at field.
 	knowledgeproposaldecision.DefaultCreatedAt = knowledgeproposaldecisionDescCreatedAt.Default.(func() time.Time)
 	// knowledgeproposaldecisionDescID is the schema descriptor for id field.
@@ -2166,20 +2170,22 @@ func init() {
 	_ = knowledgesubjectaliasMixinFields0
 	knowledgesubjectaliasMixinFields3 := knowledgesubjectaliasMixin[3].Fields()
 	_ = knowledgesubjectaliasMixinFields3
+	knowledgesubjectaliasMixinFields4 := knowledgesubjectaliasMixin[4].Fields()
+	_ = knowledgesubjectaliasMixinFields4
 	knowledgesubjectaliasFields := schema.KnowledgeSubjectAlias{}.Fields()
 	_ = knowledgesubjectaliasFields
+	// knowledgesubjectaliasDescCreatedAt is the schema descriptor for created_at field.
+	knowledgesubjectaliasDescCreatedAt := knowledgesubjectaliasMixinFields3[0].Descriptor()
+	// knowledgesubjectalias.DefaultCreatedAt holds the default value on creation for the created_at field.
+	knowledgesubjectalias.DefaultCreatedAt = knowledgesubjectaliasDescCreatedAt.Default.(func() time.Time)
 	// knowledgesubjectaliasDescProvider is the schema descriptor for provider field.
-	knowledgesubjectaliasDescProvider := knowledgesubjectaliasMixinFields3[0].Descriptor()
+	knowledgesubjectaliasDescProvider := knowledgesubjectaliasMixinFields4[0].Descriptor()
 	// knowledgesubjectalias.ProviderValidator is a validator for the "provider" field. It is called by the builders before save.
 	knowledgesubjectalias.ProviderValidator = knowledgesubjectaliasDescProvider.Validators[0].(func(string) error)
 	// knowledgesubjectaliasDescProviderResourceRef is the schema descriptor for provider_resource_ref field.
-	knowledgesubjectaliasDescProviderResourceRef := knowledgesubjectaliasMixinFields3[2].Descriptor()
+	knowledgesubjectaliasDescProviderResourceRef := knowledgesubjectaliasMixinFields4[2].Descriptor()
 	// knowledgesubjectalias.ProviderResourceRefValidator is a validator for the "provider_resource_ref" field. It is called by the builders before save.
 	knowledgesubjectalias.ProviderResourceRefValidator = knowledgesubjectaliasDescProviderResourceRef.Validators[0].(func(string) error)
-	// knowledgesubjectaliasDescCreatedAt is the schema descriptor for created_at field.
-	knowledgesubjectaliasDescCreatedAt := knowledgesubjectaliasFields[4].Descriptor()
-	// knowledgesubjectalias.DefaultCreatedAt holds the default value on creation for the created_at field.
-	knowledgesubjectalias.DefaultCreatedAt = knowledgesubjectaliasDescCreatedAt.Default.(func() time.Time)
 	// knowledgesubjectaliasDescID is the schema descriptor for id field.
 	knowledgesubjectaliasDescID := knowledgesubjectaliasMixinFields0[0].Descriptor()
 	// knowledgesubjectalias.DefaultID holds the default value on creation for the id field.
@@ -2327,14 +2333,20 @@ func init() {
 	_ = normalizedeventMixinFields0
 	normalizedeventMixinFields3 := normalizedeventMixin[3].Fields()
 	_ = normalizedeventMixinFields3
+	normalizedeventMixinFields4 := normalizedeventMixin[4].Fields()
+	_ = normalizedeventMixinFields4
 	normalizedeventFields := schema.NormalizedEvent{}.Fields()
 	_ = normalizedeventFields
+	// normalizedeventDescCreatedAt is the schema descriptor for created_at field.
+	normalizedeventDescCreatedAt := normalizedeventMixinFields3[0].Descriptor()
+	// normalizedevent.DefaultCreatedAt holds the default value on creation for the created_at field.
+	normalizedevent.DefaultCreatedAt = normalizedeventDescCreatedAt.Default.(func() time.Time)
 	// normalizedeventDescProvider is the schema descriptor for provider field.
-	normalizedeventDescProvider := normalizedeventMixinFields3[0].Descriptor()
+	normalizedeventDescProvider := normalizedeventMixinFields4[0].Descriptor()
 	// normalizedevent.ProviderValidator is a validator for the "provider" field. It is called by the builders before save.
 	normalizedevent.ProviderValidator = normalizedeventDescProvider.Validators[0].(func(string) error)
 	// normalizedeventDescProviderResourceRef is the schema descriptor for provider_resource_ref field.
-	normalizedeventDescProviderResourceRef := normalizedeventMixinFields3[2].Descriptor()
+	normalizedeventDescProviderResourceRef := normalizedeventMixinFields4[2].Descriptor()
 	// normalizedevent.ProviderResourceRefValidator is a validator for the "provider_resource_ref" field. It is called by the builders before save.
 	normalizedevent.ProviderResourceRefValidator = normalizedeventDescProviderResourceRef.Validators[0].(func(string) error)
 	// normalizedeventDescKind is the schema descriptor for kind field.
@@ -2349,10 +2361,6 @@ func init() {
 	normalizedeventDescProviderEventRef := normalizedeventFields[3].Descriptor()
 	// normalizedevent.ProviderEventRefValidator is a validator for the "provider_event_ref" field. It is called by the builders before save.
 	normalizedevent.ProviderEventRefValidator = normalizedeventDescProviderEventRef.Validators[0].(func(string) error)
-	// normalizedeventDescCreatedAt is the schema descriptor for created_at field.
-	normalizedeventDescCreatedAt := normalizedeventFields[5].Descriptor()
-	// normalizedevent.DefaultCreatedAt holds the default value on creation for the created_at field.
-	normalizedevent.DefaultCreatedAt = normalizedeventDescCreatedAt.Default.(func() time.Time)
 	// normalizedeventDescID is the schema descriptor for id field.
 	normalizedeventDescID := normalizedeventMixinFields0[0].Descriptor()
 	// normalizedevent.DefaultID holds the default value on creation for the id field.
@@ -2601,16 +2609,24 @@ func init() {
 	}
 	oncallshifthandoverMixinFields0 := oncallshifthandoverMixin[0].Fields()
 	_ = oncallshifthandoverMixinFields0
+	oncallshifthandoverMixinFields3 := oncallshifthandoverMixin[3].Fields()
+	_ = oncallshifthandoverMixinFields3
 	oncallshifthandoverFields := schema.OncallShiftHandover{}.Fields()
 	_ = oncallshifthandoverFields
-	// oncallshifthandoverDescReminderSent is the schema descriptor for reminder_sent field.
-	oncallshifthandoverDescReminderSent := oncallshifthandoverFields[2].Descriptor()
-	// oncallshifthandover.DefaultReminderSent holds the default value on creation for the reminder_sent field.
-	oncallshifthandover.DefaultReminderSent = oncallshifthandoverDescReminderSent.Default.(bool)
+	// oncallshifthandoverDescCreatedAt is the schema descriptor for created_at field.
+	oncallshifthandoverDescCreatedAt := oncallshifthandoverMixinFields3[0].Descriptor()
+	// oncallshifthandover.DefaultCreatedAt holds the default value on creation for the created_at field.
+	oncallshifthandover.DefaultCreatedAt = oncallshifthandoverDescCreatedAt.Default.(func() time.Time)
 	// oncallshifthandoverDescUpdatedAt is the schema descriptor for updated_at field.
-	oncallshifthandoverDescUpdatedAt := oncallshifthandoverFields[3].Descriptor()
+	oncallshifthandoverDescUpdatedAt := oncallshifthandoverMixinFields3[1].Descriptor()
 	// oncallshifthandover.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	oncallshifthandover.DefaultUpdatedAt = oncallshifthandoverDescUpdatedAt.Default.(func() time.Time)
+	// oncallshifthandover.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	oncallshifthandover.UpdateDefaultUpdatedAt = oncallshifthandoverDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// oncallshifthandoverDescReminderSent is the schema descriptor for reminder_sent field.
+	oncallshifthandoverDescReminderSent := oncallshifthandoverFields[1].Descriptor()
+	// oncallshifthandover.DefaultReminderSent holds the default value on creation for the reminder_sent field.
+	oncallshifthandover.DefaultReminderSent = oncallshifthandoverDescReminderSent.Default.(bool)
 	// oncallshifthandoverDescID is the schema descriptor for id field.
 	oncallshifthandoverDescID := oncallshifthandoverMixinFields0[0].Descriptor()
 	// oncallshifthandover.DefaultID holds the default value on creation for the id field.

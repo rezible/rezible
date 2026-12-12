@@ -14,6 +14,7 @@ import (
 	"github.com/rezible/rezible/ent/investigation"
 	"github.com/rezible/rezible/ent/investigationuserinput"
 	"github.com/rezible/rezible/ent/tenant"
+	"github.com/rezible/rezible/ent/user"
 )
 
 // InvestigationUserInput is the model entity for the InvestigationUserInput schema.
@@ -47,13 +48,15 @@ type InvestigationUserInputEdges struct {
 	Tenant *Tenant `json:"tenant,omitempty"`
 	// Investigation holds the value of the investigation edge.
 	Investigation *Investigation `json:"investigation,omitempty"`
+	// User holds the value of the user edge.
+	User *User `json:"user,omitempty"`
 	// AgentTurn holds the value of the agent_turn edge.
 	AgentTurn *AgentTurn `json:"agent_turn,omitempty"`
 	// Findings holds the value of the findings edge.
 	Findings []*InvestigationFinding `json:"findings,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [4]bool
+	loadedTypes [5]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -78,12 +81,23 @@ func (e InvestigationUserInputEdges) InvestigationOrErr() (*Investigation, error
 	return nil, &NotLoadedError{edge: "investigation"}
 }
 
+// UserOrErr returns the User value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e InvestigationUserInputEdges) UserOrErr() (*User, error) {
+	if e.User != nil {
+		return e.User, nil
+	} else if e.loadedTypes[2] {
+		return nil, &NotFoundError{label: user.Label}
+	}
+	return nil, &NotLoadedError{edge: "user"}
+}
+
 // AgentTurnOrErr returns the AgentTurn value or an error if the edge
 // was not loaded in eager-loading, or loaded but was not found.
 func (e InvestigationUserInputEdges) AgentTurnOrErr() (*AgentTurn, error) {
 	if e.AgentTurn != nil {
 		return e.AgentTurn, nil
-	} else if e.loadedTypes[2] {
+	} else if e.loadedTypes[3] {
 		return nil, &NotFoundError{label: agentturn.Label}
 	}
 	return nil, &NotLoadedError{edge: "agent_turn"}
@@ -92,7 +106,7 @@ func (e InvestigationUserInputEdges) AgentTurnOrErr() (*AgentTurn, error) {
 // FindingsOrErr returns the Findings value or an error if the edge
 // was not loaded in eager-loading.
 func (e InvestigationUserInputEdges) FindingsOrErr() ([]*InvestigationFinding, error) {
-	if e.loadedTypes[3] {
+	if e.loadedTypes[4] {
 		return e.Findings, nil
 	}
 	return nil, &NotLoadedError{edge: "findings"}
@@ -198,6 +212,11 @@ func (_m *InvestigationUserInput) QueryTenant() *TenantQuery {
 // QueryInvestigation queries the "investigation" edge of the InvestigationUserInput entity.
 func (_m *InvestigationUserInput) QueryInvestigation() *InvestigationQuery {
 	return NewInvestigationUserInputClient(_m.config).QueryInvestigation(_m)
+}
+
+// QueryUser queries the "user" edge of the InvestigationUserInput entity.
+func (_m *InvestigationUserInput) QueryUser() *UserQuery {
+	return NewInvestigationUserInputClient(_m.config).QueryUser(_m)
 }
 
 // QueryAgentTurn queries the "agent_turn" edge of the InvestigationUserInput entity.

@@ -59,8 +59,15 @@ func (DocumentAccess) Fields() []ent.Field {
 
 func (DocumentAccess) Edges() []ent.Edge {
 	return []ent.Edge{
-		edge.To("document", Document.Type).Unique().Required().Field("document_id"),
-		edge.To("user", User.Type).Unique().Field("user_id"),
-		edge.To("team", Team.Type).Unique().Field("team_id"),
+		edge.To("document", Document.Type).
+			Unique().
+			Required().
+			Field("document_id"),
+		edge.To("user", User.Type).
+			Unique().
+			Field("user_id"),
+		edge.To("team", Team.Type).
+			Unique().
+			Field("team_id"),
 	}
 }

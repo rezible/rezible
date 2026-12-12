@@ -42,9 +42,9 @@ func (IntegrationEventSyncCursor) Indexes() []ent.Index {
 func (IntegrationEventSyncCursor) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("integration", Integration.Type).
+			Field("integration_id").
 			Unique().
 			Required().
-			Field("integration_id").
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 	}
 }
@@ -67,7 +67,9 @@ func (IntegrationEventSyncRun) Fields() []ent.Field {
 		field.JSON("provider_event_source_cursors", map[string]string{}).Optional(),
 		field.String("sync_reason").Default("manual"),
 		field.Time("started_at").Default(time.Now),
-		field.Time("finished_at").Optional().Nillable(),
+		field.Time("finished_at").
+			Optional().
+			Nillable(),
 		field.Enum("status").Values("success", "failed", "skipped"),
 		field.Int("events_pulled").Default(0),
 		field.Int("events_ingested").Default(0),
@@ -86,9 +88,9 @@ func (IntegrationEventSyncRun) Indexes() []ent.Index {
 func (IntegrationEventSyncRun) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("integration", Integration.Type).
+			Field("integration_id").
 			Unique().
 			Required().
-			Field("integration_id").
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 	}
 }

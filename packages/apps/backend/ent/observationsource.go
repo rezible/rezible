@@ -24,9 +24,9 @@ type ObservationSource struct {
 	ID uuid.UUID `json:"id,omitempty"`
 	// TenantID holds the value of the "tenant_id" field.
 	TenantID int `json:"tenant_id,omitempty"`
-	// The alert definition that owns it
+	// AlertDefinitionID holds the value of the "alert_definition_id" field.
 	AlertDefinitionID *uuid.UUID `json:"alert_definition_id,omitempty"`
-	// The auto watch definition that owns it
+	// AutoWatchDefinitionID holds the value of the "auto_watch_definition_id" field.
 	AutoWatchDefinitionID *uuid.UUID `json:"auto_watch_definition_id,omitempty"`
 	// How much the source may raise situations
 	AttentionLevel observationsource.AttentionLevel `json:"attention_level,omitempty"`

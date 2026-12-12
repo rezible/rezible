@@ -507,26 +507,6 @@ func ResolvedByIDNotIn(vs ...uuid.UUID) predicate.DiscussionThread {
 	return predicate.DiscussionThread(sql.FieldNotIn(FieldResolvedByID, vs...))
 }
 
-// ResolvedByIDGT applies the GT predicate on the "resolved_by_id" field.
-func ResolvedByIDGT(v uuid.UUID) predicate.DiscussionThread {
-	return predicate.DiscussionThread(sql.FieldGT(FieldResolvedByID, v))
-}
-
-// ResolvedByIDGTE applies the GTE predicate on the "resolved_by_id" field.
-func ResolvedByIDGTE(v uuid.UUID) predicate.DiscussionThread {
-	return predicate.DiscussionThread(sql.FieldGTE(FieldResolvedByID, v))
-}
-
-// ResolvedByIDLT applies the LT predicate on the "resolved_by_id" field.
-func ResolvedByIDLT(v uuid.UUID) predicate.DiscussionThread {
-	return predicate.DiscussionThread(sql.FieldLT(FieldResolvedByID, v))
-}
-
-// ResolvedByIDLTE applies the LTE predicate on the "resolved_by_id" field.
-func ResolvedByIDLTE(v uuid.UUID) predicate.DiscussionThread {
-	return predicate.DiscussionThread(sql.FieldLTE(FieldResolvedByID, v))
-}
-
 // ResolvedByIDIsNil applies the IsNil predicate on the "resolved_by_id" field.
 func ResolvedByIDIsNil() predicate.DiscussionThread {
 	return predicate.DiscussionThread(sql.FieldIsNull(FieldResolvedByID))
@@ -767,6 +747,35 @@ func HasUser() predicate.DiscussionThread {
 func HasUserWith(preds ...predicate.User) predicate.DiscussionThread {
 	return predicate.DiscussionThread(func(s *sql.Selector) {
 		step := newUserStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.User
+		step.Edge.Schema = schemaConfig.DiscussionThread
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasResolvedBy applies the HasEdge predicate on the "resolved_by" edge.
+func HasResolvedBy() predicate.DiscussionThread {
+	return predicate.DiscussionThread(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, ResolvedByTable, ResolvedByColumn),
+		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.User
+		step.Edge.Schema = schemaConfig.DiscussionThread
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasResolvedByWith applies the HasEdge predicate on the "resolved_by" edge with a given conditions (other predicates).
+func HasResolvedByWith(preds ...predicate.User) predicate.DiscussionThread {
+	return predicate.DiscussionThread(func(s *sql.Selector) {
+		step := newResolvedByStep()
 		schemaConfig := internal.SchemaConfigFromContext(s.Context())
 		step.To.Schema = schemaConfig.User
 		step.Edge.Schema = schemaConfig.DiscussionThread

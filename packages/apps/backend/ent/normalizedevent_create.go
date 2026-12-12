@@ -33,6 +33,20 @@ func (_c *NormalizedEventCreate) SetTenantID(v int) *NormalizedEventCreate {
 	return _c
 }
 
+// SetCreatedAt sets the "created_at" field.
+func (_c *NormalizedEventCreate) SetCreatedAt(v time.Time) *NormalizedEventCreate {
+	_c.mutation.SetCreatedAt(v)
+	return _c
+}
+
+// SetNillableCreatedAt sets the "created_at" field if the given value is not nil.
+func (_c *NormalizedEventCreate) SetNillableCreatedAt(v *time.Time) *NormalizedEventCreate {
+	if v != nil {
+		_c.SetCreatedAt(*v)
+	}
+	return _c
+}
+
 // SetProvider sets the "provider" field.
 func (_c *NormalizedEventCreate) SetProvider(v string) *NormalizedEventCreate {
 	_c.mutation.SetProvider(v)
@@ -86,20 +100,6 @@ func (_c *NormalizedEventCreate) SetProviderEventRef(v string) *NormalizedEventC
 // SetAttributes sets the "attributes" field.
 func (_c *NormalizedEventCreate) SetAttributes(v []byte) *NormalizedEventCreate {
 	_c.mutation.SetAttributes(v)
-	return _c
-}
-
-// SetCreatedAt sets the "created_at" field.
-func (_c *NormalizedEventCreate) SetCreatedAt(v time.Time) *NormalizedEventCreate {
-	_c.mutation.SetCreatedAt(v)
-	return _c
-}
-
-// SetNillableCreatedAt sets the "created_at" field if the given value is not nil.
-func (_c *NormalizedEventCreate) SetNillableCreatedAt(v *time.Time) *NormalizedEventCreate {
-	if v != nil {
-		_c.SetCreatedAt(*v)
-	}
 	return _c
 }
 
@@ -251,6 +251,9 @@ func (_c *NormalizedEventCreate) check() error {
 	if _, ok := _c.mutation.TenantID(); !ok {
 		return &ValidationError{Name: "tenant_id", err: errors.New(`ent: missing required field "NormalizedEvent.tenant_id"`)}
 	}
+	if _, ok := _c.mutation.CreatedAt(); !ok {
+		return &ValidationError{Name: "created_at", err: errors.New(`ent: missing required field "NormalizedEvent.created_at"`)}
+	}
 	if _, ok := _c.mutation.Provider(); !ok {
 		return &ValidationError{Name: "provider", err: errors.New(`ent: missing required field "NormalizedEvent.provider"`)}
 	}
@@ -296,9 +299,6 @@ func (_c *NormalizedEventCreate) check() error {
 	}
 	if _, ok := _c.mutation.Attributes(); !ok {
 		return &ValidationError{Name: "attributes", err: errors.New(`ent: missing required field "NormalizedEvent.attributes"`)}
-	}
-	if _, ok := _c.mutation.CreatedAt(); !ok {
-		return &ValidationError{Name: "created_at", err: errors.New(`ent: missing required field "NormalizedEvent.created_at"`)}
 	}
 	if _, ok := _c.mutation.OccurredAt(); !ok {
 		return &ValidationError{Name: "occurred_at", err: errors.New(`ent: missing required field "NormalizedEvent.occurred_at"`)}
@@ -349,6 +349,10 @@ func (_c *NormalizedEventCreate) createSpec() (*NormalizedEvent, *sqlgraph.Creat
 		_node.ID = id
 		_spec.ID.Value = &id
 	}
+	if value, ok := _c.mutation.CreatedAt(); ok {
+		_spec.SetField(normalizedevent.FieldCreatedAt, field.TypeTime, value)
+		_node.CreatedAt = value
+	}
 	if value, ok := _c.mutation.Provider(); ok {
 		_spec.SetField(normalizedevent.FieldProvider, field.TypeString, value)
 		_node.Provider = value
@@ -376,10 +380,6 @@ func (_c *NormalizedEventCreate) createSpec() (*NormalizedEvent, *sqlgraph.Creat
 	if value, ok := _c.mutation.Attributes(); ok {
 		_spec.SetField(normalizedevent.FieldAttributes, field.TypeBytes, value)
 		_node.Attributes = value
-	}
-	if value, ok := _c.mutation.CreatedAt(); ok {
-		_spec.SetField(normalizedevent.FieldCreatedAt, field.TypeTime, value)
-		_node.CreatedAt = value
 	}
 	if value, ok := _c.mutation.OccurredAt(); ok {
 		_spec.SetField(normalizedevent.FieldOccurredAt, field.TypeTime, value)
@@ -592,6 +592,9 @@ func (u *NormalizedEventUpsertOne) UpdateNewValues() *NormalizedEventUpsertOne {
 		if _, exists := u.create.mutation.TenantID(); exists {
 			s.SetIgnore(normalizedevent.FieldTenantID)
 		}
+		if _, exists := u.create.mutation.CreatedAt(); exists {
+			s.SetIgnore(normalizedevent.FieldCreatedAt)
+		}
 		if _, exists := u.create.mutation.Provider(); exists {
 			s.SetIgnore(normalizedevent.FieldProvider)
 		}
@@ -612,9 +615,6 @@ func (u *NormalizedEventUpsertOne) UpdateNewValues() *NormalizedEventUpsertOne {
 		}
 		if _, exists := u.create.mutation.Attributes(); exists {
 			s.SetIgnore(normalizedevent.FieldAttributes)
-		}
-		if _, exists := u.create.mutation.CreatedAt(); exists {
-			s.SetIgnore(normalizedevent.FieldCreatedAt)
 		}
 		if _, exists := u.create.mutation.OccurredAt(); exists {
 			s.SetIgnore(normalizedevent.FieldOccurredAt)
@@ -916,6 +916,9 @@ func (u *NormalizedEventUpsertBulk) UpdateNewValues() *NormalizedEventUpsertBulk
 			if _, exists := b.mutation.TenantID(); exists {
 				s.SetIgnore(normalizedevent.FieldTenantID)
 			}
+			if _, exists := b.mutation.CreatedAt(); exists {
+				s.SetIgnore(normalizedevent.FieldCreatedAt)
+			}
 			if _, exists := b.mutation.Provider(); exists {
 				s.SetIgnore(normalizedevent.FieldProvider)
 			}
@@ -936,9 +939,6 @@ func (u *NormalizedEventUpsertBulk) UpdateNewValues() *NormalizedEventUpsertBulk
 			}
 			if _, exists := b.mutation.Attributes(); exists {
 				s.SetIgnore(normalizedevent.FieldAttributes)
-			}
-			if _, exists := b.mutation.CreatedAt(); exists {
-				s.SetIgnore(normalizedevent.FieldCreatedAt)
 			}
 			if _, exists := b.mutation.OccurredAt(); exists {
 				s.SetIgnore(normalizedevent.FieldOccurredAt)

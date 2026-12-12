@@ -33,20 +33,6 @@ func (_u *OncallShiftHandoverUpdate) Where(ps ...predicate.OncallShiftHandover) 
 	return _u
 }
 
-// SetShiftID sets the "shift_id" field.
-func (_u *OncallShiftHandoverUpdate) SetShiftID(v uuid.UUID) *OncallShiftHandoverUpdate {
-	_u.mutation.SetShiftID(v)
-	return _u
-}
-
-// SetNillableShiftID sets the "shift_id" field if the given value is not nil.
-func (_u *OncallShiftHandoverUpdate) SetNillableShiftID(v *uuid.UUID) *OncallShiftHandoverUpdate {
-	if v != nil {
-		_u.SetShiftID(*v)
-	}
-	return _u
-}
-
 // SetCreatedAt sets the "created_at" field.
 func (_u *OncallShiftHandoverUpdate) SetCreatedAt(v time.Time) *OncallShiftHandoverUpdate {
 	_u.mutation.SetCreatedAt(v)
@@ -61,6 +47,26 @@ func (_u *OncallShiftHandoverUpdate) SetNillableCreatedAt(v *time.Time) *OncallS
 	return _u
 }
 
+// SetUpdatedAt sets the "updated_at" field.
+func (_u *OncallShiftHandoverUpdate) SetUpdatedAt(v time.Time) *OncallShiftHandoverUpdate {
+	_u.mutation.SetUpdatedAt(v)
+	return _u
+}
+
+// SetShiftID sets the "shift_id" field.
+func (_u *OncallShiftHandoverUpdate) SetShiftID(v uuid.UUID) *OncallShiftHandoverUpdate {
+	_u.mutation.SetShiftID(v)
+	return _u
+}
+
+// SetNillableShiftID sets the "shift_id" field if the given value is not nil.
+func (_u *OncallShiftHandoverUpdate) SetNillableShiftID(v *uuid.UUID) *OncallShiftHandoverUpdate {
+	if v != nil {
+		_u.SetShiftID(*v)
+	}
+	return _u
+}
+
 // SetReminderSent sets the "reminder_sent" field.
 func (_u *OncallShiftHandoverUpdate) SetReminderSent(v bool) *OncallShiftHandoverUpdate {
 	_u.mutation.SetReminderSent(v)
@@ -71,20 +77,6 @@ func (_u *OncallShiftHandoverUpdate) SetReminderSent(v bool) *OncallShiftHandove
 func (_u *OncallShiftHandoverUpdate) SetNillableReminderSent(v *bool) *OncallShiftHandoverUpdate {
 	if v != nil {
 		_u.SetReminderSent(*v)
-	}
-	return _u
-}
-
-// SetUpdatedAt sets the "updated_at" field.
-func (_u *OncallShiftHandoverUpdate) SetUpdatedAt(v time.Time) *OncallShiftHandoverUpdate {
-	_u.mutation.SetUpdatedAt(v)
-	return _u
-}
-
-// SetNillableUpdatedAt sets the "updated_at" field if the given value is not nil.
-func (_u *OncallShiftHandoverUpdate) SetNillableUpdatedAt(v *time.Time) *OncallShiftHandoverUpdate {
-	if v != nil {
-		_u.SetUpdatedAt(*v)
 	}
 	return _u
 }
@@ -169,6 +161,9 @@ func (_u *OncallShiftHandoverUpdate) RemovePinnedAnnotations(v ...*EventAnnotati
 
 // Save executes the query and returns the number of nodes affected by the update operation.
 func (_u *OncallShiftHandoverUpdate) Save(ctx context.Context) (int, error) {
+	if err := _u.defaults(); err != nil {
+		return 0, err
+	}
 	return withHooks(ctx, _u.sqlSave, _u.mutation, _u.hooks)
 }
 
@@ -192,6 +187,18 @@ func (_u *OncallShiftHandoverUpdate) ExecX(ctx context.Context) {
 	if err := _u.Exec(ctx); err != nil {
 		panic(err)
 	}
+}
+
+// defaults sets the default values of the builder before save.
+func (_u *OncallShiftHandoverUpdate) defaults() error {
+	if _, ok := _u.mutation.UpdatedAt(); !ok {
+		if oncallshifthandover.UpdateDefaultUpdatedAt == nil {
+			return fmt.Errorf("ent: uninitialized oncallshifthandover.UpdateDefaultUpdatedAt (forgotten import ent/runtime?)")
+		}
+		v := oncallshifthandover.UpdateDefaultUpdatedAt()
+		_u.mutation.SetUpdatedAt(v)
+	}
+	return nil
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -226,11 +233,11 @@ func (_u *OncallShiftHandoverUpdate) sqlSave(ctx context.Context) (_node int, er
 	if value, ok := _u.mutation.CreatedAt(); ok {
 		_spec.SetField(oncallshifthandover.FieldCreatedAt, field.TypeTime, value)
 	}
-	if value, ok := _u.mutation.ReminderSent(); ok {
-		_spec.SetField(oncallshifthandover.FieldReminderSent, field.TypeBool, value)
-	}
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(oncallshifthandover.FieldUpdatedAt, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.ReminderSent(); ok {
+		_spec.SetField(oncallshifthandover.FieldReminderSent, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.SentAt(); ok {
 		_spec.SetField(oncallshifthandover.FieldSentAt, field.TypeTime, value)
@@ -344,20 +351,6 @@ type OncallShiftHandoverUpdateOne struct {
 	modifiers []func(*sql.UpdateBuilder)
 }
 
-// SetShiftID sets the "shift_id" field.
-func (_u *OncallShiftHandoverUpdateOne) SetShiftID(v uuid.UUID) *OncallShiftHandoverUpdateOne {
-	_u.mutation.SetShiftID(v)
-	return _u
-}
-
-// SetNillableShiftID sets the "shift_id" field if the given value is not nil.
-func (_u *OncallShiftHandoverUpdateOne) SetNillableShiftID(v *uuid.UUID) *OncallShiftHandoverUpdateOne {
-	if v != nil {
-		_u.SetShiftID(*v)
-	}
-	return _u
-}
-
 // SetCreatedAt sets the "created_at" field.
 func (_u *OncallShiftHandoverUpdateOne) SetCreatedAt(v time.Time) *OncallShiftHandoverUpdateOne {
 	_u.mutation.SetCreatedAt(v)
@@ -372,6 +365,26 @@ func (_u *OncallShiftHandoverUpdateOne) SetNillableCreatedAt(v *time.Time) *Onca
 	return _u
 }
 
+// SetUpdatedAt sets the "updated_at" field.
+func (_u *OncallShiftHandoverUpdateOne) SetUpdatedAt(v time.Time) *OncallShiftHandoverUpdateOne {
+	_u.mutation.SetUpdatedAt(v)
+	return _u
+}
+
+// SetShiftID sets the "shift_id" field.
+func (_u *OncallShiftHandoverUpdateOne) SetShiftID(v uuid.UUID) *OncallShiftHandoverUpdateOne {
+	_u.mutation.SetShiftID(v)
+	return _u
+}
+
+// SetNillableShiftID sets the "shift_id" field if the given value is not nil.
+func (_u *OncallShiftHandoverUpdateOne) SetNillableShiftID(v *uuid.UUID) *OncallShiftHandoverUpdateOne {
+	if v != nil {
+		_u.SetShiftID(*v)
+	}
+	return _u
+}
+
 // SetReminderSent sets the "reminder_sent" field.
 func (_u *OncallShiftHandoverUpdateOne) SetReminderSent(v bool) *OncallShiftHandoverUpdateOne {
 	_u.mutation.SetReminderSent(v)
@@ -382,20 +395,6 @@ func (_u *OncallShiftHandoverUpdateOne) SetReminderSent(v bool) *OncallShiftHand
 func (_u *OncallShiftHandoverUpdateOne) SetNillableReminderSent(v *bool) *OncallShiftHandoverUpdateOne {
 	if v != nil {
 		_u.SetReminderSent(*v)
-	}
-	return _u
-}
-
-// SetUpdatedAt sets the "updated_at" field.
-func (_u *OncallShiftHandoverUpdateOne) SetUpdatedAt(v time.Time) *OncallShiftHandoverUpdateOne {
-	_u.mutation.SetUpdatedAt(v)
-	return _u
-}
-
-// SetNillableUpdatedAt sets the "updated_at" field if the given value is not nil.
-func (_u *OncallShiftHandoverUpdateOne) SetNillableUpdatedAt(v *time.Time) *OncallShiftHandoverUpdateOne {
-	if v != nil {
-		_u.SetUpdatedAt(*v)
 	}
 	return _u
 }
@@ -493,6 +492,9 @@ func (_u *OncallShiftHandoverUpdateOne) Select(field string, fields ...string) *
 
 // Save executes the query and returns the updated OncallShiftHandover entity.
 func (_u *OncallShiftHandoverUpdateOne) Save(ctx context.Context) (*OncallShiftHandover, error) {
+	if err := _u.defaults(); err != nil {
+		return nil, err
+	}
 	return withHooks(ctx, _u.sqlSave, _u.mutation, _u.hooks)
 }
 
@@ -516,6 +518,18 @@ func (_u *OncallShiftHandoverUpdateOne) ExecX(ctx context.Context) {
 	if err := _u.Exec(ctx); err != nil {
 		panic(err)
 	}
+}
+
+// defaults sets the default values of the builder before save.
+func (_u *OncallShiftHandoverUpdateOne) defaults() error {
+	if _, ok := _u.mutation.UpdatedAt(); !ok {
+		if oncallshifthandover.UpdateDefaultUpdatedAt == nil {
+			return fmt.Errorf("ent: uninitialized oncallshifthandover.UpdateDefaultUpdatedAt (forgotten import ent/runtime?)")
+		}
+		v := oncallshifthandover.UpdateDefaultUpdatedAt()
+		_u.mutation.SetUpdatedAt(v)
+	}
+	return nil
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -567,11 +581,11 @@ func (_u *OncallShiftHandoverUpdateOne) sqlSave(ctx context.Context) (_node *Onc
 	if value, ok := _u.mutation.CreatedAt(); ok {
 		_spec.SetField(oncallshifthandover.FieldCreatedAt, field.TypeTime, value)
 	}
-	if value, ok := _u.mutation.ReminderSent(); ok {
-		_spec.SetField(oncallshifthandover.FieldReminderSent, field.TypeBool, value)
-	}
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(oncallshifthandover.FieldUpdatedAt, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.ReminderSent(); ok {
+		_spec.SetField(oncallshifthandover.FieldReminderSent, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.SentAt(); ok {
 		_spec.SetField(oncallshifthandover.FieldSentAt, field.TypeTime, value)

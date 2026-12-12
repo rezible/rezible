@@ -262,6 +262,11 @@ func (_c *DiscussionThreadCreate) SetUser(v *User) *DiscussionThreadCreate {
 	return _c.SetUserID(v.ID)
 }
 
+// SetResolvedBy sets the "resolved_by" edge to the User entity.
+func (_c *DiscussionThreadCreate) SetResolvedBy(v *User) *DiscussionThreadCreate {
+	return _c.SetResolvedByID(v.ID)
+}
+
 // AddCommentIDs adds the "comments" edge to the DiscussionComment entity by IDs.
 func (_c *DiscussionThreadCreate) AddCommentIDs(ids ...uuid.UUID) *DiscussionThreadCreate {
 	_c.mutation.AddCommentIDs(ids...)
@@ -437,10 +442,6 @@ func (_c *DiscussionThreadCreate) createSpec() (*DiscussionThread, *sqlgraph.Cre
 		_spec.SetField(discussionthread.FieldResolutionState, field.TypeEnum, value)
 		_node.ResolutionState = &value
 	}
-	if value, ok := _c.mutation.ResolvedByID(); ok {
-		_spec.SetField(discussionthread.FieldResolvedByID, field.TypeUUID, value)
-		_node.ResolvedByID = &value
-	}
 	if value, ok := _c.mutation.ResolvedAt(); ok {
 		_spec.SetField(discussionthread.FieldResolvedAt, field.TypeTime, value)
 		_node.ResolvedAt = &value
@@ -519,6 +520,24 @@ func (_c *DiscussionThreadCreate) createSpec() (*DiscussionThread, *sqlgraph.Cre
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
 		_node.UserID = nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.ResolvedByIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   discussionthread.ResolvedByTable,
+			Columns: []string{discussionthread.ResolvedByColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(user.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.DiscussionThread
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.ResolvedByID = &nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	if nodes := _c.mutation.CommentsIDs(); len(nodes) > 0 {

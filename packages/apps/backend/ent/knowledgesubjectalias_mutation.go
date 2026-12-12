@@ -23,11 +23,11 @@ type KnowledgeSubjectAliasMutation struct {
 	op                        Op
 	typ                       string
 	id                        *uuid.UUID
+	created_at                *time.Time
 	provider                  *string
 	provider_namespace        *string
 	provider_resource_ref     *string
 	subject_kind              *knowledgesubjectalias.SubjectKind
-	created_at                *time.Time
 	authority                 *schematypes.KnowledgeAuthority
 	state                     *schematypes.KnowledgeAliasState
 	first_observed_at         *time.Time
@@ -189,6 +189,42 @@ func (m *KnowledgeSubjectAliasMutation) OldTenantID(ctx context.Context) (v int,
 // ResetTenantID resets all changes to the "tenant_id" field.
 func (m *KnowledgeSubjectAliasMutation) ResetTenantID() {
 	m.tenant = nil
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *KnowledgeSubjectAliasMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *KnowledgeSubjectAliasMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the KnowledgeSubjectAlias entity.
+// If the KnowledgeSubjectAlias object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *KnowledgeSubjectAliasMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *KnowledgeSubjectAliasMutation) ResetCreatedAt() {
+	m.created_at = nil
 }
 
 // SetProvider sets the "provider" field.
@@ -480,42 +516,6 @@ func (m *KnowledgeSubjectAliasMutation) MergedByProposalIDCleared() bool {
 func (m *KnowledgeSubjectAliasMutation) ResetMergedByProposalID() {
 	m.merged_by_proposal = nil
 	delete(m.clearedFields, knowledgesubjectalias.FieldMergedByProposalID)
-}
-
-// SetCreatedAt sets the "created_at" field.
-func (m *KnowledgeSubjectAliasMutation) SetCreatedAt(t time.Time) {
-	m.created_at = &t
-}
-
-// CreatedAt returns the value of the "created_at" field in the mutation.
-func (m *KnowledgeSubjectAliasMutation) CreatedAt() (r time.Time, exists bool) {
-	v := m.created_at
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldCreatedAt returns the old "created_at" field's value of the KnowledgeSubjectAlias entity.
-// If the KnowledgeSubjectAlias object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *KnowledgeSubjectAliasMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
-	}
-	return oldValue.CreatedAt, nil
-}
-
-// ResetCreatedAt resets all changes to the "created_at" field.
-func (m *KnowledgeSubjectAliasMutation) ResetCreatedAt() {
-	m.created_at = nil
 }
 
 // SetAuthority sets the "authority" field.
@@ -999,6 +999,9 @@ func (m *KnowledgeSubjectAliasMutation) Fields() []string {
 	if m.tenant != nil {
 		fields = append(fields, knowledgesubjectalias.FieldTenantID)
 	}
+	if m.created_at != nil {
+		fields = append(fields, knowledgesubjectalias.FieldCreatedAt)
+	}
 	if m.provider != nil {
 		fields = append(fields, knowledgesubjectalias.FieldProvider)
 	}
@@ -1019,9 +1022,6 @@ func (m *KnowledgeSubjectAliasMutation) Fields() []string {
 	}
 	if m.merged_by_proposal != nil {
 		fields = append(fields, knowledgesubjectalias.FieldMergedByProposalID)
-	}
-	if m.created_at != nil {
-		fields = append(fields, knowledgesubjectalias.FieldCreatedAt)
 	}
 	if m.authority != nil {
 		fields = append(fields, knowledgesubjectalias.FieldAuthority)
@@ -1051,6 +1051,8 @@ func (m *KnowledgeSubjectAliasMutation) Field(name string) (ent.Value, bool) {
 	switch name {
 	case knowledgesubjectalias.FieldTenantID:
 		return m.TenantID()
+	case knowledgesubjectalias.FieldCreatedAt:
+		return m.CreatedAt()
 	case knowledgesubjectalias.FieldProvider:
 		return m.Provider()
 	case knowledgesubjectalias.FieldProviderNamespace:
@@ -1065,8 +1067,6 @@ func (m *KnowledgeSubjectAliasMutation) Field(name string) (ent.Value, bool) {
 		return m.RelationshipID()
 	case knowledgesubjectalias.FieldMergedByProposalID:
 		return m.MergedByProposalID()
-	case knowledgesubjectalias.FieldCreatedAt:
-		return m.CreatedAt()
 	case knowledgesubjectalias.FieldAuthority:
 		return m.Authority()
 	case knowledgesubjectalias.FieldState:
@@ -1090,6 +1090,8 @@ func (m *KnowledgeSubjectAliasMutation) OldField(ctx context.Context, name strin
 	switch name {
 	case knowledgesubjectalias.FieldTenantID:
 		return m.OldTenantID(ctx)
+	case knowledgesubjectalias.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
 	case knowledgesubjectalias.FieldProvider:
 		return m.OldProvider(ctx)
 	case knowledgesubjectalias.FieldProviderNamespace:
@@ -1104,8 +1106,6 @@ func (m *KnowledgeSubjectAliasMutation) OldField(ctx context.Context, name strin
 		return m.OldRelationshipID(ctx)
 	case knowledgesubjectalias.FieldMergedByProposalID:
 		return m.OldMergedByProposalID(ctx)
-	case knowledgesubjectalias.FieldCreatedAt:
-		return m.OldCreatedAt(ctx)
 	case knowledgesubjectalias.FieldAuthority:
 		return m.OldAuthority(ctx)
 	case knowledgesubjectalias.FieldState:
@@ -1133,6 +1133,13 @@ func (m *KnowledgeSubjectAliasMutation) SetField(name string, value ent.Value) e
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetTenantID(v)
+		return nil
+	case knowledgesubjectalias.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
 		return nil
 	case knowledgesubjectalias.FieldProvider:
 		v, ok := value.(string)
@@ -1182,13 +1189,6 @@ func (m *KnowledgeSubjectAliasMutation) SetField(name string, value ent.Value) e
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetMergedByProposalID(v)
-		return nil
-	case knowledgesubjectalias.FieldCreatedAt:
-		v, ok := value.(time.Time)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetCreatedAt(v)
 		return nil
 	case knowledgesubjectalias.FieldAuthority:
 		v, ok := value.(schematypes.KnowledgeAuthority)
@@ -1338,6 +1338,9 @@ func (m *KnowledgeSubjectAliasMutation) ResetField(name string) error {
 	case knowledgesubjectalias.FieldTenantID:
 		m.ResetTenantID()
 		return nil
+	case knowledgesubjectalias.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
 	case knowledgesubjectalias.FieldProvider:
 		m.ResetProvider()
 		return nil
@@ -1358,9 +1361,6 @@ func (m *KnowledgeSubjectAliasMutation) ResetField(name string) error {
 		return nil
 	case knowledgesubjectalias.FieldMergedByProposalID:
 		m.ResetMergedByProposalID()
-		return nil
-	case knowledgesubjectalias.FieldCreatedAt:
-		m.ResetCreatedAt()
 		return nil
 	case knowledgesubjectalias.FieldAuthority:
 		m.ResetAuthority()

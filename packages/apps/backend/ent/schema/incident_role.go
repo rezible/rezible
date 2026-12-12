@@ -8,7 +8,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// IncidentRole holds the schema definition for the IncidentRole entity.
 type IncidentRole struct {
 	ent.Schema
 }
@@ -22,15 +21,15 @@ func (IncidentRole) Mixin() []ent.Mixin {
 	}
 }
 
-// Fields of the IncidentRole.
 func (IncidentRole) Fields() []ent.Field {
 	return []ent.Field{
 		field.String("name"),
-		field.Int("max_assignees").Optional().Nillable(),
+		field.Int("max_assignees").
+			Optional().
+			Nillable(),
 	}
 }
 
-// Edges of the IncidentRole.
 func (IncidentRole) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.From("assignments", IncidentRoleAssignment.Type).Ref("role"),
@@ -38,7 +37,6 @@ func (IncidentRole) Edges() []ent.Edge {
 	}
 }
 
-// TODO: this should be IncidentUserRoleAssignment
 type IncidentRoleAssignment struct {
 	ent.Schema
 }
@@ -68,16 +66,16 @@ func (IncidentRoleAssignment) Indexes() []ent.Index {
 func (IncidentRoleAssignment) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("incident", Incident.Type).
-			Required().
+			Field("incident_id").
 			Unique().
-			Field("incident_id"),
+			Required(),
 		edge.To("user", User.Type).
-			Required().
+			Field("user_id").
 			Unique().
-			Field("user_id"),
+			Required(),
 		edge.To("role", IncidentRole.Type).
-			Required().
+			Field("role_id").
 			Unique().
-			Field("role_id"),
+			Required(),
 	}
 }

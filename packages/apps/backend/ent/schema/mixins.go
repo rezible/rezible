@@ -104,7 +104,9 @@ type TimestampsMixin struct {
 func (TimestampsMixin) Fields() []ent.Field {
 	return []ent.Field{
 		field.Time("created_at").Default(time.Now),
-		field.Time("updated_at").Default(time.Now).UpdateDefault(time.Now),
+		field.Time("updated_at").
+			Default(time.Now).
+			UpdateDefault(time.Now),
 	}
 }
 
@@ -114,7 +116,9 @@ type CreatedAtMixin struct {
 
 func (CreatedAtMixin) Fields() []ent.Field {
 	return []ent.Field{
-		field.Time("created_at").Default(time.Now).Immutable(),
+		field.Time("created_at").
+			Default(time.Now).
+			Immutable(),
 	}
 }
 
@@ -124,7 +128,10 @@ type FingerprintMixin struct {
 
 func (FingerprintMixin) Fields() []ent.Field {
 	return []ent.Field{
-		field.String("fingerprint").MinLen(64).MaxLen(64).Immutable(),
+		field.String("fingerprint").
+			MinLen(64).
+			MaxLen(64).
+			Immutable(),
 	}
 }
 
@@ -167,7 +174,8 @@ type ArchiveMixin struct {
 func (ArchiveMixin) Fields() []ent.Field {
 	return []ent.Field{
 		field.Time("archive_time").
-			Optional().Nillable(),
+			Optional().
+			Nillable(),
 	}
 }
 
@@ -234,8 +242,8 @@ func (i KnowledgeEntityLinkMixin) Fields() []ent.Field {
 func (i KnowledgeEntityLinkMixin) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("knowledge_entity", KnowledgeEntity.Type).
-			Unique().
-			Field("knowledge_entity_id"),
+			Field("knowledge_entity_id").
+			Unique(),
 	}
 }
 
@@ -260,8 +268,8 @@ func (i KnowledgeRelationshipLinkMixin) Fields() []ent.Field {
 func (i KnowledgeRelationshipLinkMixin) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("knowledge_relationship", KnowledgeRelationship.Type).
-			Unique().
-			Field("knowledge_relationship_id"),
+			Field("knowledge_relationship_id").
+			Unique(),
 	}
 }
 

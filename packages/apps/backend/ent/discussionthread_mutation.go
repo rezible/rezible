@@ -25,7 +25,6 @@ type DiscussionThreadMutation struct {
 	created_at                           *time.Time
 	updated_at                           *time.Time
 	resolution_state                     *discussionthread.ResolutionState
-	resolved_by_id                       *uuid.UUID
 	resolved_at                          *time.Time
 	resolution_note                      *string
 	clearedFields                        map[string]struct{}
@@ -37,6 +36,8 @@ type DiscussionThreadMutation struct {
 	clearedretrospective                 bool
 	user                                 *uuid.UUID
 	cleareduser                          bool
+	resolved_by                          *uuid.UUID
+	clearedresolved_by                   bool
 	comments                             map[uuid.UUID]struct{}
 	removedcomments                      map[uuid.UUID]struct{}
 	clearedcomments                      bool
@@ -697,12 +698,12 @@ func (m *DiscussionThreadMutation) ResetResolutionState() {
 
 // SetResolvedByID sets the "resolved_by_id" field.
 func (m *DiscussionThreadMutation) SetResolvedByID(u uuid.UUID) {
-	m.resolved_by_id = &u
+	m.resolved_by = &u
 }
 
 // ResolvedByID returns the value of the "resolved_by_id" field in the mutation.
 func (m *DiscussionThreadMutation) ResolvedByID() (r uuid.UUID, exists bool) {
-	v := m.resolved_by_id
+	v := m.resolved_by
 	if v == nil {
 		return
 	}
@@ -728,7 +729,7 @@ func (m *DiscussionThreadMutation) OldResolvedByID(ctx context.Context) (v *uuid
 
 // ClearResolvedByID clears the value of the "resolved_by_id" field.
 func (m *DiscussionThreadMutation) ClearResolvedByID() {
-	m.resolved_by_id = nil
+	m.resolved_by = nil
 	m.clearedFields[discussionthread.FieldResolvedByID] = struct{}{}
 }
 
@@ -740,7 +741,7 @@ func (m *DiscussionThreadMutation) ResolvedByIDCleared() bool {
 
 // ResetResolvedByID resets all changes to the "resolved_by_id" field.
 func (m *DiscussionThreadMutation) ResetResolvedByID() {
-	m.resolved_by_id = nil
+	m.resolved_by = nil
 	delete(m.clearedFields, discussionthread.FieldResolvedByID)
 }
 
@@ -948,6 +949,33 @@ func (m *DiscussionThreadMutation) UserIDs() (ids []uuid.UUID) {
 func (m *DiscussionThreadMutation) ResetUser() {
 	m.user = nil
 	m.cleareduser = false
+}
+
+// ClearResolvedBy clears the "resolved_by" edge to the User entity.
+func (m *DiscussionThreadMutation) ClearResolvedBy() {
+	m.clearedresolved_by = true
+	m.clearedFields[discussionthread.FieldResolvedByID] = struct{}{}
+}
+
+// ResolvedByCleared reports if the "resolved_by" edge to the User entity was cleared.
+func (m *DiscussionThreadMutation) ResolvedByCleared() bool {
+	return m.ResolvedByIDCleared() || m.clearedresolved_by
+}
+
+// ResolvedByIDs returns the "resolved_by" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// ResolvedByID instead. It exists only for internal usage by the builders.
+func (m *DiscussionThreadMutation) ResolvedByIDs() (ids []uuid.UUID) {
+	if id := m.resolved_by; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetResolvedBy resets all changes to the "resolved_by" edge.
+func (m *DiscussionThreadMutation) ResetResolvedBy() {
+	m.resolved_by = nil
+	m.clearedresolved_by = false
 }
 
 // AddCommentIDs adds the "comments" edge to the DiscussionComment entity by ids.
@@ -1210,7 +1238,7 @@ func (m *DiscussionThreadMutation) Fields() []string {
 	if m.resolution_state != nil {
 		fields = append(fields, discussionthread.FieldResolutionState)
 	}
-	if m.resolved_by_id != nil {
+	if m.resolved_by != nil {
 		fields = append(fields, discussionthread.FieldResolvedByID)
 	}
 	if m.resolved_at != nil {
@@ -1582,7 +1610,7 @@ func (m *DiscussionThreadMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *DiscussionThreadMutation) AddedEdges() []string {
-	edges := make([]string, 0, 10)
+	edges := make([]string, 0, 11)
 	if m.tenant != nil {
 		edges = append(edges, discussionthread.EdgeTenant)
 	}
@@ -1594,6 +1622,9 @@ func (m *DiscussionThreadMutation) AddedEdges() []string {
 	}
 	if m.user != nil {
 		edges = append(edges, discussionthread.EdgeUser)
+	}
+	if m.resolved_by != nil {
+		edges = append(edges, discussionthread.EdgeResolvedBy)
 	}
 	if m.comments != nil {
 		edges = append(edges, discussionthread.EdgeComments)
@@ -1636,6 +1667,10 @@ func (m *DiscussionThreadMutation) AddedIDs(name string) []ent.Value {
 		if id := m.user; id != nil {
 			return []ent.Value{*id}
 		}
+	case discussionthread.EdgeResolvedBy:
+		if id := m.resolved_by; id != nil {
+			return []ent.Value{*id}
+		}
 	case discussionthread.EdgeComments:
 		ids := make([]ent.Value, 0, len(m.comments))
 		for id := range m.comments {
@@ -1668,7 +1703,7 @@ func (m *DiscussionThreadMutation) AddedIDs(name string) []ent.Value {
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *DiscussionThreadMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 10)
+	edges := make([]string, 0, 11)
 	if m.removedcomments != nil {
 		edges = append(edges, discussionthread.EdgeComments)
 	}
@@ -1691,7 +1726,7 @@ func (m *DiscussionThreadMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *DiscussionThreadMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 10)
+	edges := make([]string, 0, 11)
 	if m.clearedtenant {
 		edges = append(edges, discussionthread.EdgeTenant)
 	}
@@ -1703,6 +1738,9 @@ func (m *DiscussionThreadMutation) ClearedEdges() []string {
 	}
 	if m.cleareduser {
 		edges = append(edges, discussionthread.EdgeUser)
+	}
+	if m.clearedresolved_by {
+		edges = append(edges, discussionthread.EdgeResolvedBy)
 	}
 	if m.clearedcomments {
 		edges = append(edges, discussionthread.EdgeComments)
@@ -1737,6 +1775,8 @@ func (m *DiscussionThreadMutation) EdgeCleared(name string) bool {
 		return m.clearedretrospective
 	case discussionthread.EdgeUser:
 		return m.cleareduser
+	case discussionthread.EdgeResolvedBy:
+		return m.clearedresolved_by
 	case discussionthread.EdgeComments:
 		return m.clearedcomments
 	case discussionthread.EdgeTargetFinding:
@@ -1768,6 +1808,9 @@ func (m *DiscussionThreadMutation) ClearEdge(name string) error {
 		return nil
 	case discussionthread.EdgeUser:
 		m.ClearUser()
+		return nil
+	case discussionthread.EdgeResolvedBy:
+		m.ClearResolvedBy()
 		return nil
 	case discussionthread.EdgeTargetFinding:
 		m.ClearTargetFinding()
@@ -1803,6 +1846,9 @@ func (m *DiscussionThreadMutation) ResetEdge(name string) error {
 		return nil
 	case discussionthread.EdgeUser:
 		m.ResetUser()
+		return nil
+	case discussionthread.EdgeResolvedBy:
+		m.ResetResolvedBy()
 		return nil
 	case discussionthread.EdgeComments:
 		m.ResetComments()

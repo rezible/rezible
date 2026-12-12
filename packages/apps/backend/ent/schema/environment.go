@@ -26,17 +26,15 @@ func (Environment) Mixin() []ent.Mixin {
 
 func (Environment) Fields() []ent.Field {
 	return []ent.Field{
-		field.String("display_name").
-			NotEmpty(),
-		// IsProduction states a fact about the environment. It selects no behaviour.
+		field.String("display_name").NotEmpty(),
+		// States a fact about the environment. It selects no behaviour.
 		field.Bool("is_production"),
-		// WatchMode selects what Rezible does with the environment's events. Watched environments project
-		// alerts and deployments, open situations, run investigations and send notices. Passive environments
-		// only settle alert windows and update deployments already recorded.
+		// Watched environments project alerts and deployments, open situations, run investigations and send
+		// notices. Passive environments only settle alert windows and update deployments already recorded.
 		field.Enum("watch_mode").
 			Values("watched", "passive"),
-		// ArchivedAt is set when the environment is archived. Historical operational facts still reference it,
-		// so queries read archived environments unless filtered to active ones.
+		// Historical operational facts still reference an archived environment, so queries read archived
+		// environments unless filtered to active ones.
 		field.Time("archived_at").
 			Optional().
 			Nillable(),
@@ -45,10 +43,8 @@ func (Environment) Fields() []ent.Field {
 
 func (Environment) Edges() []ent.Edge {
 	return []ent.Edge{
-		edge.From("aliases", EnvironmentAlias.Type).
-			Ref("environment"),
-		edge.From("segments", EnvironmentSegment.Type).
-			Ref("environment"),
+		edge.From("aliases", EnvironmentAlias.Type).Ref("environment"),
+		edge.From("segments", EnvironmentSegment.Type).Ref("environment"),
 	}
 }
 
@@ -70,17 +66,15 @@ func (EnvironmentSegment) Mixin() []ent.Mixin {
 
 func (EnvironmentSegment) Fields() []ent.Field {
 	return []ent.Field{
-		field.UUID("environment_id", uuid.UUID{}).
-			Immutable(),
-		// ParentID is the segment this one is part of, in the same environment; nil for a top-level segment.
+		field.UUID("environment_id", uuid.UUID{}).Immutable(),
+		// A segment of the same environment; nil for a top-level segment.
 		field.UUID("parent_id", uuid.UUID{}).
 			Optional().
 			Nillable().
 			Immutable(),
-		field.String("display_name").
-			NotEmpty(),
-		// ArchivedAt is set when the segment is archived. Historical operational facts still reference it,
-		// so queries read archived segments unless filtered to active ones.
+		field.String("display_name").NotEmpty(),
+		// Historical operational facts still reference an archived segment, so queries read archived segments
+		// unless filtered to active ones.
 		field.Time("archived_at").
 			Optional().
 			Nillable(),
@@ -101,8 +95,7 @@ func (EnvironmentSegment) Edges() []ent.Edge {
 			Field("parent_id").
 			Unique().
 			Immutable(),
-		edge.From("aliases", EnvironmentAlias.Type).
-			Ref("segment"),
+		edge.From("aliases", EnvironmentAlias.Type).Ref("segment"),
 	}
 }
 
@@ -133,15 +126,14 @@ func (EnvironmentAlias) Mixin() []ent.Mixin {
 
 func (EnvironmentAlias) Fields() []ent.Field {
 	return []ent.Field{
-		// EnvironmentID is the environment the alias names, or the environment of the segment it names.
-		field.UUID("environment_id", uuid.UUID{}).
-			Immutable(),
-		// EnvironmentSegmentID is the segment the alias names; nil when it names the environment.
+		// The environment the alias names, or the environment of the segment it names.
+		field.UUID("environment_id", uuid.UUID{}).Immutable(),
+		// Nil when the alias names the environment.
 		field.UUID("environment_segment_id", uuid.UUID{}).
 			Optional().
 			Nillable().
 			Immutable(),
-		// Value is normalized with projections.NormalizeString.
+		// Normalized with projections.NormalizeString.
 		field.String("value").
 			NotEmpty().
 			MaxLen(maxEnvironmentAliasLength).
@@ -171,12 +163,12 @@ func (EnvironmentAlias) Indexes() []ent.Index {
 		// environment.
 		index.Fields("tenant_id", "value").
 			Unique().
-			Annotations(entsql.IndexWhere("environment_segment_id IS NULL")).
-			StorageKey("environmentalias_tenant_id_value_environment"),
+			StorageKey("environmentalias_tenant_id_value_environment").
+			Annotations(entsql.IndexWhere("environment_segment_id IS NULL")),
 		index.Fields("environment_id", "value").
 			Unique().
-			Annotations(entsql.IndexWhere("environment_segment_id IS NOT NULL")).
-			StorageKey("environmentalias_environment_id_value_segment"),
+			StorageKey("environmentalias_environment_id_value_segment").
+			Annotations(entsql.IndexWhere("environment_segment_id IS NOT NULL")),
 		index.Fields("environment_segment_id"),
 	}
 }
@@ -198,23 +190,20 @@ func (UnresolvedEnvironmentAlias) Mixin() []ent.Mixin {
 
 func (UnresolvedEnvironmentAlias) Fields() []ent.Field {
 	return []ent.Field{
-		field.UUID("integration_id", uuid.UUID{}).
-			Immutable(),
-		// EnvironmentID is the environment a segment value failed in; nil for an environment value.
+		field.UUID("integration_id", uuid.UUID{}).Immutable(),
+		// The environment a segment value failed in; nil for an environment value.
 		field.UUID("environment_id", uuid.UUID{}).
 			Optional().
 			Nillable().
 			Immutable(),
-		// Value is normalized with projections.NormalizeString. An environment value is empty when the events
+		// Normalized with projections.NormalizeString. An environment value is empty when the events
 		// reported no usable one: none, one with no letter or digit, or one too long to be an alias.
 		field.String("value").
 			MaxLen(maxEnvironmentAliasLength).
 			Immutable(),
-		// Sample is the latest value as reported, trimmed and truncated, for display.
-		field.String("sample").
-			MaxLen(maxEnvironmentAliasLength),
-		field.Int("count").
-			Positive(),
+		// The latest value as reported, trimmed and truncated, for display.
+		field.String("sample").MaxLen(maxEnvironmentAliasLength),
+		field.Int("count").Positive(),
 		field.Time("last_seen_at"),
 	}
 }
@@ -239,12 +228,12 @@ func (UnresolvedEnvironmentAlias) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("integration_id", "value").
 			Unique().
-			Annotations(entsql.IndexWhere("environment_id IS NULL")).
-			StorageKey("unresolvedenvironmentalias_integration_id_value_environment"),
+			StorageKey("unresolvedenvironmentalias_integration_id_value_environment").
+			Annotations(entsql.IndexWhere("environment_id IS NULL")),
 		index.Fields("integration_id", "environment_id", "value").
 			Unique().
-			Annotations(entsql.IndexWhere("environment_id IS NOT NULL")).
-			StorageKey("unresolvedenvironmentalias_integration_id_value_segment"),
+			StorageKey("unresolvedenvironmentalias_integration_id_value_segment").
+			Annotations(entsql.IndexWhere("environment_id IS NOT NULL")),
 		index.Fields("integration_id", "last_seen_at"),
 		index.Fields("environment_id"),
 	}

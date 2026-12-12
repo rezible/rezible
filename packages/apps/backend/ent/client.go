@@ -5560,6 +5560,25 @@ func (c *DiscussionThreadClient) QueryUser(_m *DiscussionThread) *UserQuery {
 	return query
 }
 
+// QueryResolvedBy queries the resolved_by edge of a DiscussionThread.
+func (c *DiscussionThreadClient) QueryResolvedBy(_m *DiscussionThread) *UserQuery {
+	query := (&UserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(discussionthread.Table, discussionthread.FieldID, id),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, discussionthread.ResolvedByTable, discussionthread.ResolvedByColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.User
+		step.Edge.Schema = schemaConfig.DiscussionThread
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // QueryComments queries the comments edge of a DiscussionThread.
 func (c *DiscussionThreadClient) QueryComments(_m *DiscussionThread) *DiscussionCommentQuery {
 	query := (&DiscussionCommentClient{config: c.config}).Query()
@@ -13673,6 +13692,25 @@ func (c *InvestigationUserInputClient) QueryInvestigation(_m *InvestigationUserI
 		)
 		schemaConfig := _m.schemaConfig
 		step.To.Schema = schemaConfig.Investigation
+		step.Edge.Schema = schemaConfig.InvestigationUserInput
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryUser queries the user edge of a InvestigationUserInput.
+func (c *InvestigationUserInputClient) QueryUser(_m *InvestigationUserInput) *UserQuery {
+	query := (&UserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(investigationuserinput.Table, investigationuserinput.FieldID, id),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, investigationuserinput.UserTable, investigationuserinput.UserColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.User
 		step.Edge.Schema = schemaConfig.InvestigationUserInput
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil

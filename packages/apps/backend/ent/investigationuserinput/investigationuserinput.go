@@ -34,6 +34,8 @@ const (
 	EdgeTenant = "tenant"
 	// EdgeInvestigation holds the string denoting the investigation edge name in mutations.
 	EdgeInvestigation = "investigation"
+	// EdgeUser holds the string denoting the user edge name in mutations.
+	EdgeUser = "user"
 	// EdgeAgentTurn holds the string denoting the agent_turn edge name in mutations.
 	EdgeAgentTurn = "agent_turn"
 	// EdgeFindings holds the string denoting the findings edge name in mutations.
@@ -54,6 +56,13 @@ const (
 	InvestigationInverseTable = "investigations"
 	// InvestigationColumn is the table column denoting the investigation relation/edge.
 	InvestigationColumn = "investigation_id"
+	// UserTable is the table that holds the user relation/edge.
+	UserTable = "investigation_user_inputs"
+	// UserInverseTable is the table name for the User entity.
+	// It exists in this package in order to avoid circular dependency with the "user" package.
+	UserInverseTable = "users"
+	// UserColumn is the table column denoting the user relation/edge.
+	UserColumn = "user_id"
 	// AgentTurnTable is the table that holds the agent_turn relation/edge.
 	AgentTurnTable = "investigation_user_inputs"
 	// AgentTurnInverseTable is the table name for the AgentTurn entity.
@@ -167,6 +176,13 @@ func ByInvestigationField(field string, opts ...sql.OrderTermOption) OrderOption
 	}
 }
 
+// ByUserField orders the results by user field.
+func ByUserField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newUserStep(), sql.OrderByField(field, opts...))
+	}
+}
+
 // ByAgentTurnField orders the results by agent_turn field.
 func ByAgentTurnField(field string, opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
@@ -199,6 +215,13 @@ func newInvestigationStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(InvestigationInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.M2O, true, InvestigationTable, InvestigationColumn),
+	)
+}
+func newUserStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(UserInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.M2O, false, UserTable, UserColumn),
 	)
 }
 func newAgentTurnStep() *sqlgraph.Step {

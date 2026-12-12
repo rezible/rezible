@@ -18,6 +18,8 @@ const (
 	FieldID = "id"
 	// FieldTenantID holds the string denoting the tenant_id field in the database.
 	FieldTenantID = "tenant_id"
+	// FieldCreatedAt holds the string denoting the created_at field in the database.
+	FieldCreatedAt = "created_at"
 	// FieldProvider holds the string denoting the provider field in the database.
 	FieldProvider = "provider"
 	// FieldProviderNamespace holds the string denoting the provider_namespace field in the database.
@@ -34,8 +36,6 @@ const (
 	FieldProviderEventRef = "provider_event_ref"
 	// FieldAttributes holds the string denoting the attributes field in the database.
 	FieldAttributes = "attributes"
-	// FieldCreatedAt holds the string denoting the created_at field in the database.
-	FieldCreatedAt = "created_at"
 	// FieldOccurredAt holds the string denoting the occurred_at field in the database.
 	FieldOccurredAt = "occurred_at"
 	// FieldLastOccurredAt holds the string denoting the last_occurred_at field in the database.
@@ -81,6 +81,7 @@ const (
 var Columns = []string{
 	FieldID,
 	FieldTenantID,
+	FieldCreatedAt,
 	FieldProvider,
 	FieldProviderNamespace,
 	FieldProviderResourceRef,
@@ -89,7 +90,6 @@ var Columns = []string{
 	FieldProviderEventSource,
 	FieldProviderEventRef,
 	FieldAttributes,
-	FieldCreatedAt,
 	FieldOccurredAt,
 	FieldLastOccurredAt,
 	FieldReceivedAt,
@@ -115,6 +115,8 @@ func ValidColumn(column string) bool {
 var (
 	Hooks  [1]ent.Hook
 	Policy ent.Policy
+	// DefaultCreatedAt holds the default value on creation for the "created_at" field.
+	DefaultCreatedAt func() time.Time
 	// ProviderValidator is a validator for the "provider" field. It is called by the builders before save.
 	ProviderValidator func(string) error
 	// ProviderResourceRefValidator is a validator for the "provider_resource_ref" field. It is called by the builders before save.
@@ -125,8 +127,6 @@ var (
 	ProviderEventSourceValidator func(string) error
 	// ProviderEventRefValidator is a validator for the "provider_event_ref" field. It is called by the builders before save.
 	ProviderEventRefValidator func(string) error
-	// DefaultCreatedAt holds the default value on creation for the "created_at" field.
-	DefaultCreatedAt func() time.Time
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
@@ -142,6 +142,11 @@ func ByID(opts ...sql.OrderTermOption) OrderOption {
 // ByTenantID orders the results by the tenant_id field.
 func ByTenantID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldTenantID, opts...).ToFunc()
+}
+
+// ByCreatedAt orders the results by the created_at field.
+func ByCreatedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldCreatedAt, opts...).ToFunc()
 }
 
 // ByProvider orders the results by the provider field.
@@ -177,11 +182,6 @@ func ByProviderEventSource(opts ...sql.OrderTermOption) OrderOption {
 // ByProviderEventRef orders the results by the provider_event_ref field.
 func ByProviderEventRef(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldProviderEventRef, opts...).ToFunc()
-}
-
-// ByCreatedAt orders the results by the created_at field.
-func ByCreatedAt(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldCreatedAt, opts...).ToFunc()
 }
 
 // ByOccurredAt orders the results by the occurred_at field.

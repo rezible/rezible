@@ -33,6 +33,20 @@ func (_c *KnowledgeProposalDecisionCreate) SetTenantID(v int) *KnowledgeProposal
 	return _c
 }
 
+// SetCreatedAt sets the "created_at" field.
+func (_c *KnowledgeProposalDecisionCreate) SetCreatedAt(v time.Time) *KnowledgeProposalDecisionCreate {
+	_c.mutation.SetCreatedAt(v)
+	return _c
+}
+
+// SetNillableCreatedAt sets the "created_at" field if the given value is not nil.
+func (_c *KnowledgeProposalDecisionCreate) SetNillableCreatedAt(v *time.Time) *KnowledgeProposalDecisionCreate {
+	if v != nil {
+		_c.SetCreatedAt(*v)
+	}
+	return _c
+}
+
 // SetProposalID sets the "proposal_id" field.
 func (_c *KnowledgeProposalDecisionCreate) SetProposalID(v uuid.UUID) *KnowledgeProposalDecisionCreate {
 	_c.mutation.SetProposalID(v)
@@ -61,20 +75,6 @@ func (_c *KnowledgeProposalDecisionCreate) SetImpliedByProposalID(v uuid.UUID) *
 func (_c *KnowledgeProposalDecisionCreate) SetNillableImpliedByProposalID(v *uuid.UUID) *KnowledgeProposalDecisionCreate {
 	if v != nil {
 		_c.SetImpliedByProposalID(*v)
-	}
-	return _c
-}
-
-// SetCreatedAt sets the "created_at" field.
-func (_c *KnowledgeProposalDecisionCreate) SetCreatedAt(v time.Time) *KnowledgeProposalDecisionCreate {
-	_c.mutation.SetCreatedAt(v)
-	return _c
-}
-
-// SetNillableCreatedAt sets the "created_at" field if the given value is not nil.
-func (_c *KnowledgeProposalDecisionCreate) SetNillableCreatedAt(v *time.Time) *KnowledgeProposalDecisionCreate {
-	if v != nil {
-		_c.SetCreatedAt(*v)
 	}
 	return _c
 }
@@ -172,6 +172,9 @@ func (_c *KnowledgeProposalDecisionCreate) check() error {
 	if _, ok := _c.mutation.TenantID(); !ok {
 		return &ValidationError{Name: "tenant_id", err: errors.New(`ent: missing required field "KnowledgeProposalDecision.tenant_id"`)}
 	}
+	if _, ok := _c.mutation.CreatedAt(); !ok {
+		return &ValidationError{Name: "created_at", err: errors.New(`ent: missing required field "KnowledgeProposalDecision.created_at"`)}
+	}
 	if _, ok := _c.mutation.ProposalID(); !ok {
 		return &ValidationError{Name: "proposal_id", err: errors.New(`ent: missing required field "KnowledgeProposalDecision.proposal_id"`)}
 	}
@@ -185,9 +188,6 @@ func (_c *KnowledgeProposalDecisionCreate) check() error {
 	}
 	if _, ok := _c.mutation.UserID(); !ok {
 		return &ValidationError{Name: "user_id", err: errors.New(`ent: missing required field "KnowledgeProposalDecision.user_id"`)}
-	}
-	if _, ok := _c.mutation.CreatedAt(); !ok {
-		return &ValidationError{Name: "created_at", err: errors.New(`ent: missing required field "KnowledgeProposalDecision.created_at"`)}
 	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "KnowledgeProposalDecision.tenant"`)}
@@ -235,13 +235,13 @@ func (_c *KnowledgeProposalDecisionCreate) createSpec() (*KnowledgeProposalDecis
 		_node.ID = id
 		_spec.ID.Value = &id
 	}
-	if value, ok := _c.mutation.Status(); ok {
-		_spec.SetField(knowledgeproposaldecision.FieldStatus, field.TypeEnum, value)
-		_node.Status = value
-	}
 	if value, ok := _c.mutation.CreatedAt(); ok {
 		_spec.SetField(knowledgeproposaldecision.FieldCreatedAt, field.TypeTime, value)
 		_node.CreatedAt = value
+	}
+	if value, ok := _c.mutation.Status(); ok {
+		_spec.SetField(knowledgeproposaldecision.FieldStatus, field.TypeEnum, value)
+		_node.Status = value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -387,6 +387,9 @@ func (u *KnowledgeProposalDecisionUpsertOne) UpdateNewValues() *KnowledgeProposa
 		if _, exists := u.create.mutation.TenantID(); exists {
 			s.SetIgnore(knowledgeproposaldecision.FieldTenantID)
 		}
+		if _, exists := u.create.mutation.CreatedAt(); exists {
+			s.SetIgnore(knowledgeproposaldecision.FieldCreatedAt)
+		}
 		if _, exists := u.create.mutation.ProposalID(); exists {
 			s.SetIgnore(knowledgeproposaldecision.FieldProposalID)
 		}
@@ -398,9 +401,6 @@ func (u *KnowledgeProposalDecisionUpsertOne) UpdateNewValues() *KnowledgeProposa
 		}
 		if _, exists := u.create.mutation.ImpliedByProposalID(); exists {
 			s.SetIgnore(knowledgeproposaldecision.FieldImpliedByProposalID)
-		}
-		if _, exists := u.create.mutation.CreatedAt(); exists {
-			s.SetIgnore(knowledgeproposaldecision.FieldCreatedAt)
 		}
 	}))
 	return u
@@ -619,6 +619,9 @@ func (u *KnowledgeProposalDecisionUpsertBulk) UpdateNewValues() *KnowledgePropos
 			if _, exists := b.mutation.TenantID(); exists {
 				s.SetIgnore(knowledgeproposaldecision.FieldTenantID)
 			}
+			if _, exists := b.mutation.CreatedAt(); exists {
+				s.SetIgnore(knowledgeproposaldecision.FieldCreatedAt)
+			}
 			if _, exists := b.mutation.ProposalID(); exists {
 				s.SetIgnore(knowledgeproposaldecision.FieldProposalID)
 			}
@@ -630,9 +633,6 @@ func (u *KnowledgeProposalDecisionUpsertBulk) UpdateNewValues() *KnowledgePropos
 			}
 			if _, exists := b.mutation.ImpliedByProposalID(); exists {
 				s.SetIgnore(knowledgeproposaldecision.FieldImpliedByProposalID)
-			}
-			if _, exists := b.mutation.CreatedAt(); exists {
-				s.SetIgnore(knowledgeproposaldecision.FieldCreatedAt)
 			}
 		}
 	}))

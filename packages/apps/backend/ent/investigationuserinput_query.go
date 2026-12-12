@@ -22,6 +22,7 @@ import (
 	"github.com/rezible/rezible/ent/investigationuserinput"
 	"github.com/rezible/rezible/ent/predicate"
 	"github.com/rezible/rezible/ent/tenant"
+	"github.com/rezible/rezible/ent/user"
 )
 
 // InvestigationUserInputQuery is the builder for querying InvestigationUserInput entities.
@@ -33,6 +34,7 @@ type InvestigationUserInputQuery struct {
 	predicates        []predicate.InvestigationUserInput
 	withTenant        *TenantQuery
 	withInvestigation *InvestigationQuery
+	withUser          *UserQuery
 	withAgentTurn     *AgentTurnQuery
 	withFindings      *InvestigationFindingQuery
 	modifiers         []func(*sql.Selector)
@@ -115,6 +117,31 @@ func (_q *InvestigationUserInputQuery) QueryInvestigation() *InvestigationQuery 
 		)
 		schemaConfig := _q.schemaConfig
 		step.To.Schema = schemaConfig.Investigation
+		step.Edge.Schema = schemaConfig.InvestigationUserInput
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryUser chains the current query on the "user" edge.
+func (_q *InvestigationUserInputQuery) QueryUser() *UserQuery {
+	query := (&UserClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(investigationuserinput.Table, investigationuserinput.FieldID, selector),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, investigationuserinput.UserTable, investigationuserinput.UserColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.User
 		step.Edge.Schema = schemaConfig.InvestigationUserInput
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -366,6 +393,7 @@ func (_q *InvestigationUserInputQuery) Clone() *InvestigationUserInputQuery {
 		predicates:        append([]predicate.InvestigationUserInput{}, _q.predicates...),
 		withTenant:        _q.withTenant.Clone(),
 		withInvestigation: _q.withInvestigation.Clone(),
+		withUser:          _q.withUser.Clone(),
 		withAgentTurn:     _q.withAgentTurn.Clone(),
 		withFindings:      _q.withFindings.Clone(),
 		// clone intermediate query.
@@ -394,6 +422,17 @@ func (_q *InvestigationUserInputQuery) WithInvestigation(opts ...func(*Investiga
 		opt(query)
 	}
 	_q.withInvestigation = query
+	return _q
+}
+
+// WithUser tells the query-builder to eager-load the nodes that are connected to
+// the "user" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *InvestigationUserInputQuery) WithUser(opts ...func(*UserQuery)) *InvestigationUserInputQuery {
+	query := (&UserClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withUser = query
 	return _q
 }
 
@@ -503,9 +542,10 @@ func (_q *InvestigationUserInputQuery) sqlAll(ctx context.Context, hooks ...quer
 	var (
 		nodes       = []*InvestigationUserInput{}
 		_spec       = _q.querySpec()
-		loadedTypes = [4]bool{
+		loadedTypes = [5]bool{
 			_q.withTenant != nil,
 			_q.withInvestigation != nil,
+			_q.withUser != nil,
 			_q.withAgentTurn != nil,
 			_q.withFindings != nil,
 		}
@@ -542,6 +582,12 @@ func (_q *InvestigationUserInputQuery) sqlAll(ctx context.Context, hooks ...quer
 	if query := _q.withInvestigation; query != nil {
 		if err := _q.loadInvestigation(ctx, query, nodes, nil,
 			func(n *InvestigationUserInput, e *Investigation) { n.Edges.Investigation = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withUser; query != nil {
+		if err := _q.loadUser(ctx, query, nodes, nil,
+			func(n *InvestigationUserInput, e *User) { n.Edges.User = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -614,6 +660,35 @@ func (_q *InvestigationUserInputQuery) loadInvestigation(ctx context.Context, qu
 		nodes, ok := nodeids[n.ID]
 		if !ok {
 			return fmt.Errorf(`unexpected foreign-key "investigation_id" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
+func (_q *InvestigationUserInputQuery) loadUser(ctx context.Context, query *UserQuery, nodes []*InvestigationUserInput, init func(*InvestigationUserInput), assign func(*InvestigationUserInput, *User)) error {
+	ids := make([]uuid.UUID, 0, len(nodes))
+	nodeids := make(map[uuid.UUID][]*InvestigationUserInput)
+	for i := range nodes {
+		fk := nodes[i].UserID
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(user.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "user_id" returned %v`, n.ID)
 		}
 		for i := range nodes {
 			assign(nodes[i], n)
@@ -722,6 +797,9 @@ func (_q *InvestigationUserInputQuery) querySpec() *sqlgraph.QuerySpec {
 		}
 		if _q.withInvestigation != nil {
 			_spec.Node.AddColumnOnce(investigationuserinput.FieldInvestigationID)
+		}
+		if _q.withUser != nil {
+			_spec.Node.AddColumnOnce(investigationuserinput.FieldUserID)
 		}
 		if _q.withAgentTurn != nil {
 			_spec.Node.AddColumnOnce(investigationuserinput.FieldAgentTurnID)

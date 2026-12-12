@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// OncallRoster holds the schema definition for the OncallRoster entity.
 type OncallRoster struct {
 	ent.Schema
 }
@@ -24,7 +23,6 @@ func (OncallRoster) Mixin() []ent.Mixin {
 	}
 }
 
-// Fields of the OncallRoster.
 func (OncallRoster) Fields() []ent.Field {
 	return []ent.Field{
 		field.String("name"),
@@ -44,18 +42,16 @@ func (OncallRoster) Indexes() []ent.Index {
 	}
 }
 
-// Edges of the OncallRoster.
 func (OncallRoster) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("schedules", OncallSchedule.Type),
 		edge.From("handover_template", OncallHandoverTemplate.Type).
-			Ref("roster").Unique().Field("handover_template_id"),
-
+			Ref("roster").
+			Field("handover_template_id").
+			Unique(),
 		edge.From("teams", Team.Type).Ref("oncall_rosters"),
 		edge.From("shifts", OncallShift.Type).Ref("roster"),
-
 		edge.From("user_watchers", User.Type).Ref("watched_oncall_rosters"),
-
 		edge.From("metrics", OncallRosterMetrics.Type).Ref("roster"),
 	}
 }
@@ -81,11 +77,12 @@ func (OncallRosterMetrics) Fields() []ent.Field {
 func (OncallRosterMetrics) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("roster", OncallRoster.Type).
-			Unique().Required().Field("roster_id"),
+			Field("roster_id").
+			Unique().
+			Required(),
 	}
 }
 
-// OncallHandoverTemplate holds the schema definition for the OncallHandoverTemplate entity.
 type OncallHandoverTemplate struct {
 	ent.Schema
 }
@@ -98,7 +95,6 @@ func (OncallHandoverTemplate) Mixin() []ent.Mixin {
 	}
 }
 
-// Fields of the OncallHandoverTemplate.
 func (OncallHandoverTemplate) Fields() []ent.Field {
 	return []ent.Field{
 		field.Time("created_at").Default(time.Now),
@@ -108,7 +104,6 @@ func (OncallHandoverTemplate) Fields() []ent.Field {
 	}
 }
 
-// Edges of the OncallHandoverTemplate.
 func (OncallHandoverTemplate) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("roster", OncallRoster.Type),

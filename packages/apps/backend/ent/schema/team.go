@@ -8,7 +8,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// Team holds the schema definition for the Team entity.
 type Team struct {
 	ent.Schema
 }
@@ -23,7 +22,6 @@ func (Team) Mixin() []ent.Mixin {
 	}
 }
 
-// Fields of the Team.
 func (Team) Fields() []ent.Field {
 	return []ent.Field{
 		field.String("slug"),
@@ -41,16 +39,12 @@ func (Team) Indexes() []ent.Index {
 	}
 }
 
-// Edges of the Team.
 func (Team) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.From("users", User.Type).Ref("teams").
 			Through("team_memberships", TeamMembership.Type),
-
 		edge.To("oncall_rosters", OncallRoster.Type),
-
 		edge.From("scheduled_meetings", MeetingSchedule.Type).Ref("owning_team"),
-
 		edge.From("document_accesses", DocumentAccess.Type).Ref("team"),
 	}
 }
@@ -72,20 +66,22 @@ func (TeamMembership) Fields() []ent.Field {
 	return []ent.Field{
 		field.UUID("team_id", uuid.UUID{}),
 		field.UUID("user_id", uuid.UUID{}),
-		field.Enum("role").Values("admin", "member").Default("member"),
+		field.Enum("role").
+			Values("admin", "member").
+			Default("member"),
 	}
 }
 
 func (TeamMembership) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("team", Team.Type).
-			Required().
+			Field("team_id").
 			Unique().
-			Field("team_id"),
+			Required(),
 		edge.To("user", User.Type).
-			Required().
+			Field("user_id").
 			Unique().
-			Field("user_id"),
+			Required(),
 	}
 }
 

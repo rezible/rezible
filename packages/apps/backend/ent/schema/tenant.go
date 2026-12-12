@@ -2,6 +2,7 @@ package schema
 
 import (
 	"entgo.io/ent"
+
 	"github.com/rezible/rezible/ent/privacy"
 	"github.com/rezible/rezible/ent/schema/rules"
 )

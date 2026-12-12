@@ -7,6 +7,7 @@ import (
 	"entgo.io/ent/schema/field"
 	"entgo.io/ent/schema/index"
 	"github.com/google/uuid"
+
 	"github.com/rezible/rezible/ent/schema/schematypes"
 )
 
@@ -113,11 +114,11 @@ func (AlertInstance) Fields() []ent.Field {
 func (AlertInstance) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.From("episode", AlertEpisode.Type).
-			Required().
-			Unique().
-			Immutable().
+			Ref("instances").
 			Field("alert_episode_id").
-			Ref("instances"),
+			Unique().
+			Required().
+			Immutable(),
 		edge.To("events", AlertInstanceEvent.Type),
 		edge.From("feedback", AlertFeedback.Type).
 			Ref("alert_instance"),
@@ -154,15 +155,15 @@ func (AlertInstanceEvent) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.From("instance", AlertInstance.Type).
 			Ref("events").
-			Required().
+			Field("alert_instance_id").
 			Unique().
-			Immutable().
-			Field("alert_instance_id"),
+			Required().
+			Immutable(),
 		edge.To("event", NormalizedEvent.Type).
-			Required().
+			Field("event_id").
 			Unique().
-			Immutable().
-			Field("event_id"),
+			Required().
+			Immutable(),
 	}
 }
 
@@ -217,10 +218,10 @@ func (AlertEpisode) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.From("alert_definition", AlertDefinition.Type).
 			Ref("episodes").
-			Required().
+			Field("alert_definition_id").
 			Unique().
-			Immutable().
-			Field("alert_definition_id"),
+			Required().
+			Immutable(),
 		edge.To("environment", Environment.Type).
 			Field("environment_id").
 			Unique().
@@ -273,9 +274,9 @@ func (AlertFeedback) Fields() []ent.Field {
 func (AlertFeedback) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("alert_instance", AlertInstance.Type).
+			Field("alert_instance_id").
 			Unique().
-			Required().
-			Field("alert_instance_id"),
+			Required(),
 	}
 }
 

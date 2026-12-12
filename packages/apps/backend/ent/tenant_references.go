@@ -566,6 +566,11 @@ func (m *DiscussionThreadMutation) CheckTenantReferences(ctx context.Context) er
 			return err
 		}
 	}
+	if ids := m.ResolvedByIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, user.Label, len(ids), m.Client().User.Query().Where(user.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
 	if ids := m.CommentsIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, discussioncomment.Label, len(ids), m.Client().DiscussionComment.Query().Where(discussioncomment.IDIn(ids...))); err != nil {
 			return err
@@ -1396,6 +1401,11 @@ func (m *InvestigationReportMutation) CheckTenantReferences(ctx context.Context)
 func (m *InvestigationUserInputMutation) CheckTenantReferences(ctx context.Context) error {
 	if ids := m.InvestigationIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, investigation.Label, len(ids), m.Client().Investigation.Query().Where(investigation.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.UserIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, user.Label, len(ids), m.Client().User.Query().Where(user.IDIn(ids...))); err != nil {
 			return err
 		}
 	}

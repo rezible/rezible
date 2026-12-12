@@ -62,24 +62,24 @@ func TenantID(v int) predicate.OncallShiftHandover {
 	return predicate.OncallShiftHandover(sql.FieldEQ(FieldTenantID, v))
 }
 
-// ShiftID applies equality check predicate on the "shift_id" field. It's identical to ShiftIDEQ.
-func ShiftID(v uuid.UUID) predicate.OncallShiftHandover {
-	return predicate.OncallShiftHandover(sql.FieldEQ(FieldShiftID, v))
-}
-
 // CreatedAt applies equality check predicate on the "created_at" field. It's identical to CreatedAtEQ.
 func CreatedAt(v time.Time) predicate.OncallShiftHandover {
 	return predicate.OncallShiftHandover(sql.FieldEQ(FieldCreatedAt, v))
 }
 
-// ReminderSent applies equality check predicate on the "reminder_sent" field. It's identical to ReminderSentEQ.
-func ReminderSent(v bool) predicate.OncallShiftHandover {
-	return predicate.OncallShiftHandover(sql.FieldEQ(FieldReminderSent, v))
-}
-
 // UpdatedAt applies equality check predicate on the "updated_at" field. It's identical to UpdatedAtEQ.
 func UpdatedAt(v time.Time) predicate.OncallShiftHandover {
 	return predicate.OncallShiftHandover(sql.FieldEQ(FieldUpdatedAt, v))
+}
+
+// ShiftID applies equality check predicate on the "shift_id" field. It's identical to ShiftIDEQ.
+func ShiftID(v uuid.UUID) predicate.OncallShiftHandover {
+	return predicate.OncallShiftHandover(sql.FieldEQ(FieldShiftID, v))
+}
+
+// ReminderSent applies equality check predicate on the "reminder_sent" field. It's identical to ReminderSentEQ.
+func ReminderSent(v bool) predicate.OncallShiftHandover {
+	return predicate.OncallShiftHandover(sql.FieldEQ(FieldReminderSent, v))
 }
 
 // SentAt applies equality check predicate on the "sent_at" field. It's identical to SentAtEQ.
@@ -110,26 +110,6 @@ func TenantIDIn(vs ...int) predicate.OncallShiftHandover {
 // TenantIDNotIn applies the NotIn predicate on the "tenant_id" field.
 func TenantIDNotIn(vs ...int) predicate.OncallShiftHandover {
 	return predicate.OncallShiftHandover(sql.FieldNotIn(FieldTenantID, vs...))
-}
-
-// ShiftIDEQ applies the EQ predicate on the "shift_id" field.
-func ShiftIDEQ(v uuid.UUID) predicate.OncallShiftHandover {
-	return predicate.OncallShiftHandover(sql.FieldEQ(FieldShiftID, v))
-}
-
-// ShiftIDNEQ applies the NEQ predicate on the "shift_id" field.
-func ShiftIDNEQ(v uuid.UUID) predicate.OncallShiftHandover {
-	return predicate.OncallShiftHandover(sql.FieldNEQ(FieldShiftID, v))
-}
-
-// ShiftIDIn applies the In predicate on the "shift_id" field.
-func ShiftIDIn(vs ...uuid.UUID) predicate.OncallShiftHandover {
-	return predicate.OncallShiftHandover(sql.FieldIn(FieldShiftID, vs...))
-}
-
-// ShiftIDNotIn applies the NotIn predicate on the "shift_id" field.
-func ShiftIDNotIn(vs ...uuid.UUID) predicate.OncallShiftHandover {
-	return predicate.OncallShiftHandover(sql.FieldNotIn(FieldShiftID, vs...))
 }
 
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
@@ -172,16 +152,6 @@ func CreatedAtLTE(v time.Time) predicate.OncallShiftHandover {
 	return predicate.OncallShiftHandover(sql.FieldLTE(FieldCreatedAt, v))
 }
 
-// ReminderSentEQ applies the EQ predicate on the "reminder_sent" field.
-func ReminderSentEQ(v bool) predicate.OncallShiftHandover {
-	return predicate.OncallShiftHandover(sql.FieldEQ(FieldReminderSent, v))
-}
-
-// ReminderSentNEQ applies the NEQ predicate on the "reminder_sent" field.
-func ReminderSentNEQ(v bool) predicate.OncallShiftHandover {
-	return predicate.OncallShiftHandover(sql.FieldNEQ(FieldReminderSent, v))
-}
-
 // UpdatedAtEQ applies the EQ predicate on the "updated_at" field.
 func UpdatedAtEQ(v time.Time) predicate.OncallShiftHandover {
 	return predicate.OncallShiftHandover(sql.FieldEQ(FieldUpdatedAt, v))
@@ -220,6 +190,36 @@ func UpdatedAtLT(v time.Time) predicate.OncallShiftHandover {
 // UpdatedAtLTE applies the LTE predicate on the "updated_at" field.
 func UpdatedAtLTE(v time.Time) predicate.OncallShiftHandover {
 	return predicate.OncallShiftHandover(sql.FieldLTE(FieldUpdatedAt, v))
+}
+
+// ShiftIDEQ applies the EQ predicate on the "shift_id" field.
+func ShiftIDEQ(v uuid.UUID) predicate.OncallShiftHandover {
+	return predicate.OncallShiftHandover(sql.FieldEQ(FieldShiftID, v))
+}
+
+// ShiftIDNEQ applies the NEQ predicate on the "shift_id" field.
+func ShiftIDNEQ(v uuid.UUID) predicate.OncallShiftHandover {
+	return predicate.OncallShiftHandover(sql.FieldNEQ(FieldShiftID, v))
+}
+
+// ShiftIDIn applies the In predicate on the "shift_id" field.
+func ShiftIDIn(vs ...uuid.UUID) predicate.OncallShiftHandover {
+	return predicate.OncallShiftHandover(sql.FieldIn(FieldShiftID, vs...))
+}
+
+// ShiftIDNotIn applies the NotIn predicate on the "shift_id" field.
+func ShiftIDNotIn(vs ...uuid.UUID) predicate.OncallShiftHandover {
+	return predicate.OncallShiftHandover(sql.FieldNotIn(FieldShiftID, vs...))
+}
+
+// ReminderSentEQ applies the EQ predicate on the "reminder_sent" field.
+func ReminderSentEQ(v bool) predicate.OncallShiftHandover {
+	return predicate.OncallShiftHandover(sql.FieldEQ(FieldReminderSent, v))
+}
+
+// ReminderSentNEQ applies the NEQ predicate on the "reminder_sent" field.
+func ReminderSentNEQ(v bool) predicate.OncallShiftHandover {
+	return predicate.OncallShiftHandover(sql.FieldNEQ(FieldReminderSent, v))
 }
 
 // SentAtEQ applies the EQ predicate on the "sent_at" field.

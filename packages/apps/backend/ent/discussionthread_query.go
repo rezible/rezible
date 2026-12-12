@@ -41,6 +41,7 @@ type DiscussionThreadQuery struct {
 	withAnalysis                    *SystemAnalysisQuery
 	withRetrospective               *RetrospectiveQuery
 	withUser                        *UserQuery
+	withResolvedBy                  *UserQuery
 	withComments                    *DiscussionCommentQuery
 	withTargetFinding               *InvestigationFindingQuery
 	withTargetEntry                 *SystemAnalysisEntryQuery
@@ -174,6 +175,31 @@ func (_q *DiscussionThreadQuery) QueryUser() *UserQuery {
 			sqlgraph.From(discussionthread.Table, discussionthread.FieldID, selector),
 			sqlgraph.To(user.Table, user.FieldID),
 			sqlgraph.Edge(sqlgraph.M2O, false, discussionthread.UserTable, discussionthread.UserColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.User
+		step.Edge.Schema = schemaConfig.DiscussionThread
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryResolvedBy chains the current query on the "resolved_by" edge.
+func (_q *DiscussionThreadQuery) QueryResolvedBy() *UserQuery {
+	query := (&UserClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(discussionthread.Table, discussionthread.FieldID, selector),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, discussionthread.ResolvedByTable, discussionthread.ResolvedByColumn),
 		)
 		schemaConfig := _q.schemaConfig
 		step.To.Schema = schemaConfig.User
@@ -530,6 +556,7 @@ func (_q *DiscussionThreadQuery) Clone() *DiscussionThreadQuery {
 		withAnalysis:                    _q.withAnalysis.Clone(),
 		withRetrospective:               _q.withRetrospective.Clone(),
 		withUser:                        _q.withUser.Clone(),
+		withResolvedBy:                  _q.withResolvedBy.Clone(),
 		withComments:                    _q.withComments.Clone(),
 		withTargetFinding:               _q.withTargetFinding.Clone(),
 		withTargetEntry:                 _q.withTargetEntry.Clone(),
@@ -584,6 +611,17 @@ func (_q *DiscussionThreadQuery) WithUser(opts ...func(*UserQuery)) *DiscussionT
 		opt(query)
 	}
 	_q.withUser = query
+	return _q
+}
+
+// WithResolvedBy tells the query-builder to eager-load the nodes that are connected to
+// the "resolved_by" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *DiscussionThreadQuery) WithResolvedBy(opts ...func(*UserQuery)) *DiscussionThreadQuery {
+	query := (&UserClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withResolvedBy = query
 	return _q
 }
 
@@ -737,11 +775,12 @@ func (_q *DiscussionThreadQuery) sqlAll(ctx context.Context, hooks ...queryHook)
 	var (
 		nodes       = []*DiscussionThread{}
 		_spec       = _q.querySpec()
-		loadedTypes = [10]bool{
+		loadedTypes = [11]bool{
 			_q.withTenant != nil,
 			_q.withAnalysis != nil,
 			_q.withRetrospective != nil,
 			_q.withUser != nil,
+			_q.withResolvedBy != nil,
 			_q.withComments != nil,
 			_q.withTargetFinding != nil,
 			_q.withTargetEntry != nil,
@@ -794,6 +833,12 @@ func (_q *DiscussionThreadQuery) sqlAll(ctx context.Context, hooks ...queryHook)
 	if query := _q.withUser; query != nil {
 		if err := _q.loadUser(ctx, query, nodes, nil,
 			func(n *DiscussionThread, e *User) { n.Edges.User = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withResolvedBy; query != nil {
+		if err := _q.loadResolvedBy(ctx, query, nodes, nil,
+			func(n *DiscussionThread, e *User) { n.Edges.ResolvedBy = e }); err != nil {
 			return nil, err
 		}
 	}
@@ -952,6 +997,38 @@ func (_q *DiscussionThreadQuery) loadUser(ctx context.Context, query *UserQuery,
 		nodes, ok := nodeids[n.ID]
 		if !ok {
 			return fmt.Errorf(`unexpected foreign-key "user_id" returned %v`, n.ID)
+		}
+		for i := range nodes {
+			assign(nodes[i], n)
+		}
+	}
+	return nil
+}
+func (_q *DiscussionThreadQuery) loadResolvedBy(ctx context.Context, query *UserQuery, nodes []*DiscussionThread, init func(*DiscussionThread), assign func(*DiscussionThread, *User)) error {
+	ids := make([]uuid.UUID, 0, len(nodes))
+	nodeids := make(map[uuid.UUID][]*DiscussionThread)
+	for i := range nodes {
+		if nodes[i].ResolvedByID == nil {
+			continue
+		}
+		fk := *nodes[i].ResolvedByID
+		if _, ok := nodeids[fk]; !ok {
+			ids = append(ids, fk)
+		}
+		nodeids[fk] = append(nodeids[fk], nodes[i])
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query.Where(user.IDIn(ids...))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		nodes, ok := nodeids[n.ID]
+		if !ok {
+			return fmt.Errorf(`unexpected foreign-key "resolved_by_id" returned %v`, n.ID)
 		}
 		for i := range nodes {
 			assign(nodes[i], n)
@@ -1191,6 +1268,9 @@ func (_q *DiscussionThreadQuery) querySpec() *sqlgraph.QuerySpec {
 		}
 		if _q.withUser != nil {
 			_spec.Node.AddColumnOnce(discussionthread.FieldUserID)
+		}
+		if _q.withResolvedBy != nil {
+			_spec.Node.AddColumnOnce(discussionthread.FieldResolvedByID)
 		}
 		if _q.withTargetFinding != nil {
 			_spec.Node.AddColumnOnce(discussionthread.FieldTargetFindingID)

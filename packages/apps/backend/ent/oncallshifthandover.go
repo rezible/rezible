@@ -22,14 +22,14 @@ type OncallShiftHandover struct {
 	ID uuid.UUID `json:"id,omitempty"`
 	// TenantID holds the value of the "tenant_id" field.
 	TenantID int `json:"tenant_id,omitempty"`
-	// ShiftID holds the value of the "shift_id" field.
-	ShiftID uuid.UUID `json:"shift_id,omitempty"`
 	// CreatedAt holds the value of the "created_at" field.
 	CreatedAt time.Time `json:"created_at,omitempty"`
-	// ReminderSent holds the value of the "reminder_sent" field.
-	ReminderSent bool `json:"reminder_sent,omitempty"`
 	// UpdatedAt holds the value of the "updated_at" field.
 	UpdatedAt time.Time `json:"updated_at,omitempty"`
+	// ShiftID holds the value of the "shift_id" field.
+	ShiftID uuid.UUID `json:"shift_id,omitempty"`
+	// ReminderSent holds the value of the "reminder_sent" field.
+	ReminderSent bool `json:"reminder_sent,omitempty"`
 	// SentAt holds the value of the "sent_at" field.
 	SentAt time.Time `json:"sent_at,omitempty"`
 	// Contents holds the value of the "contents" field.
@@ -126,29 +126,29 @@ func (_m *OncallShiftHandover) assignValues(columns []string, values []any) erro
 			} else if value.Valid {
 				_m.TenantID = int(value.Int64)
 			}
-		case oncallshifthandover.FieldShiftID:
-			if value, ok := values[i].(*uuid.UUID); !ok {
-				return fmt.Errorf("unexpected type %T for field shift_id", values[i])
-			} else if value != nil {
-				_m.ShiftID = *value
-			}
 		case oncallshifthandover.FieldCreatedAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
 				return fmt.Errorf("unexpected type %T for field created_at", values[i])
 			} else if value.Valid {
 				_m.CreatedAt = value.Time
 			}
-		case oncallshifthandover.FieldReminderSent:
-			if value, ok := values[i].(*sql.NullBool); !ok {
-				return fmt.Errorf("unexpected type %T for field reminder_sent", values[i])
-			} else if value.Valid {
-				_m.ReminderSent = value.Bool
-			}
 		case oncallshifthandover.FieldUpdatedAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
 				return fmt.Errorf("unexpected type %T for field updated_at", values[i])
 			} else if value.Valid {
 				_m.UpdatedAt = value.Time
+			}
+		case oncallshifthandover.FieldShiftID:
+			if value, ok := values[i].(*uuid.UUID); !ok {
+				return fmt.Errorf("unexpected type %T for field shift_id", values[i])
+			} else if value != nil {
+				_m.ShiftID = *value
+			}
+		case oncallshifthandover.FieldReminderSent:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field reminder_sent", values[i])
+			} else if value.Valid {
+				_m.ReminderSent = value.Bool
 			}
 		case oncallshifthandover.FieldSentAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -216,17 +216,17 @@ func (_m *OncallShiftHandover) String() string {
 	builder.WriteString("tenant_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.TenantID))
 	builder.WriteString(", ")
-	builder.WriteString("shift_id=")
-	builder.WriteString(fmt.Sprintf("%v", _m.ShiftID))
-	builder.WriteString(", ")
 	builder.WriteString("created_at=")
 	builder.WriteString(_m.CreatedAt.Format(time.ANSIC))
 	builder.WriteString(", ")
-	builder.WriteString("reminder_sent=")
-	builder.WriteString(fmt.Sprintf("%v", _m.ReminderSent))
-	builder.WriteString(", ")
 	builder.WriteString("updated_at=")
 	builder.WriteString(_m.UpdatedAt.Format(time.ANSIC))
+	builder.WriteString(", ")
+	builder.WriteString("shift_id=")
+	builder.WriteString(fmt.Sprintf("%v", _m.ShiftID))
+	builder.WriteString(", ")
+	builder.WriteString("reminder_sent=")
+	builder.WriteString(fmt.Sprintf("%v", _m.ReminderSent))
 	builder.WriteString(", ")
 	builder.WriteString("sent_at=")
 	builder.WriteString(_m.SentAt.Format(time.ANSIC))

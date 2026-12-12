@@ -23,6 +23,8 @@ type KnowledgeProposalDecision struct {
 	ID uuid.UUID `json:"id,omitempty"`
 	// TenantID holds the value of the "tenant_id" field.
 	TenantID int `json:"tenant_id,omitempty"`
+	// CreatedAt holds the value of the "created_at" field.
+	CreatedAt time.Time `json:"created_at,omitempty"`
 	// ProposalID holds the value of the "proposal_id" field.
 	ProposalID uuid.UUID `json:"proposal_id,omitempty"`
 	// Status holds the value of the "status" field.
@@ -31,8 +33,6 @@ type KnowledgeProposalDecision struct {
 	UserID uuid.UUID `json:"user_id,omitempty"`
 	// The proposal whose confirmation merged this one's values onto one entity, when the decision follows from it.
 	ImpliedByProposalID *uuid.UUID `json:"implied_by_proposal_id,omitempty"`
-	// CreatedAt holds the value of the "created_at" field.
-	CreatedAt time.Time `json:"created_at,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the KnowledgeProposalDecisionQuery when eager-loading is set.
 	Edges        KnowledgeProposalDecisionEdges `json:"edges"`
@@ -140,6 +140,12 @@ func (_m *KnowledgeProposalDecision) assignValues(columns []string, values []any
 			} else if value.Valid {
 				_m.TenantID = int(value.Int64)
 			}
+		case knowledgeproposaldecision.FieldCreatedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field created_at", values[i])
+			} else if value.Valid {
+				_m.CreatedAt = value.Time
+			}
 		case knowledgeproposaldecision.FieldProposalID:
 			if value, ok := values[i].(*uuid.UUID); !ok {
 				return fmt.Errorf("unexpected type %T for field proposal_id", values[i])
@@ -164,12 +170,6 @@ func (_m *KnowledgeProposalDecision) assignValues(columns []string, values []any
 			} else if value.Valid {
 				_m.ImpliedByProposalID = new(uuid.UUID)
 				*_m.ImpliedByProposalID = *value.S.(*uuid.UUID)
-			}
-		case knowledgeproposaldecision.FieldCreatedAt:
-			if value, ok := values[i].(*sql.NullTime); !ok {
-				return fmt.Errorf("unexpected type %T for field created_at", values[i])
-			} else if value.Valid {
-				_m.CreatedAt = value.Time
 			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
@@ -230,6 +230,9 @@ func (_m *KnowledgeProposalDecision) String() string {
 	builder.WriteString("tenant_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.TenantID))
 	builder.WriteString(", ")
+	builder.WriteString("created_at=")
+	builder.WriteString(_m.CreatedAt.Format(time.ANSIC))
+	builder.WriteString(", ")
 	builder.WriteString("proposal_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.ProposalID))
 	builder.WriteString(", ")
@@ -243,9 +246,6 @@ func (_m *KnowledgeProposalDecision) String() string {
 		builder.WriteString("implied_by_proposal_id=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
-	builder.WriteString(", ")
-	builder.WriteString("created_at=")
-	builder.WriteString(_m.CreatedAt.Format(time.ANSIC))
 	builder.WriteByte(')')
 	return builder.String()
 }

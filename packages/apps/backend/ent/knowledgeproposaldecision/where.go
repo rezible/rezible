@@ -62,6 +62,11 @@ func TenantID(v int) predicate.KnowledgeProposalDecision {
 	return predicate.KnowledgeProposalDecision(sql.FieldEQ(FieldTenantID, v))
 }
 
+// CreatedAt applies equality check predicate on the "created_at" field. It's identical to CreatedAtEQ.
+func CreatedAt(v time.Time) predicate.KnowledgeProposalDecision {
+	return predicate.KnowledgeProposalDecision(sql.FieldEQ(FieldCreatedAt, v))
+}
+
 // ProposalID applies equality check predicate on the "proposal_id" field. It's identical to ProposalIDEQ.
 func ProposalID(v uuid.UUID) predicate.KnowledgeProposalDecision {
 	return predicate.KnowledgeProposalDecision(sql.FieldEQ(FieldProposalID, v))
@@ -75,11 +80,6 @@ func UserID(v uuid.UUID) predicate.KnowledgeProposalDecision {
 // ImpliedByProposalID applies equality check predicate on the "implied_by_proposal_id" field. It's identical to ImpliedByProposalIDEQ.
 func ImpliedByProposalID(v uuid.UUID) predicate.KnowledgeProposalDecision {
 	return predicate.KnowledgeProposalDecision(sql.FieldEQ(FieldImpliedByProposalID, v))
-}
-
-// CreatedAt applies equality check predicate on the "created_at" field. It's identical to CreatedAtEQ.
-func CreatedAt(v time.Time) predicate.KnowledgeProposalDecision {
-	return predicate.KnowledgeProposalDecision(sql.FieldEQ(FieldCreatedAt, v))
 }
 
 // TenantIDEQ applies the EQ predicate on the "tenant_id" field.
@@ -100,6 +100,46 @@ func TenantIDIn(vs ...int) predicate.KnowledgeProposalDecision {
 // TenantIDNotIn applies the NotIn predicate on the "tenant_id" field.
 func TenantIDNotIn(vs ...int) predicate.KnowledgeProposalDecision {
 	return predicate.KnowledgeProposalDecision(sql.FieldNotIn(FieldTenantID, vs...))
+}
+
+// CreatedAtEQ applies the EQ predicate on the "created_at" field.
+func CreatedAtEQ(v time.Time) predicate.KnowledgeProposalDecision {
+	return predicate.KnowledgeProposalDecision(sql.FieldEQ(FieldCreatedAt, v))
+}
+
+// CreatedAtNEQ applies the NEQ predicate on the "created_at" field.
+func CreatedAtNEQ(v time.Time) predicate.KnowledgeProposalDecision {
+	return predicate.KnowledgeProposalDecision(sql.FieldNEQ(FieldCreatedAt, v))
+}
+
+// CreatedAtIn applies the In predicate on the "created_at" field.
+func CreatedAtIn(vs ...time.Time) predicate.KnowledgeProposalDecision {
+	return predicate.KnowledgeProposalDecision(sql.FieldIn(FieldCreatedAt, vs...))
+}
+
+// CreatedAtNotIn applies the NotIn predicate on the "created_at" field.
+func CreatedAtNotIn(vs ...time.Time) predicate.KnowledgeProposalDecision {
+	return predicate.KnowledgeProposalDecision(sql.FieldNotIn(FieldCreatedAt, vs...))
+}
+
+// CreatedAtGT applies the GT predicate on the "created_at" field.
+func CreatedAtGT(v time.Time) predicate.KnowledgeProposalDecision {
+	return predicate.KnowledgeProposalDecision(sql.FieldGT(FieldCreatedAt, v))
+}
+
+// CreatedAtGTE applies the GTE predicate on the "created_at" field.
+func CreatedAtGTE(v time.Time) predicate.KnowledgeProposalDecision {
+	return predicate.KnowledgeProposalDecision(sql.FieldGTE(FieldCreatedAt, v))
+}
+
+// CreatedAtLT applies the LT predicate on the "created_at" field.
+func CreatedAtLT(v time.Time) predicate.KnowledgeProposalDecision {
+	return predicate.KnowledgeProposalDecision(sql.FieldLT(FieldCreatedAt, v))
+}
+
+// CreatedAtLTE applies the LTE predicate on the "created_at" field.
+func CreatedAtLTE(v time.Time) predicate.KnowledgeProposalDecision {
+	return predicate.KnowledgeProposalDecision(sql.FieldLTE(FieldCreatedAt, v))
 }
 
 // ProposalIDEQ applies the EQ predicate on the "proposal_id" field.
@@ -190,46 +230,6 @@ func ImpliedByProposalIDIsNil() predicate.KnowledgeProposalDecision {
 // ImpliedByProposalIDNotNil applies the NotNil predicate on the "implied_by_proposal_id" field.
 func ImpliedByProposalIDNotNil() predicate.KnowledgeProposalDecision {
 	return predicate.KnowledgeProposalDecision(sql.FieldNotNull(FieldImpliedByProposalID))
-}
-
-// CreatedAtEQ applies the EQ predicate on the "created_at" field.
-func CreatedAtEQ(v time.Time) predicate.KnowledgeProposalDecision {
-	return predicate.KnowledgeProposalDecision(sql.FieldEQ(FieldCreatedAt, v))
-}
-
-// CreatedAtNEQ applies the NEQ predicate on the "created_at" field.
-func CreatedAtNEQ(v time.Time) predicate.KnowledgeProposalDecision {
-	return predicate.KnowledgeProposalDecision(sql.FieldNEQ(FieldCreatedAt, v))
-}
-
-// CreatedAtIn applies the In predicate on the "created_at" field.
-func CreatedAtIn(vs ...time.Time) predicate.KnowledgeProposalDecision {
-	return predicate.KnowledgeProposalDecision(sql.FieldIn(FieldCreatedAt, vs...))
-}
-
-// CreatedAtNotIn applies the NotIn predicate on the "created_at" field.
-func CreatedAtNotIn(vs ...time.Time) predicate.KnowledgeProposalDecision {
-	return predicate.KnowledgeProposalDecision(sql.FieldNotIn(FieldCreatedAt, vs...))
-}
-
-// CreatedAtGT applies the GT predicate on the "created_at" field.
-func CreatedAtGT(v time.Time) predicate.KnowledgeProposalDecision {
-	return predicate.KnowledgeProposalDecision(sql.FieldGT(FieldCreatedAt, v))
-}
-
-// CreatedAtGTE applies the GTE predicate on the "created_at" field.
-func CreatedAtGTE(v time.Time) predicate.KnowledgeProposalDecision {
-	return predicate.KnowledgeProposalDecision(sql.FieldGTE(FieldCreatedAt, v))
-}
-
-// CreatedAtLT applies the LT predicate on the "created_at" field.
-func CreatedAtLT(v time.Time) predicate.KnowledgeProposalDecision {
-	return predicate.KnowledgeProposalDecision(sql.FieldLT(FieldCreatedAt, v))
-}
-
-// CreatedAtLTE applies the LTE predicate on the "created_at" field.
-func CreatedAtLTE(v time.Time) predicate.KnowledgeProposalDecision {
-	return predicate.KnowledgeProposalDecision(sql.FieldLTE(FieldCreatedAt, v))
 }
 
 // HasTenant applies the HasEdge predicate on the "tenant" edge.

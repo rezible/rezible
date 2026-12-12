@@ -34,6 +34,20 @@ func (_c *KnowledgeEvidenceCreate) SetTenantID(v int) *KnowledgeEvidenceCreate {
 	return _c
 }
 
+// SetCreatedAt sets the "created_at" field.
+func (_c *KnowledgeEvidenceCreate) SetCreatedAt(v time.Time) *KnowledgeEvidenceCreate {
+	_c.mutation.SetCreatedAt(v)
+	return _c
+}
+
+// SetNillableCreatedAt sets the "created_at" field if the given value is not nil.
+func (_c *KnowledgeEvidenceCreate) SetNillableCreatedAt(v *time.Time) *KnowledgeEvidenceCreate {
+	if v != nil {
+		_c.SetCreatedAt(*v)
+	}
+	return _c
+}
+
 // SetEventID sets the "event_id" field.
 func (_c *KnowledgeEvidenceCreate) SetEventID(v uuid.UUID) *KnowledgeEvidenceCreate {
 	_c.mutation.SetEventID(v)
@@ -55,20 +69,6 @@ func (_c *KnowledgeEvidenceCreate) SetKind(v knowledgeevidence.Kind) *KnowledgeE
 // SetAssertion sets the "assertion" field.
 func (_c *KnowledgeEvidenceCreate) SetAssertion(v string) *KnowledgeEvidenceCreate {
 	_c.mutation.SetAssertion(v)
-	return _c
-}
-
-// SetCreatedAt sets the "created_at" field.
-func (_c *KnowledgeEvidenceCreate) SetCreatedAt(v time.Time) *KnowledgeEvidenceCreate {
-	_c.mutation.SetCreatedAt(v)
-	return _c
-}
-
-// SetNillableCreatedAt sets the "created_at" field if the given value is not nil.
-func (_c *KnowledgeEvidenceCreate) SetNillableCreatedAt(v *time.Time) *KnowledgeEvidenceCreate {
-	if v != nil {
-		_c.SetCreatedAt(*v)
-	}
 	return _c
 }
 
@@ -218,6 +218,9 @@ func (_c *KnowledgeEvidenceCreate) check() error {
 	if _, ok := _c.mutation.TenantID(); !ok {
 		return &ValidationError{Name: "tenant_id", err: errors.New(`ent: missing required field "KnowledgeEvidence.tenant_id"`)}
 	}
+	if _, ok := _c.mutation.CreatedAt(); !ok {
+		return &ValidationError{Name: "created_at", err: errors.New(`ent: missing required field "KnowledgeEvidence.created_at"`)}
+	}
 	if _, ok := _c.mutation.EventID(); !ok {
 		return &ValidationError{Name: "event_id", err: errors.New(`ent: missing required field "KnowledgeEvidence.event_id"`)}
 	}
@@ -239,9 +242,6 @@ func (_c *KnowledgeEvidenceCreate) check() error {
 		if err := knowledgeevidence.AssertionValidator(v); err != nil {
 			return &ValidationError{Name: "assertion", err: fmt.Errorf(`ent: validator failed for field "KnowledgeEvidence.assertion": %w`, err)}
 		}
-	}
-	if _, ok := _c.mutation.CreatedAt(); !ok {
-		return &ValidationError{Name: "created_at", err: errors.New(`ent: missing required field "KnowledgeEvidence.created_at"`)}
 	}
 	if _, ok := _c.mutation.EffectiveAt(); !ok {
 		return &ValidationError{Name: "effective_at", err: errors.New(`ent: missing required field "KnowledgeEvidence.effective_at"`)}
@@ -303,6 +303,10 @@ func (_c *KnowledgeEvidenceCreate) createSpec() (*KnowledgeEvidence, *sqlgraph.C
 		_node.ID = id
 		_spec.ID.Value = &id
 	}
+	if value, ok := _c.mutation.CreatedAt(); ok {
+		_spec.SetField(knowledgeevidence.FieldCreatedAt, field.TypeTime, value)
+		_node.CreatedAt = value
+	}
 	if value, ok := _c.mutation.Kind(); ok {
 		_spec.SetField(knowledgeevidence.FieldKind, field.TypeEnum, value)
 		_node.Kind = value
@@ -310,10 +314,6 @@ func (_c *KnowledgeEvidenceCreate) createSpec() (*KnowledgeEvidence, *sqlgraph.C
 	if value, ok := _c.mutation.Assertion(); ok {
 		_spec.SetField(knowledgeevidence.FieldAssertion, field.TypeString, value)
 		_node.Assertion = value
-	}
-	if value, ok := _c.mutation.CreatedAt(); ok {
-		_spec.SetField(knowledgeevidence.FieldCreatedAt, field.TypeTime, value)
-		_node.CreatedAt = value
 	}
 	if value, ok := _c.mutation.EffectiveAt(); ok {
 		_spec.SetField(knowledgeevidence.FieldEffectiveAt, field.TypeTime, value)
@@ -479,6 +479,9 @@ func (u *KnowledgeEvidenceUpsertOne) UpdateNewValues() *KnowledgeEvidenceUpsertO
 		if _, exists := u.create.mutation.TenantID(); exists {
 			s.SetIgnore(knowledgeevidence.FieldTenantID)
 		}
+		if _, exists := u.create.mutation.CreatedAt(); exists {
+			s.SetIgnore(knowledgeevidence.FieldCreatedAt)
+		}
 		if _, exists := u.create.mutation.EventID(); exists {
 			s.SetIgnore(knowledgeevidence.FieldEventID)
 		}
@@ -490,9 +493,6 @@ func (u *KnowledgeEvidenceUpsertOne) UpdateNewValues() *KnowledgeEvidenceUpsertO
 		}
 		if _, exists := u.create.mutation.Assertion(); exists {
 			s.SetIgnore(knowledgeevidence.FieldAssertion)
-		}
-		if _, exists := u.create.mutation.CreatedAt(); exists {
-			s.SetIgnore(knowledgeevidence.FieldCreatedAt)
 		}
 		if _, exists := u.create.mutation.EffectiveAt(); exists {
 			s.SetIgnore(knowledgeevidence.FieldEffectiveAt)
@@ -744,6 +744,9 @@ func (u *KnowledgeEvidenceUpsertBulk) UpdateNewValues() *KnowledgeEvidenceUpsert
 			if _, exists := b.mutation.TenantID(); exists {
 				s.SetIgnore(knowledgeevidence.FieldTenantID)
 			}
+			if _, exists := b.mutation.CreatedAt(); exists {
+				s.SetIgnore(knowledgeevidence.FieldCreatedAt)
+			}
 			if _, exists := b.mutation.EventID(); exists {
 				s.SetIgnore(knowledgeevidence.FieldEventID)
 			}
@@ -755,9 +758,6 @@ func (u *KnowledgeEvidenceUpsertBulk) UpdateNewValues() *KnowledgeEvidenceUpsert
 			}
 			if _, exists := b.mutation.Assertion(); exists {
 				s.SetIgnore(knowledgeevidence.FieldAssertion)
-			}
-			if _, exists := b.mutation.CreatedAt(); exists {
-				s.SetIgnore(knowledgeevidence.FieldCreatedAt)
 			}
 			if _, exists := b.mutation.EffectiveAt(); exists {
 				s.SetIgnore(knowledgeevidence.FieldEffectiveAt)

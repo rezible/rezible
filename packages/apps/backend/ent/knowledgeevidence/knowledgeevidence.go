@@ -19,6 +19,8 @@ const (
 	FieldID = "id"
 	// FieldTenantID holds the string denoting the tenant_id field in the database.
 	FieldTenantID = "tenant_id"
+	// FieldCreatedAt holds the string denoting the created_at field in the database.
+	FieldCreatedAt = "created_at"
 	// FieldEventID holds the string denoting the event_id field in the database.
 	FieldEventID = "event_id"
 	// FieldSubjectAliasID holds the string denoting the subject_alias_id field in the database.
@@ -27,8 +29,6 @@ const (
 	FieldKind = "kind"
 	// FieldAssertion holds the string denoting the assertion field in the database.
 	FieldAssertion = "assertion"
-	// FieldCreatedAt holds the string denoting the created_at field in the database.
-	FieldCreatedAt = "created_at"
 	// FieldEffectiveAt holds the string denoting the effective_at field in the database.
 	FieldEffectiveAt = "effective_at"
 	// FieldSubjectState holds the string denoting the subject_state field in the database.
@@ -74,11 +74,11 @@ const (
 var Columns = []string{
 	FieldID,
 	FieldTenantID,
+	FieldCreatedAt,
 	FieldEventID,
 	FieldSubjectAliasID,
 	FieldKind,
 	FieldAssertion,
-	FieldCreatedAt,
 	FieldEffectiveAt,
 	FieldSubjectState,
 	FieldStateMode,
@@ -104,10 +104,10 @@ func ValidColumn(column string) bool {
 var (
 	Hooks  [1]ent.Hook
 	Policy ent.Policy
-	// AssertionValidator is a validator for the "assertion" field. It is called by the builders before save.
-	AssertionValidator func(string) error
 	// DefaultCreatedAt holds the default value on creation for the "created_at" field.
 	DefaultCreatedAt func() time.Time
+	// AssertionValidator is a validator for the "assertion" field. It is called by the builders before save.
+	AssertionValidator func(string) error
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
@@ -174,6 +174,11 @@ func ByTenantID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldTenantID, opts...).ToFunc()
 }
 
+// ByCreatedAt orders the results by the created_at field.
+func ByCreatedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldCreatedAt, opts...).ToFunc()
+}
+
 // ByEventID orders the results by the event_id field.
 func ByEventID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldEventID, opts...).ToFunc()
@@ -192,11 +197,6 @@ func ByKind(opts ...sql.OrderTermOption) OrderOption {
 // ByAssertion orders the results by the assertion field.
 func ByAssertion(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAssertion, opts...).ToFunc()
-}
-
-// ByCreatedAt orders the results by the created_at field.
-func ByCreatedAt(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldCreatedAt, opts...).ToFunc()
 }
 
 // ByEffectiveAt orders the results by the effective_at field.

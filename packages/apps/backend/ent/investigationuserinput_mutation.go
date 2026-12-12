@@ -23,7 +23,6 @@ type InvestigationUserInputMutation struct {
 	typ                  string
 	id                   *uuid.UUID
 	created_at           *time.Time
-	user_id              *uuid.UUID
 	text                 *string
 	key                  *string
 	clearedFields        map[string]struct{}
@@ -31,6 +30,8 @@ type InvestigationUserInputMutation struct {
 	clearedtenant        bool
 	investigation        *uuid.UUID
 	clearedinvestigation bool
+	user                 *uuid.UUID
+	cleareduser          bool
 	agent_turn           *uuid.UUID
 	clearedagent_turn    bool
 	findings             map[uuid.UUID]struct{}
@@ -255,12 +256,12 @@ func (m *InvestigationUserInputMutation) ResetInvestigationID() {
 
 // SetUserID sets the "user_id" field.
 func (m *InvestigationUserInputMutation) SetUserID(u uuid.UUID) {
-	m.user_id = &u
+	m.user = &u
 }
 
 // UserID returns the value of the "user_id" field in the mutation.
 func (m *InvestigationUserInputMutation) UserID() (r uuid.UUID, exists bool) {
-	v := m.user_id
+	v := m.user
 	if v == nil {
 		return
 	}
@@ -286,7 +287,7 @@ func (m *InvestigationUserInputMutation) OldUserID(ctx context.Context) (v uuid.
 
 // ResetUserID resets all changes to the "user_id" field.
 func (m *InvestigationUserInputMutation) ResetUserID() {
-	m.user_id = nil
+	m.user = nil
 }
 
 // SetText sets the "text" field.
@@ -464,6 +465,33 @@ func (m *InvestigationUserInputMutation) ResetInvestigation() {
 	m.clearedinvestigation = false
 }
 
+// ClearUser clears the "user" edge to the User entity.
+func (m *InvestigationUserInputMutation) ClearUser() {
+	m.cleareduser = true
+	m.clearedFields[investigationuserinput.FieldUserID] = struct{}{}
+}
+
+// UserCleared reports if the "user" edge to the User entity was cleared.
+func (m *InvestigationUserInputMutation) UserCleared() bool {
+	return m.cleareduser
+}
+
+// UserIDs returns the "user" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// UserID instead. It exists only for internal usage by the builders.
+func (m *InvestigationUserInputMutation) UserIDs() (ids []uuid.UUID) {
+	if id := m.user; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetUser resets all changes to the "user" edge.
+func (m *InvestigationUserInputMutation) ResetUser() {
+	m.user = nil
+	m.cleareduser = false
+}
+
 // ClearAgentTurn clears the "agent_turn" edge to the AgentTurn entity.
 func (m *InvestigationUserInputMutation) ClearAgentTurn() {
 	m.clearedagent_turn = true
@@ -589,7 +617,7 @@ func (m *InvestigationUserInputMutation) Fields() []string {
 	if m.investigation != nil {
 		fields = append(fields, investigationuserinput.FieldInvestigationID)
 	}
-	if m.user_id != nil {
+	if m.user != nil {
 		fields = append(fields, investigationuserinput.FieldUserID)
 	}
 	if m.text != nil {
@@ -792,12 +820,15 @@ func (m *InvestigationUserInputMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *InvestigationUserInputMutation) AddedEdges() []string {
-	edges := make([]string, 0, 4)
+	edges := make([]string, 0, 5)
 	if m.tenant != nil {
 		edges = append(edges, investigationuserinput.EdgeTenant)
 	}
 	if m.investigation != nil {
 		edges = append(edges, investigationuserinput.EdgeInvestigation)
+	}
+	if m.user != nil {
+		edges = append(edges, investigationuserinput.EdgeUser)
 	}
 	if m.agent_turn != nil {
 		edges = append(edges, investigationuserinput.EdgeAgentTurn)
@@ -820,6 +851,10 @@ func (m *InvestigationUserInputMutation) AddedIDs(name string) []ent.Value {
 		if id := m.investigation; id != nil {
 			return []ent.Value{*id}
 		}
+	case investigationuserinput.EdgeUser:
+		if id := m.user; id != nil {
+			return []ent.Value{*id}
+		}
 	case investigationuserinput.EdgeAgentTurn:
 		if id := m.agent_turn; id != nil {
 			return []ent.Value{*id}
@@ -836,7 +871,7 @@ func (m *InvestigationUserInputMutation) AddedIDs(name string) []ent.Value {
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *InvestigationUserInputMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 4)
+	edges := make([]string, 0, 5)
 	if m.removedfindings != nil {
 		edges = append(edges, investigationuserinput.EdgeFindings)
 	}
@@ -859,12 +894,15 @@ func (m *InvestigationUserInputMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *InvestigationUserInputMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 4)
+	edges := make([]string, 0, 5)
 	if m.clearedtenant {
 		edges = append(edges, investigationuserinput.EdgeTenant)
 	}
 	if m.clearedinvestigation {
 		edges = append(edges, investigationuserinput.EdgeInvestigation)
+	}
+	if m.cleareduser {
+		edges = append(edges, investigationuserinput.EdgeUser)
 	}
 	if m.clearedagent_turn {
 		edges = append(edges, investigationuserinput.EdgeAgentTurn)
@@ -883,6 +921,8 @@ func (m *InvestigationUserInputMutation) EdgeCleared(name string) bool {
 		return m.clearedtenant
 	case investigationuserinput.EdgeInvestigation:
 		return m.clearedinvestigation
+	case investigationuserinput.EdgeUser:
+		return m.cleareduser
 	case investigationuserinput.EdgeAgentTurn:
 		return m.clearedagent_turn
 	case investigationuserinput.EdgeFindings:
@@ -901,6 +941,9 @@ func (m *InvestigationUserInputMutation) ClearEdge(name string) error {
 	case investigationuserinput.EdgeInvestigation:
 		m.ClearInvestigation()
 		return nil
+	case investigationuserinput.EdgeUser:
+		m.ClearUser()
+		return nil
 	case investigationuserinput.EdgeAgentTurn:
 		m.ClearAgentTurn()
 		return nil
@@ -917,6 +960,9 @@ func (m *InvestigationUserInputMutation) ResetEdge(name string) error {
 		return nil
 	case investigationuserinput.EdgeInvestigation:
 		m.ResetInvestigation()
+		return nil
+	case investigationuserinput.EdgeUser:
+		m.ResetUser()
 		return nil
 	case investigationuserinput.EdgeAgentTurn:
 		m.ResetAgentTurn()

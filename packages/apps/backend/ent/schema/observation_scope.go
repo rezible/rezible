@@ -103,13 +103,13 @@ func (ObservationScopeEntity) Edges() []ent.Edge {
 		edge.From("scope", ObservationScope.Type).
 			Ref("entities").
 			Field("scope_id").
-			Required().
 			Unique().
+			Required().
 			Immutable(),
 		edge.To("knowledge_entity", KnowledgeEntity.Type).
 			Field("knowledge_entity_id").
-			Required().
 			Unique().
+			Required().
 			Annotations(annotations.EntityMergeDeletesDuplicateRows()),
 	}
 }

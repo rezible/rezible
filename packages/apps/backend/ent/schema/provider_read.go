@@ -40,35 +40,42 @@ func (ProviderRead) Fields() []ent.Field {
 			Optional().
 			Nillable().
 			Immutable(),
-		field.String("tool_name").NotEmpty().Immutable(),
-		// SubjectEntityID is the entity the read is about, such as a service or an alert; nil when the read is
-		// about no known entity.
+		field.String("tool_name").
+			NotEmpty().
+			Immutable(),
+		// The entity the read is about, such as a service or an alert.
 		field.UUID("subject_entity_id", uuid.UUID{}).
 			Optional().
 			Nillable(),
-		// IntegrationID is the installation that ran the read; nil once it is deleted.
-		field.UUID("integration_id", uuid.UUID{}).Optional().Nillable(),
-		// Input is the tool's input as the agent sent it.
+		// Cleared when the installation is deleted.
+		field.UUID("integration_id", uuid.UUID{}).
+			Optional().
+			Nillable(),
+		// The tool's input as the agent sent it.
 		field.JSON("input", json.RawMessage{}).
 			SchemaType(schemaTypeJsonB).
 			Immutable(),
 		field.Enum("status").
 			Values("running", "succeeded", "failed").
 			Default("running"),
-		// Read describes the read that ran: the native query, the range and step, limits and the Explore URL.
+		// The native query, the range and step, limits and the Explore URL.
 		field.JSON("read", json.RawMessage{}).
 			SchemaType(schemaTypeJsonB).
 			Optional(),
-		// Highlight is up to three of the read's items the investigation cited, newest citation first.
+		// Up to three of the read's items the investigation cited, newest citation first.
 		field.JSON("highlight", []schematypes.ProviderReadItem{}).
 			SchemaType(schemaTypeJsonB).
 			Optional(),
-		// HighlightPrunedAt is when retention removed the highlight with the session's transcript.
+		// Set when retention removes the highlight with the session's transcript.
 		field.Time("highlight_pruned_at").
 			Optional().
 			Nillable(),
-		field.String("error").Optional().Nillable(),
-		field.Time("finished_at").Optional().Nillable(),
+		field.String("error").
+			Optional().
+			Nillable(),
+		field.Time("finished_at").
+			Optional().
+			Nillable(),
 	}
 }
 
@@ -83,22 +90,22 @@ func (ProviderRead) Annotations() []schema.Annotation {
 func (ProviderRead) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("agent_session", AgentSession.Type).
+			Field("agent_session_id").
 			Unique().
 			Immutable().
-			Field("agent_session_id").
 			Annotations(entsql.OnDelete(entsql.NoAction)),
 		edge.From("agent_turn", AgentTurn.Type).
 			Ref("provider_reads").
+			Field("agent_turn_id").
 			Unique().
-			Immutable().
-			Field("agent_turn_id"),
+			Immutable(),
 		edge.To("subject_entity", KnowledgeEntity.Type).
-			Unique().
 			Field("subject_entity_id").
+			Unique().
 			Annotations(entsql.OnDelete(entsql.NoAction)),
 		edge.To("integration", Integration.Type).
-			Unique().
 			Field("integration_id").
+			Unique().
 			Annotations(entsql.OnDelete(entsql.SetNull)),
 	}
 }

@@ -33,28 +33,16 @@ func (_c *OncallShiftHandoverCreate) SetTenantID(v int) *OncallShiftHandoverCrea
 	return _c
 }
 
-// SetShiftID sets the "shift_id" field.
-func (_c *OncallShiftHandoverCreate) SetShiftID(v uuid.UUID) *OncallShiftHandoverCreate {
-	_c.mutation.SetShiftID(v)
-	return _c
-}
-
 // SetCreatedAt sets the "created_at" field.
 func (_c *OncallShiftHandoverCreate) SetCreatedAt(v time.Time) *OncallShiftHandoverCreate {
 	_c.mutation.SetCreatedAt(v)
 	return _c
 }
 
-// SetReminderSent sets the "reminder_sent" field.
-func (_c *OncallShiftHandoverCreate) SetReminderSent(v bool) *OncallShiftHandoverCreate {
-	_c.mutation.SetReminderSent(v)
-	return _c
-}
-
-// SetNillableReminderSent sets the "reminder_sent" field if the given value is not nil.
-func (_c *OncallShiftHandoverCreate) SetNillableReminderSent(v *bool) *OncallShiftHandoverCreate {
+// SetNillableCreatedAt sets the "created_at" field if the given value is not nil.
+func (_c *OncallShiftHandoverCreate) SetNillableCreatedAt(v *time.Time) *OncallShiftHandoverCreate {
 	if v != nil {
-		_c.SetReminderSent(*v)
+		_c.SetCreatedAt(*v)
 	}
 	return _c
 }
@@ -69,6 +57,26 @@ func (_c *OncallShiftHandoverCreate) SetUpdatedAt(v time.Time) *OncallShiftHando
 func (_c *OncallShiftHandoverCreate) SetNillableUpdatedAt(v *time.Time) *OncallShiftHandoverCreate {
 	if v != nil {
 		_c.SetUpdatedAt(*v)
+	}
+	return _c
+}
+
+// SetShiftID sets the "shift_id" field.
+func (_c *OncallShiftHandoverCreate) SetShiftID(v uuid.UUID) *OncallShiftHandoverCreate {
+	_c.mutation.SetShiftID(v)
+	return _c
+}
+
+// SetReminderSent sets the "reminder_sent" field.
+func (_c *OncallShiftHandoverCreate) SetReminderSent(v bool) *OncallShiftHandoverCreate {
+	_c.mutation.SetReminderSent(v)
+	return _c
+}
+
+// SetNillableReminderSent sets the "reminder_sent" field if the given value is not nil.
+func (_c *OncallShiftHandoverCreate) SetNillableReminderSent(v *bool) *OncallShiftHandoverCreate {
+	if v != nil {
+		_c.SetReminderSent(*v)
 	}
 	return _c
 }
@@ -169,9 +177,12 @@ func (_c *OncallShiftHandoverCreate) ExecX(ctx context.Context) {
 
 // defaults sets the default values of the builder before save.
 func (_c *OncallShiftHandoverCreate) defaults() error {
-	if _, ok := _c.mutation.ReminderSent(); !ok {
-		v := oncallshifthandover.DefaultReminderSent
-		_c.mutation.SetReminderSent(v)
+	if _, ok := _c.mutation.CreatedAt(); !ok {
+		if oncallshifthandover.DefaultCreatedAt == nil {
+			return fmt.Errorf("ent: uninitialized oncallshifthandover.DefaultCreatedAt (forgotten import ent/runtime?)")
+		}
+		v := oncallshifthandover.DefaultCreatedAt()
+		_c.mutation.SetCreatedAt(v)
 	}
 	if _, ok := _c.mutation.UpdatedAt(); !ok {
 		if oncallshifthandover.DefaultUpdatedAt == nil {
@@ -179,6 +190,10 @@ func (_c *OncallShiftHandoverCreate) defaults() error {
 		}
 		v := oncallshifthandover.DefaultUpdatedAt()
 		_c.mutation.SetUpdatedAt(v)
+	}
+	if _, ok := _c.mutation.ReminderSent(); !ok {
+		v := oncallshifthandover.DefaultReminderSent
+		_c.mutation.SetReminderSent(v)
 	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if oncallshifthandover.DefaultID == nil {
@@ -195,17 +210,17 @@ func (_c *OncallShiftHandoverCreate) check() error {
 	if _, ok := _c.mutation.TenantID(); !ok {
 		return &ValidationError{Name: "tenant_id", err: errors.New(`ent: missing required field "OncallShiftHandover.tenant_id"`)}
 	}
-	if _, ok := _c.mutation.ShiftID(); !ok {
-		return &ValidationError{Name: "shift_id", err: errors.New(`ent: missing required field "OncallShiftHandover.shift_id"`)}
-	}
 	if _, ok := _c.mutation.CreatedAt(); !ok {
 		return &ValidationError{Name: "created_at", err: errors.New(`ent: missing required field "OncallShiftHandover.created_at"`)}
 	}
-	if _, ok := _c.mutation.ReminderSent(); !ok {
-		return &ValidationError{Name: "reminder_sent", err: errors.New(`ent: missing required field "OncallShiftHandover.reminder_sent"`)}
-	}
 	if _, ok := _c.mutation.UpdatedAt(); !ok {
 		return &ValidationError{Name: "updated_at", err: errors.New(`ent: missing required field "OncallShiftHandover.updated_at"`)}
+	}
+	if _, ok := _c.mutation.ShiftID(); !ok {
+		return &ValidationError{Name: "shift_id", err: errors.New(`ent: missing required field "OncallShiftHandover.shift_id"`)}
+	}
+	if _, ok := _c.mutation.ReminderSent(); !ok {
+		return &ValidationError{Name: "reminder_sent", err: errors.New(`ent: missing required field "OncallShiftHandover.reminder_sent"`)}
 	}
 	if _, ok := _c.mutation.Contents(); !ok {
 		return &ValidationError{Name: "contents", err: errors.New(`ent: missing required field "OncallShiftHandover.contents"`)}
@@ -257,13 +272,13 @@ func (_c *OncallShiftHandoverCreate) createSpec() (*OncallShiftHandover, *sqlgra
 		_spec.SetField(oncallshifthandover.FieldCreatedAt, field.TypeTime, value)
 		_node.CreatedAt = value
 	}
-	if value, ok := _c.mutation.ReminderSent(); ok {
-		_spec.SetField(oncallshifthandover.FieldReminderSent, field.TypeBool, value)
-		_node.ReminderSent = value
-	}
 	if value, ok := _c.mutation.UpdatedAt(); ok {
 		_spec.SetField(oncallshifthandover.FieldUpdatedAt, field.TypeTime, value)
 		_node.UpdatedAt = value
+	}
+	if value, ok := _c.mutation.ReminderSent(); ok {
+		_spec.SetField(oncallshifthandover.FieldReminderSent, field.TypeBool, value)
+		_node.ReminderSent = value
 	}
 	if value, ok := _c.mutation.SentAt(); ok {
 		_spec.SetField(oncallshifthandover.FieldSentAt, field.TypeTime, value)
@@ -378,18 +393,6 @@ type (
 	}
 )
 
-// SetShiftID sets the "shift_id" field.
-func (u *OncallShiftHandoverUpsert) SetShiftID(v uuid.UUID) *OncallShiftHandoverUpsert {
-	u.Set(oncallshifthandover.FieldShiftID, v)
-	return u
-}
-
-// UpdateShiftID sets the "shift_id" field to the value that was provided on create.
-func (u *OncallShiftHandoverUpsert) UpdateShiftID() *OncallShiftHandoverUpsert {
-	u.SetExcluded(oncallshifthandover.FieldShiftID)
-	return u
-}
-
 // SetCreatedAt sets the "created_at" field.
 func (u *OncallShiftHandoverUpsert) SetCreatedAt(v time.Time) *OncallShiftHandoverUpsert {
 	u.Set(oncallshifthandover.FieldCreatedAt, v)
@@ -402,18 +405,6 @@ func (u *OncallShiftHandoverUpsert) UpdateCreatedAt() *OncallShiftHandoverUpsert
 	return u
 }
 
-// SetReminderSent sets the "reminder_sent" field.
-func (u *OncallShiftHandoverUpsert) SetReminderSent(v bool) *OncallShiftHandoverUpsert {
-	u.Set(oncallshifthandover.FieldReminderSent, v)
-	return u
-}
-
-// UpdateReminderSent sets the "reminder_sent" field to the value that was provided on create.
-func (u *OncallShiftHandoverUpsert) UpdateReminderSent() *OncallShiftHandoverUpsert {
-	u.SetExcluded(oncallshifthandover.FieldReminderSent)
-	return u
-}
-
 // SetUpdatedAt sets the "updated_at" field.
 func (u *OncallShiftHandoverUpsert) SetUpdatedAt(v time.Time) *OncallShiftHandoverUpsert {
 	u.Set(oncallshifthandover.FieldUpdatedAt, v)
@@ -423,6 +414,30 @@ func (u *OncallShiftHandoverUpsert) SetUpdatedAt(v time.Time) *OncallShiftHandov
 // UpdateUpdatedAt sets the "updated_at" field to the value that was provided on create.
 func (u *OncallShiftHandoverUpsert) UpdateUpdatedAt() *OncallShiftHandoverUpsert {
 	u.SetExcluded(oncallshifthandover.FieldUpdatedAt)
+	return u
+}
+
+// SetShiftID sets the "shift_id" field.
+func (u *OncallShiftHandoverUpsert) SetShiftID(v uuid.UUID) *OncallShiftHandoverUpsert {
+	u.Set(oncallshifthandover.FieldShiftID, v)
+	return u
+}
+
+// UpdateShiftID sets the "shift_id" field to the value that was provided on create.
+func (u *OncallShiftHandoverUpsert) UpdateShiftID() *OncallShiftHandoverUpsert {
+	u.SetExcluded(oncallshifthandover.FieldShiftID)
+	return u
+}
+
+// SetReminderSent sets the "reminder_sent" field.
+func (u *OncallShiftHandoverUpsert) SetReminderSent(v bool) *OncallShiftHandoverUpsert {
+	u.Set(oncallshifthandover.FieldReminderSent, v)
+	return u
+}
+
+// UpdateReminderSent sets the "reminder_sent" field to the value that was provided on create.
+func (u *OncallShiftHandoverUpsert) UpdateReminderSent() *OncallShiftHandoverUpsert {
+	u.SetExcluded(oncallshifthandover.FieldReminderSent)
 	return u
 }
 
@@ -507,20 +522,6 @@ func (u *OncallShiftHandoverUpsertOne) Update(set func(*OncallShiftHandoverUpser
 	return u
 }
 
-// SetShiftID sets the "shift_id" field.
-func (u *OncallShiftHandoverUpsertOne) SetShiftID(v uuid.UUID) *OncallShiftHandoverUpsertOne {
-	return u.Update(func(s *OncallShiftHandoverUpsert) {
-		s.SetShiftID(v)
-	})
-}
-
-// UpdateShiftID sets the "shift_id" field to the value that was provided on create.
-func (u *OncallShiftHandoverUpsertOne) UpdateShiftID() *OncallShiftHandoverUpsertOne {
-	return u.Update(func(s *OncallShiftHandoverUpsert) {
-		s.UpdateShiftID()
-	})
-}
-
 // SetCreatedAt sets the "created_at" field.
 func (u *OncallShiftHandoverUpsertOne) SetCreatedAt(v time.Time) *OncallShiftHandoverUpsertOne {
 	return u.Update(func(s *OncallShiftHandoverUpsert) {
@@ -535,20 +536,6 @@ func (u *OncallShiftHandoverUpsertOne) UpdateCreatedAt() *OncallShiftHandoverUps
 	})
 }
 
-// SetReminderSent sets the "reminder_sent" field.
-func (u *OncallShiftHandoverUpsertOne) SetReminderSent(v bool) *OncallShiftHandoverUpsertOne {
-	return u.Update(func(s *OncallShiftHandoverUpsert) {
-		s.SetReminderSent(v)
-	})
-}
-
-// UpdateReminderSent sets the "reminder_sent" field to the value that was provided on create.
-func (u *OncallShiftHandoverUpsertOne) UpdateReminderSent() *OncallShiftHandoverUpsertOne {
-	return u.Update(func(s *OncallShiftHandoverUpsert) {
-		s.UpdateReminderSent()
-	})
-}
-
 // SetUpdatedAt sets the "updated_at" field.
 func (u *OncallShiftHandoverUpsertOne) SetUpdatedAt(v time.Time) *OncallShiftHandoverUpsertOne {
 	return u.Update(func(s *OncallShiftHandoverUpsert) {
@@ -560,6 +547,34 @@ func (u *OncallShiftHandoverUpsertOne) SetUpdatedAt(v time.Time) *OncallShiftHan
 func (u *OncallShiftHandoverUpsertOne) UpdateUpdatedAt() *OncallShiftHandoverUpsertOne {
 	return u.Update(func(s *OncallShiftHandoverUpsert) {
 		s.UpdateUpdatedAt()
+	})
+}
+
+// SetShiftID sets the "shift_id" field.
+func (u *OncallShiftHandoverUpsertOne) SetShiftID(v uuid.UUID) *OncallShiftHandoverUpsertOne {
+	return u.Update(func(s *OncallShiftHandoverUpsert) {
+		s.SetShiftID(v)
+	})
+}
+
+// UpdateShiftID sets the "shift_id" field to the value that was provided on create.
+func (u *OncallShiftHandoverUpsertOne) UpdateShiftID() *OncallShiftHandoverUpsertOne {
+	return u.Update(func(s *OncallShiftHandoverUpsert) {
+		s.UpdateShiftID()
+	})
+}
+
+// SetReminderSent sets the "reminder_sent" field.
+func (u *OncallShiftHandoverUpsertOne) SetReminderSent(v bool) *OncallShiftHandoverUpsertOne {
+	return u.Update(func(s *OncallShiftHandoverUpsert) {
+		s.SetReminderSent(v)
+	})
+}
+
+// UpdateReminderSent sets the "reminder_sent" field to the value that was provided on create.
+func (u *OncallShiftHandoverUpsertOne) UpdateReminderSent() *OncallShiftHandoverUpsertOne {
+	return u.Update(func(s *OncallShiftHandoverUpsert) {
+		s.UpdateReminderSent()
 	})
 }
 
@@ -816,20 +831,6 @@ func (u *OncallShiftHandoverUpsertBulk) Update(set func(*OncallShiftHandoverUpse
 	return u
 }
 
-// SetShiftID sets the "shift_id" field.
-func (u *OncallShiftHandoverUpsertBulk) SetShiftID(v uuid.UUID) *OncallShiftHandoverUpsertBulk {
-	return u.Update(func(s *OncallShiftHandoverUpsert) {
-		s.SetShiftID(v)
-	})
-}
-
-// UpdateShiftID sets the "shift_id" field to the value that was provided on create.
-func (u *OncallShiftHandoverUpsertBulk) UpdateShiftID() *OncallShiftHandoverUpsertBulk {
-	return u.Update(func(s *OncallShiftHandoverUpsert) {
-		s.UpdateShiftID()
-	})
-}
-
 // SetCreatedAt sets the "created_at" field.
 func (u *OncallShiftHandoverUpsertBulk) SetCreatedAt(v time.Time) *OncallShiftHandoverUpsertBulk {
 	return u.Update(func(s *OncallShiftHandoverUpsert) {
@@ -844,20 +845,6 @@ func (u *OncallShiftHandoverUpsertBulk) UpdateCreatedAt() *OncallShiftHandoverUp
 	})
 }
 
-// SetReminderSent sets the "reminder_sent" field.
-func (u *OncallShiftHandoverUpsertBulk) SetReminderSent(v bool) *OncallShiftHandoverUpsertBulk {
-	return u.Update(func(s *OncallShiftHandoverUpsert) {
-		s.SetReminderSent(v)
-	})
-}
-
-// UpdateReminderSent sets the "reminder_sent" field to the value that was provided on create.
-func (u *OncallShiftHandoverUpsertBulk) UpdateReminderSent() *OncallShiftHandoverUpsertBulk {
-	return u.Update(func(s *OncallShiftHandoverUpsert) {
-		s.UpdateReminderSent()
-	})
-}
-
 // SetUpdatedAt sets the "updated_at" field.
 func (u *OncallShiftHandoverUpsertBulk) SetUpdatedAt(v time.Time) *OncallShiftHandoverUpsertBulk {
 	return u.Update(func(s *OncallShiftHandoverUpsert) {
@@ -869,6 +856,34 @@ func (u *OncallShiftHandoverUpsertBulk) SetUpdatedAt(v time.Time) *OncallShiftHa
 func (u *OncallShiftHandoverUpsertBulk) UpdateUpdatedAt() *OncallShiftHandoverUpsertBulk {
 	return u.Update(func(s *OncallShiftHandoverUpsert) {
 		s.UpdateUpdatedAt()
+	})
+}
+
+// SetShiftID sets the "shift_id" field.
+func (u *OncallShiftHandoverUpsertBulk) SetShiftID(v uuid.UUID) *OncallShiftHandoverUpsertBulk {
+	return u.Update(func(s *OncallShiftHandoverUpsert) {
+		s.SetShiftID(v)
+	})
+}
+
+// UpdateShiftID sets the "shift_id" field to the value that was provided on create.
+func (u *OncallShiftHandoverUpsertBulk) UpdateShiftID() *OncallShiftHandoverUpsertBulk {
+	return u.Update(func(s *OncallShiftHandoverUpsert) {
+		s.UpdateShiftID()
+	})
+}
+
+// SetReminderSent sets the "reminder_sent" field.
+func (u *OncallShiftHandoverUpsertBulk) SetReminderSent(v bool) *OncallShiftHandoverUpsertBulk {
+	return u.Update(func(s *OncallShiftHandoverUpsert) {
+		s.SetReminderSent(v)
+	})
+}
+
+// UpdateReminderSent sets the "reminder_sent" field to the value that was provided on create.
+func (u *OncallShiftHandoverUpsertBulk) UpdateReminderSent() *OncallShiftHandoverUpsertBulk {
+	return u.Update(func(s *OncallShiftHandoverUpsert) {
+		s.UpdateReminderSent()
 	})
 }
 

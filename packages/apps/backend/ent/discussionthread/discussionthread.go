@@ -55,6 +55,8 @@ const (
 	EdgeRetrospective = "retrospective"
 	// EdgeUser holds the string denoting the user edge name in mutations.
 	EdgeUser = "user"
+	// EdgeResolvedBy holds the string denoting the resolved_by edge name in mutations.
+	EdgeResolvedBy = "resolved_by"
 	// EdgeComments holds the string denoting the comments edge name in mutations.
 	EdgeComments = "comments"
 	// EdgeTargetFinding holds the string denoting the target_finding edge name in mutations.
@@ -97,6 +99,13 @@ const (
 	UserInverseTable = "users"
 	// UserColumn is the table column denoting the user relation/edge.
 	UserColumn = "user_id"
+	// ResolvedByTable is the table that holds the resolved_by relation/edge.
+	ResolvedByTable = "discussion_threads"
+	// ResolvedByInverseTable is the table name for the User entity.
+	// It exists in this package in order to avoid circular dependency with the "user" package.
+	ResolvedByInverseTable = "users"
+	// ResolvedByColumn is the table column denoting the resolved_by relation/edge.
+	ResolvedByColumn = "resolved_by_id"
 	// CommentsTable is the table that holds the comments relation/edge.
 	CommentsTable = "discussion_comments"
 	// CommentsInverseTable is the table name for the DiscussionComment entity.
@@ -323,6 +332,13 @@ func ByUserField(field string, opts ...sql.OrderTermOption) OrderOption {
 	}
 }
 
+// ByResolvedByField orders the results by resolved_by field.
+func ByResolvedByField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newResolvedByStep(), sql.OrderByField(field, opts...))
+	}
+}
+
 // ByCommentsCount orders the results by comments count.
 func ByCommentsCount(opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
@@ -397,6 +413,13 @@ func newUserStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(UserInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.M2O, false, UserTable, UserColumn),
+	)
+}
+func newResolvedByStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(ResolvedByInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.M2O, false, ResolvedByTable, ResolvedByColumn),
 	)
 }
 func newCommentsStep() *sqlgraph.Step {

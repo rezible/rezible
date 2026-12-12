@@ -36,6 +36,20 @@ func (_c *KnowledgeSubjectAliasCreate) SetTenantID(v int) *KnowledgeSubjectAlias
 	return _c
 }
 
+// SetCreatedAt sets the "created_at" field.
+func (_c *KnowledgeSubjectAliasCreate) SetCreatedAt(v time.Time) *KnowledgeSubjectAliasCreate {
+	_c.mutation.SetCreatedAt(v)
+	return _c
+}
+
+// SetNillableCreatedAt sets the "created_at" field if the given value is not nil.
+func (_c *KnowledgeSubjectAliasCreate) SetNillableCreatedAt(v *time.Time) *KnowledgeSubjectAliasCreate {
+	if v != nil {
+		_c.SetCreatedAt(*v)
+	}
+	return _c
+}
+
 // SetProvider sets the "provider" field.
 func (_c *KnowledgeSubjectAliasCreate) SetProvider(v string) *KnowledgeSubjectAliasCreate {
 	_c.mutation.SetProvider(v)
@@ -98,20 +112,6 @@ func (_c *KnowledgeSubjectAliasCreate) SetMergedByProposalID(v uuid.UUID) *Knowl
 func (_c *KnowledgeSubjectAliasCreate) SetNillableMergedByProposalID(v *uuid.UUID) *KnowledgeSubjectAliasCreate {
 	if v != nil {
 		_c.SetMergedByProposalID(*v)
-	}
-	return _c
-}
-
-// SetCreatedAt sets the "created_at" field.
-func (_c *KnowledgeSubjectAliasCreate) SetCreatedAt(v time.Time) *KnowledgeSubjectAliasCreate {
-	_c.mutation.SetCreatedAt(v)
-	return _c
-}
-
-// SetNillableCreatedAt sets the "created_at" field if the given value is not nil.
-func (_c *KnowledgeSubjectAliasCreate) SetNillableCreatedAt(v *time.Time) *KnowledgeSubjectAliasCreate {
-	if v != nil {
-		_c.SetCreatedAt(*v)
 	}
 	return _c
 }
@@ -300,6 +300,9 @@ func (_c *KnowledgeSubjectAliasCreate) check() error {
 	if _, ok := _c.mutation.TenantID(); !ok {
 		return &ValidationError{Name: "tenant_id", err: errors.New(`ent: missing required field "KnowledgeSubjectAlias.tenant_id"`)}
 	}
+	if _, ok := _c.mutation.CreatedAt(); !ok {
+		return &ValidationError{Name: "created_at", err: errors.New(`ent: missing required field "KnowledgeSubjectAlias.created_at"`)}
+	}
 	if _, ok := _c.mutation.Provider(); !ok {
 		return &ValidationError{Name: "provider", err: errors.New(`ent: missing required field "KnowledgeSubjectAlias.provider"`)}
 	}
@@ -326,9 +329,6 @@ func (_c *KnowledgeSubjectAliasCreate) check() error {
 		if err := knowledgesubjectalias.SubjectKindValidator(v); err != nil {
 			return &ValidationError{Name: "subject_kind", err: fmt.Errorf(`ent: validator failed for field "KnowledgeSubjectAlias.subject_kind": %w`, err)}
 		}
-	}
-	if _, ok := _c.mutation.CreatedAt(); !ok {
-		return &ValidationError{Name: "created_at", err: errors.New(`ent: missing required field "KnowledgeSubjectAlias.created_at"`)}
 	}
 	if _, ok := _c.mutation.Authority(); !ok {
 		return &ValidationError{Name: "authority", err: errors.New(`ent: missing required field "KnowledgeSubjectAlias.authority"`)}
@@ -373,6 +373,10 @@ func (_c *KnowledgeSubjectAliasCreate) createSpec() (*KnowledgeSubjectAlias, *sq
 		_node.ID = id
 		_spec.ID.Value = &id
 	}
+	if value, ok := _c.mutation.CreatedAt(); ok {
+		_spec.SetField(knowledgesubjectalias.FieldCreatedAt, field.TypeTime, value)
+		_node.CreatedAt = value
+	}
 	if value, ok := _c.mutation.Provider(); ok {
 		_spec.SetField(knowledgesubjectalias.FieldProvider, field.TypeString, value)
 		_node.Provider = value
@@ -388,10 +392,6 @@ func (_c *KnowledgeSubjectAliasCreate) createSpec() (*KnowledgeSubjectAlias, *sq
 	if value, ok := _c.mutation.SubjectKind(); ok {
 		_spec.SetField(knowledgesubjectalias.FieldSubjectKind, field.TypeEnum, value)
 		_node.SubjectKind = value
-	}
-	if value, ok := _c.mutation.CreatedAt(); ok {
-		_spec.SetField(knowledgesubjectalias.FieldCreatedAt, field.TypeTime, value)
-		_node.CreatedAt = value
 	}
 	if value, ok := _c.mutation.Authority(); ok {
 		_spec.SetField(knowledgesubjectalias.FieldAuthority, field.TypeString, value)
@@ -734,6 +734,9 @@ func (u *KnowledgeSubjectAliasUpsertOne) UpdateNewValues() *KnowledgeSubjectAlia
 		if _, exists := u.create.mutation.TenantID(); exists {
 			s.SetIgnore(knowledgesubjectalias.FieldTenantID)
 		}
+		if _, exists := u.create.mutation.CreatedAt(); exists {
+			s.SetIgnore(knowledgesubjectalias.FieldCreatedAt)
+		}
 		if _, exists := u.create.mutation.Provider(); exists {
 			s.SetIgnore(knowledgesubjectalias.FieldProvider)
 		}
@@ -745,9 +748,6 @@ func (u *KnowledgeSubjectAliasUpsertOne) UpdateNewValues() *KnowledgeSubjectAlia
 		}
 		if _, exists := u.create.mutation.SubjectKind(); exists {
 			s.SetIgnore(knowledgesubjectalias.FieldSubjectKind)
-		}
-		if _, exists := u.create.mutation.CreatedAt(); exists {
-			s.SetIgnore(knowledgesubjectalias.FieldCreatedAt)
 		}
 	}))
 	return u
@@ -1148,6 +1148,9 @@ func (u *KnowledgeSubjectAliasUpsertBulk) UpdateNewValues() *KnowledgeSubjectAli
 			if _, exists := b.mutation.TenantID(); exists {
 				s.SetIgnore(knowledgesubjectalias.FieldTenantID)
 			}
+			if _, exists := b.mutation.CreatedAt(); exists {
+				s.SetIgnore(knowledgesubjectalias.FieldCreatedAt)
+			}
 			if _, exists := b.mutation.Provider(); exists {
 				s.SetIgnore(knowledgesubjectalias.FieldProvider)
 			}
@@ -1159,9 +1162,6 @@ func (u *KnowledgeSubjectAliasUpsertBulk) UpdateNewValues() *KnowledgeSubjectAli
 			}
 			if _, exists := b.mutation.SubjectKind(); exists {
 				s.SetIgnore(knowledgesubjectalias.FieldSubjectKind)
-			}
-			if _, exists := b.mutation.CreatedAt(); exists {
-				s.SetIgnore(knowledgesubjectalias.FieldCreatedAt)
 			}
 		}
 	}))

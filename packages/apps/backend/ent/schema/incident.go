@@ -10,9 +10,10 @@ import (
 	"entgo.io/ent/schema/field"
 	"entgo.io/ent/schema/index"
 	"github.com/google/uuid"
+
+	"github.com/rezible/rezible/ent/schema/annotations"
 )
 
-// Incident holds the schema definition for the Incident entity.
 type Incident struct {
 	ent.Schema
 }
@@ -29,23 +30,34 @@ func (Incident) Mixin() []ent.Mixin {
 	}
 }
 
-// Fields of the Incident.
 func (Incident) Fields() []ent.Field {
 	return []ent.Field{
-		field.Int("number").Positive().Immutable(),
+		field.Int("number").
+			Positive().
+			Immutable(),
 		field.String("title"),
-		field.UUID("severity_id", uuid.UUID{}).Optional().Nillable(),
-		field.UUID("type_id", uuid.UUID{}).Optional().Nillable(),
+		field.UUID("severity_id", uuid.UUID{}).
+			Optional().
+			Nillable(),
+		field.UUID("type_id", uuid.UUID{}).
+			Optional().
+			Nillable(),
 		field.String("summary").Optional(),
 		field.String("chat_channel_id").Optional(),
-		// chat_details_message_id is the message in the response channel that shows the incident's details.
+		// The message in the response channel that shows the incident's details.
 		field.String("chat_details_message_id").Optional(),
 		field.Time("opened_at").Default(time.Now),
-		field.Enum("response_state").Values("started", "mitigated", "resolved").Default("started"),
-		field.Time("resolved_at").Optional().Nillable(),
-		// declared_by_id is set on an incident declared in Rezible, which always keeps a linked situation; an
-		// observed incident has none and may have no situation.
-		field.UUID("declared_by_id", uuid.UUID{}).Optional().Nillable(),
+		field.Enum("response_state").
+			Values("started", "mitigated", "resolved").
+			Default("started"),
+		field.Time("resolved_at").
+			Optional().
+			Nillable(),
+		// Set on an incident declared in Rezible, which always keeps a linked situation. An observed incident has
+		// none and may have no situation.
+		field.UUID("declared_by_id", uuid.UUID{}).
+			Optional().
+			Nillable(),
 		field.UUID("system_analysis_id", uuid.UUID{}).
 			Immutable().
 			Comment("Its analysis, created with it: its actions and timeline, which its retrospective reads"),
@@ -67,47 +79,34 @@ func (Incident) Indexes() []ent.Index {
 	}
 }
 
-// Edges of the Incident.
 func (Incident) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("severity", IncidentSeverity.Type).
-			Unique().
-			Field("severity_id"),
+			Field("severity_id").
+			Unique(),
 		edge.To("type", IncidentType.Type).
-			Unique().
-			Field("type_id"),
+			Field("type_id").
+			Unique(),
 		edge.To("declared_by", User.Type).
-			Unique().
-			Field("declared_by_id"),
+			Field("declared_by_id").
+			Unique(),
 		edge.From("system_analysis", SystemAnalysis.Type).
 			Ref("incident").
 			Field("system_analysis_id").
 			Unique().
 			Required().
 			Immutable(),
-		edge.From("changes", IncidentChange.Type).
-			Ref("incident"),
-
+		edge.From("changes", IncidentChange.Type).Ref("incident"),
 		edge.To("milestones", IncidentMilestone.Type),
-
-		edge.To("retrospective", Retrospective.Type).
-			Unique(),
-
-		edge.From("role_assignments", IncidentRoleAssignment.Type).
-			Ref("incident"),
-
-		edge.To("linked_incidents", Incident.Type).
-			Through("incident_links", IncidentLink.Type),
-
+		edge.To("retrospective", Retrospective.Type).Unique(),
+		edge.From("role_assignments", IncidentRoleAssignment.Type).Ref("incident"),
+		edge.To("linked_incidents", Incident.Type).Through("incident_links", IncidentLink.Type),
 		edge.To("situations", Situation.Type),
-
 		edge.To("field_selections", IncidentFieldOption.Type),
 		edge.To("tag_assignments", IncidentTag.Type),
-		edge.From("impacts", IncidentImpact.Type).
-			Ref("incident"),
+		edge.From("impacts", IncidentImpact.Type).Ref("incident"),
 		edge.To("debriefs", IncidentDebrief.Type),
-		edge.From("video_conferences", VideoConference.Type).
-			Ref("incident"),
+		edge.From("video_conferences", VideoConference.Type).Ref("incident"),
 	}
 }
 
@@ -130,8 +129,14 @@ func (IncidentChange) Fields() []ent.Field {
 	return []ent.Field{
 		field.UUID("incident_id", uuid.UUID{}).Immutable(),
 		field.Enum("role").Values("candidate", "contributing", "fix"),
-		field.UUID("change_point_id", uuid.UUID{}).Optional().Nillable().Immutable(),
-		field.UUID("change_proposal_id", uuid.UUID{}).Optional().Nillable().Immutable(),
+		field.UUID("change_point_id", uuid.UUID{}).
+			Optional().
+			Nillable().
+			Immutable(),
+		field.UUID("change_proposal_id", uuid.UUID{}).
+			Optional().
+			Nillable().
+			Immutable(),
 		field.Text("note").Optional(),
 	}
 }
@@ -200,12 +205,97 @@ func (IncidentLink) Fields() []ent.Field {
 func (IncidentLink) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("incident", Incident.Type).
-			Required().
+			Field("incident_id").
 			Unique().
-			Field("incident_id"),
+			Required(),
 		edge.To("linked_incident", Incident.Type).
-			Required().
+			Field("linked_incident_id").
 			Unique().
-			Field("linked_incident_id"),
+			Required(),
+	}
+}
+
+type IncidentImpact struct {
+	ent.Schema
+}
+
+func (IncidentImpact) Mixin() []ent.Mixin {
+	return []ent.Mixin{
+		IDMixin{},
+		BaseMixin{},
+		TenantMixin{},
+		TimestampsMixin{},
+	}
+}
+
+func (IncidentImpact) Fields() []ent.Field {
+	return []ent.Field{
+		field.UUID("incident_id", uuid.UUID{}),
+		field.UUID("knowledge_entity_id", uuid.UUID{}),
+		field.String("source").Optional(),
+		field.Text("note").Optional(),
+	}
+}
+
+func (IncidentImpact) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.To("incident", Incident.Type).
+			Field("incident_id").
+			Unique().
+			Required(),
+		edge.To("knowledge_entity", KnowledgeEntity.Type).
+			Field("knowledge_entity_id").
+			Unique().
+			Required().
+			Annotations(annotations.EntityMergeDeletesDuplicateRows()),
+	}
+}
+
+func (IncidentImpact) Indexes() []ent.Index {
+	return []ent.Index{
+		index.Fields("tenant_id", "incident_id", "knowledge_entity_id").Unique(),
+		index.Fields("tenant_id", "knowledge_entity_id"),
+	}
+}
+
+type IncidentMilestone struct {
+	ent.Schema
+}
+
+func (IncidentMilestone) Mixin() []ent.Mixin {
+	return []ent.Mixin{
+		IDMixin{},
+		BaseMixin{},
+		TenantMixin{},
+	}
+}
+
+var incidentMilestoneKinds = []string{"impact", "detection", "investigation", "mitigation", "resolution"}
+
+func (IncidentMilestone) Fields() []ent.Field {
+	return []ent.Field{
+		field.UUID("incident_id", uuid.UUID{}),
+		field.UUID("user_id", uuid.UUID{}).
+			Optional().
+			Nillable(),
+		field.Enum("kind").Values(incidentMilestoneKinds...),
+		field.Time("timestamp"),
+		field.String("description").Optional(),
+		field.String("source").Optional(),
+		field.JSON("metadata", map[string]string{}).Optional(),
+	}
+}
+
+func (IncidentMilestone) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.From("incident", Incident.Type).
+			Ref("milestones").
+			Field("incident_id").
+			Unique().
+			Required(),
+		edge.From("user", User.Type).
+			Ref("incident_milestones").
+			Field("user_id").
+			Unique(),
 	}
 }

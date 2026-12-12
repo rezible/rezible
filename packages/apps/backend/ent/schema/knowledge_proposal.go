@@ -1,8 +1,6 @@
 package schema
 
 import (
-	"time"
-
 	"entgo.io/ent"
 	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
@@ -31,21 +29,33 @@ func (KnowledgeProposal) Fields() []ent.Field {
 		field.Enum("category").
 			Values(knowledgeEntityCategories...).
 			Immutable(),
-		field.String("kind").NotEmpty().Immutable(),
-		field.String("attribute").NotEmpty().Immutable().
+		field.String("kind").
+			NotEmpty().
+			Immutable(),
+		field.String("attribute").
+			NotEmpty().
+			Immutable().
 			Comment("Linking attribute whose two values name the matched entities, such as service.name."),
-		field.String("value_a").NotEmpty().Immutable().
+		field.String("value_a").
+			NotEmpty().
+			Immutable().
 			Comment("The value that sorts first."),
-		field.String("value_b").NotEmpty().Immutable(),
+		field.String("value_b").
+			NotEmpty().
+			Immutable(),
 		field.Enum("status").
 			Values("pending", "confirmed", "rejected").
 			Default("pending"),
 		field.Enum("origin").
 			Values("name_similarity", "identity_conflict").
 			Immutable(),
-		field.String("rationale").NotEmpty().MaxLen(1000).Immutable().
+		field.String("rationale").
+			NotEmpty().
+			MaxLen(1000).
+			Immutable().
 			Comment("Rezible's own sentence saying why the two values may name one entity."),
-		field.UUID("evidence_id", uuid.UUID{}).Immutable().
+		field.UUID("evidence_id", uuid.UUID{}).
+			Immutable().
 			Comment("Evidence that brought the value which caused the proposal."),
 	}
 }
@@ -53,10 +63,10 @@ func (KnowledgeProposal) Fields() []ent.Field {
 func (KnowledgeProposal) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("evidence", KnowledgeEvidence.Type).
-			Required().
+			Field("evidence_id").
 			Unique().
-			Immutable().
-			Field("evidence_id"),
+			Required().
+			Immutable(),
 		edge.From("decisions", KnowledgeProposalDecision.Type).
 			Ref("proposal"),
 	}
@@ -79,6 +89,7 @@ func (KnowledgeProposalDecision) Mixin() []ent.Mixin {
 		IDMixin{},
 		BaseMixin{},
 		TenantMixin{},
+		CreatedAtMixin{},
 	}
 }
 
@@ -94,26 +105,25 @@ func (KnowledgeProposalDecision) Fields() []ent.Field {
 			Nillable().
 			Immutable().
 			Comment("The proposal whose confirmation merged this one's values onto one entity, when the decision follows from it."),
-		field.Time("created_at").Default(time.Now).Immutable(),
 	}
 }
 
 func (KnowledgeProposalDecision) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("proposal", KnowledgeProposal.Type).
-			Required().
+			Field("proposal_id").
 			Unique().
-			Immutable().
-			Field("proposal_id"),
+			Required().
+			Immutable(),
 		edge.To("user", User.Type).
+			Field("user_id").
+			Unique().
 			Required().
-			Unique().
-			Immutable().
-			Field("user_id"),
+			Immutable(),
 		edge.To("implied_by_proposal", KnowledgeProposal.Type).
+			Field("implied_by_proposal_id").
 			Unique().
-			Immutable().
-			Field("implied_by_proposal_id"),
+			Immutable(),
 	}
 }
 

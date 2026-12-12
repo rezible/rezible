@@ -23,9 +23,9 @@ type KnowledgeEvidenceMutation struct {
 	op                   Op
 	typ                  string
 	id                   *uuid.UUID
+	created_at           *time.Time
 	kind                 *knowledgeevidence.Kind
 	assertion            *string
-	created_at           *time.Time
 	effective_at         *time.Time
 	subject_state        *schematypes.KnowledgeGraphSubjectState
 	state_mode           *knowledgeevidence.StateMode
@@ -183,6 +183,42 @@ func (m *KnowledgeEvidenceMutation) ResetTenantID() {
 	m.tenant = nil
 }
 
+// SetCreatedAt sets the "created_at" field.
+func (m *KnowledgeEvidenceMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *KnowledgeEvidenceMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the KnowledgeEvidence entity.
+// If the KnowledgeEvidence object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *KnowledgeEvidenceMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *KnowledgeEvidenceMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
 // SetEventID sets the "event_id" field.
 func (m *KnowledgeEvidenceMutation) SetEventID(u uuid.UUID) {
 	m.event = &u
@@ -325,42 +361,6 @@ func (m *KnowledgeEvidenceMutation) OldAssertion(ctx context.Context) (v string,
 // ResetAssertion resets all changes to the "assertion" field.
 func (m *KnowledgeEvidenceMutation) ResetAssertion() {
 	m.assertion = nil
-}
-
-// SetCreatedAt sets the "created_at" field.
-func (m *KnowledgeEvidenceMutation) SetCreatedAt(t time.Time) {
-	m.created_at = &t
-}
-
-// CreatedAt returns the value of the "created_at" field in the mutation.
-func (m *KnowledgeEvidenceMutation) CreatedAt() (r time.Time, exists bool) {
-	v := m.created_at
-	if v == nil {
-		return
-	}
-	return *v, true
-}
-
-// OldCreatedAt returns the old "created_at" field's value of the KnowledgeEvidence entity.
-// If the KnowledgeEvidence object wasn't provided to the builder, the object is fetched from the database.
-// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *KnowledgeEvidenceMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
-	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
-	}
-	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
-	}
-	oldValue, err := m.oldValue(ctx)
-	if err != nil {
-		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
-	}
-	return oldValue.CreatedAt, nil
-}
-
-// ResetCreatedAt resets all changes to the "created_at" field.
-func (m *KnowledgeEvidenceMutation) ResetCreatedAt() {
-	m.created_at = nil
 }
 
 // SetEffectiveAt sets the "effective_at" field.
@@ -688,6 +688,9 @@ func (m *KnowledgeEvidenceMutation) Fields() []string {
 	if m.tenant != nil {
 		fields = append(fields, knowledgeevidence.FieldTenantID)
 	}
+	if m.created_at != nil {
+		fields = append(fields, knowledgeevidence.FieldCreatedAt)
+	}
 	if m.event != nil {
 		fields = append(fields, knowledgeevidence.FieldEventID)
 	}
@@ -699,9 +702,6 @@ func (m *KnowledgeEvidenceMutation) Fields() []string {
 	}
 	if m.assertion != nil {
 		fields = append(fields, knowledgeevidence.FieldAssertion)
-	}
-	if m.created_at != nil {
-		fields = append(fields, knowledgeevidence.FieldCreatedAt)
 	}
 	if m.effective_at != nil {
 		fields = append(fields, knowledgeevidence.FieldEffectiveAt)
@@ -728,6 +728,8 @@ func (m *KnowledgeEvidenceMutation) Field(name string) (ent.Value, bool) {
 	switch name {
 	case knowledgeevidence.FieldTenantID:
 		return m.TenantID()
+	case knowledgeevidence.FieldCreatedAt:
+		return m.CreatedAt()
 	case knowledgeevidence.FieldEventID:
 		return m.EventID()
 	case knowledgeevidence.FieldSubjectAliasID:
@@ -736,8 +738,6 @@ func (m *KnowledgeEvidenceMutation) Field(name string) (ent.Value, bool) {
 		return m.Kind()
 	case knowledgeevidence.FieldAssertion:
 		return m.Assertion()
-	case knowledgeevidence.FieldCreatedAt:
-		return m.CreatedAt()
 	case knowledgeevidence.FieldEffectiveAt:
 		return m.EffectiveAt()
 	case knowledgeevidence.FieldSubjectState:
@@ -759,6 +759,8 @@ func (m *KnowledgeEvidenceMutation) OldField(ctx context.Context, name string) (
 	switch name {
 	case knowledgeevidence.FieldTenantID:
 		return m.OldTenantID(ctx)
+	case knowledgeevidence.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
 	case knowledgeevidence.FieldEventID:
 		return m.OldEventID(ctx)
 	case knowledgeevidence.FieldSubjectAliasID:
@@ -767,8 +769,6 @@ func (m *KnowledgeEvidenceMutation) OldField(ctx context.Context, name string) (
 		return m.OldKind(ctx)
 	case knowledgeevidence.FieldAssertion:
 		return m.OldAssertion(ctx)
-	case knowledgeevidence.FieldCreatedAt:
-		return m.OldCreatedAt(ctx)
 	case knowledgeevidence.FieldEffectiveAt:
 		return m.OldEffectiveAt(ctx)
 	case knowledgeevidence.FieldSubjectState:
@@ -794,6 +794,13 @@ func (m *KnowledgeEvidenceMutation) SetField(name string, value ent.Value) error
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetTenantID(v)
+		return nil
+	case knowledgeevidence.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
 		return nil
 	case knowledgeevidence.FieldEventID:
 		v, ok := value.(uuid.UUID)
@@ -822,13 +829,6 @@ func (m *KnowledgeEvidenceMutation) SetField(name string, value ent.Value) error
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetAssertion(v)
-		return nil
-	case knowledgeevidence.FieldCreatedAt:
-		v, ok := value.(time.Time)
-		if !ok {
-			return fmt.Errorf("unexpected type %T for field %s", value, name)
-		}
-		m.SetCreatedAt(v)
 		return nil
 	case knowledgeevidence.FieldEffectiveAt:
 		v, ok := value.(time.Time)
@@ -935,6 +935,9 @@ func (m *KnowledgeEvidenceMutation) ResetField(name string) error {
 	case knowledgeevidence.FieldTenantID:
 		m.ResetTenantID()
 		return nil
+	case knowledgeevidence.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
 	case knowledgeevidence.FieldEventID:
 		m.ResetEventID()
 		return nil
@@ -946,9 +949,6 @@ func (m *KnowledgeEvidenceMutation) ResetField(name string) error {
 		return nil
 	case knowledgeevidence.FieldAssertion:
 		m.ResetAssertion()
-		return nil
-	case knowledgeevidence.FieldCreatedAt:
-		m.ResetCreatedAt()
 		return nil
 	case knowledgeevidence.FieldEffectiveAt:
 		m.ResetEffectiveAt()

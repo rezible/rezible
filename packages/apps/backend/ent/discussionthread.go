@@ -73,6 +73,8 @@ type DiscussionThreadEdges struct {
 	Retrospective *Retrospective `json:"retrospective,omitempty"`
 	// User holds the value of the user edge.
 	User *User `json:"user,omitempty"`
+	// ResolvedBy holds the value of the resolved_by edge.
+	ResolvedBy *User `json:"resolved_by,omitempty"`
 	// Comments holds the value of the comments edge.
 	Comments []*DiscussionComment `json:"comments,omitempty"`
 	// TargetFinding holds the value of the target_finding edge.
@@ -87,7 +89,7 @@ type DiscussionThreadEdges struct {
 	TargetKnowledgeRelationship *KnowledgeRelationship `json:"target_knowledge_relationship,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [10]bool
+	loadedTypes [11]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -134,10 +136,21 @@ func (e DiscussionThreadEdges) UserOrErr() (*User, error) {
 	return nil, &NotLoadedError{edge: "user"}
 }
 
+// ResolvedByOrErr returns the ResolvedBy value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e DiscussionThreadEdges) ResolvedByOrErr() (*User, error) {
+	if e.ResolvedBy != nil {
+		return e.ResolvedBy, nil
+	} else if e.loadedTypes[4] {
+		return nil, &NotFoundError{label: user.Label}
+	}
+	return nil, &NotLoadedError{edge: "resolved_by"}
+}
+
 // CommentsOrErr returns the Comments value or an error if the edge
 // was not loaded in eager-loading.
 func (e DiscussionThreadEdges) CommentsOrErr() ([]*DiscussionComment, error) {
-	if e.loadedTypes[4] {
+	if e.loadedTypes[5] {
 		return e.Comments, nil
 	}
 	return nil, &NotLoadedError{edge: "comments"}
@@ -148,7 +161,7 @@ func (e DiscussionThreadEdges) CommentsOrErr() ([]*DiscussionComment, error) {
 func (e DiscussionThreadEdges) TargetFindingOrErr() (*InvestigationFinding, error) {
 	if e.TargetFinding != nil {
 		return e.TargetFinding, nil
-	} else if e.loadedTypes[5] {
+	} else if e.loadedTypes[6] {
 		return nil, &NotFoundError{label: investigationfinding.Label}
 	}
 	return nil, &NotLoadedError{edge: "target_finding"}
@@ -159,7 +172,7 @@ func (e DiscussionThreadEdges) TargetFindingOrErr() (*InvestigationFinding, erro
 func (e DiscussionThreadEdges) TargetEntryOrErr() (*SystemAnalysisEntry, error) {
 	if e.TargetEntry != nil {
 		return e.TargetEntry, nil
-	} else if e.loadedTypes[6] {
+	} else if e.loadedTypes[7] {
 		return nil, &NotFoundError{label: systemanalysisentry.Label}
 	}
 	return nil, &NotLoadedError{edge: "target_entry"}
@@ -170,7 +183,7 @@ func (e DiscussionThreadEdges) TargetEntryOrErr() (*SystemAnalysisEntry, error) 
 func (e DiscussionThreadEdges) TargetNormalizedEventOrErr() (*NormalizedEvent, error) {
 	if e.TargetNormalizedEvent != nil {
 		return e.TargetNormalizedEvent, nil
-	} else if e.loadedTypes[7] {
+	} else if e.loadedTypes[8] {
 		return nil, &NotFoundError{label: normalizedevent.Label}
 	}
 	return nil, &NotLoadedError{edge: "target_normalized_event"}
@@ -181,7 +194,7 @@ func (e DiscussionThreadEdges) TargetNormalizedEventOrErr() (*NormalizedEvent, e
 func (e DiscussionThreadEdges) TargetKnowledgeEntityOrErr() (*KnowledgeEntity, error) {
 	if e.TargetKnowledgeEntity != nil {
 		return e.TargetKnowledgeEntity, nil
-	} else if e.loadedTypes[8] {
+	} else if e.loadedTypes[9] {
 		return nil, &NotFoundError{label: knowledgeentity.Label}
 	}
 	return nil, &NotLoadedError{edge: "target_knowledge_entity"}
@@ -192,7 +205,7 @@ func (e DiscussionThreadEdges) TargetKnowledgeEntityOrErr() (*KnowledgeEntity, e
 func (e DiscussionThreadEdges) TargetKnowledgeRelationshipOrErr() (*KnowledgeRelationship, error) {
 	if e.TargetKnowledgeRelationship != nil {
 		return e.TargetKnowledgeRelationship, nil
-	} else if e.loadedTypes[9] {
+	} else if e.loadedTypes[10] {
 		return nil, &NotFoundError{label: knowledgerelationship.Label}
 	}
 	return nil, &NotLoadedError{edge: "target_knowledge_relationship"}
@@ -366,6 +379,11 @@ func (_m *DiscussionThread) QueryRetrospective() *RetrospectiveQuery {
 // QueryUser queries the "user" edge of the DiscussionThread entity.
 func (_m *DiscussionThread) QueryUser() *UserQuery {
 	return NewDiscussionThreadClient(_m.config).QueryUser(_m)
+}
+
+// QueryResolvedBy queries the "resolved_by" edge of the DiscussionThread entity.
+func (_m *DiscussionThread) QueryResolvedBy() *UserQuery {
+	return NewDiscussionThreadClient(_m.config).QueryResolvedBy(_m)
 }
 
 // QueryComments queries the "comments" edge of the DiscussionThread entity.

@@ -18,14 +18,14 @@ const (
 	FieldID = "id"
 	// FieldTenantID holds the string denoting the tenant_id field in the database.
 	FieldTenantID = "tenant_id"
-	// FieldShiftID holds the string denoting the shift_id field in the database.
-	FieldShiftID = "shift_id"
 	// FieldCreatedAt holds the string denoting the created_at field in the database.
 	FieldCreatedAt = "created_at"
-	// FieldReminderSent holds the string denoting the reminder_sent field in the database.
-	FieldReminderSent = "reminder_sent"
 	// FieldUpdatedAt holds the string denoting the updated_at field in the database.
 	FieldUpdatedAt = "updated_at"
+	// FieldShiftID holds the string denoting the shift_id field in the database.
+	FieldShiftID = "shift_id"
+	// FieldReminderSent holds the string denoting the reminder_sent field in the database.
+	FieldReminderSent = "reminder_sent"
 	// FieldSentAt holds the string denoting the sent_at field in the database.
 	FieldSentAt = "sent_at"
 	// FieldContents holds the string denoting the contents field in the database.
@@ -63,10 +63,10 @@ const (
 var Columns = []string{
 	FieldID,
 	FieldTenantID,
-	FieldShiftID,
 	FieldCreatedAt,
-	FieldReminderSent,
 	FieldUpdatedAt,
+	FieldShiftID,
+	FieldReminderSent,
 	FieldSentAt,
 	FieldContents,
 }
@@ -95,10 +95,14 @@ func ValidColumn(column string) bool {
 var (
 	Hooks  [1]ent.Hook
 	Policy ent.Policy
-	// DefaultReminderSent holds the default value on creation for the "reminder_sent" field.
-	DefaultReminderSent bool
+	// DefaultCreatedAt holds the default value on creation for the "created_at" field.
+	DefaultCreatedAt func() time.Time
 	// DefaultUpdatedAt holds the default value on creation for the "updated_at" field.
 	DefaultUpdatedAt func() time.Time
+	// UpdateDefaultUpdatedAt holds the default value on update for the "updated_at" field.
+	UpdateDefaultUpdatedAt func() time.Time
+	// DefaultReminderSent holds the default value on creation for the "reminder_sent" field.
+	DefaultReminderSent bool
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
@@ -116,24 +120,24 @@ func ByTenantID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldTenantID, opts...).ToFunc()
 }
 
-// ByShiftID orders the results by the shift_id field.
-func ByShiftID(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldShiftID, opts...).ToFunc()
-}
-
 // ByCreatedAt orders the results by the created_at field.
 func ByCreatedAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldCreatedAt, opts...).ToFunc()
 }
 
-// ByReminderSent orders the results by the reminder_sent field.
-func ByReminderSent(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldReminderSent, opts...).ToFunc()
-}
-
 // ByUpdatedAt orders the results by the updated_at field.
 func ByUpdatedAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldUpdatedAt, opts...).ToFunc()
+}
+
+// ByShiftID orders the results by the shift_id field.
+func ByShiftID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldShiftID, opts...).ToFunc()
+}
+
+// ByReminderSent orders the results by the reminder_sent field.
+func ByReminderSent(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldReminderSent, opts...).ToFunc()
 }
 
 // BySentAt orders the results by the sent_at field.

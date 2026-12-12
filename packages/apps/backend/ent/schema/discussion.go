@@ -1,0 +1,174 @@
+package schema
+
+import (
+	"entgo.io/ent"
+	"entgo.io/ent/dialect/entsql"
+	entschema "entgo.io/ent/schema"
+	"entgo.io/ent/schema/edge"
+	"entgo.io/ent/schema/field"
+	"entgo.io/ent/schema/index"
+	"github.com/google/uuid"
+)
+
+type DiscussionThread struct {
+	ent.Schema
+}
+
+func (DiscussionThread) Mixin() []ent.Mixin {
+	return []ent.Mixin{
+		IDMixin{},
+		BaseMixin{},
+		TenantMixin{},
+		TimestampsMixin{},
+	}
+}
+
+func (DiscussionThread) Fields() []ent.Field {
+	return []ent.Field{
+		field.UUID("analysis_id", uuid.UUID{}).
+			Optional().
+			Nillable(),
+		field.UUID("retrospective_id", uuid.UUID{}).
+			Optional().
+			Nillable(),
+		field.UUID("user_id", uuid.UUID{}),
+		field.UUID("target_finding_id", uuid.UUID{}).
+			Optional().
+			Nillable(),
+		field.UUID("target_entry_id", uuid.UUID{}).
+			Optional().
+			Nillable(),
+		field.UUID("target_knowledge_entity_id", uuid.UUID{}).
+			Optional().
+			Nillable(),
+		field.UUID("target_knowledge_relationship_id", uuid.UUID{}).
+			Optional().
+			Nillable(),
+		field.UUID("target_normalized_event_id", uuid.UUID{}).
+			Optional().
+			Nillable(),
+		// Readers treat resolved_at as authoritative when it disagrees with resolution_state.
+		field.Enum("resolution_state").
+			Values("open", "resolved").
+			Optional().
+			Nillable(),
+		field.UUID("resolved_by_id", uuid.UUID{}).
+			Optional().
+			Nillable(),
+		field.Time("resolved_at").
+			Optional().
+			Nillable(),
+		field.Text("resolution_note").
+			Optional().
+			Nillable(),
+	}
+}
+
+func (DiscussionThread) Annotations() []entschema.Annotation {
+	return []entschema.Annotation{
+		entsql.Annotation{
+			Checks: map[string]string{
+				"discussion_thread_exactly_one_owner": "(analysis_id IS NOT NULL AND retrospective_id IS NULL) OR (analysis_id IS NULL AND retrospective_id IS NOT NULL)",
+				"discussion_thread_at_most_one_target": "num_nonnulls(target_finding_id, target_entry_id, target_knowledge_entity_id, " +
+					"target_knowledge_relationship_id, target_normalized_event_id) <= 1",
+				"discussion_thread_resolved_by_matches_resolved_at":     "(resolved_at IS NULL) = (resolved_by_id IS NULL)",
+				"discussion_thread_resolution_note_requires_resolution": "resolution_note IS NULL OR resolved_at IS NOT NULL",
+			},
+		},
+	}
+}
+
+func (DiscussionThread) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.To("analysis", SystemAnalysis.Type).
+			Field("analysis_id").
+			Unique(),
+		edge.To("retrospective", Retrospective.Type).
+			Field("retrospective_id").
+			Unique(),
+		edge.To("user", User.Type).
+			Field("user_id").
+			Unique().
+			Required(),
+		// No action keeps the resolver from being cleared apart from resolved_at.
+		edge.To("resolved_by", User.Type).
+			Field("resolved_by_id").
+			Unique().
+			Annotations(entsql.OnDelete(entsql.NoAction)),
+		edge.From("comments", DiscussionComment.Type).Ref("thread"),
+		// A thread keeps its owner and comments when an analysis entry, finding or event it targets is deleted.
+		edge.To("target_finding", InvestigationFinding.Type).
+			Field("target_finding_id").
+			Unique().
+			Annotations(entsql.OnDelete(entsql.SetNull)),
+		edge.To("target_entry", SystemAnalysisEntry.Type).
+			Field("target_entry_id").
+			Unique().
+			Annotations(entsql.OnDelete(entsql.SetNull)),
+		edge.To("target_normalized_event", NormalizedEvent.Type).
+			Field("target_normalized_event_id").
+			Unique().
+			Annotations(entsql.OnDelete(entsql.SetNull)),
+		// A knowledge merge re-points these before it leaves the merged entity or folded relationship as a redirect.
+		edge.To("target_knowledge_entity", KnowledgeEntity.Type).
+			Field("target_knowledge_entity_id").
+			Unique().
+			Annotations(entsql.OnDelete(entsql.NoAction)),
+		edge.To("target_knowledge_relationship", KnowledgeRelationship.Type).
+			Field("target_knowledge_relationship_id").
+			Unique().
+			Annotations(entsql.OnDelete(entsql.NoAction)),
+	}
+}
+
+func (DiscussionThread) Indexes() []ent.Index {
+	return []ent.Index{
+		index.Fields("tenant_id", "target_finding_id"),
+		index.Fields("tenant_id", "target_entry_id"),
+		index.Fields("tenant_id", "target_knowledge_entity_id"),
+		index.Fields("tenant_id", "target_knowledge_relationship_id"),
+		index.Fields("tenant_id", "target_normalized_event_id"),
+	}
+}
+
+type DiscussionComment struct {
+	ent.Schema
+}
+
+func (DiscussionComment) Mixin() []ent.Mixin {
+	return []ent.Mixin{
+		IDMixin{},
+		BaseMixin{},
+		TenantMixin{},
+		TimestampsMixin{},
+	}
+}
+
+func (DiscussionComment) Fields() []ent.Field {
+	return []ent.Field{
+		field.UUID("thread_id", uuid.UUID{}),
+		field.UUID("parent_id", uuid.UUID{}).
+			Optional().
+			Nillable(),
+		field.UUID("user_id", uuid.UUID{}),
+		field.Text("content"),
+	}
+}
+
+func (DiscussionComment) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.To("thread", DiscussionThread.Type).
+			Field("thread_id").
+			Unique().
+			Required(),
+		edge.To("parent", DiscussionComment.Type).
+			Field("parent_id").
+			Unique(),
+		edge.To("user", User.Type).
+			Field("user_id").
+			Unique().
+			Required(),
+		edge.From("replies", DiscussionComment.Type).Ref("parent"),
+		edge.From("reviews", Review.Type).Ref("comment"),
+	}
+}

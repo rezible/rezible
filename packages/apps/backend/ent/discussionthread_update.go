@@ -309,6 +309,11 @@ func (_u *DiscussionThreadUpdate) SetUser(v *User) *DiscussionThreadUpdate {
 	return _u.SetUserID(v.ID)
 }
 
+// SetResolvedBy sets the "resolved_by" edge to the User entity.
+func (_u *DiscussionThreadUpdate) SetResolvedBy(v *User) *DiscussionThreadUpdate {
+	return _u.SetResolvedByID(v.ID)
+}
+
 // AddCommentIDs adds the "comments" edge to the DiscussionComment entity by IDs.
 func (_u *DiscussionThreadUpdate) AddCommentIDs(ids ...uuid.UUID) *DiscussionThreadUpdate {
 	_u.mutation.AddCommentIDs(ids...)
@@ -369,6 +374,12 @@ func (_u *DiscussionThreadUpdate) ClearRetrospective() *DiscussionThreadUpdate {
 // ClearUser clears the "user" edge to the User entity.
 func (_u *DiscussionThreadUpdate) ClearUser() *DiscussionThreadUpdate {
 	_u.mutation.ClearUser()
+	return _u
+}
+
+// ClearResolvedBy clears the "resolved_by" edge to the User entity.
+func (_u *DiscussionThreadUpdate) ClearResolvedBy() *DiscussionThreadUpdate {
+	_u.mutation.ClearResolvedBy()
 	return _u
 }
 
@@ -511,12 +522,6 @@ func (_u *DiscussionThreadUpdate) sqlSave(ctx context.Context) (_node int, err e
 	if _u.mutation.ResolutionStateCleared() {
 		_spec.ClearField(discussionthread.FieldResolutionState, field.TypeEnum)
 	}
-	if value, ok := _u.mutation.ResolvedByID(); ok {
-		_spec.SetField(discussionthread.FieldResolvedByID, field.TypeUUID, value)
-	}
-	if _u.mutation.ResolvedByIDCleared() {
-		_spec.ClearField(discussionthread.FieldResolvedByID, field.TypeUUID)
-	}
 	if value, ok := _u.mutation.ResolvedAt(); ok {
 		_spec.SetField(discussionthread.FieldResolvedAt, field.TypeTime, value)
 	}
@@ -611,6 +616,37 @@ func (_u *DiscussionThreadUpdate) sqlSave(ctx context.Context) (_node int, err e
 			Inverse: false,
 			Table:   discussionthread.UserTable,
 			Columns: []string{discussionthread.UserColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(user.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.DiscussionThread
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.ResolvedByCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   discussionthread.ResolvedByTable,
+			Columns: []string{discussionthread.ResolvedByColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(user.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.DiscussionThread
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ResolvedByIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   discussionthread.ResolvedByTable,
+			Columns: []string{discussionthread.ResolvedByColumn},
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(user.FieldID, field.TypeUUID),
@@ -1118,6 +1154,11 @@ func (_u *DiscussionThreadUpdateOne) SetUser(v *User) *DiscussionThreadUpdateOne
 	return _u.SetUserID(v.ID)
 }
 
+// SetResolvedBy sets the "resolved_by" edge to the User entity.
+func (_u *DiscussionThreadUpdateOne) SetResolvedBy(v *User) *DiscussionThreadUpdateOne {
+	return _u.SetResolvedByID(v.ID)
+}
+
 // AddCommentIDs adds the "comments" edge to the DiscussionComment entity by IDs.
 func (_u *DiscussionThreadUpdateOne) AddCommentIDs(ids ...uuid.UUID) *DiscussionThreadUpdateOne {
 	_u.mutation.AddCommentIDs(ids...)
@@ -1178,6 +1219,12 @@ func (_u *DiscussionThreadUpdateOne) ClearRetrospective() *DiscussionThreadUpdat
 // ClearUser clears the "user" edge to the User entity.
 func (_u *DiscussionThreadUpdateOne) ClearUser() *DiscussionThreadUpdateOne {
 	_u.mutation.ClearUser()
+	return _u
+}
+
+// ClearResolvedBy clears the "resolved_by" edge to the User entity.
+func (_u *DiscussionThreadUpdateOne) ClearResolvedBy() *DiscussionThreadUpdateOne {
+	_u.mutation.ClearResolvedBy()
 	return _u
 }
 
@@ -1350,12 +1397,6 @@ func (_u *DiscussionThreadUpdateOne) sqlSave(ctx context.Context) (_node *Discus
 	if _u.mutation.ResolutionStateCleared() {
 		_spec.ClearField(discussionthread.FieldResolutionState, field.TypeEnum)
 	}
-	if value, ok := _u.mutation.ResolvedByID(); ok {
-		_spec.SetField(discussionthread.FieldResolvedByID, field.TypeUUID, value)
-	}
-	if _u.mutation.ResolvedByIDCleared() {
-		_spec.ClearField(discussionthread.FieldResolvedByID, field.TypeUUID)
-	}
 	if value, ok := _u.mutation.ResolvedAt(); ok {
 		_spec.SetField(discussionthread.FieldResolvedAt, field.TypeTime, value)
 	}
@@ -1450,6 +1491,37 @@ func (_u *DiscussionThreadUpdateOne) sqlSave(ctx context.Context) (_node *Discus
 			Inverse: false,
 			Table:   discussionthread.UserTable,
 			Columns: []string{discussionthread.UserColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(user.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.DiscussionThread
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.ResolvedByCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   discussionthread.ResolvedByTable,
+			Columns: []string{discussionthread.ResolvedByColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(user.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.DiscussionThread
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ResolvedByIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   discussionthread.ResolvedByTable,
+			Columns: []string{discussionthread.ResolvedByColumn},
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(user.FieldID, field.TypeUUID),

@@ -139,6 +139,9 @@ func (_u *InvestigationUserInputUpdate) check() error {
 	if _u.mutation.InvestigationCleared() && len(_u.mutation.InvestigationIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "InvestigationUserInput.investigation"`)
 	}
+	if _u.mutation.UserCleared() && len(_u.mutation.UserIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "InvestigationUserInput.user"`)
+	}
 	return nil
 }
 
@@ -382,6 +385,9 @@ func (_u *InvestigationUserInputUpdateOne) check() error {
 	}
 	if _u.mutation.InvestigationCleared() && len(_u.mutation.InvestigationIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "InvestigationUserInput.investigation"`)
+	}
+	if _u.mutation.UserCleared() && len(_u.mutation.UserIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "InvestigationUserInput.user"`)
 	}
 	return nil
 }

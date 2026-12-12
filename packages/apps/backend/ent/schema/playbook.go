@@ -7,7 +7,6 @@ import (
 	"entgo.io/ent/schema/field"
 )
 
-// Playbook holds the schema definition for the Playbook entity.
 type Playbook struct {
 	ent.Schema
 }
@@ -20,7 +19,6 @@ func (Playbook) Mixin() []ent.Mixin {
 	}
 }
 
-// Fields of the Playbook.
 func (Playbook) Fields() []ent.Field {
 	return []ent.Field{
 		field.String("title"),
@@ -28,7 +26,6 @@ func (Playbook) Fields() []ent.Field {
 	}
 }
 
-// Edges of the Playbook.
 func (Playbook) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("alert_definitions", AlertDefinition.Type),

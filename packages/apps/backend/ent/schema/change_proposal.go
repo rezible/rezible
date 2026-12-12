@@ -83,13 +83,13 @@ func (ChangeProposal) Edges() []ent.Edge {
 		// A proposal records its latest event, so it goes with it.
 		edge.To("latest_event", NormalizedEvent.Type).
 			Field("latest_event_id").
-			Required().
 			Unique().
+			Required().
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 		edge.To("repo_entity", KnowledgeEntity.Type).
 			Field("repo_entity_id").
-			Required().
 			Unique().
+			Required().
 			Annotations(entsql.OnDelete(entsql.NoAction)),
 		edge.From("revisions", ChangeProposalRevision.Type).
 			Ref("change_proposal"),
@@ -144,14 +144,14 @@ func (ChangeProposalRevision) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("change_proposal", ChangeProposal.Type).
 			Field("change_proposal_id").
-			Required().
 			Unique().
+			Required().
 			Immutable().
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 		edge.To("repository_evidence", KnowledgeEvidence.Type).
 			Field("repository_evidence_id").
-			Required().
 			Unique().
+			Required().
 			Immutable().
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 	}
@@ -192,14 +192,14 @@ func (ChangeLink) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("change_point", ChangePoint.Type).
 			Field("change_point_id").
-			Required().
 			Unique().
+			Required().
 			Immutable().
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 		edge.To("change_proposal", ChangeProposal.Type).
 			Field("change_proposal_id").
-			Required().
 			Unique().
+			Required().
 			Immutable().
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 	}

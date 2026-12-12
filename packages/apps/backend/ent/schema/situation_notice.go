@@ -50,7 +50,9 @@ func (SituationNotice) Fields() []ent.Field {
 		field.String("error").
 			Optional().
 			Comment("Why the last delivery failed, or why the notice was skipped"),
-		field.Time("last_attempt_at").Optional().Nillable(),
+		field.Time("last_attempt_at").
+			Optional().
+			Nillable(),
 	}
 }
 
@@ -59,13 +61,13 @@ func (SituationNotice) Edges() []ent.Edge {
 		edge.From("situation", Situation.Type).
 			Ref("notices").
 			Field("situation_id").
-			Required().
 			Unique().
+			Required().
 			Immutable(),
 		edge.To("integration", Integration.Type).
 			Field("integration_id").
-			Required().
 			Unique().
+			Required().
 			Immutable().
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 	}
