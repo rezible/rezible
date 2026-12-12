@@ -5092,6 +5092,8 @@ components:
           type: string
         primaryVideoConference:
           $ref: "#/components/schemas/VideoConference"
+        ref:
+          $ref: "#/components/schemas/ProviderResourceRef"
         reference:
           type: string
         resolvedAt:

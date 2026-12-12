@@ -25,19 +25,20 @@ type incidentMilestoneLifecycle struct {
 }
 
 // lockIncidentMilestones locks the incident row, so milestone writes to one incident are checked in turn, and
-// returns its milestones.
-func (l *incidentMilestoneLifecycle) lockIncidentMilestones(ctx context.Context, tx *ent.Client, incidentID uuid.UUID) (ent.IncidentMilestones, error) {
+// returns the locked incident with its milestones.
+func (l *incidentMilestoneLifecycle) lockIncidentMilestones(ctx context.Context, tx *ent.Client, incidentID uuid.UUID) (*ent.Incident, ent.IncidentMilestones, error) {
 	lockIncident := tx.Incident.Query().
 		Where(incident.ID(incidentID)).
 		ForUpdate()
-	if _, lockErr := lockIncident.Only(ctx); lockErr != nil {
-		return nil, fmt.Errorf("lock incident: %w", lockErr)
+	inc, lockErr := lockIncident.Only(ctx)
+	if lockErr != nil {
+		return nil, nil, fmt.Errorf("lock incident: %w", lockErr)
 	}
 	milestones, queryErr := tx.IncidentMilestone.Query().Where(im.IncidentID(incidentID)).All(ctx)
 	if queryErr != nil {
-		return nil, fmt.Errorf("query incident milestones: %w", queryErr)
+		return nil, nil, fmt.Errorf("query incident milestones: %w", queryErr)
 	}
-	return milestones, nil
+	return inc, milestones, nil
 }
 
 // addMilestone checks and writes the milestone at its timestamp, then applies the change's effects. before are
@@ -70,6 +71,14 @@ func (l *incidentMilestoneLifecycle) addMilestone(ctx context.Context, tx *ent.C
 		return nil, afterErr
 	}
 	return created, nil
+}
+
+// reopens reports whether adding the milestone would take a resolved incident back to unresolved.
+func (l *incidentMilestoneLifecycle) reopens(before ent.IncidentMilestones, params rez.AddIncidentMilestoneParams) bool {
+	stateBefore, _ := l.responseState(before)
+	added := &ent.IncidentMilestone{Kind: params.Kind, Timestamp: params.Timestamp}
+	stateAfter, _ := l.responseState(append(ent.IncidentMilestones{added}, before...))
+	return stateBefore == incident.ResponseStateResolved && stateAfter != incident.ResponseStateResolved
 }
 
 // checkMilestoneChange keeps recorded resolutions where they are, and keeps a resolution after the impacts and

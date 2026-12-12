@@ -18,6 +18,8 @@ import { useIncidentCreateDialog } from "$features/incidents/components/create-i
 class IncidentsListViewController {
 	private incidentDialog = useIncidentCreateDialog();
 	private declareRequested = $derived(page.url.searchParams.get("declare") === "incident");
+	/** Incidents can be declared only while incident management is on. */
+	canDeclare = $derived(this.incidentDialog.enabled);
 
 	constructor() {
 		onMount(() => {

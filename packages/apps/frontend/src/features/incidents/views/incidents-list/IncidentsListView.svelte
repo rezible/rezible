@@ -55,7 +55,7 @@
 							</Button>
 						{/snippet}
 					</EmptyState>
-				{:else}
+				{:else if controller.canDeclare}
 					<EmptyState
 						message="No incidents yet."
 						detail="Declare one from this page, or connect a chat integration to declare them from chat."
@@ -64,6 +64,8 @@
 							<IntegrationsLink />
 						{/snippet}
 					</EmptyState>
+				{:else}
+					<EmptyState message="No incidents have been recorded yet." />
 				{/if}
 			{/snippet}
 			{#snippet view(incidents)}

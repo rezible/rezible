@@ -58,8 +58,8 @@ func (Incident) Fields() []ent.Field {
 		field.Time("provider_observed_at").
 			Optional().
 			Nillable(),
-		// Set on an incident declared in Rezible, which always keeps a linked situation. An observed incident has
-		// none and may have no situation.
+		// The user who declared the incident in Rezible, for attribution, channel invites and the default
+		// retrospective owner. The provider reference, not the declarer, tells an observed incident apart.
 		field.UUID("declared_by_id", uuid.UUID{}).
 			Optional().
 			Nillable(),

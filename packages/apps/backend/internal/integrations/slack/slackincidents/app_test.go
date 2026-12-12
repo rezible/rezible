@@ -23,7 +23,9 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/incident"
+	im "github.com/rezible/rezible/ent/incidentmilestone"
 	"github.com/rezible/rezible/ent/predicate"
+	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/execution"
 	"github.com/rezible/rezible/pkg/frontend"
 	"github.com/rezible/rezible/test"
@@ -58,6 +60,8 @@ type fakeSlack struct {
 	updates   []url.Values
 	pinned    []string
 	messages  int
+	// views are the modals opened or pushed.
+	views []string
 }
 
 func (f *fakeSlack) serve(w http.ResponseWriter, r *http.Request) {
@@ -113,6 +117,9 @@ func (f *fakeSlack) serve(w http.ResponseWriter, r *http.Request) {
 		response["members"] = []string{}
 	case "conversations.invite":
 		response["channel"] = map[string]any{"id": r.PostForm.Get("channel")}
+	case "views.open", "views.push":
+		f.views = append(f.views, r.PostForm.Get("view"))
+		response["view"] = map[string]any{"id": "V1"}
 	default:
 		response = map[string]any{"ok": false, "error": "unknown_method " + r.URL.Path}
 	}
@@ -247,7 +254,6 @@ func (s *AppSuite) TestIncidentEventCreatesChannelAndPinsDetails() {
 			return nil
 		})
 	orgs := mocks.NewMockOrganizationService(s.T())
-	orgs.EXPECT().IsIncidentManagementEnabled(mock.Anything).Return(true, nil)
 	var inserted []river.JobArgs
 	jobs := mocks.NewMockJobService(s.T())
 	jobs.EXPECT().
@@ -335,9 +341,7 @@ func (s *AppSuite) newChannelJob() *channelJob {
 			return nil
 		}).
 		Maybe()
-	orgs := mocks.NewMockOrganizationService(s.T())
-	orgs.EXPECT().IsIncidentManagementEnabled(mock.Anything).Return(true, nil)
-	job.app, job.fake = s.newApp(db, nil, orgs, incidents, nil)
+	job.app, job.fake = s.newApp(db, nil, mocks.NewMockOrganizationService(s.T()), incidents, nil)
 	return job
 }
 
@@ -400,4 +404,235 @@ func (s *AppSuite) TestNewChannelGetsFreshDetails() {
 	s.Len(job.fake.postsTo("C0RESP"), 1, "the details message is posted in the new channel")
 	s.NotEqual("1600000000.000001", job.inc.ChatDetailsMessageID, "the earlier channel's message is not kept")
 	s.Len(job.fake.postsTo(testInstallChannel), 1, "the incident is announced")
+}
+
+// incidentCommands is an app answering /incident and the pinned message's buttons, as a known Slack user, with
+// both Slack apps installed. Commands run in the incident's channel, C0INC, unless the incident is nil.
+type incidentCommands struct {
+	s            *AppSuite
+	ctx          context.Context
+	app          *App
+	fake         *fakeSlack
+	installation *ent.Integration
+	inc          *ent.Incident
+	incidents    *mocks.MockIncidentDetailsService
+	management   *mocks.MockIncidentManagementService
+}
+
+func (s *AppSuite) newIncidentCommands(inc *ent.Incident, enabled bool) *incidentCommands {
+	ctx, db := s.SetupTestDatabase()
+	client := db.Client(ctx)
+	for _, name := range []string{integrationName, agentIntegrationName} {
+		createInstallation := client.Integration.Create().
+			SetProvider("slack").
+			SetName(name).
+			SetDisplayName("Rezible").
+			SetProviderInstallationRef("team:T1").
+			SetInstallationConfig(json.RawMessage(testInstallationConfig))
+		s.Require().NoError(createInstallation.Exec(ctx))
+	}
+	installation := client.Integration.Query().FirstX(ctx)
+	tenantID, _ := execution.GetContext(ctx).TenantID()
+	userCtx := execution.NewUserContext(ctx, &ent.UserAuthSession{TenantID: tenantID, UserID: uuid.New()})
+
+	incidents := mocks.NewMockIncidentDetailsService(s.T())
+	incidents.EXPECT().
+		GetIncident(mock.Anything, mock.Anything).
+		RunAndReturn(func(context.Context, predicate.Incident) (*ent.Incident, error) {
+			if inc == nil {
+				return nil, &ent.NotFoundError{}
+			}
+			current := *inc
+			return &current, nil
+		}).
+		Maybe()
+	incidents.EXPECT().GetIncidentMetadata(mock.Anything).Return(&rez.IncidentMetadata{}, nil).Maybe()
+	orgs := mocks.NewMockOrganizationService(s.T())
+	orgs.EXPECT().IsIncidentManagementEnabled(mock.Anything).Return(enabled, nil).Maybe()
+	management := mocks.NewMockIncidentManagementService(s.T())
+	app, fake := s.newApp(db, nil, orgs, incidents, management)
+	commands := &incidentCommands{
+		s:            s,
+		ctx:          userCtx,
+		app:          app,
+		fake:         fake,
+		installation: installation,
+		inc:          inc,
+		incidents:    incidents,
+		management:   management,
+	}
+	return commands
+}
+
+// command runs /incident with the text and returns its reply, or the public text of its error.
+func (c *incidentCommands) command(text string) string {
+	cmd := &slack.SlashCommand{Command: "/incident", Text: text, ChannelID: "C0INC", TriggerID: "T0TRIGGER"}
+	blocks, commandErr := c.app.handleIncidentCommand(c.ctx, c.installation, cmd)
+	if commandErr != nil {
+		c.s.Require().NotEqual(errs.CodeInternal, errs.CodeOf(commandErr), commandErr)
+		return errs.PublicMessage(commandErr)
+	}
+	if blocks == nil {
+		return ""
+	}
+	encoded, encodeErr := json.Marshal(blocks)
+	c.s.Require().NoError(encodeErr)
+	return string(encoded)
+}
+
+// button clicks the pinned message's button and returns the public text of its error.
+func (c *incidentCommands) button(actionID string) string {
+	ic := &slack.InteractionCallback{TriggerID: "T0TRIGGER"}
+	action := &slack.BlockAction{ActionID: actionID, Value: c.inc.ID.String()}
+	makeView := c.app.makeButtonDetailsModalView
+	if actionID == actionCallbackIdIncidentMilestoneModalButton {
+		makeView = c.app.makeButtonMilestoneModalView
+	}
+	clickErr := c.app.openIncidentModalFromButton(c.ctx, c.installation, ic, action, makeView)
+	if clickErr != nil {
+		c.s.Require().NotEqual(errs.CodeInternal, errs.CodeOf(clickErr), clickErr)
+		return errs.PublicMessage(clickErr)
+	}
+	return ""
+}
+
+// submit saves a modal opened before, with the metadata and inputs, and returns the public text of its error,
+// which Slack shows on the modal.
+func (c *incidentCommands) submit(callbackID string, metadata string, values map[string]map[string]slack.BlockAction) string {
+	submission := &slack.InteractionCallback{
+		Type: slack.InteractionTypeViewSubmission,
+		User: slack.User{ID: "U1"},
+		View: slack.View{CallbackID: callbackID, PrivateMetadata: metadata, State: &slack.ViewState{Values: values}},
+	}
+	_, submitErr := c.app.handleViewSubmissionInteraction(c.ctx, c.installation, submission)
+	if submitErr != nil {
+		c.s.Require().NotEqual(errs.CodeInternal, errs.CodeOf(submitErr), submitErr)
+		return errs.PublicMessage(submitErr)
+	}
+	return ""
+}
+
+// submitDetails saves the details modal for the incident, or declares one when the ID is nil.
+func (c *incidentCommands) submitDetails(incidentID uuid.UUID) string {
+	metadata := `{"cid": "C0CMD"}`
+	if incidentID != uuid.Nil {
+		metadata = fmt.Sprintf(`{"iid": %q}`, incidentID)
+	}
+	return c.submit(viewCallbackIdIncidentDetailsModal, metadata, map[string]map[string]slack.BlockAction{
+		incidentModalTitleIds.Block:   {incidentModalTitleIds.Input: {Value: "Checkout outage, all regions"}},
+		incidentModalSummaryIds.Block: {incidentModalSummaryIds.Input: {Value: ""}},
+	})
+}
+
+// submitStatus records the status modal's milestone for the incident.
+func (c *incidentCommands) submitStatus(incidentID uuid.UUID, kind im.Kind) string {
+	return c.submit(viewCallbackIdIncidentMilestoneModal, fmt.Sprintf(`{"iid": %q}`, incidentID), map[string]map[string]slack.BlockAction{
+		incidentMilestoneModalKindIds.Block: {incidentMilestoneModalKindIds.Input: {SelectedOption: slack.OptionBlockObject{Value: kind.String()}}},
+	})
+}
+
+func (s *AppSuite) TestAnExternalIncidentTakesNoResponseChangesFromSlack() {
+	external := &ent.Incident{
+		ID:                  uuid.New(),
+		Number:              3,
+		Title:               "Search outage",
+		ResponseState:       incident.ResponseStateStarted,
+		Provider:            new("provider-a"),
+		ProviderNamespace:   new("incidents"),
+		ProviderResourceRef: new("incident-1"),
+		ChatChannelID:       "C0INC",
+	}
+	c := s.newIncidentCommands(external, true)
+	rejected := errs.PublicMessage(errExternalIncident)
+
+	for _, text := range []string{"", "update", "status"} {
+		s.Equal(rejected, c.command(text), "/incident %q", text)
+	}
+	s.Equal(rejected, c.button(actionCallbackIdIncidentDetailsModalButton))
+	s.Equal(rejected, c.button(actionCallbackIdIncidentMilestoneModalButton))
+	s.Empty(c.fake.views, "no modal opens")
+
+	channel, loadErr := c.app.loadIncidentChannel(c.ctx, external.ID)
+	s.Require().NoError(loadErr)
+	s.Nil(channel, "its channel is not synced")
+
+	// A modal opened before the incident was known to be external is refused by the services on submit, and the
+	// refusal is shown on the modal.
+	c.incidents.EXPECT().UpdateIncident(mock.Anything, external.ID, mock.Anything).Return(nil, errExternalIncident).Once()
+	s.Equal(rejected, c.submitDetails(external.ID), "a stale details modal")
+	c.management.EXPECT().
+		AddMilestone(mock.Anything, mock.MatchedBy(func(params rez.AddIncidentMilestoneParams) bool {
+			return params.IncidentID == external.ID && params.Kind == im.KindMitigation
+		})).
+		Return(nil, errExternalIncident).
+		Once()
+	s.Equal(rejected, c.submitStatus(external.ID, im.KindMitigation), "a stale status modal")
+}
+
+func (s *AppSuite) TestIncidentManagementOffStopsOnlyDeclaringFromSlack() {
+	helpText := strings.SplitN(new(App).helpText(), "\n", 2)[0]
+	managed := func(state incident.ResponseState, channelID string) *ent.Incident {
+		return &ent.Incident{ID: uuid.New(), Number: 4, Title: "Checkout outage", ResponseState: state, ChatChannelID: channelID}
+	}
+
+	s.Run("outside an incident channel only help answers", func() {
+		c := s.newIncidentCommands(nil, false)
+		s.Contains(c.command(""), textIncidentManagementOff)
+		s.Contains(c.command("new"), textIncidentManagementOff)
+		s.Contains(c.command("help"), helpText)
+		s.Empty(c.fake.views)
+	})
+
+	s.Run("an open incident's channel keeps working", func() {
+		c := s.newIncidentCommands(managed(incident.ResponseStateStarted, "C0INC"), false)
+		for _, text := range []string{"", "update", "status"} {
+			s.Empty(c.command(text), "/incident %q", text)
+		}
+		s.Empty(c.button(actionCallbackIdIncidentDetailsModalButton))
+		s.Empty(c.button(actionCallbackIdIncidentMilestoneModalButton))
+		s.Len(c.fake.views, 5, "every command and button opens its modal")
+		channel, loadErr := c.app.loadIncidentChannel(c.ctx, c.inc.ID)
+		s.Require().NoError(loadErr)
+		s.NotNil(channel, "its channel keeps syncing")
+	})
+
+	s.Run("a resolved incident's details can still be updated", func() {
+		c := s.newIncidentCommands(managed(incident.ResponseStateResolved, "C0INC"), false)
+		s.Empty(c.command(""))
+		s.Empty(c.command("update"))
+		s.Empty(c.button(actionCallbackIdIncidentDetailsModalButton))
+		s.Len(c.fake.views, 3)
+		resolved := errs.PublicMessage(errIncidentResolved)
+		s.Contains(c.command("status"), resolved, "its status can't change, so it can't reopen")
+		s.Equal(resolved, c.button(actionCallbackIdIncidentMilestoneModalButton))
+
+		c.incidents.EXPECT().UpdateIncident(mock.Anything, c.inc.ID, mock.Anything).Return(c.inc, nil).Once()
+		s.Empty(c.submitDetails(c.inc.ID), "the update is saved")
+
+		channel, loadErr := c.app.loadIncidentChannel(c.ctx, c.inc.ID)
+		s.Require().NoError(loadErr)
+		s.NotNil(channel, "its channel keeps syncing")
+	})
+
+	s.Run("stale modals can't declare or reopen", func() {
+		c := s.newIncidentCommands(managed(incident.ResponseStateResolved, "C0INC"), false)
+		off := errs.New(errs.CodeConflict, "Incident management is off for this organization.")
+		c.management.EXPECT().Declare(mock.Anything, mock.Anything).Return(nil, off).Once()
+		s.Equal(errs.PublicMessage(off), c.submitDetails(uuid.Nil), "a declare modal opened before it was turned off")
+		c.management.EXPECT().
+			AddMilestone(mock.Anything, mock.MatchedBy(func(params rez.AddIncidentMilestoneParams) bool {
+				return params.IncidentID == c.inc.ID && params.Kind == im.KindImpact
+			})).
+			Return(nil, off).
+			Once()
+		s.Equal(errs.PublicMessage(off), c.submitStatus(c.inc.ID, im.KindImpact), "a status modal opened before it resolved")
+		s.Empty(c.fake.postsTo("C0CMD"), "nothing is confirmed")
+	})
+
+	s.Run("a resolved incident without a channel gets none", func() {
+		c := s.newIncidentCommands(managed(incident.ResponseStateResolved, ""), false)
+		channel, loadErr := c.app.loadIncidentChannel(c.ctx, c.inc.ID)
+		s.Require().NoError(loadErr)
+		s.Nil(channel)
+	})
 }

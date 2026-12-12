@@ -52,6 +52,8 @@ export class IncidentSettingsController {
 	canEdit = $derived(this.session.isAdmin);
 	showEnableToggle = $derived(this.session.isAdmin);
 	incidentManagementEnabled = $derived(Boolean(this.session.orgPreferences?.enableIncidentManagement));
+	/** Incident metadata is configured only while incident management is on. Existing incidents still show it. */
+	showMetadata = $derived(this.incidentManagementEnabled);
 	showIntegrationsStayInstalled = $derived(
 		!this.incidentManagementEnabled && this.integrations.installedCapabilities.has("incident_management")
 	);

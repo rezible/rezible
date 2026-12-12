@@ -32,6 +32,12 @@ func (ims IncidentMilestones) GetLatest(kinds ...incidentmilestone.Kind) *Incide
 	return latest
 }
 
+// IsExternalResource reports whether the incident is observed from an external incident tool, rather than
+// managed in Rezible. Its provider reference columns are all set or all null.
+func (i *Incident) IsExternalResource() bool {
+	return i.Provider != nil
+}
+
 // Ref is the reference of what the observation observes. Each observation kind sets its own edge field.
 func (so *SituationObservation) Ref() schematypes.SituationObservationRef {
 	var ref schematypes.SituationObservationRef

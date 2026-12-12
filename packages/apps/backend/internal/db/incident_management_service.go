@@ -24,8 +24,9 @@ var (
 	errResolutionMoved       = errs.New(errs.CodeConflict, "A recorded resolution can't be moved.")
 )
 
-// IncidentManagementService runs incident response: declaring, milestones and roles. Every write checks that
-// incident management is on, inside its transaction.
+// IncidentManagementService runs incident response: declaring, milestones and roles. Declaring and reopening need
+// incident management on, checked inside their transaction, so incidents already managed in Rezible can still be
+// worked and corrected after it is turned off. Every write rejects incidents observed from an external tool.
 type IncidentManagementService struct {
 	db         rez.Database
 	msgs       rez.MessageQueue
@@ -65,6 +66,19 @@ func (s *IncidentManagementService) checkEnabled(ctx context.Context) error {
 	return nil
 }
 
+// lockIncidentManagement serializes the transaction with changes of the preference, which take the same lock, so
+// nothing the preference blocks happens after it is turned off.
+func (s *IncidentManagementService) lockIncidentManagement(ctx context.Context, tx *ent.Client) error {
+	orgID, orgErr := tx.Organization.Query().OnlyID(ctx)
+	if orgErr != nil {
+		return fmt.Errorf("query organization: %w", orgErr)
+	}
+	if lockErr := s.db.AcquireTxLocks(ctx, "incident_management", orgID.String()); lockErr != nil {
+		return fmt.Errorf("lock incident management: %w", lockErr)
+	}
+	return nil
+}
+
 // Declare declares the incident with its analysis and links its situations. Declared without one, the incident
 // gets a situation created for it from a report of the incident by the declarer, raised with its investigation
 // started, so every declared incident is investigated through a situation.
@@ -77,13 +91,8 @@ func (s *IncidentManagementService) Declare(ctx context.Context, params rez.Decl
 		return nil, fmt.Errorf("%w: an incident needs its declarer", errs.ErrInvalidInput)
 	}
 	id, txErr := ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (uuid.UUID, error) {
-		orgID, orgErr := tx.Organization.Query().OnlyID(ctx)
-		if orgErr != nil {
-			return uuid.Nil, fmt.Errorf("query organization: %w", orgErr)
-		}
-		// Turning the preference off takes the same lock, so no incident is declared after it is off.
-		if lockErr := s.db.AcquireTxLocks(ctx, "incident_management", orgID.String()); lockErr != nil {
-			return uuid.Nil, fmt.Errorf("lock incident management: %w", lockErr)
+		if lockErr := s.lockIncidentManagement(ctx, tx); lockErr != nil {
+			return uuid.Nil, lockErr
 		}
 		if enabledErr := s.checkEnabled(ctx); enabledErr != nil {
 			return uuid.Nil, enabledErr
@@ -143,6 +152,8 @@ func (s *IncidentManagementService) Declare(ctx context.Context, params rez.Decl
 	return s.details.GetIncident(ctx, incident.ID(id))
 }
 
+// AddMilestone records the milestone. Reopening a resolved incident, by an impact after its resolution, needs
+// incident management on; any other milestone of a managed incident can be recorded while it is off.
 func (s *IncidentManagementService) AddMilestone(ctx context.Context, params rez.AddIncidentMilestoneParams) (*ent.IncidentMilestone, error) {
 	if kindErr := im.KindValidator(params.Kind); kindErr != nil {
 		return nil, fmt.Errorf("%w: %w", errs.ErrInvalidInput, kindErr)
@@ -151,12 +162,24 @@ func (s *IncidentManagementService) AddMilestone(ctx context.Context, params rez
 		params.Timestamp = time.Now()
 	}
 	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*ent.IncidentMilestone, error) {
-		if enabledErr := s.checkEnabled(ctx); enabledErr != nil {
-			return nil, enabledErr
+		// Only an impact can reopen. Its preference lock is taken before the incident row lock, in the order
+		// Declare and preference changes use, so they can't deadlock.
+		if params.Kind == im.KindImpact {
+			if lockErr := s.lockIncidentManagement(ctx, tx); lockErr != nil {
+				return nil, lockErr
+			}
 		}
-		before, lockErr := s.milestones.lockIncidentMilestones(ctx, tx, params.IncidentID)
+		inc, before, lockErr := s.milestones.lockIncidentMilestones(ctx, tx, params.IncidentID)
 		if lockErr != nil {
 			return nil, lockErr
+		}
+		if inc.IsExternalResource() {
+			return nil, errExternalIncident
+		}
+		if s.milestones.reopens(before, params) {
+			if enabledErr := s.checkEnabled(ctx); enabledErr != nil {
+				return nil, enabledErr
+			}
 		}
 		return s.milestones.addMilestone(ctx, tx, before, params)
 	})
@@ -164,16 +187,16 @@ func (s *IncidentManagementService) AddMilestone(ctx context.Context, params rez
 
 func (s *IncidentManagementService) UpdateMilestone(ctx context.Context, id uuid.UUID, params rez.UpdateIncidentMilestoneParams) (*ent.IncidentMilestone, error) {
 	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*ent.IncidentMilestone, error) {
-		if enabledErr := s.checkEnabled(ctx); enabledErr != nil {
-			return nil, enabledErr
-		}
 		incidentID, queryErr := tx.IncidentMilestone.Query().Where(im.ID(id)).QueryIncident().OnlyID(ctx)
 		if queryErr != nil {
 			return nil, fmt.Errorf("query milestone incident: %w", queryErr)
 		}
-		before, lockErr := s.milestones.lockIncidentMilestones(ctx, tx, incidentID)
+		inc, before, lockErr := s.milestones.lockIncidentMilestones(ctx, tx, incidentID)
 		if lockErr != nil {
 			return nil, lockErr
+		}
+		if inc.IsExternalResource() {
+			return nil, errExternalIncident
 		}
 		after := make(ent.IncidentMilestones, len(before))
 		for i, milestone := range before {
@@ -202,15 +225,14 @@ func (s *IncidentManagementService) UpdateMilestone(ctx context.Context, id uuid
 	})
 }
 
+// RecordIncidentAction records an action taken in the incident's analysis. Like the investigation's other writes,
+// it is available on external incidents and while incident management is off.
 func (s *IncidentManagementService) RecordIncidentAction(ctx context.Context, incidentID uuid.UUID, params rez.RecordIncidentActionParams) (*ent.SystemAnalysisEntry, error) {
 	action, actionErr := newRecordedAction(ctx, params)
 	if actionErr != nil {
 		return nil, actionErr
 	}
 	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*ent.SystemAnalysisEntry, error) {
-		if enabledErr := s.checkEnabled(ctx); enabledErr != nil {
-			return nil, enabledErr
-		}
 		// The incident row lock makes a retry with the same reference wait for the first and return its entry.
 		lockIncident := tx.Incident.Query().
 			Where(incident.ID(incidentID)).
@@ -238,15 +260,16 @@ func (s *IncidentManagementService) RecordIncidentAction(ctx context.Context, in
 // assignment and publishes nothing.
 func (s *IncidentManagementService) SetRoleAssignment(ctx context.Context, incidentID uuid.UUID, roleID uuid.UUID, userID uuid.UUID) (*ent.IncidentRoleAssignment, error) {
 	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*ent.IncidentRoleAssignment, error) {
-		if enabledErr := s.checkEnabled(ctx); enabledErr != nil {
-			return nil, enabledErr
-		}
 		// The incident row lock keeps concurrent assignments within the role's limit.
 		lockIncident := tx.Incident.Query().
 			Where(incident.ID(incidentID)).
 			ForUpdate()
-		if _, lockErr := lockIncident.Only(ctx); lockErr != nil {
+		inc, lockErr := lockIncident.Only(ctx)
+		if lockErr != nil {
 			return nil, fmt.Errorf("lock incident: %w", lockErr)
+		}
+		if inc.IsExternalResource() {
+			return nil, errExternalIncident
 		}
 		role, roleErr := tx.IncidentRole.Get(ent.IncludeArchived(ctx), roleID)
 		if roleErr != nil {
@@ -306,12 +329,16 @@ func (s *IncidentManagementService) SetRoleAssignment(ctx context.Context, incid
 
 func (s *IncidentManagementService) RemoveRoleAssignment(ctx context.Context, assignmentID uuid.UUID) error {
 	return s.db.WithTx(ctx, func(ctx context.Context, tx *ent.Client) error {
-		if enabledErr := s.checkEnabled(ctx); enabledErr != nil {
-			return enabledErr
-		}
 		assignment, queryErr := tx.IncidentRoleAssignment.Get(ctx, assignmentID)
 		if queryErr != nil {
 			return fmt.Errorf("get role assignment: %w", queryErr)
+		}
+		inc, incidentErr := tx.Incident.Get(ctx, assignment.IncidentID)
+		if incidentErr != nil {
+			return fmt.Errorf("get incident: %w", incidentErr)
+		}
+		if inc.IsExternalResource() {
+			return errExternalIncident
 		}
 		if deleteErr := tx.IncidentRoleAssignment.DeleteOneID(assignmentID).Exec(ctx); deleteErr != nil {
 			return fmt.Errorf("delete role assignment: %w", deleteErr)

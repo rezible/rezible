@@ -41,8 +41,9 @@ type incidentChannel struct {
 }
 
 // loadIncidentChannel reads the incident and the installation as they are now. It returns nil when there is no
-// channel work to do: the incident was archived or has no declarer (it was observed, not run in Rezible),
-// incident management is off, or the app is not installed.
+// channel work to do: the incident was archived or is external (observed from another tool, not managed in
+// Rezible), the app is not installed, or a resolved incident has no channel while incident management is off. An
+// incident with a channel keeps syncing to it after incident management is turned off, so it winds down there.
 func (a *App) loadIncidentChannel(ctx context.Context, incidentID uuid.UUID) (*incidentChannel, error) {
 	inc, getErr := a.incidents.GetIncident(ctx, incident.ID(incidentID))
 	if getErr != nil {
@@ -58,15 +59,17 @@ func (a *App) loadIncidentChannel(ctx context.Context, incidentID uuid.UUID) (*i
 		}
 		return nil, nil
 	}
-	if inc.DeclaredByID == nil {
+	if inc.IsExternalResource() {
 		return nil, nil
 	}
-	enabled, enabledErr := a.orgs.IsIncidentManagementEnabled(ctx)
-	if enabledErr != nil {
-		return nil, fmt.Errorf("check incident management: %w", enabledErr)
-	}
-	if !enabled {
-		return nil, nil
+	if inc.ChatChannelID == "" && inc.ResponseState == incident.ResponseStateResolved {
+		enabled, enabledErr := a.orgs.IsIncidentManagementEnabled(ctx)
+		if enabledErr != nil {
+			return nil, fmt.Errorf("check incident management: %w", enabledErr)
+		}
+		if !enabled {
+			return nil, nil
+		}
 	}
 	client, clientErr := a.getEnabledIntegrationClient(ctx)
 	if clientErr != nil {

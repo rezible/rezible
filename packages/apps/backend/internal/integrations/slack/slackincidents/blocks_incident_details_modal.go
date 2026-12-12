@@ -28,15 +28,12 @@ type incidentDetailsModalViewMetadata struct {
 	IncidentId       uuid.UUID `json:"iid,omitempty"`
 }
 
-// makeIncidentDetailsModalView builds the modal that declares an incident, or updates the one in the metadata.
-func (a *App) makeIncidentDetailsModalView(ctx context.Context, meta *incidentDetailsModalViewMetadata) (*slack.ModalViewRequest, error) {
-	var curr *ent.Incident
-	if meta.IncidentId != uuid.Nil {
-		inc, incErr := a.incidents.GetIncident(ctx, incident.ID(meta.IncidentId))
-		if incErr != nil {
-			return nil, fmt.Errorf("get incident: %w", incErr)
-		}
-		curr = inc
+// makeIncidentDetailsModalView builds the modal that updates the loaded incident, or declares one when it is
+// nil. commandChannelID is where /incident ran, if it did.
+func (a *App) makeIncidentDetailsModalView(ctx context.Context, commandChannelID string, curr *ent.Incident) (*slack.ModalViewRequest, error) {
+	meta := &incidentDetailsModalViewMetadata{CommandChannelId: commandChannelID}
+	if curr != nil {
+		meta.IncidentId = curr.ID
 	}
 
 	incMeta, incMetaErr := a.incidents.GetIncidentMetadata(ctx)

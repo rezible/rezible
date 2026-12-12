@@ -8,12 +8,15 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/incident"
 	"github.com/rezible/rezible/ent/incidentroleassignment"
+	"github.com/rezible/rezible/ent/userauthsession"
 	"github.com/rezible/rezible/internal/db"
 	rezai "github.com/rezible/rezible/pkg/ai"
 	"github.com/rezible/rezible/pkg/execution"
@@ -145,4 +148,59 @@ func (s *IncidentsHandlerSuite) TestReferencesToAnotherTenantAreNotFound() {
 	s.Zero(systemClient.Situation.QueryIncidents(otherSituation).CountX(systemCtx))
 	s.Zero(systemClient.IncidentRoleAssignment.Query().Where(incidentroleassignment.UserID(otherUserID)).CountX(systemCtx))
 	s.Equal(identity.Session.UserID, *client.Retrospective.GetX(ctx, retro.ID).OwnerID)
+}
+
+// archiveIncidentHandler serves only ArchiveIncident, behind the request security.
+type archiveIncidentHandler struct {
+	securedHandler
+	incidents *incidentsHandler
+}
+
+func (h archiveIncidentHandler) ArchiveIncident(ctx context.Context, request *oapi.ArchiveIncidentRequest) (*oapi.ArchiveIncidentResponse, error) {
+	return h.incidents.ArchiveIncident(ctx, request)
+}
+
+func (s *IncidentsHandlerSuite) TestOnlyAnAdminArchivesAResolvedIncidentWhileIncidentManagementIsOff() {
+	_, tdb := s.SetupTestDatabase()
+	ctx, identity := s.NewIdentity(tdb, "a")
+	client := tdb.Client(ctx)
+	orgID := client.Organization.Query().OnlyIDX(ctx)
+	orgs, orgsErr := db.NewOrganizationService(tdb, nil)
+	s.Require().NoError(orgsErr)
+	_, offErr := orgs.SetPreferences(ctx, orgID, func(m *ent.OrganizationPreferencesMutation) {
+		m.SetEnableIncidentManagement(false)
+	})
+	s.Require().NoError(offErr)
+	resolved := s.createResolvedIncident(ctx, client)
+
+	situations := mocks.NewMockSituationService(s.T())
+	situations.EXPECT().SyncIncidentLinks(mock.Anything, resolved.ID, mock.Anything).Return(nil).Maybe()
+	details, detailsErr := db.NewIncidentDetailsService(tdb, mocks.NewMockMessageQueue(s.T()), situations, nil)
+	s.Require().NoError(detailsErr)
+	session := func(role userauthsession.Role) *ent.UserAuthSession {
+		roleSession := *identity.Session
+		roleSession.ID = uuid.New()
+		roleSession.Role = role
+		return &roleSession
+	}
+	admin, member := session(userauthsession.RoleAdmin), session(userauthsession.RoleMember)
+	sessions := storedSessions{sessions: map[uuid.UUID]*ent.UserAuthSession{admin.ID: admin, member.ID: member}}
+	provider := NewRequestSecurityProvider(sessions, oapi.NewAppAuthSessionCookie("/api"))
+	handler := archiveIncidentHandler{
+		securedHandler: securedHandler{provider: provider},
+		incidents:      newIncidentsHandler(nil, details, nil, nil),
+	}
+	api := oapi.MakeApi(handler, false)
+	archive := func(as *ent.UserAuthSession) int {
+		request := httptest.NewRequest(http.MethodDelete, oapi.VersionPrefix+"/incidents/"+resolved.ID.String(), nil)
+		request.AddCookie(&http.Cookie{Name: oapi.AppAuthSessionCookieName, Value: as.ID.String()})
+		recorder := httptest.NewRecorder()
+		api.Adapter().ServeHTTP(recorder, request)
+		return recorder.Code
+	}
+
+	s.Equal(http.StatusForbidden, archive(member), "a member can't archive")
+	s.True(client.Incident.Query().Where(incident.ID(resolved.ID)).ExistX(ctx), "the incident stays")
+	s.Equal(http.StatusNoContent, archive(admin), "an admin archives it")
+	s.False(client.Incident.Query().Where(incident.ID(resolved.ID)).ExistX(ctx), "the incident is archived")
 }

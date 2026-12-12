@@ -85,6 +85,9 @@ type (
 		UpdatedAt     time.Time                   `json:"updatedAt"`
 		ResolvedAt    *time.Time                  `json:"resolvedAt"`
 		DeclaredBy    *Expandable[UserAttributes] `json:"declaredBy,omitempty"`
+		// Ref is the external incident tool's reference to an observed incident. An incident managed in Rezible has
+		// none.
+		Ref *ProviderResourceRef `json:"ref,omitempty"`
 		// SystemAnalysisId is the incident's analysis: its actions and timeline, which its retrospective reads.
 		SystemAnalysisId uuid.UUID                               `json:"systemAnalysisId"`
 		Milestones       []IncidentMilestone                     `json:"milestones"`
@@ -210,6 +213,14 @@ func IncidentFromEnt(inc *ent.Incident) Incident {
 		attr.DeclaredBy = &Expandable[UserAttributes]{Id: *inc.DeclaredByID}
 		if declarer := inc.Edges.DeclaredBy; declarer != nil {
 			attr.DeclaredBy.Attributes = new(UserFromEnt(declarer).Attributes)
+		}
+	}
+
+	if inc.IsExternalResource() {
+		attr.Ref = &ProviderResourceRef{
+			Provider:          *inc.Provider,
+			ProviderNamespace: *inc.ProviderNamespace,
+			ResourceRef:       *inc.ProviderResourceRef,
 		}
 	}
 

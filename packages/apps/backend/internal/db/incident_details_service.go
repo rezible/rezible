@@ -50,7 +50,12 @@ func NewIncidentDetailsService(db rez.Database, msgs rez.MessageQueue, situation
 	return svc, nil
 }
 
-var errIncidentNeedsSituation = errs.New(errs.CodeConflict, "An incident keeps at least one situation. Link another situation before unlinking this one.")
+var (
+	errIncidentNeedsSituation = errs.New(errs.CodeConflict, "An incident keeps at least one situation. Link another situation before unlinking this one.")
+	// errExternalIncident rejects incident management writes to an incident observed from an external tool, whose
+	// response changes only through its observations.
+	errExternalIncident = errs.New(errs.CodeConflict, "This incident is managed by an external tool and can't be edited in Rezible.")
+)
 
 func (s *IncidentDetailsService) allQueryEdges(q *ent.IncidentQuery) {
 	q.WithRetrospective(func(rq *ent.RetrospectiveQuery) {
@@ -134,6 +139,17 @@ func (s *IncidentDetailsService) UpdateIncident(ctx context.Context, id uuid.UUI
 		title = &trimmed
 	}
 	txErr := s.db.WithTx(ctx, func(ctx context.Context, tx *ent.Client) error {
+		// The incident row lock keeps the origin checked here for the update.
+		lockIncident := tx.Incident.Query().
+			Where(incident.ID(id)).
+			ForUpdate()
+		inc, lockErr := lockIncident.Only(ctx)
+		if lockErr != nil {
+			return fmt.Errorf("lock incident: %w", lockErr)
+		}
+		if inc.IsExternalResource() {
+			return errExternalIncident
+		}
 		update := tx.Incident.UpdateOneID(id).
 			SetNillableTitle(title).
 			SetNillableSummary(params.Summary)
@@ -174,9 +190,9 @@ func (s *IncidentDetailsService) UnlinkSituation(ctx context.Context, incidentID
 	return s.syncLinks(ctx, incidentID, rez.IncidentSituationLinkChanges{Removed: []uuid.UUID{situationID}})
 }
 
-// syncLinks applies the link changes. An incident declared in Rezible must keep a situation: the links are
-// counted after the change, under the incident row lock that linking takes, and a merge moving a link removes
-// and adds it in one transaction.
+// syncLinks applies the link changes. An incident managed in Rezible, without a provider reference, must keep a
+// situation: the links are counted after the change, under the incident row lock that linking takes, and a merge
+// moving a link removes and adds it in one transaction.
 func (s *IncidentDetailsService) syncLinks(ctx context.Context, incidentID uuid.UUID, changes rez.IncidentSituationLinkChanges) error {
 	return s.db.WithTx(ctx, func(ctx context.Context, tx *ent.Client) error {
 		if syncErr := s.situations.SyncIncidentLinks(ctx, incidentID, changes); syncErr != nil {
@@ -184,7 +200,7 @@ func (s *IncidentDetailsService) syncLinks(ctx context.Context, incidentID uuid.
 		}
 		if len(changes.Removed) > 0 {
 			queryUnlinked := tx.Incident.Query().
-				Where(incident.ID(incidentID), incident.DeclaredByIDNotNil(), incident.Not(incident.HasSituations()))
+				Where(incident.ID(incidentID), incident.ProviderIsNil(), incident.Not(incident.HasSituations()))
 			unlinked, unlinkedErr := queryUnlinked.Exist(ctx)
 			if unlinkedErr != nil {
 				return fmt.Errorf("check incident situations: %w", unlinkedErr)
@@ -197,7 +213,8 @@ func (s *IncidentDetailsService) syncLinks(ctx context.Context, incidentID uuid.
 	})
 }
 
-// Archive unlinks the incident's situations, so they re-evaluate, then soft-deletes it. Edge predicates still
+// Archive unlinks the incident's situations, so they re-evaluate, then soft-deletes it. An external incident
+// can't be archived in Rezible. Edge predicates still
 // match archived incidents, so the links cannot be left in place.
 func (s *IncidentDetailsService) ArchiveIncident(ctx context.Context, id uuid.UUID) error {
 	return s.db.WithTx(ctx, func(ctx context.Context, tx *ent.Client) error {
@@ -205,8 +222,12 @@ func (s *IncidentDetailsService) ArchiveIncident(ctx context.Context, id uuid.UU
 		lockIncident := tx.Incident.Query().
 			Where(incident.ID(id)).
 			ForUpdate()
-		if _, lockErr := lockIncident.Only(ctx); lockErr != nil {
+		inc, lockErr := lockIncident.Only(ctx)
+		if lockErr != nil {
 			return fmt.Errorf("lock incident: %w", lockErr)
+		}
+		if inc.IsExternalResource() {
+			return errExternalIncident
 		}
 		queryLinked := tx.Situation.Query().
 			Where(situation.HasIncidentsWith(incident.ID(id)))
@@ -361,7 +382,7 @@ func (s *IncidentDetailsService) lockObservedIncident(ctx context.Context, tx *e
 	if inc.ArchiveTime != nil {
 		return inc, nil, nil
 	}
-	milestones, milestonesErr := s.milestones.lockIncidentMilestones(ctx, tx, inc.ID)
+	_, milestones, milestonesErr := s.milestones.lockIncidentMilestones(ctx, tx, inc.ID)
 	if milestonesErr != nil {
 		return nil, nil, milestonesErr
 	}

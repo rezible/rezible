@@ -466,3 +466,107 @@ func (s *IncidentManagementServiceSuite) TestReopeningAllowsActionsWhileTheRevie
 	s.Equal(incident.ResponseStateResolved, client.Incident.GetX(ctx, declared.ID).ResponseState)
 	s.Len(client.IncidentMilestone.Query().Where(im.IncidentID(declared.ID)).AllX(ctx), 3, "every milestone is kept")
 }
+
+func (s *IncidentManagementServiceSuite) TestExternalIncidentsRejectIncidentManagementWrites() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newSituationServiceFixture(ctx, tdb)
+	incs := f.newIncidentsFixture(ctx)
+	management, details := incs.management, incs.details
+	declarerCtx, declarerID := f.declarer(ctx)
+	client := tdb.Client(ctx)
+	observed := s.observedIncident(ctx, tdb, details)
+	resolvedMinute := 2
+	observedID := observed.mustObserve(ctx, 1, &resolvedMinute)
+	resolution := client.IncidentMilestone.Query().Where(im.IncidentID(observedID)).OnlyX(ctx)
+	role := client.IncidentRole.Create().SetName("Commander").SaveX(ctx)
+	createAssignment := client.IncidentRoleAssignment.Create().
+		SetIncidentID(observedID).
+		SetRoleID(role.ID).
+		SetUserID(declarerID)
+	assignment := createAssignment.SaveX(ctx)
+
+	title := "Search outage, all regions"
+	_, updateErr := details.UpdateIncident(declarerCtx, observedID, rez.UpdateIncidentParams{Title: &title})
+	s.ErrorIs(updateErr, errExternalIncident, "editing details")
+	s.ErrorIs(details.ArchiveIncident(declarerCtx, observedID), errExternalIncident, "archiving")
+	reopen := rez.AddIncidentMilestoneParams{IncidentID: observedID, Kind: im.KindImpact, Source: "web"}
+	_, addErr := management.AddMilestone(declarerCtx, reopen)
+	s.ErrorIs(addErr, errExternalIncident, "adding a milestone")
+	description := "Corrected"
+	_, editErr := management.UpdateMilestone(declarerCtx, resolution.ID, rez.UpdateIncidentMilestoneParams{Description: &description})
+	s.ErrorIs(editErr, errExternalIncident, "editing a milestone")
+	_, assignErr := management.SetRoleAssignment(declarerCtx, observedID, role.ID, declarerID)
+	s.ErrorIs(assignErr, errExternalIncident, "assigning a role")
+	s.ErrorIs(management.RemoveRoleAssignment(declarerCtx, assignment.ID), errExternalIncident, "removing a role")
+
+	action := rez.RecordIncidentActionParams{Kind: sae.ActionKindManual, Title: "Restarted search", OccurredAt: time.Now()}
+	_, recordErr := management.RecordIncidentAction(declarerCtx, observedID, action)
+	s.Require().NoError(recordErr, "recording an action belongs to the investigation")
+	s.NotEqual(title, client.Incident.GetX(ctx, observedID).Title)
+	s.Len(client.IncidentMilestone.Query().Where(im.IncidentID(observedID)).AllX(ctx), 1, "only the observed resolution")
+}
+
+func (s *IncidentManagementServiceSuite) TestTurnedOffIncidentManagementLetsManagedIncidentsWindDown() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newSituationServiceFixture(ctx, tdb)
+	incs := f.newIncidentsFixture(ctx)
+	management, details := incs.management, incs.details
+	declarerCtx, declarerID := f.declarer(ctx)
+	client := tdb.Client(ctx)
+	declared := incs.declare(ctx)
+	role := client.IncidentRole.Create().SetName("Commander").SaveX(ctx)
+
+	orgs, orgsErr := NewOrganizationService(tdb, nil)
+	s.Require().NoError(orgsErr)
+	organizationID := client.Organization.Query().OnlyIDX(ctx)
+	_, turnOffErr := orgs.SetPreferences(ctx, organizationID, func(m *ent.OrganizationPreferencesMutation) {
+		m.SetEnableIncidentManagement(false)
+	})
+	s.Require().NoError(turnOffErr, "turning it off leaves the open incident")
+
+	_, declareErr := management.Declare(declarerCtx, rez.DeclareIncidentParams{Title: "Payments outage", DeclaredByID: declarerID})
+	s.ErrorIs(declareErr, errIncidentManagementOff, "declaring")
+
+	title := "Checkout outage, all regions"
+	update := func() error {
+		_, updateErr := details.UpdateIncident(declarerCtx, declared.ID, rez.UpdateIncidentParams{Title: &title})
+		return updateErr
+	}
+	reassign := func() error {
+		assignment, assignErr := management.SetRoleAssignment(declarerCtx, declared.ID, role.ID, declarerID)
+		if assignErr != nil {
+			return assignErr
+		}
+		return management.RemoveRoleAssignment(declarerCtx, assignment.ID)
+	}
+	add := func(kind im.Kind, at time.Time) (*ent.IncidentMilestone, error) {
+		params := rez.AddIncidentMilestoneParams{IncidentID: declared.ID, Kind: kind, Timestamp: at, Source: "web"}
+		return management.AddMilestone(declarerCtx, params)
+	}
+	describe := func(milestone *ent.IncidentMilestone) error {
+		description := "Corrected"
+		_, editErr := management.UpdateMilestone(declarerCtx, milestone.ID, rez.UpdateIncidentMilestoneParams{Description: &description})
+		return editErr
+	}
+
+	action := rez.RecordIncidentActionParams{Kind: sae.ActionKindManual, Title: "Restarted checkout", OccurredAt: time.Now()}
+	_, recordErr := management.RecordIncidentAction(declarerCtx, declared.ID, action)
+	s.Require().NoError(recordErr, "actions can be recorded")
+	s.Require().NoError(update(), "the open incident's details can be edited")
+	s.Require().NoError(reassign(), "the open incident's roles can be changed")
+	mitigation, mitigateErr := add(im.KindMitigation, time.Now().Add(-time.Minute))
+	s.Require().NoError(mitigateErr, "the open incident can be mitigated")
+	s.Require().NoError(describe(mitigation), "the open incident's milestones can be edited")
+	resolution, resolveErr := add(im.KindResolution, time.Now())
+	s.Require().NoError(resolveErr, "the open incident can be resolved")
+
+	s.Require().NoError(update(), "the resolved incident's details can be corrected")
+	s.Require().NoError(reassign(), "the resolved incident's roles can be corrected")
+	s.Require().NoError(describe(mitigation), "the resolved incident's milestones can be corrected")
+	moved := time.Now().Add(time.Hour)
+	_, moveErr := management.UpdateMilestone(declarerCtx, resolution.ID, rez.UpdateIncidentMilestoneParams{Timestamp: &moved})
+	s.ErrorIs(moveErr, errResolutionMoved, "the resolution stays where it is")
+	_, reopenErr := add(im.KindImpact, time.Now().Add(time.Minute))
+	s.ErrorIs(reopenErr, errIncidentManagementOff, "reopening")
+	s.Equal(incident.ResponseStateResolved, client.Incident.GetX(ctx, declared.ID).ResponseState)
+}

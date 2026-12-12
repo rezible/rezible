@@ -1,17 +1,24 @@
 import type { IncidentAttributes, IncidentMilestone } from "$lib/api";
 
+/** Whether the incident is observed from an external incident tool rather than managed in Rezible. */
+export function isExternalResource(attributes: IncidentAttributes): boolean {
+	return Boolean(attributes.ref);
+}
+
 export type ResponseAction = "mitigated" | "mitigationFailed" | "resolve" | "reopen";
 
 /**
  * The response actions an incident offers. A started incident can be mitigated or resolved; a mitigated one
  * can return to started, when its mitigation failed, or be resolved. A resolved one can be reopened by a new
- * impact; its review stays as it is. Nothing is offered while incident management is off.
+ * impact, when reopening is allowed; its review stays as it is. Nothing is offered for an incident whose
+ * response is not managed in Rezible.
  */
 export function responseActions(
 	state: IncidentAttributes["responseState"],
-	enabled: boolean
+	canManage: boolean,
+	canReopen: boolean
 ): ResponseAction[] {
-	if (!enabled) {
+	if (!canManage) {
 		return [];
 	}
 	switch (state) {
@@ -20,7 +27,10 @@ export function responseActions(
 		case "mitigated":
 			return ["mitigationFailed", "resolve"];
 		case "resolved":
-			return ["reopen"];
+			if (canReopen) {
+				return ["reopen"];
+			}
+			return [];
 	}
 }
 

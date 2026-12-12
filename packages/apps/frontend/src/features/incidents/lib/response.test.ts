@@ -1,26 +1,44 @@
 import { describe, expect, it } from "bun:test";
 
-import type { IncidentMilestone } from "$lib/api";
+import type { IncidentAttributes, IncidentMilestone } from "$lib/api";
 
-import { latestResolution, responseActions } from "./response";
+import { isExternalResource, latestResolution, responseActions } from "./response";
+
+describe("isExternalResource", () => {
+	it("tells an observed incident from one managed in Rezible", () => {
+		const managed = { title: "Checkout outage" } as IncidentAttributes;
+		const observed = {
+			title: "Search outage",
+			ref: { provider: "provider-a", providerNamespace: "incidents", resourceRef: "incident-1" },
+		} as IncidentAttributes;
+		expect(isExternalResource(managed)).toBe(false);
+		expect(isExternalResource(observed)).toBe(true);
+	});
+});
 
 describe("responseActions", () => {
 	it("offers mitigating or resolving a started incident", () => {
-		expect(responseActions("started", true)).toEqual(["mitigated", "resolve"]);
+		expect(responseActions("started", true, true)).toEqual(["mitigated", "resolve"]);
 	});
 
 	it("offers a failed mitigation or resolving a mitigated incident", () => {
-		expect(responseActions("mitigated", true)).toEqual(["mitigationFailed", "resolve"]);
+		expect(responseActions("mitigated", true, true)).toEqual(["mitigationFailed", "resolve"]);
 	});
 
-	it("offers reopening once resolved", () => {
-		expect(responseActions("resolved", true)).toEqual(["reopen"]);
+	it("offers reopening once resolved, when reopening is allowed", () => {
+		expect(responseActions("resolved", true, true)).toEqual(["reopen"]);
+		expect(responseActions("resolved", true, false)).toEqual([]);
 	});
 
-	it("offers nothing while incident management is off", () => {
-		expect(responseActions("started", false)).toEqual([]);
-		expect(responseActions("mitigated", false)).toEqual([]);
-		expect(responseActions("resolved", false)).toEqual([]);
+	it("keeps an open managed incident's response while reopening is not allowed", () => {
+		expect(responseActions("started", true, false)).toEqual(["mitigated", "resolve"]);
+		expect(responseActions("mitigated", true, false)).toEqual(["mitigationFailed", "resolve"]);
+	});
+
+	it("offers nothing for an incident it can't manage", () => {
+		expect(responseActions("started", false, false)).toEqual([]);
+		expect(responseActions("mitigated", false, false)).toEqual([]);
+		expect(responseActions("resolved", false, false)).toEqual([]);
 	});
 });
 

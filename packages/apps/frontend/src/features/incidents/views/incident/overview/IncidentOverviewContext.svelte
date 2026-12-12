@@ -64,7 +64,7 @@
 							<span class="font-normal text-muted-foreground">· archived</span>
 						{/if}
 					</span>
-					{#if response.enabled && !group.archived}
+					{#if response.canManage && !group.archived}
 						{#if group.full}
 							<Tooltip.Root>
 								<Tooltip.Trigger>
@@ -96,7 +96,7 @@
 									<EntityAvatar kind="user" id={holder.userId} size={28} />
 								</Avatar.Root>
 								<span class="min-w-0 flex-1 truncate text-sm">{holder.name}</span>
-								{#if response.enabled}
+								{#if response.canManage}
 									<Button
 										variant="ghost"
 										size="icon-sm"
@@ -116,7 +116,7 @@
 	{:else}
 		<p class="text-sm text-muted-foreground">
 			No roles configured
-			{#if response.isAdmin}
+			{#if response.canConfigureRoles}
 				·
 				<a class="underline underline-offset-4" href={resolve("/settings/incidents")}>
 					Add them in settings

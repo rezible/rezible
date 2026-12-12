@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/google/uuid"
 	"github.com/slack-go/slack"
 
 	"github.com/rezible/rezible/ent"
@@ -22,19 +21,14 @@ const (
 
 var (
 	errIncidentResolved = errs.New(errs.CodeConflict, "This incident is resolved. Its response can't change.")
+	errExternalIncident = errs.New(errs.CodeConflict, "This incident is managed by an external tool and can't be edited in Rezible.")
 	errUnknownUser      = errs.New(errs.CodeForbidden, slackintegration.UnknownUserText)
 )
 
 // handleIncidentCommand answers /incident. The shared service has already replied to Slack users Rezible
-// hasn't seen.
+// hasn't seen. Declaring needs incident management on. Commands in a managed incident's channel work while it is
+// off, so open incidents can be worked until they resolve; an external incident's channel takes none.
 func (a *App) handleIncidentCommand(ctx context.Context, ii *ent.Integration, cmd *slack.SlashCommand) (*slack.Blocks, error) {
-	enabled, enabledErr := a.orgs.IsIncidentManagementEnabled(ctx)
-	if enabledErr != nil {
-		return nil, fmt.Errorf("check incident management: %w", enabledErr)
-	}
-	if !enabled {
-		return slackintegration.CommandReply(textIncidentManagementOff), nil
-	}
 	hasAgent, agentErr := a.hasAgent(ctx, ii)
 	if agentErr != nil {
 		return nil, fmt.Errorf("check slack agent installation: %w", agentErr)
@@ -52,19 +46,28 @@ func (a *App) handleIncidentCommand(ctx context.Context, ii *ent.Integration, cm
 	switch text {
 	case "":
 		if channelInc != nil {
-			return nil, a.openIncidentDetailsModal(ctx, ii, cmd, channelInc.ID)
+			if channelInc.IsExternalResource() {
+				return nil, errExternalIncident
+			}
+			return nil, a.openIncidentDetailsModal(ctx, ii, cmd, channelInc)
 		}
-		return nil, a.openIncidentDetailsModal(ctx, ii, cmd, uuid.Nil)
+		return a.openDeclareModal(ctx, ii, cmd)
 	case "new":
-		return nil, a.openIncidentDetailsModal(ctx, ii, cmd, uuid.Nil)
+		return a.openDeclareModal(ctx, ii, cmd)
 	case "update":
 		if channelInc == nil {
 			return slackintegration.CommandReply("Run `/incident update` in an incident's channel."), nil
 		}
-		return nil, a.openIncidentDetailsModal(ctx, ii, cmd, channelInc.ID)
+		if channelInc.IsExternalResource() {
+			return nil, errExternalIncident
+		}
+		return nil, a.openIncidentDetailsModal(ctx, ii, cmd, channelInc)
 	case "status":
 		if channelInc == nil {
 			return slackintegration.CommandReply("Run `/incident status` in an incident's channel."), nil
+		}
+		if channelInc.IsExternalResource() {
+			return nil, errExternalIncident
 		}
 		view, viewErr := makeIncidentMilestoneModalView(channelInc)
 		if errors.Is(viewErr, errIncidentResolved) {
@@ -81,6 +84,18 @@ func (a *App) handleIncidentCommand(ctx context.Context, ii *ent.Integration, cm
 	return slackintegration.CommandReply(unknown), nil
 }
 
+// openDeclareModal opens the modal that declares an incident, while incident management is on.
+func (a *App) openDeclareModal(ctx context.Context, ii *ent.Integration, cmd *slack.SlashCommand) (*slack.Blocks, error) {
+	enabled, enabledErr := a.orgs.IsIncidentManagementEnabled(ctx)
+	if enabledErr != nil {
+		return nil, fmt.Errorf("check incident management: %w", enabledErr)
+	}
+	if !enabled {
+		return slackintegration.CommandReply(textIncidentManagementOff), nil
+	}
+	return nil, a.openIncidentDetailsModal(ctx, ii, cmd, nil)
+}
+
 // channelIncident is the incident whose response channel this is, or nil when it is not a response channel.
 func (a *App) channelIncident(ctx context.Context, channelID string) (*ent.Incident, error) {
 	inc, incErr := a.incidents.GetIncident(ctx, incident.ChatChannelID(channelID))
@@ -93,9 +108,9 @@ func (a *App) channelIncident(ctx context.Context, channelID string) (*ent.Incid
 	return inc, nil
 }
 
-func (a *App) openIncidentDetailsModal(ctx context.Context, ii *ent.Integration, cmd *slack.SlashCommand, incidentID uuid.UUID) error {
-	meta := &incidentDetailsModalViewMetadata{CommandChannelId: cmd.ChannelID, IncidentId: incidentID}
-	view, viewErr := a.makeIncidentDetailsModalView(ctx, meta)
+// openIncidentDetailsModal opens the modal that updates the channel's incident, or declares one when it is nil.
+func (a *App) openIncidentDetailsModal(ctx context.Context, ii *ent.Integration, cmd *slack.SlashCommand, inc *ent.Incident) error {
+	view, viewErr := a.makeIncidentDetailsModalView(ctx, cmd.ChannelID, inc)
 	if viewErr != nil {
 		return fmt.Errorf("make incident details modal: %w", viewErr)
 	}

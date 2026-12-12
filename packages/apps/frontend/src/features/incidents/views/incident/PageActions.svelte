@@ -41,15 +41,15 @@
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Content align="end" class="w-52">
 		<DropdownMenu.Group>
-			<DropdownMenu.Item onSelect={response.openEditDetails}>Edit details…</DropdownMenu.Item>
-			{#if response.enabled}
+			{#if response.canManage}
+				<DropdownMenu.Item onSelect={response.openEditDetails}>Edit details…</DropdownMenu.Item>
 				<DropdownMenu.Item onSelect={response.openRecordMilestone}>
 					Record milestone…
 				</DropdownMenu.Item>
 			{/if}
 			<DropdownMenu.Item onSelect={response.openLinkSituation}>Link situation…</DropdownMenu.Item>
 		</DropdownMenu.Group>
-		{#if response.isAdmin}
+		{#if response.canArchive}
 			<DropdownMenu.Separator />
 			<DropdownMenu.Item class="text-destructive" onSelect={response.openArchive}>
 				Archive incident…

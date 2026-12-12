@@ -9,7 +9,6 @@ import (
 	"github.com/google/uuid"
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
-	"github.com/rezible/rezible/ent/incident"
 	"github.com/rezible/rezible/ent/organization"
 	"github.com/rezible/rezible/ent/organizationpreferences"
 	"github.com/rezible/rezible/ent/predicate"
@@ -136,9 +135,9 @@ func (s *OrganizationService) SetPreferences(ctx context.Context, orgId uuid.UUI
 		}
 		m := mutator.Mutation()
 		setFn(m)
-		if enabled, changed := m.EnableIncidentManagement(); changed {
-			if checkErr := s.checkIncidentManagementChange(ctx, tx, orgId, enabled); checkErr != nil {
-				return nil, checkErr
+		if _, changed := m.EnableIncidentManagement(); changed {
+			if lockErr := s.lockIncidentManagementChange(ctx, orgId); lockErr != nil {
+				return nil, lockErr
 			}
 		}
 
@@ -163,29 +162,12 @@ func (s *OrganizationService) IsIncidentManagementEnabled(ctx context.Context) (
 	return prefs.EnableIncidentManagement, nil
 }
 
-// checkIncidentManagementChange serializes a change of the preference with declaring incidents, which takes the
-// same lock, and rejects turning it off while an incident is unresolved. The preferences row may not exist yet,
-// so it cannot be the lock.
-func (s *OrganizationService) checkIncidentManagementChange(ctx context.Context, tx *ent.Client, orgId uuid.UUID, enabled bool) error {
+// lockIncidentManagementChange serializes a change of the preference with declaring and reopening incidents,
+// which take the same lock. Turning it off is always allowed: incidents already managed in Rezible can still be
+// worked and resolved. The preferences row may not exist yet, so it cannot be the lock.
+func (s *OrganizationService) lockIncidentManagementChange(ctx context.Context, orgId uuid.UUID) error {
 	if lockErr := s.db.AcquireTxLocks(ctx, "incident_management", orgId.String()); lockErr != nil {
 		return fmt.Errorf("lock incident management: %w", lockErr)
 	}
-	if enabled {
-		return nil
-	}
-
-	queryUnresolved := tx.Incident.Query().
-		Where(incident.ResponseStateNEQ(incident.ResponseStateResolved))
-	unresolved, countErr := queryUnresolved.Count(ctx)
-	if countErr != nil {
-		return fmt.Errorf("count unresolved incidents: %w", countErr)
-	}
-	if unresolved == 0 {
-		return nil
-	}
-	message := fmt.Sprintf("Incident management can't be turned off while %d incidents are unresolved. Resolve them first.", unresolved)
-	if unresolved == 1 {
-		message = "Incident management can't be turned off while 1 incident is unresolved. Resolve it first."
-	}
-	return errs.New(errs.CodeConflict, message)
+	return nil
 }

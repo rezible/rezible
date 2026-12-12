@@ -489,22 +489,25 @@ func (s *IncidentDetailsServiceSuite) TestAnObservedIncidentWithoutSituationsSta
 	f := s.newSituationServiceFixture(ctx, tdb)
 	incs := f.newIncidentsFixture(ctx)
 	incidents := incs.details
-	client := tdb.Client(ctx)
-	createObserved := client.Incident.Create().
-		SetNumber(1).
-		SetTitle("Imported outage").
-		SetSystemAnalysis(client.SystemAnalysis.Create().SaveX(ctx)).
-		SetOpenedAt(f.clock.Now())
-	observed := createObserved.SaveX(ctx)
+	observedID := s.observedIncident(ctx, tdb, incidents).mustObserve(ctx, 1, nil)
+
+	linked := f.create(ctx, map[string][]uuid.UUID{"Checkout": {f.alertEpisode(ctx, "checkout-errors", 5)}})
+	s.Require().NoError(incidents.LinkSituation(ctx, observedID, linked.ID))
+	s.Require().NoError(incidents.UnlinkSituation(ctx, observedID, linked.ID), "an observed incident may have no situation")
 
 	title := "Imported checkout outage"
-	_, updateErr := incidents.UpdateIncident(ctx, observed.ID, rez.UpdateIncidentParams{Title: &title})
-	s.Require().NoError(updateErr)
-	incs.resolve(ctx, observed.ID)
-	resolved, getErr := incidents.GetIncident(ctx, incident.ID(observed.ID))
+	_, updateErr := incidents.UpdateIncident(ctx, observedID, rez.UpdateIncidentParams{Title: &title})
+	s.ErrorIs(updateErr, errExternalIncident, "its details come from the external tool")
+	declarerCtx, _ := f.declarer(ctx)
+	resolution := rez.AddIncidentMilestoneParams{IncidentID: observedID, Kind: im.KindResolution, Source: "web"}
+	_, resolveErr := incs.management.AddMilestone(declarerCtx, resolution)
+	s.ErrorIs(resolveErr, errExternalIncident, "its response comes from the external tool")
+
+	observed, getErr := incidents.GetIncident(ctx, incident.ID(observedID))
 	s.Require().NoError(getErr)
-	s.Equal(incident.ResponseStateResolved, resolved.ResponseState)
-	s.Empty(resolved.Edges.Situations)
+	s.Equal("Search outage", observed.Title)
+	s.Equal(incident.ResponseStateStarted, observed.ResponseState)
+	s.Empty(observed.Edges.Situations)
 }
 
 func (s *IncidentDetailsServiceSuite) TestIncidentActionsAreListedOnceWithTheirSituations() {

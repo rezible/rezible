@@ -214,7 +214,7 @@
 		<section aria-labelledby="milestones-title" class="flex flex-col gap-3">
 			<SectionHeading id="milestones-title" title="Milestones" count={overview.milestones.length}>
 				{#snippet actions()}
-					{#if response.enabled}
+					{#if response.canManage}
 						<Button variant="outline" size="sm" onclick={response.openRecordMilestone}>
 							Record milestone
 						</Button>
@@ -254,7 +254,7 @@
 									<span class="text-xs text-muted-foreground">{entry.meta}</span>
 								{/if}
 							</div>
-							{#if response.enabled}
+							{#if response.canManage}
 								<Button
 									variant="ghost"
 									size="icon-sm"

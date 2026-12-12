@@ -7,8 +7,6 @@ import (
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/incident"
 	"github.com/rezible/rezible/ent/organization"
-	"github.com/rezible/rezible/ent/organizationpreferences"
-	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/test"
 	"github.com/stretchr/testify/suite"
 )
@@ -46,7 +44,7 @@ func (s *OrganizationsServiceSuite) TestSetPreferencesSetsTimestamp() {
 	s.Equal(loaded.ID, loaded.Edges.Preferences.OrganizationID)
 }
 
-func (s *OrganizationsServiceSuite) TestTurningOffIncidentManagementNeedsNoUnresolvedIncidents() {
+func (s *OrganizationsServiceSuite) TestTurningOffIncidentManagementLeavesUnresolvedIncidents() {
 	tenantCtx, tdb := s.SetupTestDatabase()
 	client := tdb.Client(tenantCtx)
 	organizationID, organizationErr := client.Organization.Query().OnlyID(tenantCtx)
@@ -59,36 +57,25 @@ func (s *OrganizationsServiceSuite) TestTurningOffIncidentManagementNeedsNoUnres
 	})
 	s.Require().NoError(enableErr)
 
-	createIncident := client.Incident.Create().
+	createManaged := client.Incident.Create().
 		SetSystemAnalysis(client.SystemAnalysis.Create().SaveX(tenantCtx)).
 		SetNumber(1).
 		SetTitle("Checkout errors")
-	unresolved, createErr := createIncident.Save(tenantCtx)
-	s.Require().NoError(createErr)
+	s.Require().NoError(createManaged.Exec(tenantCtx))
+	createExternal := client.Incident.Create().
+		SetSystemAnalysis(client.SystemAnalysis.Create().SaveX(tenantCtx)).
+		SetNumber(2).
+		SetTitle("Search outage").
+		SetProvider("provider-a").
+		SetProviderNamespace("incidents").
+		SetProviderResourceRef("incident-1")
+	s.Require().NoError(createExternal.Exec(tenantCtx))
 
 	turnOff := func(m *ent.OrganizationPreferencesMutation) {
 		m.SetEnableIncidentManagement(false)
-		m.SetTimezone("Australia/Perth")
 	}
-	_, rejectedErr := orgs.SetPreferences(tenantCtx, organizationID, turnOff)
-	s.Require().Error(rejectedErr)
-	s.Equal(errs.CodeConflict, errs.CodeOf(rejectedErr))
-	s.Equal("Incident management can't be turned off while 1 incident is unresolved. Resolve it first.", errs.PublicMessage(rejectedErr))
-
-	queryPrefs := client.OrganizationPreferences.Query().
-		Where(organizationpreferences.OrganizationID(organizationID))
-	unchanged, queryErr := queryPrefs.Only(tenantCtx)
-	s.Require().NoError(queryErr)
-	s.True(unchanged.EnableIncidentManagement)
-	s.Empty(unchanged.Timezone)
-
-	resolveIncident := client.Incident.UpdateOneID(unresolved.ID).
-		SetResponseState(incident.ResponseStateResolved).
-		SetResolvedAt(time.Now())
-	s.Require().NoError(resolveIncident.Exec(tenantCtx))
-
 	turnedOff, turnOffErr := orgs.SetPreferences(tenantCtx, organizationID, turnOff)
 	s.Require().NoError(turnOffErr)
 	s.False(turnedOff.EnableIncidentManagement)
-	s.Equal("Australia/Perth", turnedOff.Timezone)
+	s.Equal(2, client.Incident.Query().Where(incident.ResponseStateNEQ(incident.ResponseStateResolved)).CountX(tenantCtx))
 }

@@ -39,7 +39,9 @@ func (a *App) handleBlockActionsInteraction(ctx context.Context, ii *ent.Integra
 	return nil, fmt.Errorf("no block actions: %s", ic.CallbackID)
 }
 
-func (a *App) openIncidentModalFromButton(ctx context.Context, ii *ent.Integration, ic *slack.InteractionCallback, action *slack.BlockAction, makeView func(context.Context, uuid.UUID) (*slack.ModalViewRequest, error)) error {
+// openIncidentModalFromButton opens the button's modal for its incident. An external incident takes no response
+// changes from Slack.
+func (a *App) openIncidentModalFromButton(ctx context.Context, ii *ent.Integration, ic *slack.InteractionCallback, action *slack.BlockAction, makeView func(context.Context, *ent.Incident) (*slack.ModalViewRequest, error)) error {
 	if !slackintegration.HasUser(ctx) {
 		return errUnknownUser
 	}
@@ -47,7 +49,14 @@ func (a *App) openIncidentModalFromButton(ctx context.Context, ii *ent.Integrati
 	if parseErr != nil {
 		return fmt.Errorf("parse incident id: %w", parseErr)
 	}
-	view, viewErr := makeView(ctx, incidentID)
+	inc, incErr := a.incidents.GetIncident(ctx, incident.ID(incidentID))
+	if incErr != nil {
+		return fmt.Errorf("get incident: %w", incErr)
+	}
+	if inc.IsExternalResource() {
+		return errExternalIncident
+	}
+	view, viewErr := makeView(ctx, inc)
 	if viewErr != nil {
 		return viewErr
 	}
@@ -67,15 +76,11 @@ func (a *App) openIncidentModalFromButton(ctx context.Context, ii *ent.Integrati
 	return cw.OpenModalView(ctx, ic.TriggerID, *view)
 }
 
-func (a *App) makeButtonDetailsModalView(ctx context.Context, incidentID uuid.UUID) (*slack.ModalViewRequest, error) {
-	return a.makeIncidentDetailsModalView(ctx, &incidentDetailsModalViewMetadata{IncidentId: incidentID})
+func (a *App) makeButtonDetailsModalView(ctx context.Context, inc *ent.Incident) (*slack.ModalViewRequest, error) {
+	return a.makeIncidentDetailsModalView(ctx, "", inc)
 }
 
-func (a *App) makeButtonMilestoneModalView(ctx context.Context, incidentID uuid.UUID) (*slack.ModalViewRequest, error) {
-	inc, incErr := a.incidents.GetIncident(ctx, incident.ID(incidentID))
-	if incErr != nil {
-		return nil, fmt.Errorf("get incident: %w", incErr)
-	}
+func (a *App) makeButtonMilestoneModalView(_ context.Context, inc *ent.Incident) (*slack.ModalViewRequest, error) {
 	return makeIncidentMilestoneModalView(inc)
 }
 

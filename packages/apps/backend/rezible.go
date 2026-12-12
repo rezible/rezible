@@ -2843,8 +2843,8 @@ type (
 
 		UpdateIncident(context.Context, uuid.UUID, UpdateIncidentParams) (*ent.Incident, error)
 		LinkSituation(ctx context.Context, incidentID uuid.UUID, situationID uuid.UUID) error
-		// UnlinkSituation unlinks the situation. An incident declared in Rezible keeps at least one situation, so
-		// unlinking its last one is a conflict.
+		// UnlinkSituation unlinks the situation. An incident managed in Rezible, without a provider reference,
+		// keeps at least one situation, so unlinking its last one is a conflict.
 		UnlinkSituation(ctx context.Context, incidentID uuid.UUID, situationID uuid.UUID) error
 		ArchiveIncident(context.Context, uuid.UUID) error
 		SetChatChannel(ctx context.Context, id uuid.UUID, channelID string) error

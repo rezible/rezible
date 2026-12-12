@@ -41,6 +41,7 @@ import {
 	type IncidentDetailsFormState,
 } from "$features/incidents/components/create-incident-dialog/form";
 import {
+	isExternalResource,
 	latestResolution,
 	reopensAfter,
 	responseActions,
@@ -108,8 +109,16 @@ export class IncidentResponseController {
 	isAdmin = $derived(this.session.isAdmin);
 
 	private attributes = $derived(this.view.incident?.attributes);
+	/** Observed from an external incident tool, whose response, details and roles are read-only here. */
+	isExternal = $derived(this.attributes ? isExternalResource(this.attributes) : false);
+	/** No control shows before the incident loads, when its origin is not yet known. */
+	canManage = $derived(!!this.attributes && !this.isExternal);
+	canReopen = $derived(this.canManage && this.enabled);
+	canArchive = $derived(this.canManage && this.isAdmin);
+	/** Admins are pointed at the role settings only where incident management uses them. */
+	canConfigureRoles = $derived(this.canManage && this.isAdmin && this.enabled);
 	actions = $derived<ResponseAction[]>(
-		this.attributes ? responseActions(this.attributes.responseState, this.enabled) : []
+		this.attributes ? responseActions(this.attributes.responseState, this.canManage, this.canReopen) : []
 	);
 
 	metadataQuery = createQuery(() => getIncidentMetadataOptions());

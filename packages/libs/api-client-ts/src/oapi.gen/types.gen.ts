@@ -2519,6 +2519,7 @@ export type IncidentAttributes = {
     milestones: Array<IncidentMilestone>;
     openedAt: string;
     primaryVideoConference?: VideoConference;
+    ref?: ProviderResourceRef;
     reference: string;
     resolvedAt: string | null;
     responseState: 'started' | 'mitigated' | 'resolved';
