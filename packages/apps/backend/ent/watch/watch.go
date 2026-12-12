@@ -68,6 +68,16 @@ const (
 	FieldFirstReadAt = "first_read_at"
 	// FieldReadsConsumed holds the string denoting the reads_consumed field in the database.
 	FieldReadsConsumed = "reads_consumed"
+	// FieldReadClaimID holds the string denoting the read_claim_id field in the database.
+	FieldReadClaimID = "read_claim_id"
+	// FieldReadClaimExpiresAt holds the string denoting the read_claim_expires_at field in the database.
+	FieldReadClaimExpiresAt = "read_claim_expires_at"
+	// FieldReadJobID holds the string denoting the read_job_id field in the database.
+	FieldReadJobID = "read_job_id"
+	// FieldReadsReserved holds the string denoting the reads_reserved field in the database.
+	FieldReadsReserved = "reads_reserved"
+	// FieldRetryUntil holds the string denoting the retry_until field in the database.
+	FieldRetryUntil = "retry_until"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeChangePoint holds the string denoting the change_point edge name in mutations.
@@ -163,6 +173,11 @@ var Columns = []string{
 	FieldAssessmentRevision,
 	FieldFirstReadAt,
 	FieldReadsConsumed,
+	FieldReadClaimID,
+	FieldReadClaimExpiresAt,
+	FieldReadJobID,
+	FieldReadsReserved,
+	FieldRetryUntil,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -201,6 +216,10 @@ var (
 	DefaultReadsConsumed int
 	// ReadsConsumedValidator is a validator for the "reads_consumed" field. It is called by the builders before save.
 	ReadsConsumedValidator func(int) error
+	// DefaultReadsReserved holds the default value on creation for the "reads_reserved" field.
+	DefaultReadsReserved int
+	// ReadsReservedValidator is a validator for the "reads_reserved" field. It is called by the builders before save.
+	ReadsReservedValidator func(int) error
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 )
@@ -385,6 +404,31 @@ func ByFirstReadAt(opts ...sql.OrderTermOption) OrderOption {
 // ByReadsConsumed orders the results by the reads_consumed field.
 func ByReadsConsumed(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldReadsConsumed, opts...).ToFunc()
+}
+
+// ByReadClaimID orders the results by the read_claim_id field.
+func ByReadClaimID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldReadClaimID, opts...).ToFunc()
+}
+
+// ByReadClaimExpiresAt orders the results by the read_claim_expires_at field.
+func ByReadClaimExpiresAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldReadClaimExpiresAt, opts...).ToFunc()
+}
+
+// ByReadJobID orders the results by the read_job_id field.
+func ByReadJobID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldReadJobID, opts...).ToFunc()
+}
+
+// ByReadsReserved orders the results by the reads_reserved field.
+func ByReadsReserved(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldReadsReserved, opts...).ToFunc()
+}
+
+// ByRetryUntil orders the results by the retry_until field.
+func ByRetryUntil(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRetryUntil, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.

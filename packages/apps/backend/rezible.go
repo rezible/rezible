@@ -1148,14 +1148,18 @@ type (
 		// CreateWatch creates a standalone watch, with no definition or change, that runs its check over the scope
 		// from its start to its end with notices off.
 		CreateWatch(ctx context.Context, params CreateWatchParams) (*ent.Watch, error)
-		// StopWatch ends a running watch now and records why. No check starts after it; a watch that has ended
-		// is left as it is.
+		// StopWatch ends a running watch now and records why. No check starts after it, and a check reading then
+		// loses its claim and any retry hold, is charged its outstanding reservation and records nothing more; a
+		// watch that has ended is left as it is.
 		StopWatch(ctx context.Context, id uuid.UUID, reason string) (*ent.Watch, error)
 		// RunWatchChecks records the watch's results that are due and not yet recorded, reassesses the watch from its
 		// stored results, then schedules the next. Once the watch has ended, or when only a deadline is due, it
-		// reassesses without a read. A provider read that fails, other than for a changed datasource, returns its
-		// error and records nothing unless lastAttempt is set; then its results are recorded as failed.
-		RunWatchChecks(ctx context.Context, watchID uuid.UUID, lastAttempt bool) error
+		// reassesses without a read. It reads under a claim issued to owner, and does nothing while another owner's
+		// claim or retry hold covers the watch. Each read reserves its queries within the check's read limit first,
+		// and is charged the queries it sent whether or not its results are recorded. A provider read that fails,
+		// other than for a changed datasource, returns its error and records no results unless it is the owner's
+		// final attempt; then its results are recorded as failed.
+		RunWatchChecks(ctx context.Context, watchID uuid.UUID, owner WatchCheckOwner) error
 		// ListWatches lists the matching watches, latest evaluation start first.
 		ListWatches(ctx context.Context, params ListWatchesParams) (*ent.ListResult[ent.Watch], error)
 		// GetWatch gets a watch with its results, the evidence of their provider reads, its finding, its
@@ -1164,6 +1168,14 @@ type (
 		// ListWatchOutcomes lists the matching watches, newest first, each with its environment, finding and outcome
 		// verification.
 		ListWatchOutcomes(ctx context.Context, params ListWatchOutcomesParams) ([]WatchOutcome, error)
+	}
+
+	// WatchCheckOwner is the execution a watch check's read claim is issued to: a River job, by its ID and attempt,
+	// or a direct caller outside River, with no job ID, which runs as a single final attempt.
+	WatchCheckOwner struct {
+		JobID       *int64
+		Attempt     int
+		MaxAttempts int
 	}
 
 	// CreateWatchParams is a standalone watch: a finite lifetime, a scope and a check.
@@ -1238,6 +1250,11 @@ type (
 
 func (EventOnOutcomeVerificationChanged) MessageName() string {
 	return "outcome-verification.changed.v1"
+}
+
+// FinalAttempt is whether the owner has no retry after this attempt: a direct owner, or a job's last attempt.
+func (o WatchCheckOwner) FinalAttempt() bool {
+	return o.JobID == nil || o.Attempt >= o.MaxAttempts
 }
 
 type (

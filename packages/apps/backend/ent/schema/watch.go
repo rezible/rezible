@@ -198,10 +198,33 @@ func (Watch) Fields() []ent.Field {
 		field.Time("first_read_at").
 			Optional().
 			Nillable(),
-		// Counts the provider queries the watch sent.
+		// Counts the provider queries charged against the check's read limit: the queries each read sent, and the
+		// whole reservation of a claim that expired with a read outstanding.
 		field.Int("reads_consumed").
 			Default(0).
 			NonNegative(),
+		// read_claim_id and read_claim_expires_at are the live claim of the one owner allowed to read the watch's
+		// buckets and commit their results. Each acquisition issues a fresh claim; it lapses at its expiry.
+		field.UUID("read_claim_id", uuid.UUID{}).
+			Optional().
+			Nillable(),
+		field.Time("read_claim_expires_at").
+			Optional().
+			Nillable(),
+		// The River job that holds the claim or the retry hold, or whose retry hold was settled at its cutoff, which
+		// refuses that job's later retries until another owner claims the watch; nil for a direct owner or without
+		// any.
+		field.Int64("read_job_id").
+			Optional().
+			Nillable(),
+		// Queries reserved by the claim's read in flight and not yet reconciled.
+		field.Int("reads_reserved").
+			Default(0).
+			NonNegative(),
+		// The fixed cutoff until which only read_job_id may read the watch after a retryable failure.
+		field.Time("retry_until").
+			Optional().
+			Nillable(),
 	}
 }
 
@@ -237,6 +260,10 @@ func (Watch) Annotations() []entschema.Annotation {
 	return []entschema.Annotation{
 		entsql.Annotation{Checks: map[string]string{
 			"watch_scoped": "num_nonnulls(environment_id, knowledge_entity_id) >= 1",
+			// A claim has an expiry, only a claim reserves queries, and a retry hold names its job.
+			"watch_read_claim":     "(read_claim_id IS NULL) = (read_claim_expires_at IS NULL)",
+			"watch_reads_reserved": "reads_reserved = 0 OR read_claim_id IS NOT NULL",
+			"watch_retry_hold_job": "retry_until IS NULL OR read_job_id IS NOT NULL",
 		}},
 	}
 }

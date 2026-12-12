@@ -158,6 +158,31 @@ func ReadsConsumed(v int) predicate.Watch {
 	return predicate.Watch(sql.FieldEQ(FieldReadsConsumed, v))
 }
 
+// ReadClaimID applies equality check predicate on the "read_claim_id" field. It's identical to ReadClaimIDEQ.
+func ReadClaimID(v uuid.UUID) predicate.Watch {
+	return predicate.Watch(sql.FieldEQ(FieldReadClaimID, v))
+}
+
+// ReadClaimExpiresAt applies equality check predicate on the "read_claim_expires_at" field. It's identical to ReadClaimExpiresAtEQ.
+func ReadClaimExpiresAt(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldEQ(FieldReadClaimExpiresAt, v))
+}
+
+// ReadJobID applies equality check predicate on the "read_job_id" field. It's identical to ReadJobIDEQ.
+func ReadJobID(v int64) predicate.Watch {
+	return predicate.Watch(sql.FieldEQ(FieldReadJobID, v))
+}
+
+// ReadsReserved applies equality check predicate on the "reads_reserved" field. It's identical to ReadsReservedEQ.
+func ReadsReserved(v int) predicate.Watch {
+	return predicate.Watch(sql.FieldEQ(FieldReadsReserved, v))
+}
+
+// RetryUntil applies equality check predicate on the "retry_until" field. It's identical to RetryUntilEQ.
+func RetryUntil(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldEQ(FieldRetryUntil, v))
+}
+
 // TenantIDEQ applies the EQ predicate on the "tenant_id" field.
 func TenantIDEQ(v int) predicate.Watch {
 	return predicate.Watch(sql.FieldEQ(FieldTenantID, v))
@@ -1021,6 +1046,246 @@ func ReadsConsumedLT(v int) predicate.Watch {
 // ReadsConsumedLTE applies the LTE predicate on the "reads_consumed" field.
 func ReadsConsumedLTE(v int) predicate.Watch {
 	return predicate.Watch(sql.FieldLTE(FieldReadsConsumed, v))
+}
+
+// ReadClaimIDEQ applies the EQ predicate on the "read_claim_id" field.
+func ReadClaimIDEQ(v uuid.UUID) predicate.Watch {
+	return predicate.Watch(sql.FieldEQ(FieldReadClaimID, v))
+}
+
+// ReadClaimIDNEQ applies the NEQ predicate on the "read_claim_id" field.
+func ReadClaimIDNEQ(v uuid.UUID) predicate.Watch {
+	return predicate.Watch(sql.FieldNEQ(FieldReadClaimID, v))
+}
+
+// ReadClaimIDIn applies the In predicate on the "read_claim_id" field.
+func ReadClaimIDIn(vs ...uuid.UUID) predicate.Watch {
+	return predicate.Watch(sql.FieldIn(FieldReadClaimID, vs...))
+}
+
+// ReadClaimIDNotIn applies the NotIn predicate on the "read_claim_id" field.
+func ReadClaimIDNotIn(vs ...uuid.UUID) predicate.Watch {
+	return predicate.Watch(sql.FieldNotIn(FieldReadClaimID, vs...))
+}
+
+// ReadClaimIDGT applies the GT predicate on the "read_claim_id" field.
+func ReadClaimIDGT(v uuid.UUID) predicate.Watch {
+	return predicate.Watch(sql.FieldGT(FieldReadClaimID, v))
+}
+
+// ReadClaimIDGTE applies the GTE predicate on the "read_claim_id" field.
+func ReadClaimIDGTE(v uuid.UUID) predicate.Watch {
+	return predicate.Watch(sql.FieldGTE(FieldReadClaimID, v))
+}
+
+// ReadClaimIDLT applies the LT predicate on the "read_claim_id" field.
+func ReadClaimIDLT(v uuid.UUID) predicate.Watch {
+	return predicate.Watch(sql.FieldLT(FieldReadClaimID, v))
+}
+
+// ReadClaimIDLTE applies the LTE predicate on the "read_claim_id" field.
+func ReadClaimIDLTE(v uuid.UUID) predicate.Watch {
+	return predicate.Watch(sql.FieldLTE(FieldReadClaimID, v))
+}
+
+// ReadClaimIDIsNil applies the IsNil predicate on the "read_claim_id" field.
+func ReadClaimIDIsNil() predicate.Watch {
+	return predicate.Watch(sql.FieldIsNull(FieldReadClaimID))
+}
+
+// ReadClaimIDNotNil applies the NotNil predicate on the "read_claim_id" field.
+func ReadClaimIDNotNil() predicate.Watch {
+	return predicate.Watch(sql.FieldNotNull(FieldReadClaimID))
+}
+
+// ReadClaimExpiresAtEQ applies the EQ predicate on the "read_claim_expires_at" field.
+func ReadClaimExpiresAtEQ(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldEQ(FieldReadClaimExpiresAt, v))
+}
+
+// ReadClaimExpiresAtNEQ applies the NEQ predicate on the "read_claim_expires_at" field.
+func ReadClaimExpiresAtNEQ(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldNEQ(FieldReadClaimExpiresAt, v))
+}
+
+// ReadClaimExpiresAtIn applies the In predicate on the "read_claim_expires_at" field.
+func ReadClaimExpiresAtIn(vs ...time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldIn(FieldReadClaimExpiresAt, vs...))
+}
+
+// ReadClaimExpiresAtNotIn applies the NotIn predicate on the "read_claim_expires_at" field.
+func ReadClaimExpiresAtNotIn(vs ...time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldNotIn(FieldReadClaimExpiresAt, vs...))
+}
+
+// ReadClaimExpiresAtGT applies the GT predicate on the "read_claim_expires_at" field.
+func ReadClaimExpiresAtGT(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldGT(FieldReadClaimExpiresAt, v))
+}
+
+// ReadClaimExpiresAtGTE applies the GTE predicate on the "read_claim_expires_at" field.
+func ReadClaimExpiresAtGTE(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldGTE(FieldReadClaimExpiresAt, v))
+}
+
+// ReadClaimExpiresAtLT applies the LT predicate on the "read_claim_expires_at" field.
+func ReadClaimExpiresAtLT(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldLT(FieldReadClaimExpiresAt, v))
+}
+
+// ReadClaimExpiresAtLTE applies the LTE predicate on the "read_claim_expires_at" field.
+func ReadClaimExpiresAtLTE(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldLTE(FieldReadClaimExpiresAt, v))
+}
+
+// ReadClaimExpiresAtIsNil applies the IsNil predicate on the "read_claim_expires_at" field.
+func ReadClaimExpiresAtIsNil() predicate.Watch {
+	return predicate.Watch(sql.FieldIsNull(FieldReadClaimExpiresAt))
+}
+
+// ReadClaimExpiresAtNotNil applies the NotNil predicate on the "read_claim_expires_at" field.
+func ReadClaimExpiresAtNotNil() predicate.Watch {
+	return predicate.Watch(sql.FieldNotNull(FieldReadClaimExpiresAt))
+}
+
+// ReadJobIDEQ applies the EQ predicate on the "read_job_id" field.
+func ReadJobIDEQ(v int64) predicate.Watch {
+	return predicate.Watch(sql.FieldEQ(FieldReadJobID, v))
+}
+
+// ReadJobIDNEQ applies the NEQ predicate on the "read_job_id" field.
+func ReadJobIDNEQ(v int64) predicate.Watch {
+	return predicate.Watch(sql.FieldNEQ(FieldReadJobID, v))
+}
+
+// ReadJobIDIn applies the In predicate on the "read_job_id" field.
+func ReadJobIDIn(vs ...int64) predicate.Watch {
+	return predicate.Watch(sql.FieldIn(FieldReadJobID, vs...))
+}
+
+// ReadJobIDNotIn applies the NotIn predicate on the "read_job_id" field.
+func ReadJobIDNotIn(vs ...int64) predicate.Watch {
+	return predicate.Watch(sql.FieldNotIn(FieldReadJobID, vs...))
+}
+
+// ReadJobIDGT applies the GT predicate on the "read_job_id" field.
+func ReadJobIDGT(v int64) predicate.Watch {
+	return predicate.Watch(sql.FieldGT(FieldReadJobID, v))
+}
+
+// ReadJobIDGTE applies the GTE predicate on the "read_job_id" field.
+func ReadJobIDGTE(v int64) predicate.Watch {
+	return predicate.Watch(sql.FieldGTE(FieldReadJobID, v))
+}
+
+// ReadJobIDLT applies the LT predicate on the "read_job_id" field.
+func ReadJobIDLT(v int64) predicate.Watch {
+	return predicate.Watch(sql.FieldLT(FieldReadJobID, v))
+}
+
+// ReadJobIDLTE applies the LTE predicate on the "read_job_id" field.
+func ReadJobIDLTE(v int64) predicate.Watch {
+	return predicate.Watch(sql.FieldLTE(FieldReadJobID, v))
+}
+
+// ReadJobIDIsNil applies the IsNil predicate on the "read_job_id" field.
+func ReadJobIDIsNil() predicate.Watch {
+	return predicate.Watch(sql.FieldIsNull(FieldReadJobID))
+}
+
+// ReadJobIDNotNil applies the NotNil predicate on the "read_job_id" field.
+func ReadJobIDNotNil() predicate.Watch {
+	return predicate.Watch(sql.FieldNotNull(FieldReadJobID))
+}
+
+// ReadsReservedEQ applies the EQ predicate on the "reads_reserved" field.
+func ReadsReservedEQ(v int) predicate.Watch {
+	return predicate.Watch(sql.FieldEQ(FieldReadsReserved, v))
+}
+
+// ReadsReservedNEQ applies the NEQ predicate on the "reads_reserved" field.
+func ReadsReservedNEQ(v int) predicate.Watch {
+	return predicate.Watch(sql.FieldNEQ(FieldReadsReserved, v))
+}
+
+// ReadsReservedIn applies the In predicate on the "reads_reserved" field.
+func ReadsReservedIn(vs ...int) predicate.Watch {
+	return predicate.Watch(sql.FieldIn(FieldReadsReserved, vs...))
+}
+
+// ReadsReservedNotIn applies the NotIn predicate on the "reads_reserved" field.
+func ReadsReservedNotIn(vs ...int) predicate.Watch {
+	return predicate.Watch(sql.FieldNotIn(FieldReadsReserved, vs...))
+}
+
+// ReadsReservedGT applies the GT predicate on the "reads_reserved" field.
+func ReadsReservedGT(v int) predicate.Watch {
+	return predicate.Watch(sql.FieldGT(FieldReadsReserved, v))
+}
+
+// ReadsReservedGTE applies the GTE predicate on the "reads_reserved" field.
+func ReadsReservedGTE(v int) predicate.Watch {
+	return predicate.Watch(sql.FieldGTE(FieldReadsReserved, v))
+}
+
+// ReadsReservedLT applies the LT predicate on the "reads_reserved" field.
+func ReadsReservedLT(v int) predicate.Watch {
+	return predicate.Watch(sql.FieldLT(FieldReadsReserved, v))
+}
+
+// ReadsReservedLTE applies the LTE predicate on the "reads_reserved" field.
+func ReadsReservedLTE(v int) predicate.Watch {
+	return predicate.Watch(sql.FieldLTE(FieldReadsReserved, v))
+}
+
+// RetryUntilEQ applies the EQ predicate on the "retry_until" field.
+func RetryUntilEQ(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldEQ(FieldRetryUntil, v))
+}
+
+// RetryUntilNEQ applies the NEQ predicate on the "retry_until" field.
+func RetryUntilNEQ(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldNEQ(FieldRetryUntil, v))
+}
+
+// RetryUntilIn applies the In predicate on the "retry_until" field.
+func RetryUntilIn(vs ...time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldIn(FieldRetryUntil, vs...))
+}
+
+// RetryUntilNotIn applies the NotIn predicate on the "retry_until" field.
+func RetryUntilNotIn(vs ...time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldNotIn(FieldRetryUntil, vs...))
+}
+
+// RetryUntilGT applies the GT predicate on the "retry_until" field.
+func RetryUntilGT(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldGT(FieldRetryUntil, v))
+}
+
+// RetryUntilGTE applies the GTE predicate on the "retry_until" field.
+func RetryUntilGTE(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldGTE(FieldRetryUntil, v))
+}
+
+// RetryUntilLT applies the LT predicate on the "retry_until" field.
+func RetryUntilLT(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldLT(FieldRetryUntil, v))
+}
+
+// RetryUntilLTE applies the LTE predicate on the "retry_until" field.
+func RetryUntilLTE(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldLTE(FieldRetryUntil, v))
+}
+
+// RetryUntilIsNil applies the IsNil predicate on the "retry_until" field.
+func RetryUntilIsNil() predicate.Watch {
+	return predicate.Watch(sql.FieldIsNull(FieldRetryUntil))
+}
+
+// RetryUntilNotNil applies the NotNil predicate on the "retry_until" field.
+func RetryUntilNotNil() predicate.Watch {
+	return predicate.Watch(sql.FieldNotNull(FieldRetryUntil))
 }
 
 // HasTenant applies the HasEdge predicate on the "tenant" edge.

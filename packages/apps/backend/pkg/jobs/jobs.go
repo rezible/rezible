@@ -347,7 +347,8 @@ func (SendReviewRequestMessage) InsertOpts() river.InsertOpts {
 
 // RunWatchChecks records a watch's results due by DueAt, the due time of its next unrecorded bucket or of an
 // assessment deadline, reassesses the watch, and schedules the next. It is unique by args, so scheduling one due time again is one job. A
-// failed provider read is retried until the last attempt, which records it.
+// failed provider read is retried until the last attempt, which records it. Each attempt reads under a fresh claim
+// issued to the job's ID.
 type RunWatchChecks struct {
 	WatchID uuid.UUID `json:"watch_id" river:"unique"`
 	DueAt   time.Time `json:"due_at" river:"unique"`
@@ -360,6 +361,51 @@ func (RunWatchChecks) Kind() string {
 func (RunWatchChecks) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{
 		MaxAttempts: 3,
+		UniqueOpts: river.UniqueOpts{
+			ByArgs:  true,
+			ByState: UniqueStateNonCompleted,
+		},
+	}
+}
+
+// ExpireWatchReadClaim reconciles a watch's read claim once it lapses at ExpiresAt: it charges the claim's
+// outstanding reservation and clears it. It is scheduled with each acquisition or renewal, and does nothing once the
+// watch has another claim or expiry.
+type ExpireWatchReadClaim struct {
+	WatchID   uuid.UUID `json:"watch_id" river:"unique"`
+	ClaimID   uuid.UUID `json:"claim_id" river:"unique"`
+	ExpiresAt time.Time `json:"expires_at" river:"unique"`
+}
+
+func (ExpireWatchReadClaim) Kind() string {
+	return "expire-watch-read-claim"
+}
+
+func (ExpireWatchReadClaim) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{
+		MaxAttempts: 5,
+		UniqueOpts: river.UniqueOpts{
+			ByArgs:  true,
+			ByState: UniqueStateNonCompleted,
+		},
+	}
+}
+
+// SettleWatchRetryHold settles the work a watch's retry hold for JobID protects once RetryUntil passes. It does
+// nothing once the watch has another hold or none.
+type SettleWatchRetryHold struct {
+	WatchID    uuid.UUID `json:"watch_id" river:"unique"`
+	JobID      int64     `json:"job_id" river:"unique"`
+	RetryUntil time.Time `json:"retry_until" river:"unique"`
+}
+
+func (SettleWatchRetryHold) Kind() string {
+	return "settle-watch-retry-hold"
+}
+
+func (SettleWatchRetryHold) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{
+		MaxAttempts: 5,
 		UniqueOpts: river.UniqueOpts{
 			ByArgs:  true,
 			ByState: UniqueStateNonCompleted,

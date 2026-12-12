@@ -3,9 +3,7 @@ package db
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -63,7 +61,14 @@ func (s *WatchService) MessageHandlers() []rez.MessageEventHandler {
 func (s *WatchService) JobWorkers() []jobs.WorkerDefinition {
 	return []jobs.WorkerDefinition{
 		jobs.DefineWorker(river.WorkFunc(func(ctx context.Context, job *river.Job[jobs.RunWatchChecks]) error {
-			return s.RunWatchChecks(ctx, job.Args.WatchID, job.Attempt >= job.MaxAttempts)
+			owner := rez.WatchCheckOwner{JobID: &job.ID, Attempt: job.Attempt, MaxAttempts: job.MaxAttempts}
+			return s.RunWatchChecks(ctx, job.Args.WatchID, owner)
+		})),
+		jobs.DefineWorker(river.WorkFunc(func(ctx context.Context, job *river.Job[jobs.ExpireWatchReadClaim]) error {
+			return s.expireReadClaim(ctx, job.Args)
+		})),
+		jobs.DefineWorker(river.WorkFunc(func(ctx context.Context, job *river.Job[jobs.SettleWatchRetryHold]) error {
+			return s.settleRetryHoldAtCutoff(ctx, job.Args)
 		})),
 	}
 }
@@ -285,6 +290,9 @@ func (s *WatchService) StopWatch(ctx context.Context, id uuid.UUID, reason strin
 		stopWatch := tx.Watch.UpdateOne(locked).
 			SetEndsAt(now).
 			SetStopReason(reason)
+		// A read already authorized may still reach the provider, but its worker can neither read further nor
+		// commit, and the stop settles from the results recorded.
+		s.stopReads(stopWatch, locked)
 		stopped, stopErr := stopWatch.Save(ctx)
 		if stopErr != nil {
 			return nil, fmt.Errorf("stop watch: %w", stopErr)
@@ -294,7 +302,7 @@ func (s *WatchService) StopWatch(ctx context.Context, id uuid.UUID, reason strin
 			return nil, resultsErr
 		}
 		// The stop settles what the assessment left pending from the results recorded, without a read.
-		assessed, assessErr := s.assess(ctx, tx, stopped, definition, results, watchReads{}, now)
+		assessed, assessErr := s.assess(ctx, tx, stopped, definition, results, nil, now)
 		if assessErr != nil {
 			return nil, assessErr
 		}
@@ -310,11 +318,10 @@ func (s *WatchService) StopWatch(ctx context.Context, id uuid.UUID, reason strin
 // definition no longer allows, and one opened while its source's attention changes could be evaluated with the old
 // attention and never be told of the change. Those writes lock the definition's row, so a shared lock on it holds
 // the definition's state read here until the finding commits; checks of one definition's watches share it. It is
-// taken before the watch's row lock, the order in which watch creation takes them. The watch's row lock serializes
-// two checks of one watch, which would each read the same buckets and count the reads twice, and a stop or a
-// timing correction with a check: a check holds it while it reads, so a stop waits for a read already started,
-// which records its results before the end moves. The reads it holds the lock over are bounded by the provider's
-// read timeout.
+// taken before the watch's row lock, the order in which watch creation takes them. The watch's row lock orders a
+// stop or a timing correction with the short transactions of a check, and serializes the acquisition, renewal and
+// reconciliation of the watch's read claim, which keeps two checks of one watch from reading the same buckets. No
+// check holds it during a provider read.
 func (s *WatchService) lockWatch(ctx context.Context, tx *ent.Client, id uuid.UUID) (*ent.Watch, *ent.AutoWatchDefinition, error) {
 	queryDefinitionID := tx.Watch.Query().
 		Where(wch.ID(id)).
@@ -376,7 +383,7 @@ func (s *WatchService) resolveDeploymentWatch(ctx context.Context, tx *ent.Clien
 	if resultsErr != nil {
 		return resultsErr
 	}
-	assessed, assessErr := s.assess(ctx, tx, resolved, definition, results, watchReads{}, now)
+	assessed, assessErr := s.assess(ctx, tx, resolved, definition, results, nil, now)
 	if assessErr != nil {
 		return assessErr
 	}
@@ -588,90 +595,6 @@ func (s *WatchService) scheduleNext(ctx context.Context, watch *ent.Watch, bucke
 	return nil
 }
 
-func (s *WatchService) RunWatchChecks(ctx context.Context, watchID uuid.UUID, lastAttempt bool) error {
-	return s.db.WithTx(ctx, func(ctx context.Context, tx *ent.Client) error {
-		watch, definition, lockErr := s.lockWatch(ctx, tx, watchID)
-		if lockErr != nil || watch == nil {
-			return lockErr
-		}
-		buckets, bucketsErr := s.recordedResults(ctx, tx, watch.ID)
-		if bucketsErr != nil {
-			return bucketsErr
-		}
-		progress := newWatchProgress(watch, buckets)
-		now := s.clock.Now()
-		if now.Before(watch.StartsAt) && !watches.Ended(watch.EndsAt, now) {
-			return s.scheduleNext(ctx, watch, buckets)
-		}
-
-		// A check starts only while the watch runs. Once it has ended, what its assessment left pending is
-		// settled from the results recorded, without a final read.
-		reads := watchReads{}
-		for _, phase := range []wcr.Phase{wcr.PhaseBaseline, wcr.PhaseEvaluation, wcr.PhaseRecovery} {
-			// A read already started may finish after the end, but none starts at or after it.
-			if watches.Ended(watch.EndsAt, s.clock.Now()) {
-				break
-			}
-			var due []time.Time
-			switch phase {
-			case wcr.PhaseBaseline:
-				due = progress.baselineDue(now)
-			case wcr.PhaseEvaluation:
-				due = progress.evalDue(now)
-			default:
-				due = progress.recoveryDue(now)
-			}
-			if len(due) == 0 {
-				continue
-			}
-			run := bucketRun{watch: watch, phase: phase, starts: due, readsUsed: watch.ReadsConsumed + reads.sent}
-			read, readErr := s.readRun(ctx, tx, run, lastAttempt)
-			if readErr != nil {
-				return readErr
-			}
-			reads.sent += read.sent
-			if read.succeeded && reads.firstAt == nil && watch.FirstReadAt == nil {
-				finishedAt := read.finishedAt
-				reads.firstAt = &finishedAt
-			}
-			saved, saveErr := s.saveResults(ctx, tx, run, read)
-			if saveErr != nil {
-				return saveErr
-			}
-			for _, bucket := range saved {
-				progress.recorded[phase][bucket.BucketStart.Unix()] = bucket
-			}
-			buckets = append(buckets, saved...)
-			// A delayed run whose evaluation results first confirm the regression reads the recovery buckets
-			// already due before a passed deadline settles it.
-			if phase == wcr.PhaseEvaluation && progress.recoveryDeadline == nil {
-				confirmation, confirmErr := s.assessment(watch, buckets, now)
-				if confirmErr != nil {
-					return confirmErr
-				}
-				if confirmation.ConfirmedAt != nil {
-					progress.watchRecovery(*confirmation.ConfirmedAt)
-				}
-			}
-		}
-		slices.SortFunc(buckets, watches.CompareResults)
-		// The assessment is made as of the end of the reads, which may have crossed the watch's end. Without a read
-		// it settles what a passed deadline or end decides.
-		assessed, assessErr := s.assess(ctx, tx, watch, definition, buckets, reads, s.clock.Now())
-		if assessErr != nil {
-			return assessErr
-		}
-		return s.scheduleNext(ctx, assessed, buckets)
-	})
-}
-
-// watchReads are the provider queries a check run sent, and when its first successful read returned when it was
-// the watch's first.
-type watchReads struct {
-	sent    int
-	firstAt *time.Time
-}
-
 // assessment is the watch's assessment of its results at now, by its check's kind.
 func (s *WatchService) assessment(watch *ent.Watch, results []*ent.WatchCheckResult, now time.Time) (watches.Assessment, error) {
 	check := watch.Check
@@ -692,12 +615,13 @@ func (s *WatchService) assessment(watch *ent.Watch, results []*ent.WatchCheckRes
 	return watches.Assessment{}, fmt.Errorf("watch %s has a check this version cannot assess", watch.ID)
 }
 
-// assess stores the watch's assessment of its recorded results, ordered by bucket start, at now, with the reads the
-// caller made, raising its revision when the assessment changed, and returns the watch as stored. A regression
+// assess stores the watch's assessment of its recorded results, ordered by bucket start, at now, with the completion
+// of its first successful read when the caller made it, raising its revision when the assessment changed, and returns
+// the watch as stored. A regression
 // confirmed for the first time records the watch's finding with its notice decision; an allowed finding tells
 // situations of it and of every later change of the assessment. The watch is locked, and definition, nil for a
 // standalone watch, is locked at least for share.
-func (s *WatchService) assess(ctx context.Context, tx *ent.Client, watch *ent.Watch, definition *ent.AutoWatchDefinition, results []*ent.WatchCheckResult, reads watchReads, now time.Time) (*ent.Watch, error) {
+func (s *WatchService) assess(ctx context.Context, tx *ent.Client, watch *ent.Watch, definition *ent.AutoWatchDefinition, results []*ent.WatchCheckResult, firstReadAt *time.Time, now time.Time) (*ent.Watch, error) {
 	assessment, assessErr := s.assessment(watch, results, now)
 	if assessErr != nil {
 		return nil, assessErr
@@ -705,13 +629,12 @@ func (s *WatchService) assess(ctx context.Context, tx *ent.Client, watch *ent.Wa
 	previous := watches.Assessment{Status: watch.Status, ConfirmedAt: watch.ConfirmedAt, RegressionFinishedAt: watch.RegressionFinishedAt}
 	changed := !assessment.Equal(previous)
 	saved := watch
-	if changed || reads.sent > 0 || reads.firstAt != nil {
+	if changed || firstReadAt != nil {
 		update := tx.Watch.UpdateOne(watch).
 			SetStatus(assessment.Status).
 			SetNillableConfirmedAt(assessment.ConfirmedAt).
 			SetNillableRegressionFinishedAt(assessment.RegressionFinishedAt).
-			AddReadsConsumed(reads.sent).
-			SetNillableFirstReadAt(reads.firstAt)
+			SetNillableFirstReadAt(firstReadAt)
 		if assessment.ConfirmedAt == nil {
 			update.ClearConfirmedAt()
 		}
@@ -802,108 +725,6 @@ func (s *WatchService) notifyFinding(ctx context.Context, finding *ent.WatchFind
 	return nil
 }
 
-// bucketRun is one phase's due buckets, read together.
-type bucketRun struct {
-	watch     *ent.Watch
-	phase     wcr.Phase
-	starts    []time.Time
-	readsUsed int
-}
-
-func (r bucketRun) end() time.Time {
-	return r.starts[len(r.starts)-1].Add(watches.BucketSize)
-}
-
-// runRead is what reading a run produced: counts by bucket start, or the reason every bucket failed.
-type runRead struct {
-	// reason is why every bucket failed when no counts were read.
-	reason schematypes.WatchCheckReason
-	counts map[int64]integrations.WatchBucketCounts
-	// sent counts the provider queries sent, and readID records them with their queries and explore links.
-	sent      int
-	succeeded bool
-	readID    *uuid.UUID
-	// finishedAt is when the provider read returned, recorded with it.
-	finishedAt time.Time
-}
-
-// readRun runs the watch's check over the run's buckets. The only kind of check is a provider read of the error
-// ratio.
-func (s *WatchService) readRun(ctx context.Context, tx *ent.Client, run bucketRun, lastAttempt bool) (*runRead, error) {
-	check := run.watch.Check
-	switch check.Kind {
-	case schematypes.WatchCheckProviderRead:
-		switch check.ProviderRead.Read {
-		case schematypes.WatchReadErrorRatio:
-			return s.readErrorRatio(ctx, tx, run, *check.ProviderRead, lastAttempt)
-		}
-	}
-	return nil, fmt.Errorf("watch %s has a check this version cannot run", run.watch.ID)
-}
-
-// readErrorRatio reads the run's buckets in one range read, unless the watch could not read when it was created or
-// used its read limit. A failed read, other than for a changed datasource, is returned as an error before anything
-// is recorded unless it is the job's last attempt, so the job's retry reads the same buckets.
-func (s *WatchService) readErrorRatio(ctx context.Context, tx *ent.Client, run bucketRun, check schematypes.WatchProviderReadCheck, lastAttempt bool) (*runRead, error) {
-	switch eligibility := rez.WatchReadEligibility(check.ReadEligibility); {
-	case eligibility != rez.WatchReadEligible:
-		return &runRead{reason: schematypes.WatchCheckReason(eligibility)}, nil
-	case run.readsUsed+watches.ReadsPerBucket > check.Thresholds.MaxReads:
-		return &runRead{reason: schematypes.WatchReasonReadLimit}, nil
-	}
-	reader, lookupErr := integrations.LookupInstallationAs[integrations.WatchMetricReader](ctx, s.integrations, check.IntegrationID)
-	if lookupErr != nil {
-		reason := schematypes.WatchCheckReason(rez.WatchReadInstallationUnavailable)
-		if errors.Is(lookupErr, errs.ErrNotFound) {
-			reason = schematypes.WatchCheckReason(rez.WatchReadIntegrationRemoved)
-		}
-		return &runRead{reason: reason}, nil
-	}
-
-	params := integrations.WatchBucketReadParams{
-		Definition: *check.ErrorRatio,
-		Datasource: check.Datasource,
-		Start:      run.starts[0],
-		End:        run.end(),
-	}
-	result, readErr := reader.ReadWatchBuckets(ctx, params)
-	finishedAt := s.clock.Now()
-	if readErr != nil && !lastAttempt && !errors.Is(readErr, integrations.ErrWatchDatasourceChanged) {
-		return nil, fmt.Errorf("read watch buckets: %w", readErr)
-	}
-	if readErr != nil {
-		slog.WarnContext(ctx, "watch read failed",
-			"watch_id", run.watch.ID, "phase", run.phase, "error", readErr)
-	}
-	if result == nil {
-		reason := schematypes.WatchCheckReason(integrations.WatchReadUnavailable)
-		if errors.Is(readErr, integrations.ErrWatchDatasourceChanged) {
-			reason = schematypes.WatchReasonDatasourceChanged
-		}
-		return &runRead{reason: reason}, nil
-	}
-
-	read := &runRead{succeeded: readErr == nil, finishedAt: finishedAt}
-	read.sent = watchReadRecord{Requests: result.RequestRead, Errors: result.ErrorRead}.queries()
-	readID, recordErr := s.recordProviderRead(ctx, tx, run, check.IntegrationID, result, readErr, finishedAt)
-	if recordErr != nil {
-		return nil, recordErr
-	}
-	read.readID = &readID
-	if readErr != nil {
-		read.reason = schematypes.WatchCheckReason(result.FailureReason)
-		if read.reason == "" {
-			read.reason = schematypes.WatchCheckReason(integrations.WatchReadUnavailable)
-		}
-		return read, nil
-	}
-	read.counts = make(map[int64]integrations.WatchBucketCounts, len(result.Buckets))
-	for _, bucket := range result.Buckets {
-		read.counts[bucket.Start.Unix()] = bucket
-	}
-	return read, nil
-}
-
 // watchReadInput is what a watch's provider read was asked for.
 type watchReadInput struct {
 	WatchID uuid.UUID `json:"watch_id"`
@@ -970,46 +791,6 @@ func (s *WatchService) recordProviderRead(ctx context.Context, tx *ent.Client, r
 		return uuid.Nil, fmt.Errorf("create watch provider read: %w", createErr)
 	}
 	return read.ID, nil
-}
-
-// saveResults records the run's results: the counts read for each bucket, no signal for a bucket the request query
-// returned no series for, or the run's failure.
-func (s *WatchService) saveResults(ctx context.Context, tx *ent.Client, run bucketRun, read *runRead) ([]*ent.WatchCheckResult, error) {
-	creates := make([]*ent.WatchCheckResultCreate, 0, len(run.starts))
-	for _, start := range run.starts {
-		create := tx.WatchCheckResult.Create().
-			SetWatchID(run.watch.ID).
-			SetPhase(run.phase).
-			SetBucketStart(start).
-			SetBucketEnd(start.Add(watches.BucketSize)).
-			SetNillableProviderReadID(read.readID)
-		counts, counted := read.counts[start.Unix()]
-		switch {
-		case !counted:
-			create.SetStatus(wcr.StatusFailed).
-				SetReason(read.reason)
-		case counts.Missing:
-			create.SetStatus(wcr.StatusNoSignal).
-				SetReason(schematypes.WatchReasonNoRequestSeries)
-		case counts.Invalid:
-			create.SetStatus(wcr.StatusFailed).
-				SetReason(schematypes.WatchReasonInvalidSamples)
-		default:
-			values := &schematypes.WatchErrorRatioValues{Requests: counts.Requests, Errors: counts.Errors}
-			if counts.Requests > 0 {
-				rate := counts.Errors / counts.Requests
-				values.ErrorRate = &rate
-			}
-			create.SetStatus(wcr.StatusSucceeded).
-				SetValues(schematypes.WatchCheckValues{ErrorRatio: values})
-		}
-		creates = append(creates, create)
-	}
-	saved, saveErr := tx.WatchCheckResult.CreateBulk(creates...).Save(ctx)
-	if saveErr != nil {
-		return nil, fmt.Errorf("create watch check results: %w", saveErr)
-	}
-	return saved, nil
 }
 
 func (s *WatchService) ListWatches(ctx context.Context, params rez.ListWatchesParams) (*ent.ListResult[ent.Watch], error) {

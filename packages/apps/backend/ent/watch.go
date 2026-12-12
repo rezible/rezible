@@ -76,6 +76,16 @@ type Watch struct {
 	FirstReadAt *time.Time `json:"first_read_at,omitempty"`
 	// ReadsConsumed holds the value of the "reads_consumed" field.
 	ReadsConsumed int `json:"reads_consumed,omitempty"`
+	// ReadClaimID holds the value of the "read_claim_id" field.
+	ReadClaimID *uuid.UUID `json:"read_claim_id,omitempty"`
+	// ReadClaimExpiresAt holds the value of the "read_claim_expires_at" field.
+	ReadClaimExpiresAt *time.Time `json:"read_claim_expires_at,omitempty"`
+	// ReadJobID holds the value of the "read_job_id" field.
+	ReadJobID *int64 `json:"read_job_id,omitempty"`
+	// ReadsReserved holds the value of the "reads_reserved" field.
+	ReadsReserved int `json:"reads_reserved,omitempty"`
+	// RetryUntil holds the value of the "retry_until" field.
+	RetryUntil *time.Time `json:"retry_until,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the WatchQuery when eager-loading is set.
 	Edges        WatchEdges `json:"edges"`
@@ -183,17 +193,17 @@ func (*Watch) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case watch.FieldChangePointID, watch.FieldAutoWatchDefinitionID, watch.FieldEnvironmentID, watch.FieldKnowledgeEntityID:
+		case watch.FieldChangePointID, watch.FieldAutoWatchDefinitionID, watch.FieldEnvironmentID, watch.FieldKnowledgeEntityID, watch.FieldReadClaimID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case watch.FieldCheck, watch.FieldOverlappingChangePointIds:
 			values[i] = new([]byte)
 		case watch.FieldEvalEndProvisional:
 			values[i] = new(sql.NullBool)
-		case watch.FieldTenantID, watch.FieldAssessmentRevision, watch.FieldReadsConsumed:
+		case watch.FieldTenantID, watch.FieldAssessmentRevision, watch.FieldReadsConsumed, watch.FieldReadJobID, watch.FieldReadsReserved:
 			values[i] = new(sql.NullInt64)
 		case watch.FieldStopReason, watch.FieldMode, watch.FieldWindowKind, watch.FieldStatus:
 			values[i] = new(sql.NullString)
-		case watch.FieldCreatedAt, watch.FieldUpdatedAt, watch.FieldStartsAt, watch.FieldEndsAt, watch.FieldBaselineStart, watch.FieldBaselineEnd, watch.FieldEvalStart, watch.FieldEvalEnd, watch.FieldConfirmedAt, watch.FieldRegressionFinishedAt, watch.FieldFirstReadAt:
+		case watch.FieldCreatedAt, watch.FieldUpdatedAt, watch.FieldStartsAt, watch.FieldEndsAt, watch.FieldBaselineStart, watch.FieldBaselineEnd, watch.FieldEvalStart, watch.FieldEvalEnd, watch.FieldConfirmedAt, watch.FieldRegressionFinishedAt, watch.FieldFirstReadAt, watch.FieldReadClaimExpiresAt, watch.FieldRetryUntil:
 			values[i] = new(sql.NullTime)
 		case watch.FieldID:
 			values[i] = new(uuid.UUID)
@@ -382,6 +392,40 @@ func (_m *Watch) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.ReadsConsumed = int(value.Int64)
 			}
+		case watch.FieldReadClaimID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field read_claim_id", values[i])
+			} else if value.Valid {
+				_m.ReadClaimID = new(uuid.UUID)
+				*_m.ReadClaimID = *value.S.(*uuid.UUID)
+			}
+		case watch.FieldReadClaimExpiresAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field read_claim_expires_at", values[i])
+			} else if value.Valid {
+				_m.ReadClaimExpiresAt = new(time.Time)
+				*_m.ReadClaimExpiresAt = value.Time
+			}
+		case watch.FieldReadJobID:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field read_job_id", values[i])
+			} else if value.Valid {
+				_m.ReadJobID = new(int64)
+				*_m.ReadJobID = value.Int64
+			}
+		case watch.FieldReadsReserved:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field reads_reserved", values[i])
+			} else if value.Valid {
+				_m.ReadsReserved = int(value.Int64)
+			}
+		case watch.FieldRetryUntil:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field retry_until", values[i])
+			} else if value.Valid {
+				_m.RetryUntil = new(time.Time)
+				*_m.RetryUntil = value.Time
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -547,6 +591,29 @@ func (_m *Watch) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("reads_consumed=")
 	builder.WriteString(fmt.Sprintf("%v", _m.ReadsConsumed))
+	builder.WriteString(", ")
+	if v := _m.ReadClaimID; v != nil {
+		builder.WriteString("read_claim_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.ReadClaimExpiresAt; v != nil {
+		builder.WriteString("read_claim_expires_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	if v := _m.ReadJobID; v != nil {
+		builder.WriteString("read_job_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("reads_reserved=")
+	builder.WriteString(fmt.Sprintf("%v", _m.ReadsReserved))
+	builder.WriteString(", ")
+	if v := _m.RetryUntil; v != nil {
+		builder.WriteString("retry_until=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
 	builder.WriteByte(')')
 	return builder.String()
 }

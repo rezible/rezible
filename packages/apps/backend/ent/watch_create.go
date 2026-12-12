@@ -310,6 +310,76 @@ func (_c *WatchCreate) SetNillableReadsConsumed(v *int) *WatchCreate {
 	return _c
 }
 
+// SetReadClaimID sets the "read_claim_id" field.
+func (_c *WatchCreate) SetReadClaimID(v uuid.UUID) *WatchCreate {
+	_c.mutation.SetReadClaimID(v)
+	return _c
+}
+
+// SetNillableReadClaimID sets the "read_claim_id" field if the given value is not nil.
+func (_c *WatchCreate) SetNillableReadClaimID(v *uuid.UUID) *WatchCreate {
+	if v != nil {
+		_c.SetReadClaimID(*v)
+	}
+	return _c
+}
+
+// SetReadClaimExpiresAt sets the "read_claim_expires_at" field.
+func (_c *WatchCreate) SetReadClaimExpiresAt(v time.Time) *WatchCreate {
+	_c.mutation.SetReadClaimExpiresAt(v)
+	return _c
+}
+
+// SetNillableReadClaimExpiresAt sets the "read_claim_expires_at" field if the given value is not nil.
+func (_c *WatchCreate) SetNillableReadClaimExpiresAt(v *time.Time) *WatchCreate {
+	if v != nil {
+		_c.SetReadClaimExpiresAt(*v)
+	}
+	return _c
+}
+
+// SetReadJobID sets the "read_job_id" field.
+func (_c *WatchCreate) SetReadJobID(v int64) *WatchCreate {
+	_c.mutation.SetReadJobID(v)
+	return _c
+}
+
+// SetNillableReadJobID sets the "read_job_id" field if the given value is not nil.
+func (_c *WatchCreate) SetNillableReadJobID(v *int64) *WatchCreate {
+	if v != nil {
+		_c.SetReadJobID(*v)
+	}
+	return _c
+}
+
+// SetReadsReserved sets the "reads_reserved" field.
+func (_c *WatchCreate) SetReadsReserved(v int) *WatchCreate {
+	_c.mutation.SetReadsReserved(v)
+	return _c
+}
+
+// SetNillableReadsReserved sets the "reads_reserved" field if the given value is not nil.
+func (_c *WatchCreate) SetNillableReadsReserved(v *int) *WatchCreate {
+	if v != nil {
+		_c.SetReadsReserved(*v)
+	}
+	return _c
+}
+
+// SetRetryUntil sets the "retry_until" field.
+func (_c *WatchCreate) SetRetryUntil(v time.Time) *WatchCreate {
+	_c.mutation.SetRetryUntil(v)
+	return _c
+}
+
+// SetNillableRetryUntil sets the "retry_until" field if the given value is not nil.
+func (_c *WatchCreate) SetNillableRetryUntil(v *time.Time) *WatchCreate {
+	if v != nil {
+		_c.SetRetryUntil(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *WatchCreate) SetID(v uuid.UUID) *WatchCreate {
 	_c.mutation.SetID(v)
@@ -454,6 +524,10 @@ func (_c *WatchCreate) defaults() error {
 		v := watch.DefaultReadsConsumed
 		_c.mutation.SetReadsConsumed(v)
 	}
+	if _, ok := _c.mutation.ReadsReserved(); !ok {
+		v := watch.DefaultReadsReserved
+		_c.mutation.SetReadsReserved(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if watch.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized watch.DefaultID (forgotten import ent/runtime?)")
@@ -534,6 +608,14 @@ func (_c *WatchCreate) check() error {
 	if v, ok := _c.mutation.ReadsConsumed(); ok {
 		if err := watch.ReadsConsumedValidator(v); err != nil {
 			return &ValidationError{Name: "reads_consumed", err: fmt.Errorf(`ent: validator failed for field "Watch.reads_consumed": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.ReadsReserved(); !ok {
+		return &ValidationError{Name: "reads_reserved", err: errors.New(`ent: missing required field "Watch.reads_reserved"`)}
+	}
+	if v, ok := _c.mutation.ReadsReserved(); ok {
+		if err := watch.ReadsReservedValidator(v); err != nil {
+			return &ValidationError{Name: "reads_reserved", err: fmt.Errorf(`ent: validator failed for field "Watch.reads_reserved": %w`, err)}
 		}
 	}
 	if len(_c.mutation.TenantIDs()) == 0 {
@@ -655,6 +737,26 @@ func (_c *WatchCreate) createSpec() (*Watch, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.ReadsConsumed(); ok {
 		_spec.SetField(watch.FieldReadsConsumed, field.TypeInt, value)
 		_node.ReadsConsumed = value
+	}
+	if value, ok := _c.mutation.ReadClaimID(); ok {
+		_spec.SetField(watch.FieldReadClaimID, field.TypeUUID, value)
+		_node.ReadClaimID = &value
+	}
+	if value, ok := _c.mutation.ReadClaimExpiresAt(); ok {
+		_spec.SetField(watch.FieldReadClaimExpiresAt, field.TypeTime, value)
+		_node.ReadClaimExpiresAt = &value
+	}
+	if value, ok := _c.mutation.ReadJobID(); ok {
+		_spec.SetField(watch.FieldReadJobID, field.TypeInt64, value)
+		_node.ReadJobID = &value
+	}
+	if value, ok := _c.mutation.ReadsReserved(); ok {
+		_spec.SetField(watch.FieldReadsReserved, field.TypeInt, value)
+		_node.ReadsReserved = value
+	}
+	if value, ok := _c.mutation.RetryUntil(); ok {
+		_spec.SetField(watch.FieldRetryUntil, field.TypeTime, value)
+		_node.RetryUntil = &value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -1048,6 +1150,102 @@ func (u *WatchUpsert) AddReadsConsumed(v int) *WatchUpsert {
 	return u
 }
 
+// SetReadClaimID sets the "read_claim_id" field.
+func (u *WatchUpsert) SetReadClaimID(v uuid.UUID) *WatchUpsert {
+	u.Set(watch.FieldReadClaimID, v)
+	return u
+}
+
+// UpdateReadClaimID sets the "read_claim_id" field to the value that was provided on create.
+func (u *WatchUpsert) UpdateReadClaimID() *WatchUpsert {
+	u.SetExcluded(watch.FieldReadClaimID)
+	return u
+}
+
+// ClearReadClaimID clears the value of the "read_claim_id" field.
+func (u *WatchUpsert) ClearReadClaimID() *WatchUpsert {
+	u.SetNull(watch.FieldReadClaimID)
+	return u
+}
+
+// SetReadClaimExpiresAt sets the "read_claim_expires_at" field.
+func (u *WatchUpsert) SetReadClaimExpiresAt(v time.Time) *WatchUpsert {
+	u.Set(watch.FieldReadClaimExpiresAt, v)
+	return u
+}
+
+// UpdateReadClaimExpiresAt sets the "read_claim_expires_at" field to the value that was provided on create.
+func (u *WatchUpsert) UpdateReadClaimExpiresAt() *WatchUpsert {
+	u.SetExcluded(watch.FieldReadClaimExpiresAt)
+	return u
+}
+
+// ClearReadClaimExpiresAt clears the value of the "read_claim_expires_at" field.
+func (u *WatchUpsert) ClearReadClaimExpiresAt() *WatchUpsert {
+	u.SetNull(watch.FieldReadClaimExpiresAt)
+	return u
+}
+
+// SetReadJobID sets the "read_job_id" field.
+func (u *WatchUpsert) SetReadJobID(v int64) *WatchUpsert {
+	u.Set(watch.FieldReadJobID, v)
+	return u
+}
+
+// UpdateReadJobID sets the "read_job_id" field to the value that was provided on create.
+func (u *WatchUpsert) UpdateReadJobID() *WatchUpsert {
+	u.SetExcluded(watch.FieldReadJobID)
+	return u
+}
+
+// AddReadJobID adds v to the "read_job_id" field.
+func (u *WatchUpsert) AddReadJobID(v int64) *WatchUpsert {
+	u.Add(watch.FieldReadJobID, v)
+	return u
+}
+
+// ClearReadJobID clears the value of the "read_job_id" field.
+func (u *WatchUpsert) ClearReadJobID() *WatchUpsert {
+	u.SetNull(watch.FieldReadJobID)
+	return u
+}
+
+// SetReadsReserved sets the "reads_reserved" field.
+func (u *WatchUpsert) SetReadsReserved(v int) *WatchUpsert {
+	u.Set(watch.FieldReadsReserved, v)
+	return u
+}
+
+// UpdateReadsReserved sets the "reads_reserved" field to the value that was provided on create.
+func (u *WatchUpsert) UpdateReadsReserved() *WatchUpsert {
+	u.SetExcluded(watch.FieldReadsReserved)
+	return u
+}
+
+// AddReadsReserved adds v to the "reads_reserved" field.
+func (u *WatchUpsert) AddReadsReserved(v int) *WatchUpsert {
+	u.Add(watch.FieldReadsReserved, v)
+	return u
+}
+
+// SetRetryUntil sets the "retry_until" field.
+func (u *WatchUpsert) SetRetryUntil(v time.Time) *WatchUpsert {
+	u.Set(watch.FieldRetryUntil, v)
+	return u
+}
+
+// UpdateRetryUntil sets the "retry_until" field to the value that was provided on create.
+func (u *WatchUpsert) UpdateRetryUntil() *WatchUpsert {
+	u.SetExcluded(watch.FieldRetryUntil)
+	return u
+}
+
+// ClearRetryUntil clears the value of the "retry_until" field.
+func (u *WatchUpsert) ClearRetryUntil() *WatchUpsert {
+	u.SetNull(watch.FieldRetryUntil)
+	return u
+}
+
 // UpdateNewValues updates the mutable fields using the new values that were set on create except the ID field.
 // Using this option is equivalent to using:
 //
@@ -1378,6 +1576,118 @@ func (u *WatchUpsertOne) AddReadsConsumed(v int) *WatchUpsertOne {
 func (u *WatchUpsertOne) UpdateReadsConsumed() *WatchUpsertOne {
 	return u.Update(func(s *WatchUpsert) {
 		s.UpdateReadsConsumed()
+	})
+}
+
+// SetReadClaimID sets the "read_claim_id" field.
+func (u *WatchUpsertOne) SetReadClaimID(v uuid.UUID) *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.SetReadClaimID(v)
+	})
+}
+
+// UpdateReadClaimID sets the "read_claim_id" field to the value that was provided on create.
+func (u *WatchUpsertOne) UpdateReadClaimID() *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.UpdateReadClaimID()
+	})
+}
+
+// ClearReadClaimID clears the value of the "read_claim_id" field.
+func (u *WatchUpsertOne) ClearReadClaimID() *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.ClearReadClaimID()
+	})
+}
+
+// SetReadClaimExpiresAt sets the "read_claim_expires_at" field.
+func (u *WatchUpsertOne) SetReadClaimExpiresAt(v time.Time) *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.SetReadClaimExpiresAt(v)
+	})
+}
+
+// UpdateReadClaimExpiresAt sets the "read_claim_expires_at" field to the value that was provided on create.
+func (u *WatchUpsertOne) UpdateReadClaimExpiresAt() *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.UpdateReadClaimExpiresAt()
+	})
+}
+
+// ClearReadClaimExpiresAt clears the value of the "read_claim_expires_at" field.
+func (u *WatchUpsertOne) ClearReadClaimExpiresAt() *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.ClearReadClaimExpiresAt()
+	})
+}
+
+// SetReadJobID sets the "read_job_id" field.
+func (u *WatchUpsertOne) SetReadJobID(v int64) *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.SetReadJobID(v)
+	})
+}
+
+// AddReadJobID adds v to the "read_job_id" field.
+func (u *WatchUpsertOne) AddReadJobID(v int64) *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.AddReadJobID(v)
+	})
+}
+
+// UpdateReadJobID sets the "read_job_id" field to the value that was provided on create.
+func (u *WatchUpsertOne) UpdateReadJobID() *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.UpdateReadJobID()
+	})
+}
+
+// ClearReadJobID clears the value of the "read_job_id" field.
+func (u *WatchUpsertOne) ClearReadJobID() *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.ClearReadJobID()
+	})
+}
+
+// SetReadsReserved sets the "reads_reserved" field.
+func (u *WatchUpsertOne) SetReadsReserved(v int) *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.SetReadsReserved(v)
+	})
+}
+
+// AddReadsReserved adds v to the "reads_reserved" field.
+func (u *WatchUpsertOne) AddReadsReserved(v int) *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.AddReadsReserved(v)
+	})
+}
+
+// UpdateReadsReserved sets the "reads_reserved" field to the value that was provided on create.
+func (u *WatchUpsertOne) UpdateReadsReserved() *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.UpdateReadsReserved()
+	})
+}
+
+// SetRetryUntil sets the "retry_until" field.
+func (u *WatchUpsertOne) SetRetryUntil(v time.Time) *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.SetRetryUntil(v)
+	})
+}
+
+// UpdateRetryUntil sets the "retry_until" field to the value that was provided on create.
+func (u *WatchUpsertOne) UpdateRetryUntil() *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.UpdateRetryUntil()
+	})
+}
+
+// ClearRetryUntil clears the value of the "retry_until" field.
+func (u *WatchUpsertOne) ClearRetryUntil() *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.ClearRetryUntil()
 	})
 }
 
@@ -1878,6 +2188,118 @@ func (u *WatchUpsertBulk) AddReadsConsumed(v int) *WatchUpsertBulk {
 func (u *WatchUpsertBulk) UpdateReadsConsumed() *WatchUpsertBulk {
 	return u.Update(func(s *WatchUpsert) {
 		s.UpdateReadsConsumed()
+	})
+}
+
+// SetReadClaimID sets the "read_claim_id" field.
+func (u *WatchUpsertBulk) SetReadClaimID(v uuid.UUID) *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.SetReadClaimID(v)
+	})
+}
+
+// UpdateReadClaimID sets the "read_claim_id" field to the value that was provided on create.
+func (u *WatchUpsertBulk) UpdateReadClaimID() *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.UpdateReadClaimID()
+	})
+}
+
+// ClearReadClaimID clears the value of the "read_claim_id" field.
+func (u *WatchUpsertBulk) ClearReadClaimID() *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.ClearReadClaimID()
+	})
+}
+
+// SetReadClaimExpiresAt sets the "read_claim_expires_at" field.
+func (u *WatchUpsertBulk) SetReadClaimExpiresAt(v time.Time) *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.SetReadClaimExpiresAt(v)
+	})
+}
+
+// UpdateReadClaimExpiresAt sets the "read_claim_expires_at" field to the value that was provided on create.
+func (u *WatchUpsertBulk) UpdateReadClaimExpiresAt() *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.UpdateReadClaimExpiresAt()
+	})
+}
+
+// ClearReadClaimExpiresAt clears the value of the "read_claim_expires_at" field.
+func (u *WatchUpsertBulk) ClearReadClaimExpiresAt() *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.ClearReadClaimExpiresAt()
+	})
+}
+
+// SetReadJobID sets the "read_job_id" field.
+func (u *WatchUpsertBulk) SetReadJobID(v int64) *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.SetReadJobID(v)
+	})
+}
+
+// AddReadJobID adds v to the "read_job_id" field.
+func (u *WatchUpsertBulk) AddReadJobID(v int64) *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.AddReadJobID(v)
+	})
+}
+
+// UpdateReadJobID sets the "read_job_id" field to the value that was provided on create.
+func (u *WatchUpsertBulk) UpdateReadJobID() *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.UpdateReadJobID()
+	})
+}
+
+// ClearReadJobID clears the value of the "read_job_id" field.
+func (u *WatchUpsertBulk) ClearReadJobID() *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.ClearReadJobID()
+	})
+}
+
+// SetReadsReserved sets the "reads_reserved" field.
+func (u *WatchUpsertBulk) SetReadsReserved(v int) *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.SetReadsReserved(v)
+	})
+}
+
+// AddReadsReserved adds v to the "reads_reserved" field.
+func (u *WatchUpsertBulk) AddReadsReserved(v int) *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.AddReadsReserved(v)
+	})
+}
+
+// UpdateReadsReserved sets the "reads_reserved" field to the value that was provided on create.
+func (u *WatchUpsertBulk) UpdateReadsReserved() *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.UpdateReadsReserved()
+	})
+}
+
+// SetRetryUntil sets the "retry_until" field.
+func (u *WatchUpsertBulk) SetRetryUntil(v time.Time) *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.SetRetryUntil(v)
+	})
+}
+
+// UpdateRetryUntil sets the "retry_until" field to the value that was provided on create.
+func (u *WatchUpsertBulk) UpdateRetryUntil() *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.UpdateRetryUntil()
+	})
+}
+
+// ClearRetryUntil clears the value of the "retry_until" field.
+func (u *WatchUpsertBulk) ClearRetryUntil() *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.ClearRetryUntil()
 	})
 }
 

@@ -272,6 +272,114 @@ func (_u *WatchUpdate) AddReadsConsumed(v int) *WatchUpdate {
 	return _u
 }
 
+// SetReadClaimID sets the "read_claim_id" field.
+func (_u *WatchUpdate) SetReadClaimID(v uuid.UUID) *WatchUpdate {
+	_u.mutation.SetReadClaimID(v)
+	return _u
+}
+
+// SetNillableReadClaimID sets the "read_claim_id" field if the given value is not nil.
+func (_u *WatchUpdate) SetNillableReadClaimID(v *uuid.UUID) *WatchUpdate {
+	if v != nil {
+		_u.SetReadClaimID(*v)
+	}
+	return _u
+}
+
+// ClearReadClaimID clears the value of the "read_claim_id" field.
+func (_u *WatchUpdate) ClearReadClaimID() *WatchUpdate {
+	_u.mutation.ClearReadClaimID()
+	return _u
+}
+
+// SetReadClaimExpiresAt sets the "read_claim_expires_at" field.
+func (_u *WatchUpdate) SetReadClaimExpiresAt(v time.Time) *WatchUpdate {
+	_u.mutation.SetReadClaimExpiresAt(v)
+	return _u
+}
+
+// SetNillableReadClaimExpiresAt sets the "read_claim_expires_at" field if the given value is not nil.
+func (_u *WatchUpdate) SetNillableReadClaimExpiresAt(v *time.Time) *WatchUpdate {
+	if v != nil {
+		_u.SetReadClaimExpiresAt(*v)
+	}
+	return _u
+}
+
+// ClearReadClaimExpiresAt clears the value of the "read_claim_expires_at" field.
+func (_u *WatchUpdate) ClearReadClaimExpiresAt() *WatchUpdate {
+	_u.mutation.ClearReadClaimExpiresAt()
+	return _u
+}
+
+// SetReadJobID sets the "read_job_id" field.
+func (_u *WatchUpdate) SetReadJobID(v int64) *WatchUpdate {
+	_u.mutation.ResetReadJobID()
+	_u.mutation.SetReadJobID(v)
+	return _u
+}
+
+// SetNillableReadJobID sets the "read_job_id" field if the given value is not nil.
+func (_u *WatchUpdate) SetNillableReadJobID(v *int64) *WatchUpdate {
+	if v != nil {
+		_u.SetReadJobID(*v)
+	}
+	return _u
+}
+
+// AddReadJobID adds value to the "read_job_id" field.
+func (_u *WatchUpdate) AddReadJobID(v int64) *WatchUpdate {
+	_u.mutation.AddReadJobID(v)
+	return _u
+}
+
+// ClearReadJobID clears the value of the "read_job_id" field.
+func (_u *WatchUpdate) ClearReadJobID() *WatchUpdate {
+	_u.mutation.ClearReadJobID()
+	return _u
+}
+
+// SetReadsReserved sets the "reads_reserved" field.
+func (_u *WatchUpdate) SetReadsReserved(v int) *WatchUpdate {
+	_u.mutation.ResetReadsReserved()
+	_u.mutation.SetReadsReserved(v)
+	return _u
+}
+
+// SetNillableReadsReserved sets the "reads_reserved" field if the given value is not nil.
+func (_u *WatchUpdate) SetNillableReadsReserved(v *int) *WatchUpdate {
+	if v != nil {
+		_u.SetReadsReserved(*v)
+	}
+	return _u
+}
+
+// AddReadsReserved adds value to the "reads_reserved" field.
+func (_u *WatchUpdate) AddReadsReserved(v int) *WatchUpdate {
+	_u.mutation.AddReadsReserved(v)
+	return _u
+}
+
+// SetRetryUntil sets the "retry_until" field.
+func (_u *WatchUpdate) SetRetryUntil(v time.Time) *WatchUpdate {
+	_u.mutation.SetRetryUntil(v)
+	return _u
+}
+
+// SetNillableRetryUntil sets the "retry_until" field if the given value is not nil.
+func (_u *WatchUpdate) SetNillableRetryUntil(v *time.Time) *WatchUpdate {
+	if v != nil {
+		_u.SetRetryUntil(*v)
+	}
+	return _u
+}
+
+// ClearRetryUntil clears the value of the "retry_until" field.
+func (_u *WatchUpdate) ClearRetryUntil() *WatchUpdate {
+	_u.mutation.ClearRetryUntil()
+	return _u
+}
+
 // SetKnowledgeEntity sets the "knowledge_entity" edge to the KnowledgeEntity entity.
 func (_u *WatchUpdate) SetKnowledgeEntity(v *KnowledgeEntity) *WatchUpdate {
 	return _u.SetKnowledgeEntityID(v.ID)
@@ -408,6 +516,11 @@ func (_u *WatchUpdate) check() error {
 			return &ValidationError{Name: "reads_consumed", err: fmt.Errorf(`ent: validator failed for field "Watch.reads_consumed": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.ReadsReserved(); ok {
+		if err := watch.ReadsReservedValidator(v); err != nil {
+			return &ValidationError{Name: "reads_reserved", err: fmt.Errorf(`ent: validator failed for field "Watch.reads_reserved": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "Watch.tenant"`)
 	}
@@ -499,6 +612,39 @@ func (_u *WatchUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.AddedReadsConsumed(); ok {
 		_spec.AddField(watch.FieldReadsConsumed, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.ReadClaimID(); ok {
+		_spec.SetField(watch.FieldReadClaimID, field.TypeUUID, value)
+	}
+	if _u.mutation.ReadClaimIDCleared() {
+		_spec.ClearField(watch.FieldReadClaimID, field.TypeUUID)
+	}
+	if value, ok := _u.mutation.ReadClaimExpiresAt(); ok {
+		_spec.SetField(watch.FieldReadClaimExpiresAt, field.TypeTime, value)
+	}
+	if _u.mutation.ReadClaimExpiresAtCleared() {
+		_spec.ClearField(watch.FieldReadClaimExpiresAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.ReadJobID(); ok {
+		_spec.SetField(watch.FieldReadJobID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedReadJobID(); ok {
+		_spec.AddField(watch.FieldReadJobID, field.TypeInt64, value)
+	}
+	if _u.mutation.ReadJobIDCleared() {
+		_spec.ClearField(watch.FieldReadJobID, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.ReadsReserved(); ok {
+		_spec.SetField(watch.FieldReadsReserved, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedReadsReserved(); ok {
+		_spec.AddField(watch.FieldReadsReserved, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.RetryUntil(); ok {
+		_spec.SetField(watch.FieldRetryUntil, field.TypeTime, value)
+	}
+	if _u.mutation.RetryUntilCleared() {
+		_spec.ClearField(watch.FieldRetryUntil, field.TypeTime)
 	}
 	if _u.mutation.KnowledgeEntityCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -870,6 +1016,114 @@ func (_u *WatchUpdateOne) AddReadsConsumed(v int) *WatchUpdateOne {
 	return _u
 }
 
+// SetReadClaimID sets the "read_claim_id" field.
+func (_u *WatchUpdateOne) SetReadClaimID(v uuid.UUID) *WatchUpdateOne {
+	_u.mutation.SetReadClaimID(v)
+	return _u
+}
+
+// SetNillableReadClaimID sets the "read_claim_id" field if the given value is not nil.
+func (_u *WatchUpdateOne) SetNillableReadClaimID(v *uuid.UUID) *WatchUpdateOne {
+	if v != nil {
+		_u.SetReadClaimID(*v)
+	}
+	return _u
+}
+
+// ClearReadClaimID clears the value of the "read_claim_id" field.
+func (_u *WatchUpdateOne) ClearReadClaimID() *WatchUpdateOne {
+	_u.mutation.ClearReadClaimID()
+	return _u
+}
+
+// SetReadClaimExpiresAt sets the "read_claim_expires_at" field.
+func (_u *WatchUpdateOne) SetReadClaimExpiresAt(v time.Time) *WatchUpdateOne {
+	_u.mutation.SetReadClaimExpiresAt(v)
+	return _u
+}
+
+// SetNillableReadClaimExpiresAt sets the "read_claim_expires_at" field if the given value is not nil.
+func (_u *WatchUpdateOne) SetNillableReadClaimExpiresAt(v *time.Time) *WatchUpdateOne {
+	if v != nil {
+		_u.SetReadClaimExpiresAt(*v)
+	}
+	return _u
+}
+
+// ClearReadClaimExpiresAt clears the value of the "read_claim_expires_at" field.
+func (_u *WatchUpdateOne) ClearReadClaimExpiresAt() *WatchUpdateOne {
+	_u.mutation.ClearReadClaimExpiresAt()
+	return _u
+}
+
+// SetReadJobID sets the "read_job_id" field.
+func (_u *WatchUpdateOne) SetReadJobID(v int64) *WatchUpdateOne {
+	_u.mutation.ResetReadJobID()
+	_u.mutation.SetReadJobID(v)
+	return _u
+}
+
+// SetNillableReadJobID sets the "read_job_id" field if the given value is not nil.
+func (_u *WatchUpdateOne) SetNillableReadJobID(v *int64) *WatchUpdateOne {
+	if v != nil {
+		_u.SetReadJobID(*v)
+	}
+	return _u
+}
+
+// AddReadJobID adds value to the "read_job_id" field.
+func (_u *WatchUpdateOne) AddReadJobID(v int64) *WatchUpdateOne {
+	_u.mutation.AddReadJobID(v)
+	return _u
+}
+
+// ClearReadJobID clears the value of the "read_job_id" field.
+func (_u *WatchUpdateOne) ClearReadJobID() *WatchUpdateOne {
+	_u.mutation.ClearReadJobID()
+	return _u
+}
+
+// SetReadsReserved sets the "reads_reserved" field.
+func (_u *WatchUpdateOne) SetReadsReserved(v int) *WatchUpdateOne {
+	_u.mutation.ResetReadsReserved()
+	_u.mutation.SetReadsReserved(v)
+	return _u
+}
+
+// SetNillableReadsReserved sets the "reads_reserved" field if the given value is not nil.
+func (_u *WatchUpdateOne) SetNillableReadsReserved(v *int) *WatchUpdateOne {
+	if v != nil {
+		_u.SetReadsReserved(*v)
+	}
+	return _u
+}
+
+// AddReadsReserved adds value to the "reads_reserved" field.
+func (_u *WatchUpdateOne) AddReadsReserved(v int) *WatchUpdateOne {
+	_u.mutation.AddReadsReserved(v)
+	return _u
+}
+
+// SetRetryUntil sets the "retry_until" field.
+func (_u *WatchUpdateOne) SetRetryUntil(v time.Time) *WatchUpdateOne {
+	_u.mutation.SetRetryUntil(v)
+	return _u
+}
+
+// SetNillableRetryUntil sets the "retry_until" field if the given value is not nil.
+func (_u *WatchUpdateOne) SetNillableRetryUntil(v *time.Time) *WatchUpdateOne {
+	if v != nil {
+		_u.SetRetryUntil(*v)
+	}
+	return _u
+}
+
+// ClearRetryUntil clears the value of the "retry_until" field.
+func (_u *WatchUpdateOne) ClearRetryUntil() *WatchUpdateOne {
+	_u.mutation.ClearRetryUntil()
+	return _u
+}
+
 // SetKnowledgeEntity sets the "knowledge_entity" edge to the KnowledgeEntity entity.
 func (_u *WatchUpdateOne) SetKnowledgeEntity(v *KnowledgeEntity) *WatchUpdateOne {
 	return _u.SetKnowledgeEntityID(v.ID)
@@ -1019,6 +1273,11 @@ func (_u *WatchUpdateOne) check() error {
 			return &ValidationError{Name: "reads_consumed", err: fmt.Errorf(`ent: validator failed for field "Watch.reads_consumed": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.ReadsReserved(); ok {
+		if err := watch.ReadsReservedValidator(v); err != nil {
+			return &ValidationError{Name: "reads_reserved", err: fmt.Errorf(`ent: validator failed for field "Watch.reads_reserved": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "Watch.tenant"`)
 	}
@@ -1127,6 +1386,39 @@ func (_u *WatchUpdateOne) sqlSave(ctx context.Context) (_node *Watch, err error)
 	}
 	if value, ok := _u.mutation.AddedReadsConsumed(); ok {
 		_spec.AddField(watch.FieldReadsConsumed, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.ReadClaimID(); ok {
+		_spec.SetField(watch.FieldReadClaimID, field.TypeUUID, value)
+	}
+	if _u.mutation.ReadClaimIDCleared() {
+		_spec.ClearField(watch.FieldReadClaimID, field.TypeUUID)
+	}
+	if value, ok := _u.mutation.ReadClaimExpiresAt(); ok {
+		_spec.SetField(watch.FieldReadClaimExpiresAt, field.TypeTime, value)
+	}
+	if _u.mutation.ReadClaimExpiresAtCleared() {
+		_spec.ClearField(watch.FieldReadClaimExpiresAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.ReadJobID(); ok {
+		_spec.SetField(watch.FieldReadJobID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedReadJobID(); ok {
+		_spec.AddField(watch.FieldReadJobID, field.TypeInt64, value)
+	}
+	if _u.mutation.ReadJobIDCleared() {
+		_spec.ClearField(watch.FieldReadJobID, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.ReadsReserved(); ok {
+		_spec.SetField(watch.FieldReadsReserved, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedReadsReserved(); ok {
+		_spec.AddField(watch.FieldReadsReserved, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.RetryUntil(); ok {
+		_spec.SetField(watch.FieldRetryUntil, field.TypeTime, value)
+	}
+	if _u.mutation.RetryUntilCleared() {
+		_spec.ClearField(watch.FieldRetryUntil, field.TypeTime)
 	}
 	if _u.mutation.KnowledgeEntityCleared() {
 		edge := &sqlgraph.EdgeSpec{

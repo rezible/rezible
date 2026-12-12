@@ -46,6 +46,13 @@ type WatchMutation struct {
 	first_read_at                      *time.Time
 	reads_consumed                     *int
 	addreads_consumed                  *int
+	read_claim_id                      *uuid.UUID
+	read_claim_expires_at              *time.Time
+	read_job_id                        *int64
+	addread_job_id                     *int64
+	reads_reserved                     *int
+	addreads_reserved                  *int
+	retry_until                        *time.Time
 	clearedFields                      map[string]struct{}
 	tenant                             *int
 	clearedtenant                      bool
@@ -1256,6 +1263,279 @@ func (m *WatchMutation) ResetReadsConsumed() {
 	m.addreads_consumed = nil
 }
 
+// SetReadClaimID sets the "read_claim_id" field.
+func (m *WatchMutation) SetReadClaimID(u uuid.UUID) {
+	m.read_claim_id = &u
+}
+
+// ReadClaimID returns the value of the "read_claim_id" field in the mutation.
+func (m *WatchMutation) ReadClaimID() (r uuid.UUID, exists bool) {
+	v := m.read_claim_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReadClaimID returns the old "read_claim_id" field's value of the Watch entity.
+// If the Watch object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WatchMutation) OldReadClaimID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReadClaimID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReadClaimID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReadClaimID: %w", err)
+	}
+	return oldValue.ReadClaimID, nil
+}
+
+// ClearReadClaimID clears the value of the "read_claim_id" field.
+func (m *WatchMutation) ClearReadClaimID() {
+	m.read_claim_id = nil
+	m.clearedFields[watch.FieldReadClaimID] = struct{}{}
+}
+
+// ReadClaimIDCleared returns if the "read_claim_id" field was cleared in this mutation.
+func (m *WatchMutation) ReadClaimIDCleared() bool {
+	_, ok := m.clearedFields[watch.FieldReadClaimID]
+	return ok
+}
+
+// ResetReadClaimID resets all changes to the "read_claim_id" field.
+func (m *WatchMutation) ResetReadClaimID() {
+	m.read_claim_id = nil
+	delete(m.clearedFields, watch.FieldReadClaimID)
+}
+
+// SetReadClaimExpiresAt sets the "read_claim_expires_at" field.
+func (m *WatchMutation) SetReadClaimExpiresAt(t time.Time) {
+	m.read_claim_expires_at = &t
+}
+
+// ReadClaimExpiresAt returns the value of the "read_claim_expires_at" field in the mutation.
+func (m *WatchMutation) ReadClaimExpiresAt() (r time.Time, exists bool) {
+	v := m.read_claim_expires_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReadClaimExpiresAt returns the old "read_claim_expires_at" field's value of the Watch entity.
+// If the Watch object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WatchMutation) OldReadClaimExpiresAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReadClaimExpiresAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReadClaimExpiresAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReadClaimExpiresAt: %w", err)
+	}
+	return oldValue.ReadClaimExpiresAt, nil
+}
+
+// ClearReadClaimExpiresAt clears the value of the "read_claim_expires_at" field.
+func (m *WatchMutation) ClearReadClaimExpiresAt() {
+	m.read_claim_expires_at = nil
+	m.clearedFields[watch.FieldReadClaimExpiresAt] = struct{}{}
+}
+
+// ReadClaimExpiresAtCleared returns if the "read_claim_expires_at" field was cleared in this mutation.
+func (m *WatchMutation) ReadClaimExpiresAtCleared() bool {
+	_, ok := m.clearedFields[watch.FieldReadClaimExpiresAt]
+	return ok
+}
+
+// ResetReadClaimExpiresAt resets all changes to the "read_claim_expires_at" field.
+func (m *WatchMutation) ResetReadClaimExpiresAt() {
+	m.read_claim_expires_at = nil
+	delete(m.clearedFields, watch.FieldReadClaimExpiresAt)
+}
+
+// SetReadJobID sets the "read_job_id" field.
+func (m *WatchMutation) SetReadJobID(i int64) {
+	m.read_job_id = &i
+	m.addread_job_id = nil
+}
+
+// ReadJobID returns the value of the "read_job_id" field in the mutation.
+func (m *WatchMutation) ReadJobID() (r int64, exists bool) {
+	v := m.read_job_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReadJobID returns the old "read_job_id" field's value of the Watch entity.
+// If the Watch object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WatchMutation) OldReadJobID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReadJobID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReadJobID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReadJobID: %w", err)
+	}
+	return oldValue.ReadJobID, nil
+}
+
+// AddReadJobID adds i to the "read_job_id" field.
+func (m *WatchMutation) AddReadJobID(i int64) {
+	if m.addread_job_id != nil {
+		*m.addread_job_id += i
+	} else {
+		m.addread_job_id = &i
+	}
+}
+
+// AddedReadJobID returns the value that was added to the "read_job_id" field in this mutation.
+func (m *WatchMutation) AddedReadJobID() (r int64, exists bool) {
+	v := m.addread_job_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearReadJobID clears the value of the "read_job_id" field.
+func (m *WatchMutation) ClearReadJobID() {
+	m.read_job_id = nil
+	m.addread_job_id = nil
+	m.clearedFields[watch.FieldReadJobID] = struct{}{}
+}
+
+// ReadJobIDCleared returns if the "read_job_id" field was cleared in this mutation.
+func (m *WatchMutation) ReadJobIDCleared() bool {
+	_, ok := m.clearedFields[watch.FieldReadJobID]
+	return ok
+}
+
+// ResetReadJobID resets all changes to the "read_job_id" field.
+func (m *WatchMutation) ResetReadJobID() {
+	m.read_job_id = nil
+	m.addread_job_id = nil
+	delete(m.clearedFields, watch.FieldReadJobID)
+}
+
+// SetReadsReserved sets the "reads_reserved" field.
+func (m *WatchMutation) SetReadsReserved(i int) {
+	m.reads_reserved = &i
+	m.addreads_reserved = nil
+}
+
+// ReadsReserved returns the value of the "reads_reserved" field in the mutation.
+func (m *WatchMutation) ReadsReserved() (r int, exists bool) {
+	v := m.reads_reserved
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReadsReserved returns the old "reads_reserved" field's value of the Watch entity.
+// If the Watch object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WatchMutation) OldReadsReserved(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReadsReserved is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReadsReserved requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReadsReserved: %w", err)
+	}
+	return oldValue.ReadsReserved, nil
+}
+
+// AddReadsReserved adds i to the "reads_reserved" field.
+func (m *WatchMutation) AddReadsReserved(i int) {
+	if m.addreads_reserved != nil {
+		*m.addreads_reserved += i
+	} else {
+		m.addreads_reserved = &i
+	}
+}
+
+// AddedReadsReserved returns the value that was added to the "reads_reserved" field in this mutation.
+func (m *WatchMutation) AddedReadsReserved() (r int, exists bool) {
+	v := m.addreads_reserved
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetReadsReserved resets all changes to the "reads_reserved" field.
+func (m *WatchMutation) ResetReadsReserved() {
+	m.reads_reserved = nil
+	m.addreads_reserved = nil
+}
+
+// SetRetryUntil sets the "retry_until" field.
+func (m *WatchMutation) SetRetryUntil(t time.Time) {
+	m.retry_until = &t
+}
+
+// RetryUntil returns the value of the "retry_until" field in the mutation.
+func (m *WatchMutation) RetryUntil() (r time.Time, exists bool) {
+	v := m.retry_until
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRetryUntil returns the old "retry_until" field's value of the Watch entity.
+// If the Watch object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WatchMutation) OldRetryUntil(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRetryUntil is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRetryUntil requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRetryUntil: %w", err)
+	}
+	return oldValue.RetryUntil, nil
+}
+
+// ClearRetryUntil clears the value of the "retry_until" field.
+func (m *WatchMutation) ClearRetryUntil() {
+	m.retry_until = nil
+	m.clearedFields[watch.FieldRetryUntil] = struct{}{}
+}
+
+// RetryUntilCleared returns if the "retry_until" field was cleared in this mutation.
+func (m *WatchMutation) RetryUntilCleared() bool {
+	_, ok := m.clearedFields[watch.FieldRetryUntil]
+	return ok
+}
+
+// ResetRetryUntil resets all changes to the "retry_until" field.
+func (m *WatchMutation) ResetRetryUntil() {
+	m.retry_until = nil
+	delete(m.clearedFields, watch.FieldRetryUntil)
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *WatchMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -1518,7 +1798,7 @@ func (m *WatchMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *WatchMutation) Fields() []string {
-	fields := make([]string, 0, 25)
+	fields := make([]string, 0, 30)
 	if m.tenant != nil {
 		fields = append(fields, watch.FieldTenantID)
 	}
@@ -1594,6 +1874,21 @@ func (m *WatchMutation) Fields() []string {
 	if m.reads_consumed != nil {
 		fields = append(fields, watch.FieldReadsConsumed)
 	}
+	if m.read_claim_id != nil {
+		fields = append(fields, watch.FieldReadClaimID)
+	}
+	if m.read_claim_expires_at != nil {
+		fields = append(fields, watch.FieldReadClaimExpiresAt)
+	}
+	if m.read_job_id != nil {
+		fields = append(fields, watch.FieldReadJobID)
+	}
+	if m.reads_reserved != nil {
+		fields = append(fields, watch.FieldReadsReserved)
+	}
+	if m.retry_until != nil {
+		fields = append(fields, watch.FieldRetryUntil)
+	}
 	return fields
 }
 
@@ -1652,6 +1947,16 @@ func (m *WatchMutation) Field(name string) (ent.Value, bool) {
 		return m.FirstReadAt()
 	case watch.FieldReadsConsumed:
 		return m.ReadsConsumed()
+	case watch.FieldReadClaimID:
+		return m.ReadClaimID()
+	case watch.FieldReadClaimExpiresAt:
+		return m.ReadClaimExpiresAt()
+	case watch.FieldReadJobID:
+		return m.ReadJobID()
+	case watch.FieldReadsReserved:
+		return m.ReadsReserved()
+	case watch.FieldRetryUntil:
+		return m.RetryUntil()
 	}
 	return nil, false
 }
@@ -1711,6 +2016,16 @@ func (m *WatchMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldFirstReadAt(ctx)
 	case watch.FieldReadsConsumed:
 		return m.OldReadsConsumed(ctx)
+	case watch.FieldReadClaimID:
+		return m.OldReadClaimID(ctx)
+	case watch.FieldReadClaimExpiresAt:
+		return m.OldReadClaimExpiresAt(ctx)
+	case watch.FieldReadJobID:
+		return m.OldReadJobID(ctx)
+	case watch.FieldReadsReserved:
+		return m.OldReadsReserved(ctx)
+	case watch.FieldRetryUntil:
+		return m.OldRetryUntil(ctx)
 	}
 	return nil, fmt.Errorf("unknown Watch field %s", name)
 }
@@ -1895,6 +2210,41 @@ func (m *WatchMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetReadsConsumed(v)
 		return nil
+	case watch.FieldReadClaimID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReadClaimID(v)
+		return nil
+	case watch.FieldReadClaimExpiresAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReadClaimExpiresAt(v)
+		return nil
+	case watch.FieldReadJobID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReadJobID(v)
+		return nil
+	case watch.FieldReadsReserved:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReadsReserved(v)
+		return nil
+	case watch.FieldRetryUntil:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRetryUntil(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Watch field %s", name)
 }
@@ -1909,6 +2259,12 @@ func (m *WatchMutation) AddedFields() []string {
 	if m.addreads_consumed != nil {
 		fields = append(fields, watch.FieldReadsConsumed)
 	}
+	if m.addread_job_id != nil {
+		fields = append(fields, watch.FieldReadJobID)
+	}
+	if m.addreads_reserved != nil {
+		fields = append(fields, watch.FieldReadsReserved)
+	}
 	return fields
 }
 
@@ -1921,6 +2277,10 @@ func (m *WatchMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedAssessmentRevision()
 	case watch.FieldReadsConsumed:
 		return m.AddedReadsConsumed()
+	case watch.FieldReadJobID:
+		return m.AddedReadJobID()
+	case watch.FieldReadsReserved:
+		return m.AddedReadsReserved()
 	}
 	return nil, false
 }
@@ -1943,6 +2303,20 @@ func (m *WatchMutation) AddField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.AddReadsConsumed(v)
+		return nil
+	case watch.FieldReadJobID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddReadJobID(v)
+		return nil
+	case watch.FieldReadsReserved:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddReadsReserved(v)
 		return nil
 	}
 	return fmt.Errorf("unknown Watch numeric field %s", name)
@@ -1981,6 +2355,18 @@ func (m *WatchMutation) ClearedFields() []string {
 	}
 	if m.FieldCleared(watch.FieldFirstReadAt) {
 		fields = append(fields, watch.FieldFirstReadAt)
+	}
+	if m.FieldCleared(watch.FieldReadClaimID) {
+		fields = append(fields, watch.FieldReadClaimID)
+	}
+	if m.FieldCleared(watch.FieldReadClaimExpiresAt) {
+		fields = append(fields, watch.FieldReadClaimExpiresAt)
+	}
+	if m.FieldCleared(watch.FieldReadJobID) {
+		fields = append(fields, watch.FieldReadJobID)
+	}
+	if m.FieldCleared(watch.FieldRetryUntil) {
+		fields = append(fields, watch.FieldRetryUntil)
 	}
 	return fields
 }
@@ -2025,6 +2411,18 @@ func (m *WatchMutation) ClearField(name string) error {
 		return nil
 	case watch.FieldFirstReadAt:
 		m.ClearFirstReadAt()
+		return nil
+	case watch.FieldReadClaimID:
+		m.ClearReadClaimID()
+		return nil
+	case watch.FieldReadClaimExpiresAt:
+		m.ClearReadClaimExpiresAt()
+		return nil
+	case watch.FieldReadJobID:
+		m.ClearReadJobID()
+		return nil
+	case watch.FieldRetryUntil:
+		m.ClearRetryUntil()
 		return nil
 	}
 	return fmt.Errorf("unknown Watch nullable field %s", name)
@@ -2108,6 +2506,21 @@ func (m *WatchMutation) ResetField(name string) error {
 		return nil
 	case watch.FieldReadsConsumed:
 		m.ResetReadsConsumed()
+		return nil
+	case watch.FieldReadClaimID:
+		m.ResetReadClaimID()
+		return nil
+	case watch.FieldReadClaimExpiresAt:
+		m.ResetReadClaimExpiresAt()
+		return nil
+	case watch.FieldReadJobID:
+		m.ResetReadJobID()
+		return nil
+	case watch.FieldReadsReserved:
+		m.ResetReadsReserved()
+		return nil
+	case watch.FieldRetryUntil:
+		m.ResetRetryUntil()
 		return nil
 	}
 	return fmt.Errorf("unknown Watch field %s", name)

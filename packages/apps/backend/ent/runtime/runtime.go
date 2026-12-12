@@ -3666,6 +3666,12 @@ func init() {
 	watch.DefaultReadsConsumed = watchDescReadsConsumed.Default.(int)
 	// watch.ReadsConsumedValidator is a validator for the "reads_consumed" field. It is called by the builders before save.
 	watch.ReadsConsumedValidator = watchDescReadsConsumed.Validators[0].(func(int) error)
+	// watchDescReadsReserved is the schema descriptor for reads_reserved field.
+	watchDescReadsReserved := watchFields[25].Descriptor()
+	// watch.DefaultReadsReserved holds the default value on creation for the reads_reserved field.
+	watch.DefaultReadsReserved = watchDescReadsReserved.Default.(int)
+	// watch.ReadsReservedValidator is a validator for the "reads_reserved" field. It is called by the builders before save.
+	watch.ReadsReservedValidator = watchDescReadsReserved.Validators[0].(func(int) error)
 	// watchDescID is the schema descriptor for id field.
 	watchDescID := watchMixinFields0[0].Descriptor()
 	// watch.DefaultID holds the default value on creation for the id field.

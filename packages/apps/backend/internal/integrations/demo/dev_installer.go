@@ -496,8 +496,8 @@ func (d *dataSeeder) seedDeploymentStory(ctx context.Context) error {
 	if watchErr != nil {
 		return fmt.Errorf("find demo watch: %w", watchErr)
 	}
-	// The seeder reads once, so it records a failed read as its last attempt would.
-	if readErr := d.watches.RunWatchChecks(ctx, watch.ID, true); readErr != nil {
+	// The seeder reads once, as a direct owner: a failed read is recorded as a final attempt records it.
+	if readErr := d.watches.RunWatchChecks(ctx, watch.ID, rez.WatchCheckOwner{}); readErr != nil {
 		return fmt.Errorf("run demo watch checks: %w", readErr)
 	}
 

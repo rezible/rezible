@@ -47,6 +47,9 @@ type watchServiceFixture struct {
 	watchService *WatchService
 	// scheduled are the bucket read jobs inserted, in order.
 	scheduled []jobs.RunWatchChecks
+	// expiryChecks and holdWakeUps are the read claim expiry checks and retry hold wake-ups inserted, in order.
+	expiryChecks []jobs.ExpireWatchReadClaim
+	holdWakeUps  []jobs.SettleWatchRetryHold
 	// notified are the observations situations were told of, in order.
 	notified []rez.SituationObservationRef
 }
@@ -61,6 +64,10 @@ func (s *dbTestSuite) newWatchServiceFixture(ctx context.Context, tdb rez.Databa
 			switch args := args.(type) {
 			case jobs.RunWatchChecks:
 				f.scheduled = append(f.scheduled, args)
+			case jobs.ExpireWatchReadClaim:
+				f.expiryChecks = append(f.expiryChecks, args)
+			case jobs.SettleWatchRetryHold:
+				f.holdWakeUps = append(f.holdWakeUps, args)
 			case jobs.ProcessSituationObservation:
 				f.notified = append(f.notified, args.Ref)
 			}
@@ -120,12 +127,17 @@ func (f *watchServiceFixture) onlyWatch(ctx context.Context, point *ent.ChangePo
 	return found[0]
 }
 
-// readAt reads the watch's due buckets at the time as the job's last attempt, which records a failed read, and
-// returns the watch as stored.
+// readAt reads the watch's due buckets at the time as a direct owner, which records a failed read, and returns the
+// watch as stored.
 func (f *watchServiceFixture) readAt(ctx context.Context, watch *ent.Watch, at time.Time) *ent.Watch {
 	f.clock.Set(at)
-	f.s.Require().NoError(f.watchService.RunWatchChecks(ctx, watch.ID, true))
+	f.s.Require().NoError(f.watchService.RunWatchChecks(ctx, watch.ID, rez.WatchCheckOwner{}))
 	return f.tdb.Client(ctx).Watch.GetX(ctx, watch.ID)
+}
+
+// jobAttempt is the attempt of a check job with the ID, of the three a check job has.
+func (f *watchServiceFixture) jobAttempt(jobID int64, attempt int) rez.WatchCheckOwner {
+	return rez.WatchCheckOwner{JobID: &jobID, Attempt: attempt, MaxAttempts: 3}
 }
 
 func (f *watchServiceFixture) buckets(ctx context.Context, watch *ent.Watch, phase wcr.Phase) []*ent.WatchCheckResult {
@@ -451,12 +463,13 @@ func (s *WatchServiceSuite) TestEndingOrStoppingStartsNoFinalRead() {
 		f.deploy(ctx, "setup", "checkout", nil)
 		watch := f.standalone(ctx, s.changesAt(0), s.changesAt(60))
 		healthy := f.reader.readBuckets
+		// The read starts shortly before the end and returns after it, within its claim.
 		f.reader.readBuckets = func(params integrations.WatchBucketReadParams) (*integrations.WatchBucketReadResult, error) {
-			f.clock.Set(s.changesAt(61))
+			f.clock.Set(s.changesAt(60).Add(10 * time.Second))
 			return healthy(params)
 		}
 
-		watch = f.readAt(ctx, watch, s.changesAt(12))
+		watch = f.readAt(ctx, watch, s.changesAt(60).Add(-10*time.Second))
 		s.Len(f.reader.bucketReads, 1, "the baseline read finished past the end, and the evaluation read did not start")
 		s.Len(f.buckets(ctx, watch, wcr.PhaseBaseline), 12, "the read that started records its buckets")
 		s.Empty(f.buckets(ctx, watch, wcr.PhaseEvaluation))
@@ -778,10 +791,10 @@ func (s *WatchServiceSuite) TestTransientReadFailureIsRetried() {
 	watch := f.onlyWatch(ctx, f.phase(ctx, "d-1", projections.DeploymentStatusSucceeded, s.changesAt(10)))
 	f.clock.Set(s.changesAt(90))
 
-	s.Require().Error(f.watchService.RunWatchChecks(ctx, watch.ID, false), "a failed baseline read fails the attempt")
+	s.Require().Error(f.watchService.RunWatchChecks(ctx, watch.ID, f.jobAttempt(1, 1)), "a failed baseline read fails the attempt")
 	s.Empty(f.buckets(ctx, watch, wcr.PhaseBaseline), "and records nothing")
 
-	s.Require().NoError(f.watchService.RunWatchChecks(ctx, watch.ID, false))
+	s.Require().NoError(f.watchService.RunWatchChecks(ctx, watch.ID, f.jobAttempt(1, 2)))
 	watch = f.tdb.Client(ctx).Watch.GetX(ctx, watch.ID)
 	s.Equal(schematypes.WatchStatusClear, watch.Status, "the retry reads the same buckets and assesses the watch")
 	for _, bucket := range f.buckets(ctx, watch, wcr.PhaseBaseline) {
@@ -804,7 +817,7 @@ func (s *WatchServiceSuite) TestFailedReadsBeforeTheLastAttempt() {
 		return ctx, f, watch
 	}
 
-	s.Run("a failed evaluation read rolls back the baseline read before it", func() {
+	s.Run("a failed evaluation read discards the baseline read before it and charges both", func() {
 		calls := 0
 		ctx, f, watch := readOn(func(params integrations.WatchBucketReadParams) (*integrations.WatchBucketReadResult, error) {
 			calls++
@@ -818,14 +831,16 @@ func (s *WatchServiceSuite) TestFailedReadsBeforeTheLastAttempt() {
 			return partial, errors.New("read timed out")
 		})
 
-		s.Require().Error(f.watchService.RunWatchChecks(ctx, watch.ID, false))
+		s.Require().Error(f.watchService.RunWatchChecks(ctx, watch.ID, f.jobAttempt(1, 1)))
 		s.Equal(2, calls, "the baseline was read before the evaluation failed")
 		s.Empty(f.buckets(ctx, watch, wcr.PhaseBaseline))
 		s.Empty(f.buckets(ctx, watch, wcr.PhaseEvaluation))
 		s.Zero(f.tdb.Client(ctx).ProviderRead.Query().Where(providerread.ToolName(watchReadTool)).CountX(ctx))
 		stored := f.tdb.Client(ctx).Watch.GetX(ctx, watch.ID)
-		s.Zero(stored.ReadsConsumed)
-		s.Nil(stored.FirstReadAt, "the rolled-back baseline read is not the first")
+		s.Equal(3, stored.ReadsConsumed, "the baseline's two queries and the failed read's request query stay charged")
+		s.Zero(stored.ReadsReserved)
+		s.Nil(stored.ReadClaimID, "the failed attempt releases its claim")
+		s.Nil(stored.FirstReadAt, "the discarded baseline read is not the first")
 	})
 
 	s.Run("a changed datasource is recorded at once", func() {
@@ -833,7 +848,7 @@ func (s *WatchServiceSuite) TestFailedReadsBeforeTheLastAttempt() {
 			return nil, fmt.Errorf("read: %w", integrations.ErrWatchDatasourceChanged)
 		})
 
-		s.Require().NoError(f.watchService.RunWatchChecks(ctx, watch.ID, false))
+		s.Require().NoError(f.watchService.RunWatchChecks(ctx, watch.ID, f.jobAttempt(1, 1)))
 		baseline := f.buckets(ctx, watch, wcr.PhaseBaseline)
 		s.Require().NotEmpty(baseline)
 		for _, bucket := range baseline {

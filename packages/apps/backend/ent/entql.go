@@ -2684,6 +2684,11 @@ var schemaGraph = func() *sqlgraph.Schema {
 			watch.FieldAssessmentRevision:        {Type: field.TypeInt, Column: watch.FieldAssessmentRevision},
 			watch.FieldFirstReadAt:               {Type: field.TypeTime, Column: watch.FieldFirstReadAt},
 			watch.FieldReadsConsumed:             {Type: field.TypeInt, Column: watch.FieldReadsConsumed},
+			watch.FieldReadClaimID:               {Type: field.TypeUUID, Column: watch.FieldReadClaimID},
+			watch.FieldReadClaimExpiresAt:        {Type: field.TypeTime, Column: watch.FieldReadClaimExpiresAt},
+			watch.FieldReadJobID:                 {Type: field.TypeInt64, Column: watch.FieldReadJobID},
+			watch.FieldReadsReserved:             {Type: field.TypeInt, Column: watch.FieldReadsReserved},
+			watch.FieldRetryUntil:                {Type: field.TypeTime, Column: watch.FieldRetryUntil},
 		},
 	}
 	graph.Nodes[119] = &sqlgraph.Node{
@@ -25768,6 +25773,31 @@ func (f *WatchFilter) WhereFirstReadAt(p entql.TimeP) {
 // WhereReadsConsumed applies the entql int predicate on the reads_consumed field.
 func (f *WatchFilter) WhereReadsConsumed(p entql.IntP) {
 	f.Where(p.Field(watch.FieldReadsConsumed))
+}
+
+// WhereReadClaimID applies the entql [16]byte predicate on the read_claim_id field.
+func (f *WatchFilter) WhereReadClaimID(p entql.ValueP) {
+	f.Where(p.Field(watch.FieldReadClaimID))
+}
+
+// WhereReadClaimExpiresAt applies the entql time.Time predicate on the read_claim_expires_at field.
+func (f *WatchFilter) WhereReadClaimExpiresAt(p entql.TimeP) {
+	f.Where(p.Field(watch.FieldReadClaimExpiresAt))
+}
+
+// WhereReadJobID applies the entql int64 predicate on the read_job_id field.
+func (f *WatchFilter) WhereReadJobID(p entql.Int64P) {
+	f.Where(p.Field(watch.FieldReadJobID))
+}
+
+// WhereReadsReserved applies the entql int predicate on the reads_reserved field.
+func (f *WatchFilter) WhereReadsReserved(p entql.IntP) {
+	f.Where(p.Field(watch.FieldReadsReserved))
+}
+
+// WhereRetryUntil applies the entql time.Time predicate on the retry_until field.
+func (f *WatchFilter) WhereRetryUntil(p entql.TimeP) {
+	f.Where(p.Field(watch.FieldRetryUntil))
 }
 
 // WhereHasTenant applies a predicate to check if query has an edge tenant.

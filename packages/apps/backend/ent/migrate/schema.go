@@ -6271,6 +6271,11 @@ var (
 		{Name: "assessment_revision", Type: field.TypeInt, Default: 0},
 		{Name: "first_read_at", Type: field.TypeTime, Nullable: true},
 		{Name: "reads_consumed", Type: field.TypeInt, Default: 0},
+		{Name: "read_claim_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "read_claim_expires_at", Type: field.TypeTime, Nullable: true},
+		{Name: "read_job_id", Type: field.TypeInt64, Nullable: true},
+		{Name: "reads_reserved", Type: field.TypeInt, Default: 0},
+		{Name: "retry_until", Type: field.TypeTime, Nullable: true},
 		{Name: "tenant_id", Type: field.TypeInt},
 		{Name: "change_point_id", Type: field.TypeUUID, Nullable: true},
 		{Name: "auto_watch_definition_id", Type: field.TypeUUID, Nullable: true},
@@ -6285,31 +6290,31 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "watches_tenants_tenant",
-				Columns:    []*schema.Column{WatchesColumns[21]},
+				Columns:    []*schema.Column{WatchesColumns[26]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "watches_change_points_change_point",
-				Columns:    []*schema.Column{WatchesColumns[22]},
+				Columns:    []*schema.Column{WatchesColumns[27]},
 				RefColumns: []*schema.Column{ChangePointsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "watches_auto_watch_definitions_auto_watch_definition",
-				Columns:    []*schema.Column{WatchesColumns[23]},
+				Columns:    []*schema.Column{WatchesColumns[28]},
 				RefColumns: []*schema.Column{AutoWatchDefinitionsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "watches_environments_environment",
-				Columns:    []*schema.Column{WatchesColumns[24]},
+				Columns:    []*schema.Column{WatchesColumns[29]},
 				RefColumns: []*schema.Column{EnvironmentsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "watches_knowledge_entities_knowledge_entity",
-				Columns:    []*schema.Column{WatchesColumns[25]},
+				Columns:    []*schema.Column{WatchesColumns[30]},
 				RefColumns: []*schema.Column{KnowledgeEntitiesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -6318,27 +6323,27 @@ var (
 			{
 				Name:    "watch_tenant_id",
 				Unique:  false,
-				Columns: []*schema.Column{WatchesColumns[21]},
+				Columns: []*schema.Column{WatchesColumns[26]},
 			},
 			{
 				Name:    "watch_change_point_id_auto_watch_definition_id",
 				Unique:  true,
-				Columns: []*schema.Column{WatchesColumns[22], WatchesColumns[23]},
+				Columns: []*schema.Column{WatchesColumns[27], WatchesColumns[28]},
 			},
 			{
 				Name:    "watch_auto_watch_definition_id_eval_start",
 				Unique:  false,
-				Columns: []*schema.Column{WatchesColumns[23], WatchesColumns[10]},
+				Columns: []*schema.Column{WatchesColumns[28], WatchesColumns[10]},
 			},
 			{
 				Name:    "watch_tenant_id_environment_id",
 				Unique:  false,
-				Columns: []*schema.Column{WatchesColumns[21], WatchesColumns[24]},
+				Columns: []*schema.Column{WatchesColumns[26], WatchesColumns[29]},
 			},
 			{
 				Name:    "watch_tenant_id_knowledge_entity_id",
 				Unique:  false,
-				Columns: []*schema.Column{WatchesColumns[21], WatchesColumns[25]},
+				Columns: []*schema.Column{WatchesColumns[26], WatchesColumns[30]},
 			},
 		},
 	}
@@ -7392,7 +7397,10 @@ func init() {
 	WatchesTable.ForeignKeys[4].RefTable = KnowledgeEntitiesTable
 	WatchesTable.Annotation = &entsql.Annotation{}
 	WatchesTable.Annotation.Checks = map[string]string{
-		"watch_scoped": "num_nonnulls(environment_id, knowledge_entity_id) >= 1",
+		"watch_read_claim":     "(read_claim_id IS NULL) = (read_claim_expires_at IS NULL)",
+		"watch_reads_reserved": "reads_reserved = 0 OR read_claim_id IS NOT NULL",
+		"watch_retry_hold_job": "retry_until IS NULL OR read_job_id IS NOT NULL",
+		"watch_scoped":         "num_nonnulls(environment_id, knowledge_entity_id) >= 1",
 	}
 	WatchCheckResultsTable.ForeignKeys[0].RefTable = TenantsTable
 	WatchCheckResultsTable.ForeignKeys[1].RefTable = WatchesTable
