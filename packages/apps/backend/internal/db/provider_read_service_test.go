@@ -19,21 +19,31 @@ import (
 )
 
 type ProviderReadServiceSuite struct {
-	test.Suite
+	dbTestSuite
 }
 
 func TestProviderReadServiceSuite(t *testing.T) {
-	suite.Run(t, &ProviderReadServiceSuite{Suite: test.NewSuite()})
+	suite.Run(t, &ProviderReadServiceSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}})
+}
+
+// providerReadServiceFixture holds the database the ProviderReadServiceSuite tests use.
+type providerReadServiceFixture struct {
+	s   *ProviderReadServiceSuite
+	tdb rez.Database
+}
+
+func (s *ProviderReadServiceSuite) newProviderReadServiceFixture(ctx context.Context, tdb rez.Database) *providerReadServiceFixture {
+	return &providerReadServiceFixture{s: s, tdb: tdb}
 }
 
 // runningTurn creates an agent session with one running turn, and a service its reads are of.
-func (s *ProviderReadServiceSuite) runningTurn(ctx context.Context, tdb rez.Database) (*ent.AgentTurn, uuid.UUID, uuid.UUID) {
-	client := tdb.Client(ctx)
+func (f *providerReadServiceFixture) runningTurn(ctx context.Context) (*ent.AgentTurn, uuid.UUID, uuid.UUID) {
+	client := f.tdb.Client(ctx)
 	createSession := client.AgentSession.Create().
 		SetAgentName("investigation").
 		SetInput([]byte(`{"query":"Why is checkout failing?"}`))
 	session, sessionErr := createSession.Save(ctx)
-	s.Require().NoError(sessionErr)
+	f.s.Require().NoError(sessionErr)
 	createTurn := client.AgentTurn.Create().
 		SetID(uuid.New()).
 		SetAgentSessionID(session.ID).
@@ -41,13 +51,13 @@ func (s *ProviderReadServiceSuite) runningTurn(ctx context.Context, tdb rez.Data
 		SetRiverJobID(1).
 		SetStatus(agentturn.StatusRunning)
 	turn, turnErr := createTurn.Save(ctx)
-	s.Require().NoError(turnErr)
+	f.s.Require().NoError(turnErr)
 	createService := client.KnowledgeEntity.Create().
 		SetCategory(kne.CategoryContainer).
 		SetKind("service")
 	service, serviceErr := createService.Save(ctx)
-	s.Require().NoError(serviceErr)
-	return turn, service.ID, createTestIntegration(ctx, s.Require(), tdb, "installation-1").ID
+	f.s.Require().NoError(serviceErr)
+	return turn, service.ID, f.s.createTestIntegration(ctx, f.tdb, "installation-1").ID
 }
 
 func (s *ProviderReadServiceSuite) startParams(turn *ent.AgentTurn, serviceID, integrationID uuid.UUID) rez.StartProviderReadParams {
@@ -62,8 +72,9 @@ func (s *ProviderReadServiceSuite) startParams(turn *ent.AgentTurn, serviceID, i
 
 func (s *ProviderReadServiceSuite) TestProviderReadBudgetCountsAcrossAttempts() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newProviderReadServiceFixture(ctx, tdb)
 	service := NewProviderReadService(tdb, test.NewClock(time.Now()))
-	turn, serviceID, integrationID := s.runningTurn(ctx, tdb)
+	turn, serviceID, integrationID := f.runningTurn(ctx)
 	params := s.startParams(turn, serviceID, integrationID)
 
 	// Reads up to the budget start, and the next is refused.
@@ -91,9 +102,10 @@ func (s *ProviderReadServiceSuite) TestProviderReadBudgetCountsAcrossAttempts() 
 
 func (s *ProviderReadServiceSuite) TestProviderReadsAreRecorded() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newProviderReadServiceFixture(ctx, tdb)
 	finishedAt := time.Date(2026, 6, 1, 11, 0, 0, 0, time.UTC)
 	service := NewProviderReadService(tdb, test.NewClock(finishedAt))
-	turn, serviceID, integrationID := s.runningTurn(ctx, tdb)
+	turn, serviceID, integrationID := f.runningTurn(ctx)
 
 	succeeded, used, startErr := service.StartProviderRead(ctx, s.startParams(turn, serviceID, integrationID))
 	s.Require().NoError(startErr)

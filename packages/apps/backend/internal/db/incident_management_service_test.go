@@ -23,14 +23,22 @@ import (
 )
 
 type IncidentManagementServiceSuite struct {
-	test.Suite
+	dbTestSuite
 }
 
 func TestIncidentManagementServiceSuite(t *testing.T) {
-	suite.Run(t, &IncidentManagementServiceSuite{Suite: test.NewSuite()})
+	suite.Run(t, &IncidentManagementServiceSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}})
 }
 
-func (s *IncidentManagementServiceSuite) newService(tdb rez.Database) *IncidentManagementService {
+// incidentManagementServiceFixture holds the database and the incident management service the
+// IncidentManagementServiceSuite tests use.
+type incidentManagementServiceFixture struct {
+	s       *IncidentManagementServiceSuite
+	tdb     rez.Database
+	service *IncidentManagementService
+}
+
+func (s *IncidentManagementServiceSuite) newIncidentManagementServiceFixture(ctx context.Context, tdb rez.Database) *incidentManagementServiceFixture {
 	msgs := mocks.NewMockMessageQueue(s.T())
 	msgs.EXPECT().Publish(mock.Anything, mock.Anything).Return(nil).Maybe()
 	situations := mocks.NewMockSituationService(s.T())
@@ -52,35 +60,35 @@ func (s *IncidentManagementServiceSuite) newService(tdb rez.Database) *IncidentM
 	s.Require().NoError(analysesErr)
 	svc, svcErr := NewIncidentManagementService(tdb, msgs, orgs, situations, retrospectives, details, analyses)
 	s.Require().NoError(svcErr)
-	return svc
+	return &incidentManagementServiceFixture{s: s, tdb: tdb, service: svc}
 }
 
-func (s *IncidentManagementServiceSuite) enable(ctx context.Context, tdb rez.Database) {
-	organizationID, organizationErr := tdb.Client(ctx).Organization.Query().OnlyID(ctx)
-	s.Require().NoError(organizationErr)
-	orgs, orgsErr := NewOrganizationService(tdb, nil)
-	s.Require().NoError(orgsErr)
+func (f *incidentManagementServiceFixture) enable(ctx context.Context) {
+	organizationID, organizationErr := f.tdb.Client(ctx).Organization.Query().OnlyID(ctx)
+	f.s.Require().NoError(organizationErr)
+	orgs, orgsErr := NewOrganizationService(f.tdb, nil)
+	f.s.Require().NoError(orgsErr)
 	_, enableErr := orgs.SetPreferences(ctx, organizationID, func(m *ent.OrganizationPreferencesMutation) {
 		m.SetEnableIncidentManagement(true)
 	})
-	s.Require().NoError(enableErr)
+	f.s.Require().NoError(enableErr)
 }
 
-func (s *IncidentManagementServiceSuite) declare(ctx context.Context, tdb rez.Database, svc *IncidentManagementService) *ent.Incident {
-	declarerID, declarerErr := tdb.Client(ctx).User.Query().FirstID(ctx)
-	s.Require().NoError(declarerErr)
-	declared, declareErr := svc.Declare(ctx, rez.DeclareIncidentParams{Title: "Checkout outage", DeclaredByID: declarerID})
-	s.Require().NoError(declareErr)
+func (f *incidentManagementServiceFixture) declare(ctx context.Context) *ent.Incident {
+	declarerID, declarerErr := f.tdb.Client(ctx).User.Query().FirstID(ctx)
+	f.s.Require().NoError(declarerErr)
+	declared, declareErr := f.service.Declare(ctx, rez.DeclareIncidentParams{Title: "Checkout outage", DeclaredByID: declarerID})
+	f.s.Require().NoError(declareErr)
 	return declared
 }
 
 func (s *IncidentManagementServiceSuite) TestDeclareNeedsIncidentManagement() {
 	ctx, tdb := s.SetupTestDatabase()
-	svc := s.newService(tdb)
+	f := s.newIncidentManagementServiceFixture(ctx, tdb)
 	declarerID, declarerErr := tdb.Client(ctx).User.Query().FirstID(ctx)
 	s.Require().NoError(declarerErr)
 
-	_, declareErr := svc.Declare(ctx, rez.DeclareIncidentParams{Title: "Checkout outage", DeclaredByID: declarerID})
+	_, declareErr := f.service.Declare(ctx, rez.DeclareIncidentParams{Title: "Checkout outage", DeclaredByID: declarerID})
 	s.Equal(errs.CodeConflict, errs.CodeOf(declareErr))
 	s.Equal("Incident management is off for this organization.", errs.PublicMessage(declareErr))
 	s.Zero(tdb.Client(ctx).Incident.Query().CountX(ctx))
@@ -88,8 +96,8 @@ func (s *IncidentManagementServiceSuite) TestDeclareNeedsIncidentManagement() {
 
 func (s *IncidentManagementServiceSuite) TestDeclareRecordsDetailsAndDeclarer() {
 	ctx, tdb := s.SetupTestDatabase()
-	s.enable(ctx, tdb)
-	svc := s.newService(tdb)
+	f := s.newIncidentManagementServiceFixture(ctx, tdb)
+	f.enable(ctx)
 	client := tdb.Client(ctx)
 
 	createTag := client.IncidentTag.Create().
@@ -115,7 +123,7 @@ func (s *IncidentManagementServiceSuite) TestDeclareRecordsDetailsAndDeclarer() 
 		FieldOptionIDs: []uuid.UUID{option.ID},
 		DeclaredByID:   declarerID,
 	}
-	declared, declareErr := svc.Declare(ctx, params)
+	declared, declareErr := f.service.Declare(ctx, params)
 	s.Require().NoError(declareErr)
 
 	s.Equal("API outage", declared.Title)
@@ -132,12 +140,12 @@ func (s *IncidentManagementServiceSuite) TestDeclareRecordsDetailsAndDeclarer() 
 
 func (s *IncidentManagementServiceSuite) TestDeclaredAndObservedIncidentsShareOneSequence() {
 	ctx, tdb := s.SetupTestDatabase()
-	s.enable(ctx, tdb)
-	svc := s.newService(tdb)
+	f := s.newIncidentManagementServiceFixture(ctx, tdb)
+	f.enable(ctx)
 	client := tdb.Client(ctx)
 
-	s.Equal("INC-1", s.declare(ctx, tdb, svc).Reference())
-	s.Equal("INC-2", s.declare(ctx, tdb, svc).Reference())
+	s.Equal("INC-1", f.declare(ctx).Reference())
+	s.Equal("INC-2", f.declare(ctx).Reference())
 
 	params := rez.RecordObservedIncidentParams{
 		ProviderResourceRef: rez.ProviderResourceRef{Provider: "test", ProviderNamespace: "incidents", ResourceRef: "incident-1"},
@@ -146,7 +154,7 @@ func (s *IncidentManagementServiceSuite) TestDeclaredAndObservedIncidentsShareOn
 		TypeID:              client.IncidentType.Create().SetName("Customer Impact").SaveX(ctx).ID,
 		OpenedAt:            time.Now(),
 	}
-	observedID, recordErr := svc.details.RecordObservedIncident(ctx, params)
+	observedID, recordErr := f.service.details.RecordObservedIncident(ctx, params)
 	s.Require().NoError(recordErr)
 	s.Equal("INC-3", client.Incident.GetX(ctx, observedID).Reference())
 }
@@ -205,12 +213,12 @@ func (s *IncidentManagementServiceSuite) TestResponseState() {
 
 func (s *IncidentManagementServiceSuite) TestImpactAfterMitigationStoresStarted() {
 	ctx, tdb := s.SetupTestDatabase()
-	s.enable(ctx, tdb)
-	svc := s.newService(tdb)
-	declared := s.declare(ctx, tdb, svc)
+	f := s.newIncidentManagementServiceFixture(ctx, tdb)
+	f.enable(ctx)
+	declared := f.declare(ctx)
 	add := func(kind im.Kind, minutes int) {
 		params := rez.AddIncidentMilestoneParams{IncidentID: declared.ID, Kind: kind, Timestamp: declared.OpenedAt.Add(time.Duration(minutes) * time.Minute), Source: "web"}
-		_, addErr := svc.AddMilestone(ctx, params)
+		_, addErr := f.service.AddMilestone(ctx, params)
 		s.Require().NoError(addErr)
 	}
 
@@ -222,13 +230,13 @@ func (s *IncidentManagementServiceSuite) TestImpactAfterMitigationStoresStarted(
 
 func (s *IncidentManagementServiceSuite) TestOnlyAnImpactAfterTheResolutionReopens() {
 	ctx, tdb := s.SetupTestDatabase()
-	s.enable(ctx, tdb)
-	svc := s.newService(tdb)
-	declared := s.declare(ctx, tdb, svc)
+	f := s.newIncidentManagementServiceFixture(ctx, tdb)
+	f.enable(ctx)
+	declared := f.declare(ctx)
 	openedAt := declared.OpenedAt
 
 	add := func(kind im.Kind, at time.Time) (*ent.IncidentMilestone, error) {
-		return svc.AddMilestone(ctx, rez.AddIncidentMilestoneParams{IncidentID: declared.ID, Kind: kind, Timestamp: at, Source: "web"})
+		return f.service.AddMilestone(ctx, rez.AddIncidentMilestoneParams{IncidentID: declared.ID, Kind: kind, Timestamp: at, Source: "web"})
 	}
 	_, impactErr := add(im.KindImpact, openedAt)
 	s.Require().NoError(impactErr)
@@ -244,7 +252,7 @@ func (s *IncidentManagementServiceSuite) TestOnlyAnImpactAfterTheResolutionReope
 	_, laterMitigationErr := add(im.KindMitigation, openedAt.Add(30*time.Minute))
 	s.Equal(errs.CodeConflict, errs.CodeOf(laterMitigationErr), "a mitigation does not reopen")
 	later := openedAt.Add(40 * time.Minute)
-	_, moveErr := svc.UpdateMilestone(ctx, resolution.ID, rez.UpdateIncidentMilestoneParams{Timestamp: &later})
+	_, moveErr := f.service.UpdateMilestone(ctx, resolution.ID, rez.UpdateIncidentMilestoneParams{Timestamp: &later})
 	s.Equal("A recorded resolution can't be moved.", errs.PublicMessage(moveErr))
 	resolved := tdb.Client(ctx).Incident.GetX(ctx, declared.ID)
 	s.Equal(incident.ResponseStateResolved, resolved.ResponseState)
@@ -260,7 +268,7 @@ func (s *IncidentManagementServiceSuite) TestOnlyAnImpactAfterTheResolutionReope
 	_, resolveAgainErr := add(im.KindResolution, openedAt.Add(50*time.Minute))
 	s.Require().NoError(resolveAgainErr)
 
-	again, getErr := svc.details.GetIncident(ctx, incident.ID(declared.ID))
+	again, getErr := f.service.details.GetIncident(ctx, incident.ID(declared.ID))
 	s.Require().NoError(getErr)
 	s.Len(again.Edges.Milestones, 6, "reopening keeps every milestone")
 	s.Equal(incident.ResponseStateResolved, again.ResponseState)
@@ -270,10 +278,10 @@ func (s *IncidentManagementServiceSuite) TestOnlyAnImpactAfterTheResolutionReope
 
 func (s *IncidentManagementServiceSuite) TestRoleLimit() {
 	ctx, tdb := s.SetupTestDatabase()
-	s.enable(ctx, tdb)
-	svc := s.newService(tdb)
+	f := s.newIncidentManagementServiceFixture(ctx, tdb)
+	f.enable(ctx)
 	client := tdb.Client(ctx)
-	declared := s.declare(ctx, tdb, svc)
+	declared := f.declare(ctx)
 
 	createCommander := client.IncidentRole.Create().
 		SetName("Commander").
@@ -290,42 +298,37 @@ func (s *IncidentManagementServiceSuite) TestRoleLimit() {
 	second, secondErr := createSecond.Save(ctx)
 	s.Require().NoError(secondErr)
 
-	assigned, assignErr := svc.SetRoleAssignment(ctx, declared.ID, commander.ID, first)
+	assigned, assignErr := f.service.SetRoleAssignment(ctx, declared.ID, commander.ID, first)
 	s.Require().NoError(assignErr)
-	again, againErr := svc.SetRoleAssignment(ctx, declared.ID, commander.ID, first)
+	again, againErr := f.service.SetRoleAssignment(ctx, declared.ID, commander.ID, first)
 	s.Require().NoError(againErr)
 	s.Equal(assigned.ID, again.ID, "assigning a held role changes nothing")
-	_, responderAssignErr := svc.SetRoleAssignment(ctx, declared.ID, responder.ID, first)
+	_, responderAssignErr := f.service.SetRoleAssignment(ctx, declared.ID, responder.ID, first)
 	s.Require().NoError(responderAssignErr, "a person can hold several roles")
 
-	_, limitErr := svc.SetRoleAssignment(ctx, declared.ID, commander.ID, second.ID)
+	_, limitErr := f.service.SetRoleAssignment(ctx, declared.ID, commander.ID, second.ID)
 	s.Equal(errs.CodeConflict, errs.CodeOf(limitErr))
 	s.Equal("Commander can be held by 1 person in an incident.", errs.PublicMessage(limitErr))
 }
 
-func (s *SituationServiceSuite) resolveIncident(ctx context.Context, management *IncidentManagementService, incidentID uuid.UUID) {
-	resolution := rez.AddIncidentMilestoneParams{IncidentID: incidentID, Kind: im.KindResolution, Source: "web"}
-	_, resolveErr := management.AddMilestone(ctx, resolution)
-	s.Require().NoError(resolveErr)
-}
-
 // declaredSituation is the situation reported for the incident when it was declared.
-func (s *SituationServiceSuite) declaredSituation(ctx context.Context, tdb rez.Database, incidentID uuid.UUID) *ent.Situation {
-	declared, queryErr := tdb.Client(ctx).Situation.Query().
+func (f *situationServiceFixture) declaredSituation(ctx context.Context, incidentID uuid.UUID) *ent.Situation {
+	declared, queryErr := f.tdb.Client(ctx).Situation.Query().
 		Where(sit.DeclaredIncidentID(incidentID)).
 		WithObservations().
 		Only(ctx)
-	s.Require().NoError(queryErr)
+	f.s.Require().NoError(queryErr)
 	return declared
 }
 
-func (s *SituationServiceSuite) TestDeclaringWithoutASituationReportsOne() {
+func (s *IncidentManagementServiceSuite) TestDeclaringWithoutASituationReportsOne() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	incidents, management, declare := s.newIncidents(ctx, tdb, h)
-	declarerCtx, declarerID := s.declarer(ctx, tdb)
-	stagingID := s.stagingEnvironment(ctx, tdb)
-	checkoutID := s.knownEntity(ctx, tdb, h, s.serviceRef("checkout"))
+	f := s.newSituationServiceFixture(ctx, tdb)
+	incs := f.newIncidentsFixture(ctx)
+	incidents, management := incs.details, incs.management
+	declarerCtx, declarerID := f.declarer(ctx)
+	stagingID := f.stagingEnvironment(ctx)
+	checkoutID := f.knownEntity(ctx, f.serviceRef("checkout"))
 
 	params := rez.DeclareIncidentParams{
 		Title:           "Checkout is down",
@@ -337,7 +340,7 @@ func (s *SituationServiceSuite) TestDeclaringWithoutASituationReportsOne() {
 	declared, declareErr := management.Declare(declarerCtx, params)
 	s.Require().NoError(declareErr)
 	s.Require().Len(declared.Edges.Situations, 1, "the declaration links the situation reported for it")
-	reported := s.declaredSituation(ctx, tdb, declared.ID)
+	reported := f.declaredSituation(ctx, declared.ID)
 	s.Equal(reported.ID, declared.Edges.Situations[0].ID)
 	s.Equal("Checkout is down", reported.Title)
 	s.Equal(stagingID, reported.EnvironmentID)
@@ -345,14 +348,14 @@ func (s *SituationServiceSuite) TestDeclaringWithoutASituationReportsOne() {
 	s.NotNil(reported.InvestigationID, "its investigation starts")
 	s.Require().Len(reported.Edges.Observations, 1)
 	s.NotNil(reported.Edges.Observations[0].HumanReportID, "it observes the declarer's report")
-	s.True(s.entities(ctx, h, reported)[checkoutID], "the report is about its service")
+	s.True(f.entities(ctx, reported)[checkoutID], "the report is about its service")
 
 	unlinkErr := incidents.UnlinkSituation(ctx, declared.ID, reported.ID)
 	s.Equal(errs.CodeConflict, errs.CodeOf(unlinkErr), "a declared incident keeps its only situation")
 
 	s.Run("a declaration linking a situation reports none", func() {
-		episode := s.alertEpisode(ctx, tdb, h, "checkout-errors", 5)
-		linked := declare(s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {episode}}).ID)
+		episode := f.alertEpisode(ctx, "checkout-errors", 5)
+		linked := incs.declare(ctx, f.create(ctx, map[string][]uuid.UUID{"Checkout": {episode}}).ID)
 		count, countErr := tdb.Client(ctx).Situation.Query().Where(sit.DeclaredIncidentID(linked.ID)).Count(ctx)
 		s.Require().NoError(countErr)
 		s.Zero(count)
@@ -369,36 +372,36 @@ func (s *SituationServiceSuite) TestDeclaringWithoutASituationReportsOne() {
 	})
 }
 
-func (s *SituationServiceSuite) TestResolvingClosesTheDeclaredSituationOnlyWhileItHoldsJustTheReport() {
+func (s *IncidentManagementServiceSuite) TestResolvingClosesTheDeclaredSituationOnlyWhileItHoldsJustTheReport() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	_, management, declare := s.newIncidents(ctx, tdb, h)
-	declarerCtx, _ := s.declarer(ctx, tdb)
+	f := s.newSituationServiceFixture(ctx, tdb)
+	incs := f.newIncidentsFixture(ctx)
+	declarerCtx, _ := f.declarer(ctx)
 
 	s.Run("a situation holding only the report closes", func() {
-		declared := declare()
-		s.resolveIncident(declarerCtx, management, declared.ID)
-		closed := s.declaredSituation(ctx, tdb, declared.ID)
+		declared := incs.declare(ctx)
+		incs.resolve(ctx, declared.ID)
+		closed := f.declaredSituation(ctx, declared.ID)
 		s.Require().NotNil(closed.ClosedAt)
 		s.Equal(sit.CloseReasonClosed, *closed.CloseReason)
 	})
 
 	s.Run("a situation another was merged into stays open", func() {
-		declared := declare()
-		reported := s.declaredSituation(ctx, tdb, declared.ID)
-		alerting := s.create(ctx, h, map[string][]uuid.UUID{"Payments": {s.alertEpisode(ctx, tdb, h, "payment-errors", 5)}})
-		_, mergeErr := h.situations.MergeSituations(declarerCtx, rez.MergeSituationsParams{SourceID: alerting.ID, TargetID: reported.ID})
+		declared := incs.declare(ctx)
+		reported := f.declaredSituation(ctx, declared.ID)
+		alerting := f.create(ctx, map[string][]uuid.UUID{"Payments": {f.alertEpisode(ctx, "payment-errors", 5)}})
+		_, mergeErr := f.situations.MergeSituations(declarerCtx, rez.MergeSituationsParams{SourceID: alerting.ID, TargetID: reported.ID})
 		s.Require().NoError(mergeErr)
 
-		s.resolveIncident(declarerCtx, management, declared.ID)
-		s.Nil(s.declaredSituation(ctx, tdb, declared.ID).ClosedAt, "its alert may still need attention")
+		incs.resolve(ctx, declared.ID)
+		s.Nil(f.declaredSituation(ctx, declared.ID).ClosedAt, "its alert may still need attention")
 	})
 
 	s.Run("merging the declared situation away moves the incident's link", func() {
-		declared := declare()
-		reported := s.declaredSituation(ctx, tdb, declared.ID)
-		target := s.create(ctx, h, map[string][]uuid.UUID{"Search": {s.alertEpisode(ctx, tdb, h, "search-errors", 5)}})
-		_, mergeErr := h.situations.MergeSituations(declarerCtx, rez.MergeSituationsParams{SourceID: reported.ID, TargetID: target.ID})
+		declared := incs.declare(ctx)
+		reported := f.declaredSituation(ctx, declared.ID)
+		target := f.create(ctx, map[string][]uuid.UUID{"Search": {f.alertEpisode(ctx, "search-errors", 5)}})
+		_, mergeErr := f.situations.MergeSituations(declarerCtx, rez.MergeSituationsParams{SourceID: reported.ID, TargetID: target.ID})
 		s.Require().NoError(mergeErr)
 
 		linked, linkedErr := tdb.Client(ctx).Situation.Query().
@@ -406,24 +409,25 @@ func (s *SituationServiceSuite) TestResolvingClosesTheDeclaredSituationOnlyWhile
 			IDs(ctx)
 		s.Require().NoError(linkedErr)
 		s.Equal([]uuid.UUID{target.ID}, linked)
-		s.resolveIncident(declarerCtx, management, declared.ID)
-		merged, getErr := h.situations.GetSituation(ctx, sit.ID(target.ID))
+		incs.resolve(ctx, declared.ID)
+		merged, getErr := f.situations.GetSituation(ctx, sit.ID(target.ID))
 		s.Require().NoError(getErr)
 		s.Nil(merged.ClosedAt, "resolving closes no situation it was not declared with")
 	})
 }
 
-func (s *SituationServiceSuite) TestReopeningAllowsActionsWhileTheReviewStaysClosed() {
+func (s *IncidentManagementServiceSuite) TestReopeningAllowsActionsWhileTheReviewStaysClosed() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	_, management, declare := s.newIncidents(ctx, tdb, h)
-	declarerCtx, _ := s.declarer(ctx, tdb)
+	f := s.newSituationServiceFixture(ctx, tdb)
+	incs := f.newIncidentsFixture(ctx)
+	management := incs.management
+	declarerCtx, _ := f.declarer(ctx)
 	client := tdb.Client(ctx)
-	declared := declare()
-	refreshed := rez.EventOnSituationUpdated{SituationID: s.declaredSituation(ctx, tdb, declared.ID).ID}
-	h.situationUpdates = nil
-	s.resolveIncident(declarerCtx, management, declared.ID)
-	s.Contains(h.situationUpdates, refreshed, "resolving refreshes the declared situation")
+	declared := incs.declare(ctx)
+	refreshed := rez.EventOnSituationUpdated{SituationID: f.declaredSituation(ctx, declared.ID).ID}
+	f.situationUpdates = nil
+	incs.resolve(ctx, declared.ID)
+	s.Contains(f.situationUpdates, refreshed, "resolving refreshes the declared situation")
 	retros, retrosErr := NewRetrospectiveService(tdb, nil)
 	s.Require().NoError(retrosErr)
 	retro := client.Retrospective.Query().Where(retrospective.IncidentID(declared.ID)).OnlyX(ctx)
@@ -441,10 +445,10 @@ func (s *SituationServiceSuite) TestReopeningAllowsActionsWhileTheReviewStaysClo
 	s.Equal(errs.CodeConflict, errs.CodeOf(frozenErr), "a resolved incident's closed review freezes its analysis")
 
 	reopen := rez.AddIncidentMilestoneParams{IncidentID: declared.ID, Kind: im.KindImpact, Source: "web"}
-	h.situationUpdates = nil
+	f.situationUpdates = nil
 	_, reopenErr := management.AddMilestone(declarerCtx, reopen)
 	s.Require().NoError(reopenErr)
-	s.Contains(h.situationUpdates, refreshed, "reopening refreshes the closed declared situation")
+	s.Contains(f.situationUpdates, refreshed, "reopening refreshes the closed declared situation")
 	reopened := client.Incident.GetX(ctx, declared.ID)
 	s.Equal(incident.ResponseStateStarted, reopened.ResponseState)
 	s.Nil(reopened.ResolvedAt)
@@ -452,9 +456,9 @@ func (s *SituationServiceSuite) TestReopeningAllowsActionsWhileTheReviewStaysClo
 	s.Require().NoError(recordErr, "the reopened response records actions")
 	s.Equal(declared.SystemAnalysisID, recorded.AnalysisID, "in the incident's analysis")
 
-	h.situationUpdates = nil
-	s.resolveIncident(declarerCtx, management, declared.ID)
-	s.Contains(h.situationUpdates, refreshed, "resolving again refreshes the declared situation")
+	f.situationUpdates = nil
+	incs.resolve(ctx, declared.ID)
+	s.Contains(f.situationUpdates, refreshed, "resolving again refreshes the declared situation")
 	reviews := client.Retrospective.Query().Where(retrospective.IncidentID(declared.ID)).AllX(ctx)
 	s.Require().Len(reviews, 1, "resolving again starts no second review")
 	s.Equal(retrospective.StateClosed, reviews[0].State)

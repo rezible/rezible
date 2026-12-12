@@ -34,21 +34,23 @@ import (
 )
 
 type ServiceChangesSuite struct {
-	test.Suite
+	dbTestSuite
 }
 
-func TestServiceChanges(t *testing.T) {
-	suite.Run(t, &ServiceChangesSuite{Suite: test.NewSuite()})
+func TestServiceChangesSuite(t *testing.T) {
+	suite.Run(t, &ServiceChangesSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}})
 }
 
 var changesTestStart = time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 
 // changesAt is `minutes` after changesTestStart.
-func changesAt(minutes int) time.Time {
+func (s *dbTestSuite) changesAt(minutes int) time.Time {
 	return changesTestStart.Add(time.Duration(minutes) * time.Minute)
 }
 
-type changesFixture struct {
+type serviceChangesFixture struct {
+	s           *ServiceChangesSuite
+	tdb         rez.Database
 	projection  *eventprojection.ProjectionService
 	changes     *ChangePointService
 	attribution *DeploymentAttributionService
@@ -62,9 +64,9 @@ type changesFixture struct {
 	holdAttribution bool
 }
 
-func (s *ServiceChangesSuite) newFixture(tdb rez.Database) *changesFixture {
-	h := &changesFixture{}
-	knowledge, knowledgeErr := NewKnowledgeGraphIngestionService(tdb, discardedObservationNotices{}, mergingChangePoints(tdb))
+func (s *ServiceChangesSuite) newServiceChangesFixture(ctx context.Context, tdb rez.Database) *serviceChangesFixture {
+	f := &serviceChangesFixture{s: s, tdb: tdb}
+	knowledge, knowledgeErr := NewKnowledgeGraphIngestionService(tdb, discardedObservationNotices{}, s.mergingChangePoints(tdb))
 	s.Require().NoError(knowledgeErr)
 
 	knowledgeQuery, knowledgeQueryErr := NewKnowledgeGraphQueryService(tdb)
@@ -79,7 +81,7 @@ func (s *ServiceChangesSuite) newFixture(tdb rez.Database) *changesFixture {
 		InsertMany(mock.Anything, mock.Anything).
 		RunAndReturn(func(_ context.Context, params []river.InsertManyParams) ([]*rivertype.JobInsertResult, error) {
 			for _, param := range params {
-				h.pending = append(h.pending, param.Args.(jobs.AttributeDeploymentChanges).ChangePointID)
+				f.pending = append(f.pending, param.Args.(jobs.AttributeDeploymentChanges).ChangePointID)
 			}
 			return nil, nil
 		}).
@@ -94,22 +96,22 @@ func (s *ServiceChangesSuite) newFixture(tdb rez.Database) *changesFixture {
 		Return(nil).
 		Maybe()
 	// Deployments are recorded at the database's time, which a proposal's merge is compared with.
-	h.clock = test.NewClock(time.Now())
-	proposals := NewChangeProposalService(tdb, h.clock, jobService)
+	f.clock = test.NewClock(time.Now())
+	proposals := NewChangeProposalService(tdb, f.clock, jobService)
 	changePoints, changePointsErr := NewChangePointService(tdb, msgs, jobService, proposals)
 	s.Require().NoError(changePointsErr)
 	projection, projectionErr := eventprojection.NewProjectionService(tdb, knowledge, knowledgeQuery, nil, nil, alerts, changePoints, proposals)
 	s.Require().NoError(projectionErr)
 
-	h.projection, h.changes, h.proposals = projection, changePoints, proposals
-	h.attribution = NewDeploymentAttributionService(tdb, msgs, stubComparers{h}, changePoints)
-	return h
+	f.projection, f.changes, f.proposals = projection, changePoints, proposals
+	f.attribution = NewDeploymentAttributionService(tdb, msgs, stubComparers{f}, changePoints)
+	return f
 }
 
 // stubComparers is the installations of a fixture: one comparing every repository, when the fixture has a
 // comparer.
 type stubComparers struct {
-	h *changesFixture
+	f *serviceChangesFixture
 }
 
 func (g stubComparers) GetInstalledIntegration(context.Context, uuid.UUID) (rez.InstalledIntegration, error) {
@@ -117,10 +119,10 @@ func (g stubComparers) GetInstalledIntegration(context.Context, uuid.UUID) (rez.
 }
 
 func (g stubComparers) ListAllInstalled(context.Context, ...predicate.Integration) ([]rez.InstalledIntegration, error) {
-	if g.h.comparer == nil {
+	if g.f.comparer == nil {
 		return nil, nil
 	}
-	return []rez.InstalledIntegration{g.h.comparer}, nil
+	return []rez.InstalledIntegration{g.f.comparer}, nil
 }
 
 // stubRevisionComparer is an installation reading every repository, which lists the commits between two
@@ -161,8 +163,8 @@ func (c *stubRevisionComparer) CompareRevisions(_ context.Context, params integr
 }
 
 // project records a normalized event and projects it, as the provider event pipeline does.
-func (s *ServiceChangesSuite) project(ctx context.Context, tdb rez.Database, h *changesFixture, event *ent.NormalizedEvent) {
-	createEvent := tdb.Client(ctx).NormalizedEvent.Create().
+func (f *serviceChangesFixture) project(ctx context.Context, event *ent.NormalizedEvent) {
+	createEvent := f.tdb.Client(ctx).NormalizedEvent.Create().
 		SetProvider(event.Provider).
 		SetProviderNamespace(event.ProviderNamespace).
 		SetProviderResourceRef(event.ProviderResourceRef).
@@ -174,27 +176,27 @@ func (s *ServiceChangesSuite) project(ctx context.Context, tdb rez.Database, h *
 		SetReceivedAt(event.OccurredAt).
 		SetAttributes(event.Attributes)
 	saved, saveErr := createEvent.Save(ctx)
-	s.Require().NoError(saveErr)
+	f.s.Require().NoError(saveErr)
 
-	projector, ok := h.projection.GetEventProjectorFunc(saved)
-	s.Require().True(ok)
+	projector, ok := f.projection.GetEventProjectorFunc(saved)
+	f.s.Require().True(ok)
 	// The pipeline projects each event in a transaction.
-	projectErr := tdb.WithTx(ctx, func(ctx context.Context, _ *ent.Client) error {
+	projectErr := f.tdb.WithTx(ctx, func(ctx context.Context, _ *ent.Client) error {
 		_, projectorErr := projector(ctx, saved)
 		return projectorErr
 	})
-	s.Require().NoError(projectErr)
-	if !h.holdAttribution {
-		s.runAttribution(ctx, h)
+	f.s.Require().NoError(projectErr)
+	if !f.holdAttribution {
+		f.runAttribution(ctx)
 	}
 }
 
 // runAttribution runs the scheduled attributions, as their jobs do once the projection commits.
-func (s *ServiceChangesSuite) runAttribution(ctx context.Context, h *changesFixture) {
-	for len(h.pending) > 0 {
-		pointID := h.pending[0]
-		h.pending = h.pending[1:]
-		s.Require().NoError(h.attribution.AttributeDeploymentChanges(ctx, pointID))
+func (f *serviceChangesFixture) runAttribution(ctx context.Context) {
+	for len(f.pending) > 0 {
+		pointID := f.pending[0]
+		f.pending = f.pending[1:]
+		f.s.Require().NoError(f.attribution.AttributeDeploymentChanges(ctx, pointID))
 	}
 }
 
@@ -213,10 +215,10 @@ type testDeployment struct {
 }
 
 // envScope is where the deployment resolved to.
-func (s *ServiceChangesSuite) envScope(ctx context.Context, tdb rez.Database, d testDeployment) rez.EventEnvironmentScope {
+func (f *serviceChangesFixture) envScope(ctx context.Context, d testDeployment) rez.EventEnvironmentScope {
 	environmentID := d.environmentID
 	if environmentID == uuid.Nil {
-		environmentID = s.ProductionEnvironmentID(ctx, tdb)
+		environmentID = f.s.ProductionEnvironmentID(ctx, f.tdb)
 	}
 	return rez.EventEnvironmentScope{
 		Resolved: &rez.ResolvedEnvironmentScope{
@@ -228,8 +230,8 @@ func (s *ServiceChangesSuite) envScope(ctx context.Context, tdb rez.Database, d 
 }
 
 // stagingEnvironment creates a staging environment.
-func (s *ServiceChangesSuite) stagingEnvironment(ctx context.Context, tdb rez.Database) uuid.UUID {
-	createStaging := tdb.Client(ctx).Environment.Create().
+func (f *serviceChangesFixture) stagingEnvironment(ctx context.Context) uuid.UUID {
+	createStaging := f.tdb.Client(ctx).Environment.Create().
 		SetDisplayName("Staging").
 		SetIsProduction(false).
 		SetWatchMode(environment.WatchModeWatched)
@@ -237,7 +239,7 @@ func (s *ServiceChangesSuite) stagingEnvironment(ctx context.Context, tdb rez.Da
 }
 
 // deploy reports the deployment and returns its change point.
-func (s *ServiceChangesSuite) deploy(ctx context.Context, tdb rez.Database, h *changesFixture, d testDeployment) *ent.ChangePoint {
+func (f *serviceChangesFixture) deploy(ctx context.Context, d testDeployment) *ent.ChangePoint {
 	serviceName := projections.NormalizeString(d.service)
 	environmentName := projections.NormalizeString(d.environment)
 	attrs := projections.DeploymentEventAttributes{
@@ -256,7 +258,7 @@ func (s *ServiceChangesSuite) deploy(ctx context.Context, tdb rez.Database, h *c
 				projections.LinkingAttributeServiceName: serviceName,
 			},
 		},
-		EnvironmentScope: s.envScope(ctx, tdb, d),
+		EnvironmentScope: f.envScope(ctx, d),
 		Sha:              d.sha,
 	}
 	if d.repository != "" {
@@ -289,17 +291,17 @@ func (s *ServiceChangesSuite) deploy(ctx context.Context, tdb rez.Database, h *c
 		Kind:                projections.KindDeployment,
 		OccurredAt:          d.at,
 	}
-	event.Attributes = s.encode(attrs)
+	event.Attributes = f.s.encode(attrs)
 
-	s.project(ctx, tdb, h, event)
-	query := tdb.Client(ctx).ChangePoint.Query().Where(cp.ProviderResourceRef(event.ProviderResourceRef))
+	f.project(ctx, event)
+	query := f.tdb.Client(ctx).ChangePoint.Query().Where(cp.ProviderResourceRef(event.ProviderResourceRef))
 	deployment, getErr := query.Only(ctx)
-	s.Require().NoError(getErr)
+	f.s.Require().NoError(getErr)
 	return deployment
 }
 
 // checkoutDeployment is a succeeded production deployment of checkout-api from acme/checkout.
-func checkoutDeployment(id string, at time.Time) testDeployment {
+func (s *dbTestSuite) checkoutDeployment(id string, at time.Time) testDeployment {
 	return testDeployment{
 		id:          id,
 		service:     "checkout-api",
@@ -327,14 +329,14 @@ type testMerge struct {
 	filesTruncated bool
 }
 
-func (s *ServiceChangesSuite) merge(ctx context.Context, tdb rez.Database, h *changesFixture, m testMerge) {
+func (f *serviceChangesFixture) merge(ctx context.Context, m testMerge) {
 	baseRef := m.baseRef
 	if baseRef == "" {
 		baseRef = "main"
 	}
 	sha := m.sha
 	if sha == "" {
-		sha = mergeSha(m.number)
+		sha = f.s.mergeSha(m.number)
 	}
 	repository := m.repository
 	if repository == "" {
@@ -387,13 +389,13 @@ func (s *ServiceChangesSuite) merge(ctx context.Context, tdb rez.Database, h *ch
 		Kind:                projections.KindCodeChange,
 		OccurredAt:          m.mergedAt,
 	}
-	event.Attributes = s.encode(attrs)
+	event.Attributes = f.s.encode(attrs)
 
-	s.project(ctx, tdb, h, event)
+	f.project(ctx, event)
 }
 
 // mergeSha is the merge commit of a test merge that states none.
-func mergeSha(number int) string {
+func (s *ServiceChangesSuite) mergeSha(number int) string {
 	return fmt.Sprintf("%040d", number)
 }
 
@@ -404,40 +406,40 @@ func (s *ServiceChangesSuite) encode(attrs any) []byte {
 }
 
 // serviceEntityID is the entity the webhook installation's observation of a service resolves to.
-func (s *ServiceChangesSuite) serviceEntityID(ctx context.Context, tdb rez.Database, service string) uuid.UUID {
-	queryAlias := tdb.Client(ctx).KnowledgeSubjectAlias.Query().
+func (f *serviceChangesFixture) serviceEntityID(ctx context.Context, service string) uuid.UUID {
+	queryAlias := f.tdb.Client(ctx).KnowledgeSubjectAlias.Query().
 		Where(
 			ksa.Provider("webhook"),
 			ksa.ProviderResourceRef("service:"+projections.NormalizeString(service)),
 		)
 	alias, queryErr := queryAlias.Only(ctx)
-	s.Require().NoError(queryErr)
+	f.s.Require().NoError(queryErr)
 	return *alias.EntityID
 }
 
-func (s *ServiceChangesSuite) list(ctx context.Context, h *changesFixture, params rez.ListServiceChangesParams) *rez.ServiceChanges {
-	changes, listErr := h.changes.ListServiceChanges(ctx, params)
-	s.Require().NoError(listErr)
+func (f *serviceChangesFixture) list(ctx context.Context, params rez.ListServiceChangesParams) *rez.ServiceChanges {
+	changes, listErr := f.changes.ListServiceChanges(ctx, params)
+	f.s.Require().NoError(listErr)
 	return changes
 }
 
 // listedByID lists checkout-api's deployments in the hours around changesTestStart, by the ID they were reported
 // with.
-func (s *ServiceChangesSuite) listedByID(ctx context.Context, tdb rez.Database, h *changesFixture) map[string]rez.ServiceDeployment {
+func (f *serviceChangesFixture) listedByID(ctx context.Context) map[string]rez.ServiceDeployment {
 	params := rez.ListServiceChangesParams{
-		ServiceEntityID: s.serviceEntityID(ctx, tdb, "checkout-api"),
-		Start:           changesAt(-60),
-		End:             changesAt(120),
+		ServiceEntityID: f.serviceEntityID(ctx, "checkout-api"),
+		Start:           f.s.changesAt(-60),
+		End:             f.s.changesAt(120),
 	}
 	byID := map[string]rez.ServiceDeployment{}
-	for _, listed := range s.list(ctx, h, params).Deployments {
+	for _, listed := range f.list(ctx, params).Deployments {
 		ref := listed.Deployment.ChangePoint.ProviderResourceRef
 		byID[ref[strings.LastIndex(ref, ":")+1:]] = listed
 	}
 	return byID
 }
 
-func deploymentIDs(changes *rez.ServiceChanges) []uuid.UUID {
+func (s *ServiceChangesSuite) deploymentIDs(changes *rez.ServiceChanges) []uuid.UUID {
 	ids := make([]uuid.UUID, 0, len(changes.Deployments))
 	for _, listed := range changes.Deployments {
 		ids = append(ids, listed.Deployment.ChangePoint.ID)
@@ -446,7 +448,7 @@ func deploymentIDs(changes *rez.ServiceChanges) []uuid.UUID {
 }
 
 // linkedNumbers lists a deployment's merged change numbers with how each was linked, in order.
-func linkedNumbers(listed rez.ServiceDeployment) []string {
+func (s *ServiceChangesSuite) linkedNumbers(listed rez.ServiceDeployment) []string {
 	linked := make([]string, 0, len(listed.MergedChanges))
 	for _, change := range listed.MergedChanges {
 		linked = append(linked, fmt.Sprintf("#%d %s", change.Proposal.Number, change.Link))
@@ -456,37 +458,37 @@ func linkedNumbers(listed rez.ServiceDeployment) []string {
 
 func (s *ServiceChangesSuite) TestWindowServiceAndEnvironment() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newServiceChangesFixture(ctx, tdb)
 
-	atStart := s.deploy(ctx, tdb, h, checkoutDeployment("at-start", changesAt(0)))
-	failedDeployment := checkoutDeployment("production", changesAt(10))
+	atStart := f.deploy(ctx, s.checkoutDeployment("at-start", s.changesAt(0)))
+	failedDeployment := s.checkoutDeployment("production", s.changesAt(10))
 	failedDeployment.status = projections.DeploymentStatusFailed
-	production := s.deploy(ctx, tdb, h, failedDeployment)
-	stagingID := s.stagingEnvironment(ctx, tdb)
-	stagingDeployment := checkoutDeployment("staging", changesAt(20))
+	production := f.deploy(ctx, failedDeployment)
+	stagingID := f.stagingEnvironment(ctx)
+	stagingDeployment := s.checkoutDeployment("staging", s.changesAt(20))
 	stagingDeployment.environment = "staging"
 	stagingDeployment.environmentID = stagingID
 	stagingDeployment.status = projections.DeploymentStatusStarted
-	staging := s.deploy(ctx, tdb, h, stagingDeployment)
-	atEnd := s.deploy(ctx, tdb, h, checkoutDeployment("at-end", changesAt(60)))
-	s.deploy(ctx, tdb, h, checkoutDeployment("before", changesAt(-1)))
-	s.deploy(ctx, tdb, h, checkoutDeployment("after", changesAt(61)))
-	paymentsDeployment := checkoutDeployment("payments", changesAt(30))
+	staging := f.deploy(ctx, stagingDeployment)
+	atEnd := f.deploy(ctx, s.checkoutDeployment("at-end", s.changesAt(60)))
+	f.deploy(ctx, s.checkoutDeployment("before", s.changesAt(-1)))
+	f.deploy(ctx, s.checkoutDeployment("after", s.changesAt(61)))
+	paymentsDeployment := s.checkoutDeployment("payments", s.changesAt(30))
 	paymentsDeployment.service = "payments-api"
-	s.deploy(ctx, tdb, h, paymentsDeployment)
+	f.deploy(ctx, paymentsDeployment)
 
 	params := rez.ListServiceChangesParams{
-		ServiceEntityID: s.serviceEntityID(ctx, tdb, "checkout-api"),
-		Start:           changesAt(0),
-		End:             changesAt(60),
+		ServiceEntityID: f.serviceEntityID(ctx, "checkout-api"),
+		Start:           s.changesAt(0),
+		End:             s.changesAt(60),
 	}
-	everyEnvironment := s.list(ctx, h, params)
-	s.Equal([]uuid.UUID{atEnd.ID, staging.ID, production.ID, atStart.ID}, deploymentIDs(everyEnvironment), "deployments of any status are listed")
+	everyEnvironment := f.list(ctx, params)
+	s.Equal([]uuid.UUID{atEnd.ID, staging.ID, production.ID, atStart.ID}, s.deploymentIDs(everyEnvironment), "deployments of any status are listed")
 	s.Empty(everyEnvironment.Limits)
 
 	params.EnvironmentScope = &rez.EnvironmentScope{EnvironmentID: s.ProductionEnvironmentID(ctx, tdb)}
-	productionOnly := s.list(ctx, h, params)
-	s.Equal([]uuid.UUID{atEnd.ID, production.ID, atStart.ID}, deploymentIDs(productionOnly))
+	productionOnly := f.list(ctx, params)
+	s.Equal([]uuid.UUID{atEnd.ID, production.ID, atStart.ID}, s.deploymentIDs(productionOnly))
 	s.Require().Len(productionOnly.OtherEnvironments, 1, "another environment's deployments are listed apart")
 	s.Equal(staging.ID, productionOnly.OtherEnvironments[0].Deployment.ChangePoint.ID)
 	s.Equal(rez.EnvironmentScopeDifferent, productionOnly.OtherEnvironments[0].Relation)
@@ -497,33 +499,33 @@ func (s *ServiceChangesSuite) TestWindowServiceAndEnvironment() {
 		SetKind("service").
 		SetMergedIntoID(params.ServiceEntityID)
 	params.ServiceEntityID = createMerged.SaveX(ctx).ID
-	byMerged := s.list(ctx, h, params)
-	s.Equal(deploymentIDs(productionOnly), deploymentIDs(byMerged), "a service merged into checkout lists checkout's changes")
+	byMerged := f.list(ctx, params)
+	s.Equal(s.deploymentIDs(productionOnly), s.deploymentIDs(byMerged), "a service merged into checkout lists checkout's changes")
 }
 
 func (s *ServiceChangesSuite) TestTiesOrderStably() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newServiceChangesFixture(ctx, tdb)
 
-	first := s.deploy(ctx, tdb, h, checkoutDeployment("first", changesAt(10)))
-	second := s.deploy(ctx, tdb, h, checkoutDeployment("second", changesAt(10)))
+	first := f.deploy(ctx, s.checkoutDeployment("first", s.changesAt(10)))
+	second := f.deploy(ctx, s.checkoutDeployment("second", s.changesAt(10)))
 	expected := []uuid.UUID{first.ID, second.ID}
 	if second.ID.String() < first.ID.String() {
 		expected = []uuid.UUID{second.ID, first.ID}
 	}
 
 	params := rez.ListServiceChangesParams{
-		ServiceEntityID: s.serviceEntityID(ctx, tdb, "checkout-api"),
-		Start:           changesAt(0),
-		End:             changesAt(60),
+		ServiceEntityID: f.serviceEntityID(ctx, "checkout-api"),
+		Start:           s.changesAt(0),
+		End:             s.changesAt(60),
 	}
 	for range 3 {
-		s.Equal(expected, deploymentIDs(s.list(ctx, h, params)))
+		s.Equal(expected, s.deploymentIDs(f.list(ctx, params)))
 	}
 }
 
 // coverage is the deployment's linkage coverage, or "" when it has none.
-func coverage(listed rez.ServiceDeployment) string {
+func (s *ServiceChangesSuite) coverage(listed rez.ServiceDeployment) string {
 	if listed.LinkageCoverage == nil {
 		return ""
 	}
@@ -532,135 +534,135 @@ func coverage(listed rez.ServiceDeployment) string {
 
 func (s *ServiceChangesSuite) TestFirstDeploymentLinksItsExactMatch() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newServiceChangesFixture(ctx, tdb)
 	mergeCommit := "4f1c0d9e8b7a6f5e4d3c2b1a09f8e7d6c5b4a392"
 
-	s.merge(ctx, tdb, h, testMerge{number: 7, sha: mergeCommit, mergedAt: changesAt(-10)})
-	s.merge(ctx, tdb, h, testMerge{number: 8, mergedAt: changesAt(-5)})
-	s.merge(ctx, tdb, h, testMerge{repository: "Acme/Payments", number: 20, sha: mergeCommit, mergedAt: changesAt(-30 * 24 * 60)})
-	deployment := checkoutDeployment("run-1", changesAt(10))
+	f.merge(ctx, testMerge{number: 7, sha: mergeCommit, mergedAt: s.changesAt(-10)})
+	f.merge(ctx, testMerge{number: 8, mergedAt: s.changesAt(-5)})
+	f.merge(ctx, testMerge{repository: "Acme/Payments", number: 20, sha: mergeCommit, mergedAt: s.changesAt(-30 * 24 * 60)})
+	deployment := s.checkoutDeployment("run-1", s.changesAt(10))
 	deployment.sha = mergeCommit
-	s.deploy(ctx, tdb, h, deployment)
+	f.deploy(ctx, deployment)
 
 	params := rez.ListServiceChangesParams{
-		ServiceEntityID: s.serviceEntityID(ctx, tdb, "checkout-api"),
-		Start:           changesAt(0),
-		End:             changesAt(60),
+		ServiceEntityID: f.serviceEntityID(ctx, "checkout-api"),
+		Start:           s.changesAt(0),
+		End:             s.changesAt(60),
 	}
-	changes := s.list(ctx, h, params)
+	changes := f.list(ctx, params)
 
 	s.Require().Len(changes.Deployments, 1)
 	listed := changes.Deployments[0]
 	s.Equal("acme/checkout", listed.RepositoryName, "the latest observation names the repository")
 	s.True(listed.RepositorySeenByCodeForge)
-	s.Equal([]string{"#7 exact_sha"}, linkedNumbers(listed), "only the deployment's repository is matched, and nothing merged before it")
-	s.Equal("partial_no_previous_deploy", coverage(listed))
+	s.Equal([]string{"#7 exact_sha"}, s.linkedNumbers(listed), "only the deployment's repository is matched, and nothing merged before it")
+	s.Equal("partial_no_previous_deploy", s.coverage(listed))
 	match := listed.MergedChanges[0]
 	s.Equal("Change 7", match.Proposal.Title)
-	s.True(changesAt(-10).Equal(*match.Proposal.MergedAt))
+	s.True(s.changesAt(-10).Equal(*match.Proposal.MergedAt))
 	cited := tdb.Client(ctx).KnowledgeEvidence.GetX(ctx, match.RepositoryEvidenceID)
 	s.Equal(projections.AssertionChangeRepository, cited.Assertion, "the repository's evidence, to cite")
 }
 
 func (s *ServiceChangesSuite) TestCompareRangeLinksEveryBundledProposal() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	h.comparer = &stubRevisionComparer{ranges: map[string]*integrations.RevisionComparison{
-		"previous..head": {Status: integrations.RevisionsAhead, CommitShas: []string{mergeSha(1), "unmerged", mergeSha(2), mergeSha(3)}},
+	f := s.newServiceChangesFixture(ctx, tdb)
+	f.comparer = &stubRevisionComparer{ranges: map[string]*integrations.RevisionComparison{
+		"previous..head": {Status: integrations.RevisionsAhead, CommitShas: []string{s.mergeSha(1), "unmerged", s.mergeSha(2), s.mergeSha(3)}},
 	}}
 
 	for number := 1; number <= 4; number++ {
-		s.merge(ctx, tdb, h, testMerge{number: number, mergedAt: changesAt(number)})
+		f.merge(ctx, testMerge{number: number, mergedAt: s.changesAt(number)})
 	}
-	previous := checkoutDeployment("previous", changesAt(0))
+	previous := s.checkoutDeployment("previous", s.changesAt(0))
 	previous.sha = "previous"
-	s.deploy(ctx, tdb, h, previous)
-	bundled := checkoutDeployment("bundled", changesAt(10))
+	f.deploy(ctx, previous)
+	bundled := s.checkoutDeployment("bundled", s.changesAt(10))
 	bundled.sha = "head"
-	s.deploy(ctx, tdb, h, bundled)
+	f.deploy(ctx, bundled)
 
 	params := rez.ListServiceChangesParams{
-		ServiceEntityID: s.serviceEntityID(ctx, tdb, "checkout-api"),
-		Start:           changesAt(5),
-		End:             changesAt(60),
+		ServiceEntityID: f.serviceEntityID(ctx, "checkout-api"),
+		Start:           s.changesAt(5),
+		End:             s.changesAt(60),
 	}
-	listed := s.list(ctx, h, params).Deployments[0]
+	listed := f.list(ctx, params).Deployments[0]
 
-	s.Equal([]string{"#3 compare_range", "#2 compare_range", "#1 compare_range"}, linkedNumbers(listed),
+	s.Equal([]string{"#3 compare_range", "#2 compare_range", "#1 compare_range"}, s.linkedNumbers(listed),
 		"every merged proposal in the range, not only the one at its head; #4 was merged in the window but is not in it")
-	s.Equal("complete", coverage(listed))
+	s.Equal("complete", s.coverage(listed))
 }
 
 func (s *ServiceChangesSuite) TestCompareRangeLinksEveryMergedProposalIncludingTruncatedFileLists() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	h.comparer = &stubRevisionComparer{ranges: map[string]*integrations.RevisionComparison{
-		"previous..head": {Status: integrations.RevisionsAhead, CommitShas: []string{mergeSha(1), mergeSha(2), mergeSha(3)}},
+	f := s.newServiceChangesFixture(ctx, tdb)
+	f.comparer = &stubRevisionComparer{ranges: map[string]*integrations.RevisionComparison{
+		"previous..head": {Status: integrations.RevisionsAhead, CommitShas: []string{s.mergeSha(1), s.mergeSha(2), s.mergeSha(3)}},
 	}}
-	s.merge(ctx, tdb, h, testMerge{number: 1, mergedAt: changesAt(1), files: []string{"services/checkout/handler.go"}})
-	s.merge(ctx, tdb, h, testMerge{number: 2, mergedAt: changesAt(2), files: []string{"services/payments/api.go"}})
-	s.merge(ctx, tdb, h, testMerge{number: 3, mergedAt: changesAt(3), files: []string{"services/payments/api.go"}, filesTruncated: true})
-	previous := checkoutDeployment("previous", changesAt(0))
+	f.merge(ctx, testMerge{number: 1, mergedAt: s.changesAt(1), files: []string{"services/checkout/handler.go"}})
+	f.merge(ctx, testMerge{number: 2, mergedAt: s.changesAt(2), files: []string{"services/payments/api.go"}})
+	f.merge(ctx, testMerge{number: 3, mergedAt: s.changesAt(3), files: []string{"services/payments/api.go"}, filesTruncated: true})
+	previous := s.checkoutDeployment("previous", s.changesAt(0))
 	previous.sha = "previous"
-	s.deploy(ctx, tdb, h, previous)
-	bundled := checkoutDeployment("bundled", changesAt(10))
+	f.deploy(ctx, previous)
+	bundled := s.checkoutDeployment("bundled", s.changesAt(10))
 	bundled.sha = "head"
-	s.deploy(ctx, tdb, h, bundled)
+	f.deploy(ctx, bundled)
 
-	listed := s.listedByID(ctx, tdb, h)["bundled"]
-	s.Equal([]string{"#3 compare_range", "#2 compare_range", "#1 compare_range"}, linkedNumbers(listed),
+	listed := f.listedByID(ctx)["bundled"]
+	s.Equal([]string{"#3 compare_range", "#2 compare_range", "#1 compare_range"}, s.linkedNumbers(listed),
 		"every merged PR in the compared commit range is linked regardless of changed paths or file-list truncation")
-	s.Equal("complete", coverage(listed))
+	s.Equal("complete", s.coverage(listed))
 }
 
 func (s *ServiceChangesSuite) TestRollbacksLinkNoProposals() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	h.comparer = &stubRevisionComparer{ranges: map[string]*integrations.RevisionComparison{
+	f := s.newServiceChangesFixture(ctx, tdb)
+	f.comparer = &stubRevisionComparer{ranges: map[string]*integrations.RevisionComparison{
 		"two..one": {Status: integrations.RevisionsBehind},
-		"one..two": {Status: integrations.RevisionsAhead, CommitShas: []string{mergeSha(2)}},
+		"one..two": {Status: integrations.RevisionsAhead, CommitShas: []string{s.mergeSha(2)}},
 	}}
 
-	s.merge(ctx, tdb, h, testMerge{number: 1, sha: "one", mergedAt: changesAt(-10)})
-	s.merge(ctx, tdb, h, testMerge{number: 2, mergedAt: changesAt(-5)})
-	first := checkoutDeployment("first", changesAt(0))
+	f.merge(ctx, testMerge{number: 1, sha: "one", mergedAt: s.changesAt(-10)})
+	f.merge(ctx, testMerge{number: 2, mergedAt: s.changesAt(-5)})
+	first := s.checkoutDeployment("first", s.changesAt(0))
 	first.sha = "one"
-	s.deploy(ctx, tdb, h, first)
-	second := checkoutDeployment("second", changesAt(10))
+	f.deploy(ctx, first)
+	second := s.checkoutDeployment("second", s.changesAt(10))
 	second.sha = "two"
-	s.deploy(ctx, tdb, h, second)
-	rollback := checkoutDeployment("rollback", changesAt(20))
+	f.deploy(ctx, second)
+	rollback := s.checkoutDeployment("rollback", s.changesAt(20))
 	rollback.sha = "one"
-	s.deploy(ctx, tdb, h, rollback)
+	f.deploy(ctx, rollback)
 	// Deployed to staging with only a reversed range to compare against.
-	staging := s.stagingEnvironment(ctx, tdb)
-	stagingSecond := checkoutDeployment("staging-second", changesAt(30))
+	staging := f.stagingEnvironment(ctx)
+	stagingSecond := s.checkoutDeployment("staging-second", s.changesAt(30))
 	stagingSecond.sha, stagingSecond.environmentID = "two", staging
-	s.deploy(ctx, tdb, h, stagingSecond)
-	reversed := checkoutDeployment("staging-reversed", changesAt(40))
+	f.deploy(ctx, stagingSecond)
+	reversed := s.checkoutDeployment("staging-reversed", s.changesAt(40))
 	reversed.sha, reversed.environmentID = "one", staging
-	s.deploy(ctx, tdb, h, reversed)
+	f.deploy(ctx, reversed)
 
 	params := rez.ListServiceChangesParams{
-		ServiceEntityID: s.serviceEntityID(ctx, tdb, "checkout-api"),
-		Start:           changesAt(0),
-		End:             changesAt(60),
+		ServiceEntityID: f.serviceEntityID(ctx, "checkout-api"),
+		Start:           s.changesAt(0),
+		End:             s.changesAt(60),
 	}
 	byID := map[string]rez.ServiceDeployment{}
-	for _, listed := range s.list(ctx, h, params).Deployments {
+	for _, listed := range f.list(ctx, params).Deployments {
 		byID[listed.Deployment.ChangePoint.ProviderResourceRef] = listed
 	}
 	s.Len(byID, 5)
 	for ref, deployment := range byID {
 		switch {
 		case strings.HasSuffix(ref, ":second"):
-			s.Equal([]string{"#2 compare_range"}, linkedNumbers(deployment))
+			s.Equal([]string{"#2 compare_range"}, s.linkedNumbers(deployment))
 		case strings.HasSuffix(ref, ":rollback"):
 			s.NotNil(deployment.Deployment.ChangePoint.Edges.DeploymentDetails.RevertsChangePointID)
-			s.Equal("rollback", coverage(deployment))
+			s.Equal("rollback", s.coverage(deployment))
 			s.Empty(deployment.MergedChanges, "a rollback includes no forward proposal")
 		case strings.HasSuffix(ref, ":staging-reversed"):
-			s.Equal("rollback", coverage(deployment), "a reversed range")
+			s.Equal("rollback", s.coverage(deployment), "a reversed range")
 			s.Empty(deployment.MergedChanges)
 			s.Equal(byID[strings.Replace(ref, "staging-reversed", "staging-second", 1)].Deployment.ChangePoint.ID, *deployment.Deployment.ChangePoint.Edges.DeploymentDetails.RevertsChangePointID, "it reverts the deployment it superseded")
 		}
@@ -669,280 +671,280 @@ func (s *ServiceChangesSuite) TestRollbacksLinkNoProposals() {
 
 func (s *ServiceChangesSuite) TestUninstalledRepositoryFallsBackToMergesSincePreviousDeployment() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newServiceChangesFixture(ctx, tdb)
 
-	s.merge(ctx, tdb, h, testMerge{number: 7, mergedAt: changesAt(-10)})
-	s.merge(ctx, tdb, h, testMerge{number: 1, mergedAt: changesAt(0)})
-	s.merge(ctx, tdb, h, testMerge{number: 2, mergedAt: changesAt(10)})
-	s.merge(ctx, tdb, h, testMerge{number: 3, mergedAt: changesAt(25)})
-	s.merge(ctx, tdb, h, testMerge{number: 4, mergedAt: changesAt(60)})
-	s.merge(ctx, tdb, h, testMerge{number: 5, mergedAt: changesAt(61)})
-	s.merge(ctx, tdb, h, testMerge{number: 6, baseRef: "release-1", mergedAt: changesAt(30)})
-	s.merge(ctx, tdb, h, testMerge{number: 8, sha: "this", baseRef: "release-1", mergedAt: changesAt(-20)})
-	older := checkoutDeployment("older", changesAt(-30))
+	f.merge(ctx, testMerge{number: 7, mergedAt: s.changesAt(-10)})
+	f.merge(ctx, testMerge{number: 1, mergedAt: s.changesAt(0)})
+	f.merge(ctx, testMerge{number: 2, mergedAt: s.changesAt(10)})
+	f.merge(ctx, testMerge{number: 3, mergedAt: s.changesAt(25)})
+	f.merge(ctx, testMerge{number: 4, mergedAt: s.changesAt(60)})
+	f.merge(ctx, testMerge{number: 5, mergedAt: s.changesAt(61)})
+	f.merge(ctx, testMerge{number: 6, baseRef: "release-1", mergedAt: s.changesAt(30)})
+	f.merge(ctx, testMerge{number: 8, sha: "this", baseRef: "release-1", mergedAt: s.changesAt(-20)})
+	older := s.checkoutDeployment("older", s.changesAt(-30))
 	older.sha = "older"
-	s.deploy(ctx, tdb, h, older)
-	paymentsDeployment := checkoutDeployment("payments", changesAt(50))
+	f.deploy(ctx, older)
+	paymentsDeployment := s.checkoutDeployment("payments", s.changesAt(50))
 	paymentsDeployment.service = "payments-api"
-	s.deploy(ctx, tdb, h, paymentsDeployment)
-	stagingDeployment := checkoutDeployment("staging", changesAt(15))
-	stagingDeployment.environmentID = s.stagingEnvironment(ctx, tdb)
-	s.deploy(ctx, tdb, h, stagingDeployment)
-	otherSegmentDeployment := checkoutDeployment("other-segment", changesAt(17))
+	f.deploy(ctx, paymentsDeployment)
+	stagingDeployment := s.checkoutDeployment("staging", s.changesAt(15))
+	stagingDeployment.environmentID = f.stagingEnvironment(ctx)
+	f.deploy(ctx, stagingDeployment)
+	otherSegmentDeployment := s.checkoutDeployment("other-segment", s.changesAt(17))
 	otherSegmentDeployment.segmentID = new(s.CreateEnvironmentSegment(ctx, tdb, s.ProductionEnvironmentID(ctx, tdb), nil, "EU"))
-	s.deploy(ctx, tdb, h, otherSegmentDeployment)
+	f.deploy(ctx, otherSegmentDeployment)
 	// A deployment reported under another name for the same environment is to the same place.
-	renamedDeployment := checkoutDeployment("previous", changesAt(0))
+	renamedDeployment := s.checkoutDeployment("previous", s.changesAt(0))
 	renamedDeployment.environment = "prod"
 	renamedDeployment.sha = "previous"
-	s.deploy(ctx, tdb, h, renamedDeployment)
-	otherRepositoryDeployment := checkoutDeployment("other-repository", changesAt(16))
+	f.deploy(ctx, renamedDeployment)
+	otherRepositoryDeployment := s.checkoutDeployment("other-repository", s.changesAt(16))
 	otherRepositoryDeployment.repository = "acme/checkout-worker"
-	s.deploy(ctx, tdb, h, otherRepositoryDeployment)
-	failedDeployment := checkoutDeployment("failed", changesAt(20))
+	f.deploy(ctx, otherRepositoryDeployment)
+	failedDeployment := s.checkoutDeployment("failed", s.changesAt(20))
 	failedDeployment.status = projections.DeploymentStatusFailed
-	s.deploy(ctx, tdb, h, failedDeployment)
-	this := checkoutDeployment("this", changesAt(60))
+	f.deploy(ctx, failedDeployment)
+	this := s.checkoutDeployment("this", s.changesAt(60))
 	this.sha = "this"
-	s.deploy(ctx, tdb, h, this)
+	f.deploy(ctx, this)
 
 	params := rez.ListServiceChangesParams{
-		ServiceEntityID:  s.serviceEntityID(ctx, tdb, "checkout-api"),
-		Start:            changesAt(30),
-		End:              changesAt(90),
+		ServiceEntityID:  f.serviceEntityID(ctx, "checkout-api"),
+		Start:            s.changesAt(30),
+		End:              s.changesAt(90),
 		EnvironmentScope: &rez.EnvironmentScope{EnvironmentID: s.ProductionEnvironmentID(ctx, tdb)},
 	}
-	changes := s.list(ctx, h, params)
+	changes := f.list(ctx, params)
 
 	s.Require().Len(changes.Deployments, 1)
 	listed := changes.Deployments[0]
 	s.Require().NotNil(listed.PreviousDeployedAt)
-	s.True(changesAt(0).Equal(*listed.PreviousDeployedAt), "the latest earlier success to the same place is previous; a failed deployment, or one of another service, environment, segment or repository, is not")
+	s.True(s.changesAt(0).Equal(*listed.PreviousDeployedAt), "the latest earlier success to the same place is previous; a failed deployment, or one of another service, environment, segment or repository, is not")
 	expected := []string{
 		"#4 window_fallback",
 		"#3 window_fallback",
 		"#2 window_fallback",
 		"#8 exact_sha",
 	}
-	s.Equal(expected, linkedNumbers(listed), "the exact match, and merges in (previous, this] into the default branch, most recently merged first")
-	s.Equal("partial_uninstalled", coverage(listed))
+	s.Equal(expected, s.linkedNumbers(listed), "the exact match, and merges in (previous, this] into the default branch, most recently merged first")
+	s.Equal("partial_uninstalled", s.coverage(listed))
 	s.False(listed.MergedChangesCut)
 }
 
 func (s *ServiceChangesSuite) TestTruncatedOrUnknownRangeFallsBack() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	h.comparer = &stubRevisionComparer{ranges: map[string]*integrations.RevisionComparison{
-		"previous..head": {Status: integrations.RevisionsAhead, CommitShas: []string{mergeSha(1)}, Truncated: true},
+	f := s.newServiceChangesFixture(ctx, tdb)
+	f.comparer = &stubRevisionComparer{ranges: map[string]*integrations.RevisionComparison{
+		"previous..head": {Status: integrations.RevisionsAhead, CommitShas: []string{s.mergeSha(1)}, Truncated: true},
 	}}
 
-	s.merge(ctx, tdb, h, testMerge{number: 1, mergedAt: changesAt(1)})
-	s.merge(ctx, tdb, h, testMerge{number: 2, mergedAt: changesAt(2)})
-	previous := checkoutDeployment("previous", changesAt(0))
+	f.merge(ctx, testMerge{number: 1, mergedAt: s.changesAt(1)})
+	f.merge(ctx, testMerge{number: 2, mergedAt: s.changesAt(2)})
+	previous := s.checkoutDeployment("previous", s.changesAt(0))
 	previous.sha = "previous"
-	s.deploy(ctx, tdb, h, previous)
-	truncated := checkoutDeployment("truncated", changesAt(10))
+	f.deploy(ctx, previous)
+	truncated := s.checkoutDeployment("truncated", s.changesAt(10))
 	truncated.sha = "head"
-	s.deploy(ctx, tdb, h, truncated)
-	s.merge(ctx, tdb, h, testMerge{number: 3, mergedAt: changesAt(11)})
-	noRevision := checkoutDeployment("no-revision", changesAt(20))
-	s.deploy(ctx, tdb, h, noRevision)
+	f.deploy(ctx, truncated)
+	f.merge(ctx, testMerge{number: 3, mergedAt: s.changesAt(11)})
+	noRevision := s.checkoutDeployment("no-revision", s.changesAt(20))
+	f.deploy(ctx, noRevision)
 
 	params := rez.ListServiceChangesParams{
-		ServiceEntityID: s.serviceEntityID(ctx, tdb, "checkout-api"),
-		Start:           changesAt(5),
-		End:             changesAt(60),
+		ServiceEntityID: f.serviceEntityID(ctx, "checkout-api"),
+		Start:           s.changesAt(5),
+		End:             s.changesAt(60),
 	}
-	changes := s.list(ctx, h, params)
+	changes := f.list(ctx, params)
 
 	s.Require().Len(changes.Deployments, 2)
-	s.Equal([]string{"#3 window_fallback"}, linkedNumbers(changes.Deployments[0]))
-	s.Equal("partial_no_revision", coverage(changes.Deployments[0]))
-	s.Equal([]string{"#2 window_fallback", "#1 window_fallback"}, linkedNumbers(changes.Deployments[1]))
-	s.Equal("partial_truncated", coverage(changes.Deployments[1]))
+	s.Equal([]string{"#3 window_fallback"}, s.linkedNumbers(changes.Deployments[0]))
+	s.Equal("partial_no_revision", s.coverage(changes.Deployments[0]))
+	s.Equal([]string{"#2 window_fallback", "#1 window_fallback"}, s.linkedNumbers(changes.Deployments[1]))
+	s.Equal("partial_truncated", s.coverage(changes.Deployments[1]))
 }
 
 func (s *ServiceChangesSuite) TestDeploymentBeforeItsProposalReconcilesIsAttributedAgain() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	h.comparer = &stubRevisionComparer{ranges: map[string]*integrations.RevisionComparison{
-		"previous..head": {Status: integrations.RevisionsAhead, CommitShas: []string{mergeSha(1), mergeSha(2)}},
+	f := s.newServiceChangesFixture(ctx, tdb)
+	f.comparer = &stubRevisionComparer{ranges: map[string]*integrations.RevisionComparison{
+		"previous..head": {Status: integrations.RevisionsAhead, CommitShas: []string{s.mergeSha(1), s.mergeSha(2)}},
 	}}
-	previous := checkoutDeployment("previous", changesAt(0))
+	previous := s.checkoutDeployment("previous", s.changesAt(0))
 	previous.sha = "previous"
-	s.deploy(ctx, tdb, h, previous)
-	fast := checkoutDeployment("fast", changesAt(10))
+	f.deploy(ctx, previous)
+	fast := s.checkoutDeployment("fast", s.changesAt(10))
 	fast.sha = "head"
-	s.deploy(ctx, tdb, h, fast)
+	f.deploy(ctx, fast)
 
 	params := rez.ListServiceChangesParams{
-		ServiceEntityID: s.serviceEntityID(ctx, tdb, "checkout-api"),
-		Start:           changesAt(5),
-		End:             changesAt(60),
+		ServiceEntityID: f.serviceEntityID(ctx, "checkout-api"),
+		Start:           s.changesAt(5),
+		End:             s.changesAt(60),
 	}
-	s.Empty(s.list(ctx, h, params).Deployments[0].MergedChanges, "the deployment arrived before its proposals")
+	s.Empty(f.list(ctx, params).Deployments[0].MergedChanges, "the deployment arrived before its proposals")
 
-	s.merge(ctx, tdb, h, testMerge{number: 1, mergedAt: changesAt(8)})
-	s.Equal([]string{"#1 compare_range"}, linkedNumbers(s.list(ctx, h, params).Deployments[0]), "a proposal that finishes reconciling attributes the recent deployment again")
+	f.merge(ctx, testMerge{number: 1, mergedAt: s.changesAt(8)})
+	s.Equal([]string{"#1 compare_range"}, s.linkedNumbers(f.list(ctx, params).Deployments[0]), "a proposal that finishes reconciling attributes the recent deployment again")
 
-	h.clock.Advance(proposalAttributionLookback + time.Minute)
-	s.merge(ctx, tdb, h, testMerge{number: 2, mergedAt: changesAt(9)})
-	s.Equal([]string{"#1 compare_range"}, linkedNumbers(s.list(ctx, h, params).Deployments[0]), "a deployment recorded before the lookback is not")
+	f.clock.Advance(proposalAttributionLookback + time.Minute)
+	f.merge(ctx, testMerge{number: 2, mergedAt: s.changesAt(9)})
+	s.Equal([]string{"#1 compare_range"}, s.linkedNumbers(f.list(ctx, params).Deployments[0]), "a deployment recorded before the lookback is not")
 }
 
 func (s *ServiceChangesSuite) TestOneProposalDeployedToThreePlacesThenRolledBackInOne() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	h.comparer = &stubRevisionComparer{ranges: map[string]*integrations.RevisionComparison{
-		mergeSha(1) + "..earlier": {Status: integrations.RevisionsBehind},
+	f := s.newServiceChangesFixture(ctx, tdb)
+	f.comparer = &stubRevisionComparer{ranges: map[string]*integrations.RevisionComparison{
+		s.mergeSha(1) + "..earlier": {Status: integrations.RevisionsBehind},
 	}}
 	production := s.ProductionEnvironmentID(ctx, tdb)
 	us := s.CreateEnvironmentSegment(ctx, tdb, production, nil, "US")
 	eu := s.CreateEnvironmentSegment(ctx, tdb, production, nil, "EU")
 
-	s.merge(ctx, tdb, h, testMerge{number: 1, mergedAt: changesAt(-5)})
-	staging := checkoutDeployment("staging", changesAt(0))
-	staging.sha, staging.environmentID = mergeSha(1), s.stagingEnvironment(ctx, tdb)
-	s.deploy(ctx, tdb, h, staging)
-	prodUS := checkoutDeployment("prod-us", changesAt(10))
-	prodUS.sha, prodUS.segmentID = mergeSha(1), &us
-	s.deploy(ctx, tdb, h, prodUS)
-	prodEU := checkoutDeployment("prod-eu", changesAt(20))
-	prodEU.sha, prodEU.segmentID = mergeSha(1), &eu
-	s.deploy(ctx, tdb, h, prodEU)
+	f.merge(ctx, testMerge{number: 1, mergedAt: s.changesAt(-5)})
+	staging := s.checkoutDeployment("staging", s.changesAt(0))
+	staging.sha, staging.environmentID = s.mergeSha(1), f.stagingEnvironment(ctx)
+	f.deploy(ctx, staging)
+	prodUS := s.checkoutDeployment("prod-us", s.changesAt(10))
+	prodUS.sha, prodUS.segmentID = s.mergeSha(1), &us
+	f.deploy(ctx, prodUS)
+	prodEU := s.checkoutDeployment("prod-eu", s.changesAt(20))
+	prodEU.sha, prodEU.segmentID = s.mergeSha(1), &eu
+	f.deploy(ctx, prodEU)
 	// No earlier deployment to the EU shows the revision; comparing shows the range reversed.
-	rollback := checkoutDeployment("rollback", changesAt(30))
+	rollback := s.checkoutDeployment("rollback", s.changesAt(30))
 	rollback.sha, rollback.segmentID = "earlier", &eu
-	s.deploy(ctx, tdb, h, rollback)
+	f.deploy(ctx, rollback)
 
 	s.Equal(1, tdb.Client(ctx).ChangeProposal.Query().CountX(ctx))
 	s.Equal(4, tdb.Client(ctx).ChangePoint.Query().CountX(ctx))
-	byID := s.listedByID(ctx, tdb, h)
+	byID := f.listedByID(ctx)
 	for _, id := range []string{"staging", "prod-us", "prod-eu"} {
-		s.Equal([]string{"#1 exact_sha"}, linkedNumbers(byID[id]), id)
+		s.Equal([]string{"#1 exact_sha"}, s.linkedNumbers(byID[id]), id)
 	}
 	rolledBack := byID["rollback"]
-	s.Equal("rollback", coverage(rolledBack))
+	s.Equal("rollback", s.coverage(rolledBack))
 	s.Empty(rolledBack.MergedChanges)
 	reverts := rolledBack.Deployment.ChangePoint.Edges.DeploymentDetails.RevertsChangePointID
 	s.Require().NotNil(reverts)
 	s.Equal(byID["prod-eu"].Deployment.ChangePoint.ID, *reverts)
 
 	// The comparison becomes unavailable: the known rollback stands without comparing again.
-	h.comparer.ranges = nil
-	h.comparer.failures = map[string]error{mergeSha(1) + "..earlier": integrations.ErrRevisionsUnavailable}
-	compared := len(h.comparer.compared)
-	s.Require().NoError(h.attribution.AttributeDeploymentChanges(ctx, rolledBack.Deployment.ChangePoint.ID))
-	rolledBack = s.listedByID(ctx, tdb, h)["rollback"]
-	s.Equal("rollback", coverage(rolledBack))
+	f.comparer.ranges = nil
+	f.comparer.failures = map[string]error{s.mergeSha(1) + "..earlier": integrations.ErrRevisionsUnavailable}
+	compared := len(f.comparer.compared)
+	s.Require().NoError(f.attribution.AttributeDeploymentChanges(ctx, rolledBack.Deployment.ChangePoint.ID))
+	rolledBack = f.listedByID(ctx)["rollback"]
+	s.Equal("rollback", s.coverage(rolledBack))
 	s.Empty(rolledBack.MergedChanges)
-	s.Len(h.comparer.compared, compared, "not compared again")
+	s.Len(f.comparer.compared, compared, "not compared again")
 
 	// A deployment of the rollback's revision reported between them: the rollback redeploys what runs.
-	between := checkoutDeployment("between", changesAt(25))
+	between := s.checkoutDeployment("between", s.changesAt(25))
 	between.sha, between.segmentID = "earlier", &eu
-	s.deploy(ctx, tdb, h, between)
-	rolledBack = s.listedByID(ctx, tdb, h)["rollback"]
+	f.deploy(ctx, between)
+	rolledBack = f.listedByID(ctx)["rollback"]
 	s.Nil(rolledBack.Deployment.ChangePoint.Edges.DeploymentDetails.RevertsChangePointID, "a reverted deployment found by comparing is attributed again")
-	s.Equal("complete", coverage(rolledBack))
+	s.Equal("complete", s.coverage(rolledBack))
 	s.Nil(rolledBack.Deployment.ChangePoint.Edges.DeploymentDetails.ComparedRollbackKey, "another predecessor is another range")
 }
 
 func (s *ServiceChangesSuite) TestUnavailableComparisonFallsBack() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	h.comparer = &stubRevisionComparer{failures: map[string]error{
+	f := s.newServiceChangesFixture(ctx, tdb)
+	f.comparer = &stubRevisionComparer{failures: map[string]error{
 		"previous..head": fmt.Errorf("get repository: %w", integrations.ErrRevisionsUnavailable),
 		"head..retry":    fmt.Errorf("compare commits: 502 Bad Gateway"),
 	}}
 
-	s.merge(ctx, tdb, h, testMerge{number: 1, mergedAt: changesAt(5)})
-	s.merge(ctx, tdb, h, testMerge{number: 2, sha: "head", baseRef: "release-1", mergedAt: changesAt(-5)})
-	previous := checkoutDeployment("previous", changesAt(0))
+	f.merge(ctx, testMerge{number: 1, mergedAt: s.changesAt(5)})
+	f.merge(ctx, testMerge{number: 2, sha: "head", baseRef: "release-1", mergedAt: s.changesAt(-5)})
+	previous := s.checkoutDeployment("previous", s.changesAt(0))
 	previous.sha = "previous"
-	s.deploy(ctx, tdb, h, previous)
-	this := checkoutDeployment("this", changesAt(10))
+	f.deploy(ctx, previous)
+	this := s.checkoutDeployment("this", s.changesAt(10))
 	this.sha = "head"
-	s.deploy(ctx, tdb, h, this)
+	f.deploy(ctx, this)
 
-	listed := s.listedByID(ctx, tdb, h)["this"]
-	s.Equal([]string{"#1 window_fallback", "#2 exact_sha"}, linkedNumbers(listed), "the exact match, and the merges since the previous deployment")
-	s.Equal("partial_uninstalled", coverage(listed))
+	listed := f.listedByID(ctx)["this"]
+	s.Equal([]string{"#1 window_fallback", "#2 exact_sha"}, s.linkedNumbers(listed), "the exact match, and the merges since the previous deployment")
+	s.Equal("partial_uninstalled", s.coverage(listed))
 
-	h.holdAttribution = true
-	retried := checkoutDeployment("retried", changesAt(20))
+	f.holdAttribution = true
+	retried := s.checkoutDeployment("retried", s.changesAt(20))
 	retried.sha = "retry"
-	retriedPoint := s.deploy(ctx, tdb, h, retried)
-	s.Error(h.attribution.AttributeDeploymentChanges(ctx, retriedPoint.ID), "a provider failure is retried")
+	retriedPoint := f.deploy(ctx, retried)
+	s.Error(f.attribution.AttributeDeploymentChanges(ctx, retriedPoint.ID), "a provider failure is retried")
 }
 
 func (s *ServiceChangesSuite) TestDeploymentRecordedDuringItsComparisonIsAttributedFromCurrentInputs() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	h.comparer = &stubRevisionComparer{ranges: map[string]*integrations.RevisionComparison{
-		"one..three": {Status: integrations.RevisionsAhead, CommitShas: []string{mergeSha(2), mergeSha(3)}},
-		"two..three": {Status: integrations.RevisionsAhead, CommitShas: []string{mergeSha(3)}},
+	f := s.newServiceChangesFixture(ctx, tdb)
+	f.comparer = &stubRevisionComparer{ranges: map[string]*integrations.RevisionComparison{
+		"one..three": {Status: integrations.RevisionsAhead, CommitShas: []string{s.mergeSha(2), s.mergeSha(3)}},
+		"two..three": {Status: integrations.RevisionsAhead, CommitShas: []string{s.mergeSha(3)}},
 	}}
-	s.merge(ctx, tdb, h, testMerge{number: 2, mergedAt: changesAt(5)})
-	s.merge(ctx, tdb, h, testMerge{number: 3, mergedAt: changesAt(15)})
-	first := checkoutDeployment("first", changesAt(0))
+	f.merge(ctx, testMerge{number: 2, mergedAt: s.changesAt(5)})
+	f.merge(ctx, testMerge{number: 3, mergedAt: s.changesAt(15)})
+	first := s.checkoutDeployment("first", s.changesAt(0))
 	first.sha = "one"
-	s.deploy(ctx, tdb, h, first)
-	h.holdAttribution = true
-	third := checkoutDeployment("third", changesAt(20))
+	f.deploy(ctx, first)
+	f.holdAttribution = true
+	third := s.checkoutDeployment("third", s.changesAt(20))
 	third.sha = "three"
-	thirdPoint := s.deploy(ctx, tdb, h, third)
-	h.pending = nil
+	thirdPoint := f.deploy(ctx, third)
+	f.pending = nil
 
-	h.comparer.onCompare = func(rangeName string) {
+	f.comparer.onCompare = func(rangeName string) {
 		if rangeName != "one..three" {
 			return
 		}
-		second := checkoutDeployment("second", changesAt(10))
+		second := s.checkoutDeployment("second", s.changesAt(10))
 		second.sha = "two"
-		s.deploy(ctx, tdb, h, second)
+		f.deploy(ctx, second)
 	}
-	s.Require().NoError(h.attribution.AttributeDeploymentChanges(ctx, thirdPoint.ID))
+	s.Require().NoError(f.attribution.AttributeDeploymentChanges(ctx, thirdPoint.ID))
 
-	s.Equal([]string{"one..three", "two..three"}, h.comparer.compared, "compared again from the deployment recorded meanwhile")
-	s.Equal([]string{"#3 compare_range"}, linkedNumbers(s.listedByID(ctx, tdb, h)["third"]))
+	s.Equal([]string{"one..three", "two..three"}, f.comparer.compared, "compared again from the deployment recorded meanwhile")
+	s.Equal([]string{"#3 compare_range"}, s.linkedNumbers(f.listedByID(ctx)["third"]))
 }
 
 func (s *ServiceChangesSuite) TestEarlierSuccessAttributesAgainThroughTheNextSuccess() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	s.merge(ctx, tdb, h, testMerge{number: 1, mergedAt: changesAt(3)})
-	s.merge(ctx, tdb, h, testMerge{number: 2, mergedAt: changesAt(7)})
-	s.merge(ctx, tdb, h, testMerge{number: 3, mergedAt: changesAt(25)})
-	s.deploy(ctx, tdb, h, checkoutDeployment("first", changesAt(0)))
-	failed := checkoutDeployment("failed", changesAt(10))
+	f := s.newServiceChangesFixture(ctx, tdb)
+	f.merge(ctx, testMerge{number: 1, mergedAt: s.changesAt(3)})
+	f.merge(ctx, testMerge{number: 2, mergedAt: s.changesAt(7)})
+	f.merge(ctx, testMerge{number: 3, mergedAt: s.changesAt(25)})
+	f.deploy(ctx, s.checkoutDeployment("first", s.changesAt(0)))
+	failed := s.checkoutDeployment("failed", s.changesAt(10))
 	failed.status = projections.DeploymentStatusFailed
-	s.deploy(ctx, tdb, h, failed)
-	s.deploy(ctx, tdb, h, checkoutDeployment("second", changesAt(20)))
-	s.deploy(ctx, tdb, h, checkoutDeployment("third", changesAt(30)))
-	s.Equal([]string{"#2 window_fallback", "#1 window_fallback"}, linkedNumbers(s.listedByID(ctx, tdb, h)["second"]))
+	f.deploy(ctx, failed)
+	f.deploy(ctx, s.checkoutDeployment("second", s.changesAt(20)))
+	f.deploy(ctx, s.checkoutDeployment("third", s.changesAt(30)))
+	s.Equal([]string{"#2 window_fallback", "#1 window_fallback"}, s.linkedNumbers(f.listedByID(ctx)["second"]))
 
 	// Reported late: the previous success of the failed deployment and the next success.
-	s.deploy(ctx, tdb, h, checkoutDeployment("late", changesAt(5)))
+	f.deploy(ctx, s.checkoutDeployment("late", s.changesAt(5)))
 
-	byID := s.listedByID(ctx, tdb, h)
-	s.Equal([]string{"#2 window_fallback"}, linkedNumbers(byID["failed"]))
-	s.Equal([]string{"#2 window_fallback"}, linkedNumbers(byID["second"]), "through the failed deployment to the next success")
-	s.Equal([]string{"#3 window_fallback"}, linkedNumbers(byID["third"]))
+	byID := f.listedByID(ctx)
+	s.Equal([]string{"#2 window_fallback"}, s.linkedNumbers(byID["failed"]))
+	s.Equal([]string{"#2 window_fallback"}, s.linkedNumbers(byID["second"]), "through the failed deployment to the next success")
+	s.Equal([]string{"#3 window_fallback"}, s.linkedNumbers(byID["third"]))
 }
 
 func (s *ServiceChangesSuite) TestLinkedProposalCitesItsCurrentRevision() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	s.merge(ctx, tdb, h, testMerge{number: 1, headSha: "a", open: true, mergedAt: changesAt(1)})
-	s.merge(ctx, tdb, h, testMerge{number: 1, headSha: "b", open: true, mergedAt: changesAt(2)})
-	s.merge(ctx, tdb, h, testMerge{number: 1, headSha: "a", mergedAt: changesAt(3)})
-	this := checkoutDeployment("this", changesAt(10))
-	this.sha = mergeSha(1)
-	s.deploy(ctx, tdb, h, this)
+	f := s.newServiceChangesFixture(ctx, tdb)
+	f.merge(ctx, testMerge{number: 1, headSha: "a", open: true, mergedAt: s.changesAt(1)})
+	f.merge(ctx, testMerge{number: 1, headSha: "b", open: true, mergedAt: s.changesAt(2)})
+	f.merge(ctx, testMerge{number: 1, headSha: "a", mergedAt: s.changesAt(3)})
+	this := s.checkoutDeployment("this", s.changesAt(10))
+	this.sha = s.mergeSha(1)
+	f.deploy(ctx, this)
 
 	s.Equal(2, tdb.Client(ctx).ChangeProposalRevision.Query().CountX(ctx), "returning to a pair records no revision")
-	listed := s.listedByID(ctx, tdb, h)["this"]
+	listed := f.listedByID(ctx)["this"]
 	s.Require().Len(listed.MergedChanges, 1)
 	revision := tdb.Client(ctx).ChangeProposalRevision.Query().
 		Where(cprev.RepositoryEvidenceID(listed.MergedChanges[0].RepositoryEvidenceID)).
@@ -952,24 +954,24 @@ func (s *ServiceChangesSuite) TestLinkedProposalCitesItsCurrentRevision() {
 
 func (s *ServiceChangesSuite) TestDeploymentsWithoutMergedChanges() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newServiceChangesFixture(ctx, tdb)
 
-	s.merge(ctx, tdb, h, testMerge{number: 1, mergedAt: changesAt(-5)})
-	withoutRepositoryDeployment := checkoutDeployment("without-repository", changesAt(10))
+	f.merge(ctx, testMerge{number: 1, mergedAt: s.changesAt(-5)})
+	withoutRepositoryDeployment := s.checkoutDeployment("without-repository", s.changesAt(10))
 	withoutRepositoryDeployment.repository = ""
-	withoutRepository := s.deploy(ctx, tdb, h, withoutRepositoryDeployment)
-	unseenDeployment := checkoutDeployment("unseen", changesAt(20))
+	withoutRepository := f.deploy(ctx, withoutRepositoryDeployment)
+	unseenDeployment := s.checkoutDeployment("unseen", s.changesAt(20))
 	unseenDeployment.repository = "acme/unseen"
-	unseen := s.deploy(ctx, tdb, h, unseenDeployment)
+	unseen := f.deploy(ctx, unseenDeployment)
 
 	params := rez.ListServiceChangesParams{
-		ServiceEntityID: s.serviceEntityID(ctx, tdb, "checkout-api"),
-		Start:           changesAt(0),
-		End:             changesAt(60),
+		ServiceEntityID: f.serviceEntityID(ctx, "checkout-api"),
+		Start:           s.changesAt(0),
+		End:             s.changesAt(60),
 	}
-	changes := s.list(ctx, h, params)
+	changes := f.list(ctx, params)
 
-	s.Require().Equal([]uuid.UUID{unseen.ID, withoutRepository.ID}, deploymentIDs(changes))
+	s.Require().Equal([]uuid.UUID{unseen.ID, withoutRepository.ID}, s.deploymentIDs(changes))
 
 	unseenListed := changes.Deployments[0]
 	s.Equal("acme/unseen", unseenListed.RepositoryName)
@@ -984,60 +986,60 @@ func (s *ServiceChangesSuite) TestDeploymentsWithoutMergedChanges() {
 
 func (s *ServiceChangesSuite) TestPreviousDeploymentWithoutRepository() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newServiceChangesFixture(ctx, tdb)
 
-	earlier := checkoutDeployment("earlier", changesAt(0))
+	earlier := s.checkoutDeployment("earlier", s.changesAt(0))
 	earlier.repository = ""
-	s.deploy(ctx, tdb, h, earlier)
-	s.deploy(ctx, tdb, h, checkoutDeployment("with-repository", changesAt(10)))
-	later := checkoutDeployment("later", changesAt(20))
+	f.deploy(ctx, earlier)
+	f.deploy(ctx, s.checkoutDeployment("with-repository", s.changesAt(10)))
+	later := s.checkoutDeployment("later", s.changesAt(20))
 	later.repository = ""
-	s.deploy(ctx, tdb, h, later)
+	f.deploy(ctx, later)
 
 	params := rez.ListServiceChangesParams{
-		ServiceEntityID: s.serviceEntityID(ctx, tdb, "checkout-api"),
-		Start:           changesAt(15),
-		End:             changesAt(60),
+		ServiceEntityID: f.serviceEntityID(ctx, "checkout-api"),
+		Start:           s.changesAt(15),
+		End:             s.changesAt(60),
 	}
-	changes := s.list(ctx, h, params)
+	changes := f.list(ctx, params)
 
 	s.Require().Len(changes.Deployments, 1)
 	listed := changes.Deployments[0]
 	s.Nil(listed.RepositoryEntityID)
 	s.Require().NotNil(listed.PreviousDeployedAt)
-	s.True(changesAt(0).Equal(*listed.PreviousDeployedAt), "the previous deployment also names no repository")
+	s.True(s.changesAt(0).Equal(*listed.PreviousDeployedAt), "the previous deployment also names no repository")
 }
 
 func (s *ServiceChangesSuite) TestDeploymentWhoseRepositoryChangedBetweenReports() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newServiceChangesFixture(ctx, tdb)
 
-	s.merge(ctx, tdb, h, testMerge{number: 1, mergedAt: changesAt(-5)})
-	started := checkoutDeployment("run-1", changesAt(0))
+	f.merge(ctx, testMerge{number: 1, mergedAt: s.changesAt(-5)})
+	started := s.checkoutDeployment("run-1", s.changesAt(0))
 	started.status = projections.DeploymentStatusStarted
 	started.repository = "acme/checkout-old"
-	started.sha = mergeSha(1)
-	s.deploy(ctx, tdb, h, started)
-	s.deploy(ctx, tdb, h, checkoutDeployment("run-1", changesAt(1)))
+	started.sha = s.mergeSha(1)
+	f.deploy(ctx, started)
+	f.deploy(ctx, s.checkoutDeployment("run-1", s.changesAt(1)))
 
 	params := rez.ListServiceChangesParams{
-		ServiceEntityID: s.serviceEntityID(ctx, tdb, "checkout-api"),
-		Start:           changesAt(0),
-		End:             changesAt(60),
+		ServiceEntityID: f.serviceEntityID(ctx, "checkout-api"),
+		Start:           s.changesAt(0),
+		End:             s.changesAt(60),
 	}
-	changes := s.list(ctx, h, params)
+	changes := f.list(ctx, params)
 
 	s.Require().Len(changes.Deployments, 1)
 	listed := changes.Deployments[0]
 	s.Equal("acme/checkout", listed.RepositoryName, "the repository the deployment's state names")
-	s.Equal([]string{"#1 exact_sha"}, linkedNumbers(listed))
+	s.Equal([]string{"#1 exact_sha"}, s.linkedNumbers(listed))
 }
 
 func (s *ServiceChangesSuite) TestInvalidRequests() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	s.deploy(ctx, tdb, h, checkoutDeployment("run-1", changesAt(0)))
-	serviceID := s.serviceEntityID(ctx, tdb, "checkout-api")
+	f := s.newServiceChangesFixture(ctx, tdb)
+	f.deploy(ctx, s.checkoutDeployment("run-1", s.changesAt(0)))
+	serviceID := f.serviceEntityID(ctx, "checkout-api")
 	queryRepository := tdb.Client(ctx).KnowledgeEntity.Query().
 		Where(kne.CategoryEQ(kne.CategoryCode), kne.Kind("repository"))
 	repository, repositoryErr := queryRepository.Only(ctx)
@@ -1045,103 +1047,103 @@ func (s *ServiceChangesSuite) TestInvalidRequests() {
 
 	sevenDays := rez.ListServiceChangesParams{
 		ServiceEntityID: serviceID,
-		Start:           changesAt(0),
-		End:             changesAt(0).Add(7 * 24 * time.Hour),
+		Start:           s.changesAt(0),
+		End:             s.changesAt(0).Add(7 * 24 * time.Hour),
 	}
-	_, sevenDaysErr := h.changes.ListServiceChanges(ctx, sevenDays)
+	_, sevenDaysErr := f.changes.ListServiceChanges(ctx, sevenDays)
 	s.NoError(sevenDaysErr, "a window of exactly 7 days is allowed")
 
 	overSevenDays := sevenDays
 	overSevenDays.End = sevenDays.End.Add(time.Second)
-	_, overErr := h.changes.ListServiceChanges(ctx, overSevenDays)
+	_, overErr := f.changes.ListServiceChanges(ctx, overSevenDays)
 	s.ErrorIs(overErr, errs.ErrInvalidInput)
 	s.ErrorContains(overErr, "7 day limit")
 
 	invalid := map[string]rez.ListServiceChangesParams{
 		"end equal to start": {
 			ServiceEntityID: serviceID,
-			Start:           changesAt(0),
-			End:             changesAt(0),
+			Start:           s.changesAt(0),
+			End:             s.changesAt(0),
 		},
 		"end before start": {
 			ServiceEntityID: serviceID,
-			Start:           changesAt(10),
-			End:             changesAt(0),
+			Start:           s.changesAt(10),
+			End:             s.changesAt(0),
 		},
 		"an unknown environment": {
 			ServiceEntityID:  serviceID,
-			Start:            changesAt(0),
-			End:              changesAt(60),
+			Start:            s.changesAt(0),
+			End:              s.changesAt(60),
 			EnvironmentScope: &rez.EnvironmentScope{EnvironmentID: uuid.New()},
 		},
 		"an unknown entity": {
 			ServiceEntityID: uuid.New(),
-			Start:           changesAt(0),
-			End:             changesAt(60),
+			Start:           s.changesAt(0),
+			End:             s.changesAt(60),
 		},
 		"an entity that is not a service": {
 			ServiceEntityID: repository.ID,
-			Start:           changesAt(0),
-			End:             changesAt(60),
+			Start:           s.changesAt(0),
+			End:             s.changesAt(60),
 		},
 	}
 	for name, params := range invalid {
-		_, listErr := h.changes.ListServiceChanges(ctx, params)
+		_, listErr := f.changes.ListServiceChanges(ctx, params)
 		s.ErrorIs(listErr, errs.ErrInvalidInput, name)
 	}
 }
 
 func (s *ServiceChangesSuite) TestDeploymentLimit() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newServiceChangesFixture(ctx, tdb)
 
 	for i := range 20 {
-		s.deploy(ctx, tdb, h, checkoutDeployment("run-"+strconv.Itoa(i), changesAt(i)))
+		f.deploy(ctx, s.checkoutDeployment("run-"+strconv.Itoa(i), s.changesAt(i)))
 	}
 	params := rez.ListServiceChangesParams{
-		ServiceEntityID: s.serviceEntityID(ctx, tdb, "checkout-api"),
-		Start:           changesAt(0),
-		End:             changesAt(60),
+		ServiceEntityID: f.serviceEntityID(ctx, "checkout-api"),
+		Start:           s.changesAt(0),
+		End:             s.changesAt(60),
 	}
-	atTheLimit := s.list(ctx, h, params)
+	atTheLimit := f.list(ctx, params)
 
 	s.Len(atTheLimit.Deployments, 20)
 	s.Empty(atTheLimit.Limits, "exactly 20 deployments are not cut")
 
-	s.deploy(ctx, tdb, h, checkoutDeployment("run-20", changesAt(20)))
-	changes := s.list(ctx, h, params)
+	f.deploy(ctx, s.checkoutDeployment("run-20", s.changesAt(20)))
+	changes := f.list(ctx, params)
 
 	s.Len(changes.Deployments, 20)
-	s.True(changesAt(20).Equal(changes.Deployments[0].DeployedAt), "the most recent are kept")
-	s.True(changesAt(1).Equal(changes.Deployments[19].DeployedAt))
+	s.True(s.changesAt(20).Equal(changes.Deployments[0].DeployedAt), "the most recent are kept")
+	s.True(s.changesAt(1).Equal(changes.Deployments[19].DeployedAt))
 	s.Len(changes.Limits, 1)
 }
 
 func (s *ServiceChangesSuite) TestEnvironmentScopeRanksBeforeTheLimit() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newServiceChangesFixture(ctx, tdb)
 
 	production := s.ProductionEnvironmentID(ctx, tdb)
 	eu := s.CreateEnvironmentSegment(ctx, tdb, production, nil, "EU")
 	us := s.CreateEnvironmentSegment(ctx, tdb, production, nil, "US")
-	unsegmented := checkoutDeployment("unsegmented", changesAt(0))
-	mayOverlap := s.deploy(ctx, tdb, h, unsegmented)
+	unsegmented := s.checkoutDeployment("unsegmented", s.changesAt(0))
+	mayOverlap := f.deploy(ctx, unsegmented)
 	for i := range 20 {
-		otherSegment := checkoutDeployment("us-"+strconv.Itoa(i), changesAt(10+i))
+		otherSegment := s.checkoutDeployment("us-"+strconv.Itoa(i), s.changesAt(10+i))
 		otherSegment.segmentID = &us
-		s.deploy(ctx, tdb, h, otherSegment)
+		f.deploy(ctx, otherSegment)
 	}
-	euDeployment := checkoutDeployment("eu", changesAt(5))
+	euDeployment := s.checkoutDeployment("eu", s.changesAt(5))
 	euDeployment.segmentID = &eu
-	same := s.deploy(ctx, tdb, h, euDeployment)
+	same := f.deploy(ctx, euDeployment)
 
 	params := rez.ListServiceChangesParams{
-		ServiceEntityID:  s.serviceEntityID(ctx, tdb, "checkout-api"),
-		Start:            changesAt(0),
-		End:              changesAt(60),
+		ServiceEntityID:  f.serviceEntityID(ctx, "checkout-api"),
+		Start:            s.changesAt(0),
+		End:              s.changesAt(60),
 		EnvironmentScope: &rez.EnvironmentScope{EnvironmentID: production, SegmentIDs: []uuid.UUID{eu}},
 	}
-	changes := s.list(ctx, h, params)
+	changes := f.list(ctx, params)
 
 	s.Require().Len(changes.Deployments, 20)
 	s.Equal(same.ID, changes.Deployments[0].Deployment.ChangePoint.ID)
@@ -1150,47 +1152,47 @@ func (s *ServiceChangesSuite) TestEnvironmentScopeRanksBeforeTheLimit() {
 	s.Equal(rez.EnvironmentScopeMayOverlap, changes.Deployments[1].Relation)
 	s.Equal(rez.EnvironmentScopeOtherSegment, changes.Deployments[19].Relation)
 	s.Equal(&rez.EnvironmentScopeSegment{ID: us, Path: []string{"US"}}, changes.Deployments[19].Segment, "shown by its path")
-	s.True(changesAt(29).Equal(changes.Deployments[2].DeployedAt), "other segments follow, most recent first")
+	s.True(s.changesAt(29).Equal(changes.Deployments[2].DeployedAt), "other segments follow, most recent first")
 	s.Len(changes.Limits, 1)
 
 	onlyUS := params
 	onlyUS.EnvironmentScope = &rez.EnvironmentScope{EnvironmentID: params.EnvironmentScope.EnvironmentID, SegmentIDs: []uuid.UUID{us}}
-	onlyUS.Start = changesAt(10)
-	exactly := s.list(ctx, h, onlyUS)
+	onlyUS.Start = s.changesAt(10)
+	exactly := f.list(ctx, onlyUS)
 	s.Len(exactly.Deployments, 20)
 	s.Empty(exactly.Limits, "exactly 20 deployments of the same segment, with no others, are not cut")
 }
 
 func (s *ServiceChangesSuite) TestMergedChangeLimit() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newServiceChangesFixture(ctx, tdb)
 
-	previous := checkoutDeployment("previous", changesAt(-60))
+	previous := s.checkoutDeployment("previous", s.changesAt(-60))
 	previous.sha = "previous"
-	s.deploy(ctx, tdb, h, previous)
+	f.deploy(ctx, previous)
 	for number := 1; number <= 19; number++ {
-		s.merge(ctx, tdb, h, testMerge{number: number, mergedAt: changesAt(-number)})
+		f.merge(ctx, testMerge{number: number, mergedAt: s.changesAt(-number)})
 	}
 	// Merges at the same time are ordered by proposal ID.
 	for number := 100; number <= 102; number++ {
-		s.merge(ctx, tdb, h, testMerge{number: number, mergedAt: changesAt(-30)})
+		f.merge(ctx, testMerge{number: number, mergedAt: s.changesAt(-30)})
 	}
-	deployment := checkoutDeployment("run-1", changesAt(0))
+	deployment := s.checkoutDeployment("run-1", s.changesAt(0))
 	deployment.sha = "head"
-	s.deploy(ctx, tdb, h, deployment)
+	f.deploy(ctx, deployment)
 
 	params := rez.ListServiceChangesParams{
-		ServiceEntityID: s.serviceEntityID(ctx, tdb, "checkout-api"),
-		Start:           changesAt(0),
-		End:             changesAt(60),
+		ServiceEntityID: f.serviceEntityID(ctx, "checkout-api"),
+		Start:           s.changesAt(0),
+		End:             s.changesAt(60),
 	}
-	changes := s.list(ctx, h, params)
+	changes := f.list(ctx, params)
 
 	s.Require().Len(changes.Deployments, 1)
 	listed := changes.Deployments[0]
 	s.True(listed.MergedChangesCut)
 	s.Empty(changes.Limits, "a merged change cut is recorded on the deployment")
-	linked := linkedNumbers(listed)
+	linked := s.linkedNumbers(listed)
 	s.Require().Len(linked, 20)
 	s.Equal("#1 window_fallback", linked[0], "most recently merged first")
 	s.Equal("#19 window_fallback", linked[18])
@@ -1204,7 +1206,7 @@ func (s *ServiceChangesSuite) TestMergedChangeLimit() {
 
 func (s *ServiceChangesSuite) TestReportedDeploymentSharesAlertedService() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newServiceChangesFixture(ctx, tdb)
 
 	alertedService := projections.EntityObservation{
 		Ref: rez.ProviderResourceRef{
@@ -1223,9 +1225,9 @@ func (s *ServiceChangesSuite) TestReportedDeploymentSharesAlertedService() {
 		Title:            "HighErrorRate",
 		State:            projections.AlertStateFiring,
 		Severity:         "critical",
-		StartedAt:        changesAt(30),
+		StartedAt:        s.changesAt(30),
 		ObservedEntities: []projections.EntityObservation{alertedService},
-		EnvironmentScope: s.envScope(ctx, tdb, testDeployment{}),
+		EnvironmentScope: f.envScope(ctx, testDeployment{}),
 	}
 	alertEvent := &ent.NormalizedEvent{
 		Provider:            "alertmanager",
@@ -1233,12 +1235,12 @@ func (s *ServiceChangesSuite) TestReportedDeploymentSharesAlertedService() {
 		ProviderResourceRef: "HighErrorRate",
 		ProviderEventSource: "alerts",
 		Kind:                projections.KindAlertInstance,
-		OccurredAt:          changesAt(30),
+		OccurredAt:          s.changesAt(30),
 	}
 	alertEvent.Attributes = s.encode(alert)
-	s.project(ctx, tdb, h, alertEvent)
+	f.project(ctx, alertEvent)
 
-	reported := s.deploy(ctx, tdb, h, checkoutDeployment("run-1", changesAt(10)))
+	reported := f.deploy(ctx, s.checkoutDeployment("run-1", s.changesAt(10)))
 
 	queryAlias := tdb.Client(ctx).KnowledgeSubjectAlias.Query().
 		Where(
@@ -1250,33 +1252,33 @@ func (s *ServiceChangesSuite) TestReportedDeploymentSharesAlertedService() {
 
 	params := rez.ListServiceChangesParams{
 		ServiceEntityID: *alertedAlias.EntityID,
-		Start:           changesAt(0),
-		End:             changesAt(60),
+		Start:           s.changesAt(0),
+		End:             s.changesAt(60),
 	}
-	changes := s.list(ctx, h, params)
+	changes := f.list(ctx, params)
 
-	s.Equal([]uuid.UUID{reported.ID}, deploymentIDs(changes))
+	s.Equal([]uuid.UUID{reported.ID}, s.deploymentIDs(changes))
 }
 
 func (s *ServiceChangesSuite) TestDeploymentListsItsMergedRollout() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newServiceChangesFixture(ctx, tdb)
 
-	started := checkoutDeployment("run-1", changesAt(0))
+	started := s.checkoutDeployment("run-1", s.changesAt(0))
 	started.status = projections.DeploymentStatusStarted
 	started.sha = "4f1c0d9e8b7a6f5e4d3c2b1a09f8e7d6c5b4a392"
-	s.deploy(ctx, tdb, h, started)
+	f.deploy(ctx, started)
 	// The finish names neither the revision nor the repository.
-	finished := checkoutDeployment("run-1", changesAt(1))
+	finished := s.checkoutDeployment("run-1", s.changesAt(1))
 	finished.repository = ""
-	s.deploy(ctx, tdb, h, finished)
+	f.deploy(ctx, finished)
 
 	params := rez.ListServiceChangesParams{
-		ServiceEntityID: s.serviceEntityID(ctx, tdb, "checkout-api"),
-		Start:           changesAt(0),
-		End:             changesAt(60),
+		ServiceEntityID: f.serviceEntityID(ctx, "checkout-api"),
+		Start:           s.changesAt(0),
+		End:             s.changesAt(60),
 	}
-	changes := s.list(ctx, h, params)
+	changes := f.list(ctx, params)
 
 	s.Require().Len(changes.Deployments, 1)
 	listed := changes.Deployments[0]
@@ -1287,17 +1289,17 @@ func (s *ServiceChangesSuite) TestDeploymentListsItsMergedRollout() {
 
 func (s *ServiceChangesSuite) TestPreviousDeploymentAtTheSameTime() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newServiceChangesFixture(ctx, tdb)
 
-	first := s.deploy(ctx, tdb, h, checkoutDeployment("first", changesAt(0)))
-	second := s.deploy(ctx, tdb, h, checkoutDeployment("second", changesAt(0)))
+	first := f.deploy(ctx, s.checkoutDeployment("first", s.changesAt(0)))
+	second := f.deploy(ctx, s.checkoutDeployment("second", s.changesAt(0)))
 
 	params := rez.ListServiceChangesParams{
-		ServiceEntityID: s.serviceEntityID(ctx, tdb, "checkout-api"),
-		Start:           changesAt(0),
-		End:             changesAt(60),
+		ServiceEntityID: f.serviceEntityID(ctx, "checkout-api"),
+		Start:           s.changesAt(0),
+		End:             s.changesAt(60),
 	}
-	changes := s.list(ctx, h, params)
+	changes := f.list(ctx, params)
 
 	s.Require().Len(changes.Deployments, 2)
 	for _, listed := range changes.Deployments {
@@ -1306,7 +1308,7 @@ func (s *ServiceChangesSuite) TestPreviousDeploymentAtTheSameTime() {
 			s.Nil(listed.PreviousDeployedAt, "the lower change point ID comes first")
 		case second.ID:
 			s.Require().NotNil(listed.PreviousDeployedAt, "a deployment at the same time with a lower ID precedes it")
-			s.True(changesAt(0).Equal(*listed.PreviousDeployedAt))
+			s.True(s.changesAt(0).Equal(*listed.PreviousDeployedAt))
 		}
 	}
 }

@@ -2,32 +2,52 @@ package db
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
+	"testing"
 
 	"github.com/google/uuid"
+	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/suite"
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	cprop "github.com/rezible/rezible/ent/changeproposal"
 	ic "github.com/rezible/rezible/ent/incidentchange"
+	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	sit "github.com/rezible/rezible/ent/situation"
+	"github.com/rezible/rezible/internal/db/eventprojection"
+	"github.com/rezible/rezible/pkg/knowledgegraph"
+	"github.com/rezible/rezible/pkg/projections"
+	"github.com/rezible/rezible/test"
 	"github.com/rezible/rezible/test/mocks"
 )
 
-func (s *SituationServiceSuite) TestIncidentBriefNamesTheChecksStillToMake() {
+type IncidentBriefServiceSuite struct {
+	dbTestSuite
+}
+
+func TestIncidentBriefServiceSuite(t *testing.T) {
+	suite.Run(t, &IncidentBriefServiceSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}})
+}
+
+func (s *IncidentBriefServiceSuite) TestIncidentBriefNamesTheChecksStillToMake() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	incidents, management, declare := s.newIncidents(ctx, tdb, h)
-	declarerCtx, _ := s.declarer(ctx, tdb)
-	situation := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {s.alertEpisode(ctx, tdb, h, "checkout-errors", 5)}})
-	declared := declare(situation.ID)
+	f := s.newSituationServiceFixture(ctx, tdb)
+	incs := f.newIncidentsFixture(ctx)
+	incidents := incs.details
+	declarerCtx, _ := f.declarer(ctx)
+	situation := f.create(ctx, map[string][]uuid.UUID{"Checkout": {f.alertEpisode(ctx, "checkout-errors", 5)}})
+	declared := incs.declare(ctx, situation.ID)
 
 	briefs := mocks.NewMockSituationBriefService(s.T())
 	briefs.EXPECT().
 		GetSituationSummary(mock.Anything, mock.Anything).
 		RunAndReturn(func(ctx context.Context, id uuid.UUID) (*rez.SituationSummary, error) {
-			loaded, getErr := h.situations.GetSituation(ctx, sit.ID(id))
+			loaded, getErr := f.situations.GetSituation(ctx, sit.ID(id))
 			return &rez.SituationSummary{Situation: loaded, Brief: &rez.SituationBrief{}}, getErr
 		})
 	outcomes := mocks.NewMockOutcomeVerificationService(s.T())
@@ -37,7 +57,7 @@ func (s *SituationServiceSuite) TestIncidentBriefNamesTheChecksStillToMake() {
 	learnings := mocks.NewMockOperationalLearningService(s.T())
 	service := NewIncidentBriefService(incidents, briefs, outcomes, &WatchService{db: tdb}, learnings)
 
-	proposal := s.changeProposal(ctx, tdb, h, 7, "Raise the checkout timeout")
+	proposal := f.changeProposal(ctx, 7, "Raise the checkout timeout")
 	_, linkErr := incidents.SetIncidentChange(declarerCtx, declared.ID, rez.SetIncidentChangeParams{ChangeProposalID: &proposal.ID, Role: ic.RoleFix})
 	s.Require().NoError(linkErr)
 
@@ -48,18 +68,19 @@ func (s *SituationServiceSuite) TestIncidentBriefNamesTheChecksStillToMake() {
 	s.Len(brief.NextChecks, 2, "ship the planned fix, and record what responders have done")
 	s.True(s.checkNames(brief.NextChecks, "#7", proposal.Title), "a check names the planned fix: %v", brief.NextChecks)
 
-	s.resolveIncident(declarerCtx, management, declared.ID)
+	incs.resolve(ctx, declared.ID)
 	resolved, resolvedErr := service.GetIncidentBrief(ctx, declared.ID)
 	s.Require().NoError(resolvedErr)
 	s.Empty(resolved.NextChecks, "a resolved incident has nothing left to ship or record")
 }
 
-func (s *SituationServiceSuite) TestIncidentBriefOffersDeploymentsAroundTheSituationAndPrecedents() {
+func (s *IncidentBriefServiceSuite) TestIncidentBriefOffersDeploymentsAroundTheSituationAndPrecedents() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	incidents, _, declare := s.newIncidents(ctx, tdb, h)
-	situation := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {s.alertEpisode(ctx, tdb, h, "checkout-errors", 5)}})
-	declared := declare(situation.ID)
+	f := s.newSituationServiceFixture(ctx, tdb)
+	incs := f.newIncidentsFixture(ctx)
+	incidents := incs.details
+	situation := f.create(ctx, map[string][]uuid.UUID{"Checkout": {f.alertEpisode(ctx, "checkout-errors", 5)}})
+	declared := incs.declare(ctx, situation.ID)
 
 	checkoutID := uuid.New()
 	deployment := func(version string, afterOpened bool, relation rez.EnvironmentScopeRelation) rez.ServiceDeployment {
@@ -72,7 +93,7 @@ func (s *SituationServiceSuite) TestIncidentBriefOffersDeploymentsAroundTheSitua
 	briefs.EXPECT().
 		GetSituationSummary(mock.Anything, mock.Anything).
 		RunAndReturn(func(ctx context.Context, id uuid.UUID) (*rez.SituationSummary, error) {
-			loaded, getErr := h.situations.GetSituation(ctx, sit.ID(id))
+			loaded, getErr := f.situations.GetSituation(ctx, sit.ID(id))
 			changes := rez.SituationBriefServiceChanges{
 				ServiceEntityID: checkoutID,
 				Deployments: []rez.ServiceDeployment{
@@ -112,8 +133,73 @@ func (s *SituationServiceSuite) TestIncidentBriefOffersDeploymentsAroundTheSitua
 	s.Equal([]*ent.OperationalLearning{evidence, precedent}, brief.Learnings, "the situation's evidence first, then precedents, each once")
 }
 
+// changeProposal projects an open pull request to the checkout repository, as the event pipeline does.
+func (f *situationServiceFixture) changeProposal(ctx context.Context, number int, title string) *ent.ChangeProposal {
+	repositoryRef := "repository:" + projections.NormalizeRepositoryFullName("Acme/Checkout")
+	attributes := projections.CodeChangeEventAttributes{
+		Repository: projections.EntityObservation{
+			Ref:         rez.ProviderResourceRef{Provider: "test", ProviderNamespace: "situations", ResourceRef: repositoryRef},
+			Category:    kne.CategoryCode,
+			Kind:        knowledgegraph.EntityKindRepository,
+			DisplayName: "Acme/Checkout",
+		},
+		DisplayName: title,
+		Proposal: &projections.CodeChangeProposal{
+			Kind:              projections.ProposalKindPullRequest,
+			State:             projections.ProposalStateOpen,
+			Number:            number,
+			Title:             title,
+			BaseRef:           "main",
+			BaseSha:           "base",
+			HeadRef:           "timeout",
+			HeadSha:           "head",
+			IntoDefaultBranch: true,
+		},
+	}
+	encoded, encodeErr := json.Marshal(attributes)
+	f.s.Require().NoError(encodeErr)
+	createEvent := f.tdb.Client(ctx).NormalizedEvent.Create().
+		SetProvider("test").
+		SetProviderNamespace("situations").
+		SetProviderResourceRef(fmt.Sprintf("change:%s:pr:%d", repositoryRef, number)).
+		SetProviderEventSource("pull_request_state").
+		SetProviderEventRef(uuid.NewString()).
+		SetKind(projections.KindCodeChange).
+		SetOccurredAt(f.clock.Now()).
+		SetLastOccurredAt(f.clock.Now()).
+		SetReceivedAt(f.clock.Now()).
+		SetAttributes(encoded)
+	event, eventErr := createEvent.Save(ctx)
+	f.s.Require().NoError(eventErr)
+
+	jobService := mocks.NewMockJobService(f.s.T())
+	jobService.EXPECT().
+		Insert(mock.Anything, mock.Anything, mock.Anything).
+		Return(&rivertype.JobInsertResult{Job: &rivertype.JobRow{}}, nil).
+		Maybe()
+	knowledgeQuery, knowledgeQueryErr := NewKnowledgeGraphQueryService(f.tdb)
+	f.s.Require().NoError(knowledgeQueryErr)
+	proposals := NewChangeProposalService(f.tdb, f.clock, jobService)
+	projection, projectionErr := eventprojection.NewProjectionService(f.tdb, f.knowledge, knowledgeQuery, nil, nil, f.alerts, nil, proposals)
+	f.s.Require().NoError(projectionErr)
+	projector, isProjected := projection.GetEventProjectorFunc(event)
+	f.s.Require().True(isProjected)
+	// The pipeline projects each event in a transaction.
+	projectErr := f.tdb.WithTx(ctx, func(ctx context.Context, _ *ent.Client) error {
+		_, projectorErr := projector(ctx, event)
+		return projectorErr
+	})
+	f.s.Require().NoError(projectErr)
+
+	proposal, queryErr := f.tdb.Client(ctx).ChangeProposal.Query().
+		Where(cprop.Number(number)).
+		Only(ctx)
+	f.s.Require().NoError(queryErr)
+	return proposal
+}
+
 // checkNames reports whether one of the checks names every value.
-func (s *SituationServiceSuite) checkNames(checks []string, values ...string) bool {
+func (s *IncidentBriefServiceSuite) checkNames(checks []string, values ...string) bool {
 	return slices.ContainsFunc(checks, func(check string) bool {
 		return !slices.ContainsFunc(values, func(value string) bool { return !strings.Contains(check, value) })
 	})

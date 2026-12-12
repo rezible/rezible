@@ -35,21 +35,31 @@ const (
 )
 
 type ProviderEventPipelineServiceSuite struct {
-	test.Suite
+	dbTestSuite
 }
 
 func TestProviderEventPipelineServiceSuite(t *testing.T) {
 	suite.Run(t, &ProviderEventPipelineServiceSuite{
-		Suite: test.NewSuite(),
+		dbTestSuite: dbTestSuite{Suite: test.NewSuite()},
 	})
 }
 
-func (s *ProviderEventPipelineServiceSuite) newPipelineService(tdb rez.Database, jobSvc rez.JobService, proj rez.EventProjectionService) *ProviderEventPipelineService {
+// providerEventPipelineServiceFixture holds the database the ProviderEventPipelineServiceSuite tests use.
+type providerEventPipelineServiceFixture struct {
+	s   *ProviderEventPipelineServiceSuite
+	tdb rez.Database
+}
+
+func (s *ProviderEventPipelineServiceSuite) newProviderEventPipelineServiceFixture(ctx context.Context, tdb rez.Database) *providerEventPipelineServiceFixture {
+	return &providerEventPipelineServiceFixture{s: s, tdb: tdb}
+}
+
+func (f *providerEventPipelineServiceFixture) newPipelineService(jobSvc rez.JobService, proj rez.EventProjectionService) *ProviderEventPipelineService {
 	processors := map[string]rez.ProviderEventProcessor{pipelineTestProvider: pipelineTestProcessor{}}
 	return &ProviderEventPipelineService{
-		db:       tdb,
+		db:       f.tdb,
 		jobs:     jobSvc,
-		ingester: NewProviderEventIngester(tdb, processors, proj, &KnowledgeGraphIngestionService{db: tdb}),
+		ingester: NewProviderEventIngester(f.tdb, processors, proj, &KnowledgeGraphIngestionService{db: f.tdb}),
 	}
 }
 
@@ -65,19 +75,19 @@ func (s *ProviderEventPipelineServiceSuite) makeTestEvent() rez.ProviderEvent {
 	}
 }
 
-func (s *ProviderEventPipelineServiceSuite) makeTestUser(ctx context.Context, tdb rez.Database) *ent.User {
-	create := tdb.Client(ctx).User.Create().
+func (f *providerEventPipelineServiceFixture) makeTestUser(ctx context.Context) *ent.User {
+	create := f.tdb.Client(ctx).User.Create().
 		SetEmail("pipeline-test+" + uuid.NewString() + "@example.com").
 		SetName("Pipeline Test User")
 	user, userErr := create.Save(ctx)
-	s.Require().NoError(userErr)
+	f.s.Require().NoError(userErr)
 
 	return user
 }
 
-func (s *ProviderEventPipelineServiceSuite) createPipelineNormalizedEvent(ctx context.Context, tdb rez.Database) *ent.NormalizedEvent {
-	ev := s.makeTestEvent()
-	createNormalized := tdb.Client(ctx).NormalizedEvent.Create().
+func (f *providerEventPipelineServiceFixture) createPipelineNormalizedEvent(ctx context.Context) *ent.NormalizedEvent {
+	ev := f.s.makeTestEvent()
+	createNormalized := f.tdb.Client(ctx).NormalizedEvent.Create().
 		SetProvider(ev.Provider).
 		SetProviderNamespace(ev.ProviderNamespace).
 		SetProviderEventSource(ev.ProviderEventSource).
@@ -89,21 +99,22 @@ func (s *ProviderEventPipelineServiceSuite) createPipelineNormalizedEvent(ctx co
 		SetReceivedAt(ev.ReceivedAt).
 		SetAttributes([]byte(`{"summary": "processed subject-1"}`))
 	normalized, normalizedErr := createNormalized.Save(ctx)
-	s.Require().NoError(normalizedErr)
+	f.s.Require().NoError(normalizedErr)
 
 	return normalized
 }
 
 func (s *ProviderEventPipelineServiceSuite) TestIngestProcessAndProjectEndToEnd() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newProviderEventPipelineServiceFixture(ctx, tdb)
 
 	jobSvc := mocks.NewMockJobService(s.T())
 
 	projector := &countingEventProjectionService{}
-	svc := s.newPipelineService(tdb, jobSvc, projector)
+	svc := f.newPipelineService(jobSvc, projector)
 
 	ev := s.makeTestEvent()
-	integrationID := createTestIntegration(ctx, s.Require(), tdb, "installation-1").ID
+	integrationID := f.s.createTestIntegration(ctx, f.tdb, "installation-1").ID
 	ev.IntegrationID = &integrationID
 
 	var capturedProcessArgs *jobs.ProcessProviderEventArgs
@@ -165,6 +176,7 @@ func (s *ProviderEventPipelineServiceSuite) TestIngestProcessAndProjectEndToEnd(
 
 func (s *ProviderEventPipelineServiceSuite) TestIngesterProcessesAndProjectsDirectly() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newProviderEventPipelineServiceFixture(ctx, tdb)
 
 	projector := &countingEventProjectionService{}
 	processors := map[string]rez.ProviderEventProcessor{pipelineTestProvider: pipelineTestProcessor{}}
@@ -177,7 +189,7 @@ func (s *ProviderEventPipelineServiceSuite) TestIngesterProcessesAndProjectsDire
 
 	s.Require().NoError(ingester.ProjectNormalizedEvent(ctx, ids.NewEventIDs[0], false))
 	s.Equal(1, projector.calls)
-	_, projErr := s.getProjection(ctx, tdb, ids.NewEventIDs[0])
+	_, projErr := f.getProjection(ctx, ids.NewEventIDs[0])
 	s.Require().NoError(projErr)
 
 	duplicateIDs, duplicateErr := ingester.ProcessProviderEvent(ctx, ev)
@@ -188,8 +200,9 @@ func (s *ProviderEventPipelineServiceSuite) TestIngesterProcessesAndProjectsDire
 
 func (s *ProviderEventPipelineServiceSuite) TestSyncEventsEnqueuesEventPointers() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newProviderEventPipelineServiceFixture(ctx, tdb)
 	event := s.makeTestEvent()
-	integrationID := createTestIntegration(ctx, s.Require(), tdb, "installation-1").ID
+	integrationID := f.s.createTestIntegration(ctx, f.tdb, "installation-1").ID
 	event.IntegrationID = &integrationID
 
 	secondEvent := event
@@ -219,7 +232,7 @@ func (s *ProviderEventPipelineServiceSuite) TestSyncEventsEnqueuesEventPointers(
 		}
 	}
 
-	svc := s.newPipelineService(tdb, jq, nil)
+	svc := f.newPipelineService(jq, nil)
 	result := svc.SyncEvents(ctx, integrationID, providerEventQuerierFunc(querierFn), make(rez.ProviderEventSourceCursors))
 	s.Require().Empty(result.SyncErrors)
 	s.Equal(2, result.EventsIngested)
@@ -232,6 +245,7 @@ func (s *ProviderEventPipelineServiceSuite) TestSyncEventsEnqueuesEventPointers(
 
 func (s *ProviderEventPipelineServiceSuite) TestIngestManyQueuesAllEventsInOneInsert() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newProviderEventPipelineServiceFixture(ctx, tdb)
 	event := s.makeTestEvent()
 	secondEvent := s.makeTestEvent()
 
@@ -250,14 +264,15 @@ func (s *ProviderEventPipelineServiceSuite) TestIngestManyQueuesAllEventsInOneIn
 		Return([]*rivertype.JobInsertResult{{}, {}}, nil).
 		Once()
 
-	svc := s.newPipelineService(tdb, jq, nil)
+	svc := f.newPipelineService(jq, nil)
 	s.Require().NoError(svc.IngestMany(ctx, []rez.ProviderEvent{event, secondEvent}))
 }
 
 func (s *ProviderEventPipelineServiceSuite) TestIngestRecordsWhenTheIntegrationLastSentEvents() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newProviderEventPipelineServiceFixture(ctx, tdb)
 	event := s.makeTestEvent()
-	integrationID := createTestIntegration(ctx, s.Require(), tdb, "installation-1").ID
+	integrationID := f.s.createTestIntegration(ctx, f.tdb, "installation-1").ID
 	event.IntegrationID = &integrationID
 	lastReceived := func() *time.Time {
 		activity, activityErr := tdb.Client(ctx).IntegrationActivity.Query().
@@ -270,25 +285,26 @@ func (s *ProviderEventPipelineServiceSuite) TestIngestRecordsWhenTheIntegrationL
 	jq := mocks.NewMockJobService(s.T())
 	jq.EXPECT().InsertMany(mock.Anything, mock.Anything).Return([]*rivertype.JobInsertResult{{}}, nil)
 
-	s.Require().NoError(s.newPipelineService(tdb, jq, nil).IngestMany(ctx, []rez.ProviderEvent{event}))
+	s.Require().NoError(f.newPipelineService(jq, nil).IngestMany(ctx, []rez.ProviderEvent{event}))
 	first := lastReceived()
 	s.Require().NotNil(first, "first delivery is recorded")
 
-	s.Require().NoError(s.newPipelineService(tdb, jq, nil).IngestMany(ctx, []rez.ProviderEvent{event}))
+	s.Require().NoError(f.newPipelineService(jq, nil).IngestMany(ctx, []rez.ProviderEvent{event}))
 	s.True(first.Equal(*lastReceived()), "a delivery within a minute of the last is not written")
 }
 
 func (s *ProviderEventPipelineServiceSuite) TestSyncOfOnlyKnownEventsDoesNotCountAsReceived() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newProviderEventPipelineServiceFixture(ctx, tdb)
 	event := s.makeTestEvent()
-	integrationID := createTestIntegration(ctx, s.Require(), tdb, "installation-1").ID
+	integrationID := f.s.createTestIntegration(ctx, f.tdb, "installation-1").ID
 	event.IntegrationID = &integrationID
 
 	jq := mocks.NewMockJobService(s.T())
 	jq.EXPECT().InsertMany(mock.Anything, mock.Anything).
 		Return([]*rivertype.JobInsertResult{{UniqueSkippedAsDuplicate: true}}, nil).
 		Once()
-	svc := s.newPipelineService(tdb, jq, nil)
+	svc := f.newPipelineService(jq, nil)
 	querier := func(yield func(*rez.ProviderEventQueryResult, error) bool) {
 		yield(&rez.ProviderEventQueryResult{Event: event}, nil)
 	}
@@ -305,11 +321,12 @@ func (s *ProviderEventPipelineServiceSuite) TestSyncOfOnlyKnownEventsDoesNotCoun
 
 func (s *ProviderEventPipelineServiceSuite) TestIngestManyQueuesNothingWhenAnyEventIsInvalid() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newProviderEventPipelineServiceFixture(ctx, tdb)
 	invalid := s.makeTestEvent()
 	invalid.ProviderEventRef = ""
 
 	// The job service mock fails the test on any insert.
-	svc := s.newPipelineService(tdb, mocks.NewMockJobService(s.T()), nil)
+	svc := f.newPipelineService(mocks.NewMockJobService(s.T()), nil)
 	s.Require().Error(svc.IngestMany(ctx, []rez.ProviderEvent{s.makeTestEvent(), invalid}))
 }
 
@@ -323,6 +340,7 @@ func (f providerEventQuerierFunc) QueryProviderEvents(context.Context, rez.Provi
 
 func (s *ProviderEventPipelineServiceSuite) TestProcessProviderEventDoesNotReinsertOrReprojectDuplicate() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newProviderEventPipelineServiceFixture(ctx, tdb)
 
 	jobSvc := mocks.NewMockJobService(s.T())
 	jobSvc.EXPECT().
@@ -330,7 +348,7 @@ func (s *ProviderEventPipelineServiceSuite) TestProcessProviderEventDoesNotReins
 		Return([]*rivertype.JobInsertResult{{}}, nil).
 		Once()
 
-	svc := s.newPipelineService(tdb, jobSvc, nil)
+	svc := f.newPipelineService(jobSvc, nil)
 
 	args := &jobs.ProcessProviderEventArgs{
 		Event: s.makeTestEvent(),
@@ -348,6 +366,7 @@ func (s *ProviderEventPipelineServiceSuite) TestProcessProviderEventDoesNotReins
 
 func (s *ProviderEventPipelineServiceSuite) TestNormalizedEventIdentityIncludesNamespaceAndResource() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newProviderEventPipelineServiceFixture(ctx, tdb)
 
 	jobSvc := mocks.NewMockJobService(s.T())
 	jobSvc.EXPECT().
@@ -358,7 +377,7 @@ func (s *ProviderEventPipelineServiceSuite) TestNormalizedEventIdentityIncludesN
 		Return([]*rivertype.JobInsertResult{{}, {}}, nil).
 		Twice()
 
-	svc := s.newPipelineService(tdb, jobSvc, nil)
+	svc := f.newPipelineService(jobSvc, nil)
 	processors := map[string]rez.ProviderEventProcessor{
 		pipelineTestProvider: multiResourcePipelineProcessor{},
 	}
@@ -415,15 +434,15 @@ func (s *ProviderEventPipelineServiceSuite) TestNormalizedEventIdentityIncludesN
 	}, identities)
 }
 
-func (s *ProviderEventPipelineServiceSuite) createProjectionResult(ctx context.Context, tdb rez.Database, eventId uuid.UUID) {
-	createNormalizedEventProjection := tdb.Client(ctx).NormalizedEventProjection.Create().
+func (f *providerEventPipelineServiceFixture) createProjectionResult(ctx context.Context, eventId uuid.UUID) {
+	createNormalizedEventProjection := f.tdb.Client(ctx).NormalizedEventProjection.Create().
 		SetEventID(eventId)
 
-	s.Require().NoError(createNormalizedEventProjection.Exec(ctx))
+	f.s.Require().NoError(createNormalizedEventProjection.Exec(ctx))
 }
 
-func (s *ProviderEventPipelineServiceSuite) getProjection(ctx context.Context, tdb rez.Database, eventId uuid.UUID) (*ent.NormalizedEventProjection, error) {
-	queryNormalizedEventProjection := tdb.Client(ctx).NormalizedEventProjection.Query().
+func (f *providerEventPipelineServiceFixture) getProjection(ctx context.Context, eventId uuid.UUID) (*ent.NormalizedEventProjection, error) {
+	queryNormalizedEventProjection := f.tdb.Client(ctx).NormalizedEventProjection.Query().
 		Where(nep.EventID(eventId))
 
 	return queryNormalizedEventProjection.Only(ctx)
@@ -431,11 +450,12 @@ func (s *ProviderEventPipelineServiceSuite) getProjection(ctx context.Context, t
 
 func (s *ProviderEventPipelineServiceSuite) TestProjectionSkipsEventWithReceipt() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newProviderEventPipelineServiceFixture(ctx, tdb)
 	projector := &countingEventProjectionService{}
-	svc := s.newPipelineService(tdb, mocks.NewMockJobService(s.T()), projector)
-	ev := s.createPipelineNormalizedEvent(ctx, tdb)
+	svc := f.newPipelineService(mocks.NewMockJobService(s.T()), projector)
+	ev := f.createPipelineNormalizedEvent(ctx)
 
-	s.createProjectionResult(ctx, tdb, ev.ID)
+	f.createProjectionResult(ctx, ev.ID)
 
 	s.Require().NoError(svc.HandleEventProjectionJob(ctx, &river.Job[jobs.ProjectNormalizedEvent]{JobRow: &rivertype.JobRow{Attempt: 1}, Args: jobs.ProjectNormalizedEvent{
 		EventId: ev.ID,
@@ -445,13 +465,14 @@ func (s *ProviderEventPipelineServiceSuite) TestProjectionSkipsEventWithReceipt(
 
 func (s *ProviderEventPipelineServiceSuite) TestProjectionFailureRollsBackProjectorWrites() {
 	ctx, tdb := s.SetupTestDatabase()
-	creator := s.makeTestUser(ctx, tdb)
+	f := s.newProviderEventPipelineServiceFixture(ctx, tdb)
+	creator := f.makeTestUser(ctx)
 	projector := &rollbackPipelineProjector{
 		db:        tdb,
 		creatorID: creator.ID,
 	}
-	svc := s.newPipelineService(tdb, mocks.NewMockJobService(s.T()), projector)
-	ev := s.createPipelineNormalizedEvent(ctx, tdb)
+	svc := f.newPipelineService(mocks.NewMockJobService(s.T()), projector)
+	ev := f.createPipelineNormalizedEvent(ctx)
 
 	projectionErr := svc.HandleEventProjectionJob(ctx, &river.Job[jobs.ProjectNormalizedEvent]{JobRow: &rivertype.JobRow{Attempt: 1}, Args: jobs.ProjectNormalizedEvent{
 		EventId: ev.ID,
@@ -460,7 +481,7 @@ func (s *ProviderEventPipelineServiceSuite) TestProjectionFailureRollsBackProjec
 	var cancelErr *river.JobCancelError
 	s.Require().ErrorAs(projectionErr, &cancelErr)
 
-	_, projErr := s.getProjection(ctx, tdb, ev.ID)
+	_, projErr := f.getProjection(ctx, ev.ID)
 	s.True(ent.IsNotFound(projErr))
 
 	queryCount := tdb.Client(ctx).EventAnnotation.Query().
@@ -472,8 +493,9 @@ func (s *ProviderEventPipelineServiceSuite) TestProjectionFailureRollsBackProjec
 
 func (s *ProviderEventPipelineServiceSuite) TestRetryableProjectionFailureReturnsError() {
 	ctx, tdb := s.SetupTestDatabase()
-	svc := s.newPipelineService(tdb, mocks.NewMockJobService(s.T()), &retryablePipelineProjector{})
-	ev := s.createPipelineNormalizedEvent(ctx, tdb)
+	f := s.newProviderEventPipelineServiceFixture(ctx, tdb)
+	svc := f.newPipelineService(mocks.NewMockJobService(s.T()), &retryablePipelineProjector{})
+	ev := f.createPipelineNormalizedEvent(ctx)
 
 	projectionErr := svc.HandleEventProjectionJob(ctx, &river.Job[jobs.ProjectNormalizedEvent]{JobRow: &rivertype.JobRow{Attempt: 1}, Args: jobs.ProjectNormalizedEvent{
 		EventId: ev.ID,
@@ -481,22 +503,23 @@ func (s *ProviderEventPipelineServiceSuite) TestRetryableProjectionFailureReturn
 	s.Require().Error(projectionErr)
 	s.True(jobs.IsRetryableError(projectionErr))
 
-	_, projErr := s.getProjection(ctx, tdb, ev.ID)
+	_, projErr := f.getProjection(ctx, ev.ID)
 	s.True(ent.IsNotFound(projErr))
 }
 
 func (s *ProviderEventPipelineServiceSuite) TestTransientDatabaseProjectionFailureReturnsRetryableError() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newProviderEventPipelineServiceFixture(ctx, tdb)
 	transientErr := errors.New("database deadlock")
 	projector := &transientDatabasePipelineProjector{
 		projectionErr: transientErr,
 	}
-	svc := s.newPipelineService(tdb, mocks.NewMockJobService(s.T()), projector)
+	svc := f.newPipelineService(mocks.NewMockJobService(s.T()), projector)
 	svc.db = transientDatabase{
 		Database:     tdb,
 		transientErr: transientErr,
 	}
-	ev := s.createPipelineNormalizedEvent(ctx, tdb)
+	ev := f.createPipelineNormalizedEvent(ctx)
 
 	projectionErr := svc.HandleEventProjectionJob(ctx, &river.Job[jobs.ProjectNormalizedEvent]{JobRow: &rivertype.JobRow{Attempt: 1}, Args: jobs.ProjectNormalizedEvent{
 		EventId: ev.ID,
@@ -504,12 +527,13 @@ func (s *ProviderEventPipelineServiceSuite) TestTransientDatabaseProjectionFailu
 	s.Require().Error(projectionErr)
 	s.True(jobs.IsRetryableError(projectionErr))
 
-	_, projErr := s.getProjection(ctx, tdb, ev.ID)
+	_, projErr := f.getProjection(ctx, ev.ID)
 	s.True(ent.IsNotFound(projErr))
 }
 
 func (s *ProviderEventPipelineServiceSuite) TestEventWorkersClassifyFailures() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newProviderEventPipelineServiceFixture(ctx, tdb)
 	transientErr := errors.New("database deadlock")
 	cases := map[string]struct {
 		projectionErr error
@@ -539,15 +563,15 @@ func (s *ProviderEventPipelineServiceSuite) TestEventWorkersClassifyFailures() {
 	for name, tc := range cases {
 		s.Run(name, func() {
 			projector := &transientDatabasePipelineProjector{projectionErr: tc.projectionErr}
-			svc := s.newPipelineService(tdb, mocks.NewMockJobService(s.T()), projector)
+			svc := f.newPipelineService(mocks.NewMockJobService(s.T()), projector)
 			svc.db = transientDatabase{Database: tdb, transientErr: transientErr}
-			projected := s.createPipelineNormalizedEvent(ctx, tdb)
+			projected := f.createPipelineNormalizedEvent(ctx)
 			projectionErr := svc.HandleEventProjectionJob(ctx, &river.Job[jobs.ProjectNormalizedEvent]{JobRow: &rivertype.JobRow{Attempt: 1}, Args: jobs.ProjectNormalizedEvent{
 				EventId: projected.ID,
 			}})
 
 			svc.ingester = &failingReobservationIngester{ProviderEventIngester: svc.ingester, failure: tc.projectionErr}
-			repeated := s.createPipelineNormalizedEvent(ctx, tdb)
+			repeated := f.createPipelineNormalizedEvent(ctx)
 			repeatErr := svc.HandleEventReobservationJob(ctx, jobs.ReobserveNormalizedEvent{EventId: repeated.ID, At: repeated.OccurredAt})
 
 			for operation, run := range map[eventOperation]struct {
@@ -589,10 +613,11 @@ func (i *failingReobservationIngester) ReobserveNormalizedEvent(context.Context,
 
 func (s *ProviderEventPipelineServiceSuite) TestProjectionPanicCancelsJobWithoutReceipt() {
 	ctx, tdb := s.SetupTestDatabase()
-	svc := s.newPipelineService(tdb, mocks.NewMockJobService(s.T()), &panickingEventProjectionService{
+	f := s.newProviderEventPipelineServiceFixture(ctx, tdb)
+	svc := f.newPipelineService(mocks.NewMockJobService(s.T()), &panickingEventProjectionService{
 		panicText: "boom",
 	})
-	ev := s.createPipelineNormalizedEvent(ctx, tdb)
+	ev := f.createPipelineNormalizedEvent(ctx)
 
 	projectionErr := svc.HandleEventProjectionJob(ctx, &river.Job[jobs.ProjectNormalizedEvent]{JobRow: &rivertype.JobRow{Attempt: 1}, Args: jobs.ProjectNormalizedEvent{
 		EventId: ev.ID,
@@ -602,20 +627,21 @@ func (s *ProviderEventPipelineServiceSuite) TestProjectionPanicCancelsJobWithout
 	s.Require().ErrorAs(projectionErr, &cancelErr)
 	s.Contains(projectionErr.Error(), "projector panic: boom")
 
-	_, projErr := s.getProjection(ctx, tdb, ev.ID)
+	_, projErr := f.getProjection(ctx, ev.ID)
 	s.True(ent.IsNotFound(projErr))
 }
 
 func (s *ProviderEventPipelineServiceSuite) TestConcurrentProjectionRunsHandlerOnce() {
 	tenantCtx, tdb := s.SetupTestDatabase()
+	f := s.newProviderEventPipelineServiceFixture(tenantCtx, tdb)
 	ctx, cancel := context.WithTimeout(tenantCtx, 10*time.Second)
 	defer cancel()
 	projector := &blockingPipelineProjector{
 		started: make(chan struct{}),
 		release: make(chan struct{}),
 	}
-	svc := s.newPipelineService(tdb, mocks.NewMockJobService(s.T()), projector)
-	ev := s.createPipelineNormalizedEvent(ctx, tdb)
+	svc := f.newPipelineService(mocks.NewMockJobService(s.T()), projector)
+	ev := f.createPipelineNormalizedEvent(ctx)
 	args := jobs.ProjectNormalizedEvent{
 		EventId: ev.ID,
 	}
@@ -643,7 +669,7 @@ func (s *ProviderEventPipelineServiceSuite) TestConcurrentProjectionRunsHandlerO
 		}
 	}
 	s.Equal(int32(1), projector.calls.Load())
-	_, receiptErr := s.getProjection(ctx, tdb, ev.ID)
+	_, receiptErr := f.getProjection(ctx, ev.ID)
 	s.Require().NoError(receiptErr)
 }
 
@@ -813,7 +839,8 @@ func (listingTestProcessor) ProcessProviderEvent(_ context.Context, ev rez.Provi
 
 func (s *ProviderEventPipelineServiceSuite) TestSyncedListingIsIngestedOnce() {
 	ctx, tdb := s.SetupTestDatabase()
-	integrationID := createTestIntegration(ctx, s.Require(), tdb, "installation-1").ID
+	f := s.newProviderEventPipelineServiceFixture(ctx, tdb)
+	integrationID := f.s.createTestIntegration(ctx, f.tdb, "installation-1").ID
 	const listingProvider = "listing"
 
 	var processArgs []*jobs.ProcessProviderEventArgs

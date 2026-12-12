@@ -33,26 +33,34 @@ import (
 )
 
 type InvestigationServiceSuite struct {
-	test.Suite
+	dbTestSuite
 }
 
 func TestInvestigationServiceSuite(t *testing.T) {
-	suite.Run(t, &InvestigationServiceSuite{
-		Suite: test.NewSuite(),
-	})
+	suite.Run(t, &InvestigationServiceSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}})
 }
 
-func (s *InvestigationServiceSuite) newService(tdb rez.Database, jobService *mocks.MockJobService) *InvestigationService {
-	analyses, analysesErr := NewSystemAnalysisService(tdb)
-	s.Require().NoError(analysesErr)
-	messageQueue := mocks.NewMockMessageQueue(s.T())
+// investigationServiceFixture holds the database the InvestigationServiceSuite tests use.
+type investigationServiceFixture struct {
+	s   *InvestigationServiceSuite
+	tdb rez.Database
+}
+
+func (s *InvestigationServiceSuite) newInvestigationServiceFixture(ctx context.Context, tdb rez.Database) *investigationServiceFixture {
+	return &investigationServiceFixture{s: s, tdb: tdb}
+}
+
+func (f *investigationServiceFixture) newService(jobService *mocks.MockJobService) *InvestigationService {
+	analyses, analysesErr := NewSystemAnalysisService(f.tdb)
+	f.s.Require().NoError(analysesErr)
+	messageQueue := mocks.NewMockMessageQueue(f.s.T())
 	messageQueue.EXPECT().
 		Publish(mock.Anything, mock.Anything).
 		Return(nil).
 		Maybe()
-	agentService, agentServiceErr := NewAiAgentSessionService(tdb, jobService, messageQueue)
-	s.Require().NoError(agentServiceErr)
-	return NewInvestigationService(tdb, agentService, jobService, messageQueue, analyses)
+	agentService, agentServiceErr := NewAiAgentSessionService(f.tdb, jobService, messageQueue)
+	f.s.Require().NoError(agentServiceErr)
+	return NewInvestigationService(f.tdb, agentService, jobService, messageQueue, analyses)
 }
 
 func (s *InvestigationServiceSuite) expectFirstTurnJob(jobService *mocks.MockJobService, result *rivertype.JobInsertResult, insertErr error) {
@@ -62,15 +70,16 @@ func (s *InvestigationServiceSuite) expectFirstTurnJob(jobService *mocks.MockJob
 		Once()
 }
 
-func (s *InvestigationServiceSuite) createAnalysis(tdb rez.Database, ctx context.Context) *ent.SystemAnalysis {
-	analysis, analysisErr := tdb.Client(ctx).SystemAnalysis.Create().Save(ctx)
-	s.Require().NoError(analysisErr)
+func (f *investigationServiceFixture) createAnalysis(ctx context.Context) *ent.SystemAnalysis {
+	analysis, analysisErr := f.tdb.Client(ctx).SystemAnalysis.Create().Save(ctx)
+	f.s.Require().NoError(analysisErr)
 
 	return analysis
 }
 
 func (s *InvestigationServiceSuite) TestCreateInvestigationUsesPreparedAnalysisAndPreservesContext() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInvestigationServiceFixture(ctx, tdb)
 	client := tdb.Client(ctx)
 	now := time.Now().UTC()
 
@@ -136,7 +145,7 @@ func (s *InvestigationServiceSuite) TestCreateInvestigationUsesPreparedAnalysisA
 	analysisService, analysisServiceErr := NewSystemAnalysisService(tdb)
 	s.Require().NoError(analysisServiceErr)
 
-	analysis := s.createAnalysis(tdb, ctx)
+	analysis := f.createAnalysis(ctx)
 	includeSystemAnalysisSubjectsParams := rez.IncludeSystemAnalysisSubjectsParams{
 		AnalysisId:      analysis.ID,
 		RelationshipIds: []uuid.UUID{relationship.ID},
@@ -173,7 +182,7 @@ func (s *InvestigationServiceSuite) TestCreateInvestigationUsesPreparedAnalysisA
 			ID: 1001,
 		},
 	}, nil)
-	service := s.newService(tdb, jobService)
+	service := f.newService(jobService)
 	investigationParams := rez.CreateInvestigationParams{
 		AnalysisID: analysis.ID,
 		Query:      "  Why did the payment error rate increase?  ",
@@ -216,14 +225,15 @@ func (s *InvestigationServiceSuite) TestCreateInvestigationUsesPreparedAnalysisA
 
 func (s *InvestigationServiceSuite) TestCreateInvestigationValidatesOwnershipQuestionAndEmptyAnalysis() {
 	ctx, tdb := s.SetupTestDatabase()
-	analysis := s.createAnalysis(tdb, ctx)
+	f := s.newInvestigationServiceFixture(ctx, tdb)
+	analysis := f.createAnalysis(ctx)
 	jobService := mocks.NewMockJobService(s.T())
 	s.expectFirstTurnJob(jobService, &rivertype.JobInsertResult{
 		Job: &rivertype.JobRow{
 			ID: 1001,
 		},
 	}, nil)
-	service := s.newService(tdb, jobService)
+	service := f.newService(jobService)
 
 	missingAnalysisParams := rez.CreateInvestigationParams{
 		Query: "question",
@@ -283,10 +293,11 @@ func (s *InvestigationServiceSuite) TestCreateInvestigationValidatesOwnershipQue
 
 func (s *InvestigationServiceSuite) TestCreateInvestigationRollsBackWhenSessionStartupCannotBeQueued() {
 	ctx, tdb := s.SetupTestDatabase()
-	analysis := s.createAnalysis(tdb, ctx)
+	f := s.newInvestigationServiceFixture(ctx, tdb)
+	analysis := f.createAnalysis(ctx)
 	jobService := mocks.NewMockJobService(s.T())
 	s.expectFirstTurnJob(jobService, nil, errors.New("queue unavailable"))
-	service := s.newService(tdb, jobService)
+	service := f.newService(jobService)
 
 	createParams := rez.CreateInvestigationParams{
 		AnalysisID: analysis.ID,
@@ -307,7 +318,8 @@ func (s *InvestigationServiceSuite) TestCreateInvestigationRollsBackWhenSessionS
 
 func (s *InvestigationServiceSuite) TestConcurrentInvestigationsClaimAnalysisOnlyOnce() {
 	ctx, tdb := s.SetupTestDatabase()
-	analysis := s.createAnalysis(tdb, ctx)
+	f := s.newInvestigationServiceFixture(ctx, tdb)
+	analysis := f.createAnalysis(ctx)
 	jobService := mocks.NewMockJobService(s.T())
 	enteredSessionStart := make(chan struct{}, 2)
 	releaseSessionStart := make(chan struct{})
@@ -324,7 +336,7 @@ func (s *InvestigationServiceSuite) TestConcurrentInvestigationsClaimAnalysisOnl
 			},
 		}, nil).
 		Twice()
-	service := s.newService(tdb, jobService)
+	service := f.newService(jobService)
 	for range 2 {
 		go func() {
 			createParams := rez.CreateInvestigationParams{

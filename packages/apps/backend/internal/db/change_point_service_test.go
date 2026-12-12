@@ -24,22 +24,46 @@ import (
 )
 
 type ChangePointServiceSuite struct {
-	test.Suite
+	dbTestSuite
 }
 
 func TestChangePointServiceSuite(t *testing.T) {
-	suite.Run(t, &ChangePointServiceSuite{Suite: test.NewSuite()})
+	suite.Run(t, &ChangePointServiceSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}})
+}
+
+// changePointServiceFixture holds the database the ChangePointServiceSuite tests use, and a change point service
+// whose published messages are not asserted.
+type changePointServiceFixture struct {
+	s       *ChangePointServiceSuite
+	tdb     rez.Database
+	service *ChangePointService
+}
+
+func (s *ChangePointServiceSuite) newChangePointServiceFixture(ctx context.Context, tdb rez.Database) *changePointServiceFixture {
+	msgs := mocks.NewMockMessageQueue(s.T())
+	msgs.EXPECT().
+		Publish(mock.Anything, mock.Anything).
+		Return(nil).
+		Maybe()
+	jobService := mocks.NewMockJobService(s.T())
+	jobService.EXPECT().
+		InsertMany(mock.Anything, mock.Anything).
+		Return(nil, nil).
+		Maybe()
+	service, serviceErr := NewChangePointService(tdb, msgs, jobService, NewChangeProposalService(tdb, test.NewClock(time.Now()), jobService))
+	s.Require().NoError(serviceErr)
+	return &changePointServiceFixture{s: s, tdb: tdb, service: service}
 }
 
 // deploymentAttributes completes the attributes with the fields every deployment event has: an external ID and
 // a watched production environment, the service unless subjectless, and the started status when they state
 // none.
-func (s *ChangePointServiceSuite) deploymentAttributes(ctx context.Context, tdb rez.Database, attributes string, subjectless bool) string {
+func (f *changePointServiceFixture) deploymentAttributes(ctx context.Context, attributes string, subjectless bool) string {
 	var fields map[string]any
-	s.Require().NoError(json.Unmarshal([]byte(attributes), &fields))
+	f.s.Require().NoError(json.Unmarshal([]byte(attributes), &fields))
 	fields["external_id"] = "run-1"
 	fields["environment_scope"] = map[string]any{
-		"resolved": map[string]any{"environment_id": s.ProductionEnvironmentID(ctx, tdb), "watch_mode": "watched"},
+		"resolved": map[string]any{"environment_id": f.s.ProductionEnvironmentID(ctx, f.tdb), "watch_mode": "watched"},
 	}
 	if !subjectless {
 		fields["service"] = map[string]any{
@@ -53,25 +77,8 @@ func (s *ChangePointServiceSuite) deploymentAttributes(ctx context.Context, tdb 
 		fields["status"] = projections.DeploymentStatusStarted
 	}
 	encoded, encodeErr := json.Marshal(fields)
-	s.Require().NoError(encodeErr)
+	f.s.Require().NoError(encodeErr)
 	return string(encoded)
-}
-
-// changePointService is a change point service whose published messages are not asserted.
-func (s *ChangePointServiceSuite) changePointService(tdb rez.Database) *ChangePointService {
-	msgs := mocks.NewMockMessageQueue(s.T())
-	msgs.EXPECT().
-		Publish(mock.Anything, mock.Anything).
-		Return(nil).
-		Maybe()
-	jobService := mocks.NewMockJobService(s.T())
-	jobService.EXPECT().
-		InsertMany(mock.Anything, mock.Anything).
-		Return(nil, nil).
-		Maybe()
-	service, serviceErr := NewChangePointService(tdb, msgs, jobService, NewChangeProposalService(tdb, test.NewClock(time.Now()), jobService))
-	s.Require().NoError(serviceErr)
-	return service
 }
 
 func (s *ChangePointServiceSuite) TestRecordDeploymentInvolvement() {
@@ -79,8 +86,8 @@ func (s *ChangePointServiceSuite) TestRecordDeploymentInvolvement() {
 	for name, reverse := range map[string]bool{"started first": false, "succeeded first": true} {
 		s.Run(name, func() {
 			ctx, tdb := s.SetupTestDatabase()
-			graph := newTestGraph(s.Require(), tdb)
-			service := s.changePointService(tdb)
+			f := s.newChangePointServiceFixture(ctx, tdb)
+			graph := s.newKnowledgeGraphFixture(ctx, tdb)
 			checkout := graph.entity(kne.CategoryContainer, "service", "test", "checkout")
 			repository := graph.entity(kne.CategoryCode, "repository", "test", "acme/checkout")
 			involvement := func(ref rez.KnowledgeEntityRef, assertion string) rez.KnowledgeEvidenceRef {
@@ -89,7 +96,7 @@ func (s *ChangePointServiceSuite) TestRecordDeploymentInvolvement() {
 				return evidence
 			}
 			deployment := func(offset time.Duration, attributes string, evidence ...rez.KnowledgeEvidenceRef) *ent.NormalizedEvent {
-				return graph.changePointEvent(ctx, "deployment:run-1", projections.KindDeployment, at.Add(offset), s.deploymentAttributes(ctx, tdb, attributes, len(evidence) == 0), evidence...)
+				return graph.changePointEvent(ctx, "deployment:run-1", projections.KindDeployment, at.Add(offset), f.deploymentAttributes(ctx, attributes, len(evidence) == 0), evidence...)
 			}
 			record := func(event *ent.NormalizedEvent) {
 				params := rez.RecordDeploymentParams{
@@ -97,7 +104,7 @@ func (s *ChangePointServiceSuite) TestRecordDeploymentInvolvement() {
 					// Each event's evidence is ingested as it is created.
 					IngestEvidence: func(context.Context, *ent.NormalizedEvent) error { return nil },
 				}
-				s.Require().NoError(service.RecordDeployment(ctx, params))
+				s.Require().NoError(f.service.RecordDeployment(ctx, params))
 			}
 			involved := func() []*ent.ChangePointInvolvement {
 				rows, rowsErr := tdb.Client(ctx).ChangePointInvolvement.Query().All(ctx)
@@ -151,8 +158,8 @@ func (s *ChangePointServiceSuite) TestRecordDeploymentInvolvement() {
 
 func (s *ChangePointServiceSuite) TestListChangePoints() {
 	ctx, tdb := s.SetupTestDatabase()
-	graph := newTestGraph(s.Require(), tdb)
-	service := s.changePointService(tdb)
+	f := s.newChangePointServiceFixture(ctx, tdb)
+	graph := s.newKnowledgeGraphFixture(ctx, tdb)
 	at := time.Date(2026, 10, 7, 14, 0, 0, 0, time.UTC)
 	checkout := graph.entity(kne.CategoryContainer, "service", "test", "checkout")
 	checkoutOtherAlias := checkout
@@ -166,13 +173,13 @@ func (s *ChangePointServiceSuite) TestListChangePoints() {
 		return evidence
 	}
 	record := func(ref string, offset time.Duration, status string, evidence ...rez.KnowledgeEvidenceRef) *ent.ChangePoint {
-		attributes := s.deploymentAttributes(ctx, tdb, `{"status":"`+status+`"}`, false)
+		attributes := f.deploymentAttributes(ctx, `{"status":"`+status+`"}`, false)
 		event := graph.changePointEvent(ctx, ref, projections.KindDeployment, at.Add(offset), attributes, evidence...)
 		params := rez.RecordDeploymentParams{
 			Event:          event,
 			IngestEvidence: func(context.Context, *ent.NormalizedEvent) error { return nil },
 		}
-		s.Require().NoError(service.RecordDeployment(ctx, params))
+		s.Require().NoError(f.service.RecordDeployment(ctx, params))
 		point, pointErr := tdb.Client(ctx).ChangePoint.Query().Where(cp.ProviderResourceRef(ref)).Only(ctx)
 		s.Require().NoError(pointErr)
 		return point
@@ -184,7 +191,7 @@ func (s *ChangePointServiceSuite) TestListChangePoints() {
 	record("replaced", 2*time.Minute, projections.DeploymentStatusSucceeded, deployed(search))
 	params := rez.ListChangePointsParams{EntityID: graph.entityID(ctx, checkout), Kind: projections.KindDeployment, Limit: 20}
 	list := func(params rez.ListChangePointsParams) *rez.ChangePoints {
-		points, listErr := service.ListChangePoints(ctx, params)
+		points, listErr := f.service.ListChangePoints(ctx, params)
 		s.Require().NoError(listErr)
 		return points
 	}
@@ -247,7 +254,7 @@ func (s *ChangePointServiceSuite) TestListChangePoints() {
 	ranked.RankedSegments = []rez.SegmentSelection{{IDs: []uuid.UUID{uuid.New()}}, {NoSegment: true}}
 	s.Equal(ids(all), ids(list(ranked)), "change points stating no segment match the later bucket")
 	otherCtx, _ := s.SetupTestDatabase()
-	other, otherErr := service.ListChangePoints(otherCtx, params)
+	other, otherErr := f.service.ListChangePoints(otherCtx, params)
 	s.Require().NoError(otherErr)
 	s.Empty(other.ChangePoints, "another tenant lists none")
 
@@ -259,7 +266,7 @@ func (s *ChangePointServiceSuite) TestListChangePoints() {
 		{Kind: projections.KindDeployment, EntityID: params.EntityID, Limit: 1,
 			Roles: []string{projections.AssertionChangeRepository}},
 	} {
-		_, invalidErr := service.ListChangePoints(ctx, invalid)
+		_, invalidErr := f.service.ListChangePoints(ctx, invalid)
 		s.ErrorIs(invalidErr, errs.ErrInvalidInput)
 	}
 }

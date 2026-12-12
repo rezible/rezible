@@ -41,8 +41,18 @@ func TestProjectionServiceSuite(t *testing.T) {
 	})
 }
 
-func (s *ProjectionServiceSuite) ingestionService(tdb rez.Database) *db.KnowledgeGraphIngestionService {
-	jobService := mocks.NewMockJobService(s.T())
+// projectionServiceFixture holds the database the ProjectionServiceSuite tests use.
+type projectionServiceFixture struct {
+	s   *ProjectionServiceSuite
+	tdb rez.Database
+}
+
+func (s *ProjectionServiceSuite) newProjectionServiceFixture(ctx context.Context, tdb rez.Database) *projectionServiceFixture {
+	return &projectionServiceFixture{s: s, tdb: tdb}
+}
+
+func (f *projectionServiceFixture) ingestionService() *db.KnowledgeGraphIngestionService {
+	jobService := mocks.NewMockJobService(f.s.T())
 	jobService.EXPECT().
 		Insert(mock.Anything, mock.Anything, mock.Anything).
 		Return(&rivertype.JobInsertResult{Job: &rivertype.JobRow{}}, nil).
@@ -54,36 +64,36 @@ func (s *ProjectionServiceSuite) ingestionService(tdb rez.Database) *db.Knowledg
 	clock := test.NewClock(time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC))
 	// An entity merge only reconciles deployments' rollbacks, and schedules their attribution, through the change
 	// point service, which publishes nothing.
-	changePoints, changePointsErr := db.NewChangePointService(tdb, nil, jobService, db.NewChangeProposalService(tdb, clock, jobService))
-	s.Require().NoError(changePointsErr)
-	knowledge, knowledgeErr := db.NewKnowledgeGraphIngestionService(tdb, db.NewSituationObservationService(clock, jobService), changePoints)
-	s.Require().NoError(knowledgeErr)
+	changePoints, changePointsErr := db.NewChangePointService(f.tdb, nil, jobService, db.NewChangeProposalService(f.tdb, clock, jobService))
+	f.s.Require().NoError(changePointsErr)
+	knowledge, knowledgeErr := db.NewKnowledgeGraphIngestionService(f.tdb, db.NewSituationObservationService(clock, jobService), changePoints)
+	f.s.Require().NoError(knowledgeErr)
 	return knowledge
 }
 
-func (s *ProjectionServiceSuite) projectionService(tdb rez.Database) *ProjectionService {
-	msgs := mocks.NewMockMessageQueue(s.T())
+func (f *projectionServiceFixture) projectionService() *ProjectionService {
+	msgs := mocks.NewMockMessageQueue(f.s.T())
 	msgs.EXPECT().
 		Publish(mock.Anything, mock.Anything).
 		Return(nil).
 		Maybe()
-	return s.projectionServiceWith(tdb, msgs)
+	return f.projectionServiceWith(msgs)
 }
 
-func (s *ProjectionServiceSuite) projectionServiceWith(tdb rez.Database, msgs rez.MessageQueue) *ProjectionService {
-	users, usersErr := db.NewUserService(tdb)
-	s.Require().NoError(usersErr)
+func (f *projectionServiceFixture) projectionServiceWith(msgs rez.MessageQueue) *ProjectionService {
+	users, usersErr := db.NewUserService(f.tdb)
+	f.s.Require().NoError(usersErr)
 
 	// Observing an incident publishes nothing and touches no situation.
-	incidents, incidentsErr := db.NewIncidentDetailsService(tdb, mocks.NewMockMessageQueue(s.T()), mocks.NewMockSituationService(s.T()))
-	s.Require().NoError(incidentsErr)
+	incidents, incidentsErr := db.NewIncidentDetailsService(f.tdb, mocks.NewMockMessageQueue(f.s.T()), mocks.NewMockSituationService(f.s.T()))
+	f.s.Require().NoError(incidentsErr)
 
-	knowledge := s.ingestionService(tdb)
+	knowledge := f.ingestionService()
 
-	knowledgeQuery, knowledgeQueryErr := db.NewKnowledgeGraphQueryService(tdb)
-	s.Require().NoError(knowledgeQueryErr)
+	knowledgeQuery, knowledgeQueryErr := db.NewKnowledgeGraphQueryService(f.tdb)
+	f.s.Require().NoError(knowledgeQueryErr)
 
-	jobService := mocks.NewMockJobService(s.T())
+	jobService := mocks.NewMockJobService(f.s.T())
 	jobService.EXPECT().
 		Insert(mock.Anything, mock.Anything, mock.Anything).
 		Return(&rivertype.JobInsertResult{Job: &rivertype.JobRow{ID: 1}}, nil).
@@ -94,19 +104,19 @@ func (s *ProjectionServiceSuite) projectionServiceWith(tdb rez.Database, msgs re
 		Return(nil, nil).
 		Maybe()
 	clock := test.NewClock(time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC))
-	alerts, alertsErr := db.NewAlertService(rez.DefaultConfig().Alerts, clock, tdb, jobService, db.NewSituationObservationService(clock, jobService))
-	s.Require().NoError(alertsErr)
+	alerts, alertsErr := db.NewAlertService(rez.DefaultConfig().Alerts, clock, f.tdb, jobService, db.NewSituationObservationService(clock, jobService))
+	f.s.Require().NoError(alertsErr)
 
-	proposals := db.NewChangeProposalService(tdb, clock, jobService)
-	changePoints, changePointsErr := db.NewChangePointService(tdb, msgs, jobService, proposals)
-	s.Require().NoError(changePointsErr)
-	service, serviceErr := NewProjectionService(tdb, knowledge, knowledgeQuery, users, incidents, alerts, changePoints, proposals)
-	s.Require().NoError(serviceErr)
+	proposals := db.NewChangeProposalService(f.tdb, clock, jobService)
+	changePoints, changePointsErr := db.NewChangePointService(f.tdb, msgs, jobService, proposals)
+	f.s.Require().NoError(changePointsErr)
+	service, serviceErr := NewProjectionService(f.tdb, knowledge, knowledgeQuery, users, incidents, alerts, changePoints, proposals)
+	f.s.Require().NoError(serviceErr)
 
 	return service
 }
 
-func runProjection(ctx context.Context, service rez.EventProjectionService, event *ent.NormalizedEvent) ([]rez.ProjectedEntityRef, error) {
+func (s *ProjectionServiceSuite) runProjection(ctx context.Context, service rez.EventProjectionService, event *ent.NormalizedEvent) ([]rez.ProjectedEntityRef, error) {
 	projector, ok := service.GetEventProjectorFunc(event)
 	if !ok {
 		return nil, fmt.Errorf("unsupported event kind %q", event.Kind)
@@ -114,11 +124,11 @@ func runProjection(ctx context.Context, service rez.EventProjectionService, even
 	return projector(ctx, event)
 }
 
-func (s *ProjectionServiceSuite) createNormalizedEvent(ctx context.Context, tdb rez.Database, kind string, providerResourceRef string, occurredAt time.Time, attributes any) *ent.NormalizedEvent {
+func (f *projectionServiceFixture) createNormalizedEvent(ctx context.Context, kind string, providerResourceRef string, occurredAt time.Time, attributes any) *ent.NormalizedEvent {
 	encodedAttributes, encodeErr := projections.EncodeAttributes(attributes)
-	s.Require().NoError(encodeErr)
+	f.s.Require().NoError(encodeErr)
 
-	create := tdb.Client(ctx).NormalizedEvent.Create().
+	create := f.tdb.Client(ctx).NormalizedEvent.Create().
 		SetProvider("test").
 		SetProviderNamespace("projection-tests").
 		SetProviderResourceRef(providerResourceRef).
@@ -130,14 +140,15 @@ func (s *ProjectionServiceSuite) createNormalizedEvent(ctx context.Context, tdb 
 		SetReceivedAt(occurredAt.Add(time.Minute)).
 		SetAttributes(encodedAttributes)
 	event, createErr := create.Save(ctx)
-	s.Require().NoError(createErr)
+	f.s.Require().NoError(createErr)
 
 	return event
 }
 
 func (s *ProjectionServiceSuite) TestProjectsSystemTopologyRelationship() {
 	ctx, tdb := s.SetupTestDatabase()
-	service := s.projectionService(tdb)
+	f := s.newProjectionServiceFixture(ctx, tdb)
+	service := f.projectionService()
 	now := time.Now().UTC()
 
 	sourceRef := rez.ProviderResourceRef{
@@ -166,15 +177,8 @@ func (s *ProjectionServiceSuite) TestProjectsSystemTopologyRelationship() {
 			DisplayName: "Database",
 		},
 	}
-	event := s.createNormalizedEvent(
-		ctx,
-		tdb,
-		projections.KindSystemRelationship,
-		"api-uses-database",
-		now,
-		relationship,
-	)
-	_, projectionErr := runProjection(ctx, service, event)
+	event := f.createNormalizedEvent(ctx, projections.KindSystemRelationship, "api-uses-database", now, relationship)
+	_, projectionErr := s.runProjection(ctx, service, event)
 	s.Require().NoError(projectionErr)
 
 	client := tdb.Client(ctx)
@@ -249,7 +253,8 @@ func (s *ProjectionServiceSuite) TestProjectsSystemTopologyRelationship() {
 
 func (s *ProjectionServiceSuite) TestProjectsTeamMembershipIntoDomainAndGraph() {
 	ctx, tdb := s.SetupTestDatabase()
-	service := s.projectionService(tdb)
+	f := s.newProjectionServiceFixture(ctx, tdb)
+	service := f.projectionService()
 	suffix := uuid.NewString()
 	teamRef := rez.ProviderResourceRef{
 		Provider:          "slack",
@@ -275,15 +280,8 @@ func (s *ProjectionServiceSuite) TestProjectsTeamMembershipIntoDomainAndGraph() 
 		},
 		Role: "member",
 	}
-	event := s.createNormalizedEvent(
-		ctx,
-		tdb,
-		projections.KindTeamMembership,
-		"membership:group-"+suffix+":user-"+suffix,
-		time.Now().UTC(),
-		attributes,
-	)
-	_, projectionErr := runProjection(ctx, service, event)
+	event := f.createNormalizedEvent(ctx, projections.KindTeamMembership, "membership:group-"+suffix+":user-"+suffix, time.Now().UTC(), attributes)
+	_, projectionErr := s.runProjection(ctx, service, event)
 	s.Require().NoError(projectionErr)
 
 	userQuery := tdb.Client(ctx).User.Query()
@@ -321,8 +319,9 @@ func (s *ProjectionServiceSuite) TestProjectsTeamMembershipIntoDomainAndGraph() 
 
 func (s *ProjectionServiceSuite) TestSkippedMembershipLeavesExistingMemberUnchanged() {
 	ctx, tdb := s.SetupTestDatabase()
-	service := s.projectionService(tdb)
-	ingester := db.NewProviderEventIngester(tdb, nil, service, s.ingestionService(tdb))
+	f := s.newProjectionServiceFixture(ctx, tdb)
+	service := f.projectionService()
+	ingester := db.NewProviderEventIngester(tdb, nil, service, f.ingestionService())
 	suffix := uuid.NewString()
 	membershipRef := "membership:" + suffix
 	attributes := projections.TeamMembershipEventAttributes{
@@ -339,7 +338,7 @@ func (s *ProjectionServiceSuite) TestSkippedMembershipLeavesExistingMemberUnchan
 		Role: "member",
 	}
 	at := time.Now().UTC()
-	first := s.createNormalizedEvent(ctx, tdb, projections.KindTeamMembership, membershipRef, at, attributes)
+	first := f.createNormalizedEvent(ctx, projections.KindTeamMembership, membershipRef, at, attributes)
 	s.Require().NoError(ingester.ProjectNormalizedEvent(ctx, first.ID, false))
 
 	// The same membership resource now names another user, which its alias cannot identify.
@@ -349,7 +348,7 @@ func (s *ProjectionServiceSuite) TestSkippedMembershipLeavesExistingMemberUnchan
 		Name:                "Blake",
 		Email:               "blake-" + suffix + "@example.com",
 	}
-	second := s.createNormalizedEvent(ctx, tdb, projections.KindTeamMembership, membershipRef, at.Add(time.Minute), other)
+	second := f.createNormalizedEvent(ctx, projections.KindTeamMembership, membershipRef, at.Add(time.Minute), other)
 	s.Require().NoError(ingester.ProjectNormalizedEvent(ctx, second.ID, false))
 
 	queryReceipt := tdb.Client(ctx).NormalizedEventProjection.Query().
@@ -392,7 +391,8 @@ func (p listingObservationProcessor) ProcessProviderEvent(_ context.Context, eve
 
 func (s *ProjectionServiceSuite) TestUnchangedListingRemainsFresh() {
 	ctx, tdb := s.SetupTestDatabase()
-	ingester := db.NewProviderEventIngester(tdb, map[string]rez.ProviderEventProcessor{"test": listingObservationProcessor{}}, s.projectionService(tdb), s.ingestionService(tdb))
+	f := s.newProjectionServiceFixture(ctx, tdb)
+	ingester := db.NewProviderEventIngester(tdb, map[string]rez.ProviderEventProcessor{"test": listingObservationProcessor{}}, f.projectionService(), f.ingestionService())
 	var queued []river.JobArgs
 	jobService := mocks.NewMockJobService(s.T())
 	jobService.EXPECT().InsertMany(mock.Anything, mock.Anything).
@@ -436,7 +436,8 @@ func (s *ProjectionServiceSuite) TestListingReobservations() {
 	} {
 		s.Run(scenario.name, func() {
 			ctx, tdb := s.SetupTestDatabase()
-			ingester := db.NewProviderEventIngester(tdb, map[string]rez.ProviderEventProcessor{"test": listingObservationProcessor{snapshot: scenario.snapshot}}, s.projectionService(tdb), s.ingestionService(tdb))
+			f := s.newProjectionServiceFixture(ctx, tdb)
+			ingester := db.NewProviderEventIngester(tdb, map[string]rez.ProviderEventProcessor{"test": listingObservationProcessor{snapshot: scenario.snapshot}}, f.projectionService(), f.ingestionService())
 			at := time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)
 			event := rez.ProviderEvent{Provider: "test", ProviderNamespace: "listing-tests", ProviderEventSource: "services", ProviderEventRef: "same-listing", ReceivedAt: at}
 			first, firstErr := ingester.ProcessProviderEvent(ctx, event)
@@ -485,15 +486,16 @@ func (s *ProjectionServiceSuite) TestListingReobservations() {
 
 func (s *ProjectionServiceSuite) TestListingRepeatRestoresWithdrawalButRedeliveryDoesNot() {
 	ctx, tdb := s.SetupTestDatabase()
-	ingester := db.NewProviderEventIngester(tdb, map[string]rez.ProviderEventProcessor{"test": listingObservationProcessor{}}, s.projectionService(tdb), s.ingestionService(tdb))
+	f := s.newProjectionServiceFixture(ctx, tdb)
+	ingester := db.NewProviderEventIngester(tdb, map[string]rez.ProviderEventProcessor{"test": listingObservationProcessor{}}, f.projectionService(), f.ingestionService())
 	at := time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)
 	event := rez.ProviderEvent{Provider: "test", ProviderNamespace: "listing-tests", ProviderEventSource: "services", ProviderEventRef: "same-listing", ReceivedAt: at}
 	result, processErr := ingester.ProcessProviderEvent(ctx, event)
 	s.Require().NoError(processErr)
 	s.Require().NoError(ingester.ProjectNormalizedEvent(ctx, result.NewEventIDs[0], false))
-	knowledge := s.ingestionService(tdb)
+	knowledge := f.ingestionService()
 	deleteAt := func(when time.Time) {
-		deletion := s.createNormalizedEvent(ctx, tdb, projections.KindSystemComponent, "deleted-checkout", when, projections.SystemComponentEventAttributes{Category: kne.CategoryContainer, Kind: "service", DisplayName: "checkout-api"})
+		deletion := f.createNormalizedEvent(ctx, projections.KindSystemComponent, "deleted-checkout", when, projections.SystemComponentEventAttributes{Category: kne.CategoryContainer, Kind: "service", DisplayName: "checkout-api"})
 		s.Require().NoError(knowledge.IngestEvidence(ctx, deletion, rez.KnowledgeEvidenceRef{Authority: schematypes.KnowledgeAuthorityDeclared, Kind: ke.KindDeleted,
 			Assertion: knowledgeAssertionSystemComponentExists, EffectiveAt: when,
 			Subject: rez.KnowledgeSubjectRef{Entity: &rez.KnowledgeEntityRef{Category: kne.CategoryContainer, Kind: "service",

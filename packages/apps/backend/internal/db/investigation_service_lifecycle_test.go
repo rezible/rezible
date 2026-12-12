@@ -24,12 +24,12 @@ import (
 	"github.com/stretchr/testify/mock"
 )
 
-func (s *InvestigationServiceSuite) userContext(tdb rez.Database, ctx context.Context) context.Context {
-	createUser := tdb.Client(ctx).User.Create().
+func (f *investigationServiceFixture) userContext(ctx context.Context) context.Context {
+	createUser := f.tdb.Client(ctx).User.Create().
 		SetEmail(uuid.NewString() + "@example.com").
 		SetName("Investigation user")
 	user, userErr := createUser.Save(ctx)
-	s.Require().NoError(userErr)
+	f.s.Require().NoError(userErr)
 
 	return execution.NewUserContext(ctx, &ent.UserAuthSession{
 		UserID:    user.ID,
@@ -62,58 +62,59 @@ func (s *InvestigationServiceSuite) expectInvokeJobs(jobService *mocks.MockJobSe
 		Times(times)
 }
 
-func (s *InvestigationServiceSuite) createLifecycleInvestigation(ctx context.Context, tdb rez.Database, jobService *mocks.MockJobService) (*InvestigationService, *ent.Investigation) {
-	analysis := s.createAnalysis(tdb, ctx)
-	s.expectFirstTurnJob(jobService, &rivertype.JobInsertResult{
+func (f *investigationServiceFixture) createLifecycleInvestigation(ctx context.Context, jobService *mocks.MockJobService) (*InvestigationService, *ent.Investigation) {
+	analysis := f.createAnalysis(ctx)
+	f.s.expectFirstTurnJob(jobService, &rivertype.JobInsertResult{
 		Job: &rivertype.JobRow{
 			ID: 1001,
 		},
 	}, nil)
-	service := s.newService(tdb, jobService)
+	service := f.newService(jobService)
 	investigationParams := rez.CreateInvestigationParams{
 		AnalysisID: analysis.ID,
 		Query:      "Why are payment retries increasing?",
 	}
 
 	investigation, createErr := service.CreateInvestigation(ctx, investigationParams)
-	s.Require().NoError(createErr)
+	f.s.Require().NoError(createErr)
 
 	return service, investigation
 }
 
-func (s *InvestigationServiceSuite) createTerminalTurn(ctx context.Context, tdb rez.Database, sessionID uuid.UUID, sequence int) *ent.AgentTurn {
-	return s.createTurn(ctx, tdb, sessionID, sequence, agentturn.StatusCompleted)
+func (f *investigationServiceFixture) createTerminalTurn(ctx context.Context, sessionID uuid.UUID, sequence int) *ent.AgentTurn {
+	return f.createTurn(ctx, sessionID, sequence, agentturn.StatusCompleted)
 }
 
 // createTurn seeds a turn of the session. The session's first turn is created with the session, so sequence 1 takes
 // that turn and sets its status.
-func (s *InvestigationServiceSuite) createTurn(ctx context.Context, tdb rez.Database, sessionID uuid.UUID, sequence int, status agentturn.Status) *ent.AgentTurn {
+func (f *investigationServiceFixture) createTurn(ctx context.Context, sessionID uuid.UUID, sequence int, status agentturn.Status) *ent.AgentTurn {
 	if sequence == 1 {
-		queryFirstTurn := tdb.Client(ctx).AgentTurn.Query().
+		queryFirstTurn := f.tdb.Client(ctx).AgentTurn.Query().
 			Where(agentturn.AgentSessionID(sessionID), agentturn.Sequence(1))
 		firstTurn, firstTurnErr := queryFirstTurn.Only(ctx)
-		s.Require().NoError(firstTurnErr)
+		f.s.Require().NoError(firstTurnErr)
 		updated, updateErr := firstTurn.Update().SetStatus(status).Save(ctx)
-		s.Require().NoError(updateErr)
+		f.s.Require().NoError(updateErr)
 		return updated
 	}
-	createAgentTurn := tdb.Client(ctx).AgentTurn.Create().
+	createAgentTurn := f.tdb.Client(ctx).AgentTurn.Create().
 		SetID(uuid.New()).
 		SetAgentSessionID(sessionID).
 		SetSequence(sequence).
 		SetRiverJobID(int64(1000 + sequence)).
 		SetStatus(status)
 	agentTurn, agentTurnErr := createAgentTurn.Save(ctx)
-	s.Require().NoError(agentTurnErr)
+	f.s.Require().NoError(agentTurnErr)
 
 	return agentTurn
 }
 
 func (s *InvestigationServiceSuite) TestInvestigationInputsAndEvidenceRevisionsDeduplicateByKeys() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInvestigationServiceFixture(ctx, tdb)
 	jobService := mocks.NewMockJobService(s.T())
-	service, investigation := s.createLifecycleInvestigation(ctx, tdb, jobService)
-	userCtx := s.userContext(tdb, ctx)
+	service, investigation := f.createLifecycleInvestigation(ctx, jobService)
+	userCtx := f.userContext(ctx)
 	s.expectReconcileJobs(jobService, investigation.ID, 3)
 
 	inputParams := rez.SubmitInvestigationUserInputParams{
@@ -174,10 +175,11 @@ func (s *InvestigationServiceSuite) TestInvestigationInputsAndEvidenceRevisionsD
 
 func (s *InvestigationServiceSuite) TestReconcileRetainsFailedTurnAssignmentsAndContinuesWaitingWork() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInvestigationServiceFixture(ctx, tdb)
 	jobService := mocks.NewMockJobService(s.T())
-	service, investigation := s.createLifecycleInvestigation(ctx, tdb, jobService)
-	userCtx := s.userContext(tdb, ctx)
-	initialTurn := s.createTurn(ctx, tdb, investigation.AgentSessionID, 1, agentturn.StatusRunning)
+	service, investigation := f.createLifecycleInvestigation(ctx, jobService)
+	userCtx := f.userContext(ctx)
+	initialTurn := f.createTurn(ctx, investigation.AgentSessionID, 1, agentturn.StatusRunning)
 	s.expectReconcileJobs(jobService, investigation.ID, 5)
 
 	submitOneParams := rez.SubmitInvestigationUserInputParams{
@@ -329,9 +331,10 @@ func (s *InvestigationServiceSuite) TestReconcileRetainsFailedTurnAssignmentsAnd
 
 func (s *InvestigationServiceSuite) TestReconcileLeavesWorkForFirstTurnAndRollsBackWhenTurnJobFails() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInvestigationServiceFixture(ctx, tdb)
 	jobService := mocks.NewMockJobService(s.T())
-	service, investigation := s.createLifecycleInvestigation(ctx, tdb, jobService)
-	userCtx := s.userContext(tdb, ctx)
+	service, investigation := f.createLifecycleInvestigation(ctx, jobService)
+	userCtx := f.userContext(ctx)
 	s.expectReconcileJobs(jobService, investigation.ID, 1)
 	inputParams := rez.SubmitInvestigationUserInputParams{
 		InvestigationID: investigation.ID,
@@ -356,7 +359,7 @@ func (s *InvestigationServiceSuite) TestReconcileLeavesWorkForFirstTurnAndRollsB
 
 	s.Nil(waitingInput.AgentTurnID)
 
-	s.createTerminalTurn(ctx, tdb, investigation.AgentSessionID, 1)
+	f.createTerminalTurn(ctx, investigation.AgentSessionID, 1)
 	queueFailure := errors.New("agent turn queue unavailable")
 	s.expectInvokeJobs(jobService, 1, queueFailure)
 	failedReconcileErr := service.ReconcileInvestigation(ctx, investigation.ID)
@@ -375,8 +378,9 @@ func (s *InvestigationServiceSuite) TestReconcileLeavesWorkForFirstTurnAndRollsB
 
 func (s *InvestigationServiceSuite) TestEvidenceAnalysisChangeAndRevisionShareCallerTransaction() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInvestigationServiceFixture(ctx, tdb)
 	jobService := mocks.NewMockJobService(s.T())
-	service, investigation := s.createLifecycleInvestigation(ctx, tdb, jobService)
+	service, investigation := f.createLifecycleInvestigation(ctx, jobService)
 	s.expectReconcileJobs(jobService, investigation.ID, 1)
 	analysisService, analysisServiceErr := NewSystemAnalysisService(tdb)
 	s.Require().NoError(analysisServiceErr)
@@ -419,10 +423,11 @@ func (s *InvestigationServiceSuite) TestEvidenceAnalysisChangeAndRevisionShareCa
 
 func (s *InvestigationServiceSuite) TestTerminalEventAndInputRaceCanDispatchDuplicateJobsOnlyOnce() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInvestigationServiceFixture(ctx, tdb)
 	jobService := mocks.NewMockJobService(s.T())
-	service, investigation := s.createLifecycleInvestigation(ctx, tdb, jobService)
-	userCtx := s.userContext(tdb, ctx)
-	initialTurn := s.createTerminalTurn(ctx, tdb, investigation.AgentSessionID, 1)
+	service, investigation := f.createLifecycleInvestigation(ctx, jobService)
+	userCtx := f.userContext(ctx)
+	initialTurn := f.createTerminalTurn(ctx, investigation.AgentSessionID, 1)
 	s.expectReconcileJobs(jobService, investigation.ID, 2)
 	s.expectInvokeJobs(jobService, 1, nil)
 	unrelatedEventErr := service.onAgentTurnUpdated(ctx, &rezai.AgentTurnUpdated{
@@ -492,52 +497,53 @@ func (s *InvestigationServiceSuite) TestTerminalEventAndInputRaceCanDispatchDupl
 	s.Equal(2, assignedTurn.Sequence)
 }
 
-func (s *InvestigationServiceSuite) recordEvidenceRevision(ctx context.Context, tdb rez.Database, service *InvestigationService, investigationID uuid.UUID, key string) *ent.InvestigationEvidenceRevision {
+func (f *investigationServiceFixture) recordEvidenceRevision(ctx context.Context, service *InvestigationService, investigationID uuid.UUID, key string) *ent.InvestigationEvidenceRevision {
 	revisionParams := rez.RecordInvestigationEvidenceRevisionParams{
 		InvestigationID: investigationID,
 		Explanation:     "Evidence changed: " + key + ".",
 		CallerKey:       key,
 	}
 	revision, recordErr := service.RecordInvestigationEvidenceRevision(ctx, revisionParams)
-	s.Require().NoError(recordErr)
+	f.s.Require().NoError(recordErr)
 
-	stored, storedErr := tdb.Client(ctx).InvestigationEvidenceRevision.Get(ctx, revision.ID)
-	s.Require().NoError(storedErr)
+	stored, storedErr := f.tdb.Client(ctx).InvestigationEvidenceRevision.Get(ctx, revision.ID)
+	f.s.Require().NoError(storedErr)
 
 	return stored
 }
 
-func (s *InvestigationServiceSuite) latestTurn(ctx context.Context, tdb rez.Database, sessionID uuid.UUID) *ent.AgentTurn {
-	queryLatestTurn := tdb.Client(ctx).AgentTurn.Query().
+func (f *investigationServiceFixture) latestTurn(ctx context.Context, sessionID uuid.UUID) *ent.AgentTurn {
+	queryLatestTurn := f.tdb.Client(ctx).AgentTurn.Query().
 		Where(agentturn.AgentSessionID(sessionID)).
 		Order(agentturn.BySequence(sql.OrderDesc()))
 	turn, turnErr := queryLatestTurn.First(ctx)
-	s.Require().NoError(turnErr)
+	f.s.Require().NoError(turnErr)
 
 	return turn
 }
 
-func (s *InvestigationServiceSuite) finishTurn(ctx context.Context, tdb rez.Database, turn *ent.AgentTurn, status agentturn.Status) {
-	finishTurn := tdb.Client(ctx).AgentTurn.UpdateOneID(turn.ID).
+func (f *investigationServiceFixture) finishTurn(ctx context.Context, turn *ent.AgentTurn, status agentturn.Status) {
+	finishTurn := f.tdb.Client(ctx).AgentTurn.UpdateOneID(turn.ID).
 		SetStatus(status)
-	s.Require().NoError(finishTurn.Exec(ctx))
+	f.s.Require().NoError(finishTurn.Exec(ctx))
 }
 
-func (s *InvestigationServiceSuite) countTurns(ctx context.Context, tdb rez.Database, sessionID uuid.UUID) int {
-	queryTurns := tdb.Client(ctx).AgentTurn.Query().
+func (f *investigationServiceFixture) countTurns(ctx context.Context, sessionID uuid.UUID) int {
+	queryTurns := f.tdb.Client(ctx).AgentTurn.Query().
 		Where(agentturn.AgentSessionID(sessionID))
 	turnCount, countErr := queryTurns.Count(ctx)
-	s.Require().NoError(countErr)
+	f.s.Require().NoError(countErr)
 
 	return turnCount
 }
 
 func (s *InvestigationServiceSuite) TestReconcileAssignsAllPendingEvidenceToOneTurn() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInvestigationServiceFixture(ctx, tdb)
 	jobService := mocks.NewMockJobService(s.T())
-	service, investigation := s.createLifecycleInvestigation(ctx, tdb, jobService)
-	userCtx := s.userContext(tdb, ctx)
-	runningTurn := s.createTurn(ctx, tdb, investigation.AgentSessionID, 1, agentturn.StatusRunning)
+	service, investigation := f.createLifecycleInvestigation(ctx, jobService)
+	userCtx := f.userContext(ctx)
+	runningTurn := f.createTurn(ctx, investigation.AgentSessionID, 1, agentturn.StatusRunning)
 	s.expectReconcileJobs(jobService, investigation.ID, 5)
 
 	firstQuestionParams := rez.SubmitInvestigationUserInputParams{
@@ -557,20 +563,20 @@ func (s *InvestigationServiceSuite) TestReconcileAssignsAllPendingEvidenceToOneT
 	s.Require().NoError(secondQuestionErr)
 
 	revisions := []*ent.InvestigationEvidenceRevision{
-		s.recordEvidenceRevision(ctx, tdb, service, investigation.ID, "evidence-one"),
-		s.recordEvidenceRevision(ctx, tdb, service, investigation.ID, "evidence-two"),
-		s.recordEvidenceRevision(ctx, tdb, service, investigation.ID, "evidence-three"),
+		f.recordEvidenceRevision(ctx, service, investigation.ID, "evidence-one"),
+		f.recordEvidenceRevision(ctx, service, investigation.ID, "evidence-two"),
+		f.recordEvidenceRevision(ctx, service, investigation.ID, "evidence-three"),
 	}
 
 	s.Require().NoError(service.ReconcileInvestigation(ctx, investigation.ID))
-	s.Equal(1, s.countTurns(ctx, tdb, investigation.AgentSessionID))
+	s.Equal(1, f.countTurns(ctx, investigation.AgentSessionID))
 
-	s.finishTurn(ctx, tdb, runningTurn, agentturn.StatusCompleted)
+	f.finishTurn(ctx, runningTurn, agentturn.StatusCompleted)
 	s.expectInvokeJobs(jobService, 1, nil)
 
 	s.Require().NoError(service.ReconcileInvestigation(ctx, investigation.ID))
 
-	nextTurn := s.latestTurn(ctx, tdb, investigation.AgentSessionID)
+	nextTurn := f.latestTurn(ctx, investigation.AgentSessionID)
 	s.Equal(2, nextTurn.Sequence)
 	for _, revision := range revisions {
 		assigned, assignedErr := tdb.Client(ctx).InvestigationEvidenceRevision.Get(ctx, revision.ID)
@@ -589,26 +595,27 @@ func (s *InvestigationServiceSuite) TestReconcileAssignsAllPendingEvidenceToOneT
 
 func (s *InvestigationServiceSuite) TestEvidenceTurnsStopAtLimit() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInvestigationServiceFixture(ctx, tdb)
 	jobService := mocks.NewMockJobService(s.T())
-	service, investigation := s.createLifecycleInvestigation(ctx, tdb, jobService)
-	userCtx := s.userContext(tdb, ctx)
+	service, investigation := f.createLifecycleInvestigation(ctx, jobService)
+	userCtx := f.userContext(ctx)
 	sessionID := investigation.AgentSessionID
-	s.createTerminalTurn(ctx, tdb, sessionID, 1)
+	f.createTerminalTurn(ctx, sessionID, 1)
 	s.expectReconcileJobs(jobService, investigation.ID, MaxEvidenceTurns+3)
 	s.expectInvokeJobs(jobService, MaxEvidenceTurns+2, nil)
 
 	for i := range MaxEvidenceTurns {
-		s.recordEvidenceRevision(ctx, tdb, service, investigation.ID, fmt.Sprintf("evidence-%d", i))
+		f.recordEvidenceRevision(ctx, service, investigation.ID, fmt.Sprintf("evidence-%d", i))
 		s.Require().NoError(service.ReconcileInvestigation(ctx, investigation.ID))
 
-		turn := s.latestTurn(ctx, tdb, sessionID)
+		turn := f.latestTurn(ctx, sessionID)
 		s.Equal(i+2, turn.Sequence)
-		s.finishTurn(ctx, tdb, turn, agentturn.StatusCompleted)
+		f.finishTurn(ctx, turn, agentturn.StatusCompleted)
 	}
 
-	s.recordEvidenceRevision(ctx, tdb, service, investigation.ID, "evidence-past-limit")
+	f.recordEvidenceRevision(ctx, service, investigation.ID, "evidence-past-limit")
 	s.Require().NoError(service.ReconcileInvestigation(ctx, investigation.ID))
-	s.Equal(MaxEvidenceTurns+1, s.countTurns(ctx, tdb, sessionID))
+	s.Equal(MaxEvidenceTurns+1, f.countTurns(ctx, sessionID))
 
 	paused, pausedErr := service.ReadInvestigationDetail(ctx, investigation.ID)
 	s.Require().NoError(pausedErr)
@@ -616,18 +623,18 @@ func (s *InvestigationServiceSuite) TestEvidenceTurnsStopAtLimit() {
 	s.True(paused.AutomaticUpdatesPaused)
 
 	s.Require().NoError(service.UpdateInvestigation(ctx, investigation.ID))
-	updateTurn := s.latestTurn(ctx, tdb, sessionID)
+	updateTurn := f.latestTurn(ctx, sessionID)
 	s.Equal(MaxEvidenceTurns+2, updateTurn.Sequence)
-	s.finishTurn(ctx, tdb, updateTurn, agentturn.StatusCompleted)
+	f.finishTurn(ctx, updateTurn, agentturn.StatusCompleted)
 
 	updated, updatedErr := service.ReadInvestigationDetail(ctx, investigation.ID)
 	s.Require().NoError(updatedErr)
 	s.Zero(updated.PendingEvidenceRevisions)
 	s.False(updated.AutomaticUpdatesPaused)
 
-	s.recordEvidenceRevision(ctx, tdb, service, investigation.ID, "evidence-after-update")
+	f.recordEvidenceRevision(ctx, service, investigation.ID, "evidence-after-update")
 	s.Require().NoError(service.ReconcileInvestigation(ctx, investigation.ID))
-	s.Equal(MaxEvidenceTurns+2, s.countTurns(ctx, tdb, sessionID))
+	s.Equal(MaxEvidenceTurns+2, f.countTurns(ctx, sessionID))
 
 	questionParams := rez.SubmitInvestigationUserInputParams{
 		InvestigationID: investigation.ID,
@@ -638,7 +645,7 @@ func (s *InvestigationServiceSuite) TestEvidenceTurnsStopAtLimit() {
 	s.Require().NoError(questionErr)
 	s.Require().NoError(service.ReconcileInvestigation(ctx, investigation.ID))
 
-	questionTurn := s.latestTurn(ctx, tdb, sessionID)
+	questionTurn := f.latestTurn(ctx, sessionID)
 	s.Equal(MaxEvidenceTurns+3, questionTurn.Sequence)
 
 	answered, answeredErr := service.ReadInvestigationDetail(ctx, investigation.ID)
@@ -648,15 +655,16 @@ func (s *InvestigationServiceSuite) TestEvidenceTurnsStopAtLimit() {
 
 func (s *InvestigationServiceSuite) TestEvidenceTurnLimitCountsEvidenceOnlyTurns() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInvestigationServiceFixture(ctx, tdb)
 	jobService := mocks.NewMockJobService(s.T())
-	service, investigation := s.createLifecycleInvestigation(ctx, tdb, jobService)
-	userCtx := s.userContext(tdb, ctx)
+	service, investigation := f.createLifecycleInvestigation(ctx, jobService)
+	userCtx := f.userContext(ctx)
 	sessionID := investigation.AgentSessionID
-	s.createTerminalTurn(ctx, tdb, sessionID, 1)
+	f.createTerminalTurn(ctx, sessionID, 1)
 	s.expectReconcileJobs(jobService, investigation.ID, MaxEvidenceTurns+4)
 	s.expectInvokeJobs(jobService, MaxEvidenceTurns+1, nil)
 
-	s.recordEvidenceRevision(ctx, tdb, service, investigation.ID, "evidence-with-question")
+	f.recordEvidenceRevision(ctx, service, investigation.ID, "evidence-with-question")
 	questionParams := rez.SubmitInvestigationUserInputParams{
 		InvestigationID: investigation.ID,
 		Text:            "Did the deploy cause this?",
@@ -665,32 +673,33 @@ func (s *InvestigationServiceSuite) TestEvidenceTurnLimitCountsEvidenceOnlyTurns
 	_, questionErr := service.SubmitInvestigationUserInput(userCtx, questionParams)
 	s.Require().NoError(questionErr)
 	s.Require().NoError(service.ReconcileInvestigation(ctx, investigation.ID))
-	questionTurn := s.latestTurn(ctx, tdb, sessionID)
+	questionTurn := f.latestTurn(ctx, sessionID)
 	s.Equal(2, questionTurn.Sequence)
-	s.finishTurn(ctx, tdb, questionTurn, agentturn.StatusCompleted)
+	f.finishTurn(ctx, questionTurn, agentturn.StatusCompleted)
 
 	// The first evidence-only turn takes two revisions and counts once. The question turn counts zero.
-	s.recordEvidenceRevision(ctx, tdb, service, investigation.ID, "evidence-extra")
+	f.recordEvidenceRevision(ctx, service, investigation.ID, "evidence-extra")
 	for i := range MaxEvidenceTurns {
-		s.recordEvidenceRevision(ctx, tdb, service, investigation.ID, fmt.Sprintf("evidence-%d", i))
+		f.recordEvidenceRevision(ctx, service, investigation.ID, fmt.Sprintf("evidence-%d", i))
 		s.Require().NoError(service.ReconcileInvestigation(ctx, investigation.ID))
 
-		turn := s.latestTurn(ctx, tdb, sessionID)
+		turn := f.latestTurn(ctx, sessionID)
 		s.Equal(i+3, turn.Sequence)
-		s.finishTurn(ctx, tdb, turn, agentturn.StatusCompleted)
+		f.finishTurn(ctx, turn, agentturn.StatusCompleted)
 	}
 
-	s.recordEvidenceRevision(ctx, tdb, service, investigation.ID, "evidence-past-limit")
+	f.recordEvidenceRevision(ctx, service, investigation.ID, "evidence-past-limit")
 	s.Require().NoError(service.ReconcileInvestigation(ctx, investigation.ID))
-	s.Equal(MaxEvidenceTurns+2, s.countTurns(ctx, tdb, sessionID))
+	s.Equal(MaxEvidenceTurns+2, f.countTurns(ctx, sessionID))
 }
 
 func (s *InvestigationServiceSuite) TestInvestigationEvidenceCurrency() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInvestigationServiceFixture(ctx, tdb)
 	jobService := mocks.NewMockJobService(s.T())
-	service, investigation := s.createLifecycleInvestigation(ctx, tdb, jobService)
+	service, investigation := f.createLifecycleInvestigation(ctx, jobService)
 	sessionID := investigation.AgentSessionID
-	s.createTerminalTurn(ctx, tdb, sessionID, 1)
+	f.createTerminalTurn(ctx, sessionID, 1)
 	s.expectReconcileJobs(jobService, investigation.ID, 3)
 	s.expectInvokeJobs(jobService, 3, nil)
 
@@ -704,7 +713,7 @@ func (s *InvestigationServiceSuite) TestInvestigationEvidenceCurrency() {
 	s.Zero(initial.PendingEvidenceRevisions)
 	s.WithinDuration(investigation.CreatedAt, initial.EvidenceCurrentAsOf, 0)
 
-	completedRevision := s.recordEvidenceRevision(ctx, tdb, service, investigation.ID, "evidence-completed")
+	completedRevision := f.recordEvidenceRevision(ctx, service, investigation.ID, "evidence-completed")
 	recorded := readDetail()
 	s.Equal(1, recorded.PendingEvidenceRevisions)
 	s.False(recorded.AutomaticUpdatesPaused)
@@ -715,23 +724,23 @@ func (s *InvestigationServiceSuite) TestInvestigationEvidenceCurrency() {
 	s.Zero(running.PendingEvidenceRevisions)
 	s.WithinDuration(investigation.CreatedAt, running.EvidenceCurrentAsOf, 0)
 
-	s.finishTurn(ctx, tdb, s.latestTurn(ctx, tdb, sessionID), agentturn.StatusCompleted)
+	f.finishTurn(ctx, f.latestTurn(ctx, sessionID), agentturn.StatusCompleted)
 	completed := readDetail()
 	s.WithinDuration(completedRevision.CreatedAt, completed.EvidenceCurrentAsOf, 0)
 
-	s.recordEvidenceRevision(ctx, tdb, service, investigation.ID, "evidence-failed")
+	f.recordEvidenceRevision(ctx, service, investigation.ID, "evidence-failed")
 	s.Require().NoError(service.ReconcileInvestigation(ctx, investigation.ID))
-	s.finishTurn(ctx, tdb, s.latestTurn(ctx, tdb, sessionID), agentturn.StatusFailed)
+	f.finishTurn(ctx, f.latestTurn(ctx, sessionID), agentturn.StatusFailed)
 	failed := readDetail()
 	s.Zero(failed.PendingEvidenceRevisions)
 	s.WithinDuration(completedRevision.CreatedAt, failed.EvidenceCurrentAsOf, 0)
 
-	newerRevision := s.recordEvidenceRevision(ctx, tdb, service, investigation.ID, "evidence-after-failure")
+	newerRevision := f.recordEvidenceRevision(ctx, service, investigation.ID, "evidence-after-failure")
 	afterFailure := readDetail()
 	s.Equal(1, afterFailure.PendingEvidenceRevisions)
 
 	s.Require().NoError(service.ReconcileInvestigation(ctx, investigation.ID))
-	s.finishTurn(ctx, tdb, s.latestTurn(ctx, tdb, sessionID), agentturn.StatusCompleted)
+	f.finishTurn(ctx, f.latestTurn(ctx, sessionID), agentturn.StatusCompleted)
 	caughtUp := readDetail()
 	s.Zero(caughtUp.PendingEvidenceRevisions)
 	s.WithinDuration(newerRevision.CreatedAt, caughtUp.EvidenceCurrentAsOf, 0)
@@ -740,13 +749,13 @@ func (s *InvestigationServiceSuite) TestInvestigationEvidenceCurrency() {
 func (s *InvestigationServiceSuite) TestInvestigationThatCannotContinueRefusesNewWork() {
 	cases := []struct {
 		name    string
-		prevent func(ctx context.Context, tdb rez.Database, sessionID uuid.UUID)
+		prevent func(ctx context.Context, f *investigationServiceFixture, sessionID uuid.UUID)
 		refused error
 	}{
 		{
 			name: "its transcript is pruned",
-			prevent: func(ctx context.Context, tdb rez.Database, sessionID uuid.UUID) {
-				prune := tdb.Client(ctx).AgentSession.UpdateOneID(sessionID).
+			prevent: func(ctx context.Context, f *investigationServiceFixture, sessionID uuid.UUID) {
+				prune := f.tdb.Client(ctx).AgentSession.UpdateOneID(sessionID).
 					ClearInput().
 					SetTranscriptPrunedAt(time.Now())
 				s.Require().NoError(prune.Exec(ctx))
@@ -755,8 +764,8 @@ func (s *InvestigationServiceSuite) TestInvestigationThatCannotContinueRefusesNe
 		},
 		{
 			name: "the budget is used",
-			prevent: func(ctx context.Context, tdb rez.Database, _ uuid.UUID) {
-				recordTurnUsage(ctx, s.Require(), tdb, time.Now(), agentTokenBudget, 0, 0)
+			prevent: func(ctx context.Context, f *investigationServiceFixture, _ uuid.UUID) {
+				f.s.recordTurnUsage(ctx, f.tdb, time.Now(), agentTokenBudget, 0, 0)
 			},
 			refused: errs.ErrAgentTokenBudgetUsed,
 		},
@@ -764,23 +773,24 @@ func (s *InvestigationServiceSuite) TestInvestigationThatCannotContinueRefusesNe
 	for _, tc := range cases {
 		s.Run(tc.name, func() {
 			ctx, tdb := s.SetupTestDatabase()
+			f := s.newInvestigationServiceFixture(ctx, tdb)
 			jobService := mocks.NewMockJobService(s.T())
-			service, investigation := s.createLifecycleInvestigation(ctx, tdb, jobService)
-			userCtx := s.userContext(tdb, ctx)
+			service, investigation := f.createLifecycleInvestigation(ctx, jobService)
+			userCtx := f.userContext(ctx)
 			sessionID := investigation.AgentSessionID
-			s.createTerminalTurn(ctx, tdb, sessionID, 1)
-			tc.prevent(ctx, tdb, sessionID)
+			f.createTerminalTurn(ctx, sessionID, 1)
+			tc.prevent(ctx, f, sessionID)
 			detail, detailErr := service.ReadInvestigationDetail(ctx, investigation.ID)
 			s.Require().NoError(detailErr, "the investigation still reads")
 			s.Equal(errors.Is(tc.refused, errs.ErrAgentSessionPruned), detail.TranscriptPrunedAt != nil)
 			s.expectReconcileJobs(jobService, investigation.ID, 1)
-			revision := s.recordEvidenceRevision(ctx, tdb, service, investigation.ID, "deploy")
+			revision := f.recordEvidenceRevision(ctx, service, investigation.ID, "deploy")
 
 			s.Require().NoError(service.ReconcileInvestigation(ctx, investigation.ID), "automatic work returns quietly")
 			pending, pendingErr := tdb.Client(ctx).InvestigationEvidenceRevision.Get(ctx, revision.ID)
 			s.Require().NoError(pendingErr)
 			s.Nil(pending.AgentTurnID, "the revision waits")
-			s.Equal(1, s.countTurns(ctx, tdb, sessionID))
+			s.Equal(1, f.countTurns(ctx, sessionID))
 
 			s.ErrorIs(service.UpdateInvestigation(userCtx, investigation.ID), tc.refused)
 

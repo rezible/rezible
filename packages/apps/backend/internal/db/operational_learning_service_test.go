@@ -24,20 +24,20 @@ import (
 )
 
 type OperationalLearningServiceSuite struct {
-	test.Suite
+	dbTestSuite
 }
 
 func TestOperationalLearningServiceSuite(t *testing.T) {
-	suite.Run(t, &OperationalLearningServiceSuite{Suite: test.NewSuite()})
+	suite.Run(t, &OperationalLearningServiceSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}})
 }
 
-// learningFixture is a tenant with a small graph: checkout depends on the orders database.
-type learningFixture struct {
-	ctx       context.Context
+// operationalLearningServiceFixture is a tenant with a small graph: checkout depends on the orders database.
+type operationalLearningServiceFixture struct {
+	s         *OperationalLearningServiceSuite
 	tdb       rez.Database
 	clock     *test.Clock
 	service   *OperationalLearningService
-	graph     *testGraph
+	graph     *knowledgeGraphFixture
 	checkout  uuid.UUID
 	orders    uuid.UUID
 	billing   uuid.UUID
@@ -45,10 +45,9 @@ type learningFixture struct {
 	ordersRef rez.KnowledgeEntityRef
 }
 
-func (s *OperationalLearningServiceSuite) newFixture() *learningFixture {
-	ctx, tdb := s.SetupTestDatabase()
+func (s *OperationalLearningServiceSuite) newOperationalLearningServiceFixture(ctx context.Context, tdb rez.Database) *operationalLearningServiceFixture {
 	clock := test.NewClock(time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC))
-	graph := newTestGraph(s.Require(), tdb)
+	graph := s.newKnowledgeGraphFixture(ctx, tdb)
 	checkout := graph.entity(kne.CategoryContainer, "service", "kubernetes", "checkout-api")
 	orders := graph.entity(kne.CategoryContainer, "database", "kubernetes", "orders-db")
 	billing := graph.entity(kne.CategoryContainer, "service", "kubernetes", "billing-api")
@@ -58,8 +57,8 @@ func (s *OperationalLearningServiceSuite) newFixture() *learningFixture {
 		graph.observeEntity(orders, "orders-db"),
 		graph.observeEntity(billing, "billing-api"),
 		graph.observeRelationship(dependsOn))
-	return &learningFixture{
-		ctx:       ctx,
+	return &operationalLearningServiceFixture{
+		s:         s,
 		tdb:       tdb,
 		clock:     clock,
 		service:   NewOperationalLearningService(tdb, clock, &KnowledgeGraphQueryService{db: tdb}),
@@ -73,9 +72,9 @@ func (s *OperationalLearningServiceSuite) newFixture() *learningFixture {
 }
 
 // recalledIDs recalls operational memory and returns the IDs of the recalled learnings, in order.
-func (s *OperationalLearningServiceSuite) recalledIDs(f *learningFixture, params rez.RecallOperationalMemoryParams) []uuid.UUID {
-	recalled, recallErr := f.service.RecallOperationalMemory(f.ctx, params)
-	s.Require().NoError(recallErr)
+func (f *operationalLearningServiceFixture) recalledIDs(ctx context.Context, params rez.RecallOperationalMemoryParams) []uuid.UUID {
+	recalled, recallErr := f.service.RecallOperationalMemory(ctx, params)
+	f.s.Require().NoError(recallErr)
 	ids := make([]uuid.UUID, len(recalled.Learnings))
 	for index, item := range recalled.Learnings {
 		ids[index] = item.Learning.ID
@@ -83,20 +82,20 @@ func (s *OperationalLearningServiceSuite) recalledIDs(f *learningFixture, params
 	return ids
 }
 
-func (s *OperationalLearningServiceSuite) memberContext(f *learningFixture, name string) (context.Context, uuid.UUID) {
-	createUser := f.tdb.Client(f.ctx).User.Create().
+func (f *operationalLearningServiceFixture) memberContext(ctx context.Context, name string) (context.Context, uuid.UUID) {
+	createUser := f.tdb.Client(ctx).User.Create().
 		SetEmail(uuid.NewString() + "@example.com").
 		SetName(name)
-	user, userErr := createUser.Save(f.ctx)
-	s.Require().NoError(userErr)
+	user, userErr := createUser.Save(ctx)
+	f.s.Require().NoError(userErr)
 	session := &ent.UserAuthSession{UserID: user.ID, TenantID: user.TenantID, ExpiresAt: time.Now().Add(time.Hour)}
-	return execution.NewUserContext(f.ctx, session), user.ID
+	return execution.NewUserContext(ctx, session), user.ID
 }
 
 // observationEvent records a normalized event a learning's evidence can name.
-func (s *OperationalLearningServiceSuite) observationEvent(f *learningFixture) uuid.UUID {
+func (f *operationalLearningServiceFixture) observationEvent(ctx context.Context) uuid.UUID {
 	at := f.clock.Now()
-	createEvent := f.tdb.Client(f.ctx).NormalizedEvent.Create().
+	createEvent := f.tdb.Client(ctx).NormalizedEvent.Create().
 		SetProvider("test").
 		SetProviderNamespace("tests").
 		SetProviderResourceRef(uuid.NewString()).
@@ -107,13 +106,13 @@ func (s *OperationalLearningServiceSuite) observationEvent(f *learningFixture) u
 		SetLastOccurredAt(at).
 		SetReceivedAt(at).
 		SetAttributes([]byte(`{}`))
-	event, eventErr := createEvent.Save(f.ctx)
-	s.Require().NoError(eventErr)
+	event, eventErr := createEvent.Save(ctx)
+	f.s.Require().NoError(eventErr)
 	return event.ID
 }
 
-func (s *OperationalLearningServiceSuite) inferredLearning(f *learningFixture, body string, content rez.OperationalLearningContent) *ent.OperationalLearning {
-	eventID := s.observationEvent(f)
+func (f *operationalLearningServiceFixture) inferredLearning(ctx context.Context, body string, content rez.OperationalLearningContent) *ent.OperationalLearning {
+	eventID := f.observationEvent(ctx)
 	content.Body = body
 	if content.Kind == "" {
 		content.Kind = ol.KindFailurePattern
@@ -123,8 +122,8 @@ func (s *OperationalLearningServiceSuite) inferredLearning(f *learningFixture, b
 		Origin:                     ol.OriginInferred,
 		Evidence:                   []rez.OperationalLearningEvidenceRef{{ObservationKey: "event:" + eventID.String(), NormalizedEventID: &eventID}},
 	}
-	learning, createErr := f.service.CreateOperationalLearning(f.ctx, params)
-	s.Require().NoError(createErr)
+	learning, createErr := f.service.CreateOperationalLearning(ctx, params)
+	f.s.Require().NoError(createErr)
 	return learning
 }
 
@@ -133,7 +132,8 @@ func (s *OperationalLearningServiceSuite) entitySubject(id uuid.UUID) []rez.Oper
 }
 
 func (s *OperationalLearningServiceSuite) TestCreateNeedsEvidenceOrAnAuthor() {
-	f := s.newFixture()
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newOperationalLearningServiceFixture(ctx, tdb)
 	content := rez.OperationalLearningContent{
 		Kind:     ol.KindCaveat,
 		Body:     "Checkout retries orders writes three times before failing.",
@@ -141,34 +141,34 @@ func (s *OperationalLearningServiceSuite) TestCreateNeedsEvidenceOrAnAuthor() {
 	}
 
 	noEvidence := rez.CreateOperationalLearningParams{OperationalLearningContent: content, Origin: ol.OriginInferred}
-	_, noEvidenceErr := f.service.CreateOperationalLearning(f.ctx, noEvidence)
+	_, noEvidenceErr := f.service.CreateOperationalLearning(ctx, noEvidence)
 	s.ErrorIs(noEvidenceErr, errs.ErrInvalidInput, "an inferred learning needs evidence")
 
-	eventID := s.observationEvent(f)
+	eventID := f.observationEvent(ctx)
 	repeated := rez.OperationalLearningEvidenceRef{ObservationKey: "event:" + eventID.String(), NormalizedEventID: &eventID}
 	withEvidence := rez.CreateOperationalLearningParams{
 		OperationalLearningContent: content,
 		Origin:                     ol.OriginInferred,
 		Evidence:                   []rez.OperationalLearningEvidenceRef{repeated, repeated},
 	}
-	inferred, inferredErr := f.service.CreateOperationalLearning(f.ctx, withEvidence)
+	inferred, inferredErr := f.service.CreateOperationalLearning(ctx, withEvidence)
 	s.Require().NoError(inferredErr)
 	s.Equal(ol.OriginInferred, inferred.Origin)
 	s.Nil(inferred.ConfirmedAt, "an automatic learning starts unconfirmed")
 	s.Nil(inferred.AuthorUserID)
 	s.Len(inferred.Edges.Evidence, 1, "an observation counts once")
 	s.Equal(1, inferred.CorroborationCount)
-	queryEvent := f.tdb.Client(f.ctx).NormalizedEvent.Query().
+	queryEvent := f.tdb.Client(ctx).NormalizedEvent.Query().
 		Where(ne.Kind("knowledge_learning"), ne.ProviderResourceRef(inferred.ID.String()))
-	eventCount, eventErr := queryEvent.Count(f.ctx)
+	eventCount, eventErr := queryEvent.Count(ctx)
 	s.Require().NoError(eventErr)
 	s.Equal(1, eventCount, "creating a learning records its event")
 
 	humanParams := rez.CreateOperationalLearningParams{OperationalLearningContent: content, Origin: ol.OriginHuman}
-	_, tenantErr := f.service.CreateOperationalLearning(f.ctx, humanParams)
+	_, tenantErr := f.service.CreateOperationalLearning(ctx, humanParams)
 	s.ErrorIs(tenantErr, errs.ErrForbidden, "only a person writes a human learning")
 
-	memberCtx, memberID := s.memberContext(f, "Member")
+	memberCtx, memberID := f.memberContext(ctx, "Member")
 	human, humanErr := f.service.CreateOperationalLearning(memberCtx, humanParams)
 	s.Require().NoError(humanErr)
 	s.Equal(memberID, *human.AuthorUserID)
@@ -182,10 +182,11 @@ func (s *OperationalLearningServiceSuite) TestCreateNeedsEvidenceOrAnAuthor() {
 }
 
 func (s *OperationalLearningServiceSuite) TestConfirmSupersedeAndRetire() {
-	f := s.newFixture()
-	learning := s.inferredLearning(f, "Orders writes time out when the connection pool is exhausted.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.orders)})
-	firstCtx, firstID := s.memberContext(f, "First")
-	secondCtx, secondID := s.memberContext(f, "Second")
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newOperationalLearningServiceFixture(ctx, tdb)
+	learning := f.inferredLearning(ctx, "Orders writes time out when the connection pool is exhausted.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.orders)})
+	firstCtx, firstID := f.memberContext(ctx, "First")
+	secondCtx, secondID := f.memberContext(ctx, "Second")
 
 	confirmed, confirmErr := f.service.ConfirmOperationalLearning(firstCtx, learning.ID)
 	s.Require().NoError(confirmErr)
@@ -197,10 +198,10 @@ func (s *OperationalLearningServiceSuite) TestConfirmSupersedeAndRetire() {
 	// confirmation.
 	f.clock.Advance(time.Hour)
 	disputeAt := f.clock.Now()
-	markDisputed := f.tdb.Client(f.ctx).OperationalLearning.UpdateOneID(learning.ID).
+	markDisputed := f.tdb.Client(ctx).OperationalLearning.UpdateOneID(learning.ID).
 		SetDisputedAt(disputeAt)
-	s.Require().NoError(markDisputed.Exec(f.ctx))
-	disputed, getErr := f.service.GetOperationalLearning(f.ctx, learning.ID)
+	s.Require().NoError(markDisputed.Exec(ctx))
+	disputed, getErr := f.service.GetOperationalLearning(ctx, learning.ID)
 	s.Require().NoError(getErr)
 	s.Equal(firstConfirmedAt, *disputed.ConfirmedAt, "a dispute keeps the confirmation")
 	s.Equal(firstID, *disputed.ConfirmedByUserID)
@@ -212,7 +213,7 @@ func (s *OperationalLearningServiceSuite) TestConfirmSupersedeAndRetire() {
 	s.Equal(secondID, *reconfirmed.ConfirmedByUserID)
 	s.True(reconfirmed.ConfirmedAt.After(firstConfirmedAt))
 
-	_, agentErr := f.service.ConfirmOperationalLearning(f.ctx, learning.ID)
+	_, agentErr := f.service.ConfirmOperationalLearning(ctx, learning.ID)
 	s.ErrorIs(agentErr, errs.ErrForbidden, "only a person confirms")
 
 	edit := rez.SupersedeOperationalLearningParams{
@@ -223,12 +224,12 @@ func (s *OperationalLearningServiceSuite) TestConfirmSupersedeAndRetire() {
 			Subjects: s.entitySubject(f.orders),
 		},
 	}
-	s.Require().NoError(markDisputed.Exec(f.ctx))
+	s.Require().NoError(markDisputed.Exec(ctx))
 	replacement, supersedeErr := f.service.SupersedeOperationalLearning(firstCtx, edit)
 	s.Require().NoError(supersedeErr)
 	s.Equal(ol.OriginHuman, replacement.Origin)
 	s.Equal(firstID, *replacement.ConfirmedByUserID, "the editor endorses their own text, not the earlier confirmation")
-	old, oldErr := f.service.GetOperationalLearning(f.ctx, learning.ID)
+	old, oldErr := f.service.GetOperationalLearning(ctx, learning.ID)
 	s.Require().NoError(oldErr)
 	s.Equal(ol.StatusSuperseded, old.Status)
 	s.Equal(replacement.ID, *old.SupersededByID)
@@ -242,9 +243,9 @@ func (s *OperationalLearningServiceSuite) TestConfirmSupersedeAndRetire() {
 	_, supersedeOldErr := f.service.SupersedeOperationalLearning(secondCtx, edit)
 	s.ErrorIs(supersedeOldErr, errs.ErrConflict, "a learning is superseded once")
 
-	disputeReplacement := f.tdb.Client(f.ctx).OperationalLearning.UpdateOneID(replacement.ID).
+	disputeReplacement := f.tdb.Client(ctx).OperationalLearning.UpdateOneID(replacement.ID).
 		SetDisputedAt(f.clock.Now())
-	s.Require().NoError(disputeReplacement.Exec(f.ctx))
+	s.Require().NoError(disputeReplacement.Exec(ctx))
 	retired, retireErr := f.service.RetireOperationalLearning(secondCtx, rez.RetireOperationalLearningParams{ID: replacement.ID, Reason: "The pool was replaced."})
 	s.Require().NoError(retireErr)
 	s.Nil(retired.DisputedAt, "retiring ends the dispute")
@@ -256,50 +257,51 @@ func (s *OperationalLearningServiceSuite) TestConfirmSupersedeAndRetire() {
 }
 
 func (s *OperationalLearningServiceSuite) TestRecallMatchesTheScope() {
-	f := s.newFixture()
-	production := s.ProductionEnvironmentID(f.ctx, f.tdb)
-	createStaging := f.tdb.Client(f.ctx).Environment.Create().
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newOperationalLearningServiceFixture(ctx, tdb)
+	production := s.ProductionEnvironmentID(ctx, f.tdb)
+	createStaging := f.tdb.Client(ctx).Environment.Create().
 		SetDisplayName("Staging").
 		SetIsProduction(false).
 		SetWatchMode(environment.WatchModePassive)
-	staging, stagingErr := createStaging.Save(f.ctx)
+	staging, stagingErr := createStaging.Save(ctx)
 	s.Require().NoError(stagingErr)
 
-	createPlaybook := f.tdb.Client(f.ctx).Playbook.Create().
+	createPlaybook := f.tdb.Client(ctx).Playbook.Create().
 		SetTitle("Drain the orders pool").
 		SetContent([]byte("{}"))
-	runbook, playbookErr := createPlaybook.Save(f.ctx)
+	runbook, playbookErr := createPlaybook.Save(ctx)
 	s.Require().NoError(playbookErr)
 	hazards, hazardsErr := NewSystemHazardService(f.tdb, f.graph.ingestion)
 	s.Require().NoError(hazardsErr)
-	hazard, hazardErr := hazards.CreateSystemHazard(f.ctx, rez.CreateSystemHazardParams{Title: "Orders pool exhaustion"})
+	hazard, hazardErr := hazards.CreateSystemHazard(ctx, rez.CreateSystemHazardParams{Title: "Orders pool exhaustion"})
 	s.Require().NoError(hazardErr)
 
-	onCheckout := s.inferredLearning(f, "Checkout sheds load when its queue passes 500 requests.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.checkout)})
-	onOrders := s.inferredLearning(f, "Drain the orders pool before failing over the database.", rez.OperationalLearningContent{
+	onCheckout := f.inferredLearning(ctx, "Checkout sheds load when its queue passes 500 requests.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.checkout)})
+	onOrders := f.inferredLearning(ctx, "Drain the orders pool before failing over the database.", rez.OperationalLearningContent{
 		Kind:       ol.KindProcedure,
 		PlaybookID: &runbook.ID,
 		Subjects:   []rez.OperationalLearningSubjectRef{{EntityID: &f.orders}, {EntityID: hazard.KnowledgeEntityID}},
 	})
-	onDependency := s.inferredLearning(f, "Checkout's orders calls have a two second budget.", rez.OperationalLearningContent{
+	onDependency := f.inferredLearning(ctx, "Checkout's orders calls have a two second budget.", rez.OperationalLearningContent{
 		Subjects: []rez.OperationalLearningSubjectRef{{RelationshipID: &f.dependsOn}},
 	})
-	inStaging := s.inferredLearning(f, "Staging checkout has no orders replica.", rez.OperationalLearningContent{
+	inStaging := f.inferredLearning(ctx, "Staging checkout has no orders replica.", rez.OperationalLearningContent{
 		EnvironmentID: &staging.ID,
 		Subjects:      s.entitySubject(f.checkout),
 	})
-	inProduction := s.inferredLearning(f, "Production checkout pages the payments team.", rez.OperationalLearningContent{
+	inProduction := f.inferredLearning(ctx, "Production checkout pages the payments team.", rez.OperationalLearningContent{
 		EnvironmentID: &production,
 		Subjects:      s.entitySubject(f.checkout),
 	})
-	onBilling := s.inferredLearning(f, "Billing invoices are generated hourly.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.billing)})
-	retired := s.inferredLearning(f, "Checkout used to read from the legacy cache.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.checkout)})
-	memberCtx, _ := s.memberContext(f, "Member")
+	onBilling := f.inferredLearning(ctx, "Billing invoices are generated hourly.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.billing)})
+	retired := f.inferredLearning(ctx, "Checkout used to read from the legacy cache.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.checkout)})
+	memberCtx, _ := f.memberContext(ctx, "Member")
 	_, retireErr := f.service.RetireOperationalLearning(memberCtx, rez.RetireOperationalLearningParams{ID: retired.ID})
 	s.Require().NoError(retireErr)
 
 	recall := func(params rez.RecallOperationalMemoryParams) []uuid.UUID {
-		return s.recalledIDs(f, params)
+		return f.recalledIDs(ctx, params)
 	}
 
 	s.ElementsMatch([]uuid.UUID{onCheckout.ID, inStaging.ID, inProduction.ID},
@@ -320,7 +322,7 @@ func (s *OperationalLearningServiceSuite) TestRecallMatchesTheScope() {
 	s.Equal([]uuid.UUID{onCheckout.ID}, recall(rez.RecallOperationalMemoryParams{EntityIDs: []uuid.UUID{f.checkout}, Query: "shedding load"}),
 		"a query narrows a scope")
 
-	withLinks, linksErr := f.service.RecallOperationalMemory(f.ctx, rez.RecallOperationalMemoryParams{EntityIDs: []uuid.UUID{f.orders}})
+	withLinks, linksErr := f.service.RecallOperationalMemory(ctx, rez.RecallOperationalMemoryParams{EntityIDs: []uuid.UUID{f.orders}})
 	s.Require().NoError(linksErr)
 	s.Require().Len(withLinks.Learnings, 1)
 	linked := withLinks.Learnings[0]
@@ -330,59 +332,61 @@ func (s *OperationalLearningServiceSuite) TestRecallMatchesTheScope() {
 	s.Equal(hazard.ID, linked.Hazards[0].ID)
 	s.Len(linked.Learning.Edges.Evidence, 1, "recall returns the learning's evidence")
 
-	_, emptyErr := f.service.RecallOperationalMemory(f.ctx, rez.RecallOperationalMemoryParams{})
+	_, emptyErr := f.service.RecallOperationalMemory(ctx, rez.RecallOperationalMemoryParams{})
 	s.ErrorIs(emptyErr, errs.ErrInvalidInput)
 }
 
 func (s *OperationalLearningServiceSuite) TestRecallFollowsMergeRedirects() {
-	f := s.newFixture()
-	onCheckout := s.inferredLearning(f, "Checkout sheds load when its queue passes 500 requests.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.checkout)})
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newOperationalLearningServiceFixture(ctx, tdb)
+	onCheckout := f.inferredLearning(ctx, "Checkout sheds load when its queue passes 500 requests.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.checkout)})
 
 	// A caller holding an ID from before a merge names the entity merged away into checkout.
 	legacyCheckout := f.graph.entity(kne.CategoryContainer, "service", "kubernetes", "checkout-legacy")
-	f.graph.record(f.ctx, f.clock.Now(), f.graph.observeEntity(legacyCheckout, "checkout-legacy"))
-	legacyCheckoutID := f.graph.entityID(f.ctx, legacyCheckout)
-	client := f.tdb.Client(f.ctx)
-	s.Require().NoError(client.KnowledgeEntity.UpdateOneID(legacyCheckoutID).SetMergedIntoID(f.checkout).Exec(f.ctx))
+	f.graph.record(ctx, f.clock.Now(), f.graph.observeEntity(legacyCheckout, "checkout-legacy"))
+	legacyCheckoutID := f.graph.entityID(ctx, legacyCheckout)
+	client := f.tdb.Client(ctx)
+	s.Require().NoError(client.KnowledgeEntity.UpdateOneID(legacyCheckoutID).SetMergedIntoID(f.checkout).Exec(ctx))
 
 	params := rez.RecallOperationalMemoryParams{EntityIDs: []uuid.UUID{legacyCheckoutID}}
-	s.ElementsMatch([]uuid.UUID{onCheckout.ID}, s.recalledIDs(f, params))
+	s.ElementsMatch([]uuid.UUID{onCheckout.ID}, f.recalledIDs(ctx, params))
 
-	missing, missingErr := f.service.RecallOperationalMemory(f.ctx, rez.RecallOperationalMemoryParams{EntityIDs: []uuid.UUID{uuid.New()}})
+	missing, missingErr := f.service.RecallOperationalMemory(ctx, rez.RecallOperationalMemoryParams{EntityIDs: []uuid.UUID{uuid.New()}})
 	s.Require().NoError(missingErr, "an entity the tenant cannot read recalls nothing")
 	s.Empty(missing.Learnings)
 }
 
 func (s *OperationalLearningServiceSuite) TestRecallHidesLearningsWhileTheirSubjectIsWithdrawn() {
-	f := s.newFixture()
-	onOrders := s.inferredLearning(f, "Orders failovers take five minutes.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.orders)})
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newOperationalLearningServiceFixture(ctx, tdb)
+	onOrders := f.inferredLearning(ctx, "Orders failovers take five minutes.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.orders)})
 	recallOrders := func() []uuid.UUID {
-		return s.recalledIDs(f, rez.RecallOperationalMemoryParams{Query: "failovers"})
+		return f.recalledIDs(ctx, rez.RecallOperationalMemoryParams{Query: "failovers"})
 	}
 	s.Equal([]uuid.UUID{onOrders.ID}, recallOrders())
 
 	withdrawOrders := f.graph.observeEntity(f.ordersRef, "orders-db")
 	withdrawOrders.Kind = ke.KindDeleted
-	f.graph.record(f.ctx, f.clock.Now(), withdrawOrders)
+	f.graph.record(ctx, f.clock.Now(), withdrawOrders)
 	s.Empty(recallOrders(), "a withdrawn subject hides its learnings")
 
 	f.clock.Advance(time.Hour)
-	f.graph.record(f.ctx, f.clock.Now(), f.graph.observeEntity(f.ordersRef, "orders-db"))
+	f.graph.record(ctx, f.clock.Now(), f.graph.observeEntity(f.ordersRef, "orders-db"))
 	s.Equal([]uuid.UUID{onOrders.ID}, recallOrders(), "a restored subject's learnings return")
 }
 
 // contradict records a contradiction of the learning as an extraction run does: it disputes an undisputed
 // learning, then asks for its review.
-func (s *OperationalLearningServiceSuite) contradict(f *learningFixture, learning *ent.OperationalLearning, proposedBody string) {
-	client := f.tdb.Client(f.ctx)
+func (f *operationalLearningServiceFixture) contradict(ctx context.Context, learning *ent.OperationalLearning, proposedBody string) {
+	client := f.tdb.Client(ctx)
 	now := f.clock.Now()
 	createRun := client.LearningExtractionRun.Create().
 		SetSourceKind(ler.SourceKindSituation).
 		SetSourceID(uuid.New()).
 		SetEvidenceWatermark(now).
 		SetObservationKey("situation:" + uuid.NewString())
-	run, runErr := createRun.Save(f.ctx)
-	s.Require().NoError(runErr)
+	run, runErr := createRun.Save(ctx)
+	f.s.Require().NoError(runErr)
 	createContradiction := client.LearningContradiction.Create().
 		SetOperationalLearningID(learning.ID).
 		SetExtractionRunID(run.ID).
@@ -392,84 +396,86 @@ func (s *OperationalLearningServiceSuite) contradict(f *learningFixture, learnin
 	if proposedBody != "" {
 		createContradiction.SetProposedBody(proposedBody)
 	}
-	s.Require().NoError(createContradiction.Exec(f.ctx))
+	f.s.Require().NoError(createContradiction.Exec(ctx))
 	dispute := client.OperationalLearning.Update().
 		Where(ol.ID(learning.ID), ol.DisputedAtIsNil()).
 		SetDisputedAt(now)
-	s.Require().NoError(dispute.Exec(f.ctx))
-	s.Require().NoError(f.service.ReviewContradictedLearning(f.ctx, learning.ID))
+	f.s.Require().NoError(dispute.Exec(ctx))
+	f.s.Require().NoError(f.service.ReviewContradictedLearning(ctx, learning.ID))
 }
 
-func (s *OperationalLearningServiceSuite) reviewItems(f *learningFixture, learningID uuid.UUID) []*ent.ReviewItem {
-	queryItems := f.tdb.Client(f.ctx).ReviewItem.Query().
+func (f *operationalLearningServiceFixture) reviewItems(ctx context.Context, learningID uuid.UUID) []*ent.ReviewItem {
+	queryItems := f.tdb.Client(ctx).ReviewItem.Query().
 		Where(ri.OperationalLearningID(learningID)).
 		Order(ri.ByCreatedAt(), ri.ByID())
-	return queryItems.AllX(f.ctx)
+	return queryItems.AllX(ctx)
 }
 
 func (s *OperationalLearningServiceSuite) TestEveryContradictionSendsTheLearningToReview() {
-	f := s.newFixture()
-	learning := s.inferredLearning(f, "Orders retries succeed after a failover.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.orders)})
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newOperationalLearningServiceFixture(ctx, tdb)
+	learning := f.inferredLearning(ctx, "Orders retries succeed after a failover.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.orders)})
 
-	s.contradict(f, learning, "")
-	items := s.reviewItems(f, learning.ID)
+	f.contradict(ctx, learning, "")
+	items := f.reviewItems(ctx, learning.ID)
 	s.Require().Len(items, 1, "the first contradiction of an unconfirmed learning opens its review")
 	s.Equal(ri.StatusPending, items[0].Status)
 
 	f.clock.Advance(time.Minute)
-	s.contradict(f, learning, "")
-	again := s.reviewItems(f, learning.ID)
+	f.contradict(ctx, learning, "")
+	again := f.reviewItems(ctx, learning.ID)
 	s.Require().Len(again, 1, "further contradictions show in the same review")
 	s.Equal(items[0].ID, again[0].ID)
 }
 
 func (s *OperationalLearningServiceSuite) TestResolvingAConflictRecordsTheDecision() {
-	f := s.newFixture()
-	memberCtx, memberID := s.memberContext(f, "Member")
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newOperationalLearningServiceFixture(ctx, tdb)
+	memberCtx, memberID := f.memberContext(ctx, "Member")
 
 	s.Run("a flag joins a review its contradictions opened", func() {
-		learning := s.inferredLearning(f, "Orders vacuum runs nightly.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.orders)})
+		learning := f.inferredLearning(ctx, "Orders vacuum runs nightly.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.orders)})
 		_, confirmErr := f.service.ConfirmOperationalLearning(memberCtx, learning.ID)
 		s.Require().NoError(confirmErr)
-		s.contradict(f, learning, "")
+		f.contradict(ctx, learning, "")
 
 		_, flagErr := f.service.FlagOperationalLearning(memberCtx, rez.FlagOperationalLearningParams{ID: learning.ID, Rationale: "It runs weekly."})
 		s.Require().NoError(flagErr)
-		items := s.reviewItems(f, learning.ID)
+		items := f.reviewItems(ctx, learning.ID)
 		s.Require().Len(items, 1)
 		s.Equal(memberID, *items[0].FlaggedByUserID)
 		s.Equal("It runs weekly.", *items[0].FlagRationale)
 	})
 
 	s.Run("confirming a contradicted confirmed learning keeps it", func() {
-		learning := s.inferredLearning(f, "Orders failover takes two minutes.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.orders)})
+		learning := f.inferredLearning(ctx, "Orders failover takes two minutes.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.orders)})
 		_, confirmErr := f.service.ConfirmOperationalLearning(memberCtx, learning.ID)
 		s.Require().NoError(confirmErr)
-		s.contradict(f, learning, "Orders failover takes five minutes.")
-		s.Require().Len(s.reviewItems(f, learning.ID), 1, "a confirmed learning goes to review on its first contradiction")
+		f.contradict(ctx, learning, "Orders failover takes five minutes.")
+		s.Require().Len(f.reviewItems(ctx, learning.ID), 1, "a confirmed learning goes to review on its first contradiction")
 
 		kept, keepErr := f.service.ConfirmOperationalLearning(memberCtx, learning.ID)
 		s.Require().NoError(keepErr)
 		s.Nil(kept.DisputedAt)
 		s.Empty(kept.Edges.ReviewItems, "no review is pending")
-		items := s.reviewItems(f, learning.ID)
+		items := f.reviewItems(ctx, learning.ID)
 		s.Require().Len(items, 1)
 		s.Equal(ri.StatusResolved, items[0].Status)
 		s.Equal(&memberID, items[0].ResolvedByUserID)
 		s.NotNil(items[0].ResolvedAt)
 		s.Nil(items[0].ResolutionNote)
 
-		s.contradict(f, kept, "")
-		s.Len(s.reviewItems(f, learning.ID), 2, "a later contradiction opens a new review")
+		f.contradict(ctx, kept, "")
+		s.Len(f.reviewItems(ctx, learning.ID), 2, "a later contradiction opens a new review")
 	})
 
 	s.Run("accepting the proposal supersedes with the newest open contradiction's text", func() {
-		learning := s.inferredLearning(f, "Checkout sheds load past 500 queued requests.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.checkout)})
+		learning := f.inferredLearning(ctx, "Checkout sheds load past 500 queued requests.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.checkout)})
 		_, confirmErr := f.service.ConfirmOperationalLearning(memberCtx, learning.ID)
 		s.Require().NoError(confirmErr)
-		s.contradict(f, learning, "Checkout sheds load past 300 queued requests.")
+		f.contradict(ctx, learning, "Checkout sheds load past 300 queued requests.")
 		f.clock.Advance(time.Minute)
-		s.contradict(f, learning, "Checkout sheds load past 200 queued requests.")
+		f.contradict(ctx, learning, "Checkout sheds load past 200 queued requests.")
 
 		shownFirst := rez.AcceptProposedOperationalLearningParams{ID: learning.ID, ExpectedBody: "Checkout sheds load past 300 queued requests."}
 		_, staleErr := f.service.AcceptProposedOperationalLearning(memberCtx, shownFirst)
@@ -483,14 +489,14 @@ func (s *OperationalLearningServiceSuite) TestResolvingAConflictRecordsTheDecisi
 		s.Equal(learning.Kind, replacement.Kind)
 		s.Require().Len(replacement.Edges.Subjects, 1, "the replacement keeps the scope")
 		s.Equal(f.checkout, *replacement.Edges.Subjects[0].KnowledgeEntityID)
-		items := s.reviewItems(f, learning.ID)
+		items := f.reviewItems(ctx, learning.ID)
 		s.Require().Len(items, 1)
 		s.Equal(ri.StatusResolved, items[0].Status)
 		s.Equal(&memberID, items[0].ResolvedByUserID)
 	})
 
 	s.Run("a flag goes to review at once and its proposal can be accepted", func() {
-		learning := s.inferredLearning(f, "Billing exports run at midnight.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.billing)})
+		learning := f.inferredLearning(ctx, "Billing exports run at midnight.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.billing)})
 		_, noProposalErr := f.service.AcceptProposedOperationalLearning(memberCtx, rez.AcceptProposedOperationalLearningParams{ID: learning.ID})
 		s.ErrorIs(noProposalErr, errs.ErrConflict, "nothing proposed a replacement")
 
@@ -501,7 +507,7 @@ func (s *OperationalLearningServiceSuite) TestResolvingAConflictRecordsTheDecisi
 		s.Require().Len(flagged.Edges.ReviewItems, 1)
 		s.Equal(memberID, *flagged.Edges.ReviewItems[0].FlaggedByUserID)
 
-		laterCtx, _ := s.memberContext(f, "Later")
+		laterCtx, _ := f.memberContext(ctx, "Later")
 		reflagged, reflagErr := f.service.FlagOperationalLearning(laterCtx, rez.FlagOperationalLearningParams{ID: learning.ID, Rationale: "Wrong.", ProposedBody: "Billing exports run at 3am."})
 		s.Require().NoError(reflagErr)
 		s.Require().Len(reflagged.Edges.ReviewItems, 1, "a learning already flagged is already waiting")
@@ -516,21 +522,21 @@ func (s *OperationalLearningServiceSuite) TestResolvingAConflictRecordsTheDecisi
 	})
 
 	s.Run("retiring resolves the review with its reason", func() {
-		learning := s.inferredLearning(f, "Checkout reads from the legacy cache.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.checkout)})
+		learning := f.inferredLearning(ctx, "Checkout reads from the legacy cache.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.checkout)})
 		_, flagErr := f.service.FlagOperationalLearning(memberCtx, rez.FlagOperationalLearningParams{ID: learning.ID})
 		s.Require().NoError(flagErr)
 
 		_, retireErr := f.service.RetireOperationalLearning(memberCtx, rez.RetireOperationalLearningParams{ID: learning.ID, Reason: "The cache is gone."})
 		s.Require().NoError(retireErr)
-		items := s.reviewItems(f, learning.ID)
+		items := f.reviewItems(ctx, learning.ID)
 		s.Require().Len(items, 1)
 		s.Equal(ri.StatusResolved, items[0].Status)
 		s.Equal("The cache is gone.", *items[0].ResolutionNote)
 	})
 
 	s.Run("only a person flags", func() {
-		learning := s.inferredLearning(f, "Orders backups run hourly.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.orders)})
-		_, flagErr := f.service.FlagOperationalLearning(f.ctx, rez.FlagOperationalLearningParams{ID: learning.ID})
+		learning := f.inferredLearning(ctx, "Orders backups run hourly.", rez.OperationalLearningContent{Subjects: s.entitySubject(f.orders)})
+		_, flagErr := f.service.FlagOperationalLearning(ctx, rez.FlagOperationalLearningParams{ID: learning.ID})
 		s.ErrorIs(flagErr, errs.ErrForbidden)
 	})
 }

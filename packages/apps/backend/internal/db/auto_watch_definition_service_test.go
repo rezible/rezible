@@ -21,11 +21,11 @@ import (
 )
 
 type AutoWatchDefinitionServiceSuite struct {
-	test.Suite
+	dbTestSuite
 }
 
 func TestAutoWatchDefinitionServiceSuite(t *testing.T) {
-	suite.Run(t, &AutoWatchDefinitionServiceSuite{Suite: test.NewSuite()})
+	suite.Run(t, &AutoWatchDefinitionServiceSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}})
 }
 
 // watchReader is a metrics installation reading datasource that verifies every definition except one whose
@@ -65,23 +65,23 @@ func (r *watchReader) WatchDatasource() (string, error) {
 }
 
 // installWatchReader stores a metrics installation and returns its reader.
-func installWatchReader(ctx context.Context, s *test.Suite, tdb rez.Database, installed *briefInstallations) *watchReader {
-	createIntegration := tdb.Client(ctx).Integration.Create().
+func (f *autoWatchDefinitionServiceFixture) installWatchReader(ctx context.Context) *watchReader {
+	createIntegration := f.tdb.Client(ctx).Integration.Create().
 		SetProvider("metrics").
 		SetName("metrics").
 		SetDisplayName("Metrics").
 		SetProviderInstallationRef(uuid.NewString()).
 		SetInstallationConfig([]byte(`{}`))
 	intg, createErr := createIntegration.Save(ctx)
-	s.Require().NoError(createErr)
+	f.s.Require().NoError(createErr)
 	installation := &briefInstallation{intg: intg, capabilities: []string{integrations.CapabilityWatchMetrics}}
 	reader := &watchReader{briefInstallation: installation, datasource: "prometheus:metrics"}
-	installed.installed = append(installed.installed, reader)
+	f.installed.installed = append(f.installed.installed, reader)
 	return reader
 }
 
 // watchCheck is an error ratio check reading requestMetric, with errors matched by label.
-func watchCheck(integrationID uuid.UUID, requestMetric string) schematypes.WatchCheckConfig {
+func (s *dbTestSuite) watchCheck(integrationID uuid.UUID, requestMetric string) schematypes.WatchCheckConfig {
 	return schematypes.WatchCheckConfig{
 		Kind: schematypes.WatchCheckProviderRead,
 		ProviderRead: &schematypes.WatchProviderReadCheck{
@@ -101,85 +101,83 @@ func watchCheck(integrationID uuid.UUID, requestMetric string) schematypes.Watch
 	}
 }
 
-// watchFixture records deployments and creates watches on them, for the suites that test watches.
-type watchFixture struct {
-	s          *test.Suite
-	ctx        context.Context
+// autoWatchDefinitionServiceFixture records deployments and creates watches on them, for the suites that test watches.
+type autoWatchDefinitionServiceFixture struct {
+	s          *dbTestSuite
 	tdb        rez.Database
 	installed  *briefInstallations
 	reader     *watchReader
 	service    *AutoWatchDefinitionService
 	deploys    *ServiceChangesSuite
-	changes    *changesFixture
+	changes    *serviceChangesFixture
 	production uuid.UUID
 }
 
-func newWatchFixture(s *test.Suite) *watchFixture {
-	ctx, tdb := s.SetupTestDatabase()
+func (s *dbTestSuite) newAutoWatchDefinitionServiceFixture(ctx context.Context, tdb rez.Database) *autoWatchDefinitionServiceFixture {
 	installed := &briefInstallations{}
 	// Deployments are recorded through the service changes suite's fixture, which projects them as the webhook
 	// integration reports them.
-	deploys := &ServiceChangesSuite{Suite: test.NewSuite()}
+	deploys := &ServiceChangesSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}}
 	deploys.SetT(s.T())
-	return &watchFixture{
+	f := &autoWatchDefinitionServiceFixture{
 		s:          s,
-		ctx:        ctx,
 		tdb:        tdb,
 		installed:  installed,
-		reader:     installWatchReader(ctx, s, tdb, installed),
 		service:    NewAutoWatchDefinitionService(tdb, test.NewClock(changesTestStart), installed),
 		deploys:    deploys,
-		changes:    deploys.newFixture(tdb),
+		changes:    deploys.newServiceChangesFixture(ctx, tdb),
 		production: s.ProductionEnvironmentID(ctx, tdb),
 	}
+	f.reader = f.installWatchReader(ctx)
+	return f
 }
 
 // deploy records a deployment of the service to the segment of production, nil for none.
-func (f *watchFixture) deploy(id, service string, segmentID *uuid.UUID) *ent.ChangePoint {
-	deployment := testDeployment{id: id, service: service, environment: "production", segmentID: segmentID, status: "succeeded", at: changesAt(0)}
-	return f.deploys.deploy(f.ctx, f.tdb, f.changes, deployment)
+func (f *autoWatchDefinitionServiceFixture) deploy(ctx context.Context, id, service string, segmentID *uuid.UUID) *ent.ChangePoint {
+	deployment := testDeployment{id: id, service: service, environment: "production", segmentID: segmentID, status: "succeeded", at: f.s.changesAt(0)}
+	return f.changes.deploy(ctx, deployment)
 }
 
 // deployTo records a deployment of the service to the environment.
-func (f *watchFixture) deployTo(id, service string, environmentID uuid.UUID) *ent.ChangePoint {
-	deployment := testDeployment{id: id, service: service, environmentID: environmentID, status: "succeeded", at: changesAt(0)}
-	return f.deploys.deploy(f.ctx, f.tdb, f.changes, deployment)
+func (f *autoWatchDefinitionServiceFixture) deployTo(ctx context.Context, id, service string, environmentID uuid.UUID) *ent.ChangePoint {
+	deployment := testDeployment{id: id, service: service, environmentID: environmentID, status: "succeeded", at: f.s.changesAt(0)}
+	return f.changes.deploy(ctx, deployment)
 }
 
-func (f *watchFixture) serviceID(service string) uuid.UUID {
-	return f.deploys.serviceEntityID(f.ctx, f.tdb, service)
+func (f *autoWatchDefinitionServiceFixture) serviceID(ctx context.Context, service string) uuid.UUID {
+	return f.changes.serviceEntityID(ctx, service)
 }
 
 // define creates a definition scoped to the service in production.
-func (f *watchFixture) define(serviceID uuid.UUID) *ent.AutoWatchDefinition {
-	return f.scoped(rez.WatchScopeParams{EnvironmentID: &f.production, EntityID: &serviceID})
+func (f *autoWatchDefinitionServiceFixture) define(ctx context.Context, serviceID uuid.UUID) *ent.AutoWatchDefinition {
+	return f.scoped(ctx, rez.WatchScopeParams{EnvironmentID: &f.production, EntityID: &serviceID})
 }
 
 // scoped creates a definition with the scope.
-func (f *watchFixture) scoped(scope rez.WatchScopeParams) *ent.AutoWatchDefinition {
+func (f *autoWatchDefinitionServiceFixture) scoped(ctx context.Context, scope rez.WatchScopeParams) *ent.AutoWatchDefinition {
 	params := rez.CreateAutoWatchDefinitionParams{
 		Title: "Error rate",
 		Scope: scope,
-		Check: watchCheck(f.reader.intg.ID, "http_requests_total"),
+		Check: f.s.watchCheck(f.reader.intg.ID, "http_requests_total"),
 	}
-	created, createErr := f.service.CreateAutoWatchDefinition(f.ctx, params)
+	created, createErr := f.service.CreateAutoWatchDefinition(ctx, params)
 	f.s.Require().NoError(createErr)
 	return created
 }
 
 // edit replaces the definition's metric definition, keeping its title and scope.
-func (f *watchFixture) edit(config *ent.AutoWatchDefinition, requestMetric string) (*ent.AutoWatchDefinition, error) {
+func (f *autoWatchDefinitionServiceFixture) edit(ctx context.Context, config *ent.AutoWatchDefinition, requestMetric string) (*ent.AutoWatchDefinition, error) {
 	params := rez.UpdateAutoWatchDefinitionParams{
 		Title: config.Title,
 		Scope: rez.WatchScopeParams{EnvironmentID: config.EnvironmentID, EntityID: config.KnowledgeEntityID},
-		Check: watchCheck(f.reader.intg.ID, requestMetric),
+		Check: f.s.watchCheck(f.reader.intg.ID, requestMetric),
 	}
-	return f.service.UpdateAutoWatchDefinition(f.ctx, config.ID, params)
+	return f.service.UpdateAutoWatchDefinition(ctx, config.ID, params)
 }
 
 // matched are the definitions the deployment matches.
-func (f *watchFixture) matched(deployment *ent.ChangePoint) []uuid.UUID {
-	matches, matchErr := f.service.MatchAutoWatchDefinitions(f.ctx, deployment.ID)
+func (f *autoWatchDefinitionServiceFixture) matched(ctx context.Context, deployment *ent.ChangePoint) []uuid.UUID {
+	matches, matchErr := f.service.MatchAutoWatchDefinitions(ctx, deployment.ID)
 	f.s.Require().NoError(matchErr)
 	ids := make([]uuid.UUID, len(matches))
 	for i, match := range matches {
@@ -189,51 +187,52 @@ func (f *watchFixture) matched(deployment *ent.ChangePoint) []uuid.UUID {
 }
 
 // adminContext is the fixture's tenant as an admin.
-func (f *watchFixture) adminContext() context.Context {
-	return f.userContext(userauthsession.RoleAdmin)
+func (f *autoWatchDefinitionServiceFixture) adminContext(ctx context.Context) context.Context {
+	return f.userContext(ctx, userauthsession.RoleAdmin)
 }
 
-func (f *watchFixture) userContext(role userauthsession.Role) context.Context {
-	tenantID, _ := execution.GetContext(f.ctx).TenantID()
-	return execution.NewUserContext(f.ctx, &ent.UserAuthSession{UserID: uuid.New(), TenantID: tenantID, Role: role})
+func (f *autoWatchDefinitionServiceFixture) userContext(ctx context.Context, role userauthsession.Role) context.Context {
+	tenantID, _ := execution.GetContext(ctx).TenantID()
+	return execution.NewUserContext(ctx, &ent.UserAuthSession{UserID: uuid.New(), TenantID: tenantID, Role: role})
 }
 
-func (f *watchFixture) segment(parentID *uuid.UUID, displayName string) uuid.UUID {
-	return f.s.CreateEnvironmentSegment(f.ctx, f.tdb, f.production, parentID, displayName)
+func (f *autoWatchDefinitionServiceFixture) segment(ctx context.Context, parentID *uuid.UUID, displayName string) uuid.UUID {
+	return f.s.CreateEnvironmentSegment(ctx, f.tdb, f.production, parentID, displayName)
 }
 
-func (f *watchFixture) get(id uuid.UUID) *ent.AutoWatchDefinition {
-	config, getErr := f.service.GetAutoWatchDefinition(f.ctx, id)
+func (f *autoWatchDefinitionServiceFixture) get(ctx context.Context, id uuid.UUID) *ent.AutoWatchDefinition {
+	config, getErr := f.service.GetAutoWatchDefinition(ctx, id)
 	f.s.Require().NoError(getErr)
 	return config
 }
 
 func (s *AutoWatchDefinitionServiceSuite) TestVerificationGatesReads() {
-	f := newWatchFixture(&s.Suite)
-	f.deploy("d-1", "checkout", nil)
-	serviceID := f.serviceID("checkout")
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newAutoWatchDefinitionServiceFixture(ctx, tdb)
+	f.deploy(ctx, "d-1", "checkout", nil)
+	serviceID := f.serviceID(ctx, "checkout")
 
-	created := f.define(serviceID)
+	created := f.define(ctx, serviceID)
 	s.Equal("shadow", created.Mode.String(), "a watch starts in shadow mode")
 	s.NotNil(created.VerifiedAt, "saving a definition verifies it")
 	s.True(created.Verification.Verified())
 	s.Require().NotNil(created.Edges.ObservationSource)
 	s.Equal(ent.ObservationSourceKindAutoWatchDefinition, created.Edges.ObservationSource.Kind())
 
-	edited, editErr := f.edit(created, failingWatchMetric)
+	edited, editErr := f.edit(ctx, created, failingWatchMetric)
 	s.Require().NoError(editErr)
 	s.Nil(edited.VerifiedAt, "editing clears verification, and a failing definition enables no reads")
 	s.Equal(schematypes.WatchVerificationNoRequestSeries, edited.Verification.Failure)
 	s.Equal(failingWatchMetric, edited.Check.ProviderRead.ErrorRatio.RequestMetric)
 
-	fixed, fixErr := f.edit(created, "http_requests_total")
+	fixed, fixErr := f.edit(ctx, created, "http_requests_total")
 	s.Require().NoError(fixErr)
 	s.NotNil(fixed.VerifiedAt)
 }
 
 // eligibility is the read eligibility of the config among the deployment's matches.
-func (f *watchFixture) eligibility(deployment *ent.ChangePoint, configID uuid.UUID) rez.WatchReadEligibility {
-	matches, matchErr := f.service.MatchAutoWatchDefinitions(f.ctx, deployment.ID)
+func (f *autoWatchDefinitionServiceFixture) eligibility(ctx context.Context, deployment *ent.ChangePoint, configID uuid.UUID) rez.WatchReadEligibility {
+	matches, matchErr := f.service.MatchAutoWatchDefinitions(ctx, deployment.ID)
 	f.s.Require().NoError(matchErr)
 	for _, match := range matches {
 		if match.Definition.ID == configID {
@@ -245,100 +244,104 @@ func (f *watchFixture) eligibility(deployment *ent.ChangePoint, configID uuid.UU
 }
 
 func (s *AutoWatchDefinitionServiceSuite) TestReadsNeedAVerificationOfTheCurrentDatasource() {
-	f := newWatchFixture(&s.Suite)
-	deployment := f.deploy("d-1", "checkout", nil)
-	config := f.define(f.serviceID("checkout"))
-	s.Equal(rez.WatchReadEligible, f.eligibility(deployment, config.ID))
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newAutoWatchDefinitionServiceFixture(ctx, tdb)
+	deployment := f.deploy(ctx, "d-1", "checkout", nil)
+	config := f.define(ctx, f.serviceID(ctx, "checkout"))
+	s.Equal(rez.WatchReadEligible, f.eligibility(ctx, deployment, config.ID))
 
 	f.reader.datasource = "prometheus:other"
-	s.Equal(rez.WatchReadStaleDatasource, f.eligibility(deployment, config.ID),
+	s.Equal(rez.WatchReadStaleDatasource, f.eligibility(ctx, deployment, config.ID),
 		"a verification against the previous datasource enables no reads")
-	_, verifyErr := f.service.VerifyAutoWatchDefinition(f.ctx, config.ID)
+	_, verifyErr := f.service.VerifyAutoWatchDefinition(ctx, config.ID)
 	s.Require().NoError(verifyErr)
-	s.Equal(rez.WatchReadEligible, f.eligibility(deployment, config.ID))
+	s.Equal(rez.WatchReadEligible, f.eligibility(ctx, deployment, config.ID))
 
-	_, editErr := f.edit(config, failingWatchMetric)
+	_, editErr := f.edit(ctx, config, failingWatchMetric)
 	s.Require().NoError(editErr)
-	s.Equal(rez.WatchReadNotVerified, f.eligibility(deployment, config.ID))
+	s.Equal(rez.WatchReadNotVerified, f.eligibility(ctx, deployment, config.ID))
 
 	f.installed.installed = nil
-	s.Equal(rez.WatchReadIntegrationRemoved, f.eligibility(deployment, config.ID),
+	s.Equal(rez.WatchReadIntegrationRemoved, f.eligibility(ctx, deployment, config.ID),
 		"a definition whose installation was removed says so")
 }
 
 func (s *AutoWatchDefinitionServiceSuite) TestMatchByScope() {
-	f := newWatchFixture(&s.Suite)
-	staging := f.deploys.stagingEnvironment(f.ctx, f.tdb)
-	f.deploy("setup", "checkout", nil)
-	checkoutID := f.serviceID("checkout")
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newAutoWatchDefinitionServiceFixture(ctx, tdb)
+	staging := f.changes.stagingEnvironment(ctx)
+	f.deploy(ctx, "setup", "checkout", nil)
+	checkoutID := f.serviceID(ctx, "checkout")
 
-	production := f.scoped(rez.WatchScopeParams{EnvironmentID: &f.production})
-	checkout := f.scoped(rez.WatchScopeParams{EntityID: &checkoutID})
-	both := f.define(checkoutID)
-	twin := f.define(checkoutID)
+	production := f.scoped(ctx, rez.WatchScopeParams{EnvironmentID: &f.production})
+	checkout := f.scoped(ctx, rez.WatchScopeParams{EntityID: &checkoutID})
+	both := f.define(ctx, checkoutID)
+	twin := f.define(ctx, checkoutID)
 
-	s.ElementsMatch([]uuid.UUID{production.ID, checkout.ID, both.ID, twin.ID}, f.matched(f.deploy("checkout-prod", "checkout", nil)),
+	s.ElementsMatch([]uuid.UUID{production.ID, checkout.ID, both.ID, twin.ID}, f.matched(ctx, f.deploy(ctx, "checkout-prod", "checkout", nil)),
 		"several definitions may have equal scopes")
-	s.Equal([]uuid.UUID{production.ID}, f.matched(f.deploy("payments-prod", "payments", nil)),
+	s.Equal([]uuid.UUID{production.ID}, f.matched(ctx, f.deploy(ctx, "payments-prod", "payments", nil)),
 		"a scope with only an environment matches every deployment there")
-	s.Equal([]uuid.UUID{checkout.ID}, f.matched(f.deployTo("checkout-staging", "checkout", staging)),
+	s.Equal([]uuid.UUID{checkout.ID}, f.matched(ctx, f.deployTo(ctx, "checkout-staging", "checkout", staging)),
 		"a scope with only an entity matches a deployment of it in any environment")
-	s.Empty(f.matched(f.deployTo("payments-staging", "payments", staging)))
-	us := f.segment(nil, "US")
-	cell := f.segment(&us, "Cell 1")
-	s.ElementsMatch([]uuid.UUID{production.ID, checkout.ID, both.ID, twin.ID}, f.matched(f.deploy("checkout-cell", "checkout", &cell)),
+	s.Empty(f.matched(ctx, f.deployTo(ctx, "payments-staging", "payments", staging)))
+	us := f.segment(ctx, nil, "US")
+	cell := f.segment(ctx, &us, "Cell 1")
+	s.ElementsMatch([]uuid.UUID{production.ID, checkout.ID, both.ID, twin.ID}, f.matched(ctx, f.deploy(ctx, "checkout-cell", "checkout", &cell)),
 		"a deployment to a segment matches its environment's definitions")
 
-	_, unscopedErr := f.service.CreateAutoWatchDefinition(f.ctx, rez.CreateAutoWatchDefinitionParams{
+	_, unscopedErr := f.service.CreateAutoWatchDefinition(ctx, rez.CreateAutoWatchDefinitionParams{
 		Title: "Everything",
-		Check: watchCheck(f.reader.intg.ID, "http_requests_total"),
+		Check: s.watchCheck(f.reader.intg.ID, "http_requests_total"),
 	})
 	s.Equal(errs.CodeInvalidInput, errs.CodeOf(unscopedErr), "a scope names an environment, an entity or both")
 }
 
 func (s *AutoWatchDefinitionServiceSuite) TestNoticesAreEnabledByAnAdminForAVerifiedWatch() {
-	f := newWatchServiceFixture(&s.Suite)
-	f.deploy("setup", "checkout", nil)
-	config := f.define(f.serviceID("checkout"))
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newWatchServiceFixture(ctx, tdb)
+	f.deploy(ctx, "setup", "checkout", nil)
+	config := f.define(ctx, f.serviceID(ctx, "checkout"))
 
-	_, failErr := f.edit(config, failingWatchMetric)
+	_, failErr := f.edit(ctx, config, failingWatchMetric)
 	s.Require().NoError(failErr)
-	_, unverifiedErr := f.service.SetAutoWatchDefinitionMode(f.adminContext(), config.ID, awd.ModeNoticesEnabled)
+	_, unverifiedErr := f.service.SetAutoWatchDefinitionMode(f.adminContext(ctx), config.ID, awd.ModeNoticesEnabled)
 	s.Equal(errs.CodeConflict, errs.CodeOf(unverifiedErr), "notices need a verified definition")
 
-	_, passErr := f.edit(config, "http_requests_total")
+	_, passErr := f.edit(ctx, config, "http_requests_total")
 	s.Require().NoError(passErr)
-	_, memberErr := f.service.SetAutoWatchDefinitionMode(f.userContext(userauthsession.RoleMember), config.ID, awd.ModeNoticesEnabled)
+	_, memberErr := f.service.SetAutoWatchDefinitionMode(f.userContext(ctx, userauthsession.RoleMember), config.ID, awd.ModeNoticesEnabled)
 	s.Equal(errs.CodeForbidden, errs.CodeOf(memberErr))
 
-	enabled, enableErr := f.service.SetAutoWatchDefinitionMode(f.adminContext(), config.ID, awd.ModeNoticesEnabled)
+	enabled, enableErr := f.service.SetAutoWatchDefinitionMode(f.adminContext(ctx), config.ID, awd.ModeNoticesEnabled)
 	s.Require().NoError(enableErr)
 	s.Equal(awd.ModeNoticesEnabled, enabled.Mode, "no shadow watch is needed")
 
-	shadow, shadowErr := f.service.SetAutoWatchDefinitionMode(f.adminContext(), config.ID, awd.ModeShadow)
+	shadow, shadowErr := f.service.SetAutoWatchDefinitionMode(f.adminContext(ctx), config.ID, awd.ModeShadow)
 	s.Require().NoError(shadowErr)
 	s.Equal(awd.ModeShadow, shadow.Mode)
 }
 
 func (s *AutoWatchDefinitionServiceSuite) TestAnAdminDisablesAndEnablesAWatch() {
-	f := newWatchServiceFixture(&s.Suite)
-	f.deploy("setup", "checkout", nil)
-	serviceID := f.serviceID("checkout")
-	config := f.define(serviceID)
-	_, noticesErr := f.service.SetAutoWatchDefinitionMode(f.adminContext(), config.ID, awd.ModeNoticesEnabled)
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newWatchServiceFixture(ctx, tdb)
+	f.deploy(ctx, "setup", "checkout", nil)
+	serviceID := f.serviceID(ctx, "checkout")
+	config := f.define(ctx, serviceID)
+	_, noticesErr := f.service.SetAutoWatchDefinitionMode(f.adminContext(ctx), config.ID, awd.ModeNoticesEnabled)
 	s.Require().NoError(noticesErr)
 
-	_, memberErr := f.service.SetAutoWatchDefinitionEnabled(f.userContext(userauthsession.RoleMember), config.ID, false)
+	_, memberErr := f.service.SetAutoWatchDefinitionEnabled(f.userContext(ctx, userauthsession.RoleMember), config.ID, false)
 	s.Equal(errs.CodeForbidden, errs.CodeOf(memberErr))
 
-	disabled, disableErr := f.service.SetAutoWatchDefinitionEnabled(f.adminContext(), config.ID, false)
+	disabled, disableErr := f.service.SetAutoWatchDefinitionEnabled(f.adminContext(ctx), config.ID, false)
 	s.Require().NoError(disableErr)
 	s.NotNil(disabled.DisabledAt)
 	s.Equal(awd.ModeNoticesEnabled, disabled.Mode)
 	s.Equal(config.Edges.ObservationSource.ID, disabled.Edges.ObservationSource.ID, "a disabled watch keeps its observation source")
-	s.Empty(f.watchesOf(f.phase("while-disabled", projections.DeploymentStatusSucceeded, changesAt(10))), "a disabled watch runs nothing")
+	s.Empty(f.watchesOf(ctx, f.phase(ctx, "while-disabled", projections.DeploymentStatusSucceeded, s.changesAt(10))), "a disabled watch runs nothing")
 
-	enabled, enableErr := f.service.SetAutoWatchDefinitionEnabled(f.adminContext(), config.ID, true)
+	enabled, enableErr := f.service.SetAutoWatchDefinitionEnabled(f.adminContext(ctx), config.ID, true)
 	s.Require().NoError(enableErr)
 	s.Nil(enabled.DisabledAt)
 	s.Equal(awd.ModeNoticesEnabled, enabled.Mode, "enabling keeps the mode")

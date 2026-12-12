@@ -25,6 +25,7 @@ import (
 	nev "github.com/rezible/rezible/ent/normalizedevent"
 	obsrc "github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/predicate"
+	"github.com/rezible/rezible/pkg/alerts"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/rezible/rezible/pkg/projections"
@@ -502,14 +503,14 @@ func (s *AlertService) storeAlertEpisodeState(ctx context.Context, definition *e
 	if queryErr != nil {
 		return fmt.Errorf("query alert episode: %w", queryErr)
 	}
-	windows := newAlertEpisodeState(episode.Edges.Instances)
+	windows := alerts.NewEpisodeWindows(episode.Edges.Instances)
 	timeout := time.Duration(definition.ResolutionTimeoutSeconds) * time.Second
-	settlement := windows.settle(timeout, s.cfg.FlapGrace, s.clock.Now())
+	settlement := windows.Settle(timeout, s.cfg.FlapGrace, s.clock.Now())
 
 	changed := newEvidence
 	for i, window := range windows {
-		end := settlement.ends[i]
-		if end.isStoredOn(window) {
+		end := settlement.Ends[i]
+		if end.IsStoredOn(window) {
 			continue
 		}
 		changed = true
@@ -518,16 +519,16 @@ func (s *AlertService) storeAlertEpisodeState(ctx context.Context, definition *e
 			updateWindow.ClearEndedAt().
 				ClearEndReason()
 		} else {
-			updateWindow.SetEndedAt(end.at).
-				SetEndReason(end.reason)
+			updateWindow.SetEndedAt(end.At).
+				SetEndReason(end.Reason)
 		}
 		if updateErr := updateWindow.Exec(ctx); updateErr != nil {
 			return fmt.Errorf("update alert window end: %w", updateErr)
 		}
 	}
 
-	highestSeverity := windows.highestSeverity()
-	closedAt := settlement.closedAt
+	highestSeverity := windows.HighestSeverity()
+	closedAt := settlement.ClosedAt
 	closureChanged := (closedAt == nil) != (episode.ClosedAt == nil) || (closedAt != nil && !closedAt.Equal(*episode.ClosedAt))
 	if closureChanged || highestSeverity != episode.HighestSeverity {
 		changed = true
@@ -548,12 +549,12 @@ func (s *AlertService) storeAlertEpisodeState(ctx context.Context, definition *e
 		}
 	}
 
-	if settlement.nextDeadline != nil {
+	if settlement.NextDeadline != nil {
 		settleArgs := jobs.SettleAlertEpisode{
 			EpisodeID: episode.ID,
-			DueAt:     *settlement.nextDeadline,
+			DueAt:     *settlement.NextDeadline,
 		}
-		settleOpts := &river.InsertOpts{ScheduledAt: *settlement.nextDeadline}
+		settleOpts := &river.InsertOpts{ScheduledAt: *settlement.NextDeadline}
 		if _, insertErr := s.jobs.Insert(ctx, settleArgs, settleOpts); insertErr != nil {
 			return fmt.Errorf("schedule alert episode settlement: %w", insertErr)
 		}

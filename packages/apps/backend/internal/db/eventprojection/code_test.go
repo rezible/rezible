@@ -14,7 +14,8 @@ import (
 
 func (s *ProjectionServiceSuite) TestCodeChangeProjection() {
 	ctx, tdb := s.SetupTestDatabase()
-	service := s.projectionService(tdb)
+	f := s.newProjectionServiceFixture(ctx, tdb)
+	service := f.projectionService()
 	openedAt := time.Date(2026, 10, 7, 13, 0, 0, 0, time.UTC)
 	impacted := projections.EntityObservation{
 		Ref:      rez.ProviderResourceRef{Provider: "test", ProviderNamespace: "projection-tests", ResourceRef: "service:checkout"},
@@ -22,12 +23,12 @@ func (s *ProjectionServiceSuite) TestCodeChangeProjection() {
 		Description: "Original description", Properties: map[string]any{"criticality": "high"},
 	}
 	topology := projections.SystemComponentEventAttributes{Category: impacted.Category, Kind: impacted.Kind, DisplayName: impacted.DisplayName, Description: impacted.Description, Properties: impacted.Properties}
-	topologyEvent := s.createNormalizedEvent(ctx, tdb, projections.KindSystemComponent, impacted.Ref.ResourceRef, openedAt.Add(-time.Hour), topology)
-	_, topologyErr := runProjection(ctx, service, topologyEvent)
+	topologyEvent := f.createNormalizedEvent(ctx, projections.KindSystemComponent, impacted.Ref.ResourceRef, openedAt.Add(-time.Hour), topology)
+	_, topologyErr := s.runProjection(ctx, service, topologyEvent)
 	s.Require().NoError(topologyErr)
 	impacted.Description = "Untrusted change description"
 	impacted.Properties = map[string]any{"criticality": "low"}
-	repository := githubRepositoryObservation("42", "Acme/Checkout", "acme/checkout")
+	repository := s.githubRepositoryObservation("42", "Acme/Checkout", "acme/checkout")
 
 	state := projections.CodeChangeProposal{
 		Kind: projections.ProposalKindPullRequest, State: projections.ProposalStateOpen, Number: 7,
@@ -39,8 +40,8 @@ func (s *ProjectionServiceSuite) TestCodeChangeProjection() {
 		attributes := projections.CodeChangeEventAttributes{
 			Repository: repository, DisplayName: state.Title, ImpactedEntities: impactedEntities, Proposal: &state,
 		}
-		event := s.createNormalizedEvent(ctx, tdb, projections.KindCodeChange, "change:42:pr:7", at, attributes)
-		_, projectErr := runProjection(ctx, service, event)
+		event := f.createNormalizedEvent(ctx, projections.KindCodeChange, "change:42:pr:7", at, attributes)
+		_, projectErr := s.runProjection(ctx, service, event)
 		s.Require().NoError(projectErr)
 		return event
 	}
@@ -59,7 +60,7 @@ func (s *ProjectionServiceSuite) TestCodeChangeProjection() {
 
 	// The repository takes priority when the same alias appears in both roles.
 	opened := project(openedAt, state, impacted, repository)
-	_, reprojectErr := runProjection(ctx, service, opened)
+	_, reprojectErr := s.runProjection(ctx, service, opened)
 	s.Require().NoError(reprojectErr)
 	s.Equal(opened.ID, proposal().LatestEventID)
 	s.Equal(cprop.StateOpen, proposal().State)
@@ -69,15 +70,15 @@ func (s *ProjectionServiceSuite) TestCodeChangeProjection() {
 	s.Equal(projections.AssertionChangeRepository, cited.Assertion, "the revision cites its event's repository evidence")
 	s.Equal(opened.ID, cited.EventID)
 	s.Equal(state.ChangedFiles, revisions()[0].ChangedFilesSummary)
-	services := s.entitiesOfKind(ctx, tdb, kne.CategoryContainer, "service")
+	services := f.entitiesOfKind(ctx, kne.CategoryContainer, "service")
 	s.Require().Len(services, 1)
 	s.Equal("Original description", services[0].State.Description)
 	s.Equal(map[string]any{"criticality": "high"}, services[0].State.Properties)
-	repositories := s.entitiesOfKind(ctx, tdb, kne.CategoryCode, "repository")
+	repositories := f.entitiesOfKind(ctx, kne.CategoryCode, "repository")
 	s.Require().Len(repositories, 1)
 	s.Equal(repositories[0].ID, proposal().RepoEntityID)
-	s.assertInvolvement(ctx, tdb, projections.AssertionChangeRepository, repositories[0].ID, 1)
-	s.assertInvolvement(ctx, tdb, projections.AssertionChangeImpacted, services[0].ID, 1)
+	f.assertInvolvement(ctx, projections.AssertionChangeRepository, repositories[0].ID, 1)
+	f.assertInvolvement(ctx, projections.AssertionChangeImpacted, services[0].ID, 1)
 
 	// A force-push changes the head and the files; the first revision keeps its evidence.
 	pushed := state
@@ -117,8 +118,8 @@ func (s *ProjectionServiceSuite) TestCodeChangeProjection() {
 	s.Len(revisions(), 3)
 
 	push := projections.CodeChangeEventAttributes{Repository: repository, DisplayName: "refs/heads/main"}
-	pushEvent := s.createNormalizedEvent(ctx, tdb, projections.KindCodeChange, "change:42:push:abc", openedAt.Add(6*time.Minute), push)
-	_, pushErr := runProjection(ctx, service, pushEvent)
+	pushEvent := f.createNormalizedEvent(ctx, projections.KindCodeChange, "change:42:push:abc", openedAt.Add(6*time.Minute), push)
+	_, pushErr := s.runProjection(ctx, service, pushEvent)
 	s.Require().NoError(pushErr)
 	s.Equal(1, tdb.Client(ctx).ChangeProposal.Query().CountX(ctx), "a push records no proposal")
 	s.Zero(tdb.Client(ctx).ChangePoint.Query().CountX(ctx), "code changes record no change point")

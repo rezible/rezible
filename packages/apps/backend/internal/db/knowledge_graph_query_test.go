@@ -27,96 +27,105 @@ import (
 )
 
 type KnowledgeGraphQueryServiceSuite struct {
-	test.Suite
+	dbTestSuite
 }
 
 func TestKnowledgeGraphQueryServiceSuite(t *testing.T) {
-	suite.Run(t, &KnowledgeGraphQueryServiceSuite{Suite: test.NewSuite()})
+	suite.Run(t, &KnowledgeGraphQueryServiceSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}})
 }
 
-func (s *KnowledgeGraphQueryServiceSuite) newService() (context.Context, rez.Database, *KnowledgeGraphQueryService) {
-	// These fixtures reuse fixed entity and relationship primary keys, which are unique across tenants.
-	ctx, database := s.SetupTestDatabase(test.WithFreshDatabase())
-	service, serviceErr := NewKnowledgeGraphQueryService(database)
+// knowledgeGraphQueryServiceFixture holds the database and the query service the KnowledgeGraphQueryServiceSuite
+// tests use.
+type knowledgeGraphQueryServiceFixture struct {
+	s       *KnowledgeGraphQueryServiceSuite
+	tdb     rez.Database
+	service *KnowledgeGraphQueryService
+}
+
+func (s *KnowledgeGraphQueryServiceSuite) newKnowledgeGraphQueryServiceFixture(ctx context.Context, tdb rez.Database) *knowledgeGraphQueryServiceFixture {
+	service, serviceErr := NewKnowledgeGraphQueryService(tdb)
 	s.Require().NoError(serviceErr)
-	return ctx, database, service
+	return &knowledgeGraphQueryServiceFixture{s: s, tdb: tdb, service: service}
 }
 
-func (s *KnowledgeGraphQueryServiceSuite) createEntity(ctx context.Context, database rez.Database, id uuid.UUID, category kne.Category, kind string) *ent.KnowledgeEntity {
-	entity, createErr := database.Client(ctx).KnowledgeEntity.Create().
+func (f *knowledgeGraphQueryServiceFixture) createEntity(ctx context.Context, id uuid.UUID, category kne.Category, kind string) *ent.KnowledgeEntity {
+	entity, createErr := f.tdb.Client(ctx).KnowledgeEntity.Create().
 		SetID(id).
 		SetCategory(category).
 		SetKind(kind).
 		Save(ctx)
-	s.Require().NoError(createErr)
+	f.s.Require().NoError(createErr)
 	return entity
 }
 
-func (s *KnowledgeGraphQueryServiceSuite) createRelationship(ctx context.Context, database rez.Database, id uuid.UUID, sourceID uuid.UUID, targetID uuid.UUID, relationshipPredicate knr.Predicate) *ent.KnowledgeRelationship {
-	relationship, createErr := database.Client(ctx).KnowledgeRelationship.Create().
+func (f *knowledgeGraphQueryServiceFixture) createRelationship(ctx context.Context, id uuid.UUID, sourceID uuid.UUID, targetID uuid.UUID, relationshipPredicate knr.Predicate) *ent.KnowledgeRelationship {
+	relationship, createErr := f.tdb.Client(ctx).KnowledgeRelationship.Create().
 		SetID(id).
 		SetSourceEntityID(sourceID).
 		SetTargetEntityID(targetID).
 		SetPredicate(relationshipPredicate).
 		Save(ctx)
-	s.Require().NoError(createErr)
+	f.s.Require().NoError(createErr)
 	return relationship
 }
 
-func queryTestUUID(value uint64) uuid.UUID {
+// queryTestUUID is a fixed primary key. Primary keys are unique across tenants, so tests that use these need a fresh
+// database.
+func (s *KnowledgeGraphQueryServiceSuite) queryTestUUID(value uint64) uuid.UUID {
 	return uuid.MustParse(fmt.Sprintf("00000000-0000-0000-0000-%012x", value))
 }
 
-func (s *KnowledgeGraphQueryServiceSuite) selectEntities(ctx context.Context, service *KnowledgeGraphQueryService, params rez.SelectKnowledgeGraphEntitiesParams) *rez.KnowledgeGraphEntitiesPage {
-	page, queryErr := service.SelectGraphEntities(ctx, params)
-	s.Require().NoError(queryErr)
+func (f *knowledgeGraphQueryServiceFixture) selectEntities(ctx context.Context, params rez.SelectKnowledgeGraphEntitiesParams) *rez.KnowledgeGraphEntitiesPage {
+	page, queryErr := f.service.SelectGraphEntities(ctx, params)
+	f.s.Require().NoError(queryErr)
 	return page
 }
 
-func (s *KnowledgeGraphQueryServiceSuite) expandRelationships(ctx context.Context, service *KnowledgeGraphQueryService, params rez.ExpandKnowledgeGraphRelationshipsParams) *rez.KnowledgeGraphRelationshipsPage {
-	page, queryErr := service.ExpandGraphRelationships(ctx, params)
-	s.Require().NoError(queryErr)
+func (f *knowledgeGraphQueryServiceFixture) expandRelationships(ctx context.Context, params rez.ExpandKnowledgeGraphRelationshipsParams) *rez.KnowledgeGraphRelationshipsPage {
+	page, queryErr := f.service.ExpandGraphRelationships(ctx, params)
+	f.s.Require().NoError(queryErr)
 	return page
 }
 
 func (s *KnowledgeGraphQueryServiceSuite) TestEntityFiltersAndNormalization() {
-	ctx, database, service := s.newService()
-	actorUser := s.createEntity(ctx, database, queryTestUUID(1), kne.CategoryActor, "user")
-	actorTeam := s.createEntity(ctx, database, queryTestUUID(2), kne.CategoryActor, "team")
-	serviceEntity := s.createEntity(ctx, database, queryTestUUID(3), kne.CategoryContainer, "service")
-	apiEntity := s.createEntity(ctx, database, queryTestUUID(4), kne.CategoryContainer, "api")
-	caseEntity := s.createEntity(ctx, database, queryTestUUID(5), kne.CategoryContainer, "Service")
+	ctx, tdb := s.SetupTestDatabase(test.WithFreshDatabase())
+	f := s.newKnowledgeGraphQueryServiceFixture(ctx, tdb)
+	actorUser := f.createEntity(ctx, s.queryTestUUID(1), kne.CategoryActor, "user")
+	actorTeam := f.createEntity(ctx, s.queryTestUUID(2), kne.CategoryActor, "team")
+	serviceEntity := f.createEntity(ctx, s.queryTestUUID(3), kne.CategoryContainer, "service")
+	apiEntity := f.createEntity(ctx, s.queryTestUUID(4), kne.CategoryContainer, "api")
+	caseEntity := f.createEntity(ctx, s.queryTestUUID(5), kne.CategoryContainer, "Service")
 
-	categoryPage := s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{
+	categoryPage := f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{
 		Filter: rez.KnowledgeEntityFilter{Categories: []kne.Category{kne.CategoryActor}},
 	})
-	s.Equal([]uuid.UUID{actorUser.ID, actorTeam.ID}, entityPageIDs(categoryPage))
+	s.Equal([]uuid.UUID{actorUser.ID, actorTeam.ID}, s.entityPageIDs(categoryPage))
 
-	kindPage := s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{
+	kindPage := f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{
 		Filter: rez.KnowledgeEntityFilter{Kinds: []string{"service"}},
 	})
-	s.Equal([]uuid.UUID{serviceEntity.ID}, entityPageIDs(kindPage))
-	s.NotContains(entityPageIDs(kindPage), caseEntity.ID)
+	s.Equal([]uuid.UUID{serviceEntity.ID}, s.entityPageIDs(kindPage))
+	s.NotContains(s.entityPageIDs(kindPage), caseEntity.ID)
 
-	combinedPage := s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{
+	combinedPage := f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{
 		Filter: rez.KnowledgeEntityFilter{
 			Categories: []kne.Category{kne.CategoryActor},
 			Kinds:      []string{"team", "user"},
 		},
 	})
-	s.Equal([]uuid.UUID{actorUser.ID, actorTeam.ID}, entityPageIDs(combinedPage))
+	s.Equal([]uuid.UUID{actorUser.ID, actorTeam.ID}, s.entityPageIDs(combinedPage))
 
-	unfilteredPage := s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{})
-	s.Equal([]uuid.UUID{actorUser.ID, actorTeam.ID, serviceEntity.ID, apiEntity.ID, caseEntity.ID}, entityPageIDs(unfilteredPage))
+	unfilteredPage := f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{})
+	s.Equal([]uuid.UUID{actorUser.ID, actorTeam.ID, serviceEntity.ID, apiEntity.ID, caseEntity.ID}, s.entityPageIDs(unfilteredPage))
 
 	categoryValues := []kne.Category{kne.CategoryContainer, kne.CategoryActor, kne.CategoryActor}
 	kindValues := []string{"service", "user", "service"}
-	normalizedPage := s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{
+	normalizedPage := f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{
 		Filter: rez.KnowledgeEntityFilter{Categories: categoryValues, Kinds: kindValues},
 	})
 	s.Equal([]kne.Category{kne.CategoryContainer, kne.CategoryActor, kne.CategoryActor}, categoryValues)
 	s.Equal([]string{"service", "user", "service"}, kindValues)
-	reorderedPage := s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{
+	reorderedPage := f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{
 		Filter: rez.KnowledgeEntityFilter{
 			Categories: []kne.Category{kne.CategoryActor, kne.CategoryContainer},
 			Kinds:      []string{"user", "service"},
@@ -124,67 +133,69 @@ func (s *KnowledgeGraphQueryServiceSuite) TestEntityFiltersAndNormalization() {
 	})
 	s.Equal(normalizedPage.EntitySelectionRef, reorderedPage.EntitySelectionRef)
 
-	nilFilterPage := s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{})
-	emptyFilterPage := s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{
+	nilFilterPage := f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{})
+	emptyFilterPage := f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{
 		Filter: rez.KnowledgeEntityFilter{Categories: []kne.Category{}, Kinds: []string{}},
 	})
 	s.Equal(nilFilterPage.EntitySelectionRef, emptyFilterPage.EntitySelectionRef)
 }
 
 func (s *KnowledgeGraphQueryServiceSuite) TestEntitySummariesCarryDisplayName() {
-	ctx, database, service := s.newService()
-	named, createErr := database.Client(ctx).KnowledgeEntity.Create().
-		SetID(queryTestUUID(1)).
+	ctx, tdb := s.SetupTestDatabase(test.WithFreshDatabase())
+	f := s.newKnowledgeGraphQueryServiceFixture(ctx, tdb)
+	named, createErr := f.tdb.Client(ctx).KnowledgeEntity.Create().
+		SetID(s.queryTestUUID(1)).
 		SetCategory(kne.CategoryContainer).
 		SetKind("service").
 		SetState(schematypes.KnowledgeGraphSubjectState{DisplayName: "checkout-api"}).
 		Save(ctx)
 	s.Require().NoError(createErr)
-	unnamed := s.createEntity(ctx, database, queryTestUUID(2), kne.CategoryContainer, "service")
+	unnamed := f.createEntity(ctx, s.queryTestUUID(2), kne.CategoryContainer, "service")
 
-	page := s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{})
-	s.Require().Equal([]uuid.UUID{named.ID, unnamed.ID}, entityPageIDs(page))
+	page := f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{})
+	s.Require().Equal([]uuid.UUID{named.ID, unnamed.ID}, s.entityPageIDs(page))
 	s.Equal("checkout-api", page.Entities[0].State.DisplayName)
 	s.Empty(page.Entities[1].State.DisplayName)
 }
 
 func (s *KnowledgeGraphQueryServiceSuite) TestEntityKeysetPaginationAndPageReferences() {
-	ctx, database, service := s.newService()
-	first := s.createEntity(ctx, database, queryTestUUID(1), kne.CategoryActor, "user")
-	second := s.createEntity(ctx, database, queryTestUUID(2), kne.CategoryActor, "user")
-	third := s.createEntity(ctx, database, queryTestUUID(3), kne.CategoryActor, "user")
+	ctx, tdb := s.SetupTestDatabase(test.WithFreshDatabase())
+	f := s.newKnowledgeGraphQueryServiceFixture(ctx, tdb)
+	first := f.createEntity(ctx, s.queryTestUUID(1), kne.CategoryActor, "user")
+	second := f.createEntity(ctx, s.queryTestUUID(2), kne.CategoryActor, "user")
+	third := f.createEntity(ctx, s.queryTestUUID(3), kne.CategoryActor, "user")
 	limit := 2
 	params := rez.SelectKnowledgeGraphEntitiesParams{
 		Filter: rez.KnowledgeEntityFilter{Kinds: []string{"user"}},
 		Limit:  &limit,
 	}
-	firstPage := s.selectEntities(ctx, service, params)
-	s.Equal([]uuid.UUID{first.ID, second.ID}, entityPageIDs(firstPage))
+	firstPage := f.selectEntities(ctx, params)
+	s.Equal([]uuid.UUID{first.ID, second.ID}, s.entityPageIDs(firstPage))
 	s.Require().NotNil(firstPage.NextCursor)
 
-	firstSelection, decodeFirstErr := service.decodeRef[knowledgeEntitySelection](string(firstPage.EntitySelectionRef))
+	firstSelection, decodeFirstErr := f.service.decodeRef[knowledgeEntitySelection](string(firstPage.EntitySelectionRef))
 	s.Require().NoError(decodeFirstErr)
 	s.Empty(firstSelection.AfterID)
 	s.Equal(limit, firstSelection.Limit)
 
 	params.Cursor = firstPage.NextCursor
 	params.Filter = rez.KnowledgeEntityFilter{Categories: []kne.Category{}, Kinds: []string{"user", "user"}}
-	secondPage := s.selectEntities(ctx, service, params)
-	s.Equal([]uuid.UUID{third.ID}, entityPageIDs(secondPage))
+	secondPage := f.selectEntities(ctx, params)
+	s.Equal([]uuid.UUID{third.ID}, s.entityPageIDs(secondPage))
 	s.Nil(secondPage.NextCursor)
 
-	secondSelection, decodeSecondErr := service.decodeRef[knowledgeEntitySelection](string(secondPage.EntitySelectionRef))
+	secondSelection, decodeSecondErr := f.service.decodeRef[knowledgeEntitySelection](string(secondPage.EntitySelectionRef))
 	s.Require().NoError(decodeSecondErr)
 	s.Require().NotNil(secondSelection.AfterID)
 	s.Equal(second.ID, *secondSelection.AfterID)
 	s.Equal([]string{"user"}, secondSelection.Kinds)
 
 	exactLimit := 3
-	exactPage := s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{Limit: &exactLimit})
+	exactPage := f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{Limit: &exactLimit})
 	s.Len(exactPage.Entities, exactLimit)
 	s.Nil(exactPage.NextCursor)
 
-	missingPage := s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{
+	missingPage := f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{
 		Filter: rez.KnowledgeEntityFilter{Kinds: []string{"missing"}},
 	})
 	s.Empty(missingPage.Entities)
@@ -193,36 +204,37 @@ func (s *KnowledgeGraphQueryServiceSuite) TestEntityKeysetPaginationAndPageRefer
 }
 
 func (s *KnowledgeGraphQueryServiceSuite) TestExpansionMatchesEitherEndpointAndReturnsEachRelationshipOnce() {
-	ctx, database, service := s.newService()
-	selectedA := s.createEntity(ctx, database, queryTestUUID(1), kne.CategoryContainer, "service")
-	selectedB := s.createEntity(ctx, database, queryTestUUID(2), kne.CategoryContainer, "service")
-	outsideA := s.createEntity(ctx, database, queryTestUUID(3), kne.CategoryContainer, "database")
-	outsideB := s.createEntity(ctx, database, queryTestUUID(4), kne.CategoryContainer, "database")
-	first := s.createRelationship(ctx, database, queryTestUUID(101), selectedA.ID, outsideA.ID, knr.PredicateDependsOn)
-	second := s.createRelationship(ctx, database, queryTestUUID(102), outsideB.ID, selectedB.ID, knr.PredicateReadsFrom)
-	bothSelected := s.createRelationship(ctx, database, queryTestUUID(103), selectedA.ID, selectedB.ID, knr.PredicateDependsOn)
-	selfLoop := s.createRelationship(ctx, database, queryTestUUID(104), selectedA.ID, selectedA.ID, knr.PredicateObserves)
-	s.createRelationship(ctx, database, queryTestUUID(105), outsideA.ID, outsideB.ID, knr.PredicateDependsOn)
+	ctx, tdb := s.SetupTestDatabase(test.WithFreshDatabase())
+	f := s.newKnowledgeGraphQueryServiceFixture(ctx, tdb)
+	selectedA := f.createEntity(ctx, s.queryTestUUID(1), kne.CategoryContainer, "service")
+	selectedB := f.createEntity(ctx, s.queryTestUUID(2), kne.CategoryContainer, "service")
+	outsideA := f.createEntity(ctx, s.queryTestUUID(3), kne.CategoryContainer, "database")
+	outsideB := f.createEntity(ctx, s.queryTestUUID(4), kne.CategoryContainer, "database")
+	first := f.createRelationship(ctx, s.queryTestUUID(101), selectedA.ID, outsideA.ID, knr.PredicateDependsOn)
+	second := f.createRelationship(ctx, s.queryTestUUID(102), outsideB.ID, selectedB.ID, knr.PredicateReadsFrom)
+	bothSelected := f.createRelationship(ctx, s.queryTestUUID(103), selectedA.ID, selectedB.ID, knr.PredicateDependsOn)
+	selfLoop := f.createRelationship(ctx, s.queryTestUUID(104), selectedA.ID, selectedA.ID, knr.PredicateObserves)
+	f.createRelationship(ctx, s.queryTestUUID(105), outsideA.ID, outsideB.ID, knr.PredicateDependsOn)
 
 	entityLimit := 1
-	firstSelection := s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{
+	firstSelection := f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{
 		Filter: rez.KnowledgeEntityFilter{Kinds: []string{"service"}},
 		Limit:  &entityLimit,
 	})
-	secondSelection := s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{
+	secondSelection := f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{
 		Filter: rez.KnowledgeEntityFilter{Kinds: []string{"service"}},
 		Cursor: firstSelection.NextCursor,
 		Limit:  &entityLimit,
 	})
-	firstExpansion := s.expandRelationships(ctx, service, rez.ExpandKnowledgeGraphRelationshipsParams{
+	firstExpansion := f.expandRelationships(ctx, rez.ExpandKnowledgeGraphRelationshipsParams{
 		EntitySelectionRef: firstSelection.EntitySelectionRef,
 	})
-	secondExpansion := s.expandRelationships(ctx, service, rez.ExpandKnowledgeGraphRelationshipsParams{
+	secondExpansion := f.expandRelationships(ctx, rez.ExpandKnowledgeGraphRelationshipsParams{
 		EntitySelectionRef: secondSelection.EntitySelectionRef,
 	})
 
-	s.Equal([]uuid.UUID{first.ID, bothSelected.ID, selfLoop.ID}, relationshipPageIDs(firstExpansion))
-	s.Equal([]uuid.UUID{second.ID, bothSelected.ID}, relationshipPageIDs(secondExpansion))
+	s.Equal([]uuid.UUID{first.ID, bothSelected.ID, selfLoop.ID}, s.relationshipPageIDs(firstExpansion))
+	s.Equal([]uuid.UUID{second.ID, bothSelected.ID}, s.relationshipPageIDs(secondExpansion))
 	for _, relationship := range firstExpansion.Relationships {
 		s.Nil(relationship.Edges.SourceEntity)
 		s.Nil(relationship.Edges.TargetEntity)
@@ -230,135 +242,138 @@ func (s *KnowledgeGraphQueryServiceSuite) TestExpansionMatchesEitherEndpointAndR
 	}
 }
 func (s *KnowledgeGraphQueryServiceSuite) TestRelationshipFiltersPaginationAndLiveReplay() {
-	ctx, database, service := s.newService()
-	selected := s.createEntity(ctx, database, queryTestUUID(1), kne.CategoryContainer, "service")
-	outside := s.createEntity(ctx, database, queryTestUUID(2), kne.CategoryContainer, "database")
-	first := s.createRelationship(ctx, database, queryTestUUID(10), selected.ID, outside.ID, knr.PredicateDependsOn)
-	second := s.createRelationship(ctx, database, queryTestUUID(20), outside.ID, selected.ID, knr.PredicateContains)
-	s.createRelationship(ctx, database, queryTestUUID(25), selected.ID, outside.ID, knr.PredicateObserves)
-	selection := s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{
+	ctx, tdb := s.SetupTestDatabase(test.WithFreshDatabase())
+	f := s.newKnowledgeGraphQueryServiceFixture(ctx, tdb)
+	selected := f.createEntity(ctx, s.queryTestUUID(1), kne.CategoryContainer, "service")
+	outside := f.createEntity(ctx, s.queryTestUUID(2), kne.CategoryContainer, "database")
+	first := f.createRelationship(ctx, s.queryTestUUID(10), selected.ID, outside.ID, knr.PredicateDependsOn)
+	second := f.createRelationship(ctx, s.queryTestUUID(20), outside.ID, selected.ID, knr.PredicateContains)
+	f.createRelationship(ctx, s.queryTestUUID(25), selected.ID, outside.ID, knr.PredicateObserves)
+	selection := f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{
 		Filter: rez.KnowledgeEntityFilter{Kinds: []string{"service"}},
 	})
 	predicates := []knr.Predicate{knr.PredicateDependsOn, knr.PredicateContains, knr.PredicateDependsOn}
 	limit := 1
-	firstPage := s.expandRelationships(ctx, service, rez.ExpandKnowledgeGraphRelationshipsParams{
+	firstPage := f.expandRelationships(ctx, rez.ExpandKnowledgeGraphRelationshipsParams{
 		EntitySelectionRef: selection.EntitySelectionRef,
 		Predicates:         predicates,
 		Limit:              &limit,
 	})
-	s.Equal([]uuid.UUID{first.ID}, relationshipPageIDs(firstPage))
+	s.Equal([]uuid.UUID{first.ID}, s.relationshipPageIDs(firstPage))
 	s.Require().NotNil(firstPage.NextCursor)
 	s.Equal([]knr.Predicate{knr.PredicateDependsOn, knr.PredicateContains, knr.PredicateDependsOn}, predicates)
 
-	liveRelationship := s.createRelationship(ctx, database, queryTestUUID(15), outside.ID, selected.ID, knr.PredicateDependsOn)
+	liveRelationship := f.createRelationship(ctx, s.queryTestUUID(15), outside.ID, selected.ID, knr.PredicateDependsOn)
 	continuationPredicates := []knr.Predicate{knr.PredicateContains, knr.PredicateDependsOn}
-	secondPage := s.expandRelationships(ctx, service, rez.ExpandKnowledgeGraphRelationshipsParams{
+	secondPage := f.expandRelationships(ctx, rez.ExpandKnowledgeGraphRelationshipsParams{
 		EntitySelectionRef: selection.EntitySelectionRef,
 		Predicates:         continuationPredicates,
 		Cursor:             firstPage.NextCursor,
 		Limit:              &limit,
 	})
-	s.Equal([]uuid.UUID{liveRelationship.ID}, relationshipPageIDs(secondPage))
+	s.Equal([]uuid.UUID{liveRelationship.ID}, s.relationshipPageIDs(secondPage))
 	s.Require().NotNil(secondPage.NextCursor)
 	s.Equal([]knr.Predicate{knr.PredicateContains, knr.PredicateDependsOn}, continuationPredicates)
 
-	thirdPage := s.expandRelationships(ctx, service, rez.ExpandKnowledgeGraphRelationshipsParams{
+	thirdPage := f.expandRelationships(ctx, rez.ExpandKnowledgeGraphRelationshipsParams{
 		EntitySelectionRef: selection.EntitySelectionRef,
 		Predicates:         []knr.Predicate{knr.PredicateDependsOn, knr.PredicateContains},
 		Cursor:             secondPage.NextCursor,
 		Limit:              &limit,
 	})
-	s.Equal([]uuid.UUID{second.ID}, relationshipPageIDs(thirdPage))
+	s.Equal([]uuid.UUID{second.ID}, s.relationshipPageIDs(thirdPage))
 	s.Nil(thirdPage.NextCursor)
 }
 
 func (s *KnowledgeGraphQueryServiceSuite) TestSelectionReplayTracksGraphChangesAndEmptySelections() {
-	ctx, database, service := s.newService()
-	selection := s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{
+	ctx, tdb := s.SetupTestDatabase(test.WithFreshDatabase())
+	f := s.newKnowledgeGraphQueryServiceFixture(ctx, tdb)
+	selection := f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{
 		Filter: rez.KnowledgeEntityFilter{Kinds: []string{"late_entity"}},
 	})
-	descriptor, decodeErr := service.decodeRef[knowledgeEntitySelection](string(selection.EntitySelectionRef))
+	descriptor, decodeErr := f.service.decodeRef[knowledgeEntitySelection](string(selection.EntitySelectionRef))
 	s.Require().NoError(decodeErr)
 	s.Equal([]string{"late_entity"}, descriptor.Kinds)
 	s.Equal(defaultEntityQueryLimit, descriptor.Limit)
 	s.Empty(descriptor.AfterID)
 	s.Empty(selection.Entities)
 
-	emptyExpansion := s.expandRelationships(ctx, service, rez.ExpandKnowledgeGraphRelationshipsParams{
+	emptyExpansion := f.expandRelationships(ctx, rez.ExpandKnowledgeGraphRelationshipsParams{
 		EntitySelectionRef: selection.EntitySelectionRef,
 	})
 	s.Empty(emptyExpansion.Relationships)
 	s.Nil(emptyExpansion.NextCursor)
 
-	newEntity := s.createEntity(ctx, database, queryTestUUID(1), kne.CategoryContainer, "late_entity")
-	outside := s.createEntity(ctx, database, queryTestUUID(2), kne.CategoryContainer, "database")
-	newRelationship := s.createRelationship(ctx, database, queryTestUUID(101), outside.ID, newEntity.ID, knr.PredicateDependsOn)
-	replayedExpansion := s.expandRelationships(ctx, service, rez.ExpandKnowledgeGraphRelationshipsParams{
+	newEntity := f.createEntity(ctx, s.queryTestUUID(1), kne.CategoryContainer, "late_entity")
+	outside := f.createEntity(ctx, s.queryTestUUID(2), kne.CategoryContainer, "database")
+	newRelationship := f.createRelationship(ctx, s.queryTestUUID(101), outside.ID, newEntity.ID, knr.PredicateDependsOn)
+	replayedExpansion := f.expandRelationships(ctx, rez.ExpandKnowledgeGraphRelationshipsParams{
 		EntitySelectionRef: selection.EntitySelectionRef,
 	})
-	s.Equal([]uuid.UUID{newRelationship.ID}, relationshipPageIDs(replayedExpansion))
+	s.Equal([]uuid.UUID{newRelationship.ID}, s.relationshipPageIDs(replayedExpansion))
 }
 
 func (s *KnowledgeGraphQueryServiceSuite) TestQueryLimits() {
-	ctx, database, service := s.newService()
+	ctx, tdb := s.SetupTestDatabase(test.WithFreshDatabase())
+	f := s.newKnowledgeGraphQueryServiceFixture(ctx, tdb)
 
-	defaultEntityPage := s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{})
-	defaultEntityDescriptor, decodeErr := service.decodeRef[knowledgeEntitySelection](string(defaultEntityPage.EntitySelectionRef))
+	defaultEntityPage := f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{})
+	defaultEntityDescriptor, decodeErr := f.service.decodeRef[knowledgeEntitySelection](string(defaultEntityPage.EntitySelectionRef))
 	s.Require().NoError(decodeErr)
 	s.Equal(defaultEntityQueryLimit, defaultEntityDescriptor.Limit)
 
 	maximumEntityLimit := maxEntityQueryLimit
-	maximumEntityPage := s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{Limit: &maximumEntityLimit})
-	maximumEntityDescriptor, maximumDecodeErr := service.decodeRef[knowledgeEntitySelection](string(maximumEntityPage.EntitySelectionRef))
+	maximumEntityPage := f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{Limit: &maximumEntityLimit})
+	maximumEntityDescriptor, maximumDecodeErr := f.service.decodeRef[knowledgeEntitySelection](string(maximumEntityPage.EntitySelectionRef))
 	s.Require().NoError(maximumDecodeErr)
 	s.Equal(maxEntityQueryLimit, maximumEntityDescriptor.Limit)
 
-	selected := s.createEntity(ctx, database, queryTestUUID(1), kne.CategoryContainer, "service")
-	outside := s.createEntity(ctx, database, queryTestUUID(2), kne.CategoryContainer, "database")
-	s.createRelationship(ctx, database, queryTestUUID(10), selected.ID, outside.ID, knr.PredicateDependsOn)
-	s.createRelationship(ctx, database, queryTestUUID(20), selected.ID, outside.ID, knr.PredicateContains)
-	selection := s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{
+	selected := f.createEntity(ctx, s.queryTestUUID(1), kne.CategoryContainer, "service")
+	outside := f.createEntity(ctx, s.queryTestUUID(2), kne.CategoryContainer, "database")
+	f.createRelationship(ctx, s.queryTestUUID(10), selected.ID, outside.ID, knr.PredicateDependsOn)
+	f.createRelationship(ctx, s.queryTestUUID(20), selected.ID, outside.ID, knr.PredicateContains)
+	selection := f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{
 		Filter: rez.KnowledgeEntityFilter{Kinds: []string{"service"}},
 	})
 
 	maximumRelationshipLimit := maxRelationshipLimit
-	maximumRelationshipPage, maxRelationshipErr := service.ExpandGraphRelationships(ctx, rez.ExpandKnowledgeGraphRelationshipsParams{
+	maximumRelationshipPage, maxRelationshipErr := f.service.ExpandGraphRelationships(ctx, rez.ExpandKnowledgeGraphRelationshipsParams{
 		EntitySelectionRef: selection.EntitySelectionRef,
 		Limit:              &maximumRelationshipLimit,
 	})
 	s.Require().NoError(maxRelationshipErr)
-	s.Equal([]uuid.UUID{queryTestUUID(10), queryTestUUID(20)}, relationshipPageIDs(maximumRelationshipPage))
+	s.Equal([]uuid.UUID{s.queryTestUUID(10), s.queryTestUUID(20)}, s.relationshipPageIDs(maximumRelationshipPage))
 
-	defaultRelationshipPage := s.expandRelationships(ctx, service, rez.ExpandKnowledgeGraphRelationshipsParams{
+	defaultRelationshipPage := f.expandRelationships(ctx, rez.ExpandKnowledgeGraphRelationshipsParams{
 		EntitySelectionRef: selection.EntitySelectionRef,
 	})
-	s.Equal([]uuid.UUID{queryTestUUID(10), queryTestUUID(20)}, relationshipPageIDs(defaultRelationshipPage))
+	s.Equal([]uuid.UUID{s.queryTestUUID(10), s.queryTestUUID(20)}, s.relationshipPageIDs(defaultRelationshipPage))
 
 	bulkEntities := make([]*ent.KnowledgeEntityCreate, defaultRelationshipLimit+1)
 	bulkRelationships := make([]*ent.KnowledgeRelationshipCreate, len(bulkEntities))
 	for index := range bulkRelationships {
-		targetID := queryTestUUID(uint64(index + 1000))
-		bulkEntities[index] = database.Client(ctx).KnowledgeEntity.Create().
+		targetID := s.queryTestUUID(uint64(index + 1000))
+		bulkEntities[index] = f.tdb.Client(ctx).KnowledgeEntity.Create().
 			SetID(targetID).
 			SetCategory(kne.CategoryContainer).
 			SetKind("database")
-		bulkRelationships[index] = database.Client(ctx).KnowledgeRelationship.Create().
-			SetID(queryTestUUID(uint64(index + 1000))).
+		bulkRelationships[index] = f.tdb.Client(ctx).KnowledgeRelationship.Create().
+			SetID(s.queryTestUUID(uint64(index + 1000))).
 			SetSourceEntityID(selected.ID).
 			SetTargetEntityID(targetID).
 			SetPredicate(knr.PredicateDependsOn)
 	}
-	createEntities := database.Client(ctx).KnowledgeEntity.CreateBulk(bulkEntities...)
+	createEntities := f.tdb.Client(ctx).KnowledgeEntity.CreateBulk(bulkEntities...)
 	s.Require().NoError(createEntities.Exec(ctx))
-	createRelationships := database.Client(ctx).KnowledgeRelationship.CreateBulk(bulkRelationships...)
+	createRelationships := f.tdb.Client(ctx).KnowledgeRelationship.CreateBulk(bulkRelationships...)
 	s.Require().NoError(createRelationships.Exec(ctx))
 
-	defaultRelationshipPage = s.expandRelationships(ctx, service, rez.ExpandKnowledgeGraphRelationshipsParams{
+	defaultRelationshipPage = f.expandRelationships(ctx, rez.ExpandKnowledgeGraphRelationshipsParams{
 		EntitySelectionRef: selection.EntitySelectionRef,
 	})
 	s.Len(defaultRelationshipPage.Relationships, defaultRelationshipLimit)
 	s.Require().NotNil(defaultRelationshipPage.NextCursor)
-	continuation := s.expandRelationships(ctx, service, rez.ExpandKnowledgeGraphRelationshipsParams{
+	continuation := f.expandRelationships(ctx, rez.ExpandKnowledgeGraphRelationshipsParams{
 		EntitySelectionRef: selection.EntitySelectionRef,
 		Cursor:             defaultRelationshipPage.NextCursor,
 	})
@@ -367,75 +382,76 @@ func (s *KnowledgeGraphQueryServiceSuite) TestQueryLimits() {
 }
 
 func (s *KnowledgeGraphQueryServiceSuite) TestQueryValidation() {
-	ctx, database, service := s.newService()
-	emptySelection := s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{
+	ctx, tdb := s.SetupTestDatabase(test.WithFreshDatabase())
+	f := s.newKnowledgeGraphQueryServiceFixture(ctx, tdb)
+	emptySelection := f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{
 		Filter: rez.KnowledgeEntityFilter{Kinds: []string{"no_match"}},
 	})
 
 	invalidEntityLimits := []int{0, maxEntityQueryLimit + 1}
 	for _, invalidLimit := range invalidEntityLimits {
-		_, queryErr := service.SelectGraphEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{Limit: &invalidLimit})
+		_, queryErr := f.service.SelectGraphEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{Limit: &invalidLimit})
 		s.ErrorIs(queryErr, errs.ErrInvalidInput)
 	}
 	invalidRelationshipLimits := []int{0, maxRelationshipLimit + 1}
 	for _, invalidLimit := range invalidRelationshipLimits {
-		_, queryErr := service.ExpandGraphRelationships(ctx, rez.ExpandKnowledgeGraphRelationshipsParams{
+		_, queryErr := f.service.ExpandGraphRelationships(ctx, rez.ExpandKnowledgeGraphRelationshipsParams{
 			EntitySelectionRef: emptySelection.EntitySelectionRef,
 			Limit:              &invalidLimit,
 		})
 		s.ErrorIs(queryErr, errs.ErrInvalidInput)
 	}
 
-	_, categoryErr := service.SelectGraphEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{
+	_, categoryErr := f.service.SelectGraphEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{
 		Filter: rez.KnowledgeEntityFilter{Categories: []kne.Category{"unknown_category"}},
 	})
 	s.ErrorIs(categoryErr, errs.ErrInvalidInput)
-	_, kindErr := service.SelectGraphEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{
+	_, kindErr := f.service.SelectGraphEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{
 		Filter: rez.KnowledgeEntityFilter{Kinds: []string{""}},
 	})
 	s.ErrorIs(kindErr, errs.ErrInvalidInput)
-	_, predicateErr := service.ExpandGraphRelationships(ctx, rez.ExpandKnowledgeGraphRelationshipsParams{
+	_, predicateErr := f.service.ExpandGraphRelationships(ctx, rez.ExpandKnowledgeGraphRelationshipsParams{
 		EntitySelectionRef: emptySelection.EntitySelectionRef,
 		Predicates:         []knr.Predicate{"unknown_predicate"},
 	})
 	s.ErrorIs(predicateErr, errs.ErrInvalidInput)
 
 	emptyCursor := rez.RelationshipExpansionCursor("")
-	_, cursorErr := service.ExpandGraphRelationships(ctx, rez.ExpandKnowledgeGraphRelationshipsParams{
+	_, cursorErr := f.service.ExpandGraphRelationships(ctx, rez.ExpandKnowledgeGraphRelationshipsParams{
 		EntitySelectionRef: emptySelection.EntitySelectionRef,
 		Cursor:             &emptyCursor,
 	})
 	s.ErrorIs(cursorErr, errs.ErrInvalidInput)
-	_, referenceErr := service.ExpandGraphRelationships(ctx, rez.ExpandKnowledgeGraphRelationshipsParams{})
+	_, referenceErr := f.service.ExpandGraphRelationships(ctx, rez.ExpandKnowledgeGraphRelationshipsParams{})
 	s.ErrorIs(referenceErr, errs.ErrInvalidInput)
 
-	selected := s.createEntity(ctx, database, queryTestUUID(1), kne.CategoryContainer, "service")
-	outside := s.createEntity(ctx, database, queryTestUUID(2), kne.CategoryContainer, "database")
-	s.createEntity(ctx, database, queryTestUUID(3), kne.CategoryContainer, "service")
-	s.createRelationship(ctx, database, queryTestUUID(10), selected.ID, outside.ID, knr.PredicateDependsOn)
-	s.createRelationship(ctx, database, queryTestUUID(20), selected.ID, outside.ID, knr.PredicateContains)
+	selected := f.createEntity(ctx, s.queryTestUUID(1), kne.CategoryContainer, "service")
+	outside := f.createEntity(ctx, s.queryTestUUID(2), kne.CategoryContainer, "database")
+	f.createEntity(ctx, s.queryTestUUID(3), kne.CategoryContainer, "service")
+	f.createRelationship(ctx, s.queryTestUUID(10), selected.ID, outside.ID, knr.PredicateDependsOn)
+	f.createRelationship(ctx, s.queryTestUUID(20), selected.ID, outside.ID, knr.PredicateContains)
 	entityLimit := 1
-	entityPage := s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{
+	entityPage := f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{
 		Filter: rez.KnowledgeEntityFilter{Kinds: []string{"service"}},
 		Limit:  &entityLimit,
 	})
-	_, entityCursorErr := service.SelectGraphEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{
+	_, entityCursorErr := f.service.SelectGraphEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{
 		Filter: rez.KnowledgeEntityFilter{Kinds: []string{}},
 		Cursor: entityPage.NextCursor,
 		Limit:  &entityLimit,
 	})
 	s.ErrorIs(entityCursorErr, errs.ErrInvalidInput)
 
-	selection := s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{
+	selection := f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{
 		Filter: rez.KnowledgeEntityFilter{Kinds: []string{"service"}},
 	})
 	relationshipLimit := 1
-	relationshipPage := s.expandRelationships(ctx, service, rez.ExpandKnowledgeGraphRelationshipsParams{
+	relationshipPage := f.expandRelationships(ctx, rez.ExpandKnowledgeGraphRelationshipsParams{
 		EntitySelectionRef: selection.EntitySelectionRef,
 		Limit:              &relationshipLimit,
 	})
 	s.Require().NotNil(relationshipPage.NextCursor)
-	_, relationshipCursorErr := service.ExpandGraphRelationships(ctx, rez.ExpandKnowledgeGraphRelationshipsParams{
+	_, relationshipCursorErr := f.service.ExpandGraphRelationships(ctx, rez.ExpandKnowledgeGraphRelationshipsParams{
 		EntitySelectionRef: selection.EntitySelectionRef,
 		Predicates:         []knr.Predicate{knr.PredicateDependsOn},
 		Cursor:             relationshipPage.NextCursor,
@@ -444,7 +460,7 @@ func (s *KnowledgeGraphQueryServiceSuite) TestQueryValidation() {
 	s.ErrorIs(relationshipCursorErr, errs.ErrInvalidInput)
 }
 
-func entityPageIDs(page *rez.KnowledgeGraphEntitiesPage) []uuid.UUID {
+func (s *KnowledgeGraphQueryServiceSuite) entityPageIDs(page *rez.KnowledgeGraphEntitiesPage) []uuid.UUID {
 	ids := make([]uuid.UUID, len(page.Entities))
 	for index, entity := range page.Entities {
 		ids[index] = entity.ID
@@ -452,7 +468,7 @@ func entityPageIDs(page *rez.KnowledgeGraphEntitiesPage) []uuid.UUID {
 	return ids
 }
 
-func relationshipPageIDs(page *rez.KnowledgeGraphRelationshipsPage) []uuid.UUID {
+func (s *KnowledgeGraphQueryServiceSuite) relationshipPageIDs(page *rez.KnowledgeGraphRelationshipsPage) []uuid.UUID {
 	ids := make([]uuid.UUID, len(page.Relationships))
 	for index, relationship := range page.Relationships {
 		ids[index] = relationship.ID
@@ -502,9 +518,9 @@ func (s *KnowledgeGraphQueryServiceSuite) observeContains(parent *rez.KnowledgeE
 	}
 }
 
-func (s *KnowledgeGraphQueryServiceSuite) ingestStructure(ctx context.Context, database rez.Database, evidence ...rez.KnowledgeEvidenceRef) {
+func (f *knowledgeGraphQueryServiceFixture) ingestStructure(ctx context.Context, evidence ...rez.KnowledgeEvidenceRef) {
 	now := time.Now().UTC()
-	createEvent := database.Client(ctx).NormalizedEvent.Create().
+	createEvent := f.tdb.Client(ctx).NormalizedEvent.Create().
 		SetProvider("test").
 		SetProviderNamespace("knowledge-graph-tests").
 		SetProviderResourceRef("structure").
@@ -516,37 +532,36 @@ func (s *KnowledgeGraphQueryServiceSuite) ingestStructure(ctx context.Context, d
 		SetReceivedAt(now).
 		SetAttributes([]byte(`{}`))
 	event, createErr := createEvent.Save(ctx)
-	s.Require().NoError(createErr)
+	f.s.Require().NoError(createErr)
 
-	ingestion, ingestionErr := NewKnowledgeGraphIngestionService(database, discardedObservationNotices{}, mergingChangePoints(database))
-	s.Require().NoError(ingestionErr)
-	s.Require().NoError(ingestion.IngestEvidence(ctx, event, evidence...))
+	ingestion, ingestionErr := NewKnowledgeGraphIngestionService(f.tdb, discardedObservationNotices{}, f.s.mergingChangePoints(f.tdb))
+	f.s.Require().NoError(ingestionErr)
+	f.s.Require().NoError(ingestion.IngestEvidence(ctx, event, evidence...))
 }
 
-func (s *KnowledgeGraphQueryServiceSuite) ingestedEntityID(ctx context.Context, database rez.Database, ref *rez.KnowledgeEntityRef) uuid.UUID {
-	entityQuery := database.Client(ctx).KnowledgeEntity.Query().
+func (f *knowledgeGraphQueryServiceFixture) ingestedEntityID(ctx context.Context, ref *rez.KnowledgeEntityRef) uuid.UUID {
+	entityQuery := f.tdb.Client(ctx).KnowledgeEntity.Query().
 		Where(kne.HasAliasesWith(ksa.ProviderResourceRef(ref.ProviderResourceRef.ResourceRef)))
 	id, queryErr := entityQuery.OnlyID(ctx)
-	s.Require().NoError(queryErr)
+	f.s.Require().NoError(queryErr)
 	return id
 }
 
 func (s *KnowledgeGraphQueryServiceSuite) TestListAncestors() {
 	ctx, database := s.SetupTestDatabase()
-	service, serviceErr := NewKnowledgeGraphQueryService(database)
-	s.Require().NoError(serviceErr)
+	f := s.newKnowledgeGraphQueryServiceFixture(ctx, database)
 	commerce := s.structureEntityRef("commerce", kne.CategorySystemFunction)
 	core := s.structureEntityRef("core", kne.CategorySystem)
 	checkout := s.structureEntityRef("checkout", kne.CategoryContainer)
 	orchestrator := s.structureEntityRef("orchestrator", kne.CategoryComponent)
-	s.ingestStructure(ctx, database,
+	f.ingestStructure(ctx,
 		s.observeEntity(commerce), s.observeEntity(core), s.observeEntity(checkout), s.observeEntity(orchestrator),
 		s.observeContains(commerce, core), s.observeContains(core, checkout), s.observeContains(checkout, orchestrator),
 	)
-	commerceID, coreID := s.ingestedEntityID(ctx, database, commerce), s.ingestedEntityID(ctx, database, core)
-	checkoutID, orchestratorID := s.ingestedEntityID(ctx, database, checkout), s.ingestedEntityID(ctx, database, orchestrator)
+	commerceID, coreID := f.ingestedEntityID(ctx, commerce), f.ingestedEntityID(ctx, core)
+	checkoutID, orchestratorID := f.ingestedEntityID(ctx, checkout), f.ingestedEntityID(ctx, orchestrator)
 
-	ancestors, listErr := service.ListAncestors(ctx, []uuid.UUID{orchestratorID, commerceID})
+	ancestors, listErr := f.service.ListAncestors(ctx, []uuid.UUID{orchestratorID, commerceID})
 	s.Require().NoError(listErr)
 	s.Require().Len(ancestors[orchestratorID], 3)
 	s.Equal([]uuid.UUID{checkoutID, coreID, commerceID}, []uuid.UUID{
@@ -555,7 +570,7 @@ func (s *KnowledgeGraphQueryServiceSuite) TestListAncestors() {
 	s.NotContains(ancestors, commerceID, "a root has no ancestors")
 
 	// The map reads the tree from the selection page.
-	page := s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{})
+	page := f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{})
 	parents := make(map[uuid.UUID]*uuid.UUID)
 	for _, entity := range page.Entities {
 		if claim := entity.ParentClaim(); claim != nil {
@@ -567,7 +582,7 @@ func (s *KnowledgeGraphQueryServiceSuite) TestListAncestors() {
 
 	// A flag left pointing at a withdrawn ancestor ends the chain below it.
 	database.Client(ctx).KnowledgeEntity.UpdateOneID(coreID).SetWithdrawnAt(time.Now()).ExecX(ctx)
-	ancestors, listErr = service.ListAncestors(ctx, []uuid.UUID{orchestratorID})
+	ancestors, listErr = f.service.ListAncestors(ctx, []uuid.UUID{orchestratorID})
 	s.Require().NoError(listErr)
 	s.Require().Len(ancestors[orchestratorID], 1)
 	s.Equal(checkoutID, ancestors[orchestratorID][0].ID)
@@ -580,7 +595,7 @@ func (s *KnowledgeGraphQueryServiceSuite) TestListAncestors() {
 		SetTargetEntityID(commerceID).
 		SetIsParent(true)
 	createCycle.ExecX(ctx)
-	ancestors, listErr = service.ListAncestors(ctx, []uuid.UUID{orchestratorID})
+	ancestors, listErr = f.service.ListAncestors(ctx, []uuid.UUID{orchestratorID})
 	s.Require().NoError(listErr)
 	s.Require().Len(ancestors[orchestratorID], 3)
 	s.Equal([]uuid.UUID{checkoutID, coreID, commerceID}, []uuid.UUID{
@@ -592,9 +607,8 @@ func (s *KnowledgeGraphQueryServiceSuite) TestListAncestors() {
 // chosen as its parent, oldest claim first.
 func (s *KnowledgeGraphQueryServiceSuite) TestSelectionListsOtherParentIDs() {
 	ctx, database := s.SetupTestDatabase()
-	service, serviceErr := NewKnowledgeGraphQueryService(database)
-	s.Require().NoError(serviceErr)
-	graph := newTestGraph(s.Require(), database)
+	f := s.newKnowledgeGraphQueryServiceFixture(ctx, database)
+	graph := s.newKnowledgeGraphFixture(ctx, database)
 	start := time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
 	core := graph.entity(kne.CategorySystem, "system", "provider-a", "system:core")
 	experience := graph.entity(kne.CategorySystem, "system", "provider-a", "system:experience")
@@ -629,7 +643,7 @@ func (s *KnowledgeGraphQueryServiceSuite) TestSelectionListsOtherParentIDs() {
 		ExistX(ctx))
 	coreID, experienceID, commerceID := graph.entityID(ctx, core), graph.entityID(ctx, experience), graph.entityID(ctx, commerce)
 
-	page := s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{})
+	page := f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{})
 
 	s.Equal([]uuid.UUID{experienceID, commerceID}, page.OtherParentIDs[checkoutID],
 		"the chosen parent and a claim to contain itself are left out")
@@ -637,14 +651,13 @@ func (s *KnowledgeGraphQueryServiceSuite) TestSelectionListsOtherParentIDs() {
 
 	// A withdrawn source's claim is not current.
 	database.Client(ctx).KnowledgeEntity.UpdateOneID(experienceID).SetWithdrawnAt(time.Now()).ExecX(ctx)
-	page = s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{})
+	page = f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{})
 	s.Equal([]uuid.UUID{commerceID}, page.OtherParentIDs[checkoutID])
 }
 
 func (s *KnowledgeGraphQueryServiceSuite) TestListAncestorsOfADeepChain() {
 	ctx, database := s.SetupTestDatabase()
-	service, serviceErr := NewKnowledgeGraphQueryService(database)
-	s.Require().NoError(serviceErr)
+	f := s.newKnowledgeGraphQueryServiceFixture(ctx, database)
 	const depth = 20
 	refs := make([]*rez.KnowledgeEntityRef, depth+1)
 	var evidence []rez.KnowledgeEvidenceRef
@@ -655,64 +668,63 @@ func (s *KnowledgeGraphQueryServiceSuite) TestListAncestorsOfADeepChain() {
 			evidence = append(evidence, s.observeContains(refs[level-1], refs[level]))
 		}
 	}
-	s.ingestStructure(ctx, database, evidence...)
+	f.ingestStructure(ctx, evidence...)
 
-	leafID := s.ingestedEntityID(ctx, database, refs[depth])
-	ancestors, listErr := service.ListAncestors(ctx, []uuid.UUID{leafID})
+	leafID := f.ingestedEntityID(ctx, refs[depth])
+	ancestors, listErr := f.service.ListAncestors(ctx, []uuid.UUID{leafID})
 	s.Require().NoError(listErr)
 	s.Require().Len(ancestors[leafID], depth, "no depth cap")
 	for i, ancestor := range ancestors[leafID] {
-		s.Equal(s.ingestedEntityID(ctx, database, refs[depth-1-i]), ancestor.ID, "nearest first")
+		s.Equal(f.ingestedEntityID(ctx, refs[depth-1-i]), ancestor.ID, "nearest first")
 	}
 }
 
 func (s *KnowledgeGraphQueryServiceSuite) TestResolveRepresentatives() {
 	ctx, database := s.SetupTestDatabase()
-	service, serviceErr := NewKnowledgeGraphQueryService(database)
-	s.Require().NoError(serviceErr)
+	f := s.newKnowledgeGraphQueryServiceFixture(ctx, database)
 	checkout := s.structureEntityRef("checkout", kne.CategoryContainer)
 	orders := s.structureEntityRef("orders", kne.CategoryComponent)
 	pricing := s.structureEntityRef("pricing", kne.CategoryComponent)
 	cluster := s.structureEntityRef("cluster", kne.CategoryInfrastructure)
 	repository := s.structureEntityRef("repository", kne.CategoryCode)
-	s.ingestStructure(ctx, database,
+	f.ingestStructure(ctx,
 		s.observeEntity(checkout), s.observeEntity(orders), s.observeEntity(pricing),
 		s.observeEntity(cluster), s.observeEntity(repository),
 		s.observeContains(checkout, orders), s.observeContains(orders, pricing),
 	)
-	checkoutID, pricingID := s.ingestedEntityID(ctx, database, checkout), s.ingestedEntityID(ctx, database, pricing)
-	clusterID, repositoryID := s.ingestedEntityID(ctx, database, cluster), s.ingestedEntityID(ctx, database, repository)
+	checkoutID, pricingID := f.ingestedEntityID(ctx, checkout), f.ingestedEntityID(ctx, pricing)
+	clusterID, repositoryID := f.ingestedEntityID(ctx, cluster), f.ingestedEntityID(ctx, repository)
 
-	resolved, resolveErr := service.ResolveRepresentatives(ctx, []uuid.UUID{pricingID, clusterID, repositoryID}, situations.RepresentativeCategories, 2)
+	resolved, resolveErr := f.service.ResolveRepresentatives(ctx, []uuid.UUID{pricingID, clusterID, repositoryID}, situations.RepresentativeCategories, 2)
 	s.Require().NoError(resolveErr)
 	s.Equal(map[uuid.UUID]uuid.UUID{pricingID: checkoutID, clusterID: clusterID}, resolved)
 
-	resolved, resolveErr = service.ResolveRepresentatives(ctx, []uuid.UUID{pricingID}, situations.RepresentativeCategories, 1)
+	resolved, resolveErr = f.service.ResolveRepresentatives(ctx, []uuid.UUID{pricingID}, situations.RepresentativeCategories, 1)
 	s.Require().NoError(resolveErr)
 	s.Empty(resolved, "the container is two steps away")
 
 	withdrawCluster := s.observeEntity(cluster)
 	withdrawCluster.Kind = ke.KindDeleted
-	s.ingestStructure(ctx, database, withdrawCluster)
-	resolved, resolveErr = service.ResolveRepresentatives(ctx, []uuid.UUID{clusterID}, situations.RepresentativeCategories, 2)
+	f.ingestStructure(ctx, withdrawCluster)
+	resolved, resolveErr = f.service.ResolveRepresentatives(ctx, []uuid.UUID{clusterID}, situations.RepresentativeCategories, 2)
 	s.Require().NoError(resolveErr)
 	s.Empty(resolved, "a withdrawn entity represents nothing")
 }
 
-// testGraph records evidence through ingestion, as providers do.
-type testGraph struct {
+// knowledgeGraphFixture records evidence through ingestion, as providers do.
+type knowledgeGraphFixture struct {
 	require   *require.Assertions
 	db        rez.Database
 	ingestion *KnowledgeGraphIngestionService
 }
 
-func newTestGraph(require *require.Assertions, tdb rez.Database) *testGraph {
-	ingestion, ingestionErr := NewKnowledgeGraphIngestionService(tdb, discardedObservationNotices{}, mergingChangePoints(tdb))
-	require.NoError(ingestionErr)
-	return &testGraph{require: require, db: tdb, ingestion: ingestion}
+func (s *dbTestSuite) newKnowledgeGraphFixture(ctx context.Context, tdb rez.Database) *knowledgeGraphFixture {
+	ingestion, ingestionErr := NewKnowledgeGraphIngestionService(tdb, discardedObservationNotices{}, s.mergingChangePoints(tdb))
+	s.Require().NoError(ingestionErr)
+	return &knowledgeGraphFixture{require: s.Require(), db: tdb, ingestion: ingestion}
 }
 
-func (g *testGraph) entity(category kne.Category, kind, provider, resource string) rez.KnowledgeEntityRef {
+func (g *knowledgeGraphFixture) entity(category kne.Category, kind, provider, resource string) rez.KnowledgeEntityRef {
 	return rez.KnowledgeEntityRef{
 		Category: category,
 		Kind:     kind,
@@ -724,7 +736,7 @@ func (g *testGraph) entity(category kne.Category, kind, provider, resource strin
 	}
 }
 
-func (g *testGraph) relationship(predicate knr.Predicate, source, target rez.KnowledgeEntityRef) rez.KnowledgeRelationshipRef {
+func (g *knowledgeGraphFixture) relationship(predicate knr.Predicate, source, target rez.KnowledgeEntityRef) rez.KnowledgeRelationshipRef {
 	providerRef := source.ProviderResourceRef
 	providerRef.ResourceRef = fmt.Sprintf("%s:%s:%s", source.ProviderResourceRef.ResourceRef, predicate, target.ProviderResourceRef.ResourceRef)
 	return rez.KnowledgeRelationshipRef{
@@ -735,7 +747,7 @@ func (g *testGraph) relationship(predicate knr.Predicate, source, target rez.Kno
 	}
 }
 
-func (g *testGraph) observeEntity(ref rez.KnowledgeEntityRef, name string) rez.KnowledgeEvidenceRef {
+func (g *knowledgeGraphFixture) observeEntity(ref rez.KnowledgeEntityRef, name string) rez.KnowledgeEvidenceRef {
 	return rez.KnowledgeEvidenceRef{
 		Authority:    schematypes.KnowledgeAuthorityDeclared,
 		Kind:         ke.KindObserved,
@@ -745,7 +757,7 @@ func (g *testGraph) observeEntity(ref rez.KnowledgeEntityRef, name string) rez.K
 	}
 }
 
-func (g *testGraph) observeRelationship(ref rez.KnowledgeRelationshipRef) rez.KnowledgeEvidenceRef {
+func (g *knowledgeGraphFixture) observeRelationship(ref rez.KnowledgeRelationshipRef) rez.KnowledgeEvidenceRef {
 	return rez.KnowledgeEvidenceRef{
 		Authority: schematypes.KnowledgeAuthorityDeclared,
 		Kind:      ke.KindObserved,
@@ -755,7 +767,7 @@ func (g *testGraph) observeRelationship(ref rez.KnowledgeRelationshipRef) rez.Kn
 }
 
 // record ingests the evidence from one event effective at the given time.
-func (g *testGraph) record(ctx context.Context, effectiveAt time.Time, evidence ...rez.KnowledgeEvidenceRef) {
+func (g *knowledgeGraphFixture) record(ctx context.Context, effectiveAt time.Time, evidence ...rez.KnowledgeEvidenceRef) {
 	createEvent := g.db.Client(ctx).NormalizedEvent.Create().
 		SetProvider("test").
 		SetProviderNamespace("tests").
@@ -777,7 +789,7 @@ func (g *testGraph) record(ctx context.Context, effectiveAt time.Time, evidence 
 
 // changePointEvent records an event of a change point with the given involvement, effective at the event's
 // time, as a projection would before recording the change point.
-func (g *testGraph) changePointEvent(ctx context.Context, resourceRef, kind string, at time.Time, attributes string, involvement ...rez.KnowledgeEvidenceRef) *ent.NormalizedEvent {
+func (g *knowledgeGraphFixture) changePointEvent(ctx context.Context, resourceRef, kind string, at time.Time, attributes string, involvement ...rez.KnowledgeEvidenceRef) *ent.NormalizedEvent {
 	createEvent := g.db.Client(ctx).NormalizedEvent.Create().
 		SetProvider("test").
 		SetProviderNamespace("tests").
@@ -798,7 +810,7 @@ func (g *testGraph) changePointEvent(ctx context.Context, resourceRef, kind stri
 	return event
 }
 
-func (g *testGraph) alias(ctx context.Context, ref rez.ProviderResourceRef) *ent.KnowledgeSubjectAlias {
+func (g *knowledgeGraphFixture) alias(ctx context.Context, ref rez.ProviderResourceRef) *ent.KnowledgeSubjectAlias {
 	queryAlias := g.db.Client(ctx).KnowledgeSubjectAlias.Query().
 		Where(ksa.Provider(ref.Provider), ksa.ProviderNamespace(ref.ProviderNamespace), ksa.ProviderResourceRef(ref.ResourceRef))
 	alias, aliasErr := queryAlias.Only(ctx)
@@ -806,16 +818,16 @@ func (g *testGraph) alias(ctx context.Context, ref rez.ProviderResourceRef) *ent
 	return alias
 }
 
-func (g *testGraph) entityID(ctx context.Context, ref rez.KnowledgeEntityRef) uuid.UUID {
+func (g *knowledgeGraphFixture) entityID(ctx context.Context, ref rez.KnowledgeEntityRef) uuid.UUID {
 	return *g.alias(ctx, ref.ProviderResourceRef).EntityID
 }
 
-func (g *testGraph) relationshipID(ctx context.Context, ref rez.KnowledgeRelationshipRef) uuid.UUID {
+func (g *knowledgeGraphFixture) relationshipID(ctx context.Context, ref rez.KnowledgeRelationshipRef) uuid.UUID {
 	return *g.alias(ctx, ref.ProviderResourceRef).RelationshipID
 }
 
 // latestEvidenceID returns the newest evidence recorded against the subject's alias.
-func (g *testGraph) latestEvidenceID(ctx context.Context, ref rez.ProviderResourceRef) uuid.UUID {
+func (g *knowledgeGraphFixture) latestEvidenceID(ctx context.Context, ref rez.ProviderResourceRef) uuid.UUID {
 	queryEvidence := g.db.Client(ctx).KnowledgeEvidence.Query().
 		Where(ke.SubjectAliasID(g.alias(ctx, ref).ID)).
 		Order(ke.ByEffectiveAt(sql.OrderDesc()))
@@ -828,7 +840,7 @@ func (s *KnowledgeGraphQueryServiceSuite) TestGetEntityExpands() {
 	ctx, tdb := s.SetupTestDatabase()
 	service, serviceErr := NewKnowledgeGraphQueryService(tdb)
 	s.Require().NoError(serviceErr)
-	graph := newTestGraph(s.Require(), tdb)
+	graph := s.newKnowledgeGraphFixture(ctx, tdb)
 	checkout := graph.entity(kne.CategoryContainer, "service", "kubernetes", "checkout-api")
 	checkout.LinkingAttributes = testEntityLinkingAttributes{"service.name": "checkout-api"}
 	graph.record(ctx, time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC), graph.observeEntity(checkout, "checkout-api"))
@@ -852,7 +864,7 @@ func (s *KnowledgeGraphQueryServiceSuite) TestGetEvidenceExpandsSubject() {
 	ctx, tdb := s.SetupTestDatabase()
 	service, serviceErr := NewKnowledgeGraphQueryService(tdb)
 	s.Require().NoError(serviceErr)
-	graph := newTestGraph(s.Require(), tdb)
+	graph := s.newKnowledgeGraphFixture(ctx, tdb)
 	checkout := graph.entity(kne.CategoryContainer, "service", "kubernetes", "checkout-api")
 	database := graph.entity(kne.CategoryContainer, "database", "kubernetes", "orders-db")
 	dependsOn := graph.relationship(knr.PredicateDependsOn, checkout, database)
@@ -883,7 +895,7 @@ func (s *KnowledgeGraphQueryServiceSuite) TestListEntityRelationshipsByNewestEvi
 	ctx, tdb := s.SetupTestDatabase()
 	service, serviceErr := NewKnowledgeGraphQueryService(tdb)
 	s.Require().NoError(serviceErr)
-	graph := newTestGraph(s.Require(), tdb)
+	graph := s.newKnowledgeGraphFixture(ctx, tdb)
 	t0 := time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
 
 	checkout := graph.entity(kne.CategoryContainer, "service", "kubernetes", "checkout-api")
@@ -933,7 +945,7 @@ func (s *KnowledgeGraphQueryServiceSuite) TestSummarizeEntityEvidence() {
 	ctx, tdb := s.SetupTestDatabase()
 	service, serviceErr := NewKnowledgeGraphQueryService(tdb)
 	s.Require().NoError(serviceErr)
-	graph := newTestGraph(s.Require(), tdb)
+	graph := s.newKnowledgeGraphFixture(ctx, tdb)
 	t0 := time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
 
 	checkout := graph.entity(kne.CategoryContainer, "service", "kubernetes", "checkout-api")
@@ -993,9 +1005,8 @@ func (s *KnowledgeGraphQueryServiceSuite) TestSummarizeEntityEvidence() {
 func (s *KnowledgeGraphQueryServiceSuite) TestMergedSubjectsRedirect() {
 	ctx, tdb := s.SetupTestDatabase()
 	client := tdb.Client(ctx)
-	service, serviceErr := NewKnowledgeGraphQueryService(tdb)
-	s.Require().NoError(serviceErr)
-	graph := newTestGraph(s.Require(), tdb)
+	f := s.newKnowledgeGraphQueryServiceFixture(ctx, tdb)
+	graph := s.newKnowledgeGraphFixture(ctx, tdb)
 
 	checkout := graph.entity(kne.CategoryContainer, "service", "kubernetes", "checkout-api")
 	alert := graph.entity(kne.CategorySignal, "alert", "alertmanager", "CheckoutErrors")
@@ -1021,7 +1032,7 @@ func (s *KnowledgeGraphQueryServiceSuite) TestMergedSubjectsRedirect() {
 	client.KnowledgeEntity.UpdateOneID(merged.ID).SetMergedIntoID(survivorID).ExecX(ctx)
 
 	for _, includeWithdrawn := range []bool{false, true} {
-		entities, entitiesErr := service.ListEntities(ctx, rez.ListKnowledgeEntitiesParams{IncludeWithdrawn: includeWithdrawn})
+		entities, entitiesErr := f.service.ListEntities(ctx, rez.ListKnowledgeEntitiesParams{IncludeWithdrawn: includeWithdrawn})
 		s.Require().NoError(entitiesErr)
 		entityIDs := make([]uuid.UUID, len(entities.Data))
 		for i, entity := range entities.Data {
@@ -1029,38 +1040,38 @@ func (s *KnowledgeGraphQueryServiceSuite) TestMergedSubjectsRedirect() {
 		}
 		s.ElementsMatch([]uuid.UUID{survivorID, alertID}, entityIDs, "include withdrawn %t", includeWithdrawn)
 
-		relationships, relationshipsErr := service.ListRelationships(ctx, rez.ListKnowledgeRelationshipsParams{IncludeWithdrawn: includeWithdrawn})
+		relationships, relationshipsErr := f.service.ListRelationships(ctx, rez.ListKnowledgeRelationshipsParams{IncludeWithdrawn: includeWithdrawn})
 		s.Require().NoError(relationshipsErr)
 		s.Require().Len(relationships.Data, 1, "include withdrawn %t", includeWithdrawn)
 		s.Equal(keptID, relationships.Data[0].ID)
 	}
-	selected := s.selectEntities(ctx, service, rez.SelectKnowledgeGraphEntitiesParams{})
+	selected := f.selectEntities(ctx, rez.SelectKnowledgeGraphEntitiesParams{})
 	s.Len(selected.Entities, 2, "selection leaves the merged entity out")
 
-	got, getErr := service.GetEntity(ctx, merged.ID, rez.KnowledgeEntityExpand{})
+	got, getErr := f.service.GetEntity(ctx, merged.ID, rez.KnowledgeEntityExpand{})
 	s.Require().NoError(getErr)
 	s.Equal(&survivorID, got.MergedIntoID)
-	gotRelationship, getRelationshipErr := service.GetRelationship(ctx, folded.ID)
+	gotRelationship, getRelationshipErr := f.service.GetRelationship(ctx, folded.ID)
 	s.Require().NoError(getRelationshipErr)
 	s.Equal(&keptID, gotRelationship.MergedIntoID)
 
-	byMerged, byMergedErr := service.ListRelationships(ctx, rez.ListKnowledgeRelationshipsParams{EntityID: merged.ID})
+	byMerged, byMergedErr := f.service.ListRelationships(ctx, rez.ListKnowledgeRelationshipsParams{EntityID: merged.ID})
 	s.Require().NoError(byMergedErr)
 	s.Require().Len(byMerged.Data, 1)
 	s.Equal(keptID, byMerged.Data[0].ID, "the merged entity's relationships are the survivor's")
 
-	neighbours, neighboursErr := service.ListNeighbours(ctx, []uuid.UUID{merged.ID}, 0)
+	neighbours, neighboursErr := f.service.ListNeighbours(ctx, []uuid.UUID{merged.ID}, 0)
 	s.Require().NoError(neighboursErr)
 	s.Require().Len(neighbours, 1, "the merged entity's neighbours are the survivor's")
 	s.Equal(keptID, neighbours[0].Relationship.ID)
 	s.Equal(survivorID, neighbours[0].EntityID)
 	s.Equal(alertID, neighbours[0].Neighbour.ID)
-	both, bothErr := service.ListNeighbours(ctx, []uuid.UUID{merged.ID, survivorID}, 0)
+	both, bothErr := f.service.ListNeighbours(ctx, []uuid.UUID{merged.ID, survivorID}, 0)
 	s.Require().NoError(bothErr)
 	s.Len(both, 1, "the merged entity and its survivor are listed once")
 
 	summarize := func(entityID uuid.UUID) *ent.ListResult[rez.KnowledgeEvidenceSummary] {
-		summaries, summarizeErr := service.SummarizeEvidence(ctx, rez.SummarizeKnowledgeEvidenceParams{EntityID: entityID})
+		summaries, summarizeErr := f.service.SummarizeEvidence(ctx, rez.SummarizeKnowledgeEvidenceParams{EntityID: entityID})
 		s.Require().NoError(summarizeErr)
 		return summaries
 	}
@@ -1073,7 +1084,7 @@ func (s *KnowledgeGraphQueryServiceSuite) TestSummarizeAliasEvidence() {
 	ctx, tdb := s.SetupTestDatabase()
 	service, serviceErr := NewKnowledgeGraphQueryService(tdb)
 	s.Require().NoError(serviceErr)
-	graph := newTestGraph(s.Require(), tdb)
+	graph := s.newKnowledgeGraphFixture(ctx, tdb)
 	t0 := time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
 
 	checkout := graph.entity(kne.CategoryContainer, "service", "kubernetes", "checkout-api")
@@ -1106,7 +1117,7 @@ func (s *KnowledgeGraphQueryServiceSuite) TestSummarizeEvidenceIsTenantScoped() 
 	ownerCtx, tdb := s.SetupTestDatabase()
 	service, serviceErr := NewKnowledgeGraphQueryService(tdb)
 	s.Require().NoError(serviceErr)
-	graph := newTestGraph(s.Require(), tdb)
+	graph := s.newKnowledgeGraphFixture(ownerCtx, tdb)
 	checkout := graph.entity(kne.CategoryContainer, "service", "kubernetes", "checkout-api")
 	graph.record(ownerCtx, time.Now().UTC(), graph.observeEntity(checkout, "checkout-api"))
 	checkoutID := graph.entityID(ownerCtx, checkout)
@@ -1128,7 +1139,7 @@ func (s *KnowledgeGraphQueryServiceSuite) TestListEntitiesByLinkingAttribute() {
 	ctx, tdb := s.SetupTestDatabase()
 	service, serviceErr := NewKnowledgeGraphQueryService(tdb)
 	s.Require().NoError(serviceErr)
-	graph := newTestGraph(s.Require(), tdb)
+	graph := s.newKnowledgeGraphFixture(ctx, tdb)
 	payments := graph.entity(kne.CategoryContainer, "service", "kubernetes", "payments-api")
 	payments.LinkingAttributes = testEntityLinkingAttributes{"service.name": "payments-api"}
 	checkout := graph.entity(kne.CategoryContainer, "service", "kubernetes", "checkout-api")
@@ -1170,7 +1181,7 @@ func (s *KnowledgeGraphQueryServiceSuite) TestListEntitiesSearch() {
 	ctx, tdb := s.SetupTestDatabase()
 	service, serviceErr := NewKnowledgeGraphQueryService(tdb)
 	s.Require().NoError(serviceErr)
-	graph := newTestGraph(s.Require(), tdb)
+	graph := s.newKnowledgeGraphFixture(ctx, tdb)
 	checkout := graph.entity(kne.CategoryContainer, "service", "provider-a", "checkout-api")
 	checkout.LinkingAttributes = testEntityLinkingAttributes{"service.name": "checkout-api"}
 	payments := graph.entity(kne.CategoryContainer, "service", "provider-a", "payments-svc")
@@ -1208,7 +1219,7 @@ func (s *KnowledgeGraphQueryServiceSuite) TestListEntityAliases() {
 	s.Require().NoError(registryErr)
 	service, serviceErr := NewKnowledgeEntityAliasService(tdb, registry)
 	s.Require().NoError(serviceErr)
-	graph := newTestGraph(s.Require(), tdb)
+	graph := s.newKnowledgeGraphFixture(ctx, tdb)
 	start := time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
 	fromAlerts := graph.entity(kne.CategoryContainer, "service", "provider-a", "service:checkout-api")
 	fromAlerts.LinkingAttributes = testEntityLinkingAttributes{"service.name": "checkout-api"}
@@ -1239,6 +1250,7 @@ func (s *KnowledgeGraphQueryServiceSuite) TestListEntityAliases() {
 // that has a parent of its own, through the API response.
 func (s *KnowledgeGraphQueryServiceSuite) TestGetEntityWithAliasesReadsParentClaims() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newKnowledgeGraphQueryServiceFixture(ctx, tdb)
 	registry, registryErr := integrations.NewRegistry()
 	s.Require().NoError(registryErr)
 	service, serviceErr := NewKnowledgeEntityAliasService(tdb, registry)
@@ -1247,14 +1259,14 @@ func (s *KnowledgeGraphQueryServiceSuite) TestGetEntityWithAliasesReadsParentCla
 	core := s.structureEntityRef("core", kne.CategorySystem)
 	experience := s.structureEntityRef("experience", kne.CategorySystem)
 	checkout := s.structureEntityRef("checkout", kne.CategoryContainer)
-	s.ingestStructure(ctx, tdb,
+	f.ingestStructure(ctx,
 		s.observeEntity(commerce), s.observeEntity(core), s.observeEntity(experience), s.observeEntity(checkout),
 		s.observeContains(commerce, experience),
 	)
-	s.ingestStructure(ctx, tdb, s.observeContains(core, checkout))
-	s.ingestStructure(ctx, tdb, s.observeContains(experience, checkout))
-	commerceID, coreID := s.ingestedEntityID(ctx, tdb, commerce), s.ingestedEntityID(ctx, tdb, core)
-	experienceID, checkoutID := s.ingestedEntityID(ctx, tdb, experience), s.ingestedEntityID(ctx, tdb, checkout)
+	f.ingestStructure(ctx, s.observeContains(core, checkout))
+	f.ingestStructure(ctx, s.observeContains(experience, checkout))
+	commerceID, coreID := f.ingestedEntityID(ctx, commerce), f.ingestedEntityID(ctx, core)
+	experienceID, checkoutID := f.ingestedEntityID(ctx, experience), f.ingestedEntityID(ctx, checkout)
 
 	read, readErr := service.GetEntityWithAliases(ctx, checkoutID, rez.KnowledgeEntityExpand{})
 

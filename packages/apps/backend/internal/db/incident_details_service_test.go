@@ -22,41 +22,49 @@ import (
 )
 
 type IncidentDetailsServiceSuite struct {
-	test.Suite
+	dbTestSuite
 	incidentNumber int
 }
 
 func TestIncidentDetailsServiceSuite(t *testing.T) {
-	suite.Run(t, &IncidentDetailsServiceSuite{Suite: test.NewSuite()})
+	suite.Run(t, &IncidentDetailsServiceSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}})
 }
 
-func (s *IncidentDetailsServiceSuite) newService(tdb rez.Database) *IncidentDetailsService {
+// incidentDetailsServiceFixture holds the database and the incident details service the IncidentDetailsServiceSuite
+// tests use.
+type incidentDetailsServiceFixture struct {
+	s       *IncidentDetailsServiceSuite
+	tdb     rez.Database
+	service *IncidentDetailsService
+}
+
+func (s *IncidentDetailsServiceSuite) newIncidentDetailsServiceFixture(ctx context.Context, tdb rez.Database) *incidentDetailsServiceFixture {
 	svc, svcErr := NewIncidentDetailsService(tdb, mocks.NewMockMessageQueue(s.T()), mocks.NewMockSituationService(s.T()))
 	s.Require().NoError(svcErr)
-	return svc
+	return &incidentDetailsServiceFixture{s: s, tdb: tdb, service: svc}
 }
 
-func (s *IncidentDetailsServiceSuite) createIncident(ctx context.Context, client *ent.Client, title string, openedAt time.Time) *ent.Incident {
-	createSeverity := client.IncidentSeverity.Create().
+func (f *incidentDetailsServiceFixture) createIncident(ctx context.Context, title string, openedAt time.Time) *ent.Incident {
+	createSeverity := f.tdb.Client(ctx).IncidentSeverity.Create().
 		SetName("SEV-" + uuid.NewString()).
 		SetRank(1)
 	severity, severityErr := createSeverity.Save(ctx)
-	s.Require().NoError(severityErr)
-	s.incidentNumber++
-	createIncident := client.Incident.Create().
-		SetSystemAnalysis(client.SystemAnalysis.Create().SaveX(ctx)).
-		SetNumber(s.incidentNumber).
+	f.s.Require().NoError(severityErr)
+	f.s.incidentNumber++
+	createIncident := f.tdb.Client(ctx).Incident.Create().
+		SetSystemAnalysis(f.tdb.Client(ctx).SystemAnalysis.Create().SaveX(ctx)).
+		SetNumber(f.s.incidentNumber).
 		SetTitle(title).
 		SetSeverityID(severity.ID).
 		SetOpenedAt(openedAt)
 	inc, incidentErr := createIncident.Save(ctx)
-	s.Require().NoError(incidentErr)
+	f.s.Require().NoError(incidentErr)
 	return inc
 }
 
 func (s *IncidentDetailsServiceSuite) TestRecordObservedIncident() {
 	ctx, tdb := s.SetupTestDatabase()
-	svc := s.newService(tdb)
+	f := s.newIncidentDetailsServiceFixture(ctx, tdb)
 	client := tdb.Client(ctx)
 	severityID := client.IncidentSeverity.Create().SetName("SEV-" + uuid.NewString()).SetRank(1).SaveX(ctx).ID
 	typeID := client.IncidentType.Create().SetName("Type " + uuid.NewString()).SaveX(ctx).ID
@@ -69,7 +77,7 @@ func (s *IncidentDetailsServiceSuite) TestRecordObservedIncident() {
 			TypeID:              typeID,
 			OpenedAt:            time.Now(),
 		}
-		id, recordErr := svc.RecordObservedIncident(ctx, params)
+		id, recordErr := f.service.RecordObservedIncident(ctx, params)
 		s.Require().NoError(recordErr)
 		return id
 	}
@@ -85,14 +93,13 @@ func (s *IncidentDetailsServiceSuite) TestRecordObservedIncident() {
 
 func (s *IncidentDetailsServiceSuite) TestListIncidentsFindsAReference() {
 	ctx, tdb := s.SetupTestDatabase()
-	svc := s.newService(tdb)
-	client := tdb.Client(ctx)
-	s.createIncident(ctx, client, "Checkout outage", time.Now())
-	target := s.createIncident(ctx, client, "Search outage", time.Now())
-	s.createIncident(ctx, client, "Billing outage", time.Now())
+	f := s.newIncidentDetailsServiceFixture(ctx, tdb)
+	f.createIncident(ctx, "Checkout outage", time.Now())
+	target := f.createIncident(ctx, "Search outage", time.Now())
+	f.createIncident(ctx, "Billing outage", time.Now())
 
 	for _, search := range []string{target.Reference(), strings.ToLower(target.Reference()), strconv.Itoa(target.Number)} {
-		found, listErr := svc.ListIncidents(ctx, rez.ListIncidentsParams{Search: search})
+		found, listErr := f.service.ListIncidents(ctx, rez.ListIncidentsParams{Search: search})
 		s.Require().NoError(listErr)
 		s.Require().Len(found.Data, 1, search)
 		s.Equal(target.ID, found.Data[0].ID, search)
@@ -101,13 +108,13 @@ func (s *IncidentDetailsServiceSuite) TestListIncidentsFindsAReference() {
 
 func (s *IncidentDetailsServiceSuite) TestListIncidentsUsesFilteredTotalsAndStablePages() {
 	ctx, tdb := s.SetupTestDatabase()
-	svc := s.newService(tdb)
+	f := s.newIncidentDetailsServiceFixture(ctx, tdb)
 	client := tdb.Client(ctx)
 	openedAt := time.Now().UTC()
 
 	incidents := make([]*ent.Incident, 2)
 	for i := range incidents {
-		incidents[i] = s.createIncident(ctx, client, "Matching incident", openedAt)
+		incidents[i] = f.createIncident(ctx, "Matching incident", openedAt)
 	}
 	highest := client.IncidentSeverity.Create().
 		SetName("SEV-0").
@@ -125,10 +132,10 @@ func (s *IncidentDetailsServiceSuite) TestListIncidentsUsesFilteredTotalsAndStab
 		SetSeverityID(lower.ID).
 		SetUpdatedAt(openedAt.Add(3 * time.Hour)).
 		SaveX(ctx)
-	unrelated := s.createIncident(ctx, client, "Unrelated incident", openedAt)
+	unrelated := f.createIncident(ctx, "Unrelated incident", openedAt)
 
 	params := rez.ListIncidentsParams{Search: "matching", PageSize: 1}
-	firstPage, firstErr := svc.ListIncidents(ctx, params)
+	firstPage, firstErr := f.service.ListIncidents(ctx, params)
 	s.Require().NoError(firstErr)
 	s.Equal(2, firstPage.Total)
 	s.Equal(1, firstPage.Page)
@@ -137,13 +144,13 @@ func (s *IncidentDetailsServiceSuite) TestListIncidentsUsesFilteredTotalsAndStab
 	s.Equal(incidents[0].ID, firstPage.Data[0].ID)
 
 	params.Page = 2
-	secondPage, secondErr := svc.ListIncidents(ctx, params)
+	secondPage, secondErr := f.service.ListIncidents(ctx, params)
 	s.Require().NoError(secondErr)
 	s.Equal(2, secondPage.Total)
 	s.Require().Len(secondPage.Data, 1)
 	s.NotEqual(firstPage.Data[0].ID, secondPage.Data[0].ID)
 
-	repeatedFirstPage, repeatedErr := svc.ListIncidents(ctx, rez.ListIncidentsParams{
+	repeatedFirstPage, repeatedErr := f.service.ListIncidents(ctx, rez.ListIncidentsParams{
 		Search: "matching", PageSize: 1,
 	})
 	s.Require().NoError(repeatedErr)
@@ -154,7 +161,7 @@ func (s *IncidentDetailsServiceSuite) TestListIncidentsUsesFilteredTotalsAndStab
 		SetSeverityID(highest.ID).
 		SetUpdatedAt(openedAt.Add(3 * time.Hour))
 	s.Require().NoError(updateSecond.Exec(ctx))
-	latest, latestErr := svc.ListIncidents(ctx, rez.ListIncidentsParams{Search: "matching", PageSize: 1})
+	latest, latestErr := f.service.ListIncidents(ctx, rez.ListIncidentsParams{Search: "matching", PageSize: 1})
 	s.Require().NoError(latestErr)
 	s.Require().Len(latest.Data, 1)
 	s.Equal(incidents[1].ID, latest.Data[0].ID)
@@ -162,7 +169,7 @@ func (s *IncidentDetailsServiceSuite) TestListIncidentsUsesFilteredTotalsAndStab
 	updateFirst := client.Incident.UpdateOneID(incidents[0].ID).
 		SetUpdatedAt(openedAt.Add(3 * time.Hour))
 	s.Require().NoError(updateFirst.Exec(ctx))
-	tied, tiedErr := svc.ListIncidents(ctx, rez.ListIncidentsParams{Search: "matching", PageSize: 1})
+	tied, tiedErr := f.service.ListIncidents(ctx, rez.ListIncidentsParams{Search: "matching", PageSize: 1})
 	s.Require().NoError(tiedErr)
 	s.Require().Len(tied.Data, 1)
 	expected := incidents[0].ID
@@ -175,11 +182,11 @@ func (s *IncidentDetailsServiceSuite) TestListIncidentsUsesFilteredTotalsAndStab
 		SetResponseState(incident.ResponseStateResolved).
 		SetResolvedAt(openedAt)
 	s.Require().NoError(resolve.Exec(ctx))
-	resolved, resolvedErr := svc.ListIncidents(ctx, rez.ListIncidentsParams{Resolved: new(true)})
+	resolved, resolvedErr := f.service.ListIncidents(ctx, rez.ListIncidentsParams{Resolved: new(true)})
 	s.Require().NoError(resolvedErr)
 	s.Require().Len(resolved.Data, 1)
 	s.Equal(unrelated.ID, resolved.Data[0].ID)
-	unresolved, unresolvedErr := svc.ListIncidents(ctx, rez.ListIncidentsParams{Resolved: new(false)})
+	unresolved, unresolvedErr := f.service.ListIncidents(ctx, rez.ListIncidentsParams{Resolved: new(false)})
 	s.Require().NoError(unresolvedErr)
 	s.Equal(2, unresolved.Total)
 }
@@ -218,37 +225,38 @@ func (s *IncidentDetailsServiceSuite) TestDoListQueryUsesSameArchiveContextForTo
 	s.Require().Len(withArchived.Data, 2)
 }
 
-func (s *SituationServiceSuite) TestAnObservedIncidentWithoutSituationsStaysUsable() {
+func (s *IncidentDetailsServiceSuite) TestAnObservedIncidentWithoutSituationsStaysUsable() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	incidents, management, _ := s.newIncidents(ctx, tdb, h)
-	declarerCtx, _ := s.declarer(ctx, tdb)
+	f := s.newSituationServiceFixture(ctx, tdb)
+	incs := f.newIncidentsFixture(ctx)
+	incidents := incs.details
 	client := tdb.Client(ctx)
 	createObserved := client.Incident.Create().
 		SetNumber(1).
 		SetTitle("Imported outage").
 		SetSystemAnalysis(client.SystemAnalysis.Create().SaveX(ctx)).
-		SetOpenedAt(h.clock.Now())
+		SetOpenedAt(f.clock.Now())
 	observed := createObserved.SaveX(ctx)
 
 	title := "Imported checkout outage"
 	_, updateErr := incidents.UpdateIncident(ctx, observed.ID, rez.UpdateIncidentParams{Title: &title})
 	s.Require().NoError(updateErr)
-	s.resolveIncident(declarerCtx, management, observed.ID)
+	incs.resolve(ctx, observed.ID)
 	resolved, getErr := incidents.GetIncident(ctx, incident.ID(observed.ID))
 	s.Require().NoError(getErr)
 	s.Equal(incident.ResponseStateResolved, resolved.ResponseState)
 	s.Empty(resolved.Edges.Situations)
 }
 
-func (s *SituationServiceSuite) TestIncidentActionsAreListedOnceWithTheirSituations() {
+func (s *IncidentDetailsServiceSuite) TestIncidentActionsAreListedOnceWithTheirSituations() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	incidents, management, declare := s.newIncidents(ctx, tdb, h)
-	declarerCtx, _ := s.declarer(ctx, tdb)
-	target := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {s.alertEpisode(ctx, tdb, h, "checkout-errors", 5)}})
-	source := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {s.alertEpisode(ctx, tdb, h, "checkout-latency", 6)}})
-	declared := declare(target.ID, source.ID)
+	f := s.newSituationServiceFixture(ctx, tdb)
+	incs := f.newIncidentsFixture(ctx)
+	incidents, management := incs.details, incs.management
+	declarerCtx, _ := f.declarer(ctx)
+	target := f.create(ctx, map[string][]uuid.UUID{"Checkout": {f.alertEpisode(ctx, "checkout-errors", 5)}})
+	source := f.create(ctx, map[string][]uuid.UUID{"Checkout": {f.alertEpisode(ctx, "checkout-latency", 6)}})
+	declared := incs.declare(ctx, target.ID, source.ID)
 
 	reference := "slack:message:C1:1700000000.000100"
 	params := rez.RecordIncidentActionParams{
@@ -271,12 +279,12 @@ func (s *SituationServiceSuite) TestIncidentActionsAreListedOnceWithTheirSituati
 		Title:      "Restarted checkout",
 		OccurredAt: situationTestStart.Add(10 * time.Minute),
 	}
-	h.incidentUpdates = nil
-	situationAction, situationErr := h.situations.RecordSituationAction(declarerCtx, source.ID, onSource)
+	f.incidentUpdates = nil
+	situationAction, situationErr := f.situations.RecordSituationAction(declarerCtx, source.ID, onSource)
 	s.Require().NoError(situationErr)
-	s.Equal([]uuid.UUID{declared.ID}, h.incidentUpdates, "the incident's brief lists the new action")
+	s.Equal([]uuid.UUID{declared.ID}, f.incidentUpdates, "the incident's brief lists the new action")
 	// The merged source's action is also the target's, and it is listed once.
-	_, mergeErr := h.situations.MergeSituations(declarerCtx, rez.MergeSituationsParams{SourceID: source.ID, TargetID: target.ID})
+	_, mergeErr := f.situations.MergeSituations(declarerCtx, rez.MergeSituationsParams{SourceID: source.ID, TargetID: target.ID})
 	s.Require().NoError(mergeErr)
 
 	listed, listErr := incidents.ListIncidentActions(ctx, declared.ID)
@@ -288,21 +296,22 @@ func (s *SituationServiceSuite) TestIncidentActionsAreListedOnceWithTheirSituati
 	s.Equal([]uuid.UUID{situationAction.ID, recorded.ID}, ids, "each action once, by when it was taken")
 }
 
-func (s *SituationServiceSuite) TestAChangeIsLinkedToAnIncidentOnce() {
-	o := s.newOutcomeFixture()
-	ctx := o.watches.ctx
-	incidents, _, declare := s.newIncidents(ctx, o.watches.tdb, o.situation)
-	rollback := o.rollBack()
-	declared := declare(o.observed.ID)
+func (s *IncidentDetailsServiceSuite) TestAChangeIsLinkedToAnIncidentOnce() {
+	ctx, tdb := s.SetupTestDatabase()
+	o := s.newOutcomeVerificationServiceFixture(ctx, tdb)
+	incs := o.situation.newIncidentsFixture(ctx)
+	incidents := incs.details
+	rollback := o.rollBack(ctx)
+	declared := incs.declare(ctx, o.observed.ID)
 
-	fix, setErr := incidents.SetIncidentChange(o.responder, declared.ID, rez.SetIncidentChangeParams{ChangePointID: &rollback.ID, Role: ic.RoleFix})
+	fix, setErr := incidents.SetIncidentChange(o.responder(ctx), declared.ID, rez.SetIncidentChangeParams{ChangePointID: &rollback.ID, Role: ic.RoleFix})
 	s.Require().NoError(setErr)
-	relinked, relinkErr := incidents.SetIncidentChange(o.responder, declared.ID, rez.SetIncidentChangeParams{ChangePointID: &rollback.ID, Role: ic.RoleContributing})
+	relinked, relinkErr := incidents.SetIncidentChange(o.responder(ctx), declared.ID, rez.SetIncidentChangeParams{ChangePointID: &rollback.ID, Role: ic.RoleContributing})
 	s.Require().NoError(relinkErr)
 	s.Equal(fix.ID, relinked.ID, "a change is linked to an incident once")
 	s.Equal(ic.RoleContributing, relinked.Role)
 
-	s.Require().NoError(incidents.RemoveIncidentChange(o.responder, declared.ID, fix.ID))
+	s.Require().NoError(incidents.RemoveIncidentChange(o.responder(ctx), declared.ID, fix.ID))
 	listed, listErr := incidents.ListIncidentChanges(ctx, declared.ID)
 	s.Require().NoError(listErr)
 	s.Empty(listed)

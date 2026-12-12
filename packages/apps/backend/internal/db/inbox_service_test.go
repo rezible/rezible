@@ -26,33 +26,30 @@ import (
 )
 
 type InboxServiceSuite struct {
-	test.Suite
+	dbTestSuite
 }
 
 func TestInboxServiceSuite(t *testing.T) {
-	suite.Run(t, &InboxServiceSuite{Suite: test.NewSuite()})
+	suite.Run(t, &InboxServiceSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}})
 }
 
-// inboxFixture is one organization with two members, where items wait for the first.
-type inboxFixture struct {
+// inboxServiceFixture is one organization with two members, where items wait for the first.
+type inboxServiceFixture struct {
+	s      *InboxServiceSuite
 	tdb    rez.Database
-	ctx    context.Context
 	member *ent.User
 	other  *ent.User
 }
 
-func (s *InboxServiceSuite) newFixture() *inboxFixture {
-	ctx, tdb := s.SetupTestDatabase()
-	return &inboxFixture{
-		tdb:    tdb,
-		ctx:    ctx,
-		member: s.createUser(ctx, tdb, "Member"),
-		other:  s.createUser(ctx, tdb, "Other"),
-	}
+func (s *InboxServiceSuite) newInboxServiceFixture(ctx context.Context, tdb rez.Database) *inboxServiceFixture {
+	f := &inboxServiceFixture{s: s, tdb: tdb}
+	f.member = f.createUser(ctx, "Member")
+	f.other = f.createUser(ctx, "Other")
+	return f
 }
 
-func (s *InboxServiceSuite) createUser(ctx context.Context, tdb rez.Database, name string) *ent.User {
-	createUser := tdb.Client(ctx).User.Create().
+func (f *inboxServiceFixture) createUser(ctx context.Context, name string) *ent.User {
+	createUser := f.tdb.Client(ctx).User.Create().
 		SetName(name).
 		SetEmail(uuid.NewString() + "@example.com")
 	return createUser.SaveX(ctx)
@@ -62,48 +59,48 @@ func (s *InboxServiceSuite) userContext(ctx context.Context, u *ent.User, role u
 	return execution.NewUserContext(ctx, &ent.UserAuthSession{UserID: u.ID, TenantID: u.TenantID, Role: role})
 }
 
-func (s *InboxServiceSuite) createIncident(f *inboxFixture, number int, state incident.ResponseState, openedAt time.Time) *ent.Incident {
-	createIncident := f.tdb.Client(f.ctx).Incident.Create().
-		SetSystemAnalysis(f.tdb.Client(f.ctx).SystemAnalysis.Create().SaveX(f.ctx)).
+func (f *inboxServiceFixture) createIncident(ctx context.Context, number int, state incident.ResponseState, openedAt time.Time) *ent.Incident {
+	createIncident := f.tdb.Client(ctx).Incident.Create().
+		SetSystemAnalysis(f.tdb.Client(ctx).SystemAnalysis.Create().SaveX(ctx)).
 		SetNumber(number).
 		SetTitle("Incident " + uuid.NewString()).
 		SetResponseState(state).
 		SetOpenedAt(openedAt)
-	return createIncident.SaveX(f.ctx)
+	return createIncident.SaveX(ctx)
 }
 
-func (s *InboxServiceSuite) assignRole(f *inboxFixture, inc *ent.Incident, u *ent.User, roleName string) {
-	client := f.tdb.Client(f.ctx)
-	role := client.IncidentRole.Create().SetName(roleName + " " + uuid.NewString()).SaveX(f.ctx)
+func (f *inboxServiceFixture) assignRole(ctx context.Context, inc *ent.Incident, u *ent.User, roleName string) {
+	client := f.tdb.Client(ctx)
+	role := client.IncidentRole.Create().SetName(roleName + " " + uuid.NewString()).SaveX(ctx)
 	assign := client.IncidentRoleAssignment.Create().
 		SetIncidentID(inc.ID).
 		SetUserID(u.ID).
 		SetRoleID(role.ID)
-	assign.ExecX(f.ctx)
+	assign.ExecX(ctx)
 }
 
 // requestReview has the owner, who declared the incident, ask the reviewer to review its retrospective.
-func (s *InboxServiceSuite) requestReview(f *inboxFixture, inc *ent.Incident, owner, reviewer *ent.User) {
-	setDeclarer := f.tdb.Client(f.ctx).Incident.UpdateOneID(inc.ID).SetDeclaredByID(owner.ID)
-	s.Require().NoError(setDeclarer.Exec(f.ctx))
-	jobService := mocks.NewMockJobService(s.T())
+func (f *inboxServiceFixture) requestReview(ctx context.Context, inc *ent.Incident, owner, reviewer *ent.User) {
+	setDeclarer := f.tdb.Client(ctx).Incident.UpdateOneID(inc.ID).SetDeclaredByID(owner.ID)
+	f.s.Require().NoError(setDeclarer.Exec(ctx))
+	jobService := mocks.NewMockJobService(f.s.T())
 	jobService.EXPECT().Insert(mock.Anything, mock.Anything, mock.Anything).Return(&rivertype.JobInsertResult{}, nil).Maybe()
 	retros, retrosErr := NewRetrospectiveService(f.tdb, jobService)
-	s.Require().NoError(retrosErr)
-	ownerCtx := s.userContext(f.ctx, owner, userauthsession.RoleMember)
+	f.s.Require().NoError(retrosErr)
+	ownerCtx := f.s.userContext(ctx, owner, userauthsession.RoleMember)
 	retro, createErr := retros.CreateForIncident(ownerCtx, inc.ID)
-	s.Require().NoError(createErr)
+	f.s.Require().NoError(createErr)
 	_, requestErr := retros.RequestReview(ownerCtx, retro.ID, []uuid.UUID{reviewer.ID})
-	s.Require().NoError(requestErr)
+	f.s.Require().NoError(requestErr)
 }
 
 // proposeMatch observes two services with similar names, which Rezible proposes may be one service.
-func (s *InboxServiceSuite) proposeMatch(ctx context.Context, tdb rez.Database, nameA, nameB string) *ent.KnowledgeProposal {
-	ingestion, ingestionErr := NewKnowledgeGraphIngestionService(tdb, discardedObservationNotices{}, mergingChangePoints(tdb))
-	s.Require().NoError(ingestionErr)
+func (f *inboxServiceFixture) proposeMatch(ctx context.Context, nameA, nameB string) *ent.KnowledgeProposal {
+	ingestion, ingestionErr := NewKnowledgeGraphIngestionService(f.tdb, discardedObservationNotices{}, f.s.mergingChangePoints(f.tdb))
+	f.s.Require().NoError(ingestionErr)
 	for i, name := range []string{nameA, nameB} {
 		now := time.Now().UTC()
-		createEvent := tdb.Client(ctx).NormalizedEvent.Create().
+		createEvent := f.tdb.Client(ctx).NormalizedEvent.Create().
 			SetProvider("test").
 			SetProviderNamespace("inbox-tests").
 			SetProviderResourceRef("event:" + uuid.NewString()).
@@ -135,9 +132,9 @@ func (s *InboxServiceSuite) proposeMatch(ctx context.Context, tdb rez.Database, 
 			SubjectState: schematypes.KnowledgeGraphSubjectState{DisplayName: name},
 			Subject:      rez.KnowledgeSubjectRef{Entity: ref},
 		}
-		s.Require().NoError(ingestion.IngestEvidence(ctx, event, evidence))
+		f.s.Require().NoError(ingestion.IngestEvidence(ctx, event, evidence))
 	}
-	queryProposal := tdb.Client(ctx).KnowledgeProposal.Query().
+	queryProposal := f.tdb.Client(ctx).KnowledgeProposal.Query().
 		Where(kp.Or(kp.ValueA(nameB), kp.ValueB(nameB)))
 	return queryProposal.OnlyX(ctx)
 }
@@ -148,7 +145,7 @@ func (s *InboxServiceSuite) list(ctx context.Context, svc *InboxService, limit i
 	return items
 }
 
-func inboxItemIDs(items []*rez.InboxItem) []uuid.UUID {
+func (s *InboxServiceSuite) inboxItemIDs(items []*rez.InboxItem) []uuid.UUID {
 	ids := make([]uuid.UUID, len(items))
 	for i, item := range items {
 		switch item.Kind {
@@ -166,32 +163,33 @@ func inboxItemIDs(items []*rez.InboxItem) []uuid.UUID {
 }
 
 func (s *InboxServiceSuite) TestListsWhatWaitsForTheMember() {
-	f := s.newFixture()
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInboxServiceFixture(ctx, tdb)
 	now := time.Now()
 
-	olderRole := s.createIncident(f, 1, incident.ResponseStateStarted, now.Add(-2*time.Hour))
-	s.assignRole(f, olderRole, f.member, "Scribe")
-	newerRole := s.createIncident(f, 2, incident.ResponseStateMitigated, now.Add(-time.Hour))
-	s.assignRole(f, newerRole, f.member, "Commander")
-	s.assignRole(f, newerRole, f.member, "Comms")
-	resolvedRole := s.createIncident(f, 3, incident.ResponseStateResolved, now)
-	s.assignRole(f, resolvedRole, f.member, "Commander")
-	othersRole := s.createIncident(f, 4, incident.ResponseStateStarted, now)
-	s.assignRole(f, othersRole, f.other, "Commander")
+	olderRole := f.createIncident(ctx, 1, incident.ResponseStateStarted, now.Add(-2*time.Hour))
+	f.assignRole(ctx, olderRole, f.member, "Scribe")
+	newerRole := f.createIncident(ctx, 2, incident.ResponseStateMitigated, now.Add(-time.Hour))
+	f.assignRole(ctx, newerRole, f.member, "Commander")
+	f.assignRole(ctx, newerRole, f.member, "Comms")
+	resolvedRole := f.createIncident(ctx, 3, incident.ResponseStateResolved, now)
+	f.assignRole(ctx, resolvedRole, f.member, "Commander")
+	othersRole := f.createIncident(ctx, 4, incident.ResponseStateStarted, now)
+	f.assignRole(ctx, othersRole, f.other, "Commander")
 
-	reviewed := s.createIncident(f, 5, incident.ResponseStateResolved, now.Add(-3*time.Hour))
-	s.requestReview(f, reviewed, f.other, f.member)
-	reviewedByOther := s.createIncident(f, 6, incident.ResponseStateResolved, now.Add(-3*time.Hour))
-	s.requestReview(f, reviewedByOther, f.member, f.other)
+	reviewed := f.createIncident(ctx, 5, incident.ResponseStateResolved, now.Add(-3*time.Hour))
+	f.requestReview(ctx, reviewed, f.other, f.member)
+	reviewedByOther := f.createIncident(ctx, 6, incident.ResponseStateResolved, now.Add(-3*time.Hour))
+	f.requestReview(ctx, reviewedByOther, f.member, f.other)
 
-	match := s.proposeMatch(f.ctx, f.tdb, "checkout-api", "checkout")
-	rejected := s.proposeMatch(f.ctx, f.tdb, "payments-api", "payments")
-	f.tdb.Client(f.ctx).KnowledgeProposal.UpdateOne(rejected).SetStatus(kp.StatusRejected).ExecX(f.ctx)
+	match := f.proposeMatch(ctx, "checkout-api", "checkout")
+	rejected := f.proposeMatch(ctx, "payments-api", "payments")
+	f.tdb.Client(ctx).KnowledgeProposal.UpdateOne(rejected).SetStatus(kp.StatusRejected).ExecX(ctx)
 
-	memberCtx := s.userContext(f.ctx, f.member, userauthsession.RoleMember)
-	otherCtx := s.userContext(f.ctx, f.other, userauthsession.RoleMember)
+	memberCtx := s.userContext(ctx, f.member, userauthsession.RoleMember)
+	otherCtx := s.userContext(ctx, f.other, userauthsession.RoleMember)
 	learnings := NewOperationalLearningService(f.tdb, test.NewClock(now), &KnowledgeGraphQueryService{db: f.tdb})
-	checkout := f.tdb.Client(f.ctx).KnowledgeEntity.Query().FirstIDX(f.ctx)
+	checkout := f.tdb.Client(ctx).KnowledgeEntity.Query().FirstIDX(ctx)
 	writeLearning := func(body string) *ent.OperationalLearning {
 		params := rez.CreateOperationalLearningParams{
 			Origin: ol.OriginHuman,
@@ -219,7 +217,7 @@ func (s *InboxServiceSuite) TestListsWhatWaitsForTheMember() {
 	s.Require().NoError(svcErr)
 
 	all := s.list(memberCtx, svc, 25)
-	s.Equal([]uuid.UUID{newerRole.ID, olderRole.ID, reviewed.ID, flagged.ID, match.ID}, inboxItemIDs(all),
+	s.Equal([]uuid.UUID{newerRole.ID, olderRole.ID, reviewed.ID, flagged.ID, match.ID}, s.inboxItemIDs(all),
 		"only the pending conflict is listed, before the catalogue matches")
 	s.Len(all[0].Incident.Edges.RoleAssignments, 2, "the incident carries every role the member holds")
 	conflict := all[3].ReviewItem
@@ -229,17 +227,17 @@ func (s *InboxServiceSuite) TestListsWhatWaitsForTheMember() {
 
 	s.Run("the limit keeps the first items", func() {
 		limited := s.list(memberCtx, svc, 3)
-		s.Equal([]uuid.UUID{newerRole.ID, olderRole.ID, reviewed.ID}, inboxItemIDs(limited))
+		s.Equal([]uuid.UUID{newerRole.ID, olderRole.ID, reviewed.ID}, s.inboxItemIDs(limited))
 	})
 
 	s.Run("the other member sees their own role and review, and the same match and conflict", func() {
 		items := s.list(otherCtx, svc, 25)
-		s.Equal([]uuid.UUID{othersRole.ID, reviewedByOther.ID, flagged.ID, match.ID}, inboxItemIDs(items))
+		s.Equal([]uuid.UUID{othersRole.ID, reviewedByOther.ID, flagged.ID, match.ID}, s.inboxItemIDs(items))
 	})
 
 	s.Run("another organization's items are not listed", func() {
 		otherOrgCtx, _ := s.NewIdentity(f.tdb, "Other organization")
-		s.proposeMatch(otherOrgCtx, f.tdb, "search-api", "search")
+		f.proposeMatch(otherOrgCtx, "search-api", "search")
 		items := s.list(memberCtx, svc, 25)
 		s.Len(items, 5)
 	})

@@ -21,28 +21,39 @@ import (
 )
 
 type EnvironmentResolutionServiceSuite struct {
-	test.Suite
+	dbTestSuite
 }
 
 func TestEnvironmentResolutionServiceSuite(t *testing.T) {
-	suite.Run(t, &EnvironmentResolutionServiceSuite{Suite: test.NewSuite()})
+	suite.Run(t, &EnvironmentResolutionServiceSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}})
 }
 
-func (s *EnvironmentResolutionServiceSuite) install(ctx context.Context, tdb rez.Database) uuid.UUID {
-	createIntegration := tdb.Client(ctx).Integration.Create().
+// environmentResolutionServiceFixture holds the database the EnvironmentResolutionServiceSuite tests use.
+type environmentResolutionServiceFixture struct {
+	s   *EnvironmentResolutionServiceSuite
+	tdb rez.Database
+}
+
+func (s *EnvironmentResolutionServiceSuite) newEnvironmentResolutionServiceFixture(ctx context.Context, tdb rez.Database) *environmentResolutionServiceFixture {
+	return &environmentResolutionServiceFixture{s: s, tdb: tdb}
+}
+
+func (f *environmentResolutionServiceFixture) install(ctx context.Context) uuid.UUID {
+	createIntegration := f.tdb.Client(ctx).Integration.Create().
 		SetProvider("provider-a").
 		SetName("provider-a").
 		SetDisplayName("Provider A").
 		SetProviderInstallationRef(uuid.NewString()).
 		SetInstallationConfig([]byte(`{}`))
 	intg, createErr := createIntegration.Save(ctx)
-	s.Require().NoError(createErr)
+	f.s.Require().NoError(createErr)
 	return intg.ID
 }
 
 func (s *EnvironmentResolutionServiceSuite) TestReportedEnvironmentScopesResolveThroughAliases() {
 	ctx, tdb := s.SetupTestDatabase()
-	integrationID := s.install(ctx, tdb)
+	f := s.newEnvironmentResolutionServiceFixture(ctx, tdb)
+	integrationID := f.install(ctx)
 	installed := &briefInstallations{installed: []rez.InstalledIntegration{&briefInstallation{intg: &ent.Integration{ID: integrationID}, capabilities: []string{integrations.CapabilityEnvironments}}}}
 	environments := NewEnvironmentService(tdb, test.NewClock(time.Now()), installed)
 	productionID := s.ProductionEnvironmentID(ctx, tdb)
@@ -89,7 +100,7 @@ func (s *EnvironmentResolutionServiceSuite) TestReportedEnvironmentScopesResolve
 	settings, settingsErr := environments.GetIntegrationEnvironmentSettings(ctx, integrationID)
 	s.Require().NoError(settingsErr)
 	s.Equal(3, settings.UnresolvedEvents, "the count keeps events whose values a later setting resolved")
-	s.ElementsMatch([]string{"", "qa"}, unresolvedValueList(settings))
+	s.ElementsMatch([]string{"", "qa"}, s.unresolvedValueList(settings))
 
 	watched := environment.WatchModeWatched
 	_, watchErr := environments.UpdateEnvironment(ctx, staging.ID, rez.UpdateEnvironmentParams{WatchMode: &watched})
@@ -107,7 +118,8 @@ func (s *EnvironmentResolutionServiceSuite) TestReportedEnvironmentScopesResolve
 
 func (s *EnvironmentResolutionServiceSuite) TestSegmentsResolveWithinTheResolvedEnvironment() {
 	ctx, tdb := s.SetupTestDatabase()
-	integrationID := s.install(ctx, tdb)
+	f := s.newEnvironmentResolutionServiceFixture(ctx, tdb)
+	integrationID := f.install(ctx)
 	installed := &briefInstallations{installed: []rez.InstalledIntegration{&briefInstallation{intg: &ent.Integration{ID: integrationID}, capabilities: []string{integrations.CapabilityEnvironments}}}}
 	environments := NewEnvironmentService(tdb, test.NewClock(time.Now()), installed)
 	productionID := s.ProductionEnvironmentID(ctx, tdb)
@@ -197,7 +209,8 @@ func (s *EnvironmentResolutionServiceSuite) TestSegmentsResolveWithinTheResolved
 
 func (s *EnvironmentResolutionServiceSuite) TestUnresolvedValuesCountEveryEventAndKeepTheMostRecent() {
 	ctx, tdb := s.SetupTestDatabase()
-	integrationID := s.install(ctx, tdb)
+	f := s.newEnvironmentResolutionServiceFixture(ctx, tdb)
+	integrationID := f.install(ctx)
 	clock := test.NewClock(time.Now())
 	resolver := NewEnvironmentResolutionService(tdb, clock)
 
@@ -241,7 +254,8 @@ func (s *EnvironmentResolutionServiceSuite) TestUnresolvedValuesCountEveryEventA
 
 func (s *EnvironmentResolutionServiceSuite) TestLongMultiByteValuesAreRecordedWithoutFailingTheDelivery() {
 	ctx, tdb := s.SetupTestDatabase()
-	integrationID := s.install(ctx, tdb)
+	f := s.newEnvironmentResolutionServiceFixture(ctx, tdb)
+	integrationID := f.install(ctx)
 	resolver := NewEnvironmentResolutionService(tdb, test.NewClock(time.Now()))
 	productionID := s.ProductionEnvironmentID(ctx, tdb)
 

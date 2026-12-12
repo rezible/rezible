@@ -19,6 +19,7 @@ import (
 	obsrc "github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/predicate"
 	"github.com/rezible/rezible/ent/schema/schematypes"
+	"github.com/rezible/rezible/pkg/alerts"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/projections"
 	"github.com/rezible/rezible/pkg/situations"
@@ -93,7 +94,7 @@ func (s *AlertEpisodeObservationSource) LoadObservations(ctx context.Context, re
 	asOf := s.clock.Now()
 	observations := make([]rez.SituationObservation, 0, len(episodes))
 	for _, episode := range episodes {
-		windows := newAlertEpisodeState(episode.Edges.Instances)
+		windows := alerts.NewEpisodeWindows(episode.Edges.Instances)
 		observation := rez.SituationObservation{SituationObservationEnvelope: s.envelope(episode, windows)}
 		if !opts.EnvelopeOnly {
 			s.addEvidence(&observation, episode, windows, baselines[episode.ID], asOf)
@@ -104,7 +105,7 @@ func (s *AlertEpisodeObservationSource) LoadObservations(ctx context.Context, re
 }
 
 // envelope describes the episode from its definition, its source and its windows, oldest fired first.
-func (s *AlertEpisodeObservationSource) envelope(episode *ent.AlertEpisode, windows alertEpisodeState) rez.SituationObservationEnvelope {
+func (s *AlertEpisodeObservationSource) envelope(episode *ent.AlertEpisode, windows alerts.EpisodeWindows) rez.SituationObservationEnvelope {
 	definition := episode.Edges.AlertDefinition
 	source := definition.Edges.ObservationSource
 	envelope := rez.SituationObservationEnvelope{
@@ -137,9 +138,9 @@ func (s *AlertEpisodeObservationSource) envelope(episode *ent.AlertEpisode, wind
 }
 
 // addEvidence adds the episode's windows' events, its facts as of asOf and its baseline to its observation.
-func (s *AlertEpisodeObservationSource) addEvidence(observation *rez.SituationObservation, episode *ent.AlertEpisode, windows alertEpisodeState, baseline schematypes.SituationBaselineFacts, asOf time.Time) {
+func (s *AlertEpisodeObservationSource) addEvidence(observation *rez.SituationObservation, episode *ent.AlertEpisode, windows alerts.EpisodeWindows, baseline schematypes.SituationBaselineFacts, asOf time.Time) {
 	definition := episode.Edges.AlertDefinition
-	facts := windows.facts(asOf)
+	facts := windows.Facts(asOf)
 	facts.Severity = episode.HighestSeverity
 	facts.Description = definition.Description
 	facts.Definition = definition.Definition
@@ -299,7 +300,7 @@ func (s *AlertEpisodeObservationSource) baselines(ctx context.Context, episodes 
 				return window.EndReason == nil || *window.EndReason != ali.EndReasonResolved
 			})
 			if earlier.ClosedAt != nil && resolved {
-				durations = append(durations, newAlertEpisodeState(earlier.Edges.Instances).firingDuration(*earlier.ClosedAt))
+				durations = append(durations, alerts.NewEpisodeWindows(earlier.Edges.Instances).FiringDuration(*earlier.ClosedAt))
 			}
 		}
 		if len(durations) > 0 {

@@ -10,10 +10,10 @@ import (
 	"github.com/rezible/rezible/test"
 )
 
-type OncallShiftsServiceSuite struct{ test.Suite }
+type OncallShiftsServiceSuite struct{ dbTestSuite }
 
 func TestOncallShiftsServiceSuite(t *testing.T) {
-	suite.Run(t, &OncallShiftsServiceSuite{Suite: test.NewSuite()})
+	suite.Run(t, &OncallShiftsServiceSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}})
 }
 
 func (s *OncallShiftsServiceSuite) TestHandoverUpdatesKeepCreationTime() {

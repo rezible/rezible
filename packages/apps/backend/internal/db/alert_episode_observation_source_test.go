@@ -16,27 +16,27 @@ import (
 
 func (s *AlertServiceSuite) TestEpisodeMetricIsFromItsNewestNotification() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newAlertServiceFixture(ctx, tdb)
 	labels := map[string]string{"instance": "a"}
 	stated := func(n testAlert, expression string) testAlert {
 		n.key, n.labels, n.expression, n.origin = "a", labels, expression, "http://prometheus:9090"
 		return n
 	}
 
-	s.record(ctx, tdb, h, stated(testAlert{at: 1, start: 1}, "errors > 0.05"))
-	s.record(ctx, tdb, h, stated(testAlert{at: 10, start: 1, resolved: true}, "errors > 0.05"))
-	definition := s.record(ctx, tdb, h, stated(testAlert{at: 21, start: 21}, "errors > 0.1"))
+	f.record(ctx, stated(testAlert{at: 1, start: 1}, "errors > 0.05"))
+	f.record(ctx, stated(testAlert{at: 10, start: 1, resolved: true}, "errors > 0.05"))
+	definition := f.record(ctx, stated(testAlert{at: 21, start: 21}, "errors > 0.1"))
 	s.Equal("errors > 0.1", definition.Expression)
-	episodes := s.episodes(ctx, tdb)
+	episodes := f.episodes(ctx)
 	s.Require().Len(episodes, 2)
 
-	older, olderErr := h.observations.ReadObservationMetric(ctx, rez.SituationObservationRef{AlertEpisodeID: episodes[0].ID})
+	older, olderErr := f.observations.ReadObservationMetric(ctx, rez.SituationObservationRef{AlertEpisodeID: episodes[0].ID})
 	s.Require().NoError(olderErr)
 	s.Equal("errors > 0.05", older.Expression, "an older episode keeps its own notification's expression")
 	s.Equal("http://prometheus:9090", older.ExpressionOrigin)
 	s.Empty(older.ActiveLabels)
 
-	newer, newerErr := h.observations.ReadObservationMetric(ctx, rez.SituationObservationRef{AlertEpisodeID: episodes[1].ID})
+	newer, newerErr := f.observations.ReadObservationMetric(ctx, rez.SituationObservationRef{AlertEpisodeID: episodes[1].ID})
 	s.Require().NoError(newerErr)
 	s.Equal("Checkout errors", newer.SourceName)
 	s.Equal("errors > 0.1", newer.Expression)
@@ -46,18 +46,18 @@ func (s *AlertServiceSuite) TestEpisodeMetricIsFromItsNewestNotification() {
 
 func (s *AlertServiceSuite) TestLoadObservations() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	h.clock.Set(alertTestStart.Add(20 * time.Minute))
+	f := s.newAlertServiceFixture(ctx, tdb)
+	f.clock.Set(alertTestStart.Add(20 * time.Minute))
 
-	s.record(ctx, tdb, h, testAlert{definition: "latency", key: "a", labels: map[string]string{"pod": "a"}, severity: schematypes.SignalSeverityWarning})
-	s.record(ctx, tdb, h, testAlert{definition: "latency", at: 1, start: 1, key: "b", severity: schematypes.SignalSeverityCritical})
-	s.record(ctx, tdb, h, testAlert{definition: "latency", at: 5, start: 1, key: "b", resolved: true})
-	s.record(ctx, tdb, h, testAlert{definition: "errors", key: "c", resolved: true, at: 2})
+	f.record(ctx, testAlert{definition: "latency", key: "a", labels: map[string]string{"pod": "a"}, severity: schematypes.SignalSeverityWarning})
+	f.record(ctx, testAlert{definition: "latency", at: 1, start: 1, key: "b", severity: schematypes.SignalSeverityCritical})
+	f.record(ctx, testAlert{definition: "latency", at: 5, start: 1, key: "b", resolved: true})
+	f.record(ctx, testAlert{definition: "errors", key: "c", resolved: true, at: 2})
 
-	episodes := s.episodes(ctx, tdb)
+	episodes := f.episodes(ctx)
 	s.Require().Len(episodes, 2)
 	episodeIDs := []uuid.UUID{episodes[0].ID, episodes[1].ID}
-	signals, loadErr := h.observations.LoadObservations(ctx, episodeRefs(episodeIDs...), rez.LoadSituationObservationsOptions{})
+	signals, loadErr := f.observations.LoadObservations(ctx, s.episodeRefs(episodeIDs...), rez.LoadSituationObservationsOptions{})
 	s.Require().NoError(loadErr)
 	s.Require().Len(signals, 2)
 
@@ -81,22 +81,22 @@ func (s *AlertServiceSuite) TestLoadObservations() {
 
 func (s *AlertServiceSuite) TestLoadObservationEnvelopesOnly() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	h.clock.Set(alertTestStart.Add(20 * time.Minute))
+	f := s.newAlertServiceFixture(ctx, tdb)
+	f.clock.Set(alertTestStart.Add(20 * time.Minute))
 
 	eu := s.CreateEnvironmentSegment(ctx, tdb, s.ProductionEnvironmentID(ctx, tdb), nil, "EU")
-	s.record(ctx, tdb, h, testAlert{key: "a", segment: &eu, summary: "a is failing"})
-	s.record(ctx, tdb, h, testAlert{key: "b", segment: &eu, summary: "b is failing"})
-	s.record(ctx, tdb, h, testAlert{key: "b", at: 1, segment: &eu, summary: "b is failing", resolved: true})
+	f.record(ctx, testAlert{key: "a", segment: &eu, summary: "a is failing"})
+	f.record(ctx, testAlert{key: "b", segment: &eu, summary: "b is failing"})
+	f.record(ctx, testAlert{key: "b", at: 1, segment: &eu, summary: "b is failing", resolved: true})
 
-	episodes := s.episodes(ctx, tdb)
+	episodes := f.episodes(ctx)
 	s.Require().Len(episodes, 1)
 	windows := episodes[0].Edges.Instances
 	s.Require().Len(windows, 2)
 	s.Require().True(windows[0].FiredAt.Equal(windows[1].FiredAt), "the windows fired together")
 	later := slices.MaxFunc(windows, func(a, b *ent.AlertInstance) int { return bytes.Compare(a.ID[:], b.ID[:]) })
 
-	envelopes, loadErr := h.observations.LoadObservations(ctx, episodeRefs(episodes[0].ID), rez.LoadSituationObservationsOptions{EnvelopeOnly: true})
+	envelopes, loadErr := f.observations.LoadObservations(ctx, s.episodeRefs(episodes[0].ID), rez.LoadSituationObservationsOptions{EnvelopeOnly: true})
 	s.Require().NoError(loadErr)
 	s.Require().Len(envelopes, 1)
 	s.Equal(later.Summary, envelopes[0].Summary, "windows that fired together are ordered by ID")
@@ -108,22 +108,22 @@ func (s *AlertServiceSuite) TestLoadObservationEnvelopesOnly() {
 
 func (s *AlertServiceSuite) TestLoadObservationsBaseline() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	h.clock.Set(alertTestStart.Add(20 * time.Minute))
+	f := s.newAlertServiceFixture(ctx, tdb)
+	f.clock.Set(alertTestStart.Add(20 * time.Minute))
 	day := 24 * 60
 
 	// Beyond the novelty window: it only dates the tenant's history.
-	s.record(ctx, tdb, h, testAlert{at: -40 * day, start: -40 * day, key: "a"})
-	s.record(ctx, tdb, h, testAlert{at: -40*day + 5, start: -40 * day, key: "a", resolved: true})
+	f.record(ctx, testAlert{at: -40 * day, start: -40 * day, key: "a"})
+	f.record(ctx, testAlert{at: -40*day + 5, start: -40 * day, key: "a", resolved: true})
 	// Two resolved firings of 10 and 20 minutes, and one that timed out.
-	s.record(ctx, tdb, h, testAlert{at: -10 * day, start: -10 * day, key: "a"})
-	s.record(ctx, tdb, h, testAlert{at: -10*day + 10, start: -10 * day, key: "a", resolved: true})
-	s.record(ctx, tdb, h, testAlert{at: -5 * day, start: -5 * day, key: "a"})
-	s.record(ctx, tdb, h, testAlert{at: -5*day + 20, start: -5 * day, key: "a", resolved: true})
-	s.record(ctx, tdb, h, testAlert{at: -3 * day, start: -3 * day, key: "a"})
-	checkout := s.record(ctx, tdb, h, testAlert{key: "a"})
+	f.record(ctx, testAlert{at: -10 * day, start: -10 * day, key: "a"})
+	f.record(ctx, testAlert{at: -10*day + 10, start: -10 * day, key: "a", resolved: true})
+	f.record(ctx, testAlert{at: -5 * day, start: -5 * day, key: "a"})
+	f.record(ctx, testAlert{at: -5*day + 20, start: -5 * day, key: "a", resolved: true})
+	f.record(ctx, testAlert{at: -3 * day, start: -3 * day, key: "a"})
+	checkout := f.record(ctx, testAlert{key: "a"})
 	// A rule firing for the first time is dated by its environment's history.
-	fresh := s.record(ctx, tdb, h, testAlert{definition: "fresh", title: "Fresh", key: "f"})
+	fresh := f.record(ctx, testAlert{definition: "fresh", title: "Fresh", key: "f"})
 	// Firings in another environment neither date this one's history nor count as occurrences.
 	createStaging := tdb.Client(ctx).Environment.Create().
 		SetDisplayName("Staging").
@@ -131,14 +131,14 @@ func (s *AlertServiceSuite) TestLoadObservationsBaseline() {
 		SetWatchMode(environment.WatchModeWatched)
 	staging, stagingErr := createStaging.Save(ctx)
 	s.Require().NoError(stagingErr)
-	s.record(ctx, tdb, h, testAlert{at: -60 * day, start: -60 * day, key: "a", environment: staging.ID})
-	s.record(ctx, tdb, h, testAlert{at: -2 * day, start: -2 * day, key: "a", environment: staging.ID})
+	f.record(ctx, testAlert{at: -60 * day, start: -60 * day, key: "a", environment: staging.ID})
+	f.record(ctx, testAlert{at: -2 * day, start: -2 * day, key: "a", environment: staging.ID})
 
-	episodes := s.episodes(ctx, tdb)
+	episodes := f.episodes(ctx)
 	s.Require().Len(episodes, 8)
 	baselines := make(map[uuid.UUID]schematypes.SituationBaselineFacts)
 	for _, episode := range episodes[len(episodes)-2:] {
-		signals, loadErr := h.observations.LoadObservations(ctx, episodeRefs(episode.ID), rez.LoadSituationObservationsOptions{History: true})
+		signals, loadErr := f.observations.LoadObservations(ctx, s.episodeRefs(episode.ID), rez.LoadSituationObservationsOptions{History: true})
 		s.Require().NoError(loadErr)
 		s.Require().Len(signals, 1)
 		baselines[episode.AlertDefinitionID] = signals[0].Alert.Baseline

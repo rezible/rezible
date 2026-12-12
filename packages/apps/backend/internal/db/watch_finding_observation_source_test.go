@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	wcr "github.com/rezible/rezible/ent/watchcheckresult"
 	"time"
 
@@ -21,67 +22,82 @@ import (
 	"github.com/rezible/rezible/pkg/situations"
 )
 
-// watchFinding opens a finding of a regression after a deployment of checkout to a notices-enabled watch, with the
-// situations of its database at the time it opened.
-func (s *SituationServiceSuite) watchFinding() (*watchServiceFixture, *situationServiceFixture, *ent.Watch, *ent.WatchFinding) {
-	f := newWatchServiceFixture(&s.Suite)
-	f.deploy("setup", "checkout", nil)
-	f.enableNotices(f.define(f.serviceID("checkout")))
-	f.regressionRates(nil)
-	watch := f.onlyWatch(f.phase("d-1", projections.DeploymentStatusSucceeded, changesAt(10)))
-	watch = f.readAt(watch, changesAt(22))
-	finding := f.finding(watch)
-	s.Require().NotNil(finding)
-	h := s.newFixture(f.tdb)
-	h.clock.Set(changesAt(22))
-	return f, h, watch, finding
+// watchFindingObservationSourceFixture is a watch's finding, with the watch fixture that opened it and the
+// situation fixture of its tenant.
+type watchFindingObservationSourceFixture struct {
+	watches    *watchServiceFixture
+	situations *situationServiceFixture
+	watch      *ent.Watch
+	finding    *ent.WatchFinding
 }
 
-func (s *SituationServiceSuite) findingSituation(f *watchServiceFixture, h *situationServiceFixture, finding *ent.WatchFinding) *ent.Situation {
-	querySituation := f.tdb.Client(f.ctx).Situation.Query().
-		Where(sit.HasObservationsWith(sitobs.WatchFindingID(finding.ID)))
-	situationID, queryErr := querySituation.OnlyID(f.ctx)
-	s.Require().NoError(queryErr)
-	situation, getErr := h.situations.GetSituation(f.ctx, sit.ID(situationID))
-	s.Require().NoError(getErr)
+// newWatchFindingObservationSourceFixture opens a finding of a regression after a deployment of checkout to a
+// notices-enabled watch, with the situations of its database at the time it opened.
+func (s *dbTestSuite) newWatchFindingObservationSourceFixture(ctx context.Context, tdb rez.Database) *watchFindingObservationSourceFixture {
+	watchFixture := s.newWatchServiceFixture(ctx, tdb)
+	watchFixture.deploy(ctx, "setup", "checkout", nil)
+	watchFixture.enableNotices(ctx, watchFixture.define(ctx, watchFixture.serviceID(ctx, "checkout")))
+	watchFixture.regressionRates(nil)
+	watch := watchFixture.onlyWatch(ctx, watchFixture.phase(ctx, "d-1", projections.DeploymentStatusSucceeded, s.changesAt(10)))
+	watch = watchFixture.readAt(ctx, watch, s.changesAt(22))
+	finding := watchFixture.finding(ctx, watch)
+	s.Require().NotNil(finding)
+	situationFixture := s.newSituationServiceFixture(ctx, watchFixture.tdb)
+	situationFixture.clock.Set(s.changesAt(22))
+	return &watchFindingObservationSourceFixture{watches: watchFixture, situations: situationFixture, watch: watch, finding: finding}
+}
+
+// situation is the situation the finding is an observation of.
+func (w *watchFindingObservationSourceFixture) situation(ctx context.Context) *ent.Situation {
+	watchFixture, situationFixture := w.watches, w.situations
+	querySituation := watchFixture.tdb.Client(ctx).Situation.Query().
+		Where(sit.HasObservationsWith(sitobs.WatchFindingID(w.finding.ID)))
+	situationID, queryErr := querySituation.OnlyID(ctx)
+	watchFixture.s.Require().NoError(queryErr)
+	situation, getErr := situationFixture.situations.GetSituation(ctx, sit.ID(situationID))
+	watchFixture.s.Require().NoError(getErr)
 	return situation
 }
 
-func (s *SituationServiceSuite) TestWatchFindingRaisesASituationWithoutAlerts() {
-	f, h, watch, finding := s.watchFinding()
+func (s *WatchServiceSuite) TestWatchFindingRaisesASituationWithoutAlerts() {
+	ctx, tdb := s.SetupTestDatabase()
+	w := s.newWatchFindingObservationSourceFixture(ctx, tdb)
+	watchFixture, situationFixture, watch, finding := w.watches, w.situations, w.watch, w.finding
 
-	s.Require().NoError(h.situations.ProcessObservation(f.ctx, rez.SituationObservationRef{WatchFindingID: finding.ID}))
-	candidate := s.findingSituation(f, h, finding)
+	s.Require().NoError(situationFixture.situations.ProcessObservation(ctx, rez.SituationObservationRef{WatchFindingID: finding.ID}))
+	candidate := w.situation(ctx)
 	s.Nil(candidate.RaisedAt)
-	h.clock.Advance(situations.CollectionWindow)
-	raised, _ := s.evaluate(f.ctx, h, candidate.ID)
+	situationFixture.clock.Advance(situations.CollectionWindow)
+	raised, _ := situationFixture.evaluate(ctx, candidate.ID)
 
 	s.Require().NotNil(raised.RaisedAt)
 	s.Contains(raised.Edges.Judgments[0].CitedReasons, schematypes.SituationRaiseReasonWatchFinding)
 
 	// The investigation of the situation may cite the reads its finding's buckets were filled from.
 	reads := mapset.NewSet[uuid.UUID]()
-	for _, bucket := range f.buckets(watch, wcr.PhaseEvaluation) {
+	for _, bucket := range watchFixture.buckets(ctx, watch, wcr.PhaseEvaluation) {
 		if bucket.ProviderReadID != nil {
 			reads.Add(*bucket.ProviderReadID)
 		}
 	}
 	readIDs := reads.ToSlice()
 	s.Require().NotEmpty(readIDs)
-	citations := newCitationValidator(f.tdb)
-	owned, ownedErr := citations.watchCheckResultReads(f.ctx, readIDs, []uuid.UUID{raised.ID})
+	citations := newCitationValidator(watchFixture.tdb)
+	owned, ownedErr := citations.watchCheckResultReads(ctx, readIDs, []uuid.UUID{raised.ID})
 	s.Require().NoError(ownedErr)
 	s.ElementsMatch(readIDs, owned.ToSlice())
-	unrelated, unrelatedErr := citations.watchCheckResultReads(f.ctx, readIDs, []uuid.UUID{uuid.New()})
+	unrelated, unrelatedErr := citations.watchCheckResultReads(ctx, readIDs, []uuid.UUID{uuid.New()})
 	s.Require().NoError(unrelatedErr)
 	s.Empty(unrelated.ToSlice(), "another situation cannot cite them")
 }
 
 func (s *SituationServiceSuite) TestWatchFindingJoinsARaisedSituationOfItsService() {
-	f, h, _, finding := s.watchFinding()
-	queryAlias := f.tdb.Client(f.ctx).KnowledgeSubjectAlias.Query().
-		Where(ksa.EntityID(f.serviceID("checkout")))
-	alias, aliasErr := queryAlias.First(f.ctx)
+	ctx, tdb := s.SetupTestDatabase()
+	w := s.newWatchFindingObservationSourceFixture(ctx, tdb)
+	watchFixture, situationFixture, finding := w.watches, w.situations, w.finding
+	queryAlias := watchFixture.tdb.Client(ctx).KnowledgeSubjectAlias.Query().
+		Where(ksa.EntityID(watchFixture.serviceID(ctx, "checkout")))
+	alias, aliasErr := queryAlias.First(ctx)
 	s.Require().NoError(aliasErr)
 	checkout := rez.KnowledgeEntityRef{
 		Category: kne.CategoryContainer,
@@ -93,18 +109,18 @@ func (s *SituationServiceSuite) TestWatchFindingJoinsARaisedSituationOfItsServic
 		},
 	}
 	// The alert fires as the deployment finishes, minutes after situationTestStart.
-	firedAt := int(changesAt(10).Sub(situationTestStart) / time.Minute)
-	episode := s.alertEpisode(f.ctx, f.tdb, h, "checkout-errors", firedAt, checkout)
-	s.processNotified(f.ctx, h)
-	alertSituation := s.placed(f.ctx, f.tdb, h, episode)[0]
+	firedAt := int(s.changesAt(10).Sub(situationTestStart) / time.Minute)
+	episode := situationFixture.alertEpisode(ctx, "checkout-errors", firedAt, checkout)
+	situationFixture.processNotified(ctx)
+	alertSituation := situationFixture.placed(ctx, episode)[0]
 	s.Require().NotNil(alertSituation)
-	_, raiseErr := h.situations.RaiseSituation(f.ctx, alertSituation.ID, rez.RaiseSituationParams{})
+	_, raiseErr := situationFixture.situations.RaiseSituation(ctx, alertSituation.ID, rez.RaiseSituationParams{})
 	s.Require().NoError(raiseErr)
 
-	s.Require().NoError(h.situations.ProcessObservation(f.ctx, rez.SituationObservationRef{WatchFindingID: finding.ID}))
-	joined := s.findingSituation(f, h, finding)
+	s.Require().NoError(situationFixture.situations.ProcessObservation(ctx, rez.SituationObservationRef{WatchFindingID: finding.ID}))
+	joined := w.situation(ctx)
 	s.Equal(alertSituation.ID, joined.ID, "the finding joins the raised situation sharing its service")
-	evaluated, _ := s.evaluate(f.ctx, h, joined.ID)
+	evaluated, _ := situationFixture.evaluate(ctx, joined.ID)
 
 	raises := 0
 	for _, action := range s.actions(evaluated) {
@@ -115,99 +131,106 @@ func (s *SituationServiceSuite) TestWatchFindingJoinsARaisedSituationOfItsServic
 	s.Equal(1, raises, "joining a raised situation does not raise it again")
 }
 
-func (s *SituationServiceSuite) TestWatchFindingQueuedBeforeItsWatchIsDisabledRaisesNothing() {
-	f, h, watch, finding := s.watchFinding()
+func (s *WatchServiceSuite) TestWatchFindingQueuedBeforeItsWatchIsDisabledRaisesNothing() {
+	ctx, tdb := s.SetupTestDatabase()
+	w := s.newWatchFindingObservationSourceFixture(ctx, tdb)
+	watchFixture, situationFixture, watch, finding := w.watches, w.situations, w.watch, w.finding
 	ref := rez.SituationObservationRef{WatchFindingID: finding.ID}
 
 	s.Run("a finding processed after the disable starts no candidate", func() {
-		_, setErr := f.service.SetAutoWatchDefinitionMode(f.adminContext(), *watch.AutoWatchDefinitionID, awd.ModeShadow)
+		_, setErr := watchFixture.service.SetAutoWatchDefinitionMode(watchFixture.adminContext(ctx), *watch.AutoWatchDefinitionID, awd.ModeShadow)
 		s.Require().NoError(setErr)
-		s.Require().NoError(h.situations.ProcessObservation(f.ctx, ref))
-		count, countErr := f.tdb.Client(f.ctx).SituationObservation.Query().
+		s.Require().NoError(situationFixture.situations.ProcessObservation(ctx, ref))
+		count, countErr := watchFixture.tdb.Client(ctx).SituationObservation.Query().
 			Where(sitobs.WatchFindingID(finding.ID)).
-			Count(f.ctx)
+			Count(ctx)
 		s.Require().NoError(countErr)
 		s.Zero(count)
 	})
 
 	s.Run("a candidate it started is not raised by it once disabled", func() {
-		_, enableErr := f.service.SetAutoWatchDefinitionMode(f.adminContext(), *watch.AutoWatchDefinitionID, awd.ModeNoticesEnabled)
+		_, enableErr := watchFixture.service.SetAutoWatchDefinitionMode(watchFixture.adminContext(ctx), *watch.AutoWatchDefinitionID, awd.ModeNoticesEnabled)
 		s.Require().NoError(enableErr)
-		s.Require().NoError(h.situations.ProcessObservation(f.ctx, ref))
-		candidate := s.findingSituation(f, h, finding)
-		_, setErr := f.service.SetAutoWatchDefinitionMode(f.adminContext(), *watch.AutoWatchDefinitionID, awd.ModeShadow)
+		s.Require().NoError(situationFixture.situations.ProcessObservation(ctx, ref))
+		candidate := w.situation(ctx)
+		_, setErr := watchFixture.service.SetAutoWatchDefinitionMode(watchFixture.adminContext(ctx), *watch.AutoWatchDefinitionID, awd.ModeShadow)
 		s.Require().NoError(setErr)
 
-		h.clock.Advance(situations.CollectionWindow)
-		held, _ := s.evaluate(f.ctx, h, candidate.ID)
+		situationFixture.clock.Advance(situations.CollectionWindow)
+		held, _ := situationFixture.evaluate(ctx, candidate.ID)
 		s.Nil(held.RaisedAt)
 		s.Len(held.Edges.Observations, 1, "the finding stays visible on the candidate")
-		s.Empty(h.situationUpdates, "nothing asks for a notice")
+		s.Empty(situationFixture.situationUpdates, "nothing asks for a notice")
 	})
 }
 
-// lateFinishFinding opens an allowed finding whose regression confirms at changesAt(70) under a provisional
-// evaluation end, before a finish at changesAt(1) places its confirming buckets outside the evaluation.
-func (s *SituationServiceSuite) lateFinishFinding() (*watchServiceFixture, *situationServiceFixture, *ent.Watch, *ent.WatchFinding) {
-	f := newWatchServiceFixture(&s.Suite)
-	f.deploy("setup", "checkout", nil)
-	f.enableNotices(f.define(f.serviceID("checkout")))
-	f.reader.readBuckets = scriptedBuckets(func(start time.Time) bucketCounts {
-		if start.Before(changesAt(60)) {
+// newLateFinishWatchFindingObservationSourceFixture opens an allowed finding whose regression confirms at changesAt(70) under
+// a provisional evaluation end, before a finish at changesAt(1) places its confirming buckets outside the
+// evaluation.
+func (s *dbTestSuite) newLateFinishWatchFindingObservationSourceFixture(ctx context.Context, tdb rez.Database) *watchFindingObservationSourceFixture {
+	watchFixture := s.newWatchServiceFixture(ctx, tdb)
+	watchFixture.deploy(ctx, "setup", "checkout", nil)
+	watchFixture.enableNotices(ctx, watchFixture.define(ctx, watchFixture.serviceID(ctx, "checkout")))
+	watchFixture.reader.readBuckets = s.scriptedBuckets(func(start time.Time) bucketCounts {
+		if start.Before(s.changesAt(60)) {
 			return bucketCounts{requests: 1000, errors: 20}
 		}
 		return bucketCounts{requests: 1000, errors: 80}
 	})
-	watch := f.onlyWatch(f.phase("d-1", projections.DeploymentStatusStarted, changesAt(0)))
-	watch = f.readAt(watch, changesAt(72))
-	finding := f.finding(watch)
+	watch := watchFixture.onlyWatch(ctx, watchFixture.phase(ctx, "d-1", projections.DeploymentStatusStarted, s.changesAt(0)))
+	watch = watchFixture.readAt(ctx, watch, s.changesAt(72))
+	finding := watchFixture.finding(ctx, watch)
 	s.Require().NotNil(finding)
-	h := s.newFixture(f.tdb)
-	h.clock.Set(changesAt(72))
-	return f, h, watch, finding
+	situationFixture := s.newSituationServiceFixture(ctx, watchFixture.tdb)
+	situationFixture.clock.Set(s.changesAt(72))
+	return &watchFindingObservationSourceFixture{watches: watchFixture, situations: situationFixture, watch: watch, finding: finding}
 }
 
-func (s *SituationServiceSuite) TestALateFinishKeepsAnAttachedFindingAndPresentsTheCorrection() {
-	f, h, watch, finding := s.lateFinishFinding()
+func (s *WatchServiceSuite) TestALateFinishKeepsAnAttachedFindingAndPresentsTheCorrection() {
+	ctx, tdb := s.SetupTestDatabase()
+	w := s.newLateFinishWatchFindingObservationSourceFixture(ctx, tdb)
+	watchFixture, situationFixture, watch, finding := w.watches, w.situations, w.watch, w.finding
 	ref := rez.SituationObservationRef{WatchFindingID: finding.ID}
-	s.Require().NoError(h.situations.ProcessObservation(f.ctx, ref))
-	situation := s.findingSituation(f, h, finding)
+	s.Require().NoError(situationFixture.situations.ProcessObservation(ctx, ref))
+	situation := w.situation(ctx)
 	s.Nil(situation.RaisedAt)
 
-	f.finish(watch, changesAt(1), changesAt(73))
-	s.Require().NoError(h.situations.ProcessObservation(f.ctx, ref))
-	s.Require().NoError(h.situations.ProcessObservation(f.ctx, ref))
+	watchFixture.finish(ctx, watch, s.changesAt(1), s.changesAt(73))
+	s.Require().NoError(situationFixture.situations.ProcessObservation(ctx, ref))
+	s.Require().NoError(situationFixture.situations.ProcessObservation(ctx, ref))
 
-	s.Equal(situation.ID, s.findingSituation(f, h, finding).ID, "the correction keeps the observation")
-	count, countErr := f.tdb.Client(f.ctx).SituationObservation.Query().
+	s.Equal(situation.ID, w.situation(ctx).ID, "the correction keeps the observation")
+	count, countErr := watchFixture.tdb.Client(ctx).SituationObservation.Query().
 		Where(sitobs.WatchFindingID(finding.ID)).
-		Count(f.ctx)
+		Count(ctx)
 	s.Require().NoError(countErr)
 	s.Equal(1, count, "reprocessing adds no observation")
-	loaded, loadErr := h.situations.LoadObservations(f.ctx, []rez.SituationObservationRef{ref}, rez.LoadSituationObservationsOptions{})
+	loaded, loadErr := situationFixture.situations.LoadObservations(ctx, []rez.SituationObservationRef{ref}, rez.LoadSituationObservationsOptions{})
 	s.Require().NoError(loadErr)
 	observation := loaded[ref]
 	s.Require().NotNil(observation.WatchFinding)
 	s.Equal(schematypes.WatchStatusClear, observation.WatchFinding.Status, "it presents the corrected assessment")
-	s.True(changesAt(70).Equal(observation.WatchFinding.ConfirmedAt), "with its first confirmation")
+	s.True(s.changesAt(70).Equal(observation.WatchFinding.ConfirmedAt), "with its first confirmation")
 	s.False(observation.Active)
 
-	h.clock.Advance(situations.CollectionWindow)
-	held, _ := s.evaluate(f.ctx, h, situation.ID)
+	situationFixture.clock.Advance(situations.CollectionWindow)
+	held, _ := situationFixture.evaluate(ctx, situation.ID)
 	s.Nil(held.RaisedAt, "a finding no longer confirmed raises nothing")
 	s.Len(held.Edges.Observations, 1, "it stays on the candidate it joined")
-	s.Equal(wfd.NoticeAllowed, f.finding(watch).Notice, "the notice decision is kept")
+	s.Equal(wfd.NoticeAllowed, watchFixture.finding(ctx, watch).Notice, "the notice decision is kept")
 }
 
-func (s *SituationServiceSuite) TestALateFinishBeforePlacementPlacesNothing() {
-	f, h, watch, finding := s.lateFinishFinding()
-	f.finish(watch, changesAt(1), changesAt(73))
+func (s *WatchServiceSuite) TestALateFinishBeforePlacementPlacesNothing() {
+	ctx, tdb := s.SetupTestDatabase()
+	w := s.newLateFinishWatchFindingObservationSourceFixture(ctx, tdb)
+	watchFixture, situationFixture, watch, finding := w.watches, w.situations, w.watch, w.finding
+	watchFixture.finish(ctx, watch, s.changesAt(1), s.changesAt(73))
 
-	s.Require().NoError(h.situations.ProcessObservation(f.ctx, rez.SituationObservationRef{WatchFindingID: finding.ID}))
+	s.Require().NoError(situationFixture.situations.ProcessObservation(ctx, rez.SituationObservationRef{WatchFindingID: finding.ID}))
 
-	count, countErr := f.tdb.Client(f.ctx).SituationObservation.Query().
+	count, countErr := watchFixture.tdb.Client(ctx).SituationObservation.Query().
 		Where(sitobs.WatchFindingID(finding.ID)).
-		Count(f.ctx)
+		Count(ctx)
 	s.Require().NoError(countErr)
 	s.Zero(count, "a finding no longer confirmed starts no candidate")
 }

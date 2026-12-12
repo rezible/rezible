@@ -43,18 +43,19 @@ import (
 )
 
 type SituationBriefServiceSuite struct {
-	test.Suite
+	dbTestSuite
 }
 
 func TestSituationBriefServiceSuite(t *testing.T) {
-	suite.Run(t, &SituationBriefServiceSuite{Suite: test.NewSuite()})
+	suite.Run(t, &SituationBriefServiceSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}})
 }
 
 // briefOpenedAt is when the brief tests' situations open: changesAt(0), so deployments use the same times as
 // the changes tests.
 var briefOpenedAt = changesTestStart
 
-type briefFixture struct {
+type situationBriefServiceFixture struct {
+	s          *SituationBriefServiceSuite
 	tdb        rez.Database
 	clock      *test.Clock
 	knowledge  *KnowledgeGraphIngestionService
@@ -66,7 +67,7 @@ type briefFixture struct {
 	briefs     *SituationBriefService
 	// deployments reports deployments and merges through the changes tests' helpers.
 	deployments  *ServiceChangesSuite
-	changesSetup *changesFixture
+	changesSetup *serviceChangesFixture
 	// alertSegment is the segment of the alerts openSituation records, and alertExpression the expression
 	// they state.
 	alertSegment    *uuid.UUID
@@ -110,7 +111,7 @@ type briefLogReader struct {
 	*briefInstallation
 }
 
-func newBriefLogReader() *briefLogReader {
+func (s *SituationBriefServiceSuite) newBriefLogReader() *briefLogReader {
 	intg := &ent.Integration{ID: uuid.New(), Provider: "provider-c", Name: "provider-c"}
 	return &briefLogReader{briefInstallation: &briefInstallation{intg: intg, capabilities: []string{"logs"}}}
 }
@@ -132,7 +133,7 @@ type briefMetricReader struct {
 	*briefInstallation
 }
 
-func newBriefMetricReader() *briefMetricReader {
+func (s *SituationBriefServiceSuite) newBriefMetricReader() *briefMetricReader {
 	intg := &ent.Integration{ID: uuid.New(), Provider: "provider-d", Name: "provider-d"}
 	return &briefMetricReader{briefInstallation: &briefInstallation{intg: intg}}
 }
@@ -168,16 +169,17 @@ func (c *countingChanges) ListServiceChanges(ctx context.Context, params rez.Lis
 	return c.ChangePointService.ListServiceChanges(ctx, params)
 }
 
-func (s *SituationBriefServiceSuite) newFixture(tdb rez.Database) *briefFixture {
-	h := &briefFixture{
+func (s *SituationBriefServiceSuite) newSituationBriefServiceFixture(ctx context.Context, tdb rez.Database) *situationBriefServiceFixture {
+	f := &situationBriefServiceFixture{
+		s:           s,
 		tdb:         tdb,
 		clock:       test.NewClock(briefOpenedAt.Add(2 * time.Hour)),
 		installed:   &briefInstallations{},
 		deployments: &ServiceChangesSuite{},
 	}
-	h.deployments.SetT(s.T())
-	h.changesSetup = h.deployments.newFixture(tdb)
-	h.lookups = &countingChanges{ChangePointService: h.changesSetup.changes}
+	f.deployments.SetT(s.T())
+	f.changesSetup = f.deployments.newServiceChangesFixture(ctx, tdb)
+	f.lookups = &countingChanges{ChangePointService: f.changesSetup.changes}
 
 	jobService := mocks.NewMockJobService(s.T())
 	jobService.EXPECT().
@@ -186,11 +188,11 @@ func (s *SituationBriefServiceSuite) newFixture(tdb rez.Database) *briefFixture 
 		Maybe()
 	knowledgeQuery, queryErr := NewKnowledgeGraphQueryService(tdb)
 	s.Require().NoError(queryErr)
-	knowledge, knowledgeErr := NewKnowledgeGraphIngestionService(tdb, NewSituationObservationService(h.clock, jobService), mergingChangePoints(tdb))
+	knowledge, knowledgeErr := NewKnowledgeGraphIngestionService(tdb, NewSituationObservationService(f.clock, jobService), f.s.mergingChangePoints(f.tdb))
 	s.Require().NoError(knowledgeErr)
 	analyses, analysesErr := NewSystemAnalysisService(tdb)
 	s.Require().NoError(analysesErr)
-	alerts, alertsErr := NewAlertService(rez.DefaultConfig().Alerts, h.clock, tdb, jobService, NewSituationObservationService(h.clock, jobService))
+	alerts, alertsErr := NewAlertService(rez.DefaultConfig().Alerts, f.clock, tdb, jobService, NewSituationObservationService(f.clock, jobService))
 	s.Require().NoError(alertsErr)
 	messageQueue := mocks.NewMockMessageQueue(s.T())
 	agentSessions, agentSessionsErr := NewAiAgentSessionService(tdb, jobService, messageQueue)
@@ -200,22 +202,22 @@ func (s *SituationBriefServiceSuite) newFixture(tdb rez.Database) *briefFixture 
 		Return(nil).
 		Maybe()
 	investigations := NewInvestigationService(tdb, agentSessions, jobService, messageQueue, analyses)
-	situations, situationsErr := NewSituationService(rez.SituationsConfig{}, tdb, h.clock, jobService, messageQueue, investigations, agentSessions, analyses, knowledgeQuery, offJudge{t: s.T()}, []rez.SituationObservationSource{NewAlertEpisodeObservationSource(tdb, h.clock)})
+	situations, situationsErr := NewSituationService(rez.SituationsConfig{}, tdb, f.clock, jobService, messageQueue, investigations, agentSessions, analyses, knowledgeQuery, offJudge{t: s.T()}, []rez.SituationObservationSource{NewAlertEpisodeObservationSource(tdb, f.clock)})
 	s.Require().NoError(situationsErr)
 	knowledgeAliases, aliasesErr := NewKnowledgeEntityAliasService(tdb, nil)
 	s.Require().NoError(aliasesErr)
 	proposals, proposalsErr := NewKnowledgeProposalService(tdb, knowledge, knowledgeAliases, nil)
 	s.Require().NoError(proposalsErr)
 
-	briefs, briefsErr := NewSituationBriefService(tdb, h.clock, h.lookups, proposals, h.installed, situations, nil, nil, knowledgeQuery)
+	briefs, briefsErr := NewSituationBriefService(tdb, f.clock, f.lookups, proposals, f.installed, situations, nil, nil, knowledgeQuery)
 	s.Require().NoError(briefsErr)
 
-	h.knowledge = knowledge
-	h.alerts = alerts
-	h.situations = situations
-	h.proposals = proposals
-	h.briefs = briefs
-	return h
+	f.knowledge = knowledge
+	f.alerts = alerts
+	f.situations = situations
+	f.proposals = proposals
+	f.briefs = briefs
+	return f
 }
 
 // serviceRef is a service as the alerting provider names it, linked to deployments by its normalized name.
@@ -242,9 +244,9 @@ func (s *SituationBriefServiceSuite) containerRef(kind string, name string) rez.
 }
 
 // openSituation records a firing alert at briefOpenedAt observing the entities, and opens a situation with it.
-func (s *SituationBriefServiceSuite) openSituation(ctx context.Context, h *briefFixture, entities ...rez.KnowledgeEntityRef) *ent.Situation {
+func (f *situationBriefServiceFixture) openSituation(ctx context.Context, entities ...rez.KnowledgeEntityRef) *ent.Situation {
 	definition := "alert-" + uuid.NewString()
-	event := s.alertEvent(ctx, h, definition, h.alertExpression, true, briefOpenedAt, briefOpenedAt)
+	event := f.alertEvent(ctx, definition, f.alertExpression, true, briefOpenedAt, briefOpenedAt)
 
 	definitionRef := rez.KnowledgeEntityRef{
 		Category: kne.CategorySignal,
@@ -270,47 +272,47 @@ func (s *SituationBriefServiceSuite) openSituation(ctx context.Context, h *brief
 	for _, entity := range entities {
 		evidence = append(evidence, observed(&entity))
 	}
-	s.Require().NoError(h.knowledge.IngestEvidence(ctx, event, evidence...))
-	definitionAlias, aliasErr := h.knowledge.ResolveInternalSubject(ctx, rez.KnowledgeSubjectRef{Entity: &definitionRef})
-	s.Require().NoError(aliasErr)
+	f.s.Require().NoError(f.knowledge.IngestEvidence(ctx, event, evidence...))
+	definitionAlias, aliasErr := f.knowledge.ResolveInternalSubject(ctx, rez.KnowledgeSubjectRef{Entity: &definitionRef})
+	f.s.Require().NoError(aliasErr)
 
 	record := rez.RecordAlertInstanceParams{
 		Event:      event,
-		Definition: rez.AlertDefinitionValues{KnowledgeEntityID: *definitionAlias.EntityID, Title: definition, Expression: h.alertExpression},
+		Definition: rez.AlertDefinitionValues{KnowledgeEntityID: *definitionAlias.EntityID, Title: definition, Expression: f.alertExpression},
 		Instance: rez.AlertInstanceValues{
 			InstanceID:           definition,
-			EnvironmentID:        s.ProductionEnvironmentID(ctx, h.tdb),
-			EnvironmentSegmentID: h.alertSegment,
+			EnvironmentID:        f.s.ProductionEnvironmentID(ctx, f.tdb),
+			EnvironmentSegmentID: f.alertSegment,
 			Severity:             schematypes.SignalSeverityCritical,
 			Firing:               true,
 			StartedAt:            briefOpenedAt,
 		},
 	}
-	_, recordErr := h.alerts.RecordAlertInstance(ctx, record)
-	s.Require().NoError(recordErr)
-	queryEpisode := h.tdb.Client(ctx).AlertEpisode.Query().
+	_, recordErr := f.alerts.RecordAlertInstance(ctx, record)
+	f.s.Require().NoError(recordErr)
+	queryEpisode := f.tdb.Client(ctx).AlertEpisode.Query().
 		Where(ale.HasInstancesWith(ali.HasEventsWith(aie.EventID(event.ID))))
 	episode, episodeErr := queryEpisode.Only(ctx)
-	s.Require().NoError(episodeErr)
+	f.s.Require().NoError(episodeErr)
 	// Processing stores the episode's entities before anything reads them; the situation is opened by hand.
 	ref := rez.SituationObservationRef{AlertEpisodeID: episode.ID}
-	observations, loadErr := h.situations.LoadObservations(ctx, []rez.SituationObservationRef{ref}, rez.LoadSituationObservationsOptions{})
-	s.Require().NoError(loadErr)
-	s.Require().NoError(h.situations.storeObservationScope(ctx, observations[ref]))
+	observations, loadErr := f.situations.LoadObservations(ctx, []rez.SituationObservationRef{ref}, rez.LoadSituationObservationsOptions{})
+	f.s.Require().NoError(loadErr)
+	f.s.Require().NoError(f.situations.storeObservationScope(ctx, observations[ref]))
 
 	params := rez.CreateSituationParams{
 		Title:        "Checkout errors",
-		Observations: episodeRefs(episode.ID),
+		Observations: f.s.episodeRefs(episode.ID),
 	}
-	created, createErr := h.situations.CreateSituation(ctx, params)
-	s.Require().NoError(createErr)
-	s.Require().True(briefOpenedAt.Equal(created.OpenedAt))
+	created, createErr := f.situations.CreateSituation(ctx, params)
+	f.s.Require().NoError(createErr)
+	f.s.Require().True(briefOpenedAt.Equal(created.OpenedAt))
 	return created
 }
 
 // alertEvent stores a notification of the definition's alert stating the expression, as an alert projection
 // stores it.
-func (s *SituationBriefServiceSuite) alertEvent(ctx context.Context, h *briefFixture, definition, expression string, firing bool, at, startedAt time.Time) *ent.NormalizedEvent {
+func (f *situationBriefServiceFixture) alertEvent(ctx context.Context, definition, expression string, firing bool, at, startedAt time.Time) *ent.NormalizedEvent {
 	ref := rez.ProviderResourceRef{Provider: "provider-a", ProviderNamespace: "alerts", ResourceRef: definition}
 	attrs := projections.AlertInstanceEventAttributes{
 		Title:      definition,
@@ -318,54 +320,54 @@ func (s *SituationBriefServiceSuite) alertEvent(ctx context.Context, h *briefFix
 		Severity:   string(schematypes.SignalSeverityCritical),
 		StartedAt:  startedAt,
 	}
-	return createAlertEvent(ctx, s.Require(), h.tdb, ref, uuid.NewString(), at, firing, attrs)
+	return f.s.createAlertEvent(ctx, f.tdb, ref, uuid.NewString(), at, firing, attrs)
 }
 
 // restateAlert resolves the situation's alert at the time and fires it again past the flap grace, in an episode the
 // situation does not observe, stating the expression. The definition then states that expression.
-func (s *SituationBriefServiceSuite) restateAlert(ctx context.Context, h *briefFixture, expression string, at time.Time) {
-	definition, definitionErr := h.tdb.Client(ctx).AlertDefinition.Query().Only(ctx)
-	s.Require().NoError(definitionErr)
+func (f *situationBriefServiceFixture) restateAlert(ctx context.Context, expression string, at time.Time) {
+	definition, definitionErr := f.tdb.Client(ctx).AlertDefinition.Query().Only(ctx)
+	f.s.Require().NoError(definitionErr)
 	notify := func(firing bool, at, startedAt time.Time, expression string) {
 		record := rez.RecordAlertInstanceParams{
-			Event:      s.alertEvent(ctx, h, definition.Title, expression, firing, at, startedAt),
+			Event:      f.alertEvent(ctx, definition.Title, expression, firing, at, startedAt),
 			Definition: rez.AlertDefinitionValues{KnowledgeEntityID: *definition.KnowledgeEntityID, Title: definition.Title, Expression: expression},
 			Instance: rez.AlertInstanceValues{
 				InstanceID:           definition.Title,
-				EnvironmentID:        s.ProductionEnvironmentID(ctx, h.tdb),
-				EnvironmentSegmentID: h.alertSegment,
+				EnvironmentID:        f.s.ProductionEnvironmentID(ctx, f.tdb),
+				EnvironmentSegmentID: f.alertSegment,
 				Severity:             schematypes.SignalSeverityCritical,
 				Firing:               firing,
 				StartedAt:            startedAt,
 			},
 		}
-		_, recordErr := h.alerts.RecordAlertInstance(ctx, record)
-		s.Require().NoError(recordErr)
+		_, recordErr := f.alerts.RecordAlertInstance(ctx, record)
+		f.s.Require().NoError(recordErr)
 	}
-	notify(false, at, briefOpenedAt, h.alertExpression)
+	notify(false, at, briefOpenedAt, f.alertExpression)
 	notify(true, at.Add(30*time.Minute), at.Add(30*time.Minute), expression)
 
-	episodes, episodesErr := h.tdb.Client(ctx).AlertEpisode.Query().Count(ctx)
-	s.Require().NoError(episodesErr)
-	s.Require().Equal(2, episodes, "the alert fired again in a new episode")
-	restated, restatedErr := h.tdb.Client(ctx).AlertDefinition.Get(ctx, definition.ID)
-	s.Require().NoError(restatedErr)
-	s.Require().Equal(expression, restated.Expression, "the definition states the later episode's expression")
+	episodes, episodesErr := f.tdb.Client(ctx).AlertEpisode.Query().Count(ctx)
+	f.s.Require().NoError(episodesErr)
+	f.s.Require().Equal(2, episodes, "the alert fired again in a new episode")
+	restated, restatedErr := f.tdb.Client(ctx).AlertDefinition.Get(ctx, definition.ID)
+	f.s.Require().NoError(restatedErr)
+	f.s.Require().Equal(expression, restated.Expression, "the definition states the later episode's expression")
 }
 
-func (s *SituationBriefServiceSuite) closeAt(ctx context.Context, h *briefFixture, situation *ent.Situation, at time.Time) {
-	h.clock.Set(at)
-	_, closeErr := h.situations.CloseSituation(ctx, situation.ID, rez.CloseSituationParams{})
-	s.Require().NoError(closeErr)
+func (f *situationBriefServiceFixture) closeAt(ctx context.Context, situation *ent.Situation, at time.Time) {
+	f.clock.Set(at)
+	_, closeErr := f.situations.CloseSituation(ctx, situation.ID, rez.CloseSituationParams{})
+	f.s.Require().NoError(closeErr)
 }
 
-func (s *SituationBriefServiceSuite) deploy(ctx context.Context, h *briefFixture, d testDeployment) *ent.ChangePoint {
-	return h.deployments.deploy(ctx, h.tdb, h.changesSetup, d)
+func (f *situationBriefServiceFixture) deploy(ctx context.Context, d testDeployment) *ent.ChangePoint {
+	return f.changesSetup.deploy(ctx, d)
 }
 
-func (s *SituationBriefServiceSuite) brief(ctx context.Context, h *briefFixture, situation *ent.Situation) *rez.SituationBrief {
-	brief, briefErr := h.briefs.GetSituationBrief(ctx, situation.ID)
-	s.Require().NoError(briefErr)
+func (f *situationBriefServiceFixture) brief(ctx context.Context, situation *ent.Situation) *rez.SituationBrief {
+	brief, briefErr := f.briefs.GetSituationBrief(ctx, situation.ID)
+	f.s.Require().NoError(briefErr)
 	return brief
 }
 
@@ -382,20 +384,20 @@ func (s *SituationBriefServiceSuite) briefDeploymentIDs(brief *rez.SituationBrie
 func (s *SituationBriefServiceSuite) TestSituationBriefChanges() {
 	s.Run("deployments before and after opening", func() {
 		ctx, tdb := s.SetupTestDatabase()
-		h := s.newFixture(tdb)
-		h.installed.install("provider-b", "deployments")
-		situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
+		f := s.newSituationBriefServiceFixture(ctx, tdb)
+		f.installed.install("provider-b", "deployments")
+		situation := f.openSituation(ctx, s.serviceRef("checkout-api"))
 
-		h.deployments.merge(ctx, tdb, h.changesSetup, testMerge{number: 7, mergedAt: changesAt(-40)})
-		s.deploy(ctx, h, checkoutDeployment("too-early", changesAt(-25*60)))
-		before := s.deploy(ctx, h, checkoutDeployment("before", changesAt(-30)))
-		after := s.deploy(ctx, h, checkoutDeployment("after", changesAt(10)))
+		f.changesSetup.merge(ctx, testMerge{number: 7, mergedAt: s.changesAt(-40)})
+		f.deploy(ctx, s.checkoutDeployment("too-early", s.changesAt(-25*60)))
+		before := f.deploy(ctx, s.checkoutDeployment("before", s.changesAt(-30)))
+		after := f.deploy(ctx, s.checkoutDeployment("after", s.changesAt(10)))
 
-		brief := s.brief(ctx, h, situation)
+		brief := f.brief(ctx, situation)
 
 		s.True(brief.Changes.Available)
-		s.True(changesAt(-24 * 60).Equal(brief.Changes.Start))
-		s.True(h.clock.Now().Equal(brief.Changes.End), "an open situation's window ends now")
+		s.True(s.changesAt(-24 * 60).Equal(brief.Changes.Start))
+		s.True(f.clock.Now().Equal(brief.Changes.End), "an open situation's window ends now")
 		s.Equal([]uuid.UUID{after.ID, before.ID}, s.briefDeploymentIDs(brief), "one 25 hours before is not listed")
 		listed := brief.Changes.Services[0].Deployments
 		s.True(listed[0].AfterOpened)
@@ -408,11 +410,11 @@ func (s *SituationBriefServiceSuite) TestSituationBriefChanges() {
 
 	s.Run("a service with no deployments was looked up and has none", func() {
 		ctx, tdb := s.SetupTestDatabase()
-		h := s.newFixture(tdb)
-		h.installed.install("provider-b", "deployments")
-		situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
+		f := s.newSituationBriefServiceFixture(ctx, tdb)
+		f.installed.install("provider-b", "deployments")
+		situation := f.openSituation(ctx, s.serviceRef("checkout-api"))
 
-		brief := s.brief(ctx, h, situation)
+		brief := f.brief(ctx, situation)
 
 		s.True(brief.Changes.Available)
 		s.Require().Len(brief.Changes.Services, 1)
@@ -424,16 +426,16 @@ func (s *SituationBriefServiceSuite) TestSituationBriefChanges() {
 
 	s.Run("many deployments after opening do not push out the one before", func() {
 		ctx, tdb := s.SetupTestDatabase()
-		h := s.newFixture(tdb)
-		h.installed.install("provider-b", "deployments")
-		situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
+		f := s.newSituationBriefServiceFixture(ctx, tdb)
+		f.installed.install("provider-b", "deployments")
+		situation := f.openSituation(ctx, s.serviceRef("checkout-api"))
 
-		before := s.deploy(ctx, h, checkoutDeployment("before", changesAt(-30)))
+		before := f.deploy(ctx, s.checkoutDeployment("before", s.changesAt(-30)))
 		for index := range 25 {
-			s.deploy(ctx, h, checkoutDeployment("after-"+strconv.Itoa(index), changesAt(index+1)))
+			f.deploy(ctx, s.checkoutDeployment("after-"+strconv.Itoa(index), s.changesAt(index+1)))
 		}
 
-		brief := s.brief(ctx, h, situation)
+		brief := f.brief(ctx, situation)
 
 		ids := s.briefDeploymentIDs(brief)
 		s.Contains(ids, before.ID)
@@ -442,35 +444,35 @@ func (s *SituationBriefServiceSuite) TestSituationBriefChanges() {
 
 	s.Run("a closed situation's window ends when it closed", func() {
 		ctx, tdb := s.SetupTestDatabase()
-		h := s.newFixture(tdb)
-		h.installed.install("provider-b", "deployments")
-		situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
-		s.closeAt(ctx, h, situation, changesAt(60))
-		h.clock.Set(changesAt(180))
+		f := s.newSituationBriefServiceFixture(ctx, tdb)
+		f.installed.install("provider-b", "deployments")
+		situation := f.openSituation(ctx, s.serviceRef("checkout-api"))
+		f.closeAt(ctx, situation, s.changesAt(60))
+		f.clock.Set(s.changesAt(180))
 
-		during := s.deploy(ctx, h, checkoutDeployment("during", changesAt(30)))
-		s.deploy(ctx, h, checkoutDeployment("after-closing", changesAt(90)))
+		during := f.deploy(ctx, s.checkoutDeployment("during", s.changesAt(30)))
+		f.deploy(ctx, s.checkoutDeployment("after-closing", s.changesAt(90)))
 
-		brief := s.brief(ctx, h, situation)
+		brief := f.brief(ctx, situation)
 
-		s.True(changesAt(60).Equal(brief.Changes.End))
+		s.True(s.changesAt(60).Equal(brief.Changes.End))
 		s.Equal([]uuid.UUID{during.ID}, s.briefDeploymentIDs(brief))
 	})
 
 	s.Run("deployments whose merged changes cannot be linked say why", func() {
 		ctx, tdb := s.SetupTestDatabase()
-		h := s.newFixture(tdb)
-		h.installed.install("provider-b", "deployments")
-		situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
+		f := s.newSituationBriefServiceFixture(ctx, tdb)
+		f.installed.install("provider-b", "deployments")
+		situation := f.openSituation(ctx, s.serviceRef("checkout-api"))
 
-		withoutRepositoryDeployment := checkoutDeployment("without-repository", changesAt(-20))
+		withoutRepositoryDeployment := s.checkoutDeployment("without-repository", s.changesAt(-20))
 		withoutRepositoryDeployment.repository = ""
-		s.deploy(ctx, h, withoutRepositoryDeployment)
-		unseenDeployment := checkoutDeployment("unseen", changesAt(-10))
+		f.deploy(ctx, withoutRepositoryDeployment)
+		unseenDeployment := s.checkoutDeployment("unseen", s.changesAt(-10))
 		unseenDeployment.repository = "acme/unseen"
-		s.deploy(ctx, h, unseenDeployment)
+		f.deploy(ctx, unseenDeployment)
 
-		brief := s.brief(ctx, h, situation)
+		brief := f.brief(ctx, situation)
 
 		listed := brief.Changes.Services[0].Deployments
 		s.Require().Len(listed, 2)
@@ -480,18 +482,18 @@ func (s *SituationBriefServiceSuite) TestSituationBriefChanges() {
 
 	s.Run("a service whose changes cannot be loaded says so, and the others are kept", func() {
 		ctx, tdb := s.SetupTestDatabase()
-		h := s.newFixture(tdb)
-		h.installed.install("provider-b", "deployments")
-		situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"), s.serviceRef("payments-api"))
-		deployed := s.deploy(ctx, h, checkoutDeployment("before", changesAt(-30)))
-		services, servicesErr := h.briefs.ListBriefServices(ctx, situation.ID)
+		f := s.newSituationBriefServiceFixture(ctx, tdb)
+		f.installed.install("provider-b", "deployments")
+		situation := f.openSituation(ctx, s.serviceRef("checkout-api"), s.serviceRef("payments-api"))
+		deployed := f.deploy(ctx, s.checkoutDeployment("before", s.changesAt(-30)))
+		services, servicesErr := f.briefs.ListBriefServices(ctx, situation.ID)
 		s.Require().NoError(servicesErr)
 		s.Require().Len(services, 2)
 		checkout, payments := services[0], services[1]
 		s.Require().Equal("payments-api", payments.State.DisplayName)
-		h.lookups.failing = payments.ID
+		f.lookups.failing = payments.ID
 
-		brief := s.brief(ctx, h, situation)
+		brief := f.brief(ctx, situation)
 
 		s.Require().Len(brief.Changes.Services, 2)
 		loaded, failed := brief.Changes.Services[0], brief.Changes.Services[1]
@@ -506,39 +508,39 @@ func (s *SituationBriefServiceSuite) TestSituationBriefChanges() {
 
 	s.Run("a container that is not a service is left out", func() {
 		ctx, tdb := s.SetupTestDatabase()
-		h := s.newFixture(tdb)
-		h.installed.install("provider-b", "deployments")
-		situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"), s.containerRef("host", "node-1"))
+		f := s.newSituationBriefServiceFixture(ctx, tdb)
+		f.installed.install("provider-b", "deployments")
+		situation := f.openSituation(ctx, s.serviceRef("checkout-api"), s.containerRef("host", "node-1"))
 
-		brief := s.brief(ctx, h, situation)
+		brief := f.brief(ctx, situation)
 
 		s.Require().Len(brief.Services, 1)
 		s.Equal("checkout-api", brief.Services[0].Entity.State.DisplayName)
-		s.Len(h.lookups.lookups, 2, "only the service is looked up")
+		s.Len(f.lookups.lookups, 2, "only the service is looked up")
 	})
 
 	s.Run("without a deployments integration nothing is looked up", func() {
 		ctx, tdb := s.SetupTestDatabase()
-		h := s.newFixture(tdb)
-		situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
+		f := s.newSituationBriefServiceFixture(ctx, tdb)
+		situation := f.openSituation(ctx, s.serviceRef("checkout-api"))
 
-		brief := s.brief(ctx, h, situation)
+		brief := f.brief(ctx, situation)
 
 		s.False(brief.Changes.Available)
 		s.NotEmpty(brief.Changes.UnavailableReason)
 		s.Empty(brief.Changes.Services)
-		s.Empty(h.lookups.lookups)
+		s.Empty(f.lookups.lookups)
 	})
 
 	s.Run("a deployment at the opening is listed once, before it", func() {
 		ctx, tdb := s.SetupTestDatabase()
-		h := s.newFixture(tdb)
-		h.installed.install("provider-b", "deployments")
-		situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
+		f := s.newSituationBriefServiceFixture(ctx, tdb)
+		f.installed.install("provider-b", "deployments")
+		situation := f.openSituation(ctx, s.serviceRef("checkout-api"))
 
-		atOpening := s.deploy(ctx, h, checkoutDeployment("at-opening", briefOpenedAt))
+		atOpening := f.deploy(ctx, s.checkoutDeployment("at-opening", briefOpenedAt))
 
-		brief := s.brief(ctx, h, situation)
+		brief := f.brief(ctx, situation)
 
 		s.Equal([]uuid.UUID{atOpening.ID}, s.briefDeploymentIDs(brief))
 		s.False(brief.Changes.Services[0].Deployments[0].AfterOpened)
@@ -546,44 +548,44 @@ func (s *SituationBriefServiceSuite) TestSituationBriefChanges() {
 
 	s.Run("a situation closed when it opened runs only the first lookup", func() {
 		ctx, tdb := s.SetupTestDatabase()
-		h := s.newFixture(tdb)
-		h.installed.install("provider-b", "deployments")
-		situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
-		s.closeAt(ctx, h, situation, briefOpenedAt)
+		f := s.newSituationBriefServiceFixture(ctx, tdb)
+		f.installed.install("provider-b", "deployments")
+		situation := f.openSituation(ctx, s.serviceRef("checkout-api"))
+		f.closeAt(ctx, situation, briefOpenedAt)
 
-		s.brief(ctx, h, situation)
+		f.brief(ctx, situation)
 
-		s.Require().Len(h.lookups.lookups, 1)
-		s.True(briefOpenedAt.Equal(h.lookups.lookups[0].End))
+		s.Require().Len(f.lookups.lookups, 1)
+		s.True(briefOpenedAt.Equal(f.lookups.lookups[0].End))
 	})
 }
 
 func (s *SituationBriefServiceSuite) TestSituationBriefRanksDeploymentsByPlace() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	h.installed.install("provider-b", "deployments")
+	f := s.newSituationBriefServiceFixture(ctx, tdb)
+	f.installed.install("provider-b", "deployments")
 	production := s.ProductionEnvironmentID(ctx, tdb)
 	eu := s.CreateEnvironmentSegment(ctx, tdb, production, nil, "EU")
 	euCell := s.CreateEnvironmentSegment(ctx, tdb, production, &eu, "Cell 3")
 	us := s.CreateEnvironmentSegment(ctx, tdb, production, nil, "US")
-	h.alertSegment = &euCell
-	situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
+	f.alertSegment = &euCell
+	situation := f.openSituation(ctx, s.serviceRef("checkout-api"))
 
-	otherSegmentDeployment := checkoutDeployment("us", changesAt(10))
+	otherSegmentDeployment := s.checkoutDeployment("us", s.changesAt(10))
 	otherSegmentDeployment.segmentID = &us
-	otherSegment := s.deploy(ctx, h, otherSegmentDeployment)
-	ancestorDeployment := checkoutDeployment("eu", changesAt(-20))
+	otherSegment := f.deploy(ctx, otherSegmentDeployment)
+	ancestorDeployment := s.checkoutDeployment("eu", s.changesAt(-20))
 	ancestorDeployment.segmentID = &eu
-	ancestor := s.deploy(ctx, h, ancestorDeployment)
-	mayOverlap := s.deploy(ctx, h, checkoutDeployment("unsegmented", changesAt(-30)))
-	sameDeployment := checkoutDeployment("eu-cell-3", changesAt(-60))
+	ancestor := f.deploy(ctx, ancestorDeployment)
+	mayOverlap := f.deploy(ctx, s.checkoutDeployment("unsegmented", s.changesAt(-30)))
+	sameDeployment := s.checkoutDeployment("eu-cell-3", s.changesAt(-60))
 	sameDeployment.segmentID = &euCell
-	same := s.deploy(ctx, h, sameDeployment)
-	stagingDeployment := checkoutDeployment("staging", changesAt(-10))
-	stagingDeployment.environmentID = h.deployments.stagingEnvironment(ctx, tdb)
-	staging := s.deploy(ctx, h, stagingDeployment)
+	same := f.deploy(ctx, sameDeployment)
+	stagingDeployment := s.checkoutDeployment("staging", s.changesAt(-10))
+	stagingDeployment.environmentID = f.changesSetup.stagingEnvironment(ctx)
+	staging := f.deploy(ctx, stagingDeployment)
 
-	brief := s.brief(ctx, h, situation)
+	brief := f.brief(ctx, situation)
 
 	s.Equal([]uuid.UUID{same.ID, ancestor.ID, mayOverlap.ID, otherSegment.ID}, s.briefDeploymentIDs(brief), "same, then may overlap, then other segment")
 	listed := brief.Changes.Services[0]
@@ -602,51 +604,51 @@ func (s *SituationBriefServiceSuite) TestSituationBriefRanksDeploymentsByPlace()
 
 func (s *SituationBriefServiceSuite) TestSituationBriefWithoutServices() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	h.installed.install("provider-b", "deployments")
-	situation := s.openSituation(ctx, h)
+	f := s.newSituationBriefServiceFixture(ctx, tdb)
+	f.installed.install("provider-b", "deployments")
+	situation := f.openSituation(ctx)
 
-	brief := s.brief(ctx, h, situation)
+	brief := f.brief(ctx, situation)
 
 	s.Empty(brief.Services)
 	s.True(brief.Changes.Available)
 	s.Empty(brief.Changes.Services)
-	s.Empty(h.lookups.lookups)
+	s.Empty(f.lookups.lookups)
 }
 
 func (s *SituationBriefServiceSuite) TestSituationBriefEnvironment() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newSituationBriefServiceFixture(ctx, tdb)
 	production := s.ProductionEnvironmentID(ctx, tdb)
 	eu := s.CreateEnvironmentSegment(ctx, tdb, production, nil, "EU")
 	us := s.CreateEnvironmentSegment(ctx, tdb, production, nil, "US")
-	h.alertSegment = &eu
-	segmented := s.openSituation(ctx, h)
-	h.alertSegment = &us
-	s.openSituation(ctx, h)
-	h.alertSegment = nil
-	unsegmented := s.openSituation(ctx, h)
+	f.alertSegment = &eu
+	segmented := f.openSituation(ctx)
+	f.alertSegment = &us
+	f.openSituation(ctx)
+	f.alertSegment = nil
+	unsegmented := f.openSituation(ctx)
 
-	brief := s.brief(ctx, h, segmented)
+	brief := f.brief(ctx, segmented)
 	s.Equal(production, brief.Environment.ID, "the situation's environment")
 	s.Equal([]rez.EnvironmentScopeSegment{{ID: eu, Path: []string{"EU"}}}, brief.Segments, "only the situation's own observations")
-	s.Empty(s.brief(ctx, h, unsegmented).Segments, "an observation that stated no segment shows none")
+	s.Empty(f.brief(ctx, unsegmented).Segments, "an observation that stated no segment shows none")
 }
 
 func (s *SituationBriefServiceSuite) TestArchivedEnvironmentStaysTheSituations() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	situation := s.openSituation(ctx, h)
+	f := s.newSituationBriefServiceFixture(ctx, tdb)
+	situation := f.openSituation(ctx)
 	productionID := s.ProductionEnvironmentID(ctx, tdb)
 	archive := tdb.Client(ctx).Environment.UpdateOneID(productionID).SetArchivedAt(time.Now())
 	s.Require().NoError(archive.Exec(ctx), "archiving the environment keeps it on existing situations")
 
-	s.Equal("Production", s.brief(ctx, h, situation).Environment.DisplayName)
-	got, getErr := h.situations.GetSituation(ctx, sit.ID(situation.ID))
+	s.Equal("Production", f.brief(ctx, situation).Environment.DisplayName)
+	got, getErr := f.situations.GetSituation(ctx, sit.ID(situation.ID))
 	s.Require().NoError(getErr)
 	s.Require().NotNil(got.Edges.Environment)
 	s.Equal("Production", got.Edges.Environment.DisplayName)
-	listed, listErr := h.situations.ListSituations(ctx, rez.ListSituationsParams{})
+	listed, listErr := f.situations.ListSituations(ctx, rez.ListSituationsParams{})
 	s.Require().NoError(listErr)
 	s.Require().Len(listed.Data, 1)
 	s.Require().NotNil(listed.Data[0].Situation.Edges.Environment)
@@ -655,27 +657,27 @@ func (s *SituationBriefServiceSuite) TestArchivedEnvironmentStaysTheSituations()
 
 func (s *SituationBriefServiceSuite) TestLatestDeploymentBefore() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"), s.serviceRef("payments-api"))
+	f := s.newSituationBriefServiceFixture(ctx, tdb)
+	situation := f.openSituation(ctx, s.serviceRef("checkout-api"), s.serviceRef("payments-api"))
 
-	none, noneErr := h.briefs.LatestDeploymentBefore(ctx, situation.ID)
+	none, noneErr := f.briefs.LatestDeploymentBefore(ctx, situation.ID)
 	s.Require().NoError(noneErr)
 	s.Nil(none, "none when there is no deployment")
 
-	s.deploy(ctx, h, checkoutDeployment("checkout", changesAt(-120)))
-	failedPayments := checkoutDeployment("payments", changesAt(-30))
+	f.deploy(ctx, s.checkoutDeployment("checkout", s.changesAt(-120)))
+	failedPayments := s.checkoutDeployment("payments", s.changesAt(-30))
 	failedPayments.service = "payments-api"
 	failedPayments.status = projections.DeploymentStatusFailed
 	failedPayments.sha = "abc123"
-	s.deploy(ctx, h, failedPayments)
-	s.deploy(ctx, h, checkoutDeployment("after-opening", changesAt(5)))
+	f.deploy(ctx, failedPayments)
+	f.deploy(ctx, s.checkoutDeployment("after-opening", s.changesAt(5)))
 
-	latest, latestErr := h.briefs.LatestDeploymentBefore(ctx, situation.ID)
+	latest, latestErr := f.briefs.LatestDeploymentBefore(ctx, situation.ID)
 
 	s.Require().NoError(latestErr)
 	s.Require().NotNil(latest)
 	s.Equal("payments-api", latest.Service.State.DisplayName)
-	s.True(changesAt(-30).Equal(latest.DeployedAt))
+	s.True(s.changesAt(-30).Equal(latest.DeployedAt))
 	s.Equal(projections.DeploymentStatusFailed, latest.Status, "a deployment of any status counts")
 	s.Equal("Production", latest.Deployment.ChangePoint.Edges.Environment.DisplayName)
 	s.Equal(rez.EnvironmentScopeSame, latest.Relation)
@@ -684,50 +686,50 @@ func (s *SituationBriefServiceSuite) TestLatestDeploymentBefore() {
 
 func (s *SituationBriefServiceSuite) TestLatestDeploymentBeforeByPlace() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newSituationBriefServiceFixture(ctx, tdb)
 	production := s.ProductionEnvironmentID(ctx, tdb)
 	eu := s.CreateEnvironmentSegment(ctx, tdb, production, nil, "EU")
 	us := s.CreateEnvironmentSegment(ctx, tdb, production, nil, "US")
-	h.alertSegment = &eu
-	situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
+	f.alertSegment = &eu
+	situation := f.openSituation(ctx, s.serviceRef("checkout-api"))
 	latest := func() *rez.ServiceDeployment {
-		deployment, latestErr := h.briefs.LatestDeploymentBefore(ctx, situation.ID)
+		deployment, latestErr := f.briefs.LatestDeploymentBefore(ctx, situation.ID)
 		s.Require().NoError(latestErr)
 		return deployment
 	}
 
-	otherSegment := checkoutDeployment("us", changesAt(-5))
+	otherSegment := s.checkoutDeployment("us", s.changesAt(-5))
 	otherSegment.segmentID = &us
-	s.deploy(ctx, h, otherSegment)
-	staging := checkoutDeployment("staging", changesAt(-2))
-	staging.environmentID = h.deployments.stagingEnvironment(ctx, tdb)
-	s.deploy(ctx, h, staging)
+	f.deploy(ctx, otherSegment)
+	staging := s.checkoutDeployment("staging", s.changesAt(-2))
+	staging.environmentID = f.changesSetup.stagingEnvironment(ctx)
+	f.deploy(ctx, staging)
 	s.Nil(latest(), "deployments to another segment or environment are left out")
 
-	s.deploy(ctx, h, checkoutDeployment("unsegmented", changesAt(-60)))
+	f.deploy(ctx, s.checkoutDeployment("unsegmented", s.changesAt(-60)))
 	mayOverlap := latest()
 	s.Require().NotNil(mayOverlap)
-	s.True(changesAt(-60).Equal(mayOverlap.DeployedAt))
+	s.True(s.changesAt(-60).Equal(mayOverlap.DeployedAt))
 	s.Equal(rez.EnvironmentScopeMayOverlap, mayOverlap.Relation)
 	s.Nil(mayOverlap.Segment)
 
-	same := checkoutDeployment("eu", changesAt(-120))
+	same := s.checkoutDeployment("eu", s.changesAt(-120))
 	same.segmentID = &eu
-	s.deploy(ctx, h, same)
+	f.deploy(ctx, same)
 	sameSegment := latest()
 	s.Require().NotNil(sameSegment)
-	s.True(changesAt(-120).Equal(sameSegment.DeployedAt), "the same segment is preferred over a newer one that may overlap")
+	s.True(s.changesAt(-120).Equal(sameSegment.DeployedAt), "the same segment is preferred over a newer one that may overlap")
 	s.Equal(rez.EnvironmentScopeSame, sameSegment.Relation)
 	s.Equal(&rez.EnvironmentScopeSegment{ID: eu, Path: []string{"EU"}}, sameSegment.Segment)
 
 	// Observed both without a segment and in EU, a deployment to US may overlap, so it is a candidate.
-	checkout, servicesErr := h.briefs.ListBriefServices(ctx, situation.ID)
+	checkout, servicesErr := f.briefs.ListBriefServices(ctx, situation.ID)
 	s.Require().NoError(servicesErr)
 	envScope := rez.EnvironmentScope{EnvironmentID: production, SegmentIDs: []uuid.UUID{uuid.Nil, eu}}
-	window := changesWindow{start: changesAt(-10), openedAt: briefOpenedAt}
+	window := changesWindow{start: s.changesAt(-10), openedAt: briefOpenedAt}
 	tree, treeErr := newSegmentTrees(tdb).get(ctx, production)
 	s.Require().NoError(treeErr)
-	fallback, fallbackErr := h.briefs.latestServiceDeploymentBefore(ctx, tree, checkout[0], envScope, window)
+	fallback, fallbackErr := f.briefs.latestServiceDeploymentBefore(ctx, tree, checkout[0], envScope, window)
 	s.Require().NoError(fallbackErr)
 	s.Require().NotNil(fallback)
 	s.Equal(rez.EnvironmentScopeMayOverlap, fallback.deployment.Relation, "the deployment to US may overlap an observation that stated no segment")
@@ -735,43 +737,43 @@ func (s *SituationBriefServiceSuite) TestLatestDeploymentBeforeByPlace() {
 
 func (s *SituationBriefServiceSuite) TestLatestDeploymentBeforeWhereNoSegmentWasObserved() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
+	f := s.newSituationBriefServiceFixture(ctx, tdb)
+	situation := f.openSituation(ctx, s.serviceRef("checkout-api"))
 	latest := func() *rez.ServiceDeployment {
-		deployment, latestErr := h.briefs.LatestDeploymentBefore(ctx, situation.ID)
+		deployment, latestErr := f.briefs.LatestDeploymentBefore(ctx, situation.ID)
 		s.Require().NoError(latestErr)
 		s.Require().NotNil(deployment)
 		return deployment
 	}
 
 	eu := s.CreateEnvironmentSegment(ctx, tdb, s.ProductionEnvironmentID(ctx, tdb), nil, "EU")
-	segmented := checkoutDeployment("eu", changesAt(-5))
+	segmented := s.checkoutDeployment("eu", s.changesAt(-5))
 	segmented.segmentID = &eu
-	s.deploy(ctx, h, segmented)
-	s.deploy(ctx, h, checkoutDeployment("older-unsegmented", changesAt(-60)))
+	f.deploy(ctx, segmented)
+	f.deploy(ctx, s.checkoutDeployment("older-unsegmented", s.changesAt(-60)))
 	newest := latest()
-	s.True(changesAt(-5).Equal(newest.DeployedAt), "the newest deployment, whatever its segment")
+	s.True(s.changesAt(-5).Equal(newest.DeployedAt), "the newest deployment, whatever its segment")
 	s.Equal(&rez.EnvironmentScopeSegment{ID: eu, Path: []string{"EU"}}, newest.Segment, "shown with its own segment")
 	s.Equal(rez.EnvironmentScopeMayOverlap, newest.Relation, "a deployment to a segment is not a confirmed match")
 
-	s.deploy(ctx, h, checkoutDeployment("unsegmented", changesAt(-2)))
+	f.deploy(ctx, s.checkoutDeployment("unsegmented", s.changesAt(-2)))
 	unsegmented := latest()
-	s.True(changesAt(-2).Equal(unsegmented.DeployedAt))
+	s.True(s.changesAt(-2).Equal(unsegmented.DeployedAt))
 	s.Equal(rez.EnvironmentScopeSame, unsegmented.Relation, "a deployment that states no segment is the same environment scope")
 }
 
 func (s *SituationBriefServiceSuite) TestLatestDeploymentBeforeTiesByChangePoint() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"), s.serviceRef("payments-api"))
+	f := s.newSituationBriefServiceFixture(ctx, tdb)
+	situation := f.openSituation(ctx, s.serviceRef("checkout-api"), s.serviceRef("payments-api"))
 	// Payments is created first, so its change point ID is lower, while checkout comes first in service order.
-	paymentsDeployment := checkoutDeployment("payments", changesAt(-30))
+	paymentsDeployment := s.checkoutDeployment("payments", s.changesAt(-30))
 	paymentsDeployment.service = "payments-api"
-	payments := s.deploy(ctx, h, paymentsDeployment)
-	checkout := s.deploy(ctx, h, checkoutDeployment("checkout", changesAt(-30)))
+	payments := f.deploy(ctx, paymentsDeployment)
+	checkout := f.deploy(ctx, s.checkoutDeployment("checkout", s.changesAt(-30)))
 	s.Require().Less(payments.ID.String(), checkout.ID.String())
 
-	latest, latestErr := h.briefs.LatestDeploymentBefore(ctx, situation.ID)
+	latest, latestErr := f.briefs.LatestDeploymentBefore(ctx, situation.ID)
 
 	s.Require().NoError(latestErr)
 	s.Require().NotNil(latest)
@@ -789,10 +791,10 @@ func (s *SituationBriefServiceSuite) TestSituationBriefUnseen() {
 
 	s.Run("nothing installed", func() {
 		ctx, tdb := s.SetupTestDatabase()
-		h := s.newFixture(tdb)
-		situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
+		f := s.newSituationBriefServiceFixture(ctx, tdb)
+		situation := f.openSituation(ctx, s.serviceRef("checkout-api"))
 
-		brief := s.brief(ctx, h, situation)
+		brief := f.brief(ctx, situation)
 
 		s.Equal([]rez.SituationBriefUnseenKind{
 			rez.SituationBriefUnseenSourceUnavailable,
@@ -807,13 +809,13 @@ func (s *SituationBriefServiceSuite) TestSituationBriefUnseen() {
 
 	s.Run("no code changes integration", func() {
 		ctx, tdb := s.SetupTestDatabase()
-		h := s.newFixture(tdb)
-		h.installed.install("provider-b", "deployments")
-		h.installed.installed = append(h.installed.installed, newBriefLogReader(), newBriefMetricReader())
-		h.alertExpression = "errors > 0.05"
-		situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
+		f := s.newSituationBriefServiceFixture(ctx, tdb)
+		f.installed.install("provider-b", "deployments")
+		f.installed.installed = append(f.installed.installed, s.newBriefLogReader(), s.newBriefMetricReader())
+		f.alertExpression = "errors > 0.05"
+		situation := f.openSituation(ctx, s.serviceRef("checkout-api"))
 
-		brief := s.brief(ctx, h, situation)
+		brief := f.brief(ctx, situation)
 
 		s.Equal([]rez.SituationBriefUnseenKind{
 			rez.SituationBriefUnseenSourceUnavailable,
@@ -848,14 +850,14 @@ func (s *SituationBriefServiceSuite) TestSituationBriefUnseen() {
 	for _, tc := range restated {
 		s.Run(tc.name, func() {
 			ctx, tdb := s.SetupTestDatabase()
-			h := s.newFixture(tdb)
-			h.installed.install("provider-b", "deployments")
-			h.installed.installed = append(h.installed.installed, newBriefLogReader(), newBriefMetricReader())
-			h.alertExpression = tc.observed
-			situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
-			s.restateAlert(ctx, h, tc.restatedAs, briefOpenedAt.Add(30*time.Minute))
+			f := s.newSituationBriefServiceFixture(ctx, tdb)
+			f.installed.install("provider-b", "deployments")
+			f.installed.installed = append(f.installed.installed, s.newBriefLogReader(), s.newBriefMetricReader())
+			f.alertExpression = tc.observed
+			situation := f.openSituation(ctx, s.serviceRef("checkout-api"))
+			f.restateAlert(ctx, tc.restatedAs, briefOpenedAt.Add(30*time.Minute))
 
-			s.Equal(tc.want, kinds(s.brief(ctx, h, situation)), "the observed episode decides")
+			s.Equal(tc.want, kinds(f.brief(ctx, situation)), "the observed episode decides")
 		})
 	}
 
@@ -863,16 +865,16 @@ func (s *SituationBriefServiceSuite) TestSituationBriefUnseen() {
 	s.Run("no alert observations", func() {
 		_, tdb := s.SetupTestDatabase()
 		ctx, _ := s.NewIdentity(tdb, "responder")
-		h := s.newFixture(tdb)
-		h.installed.install("provider-b", "deployments", "code_changes")
-		h.installed.installed = append(h.installed.installed, newBriefLogReader(), newBriefMetricReader())
-		target := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
-		source := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
+		f := s.newSituationBriefServiceFixture(ctx, tdb)
+		f.installed.install("provider-b", "deployments", "code_changes")
+		f.installed.installed = append(f.installed.installed, s.newBriefLogReader(), s.newBriefMetricReader())
+		target := f.openSituation(ctx, s.serviceRef("checkout-api"))
+		source := f.openSituation(ctx, s.serviceRef("checkout-api"))
 		merge := rez.MergeSituationsParams{SourceID: source.ID, TargetID: target.ID, Explanation: "same outage"}
-		_, mergeErr := h.situations.MergeSituations(ctx, merge)
+		_, mergeErr := f.situations.MergeSituations(ctx, merge)
 		s.Require().NoError(mergeErr)
 
-		brief := s.brief(ctx, h, source)
+		brief := f.brief(ctx, source)
 
 		s.Equal([]rez.SituationBriefUnseen{{
 			Kind: rez.SituationBriefUnseenNotRead,
@@ -882,17 +884,17 @@ func (s *SituationBriefServiceSuite) TestSituationBriefUnseen() {
 
 	s.Run("eleven services", func() {
 		ctx, tdb := s.SetupTestDatabase()
-		h := s.newFixture(tdb)
-		h.installed.install("provider-b", "deployments", "code_changes")
-		h.installed.installed = append(h.installed.installed, newBriefLogReader(), newBriefMetricReader())
-		h.alertExpression = "errors > 0.05"
+		f := s.newSituationBriefServiceFixture(ctx, tdb)
+		f.installed.install("provider-b", "deployments", "code_changes")
+		f.installed.installed = append(f.installed.installed, s.newBriefLogReader(), s.newBriefMetricReader())
+		f.alertExpression = "errors > 0.05"
 		var services []rez.KnowledgeEntityRef
 		for index := range 11 {
 			services = append(services, s.serviceRef("service-"+strconv.Itoa(index)))
 		}
-		situation := s.openSituation(ctx, h, services...)
+		situation := f.openSituation(ctx, services...)
 
-		brief := s.brief(ctx, h, situation)
+		brief := f.brief(ctx, situation)
 
 		s.Len(brief.Services, maxBriefServices)
 		s.Equal([]rez.SituationBriefUnseenKind{
@@ -904,8 +906,8 @@ func (s *SituationBriefServiceSuite) TestSituationBriefUnseen() {
 
 func (s *SituationBriefServiceSuite) TestSituationBriefUnconfirmedMatches() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	situation := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
+	f := s.newSituationBriefServiceFixture(ctx, tdb)
+	situation := f.openSituation(ctx, s.serviceRef("checkout-api"))
 
 	// Proposals sort their values, so checkout-api is value_a for the other names but checkout.
 	otherNames := map[string]kp.Status{
@@ -915,7 +917,7 @@ func (s *SituationBriefServiceSuite) TestSituationBriefUnconfirmedMatches() {
 	for name, status := range otherNames {
 		otherRef := s.serviceRef(name)
 		otherRef.ProviderResourceRef.Provider = "provider-b"
-		s.openSituation(ctx, h, otherRef)
+		f.openSituation(ctx, otherRef)
 		// Other names are proposed against each other too; only the proposal naming checkout-api matters.
 		updateStatus := tdb.Client(ctx).KnowledgeProposal.Update().
 			Where(kp.ValueA("checkout-api"), kp.ValueB(name)).
@@ -926,9 +928,9 @@ func (s *SituationBriefServiceSuite) TestSituationBriefUnconfirmedMatches() {
 	}
 	checkoutRef := s.serviceRef("checkout")
 	checkoutRef.ProviderResourceRef.Provider = "provider-b"
-	s.openSituation(ctx, h, checkoutRef)
+	f.openSituation(ctx, checkoutRef)
 
-	brief := s.brief(ctx, h, situation)
+	brief := f.brief(ctx, situation)
 
 	s.Require().Len(brief.Services, 1)
 	matches := brief.Services[0].UnconfirmedMatches
@@ -944,11 +946,11 @@ func (s *SituationBriefServiceSuite) TestSituationBriefUnconfirmedMatches() {
 func (s *SituationBriefServiceSuite) TestReadersAfterServiceMerge() {
 	ctx, tdb := s.SetupTestDatabase()
 	client := tdb.Client(ctx)
-	h := s.newFixture(tdb)
-	survivorSituation := s.openSituation(ctx, h, s.serviceRef("checkout-api"))
+	f := s.newSituationBriefServiceFixture(ctx, tdb)
+	survivorSituation := f.openSituation(ctx, s.serviceRef("checkout-api"))
 	checkoutRef := s.serviceRef("checkout")
 	checkoutRef.ProviderResourceRef.Provider = "provider-b"
-	mergedSituation := s.openSituation(ctx, h, checkoutRef)
+	mergedSituation := f.openSituation(ctx, checkoutRef)
 	queryOther := client.KnowledgeEntity.Query().
 		Where(kne.HasLinkingAttributesWith(kela.Value("checkout")))
 	otherID := queryOther.OnlyIDX(ctx)
@@ -958,7 +960,7 @@ func (s *SituationBriefServiceSuite) TestReadersAfterServiceMerge() {
 	mergedMembers := client.SituationObservation.Query().Where(sitobs.SituationID(mergedSituation.ID)).AllX(ctx)
 	s.Require().Len(mergedMembers, 1)
 	facts := schematypes.SituationFacts{
-		AsOf:     h.clock.Now(),
+		AsOf:     f.clock.Now(),
 		OpenedAt: briefOpenedAt,
 		Observations: []schematypes.SituationObservationFacts{
 			{Ref: "o1", SituationObservationRef: mergedMembers[0].Ref(), EntityIDs: []uuid.UUID{otherID}},
@@ -967,7 +969,7 @@ func (s *SituationBriefServiceSuite) TestReadersAfterServiceMerge() {
 	}
 	createJudgment := client.SituationJudgment.Create().
 		SetSituationID(mergedSituation.ID).
-		SetJudgedAt(h.clock.Now()).
+		SetJudgedAt(f.clock.Now()).
 		SetOutcome(sitjudg.OutcomeNeedsDecision).
 		SetDecision(sitjudg.DecisionHold).
 		SetReasons([]schematypes.SituationReasonResult{}).
@@ -994,10 +996,10 @@ func (s *SituationBriefServiceSuite) TestReadersAfterServiceMerge() {
 		AgentTurnID:     turn.ID,
 		ToolName:        "search_logs",
 		SubjectEntityID: &otherID,
-		IntegrationID:   createTestIntegration(ctx, s.Require(), tdb, "installation-1").ID,
+		IntegrationID:   f.s.createTestIntegration(ctx, f.tdb, "installation-1").ID,
 		Input:           json.RawMessage(`{"service":"` + otherID.String() + `"}`),
 	}
-	providerRead, _, readErr := NewProviderReadService(tdb, h.clock).StartProviderRead(ctx, readParams)
+	providerRead, _, readErr := NewProviderReadService(tdb, f.clock).StartProviderRead(ctx, readParams)
 	s.Require().NoError(readErr)
 	toolCall := ai.NewToolRequestPart(&ai.ToolRequest{Name: "read_entity", Input: map[string]any{"ref": otherID.String()}})
 	toolResult := ai.NewToolResponsePart(&ai.ToolResponse{Name: "read_entity", Output: map[string]any{"id": otherID.String()}})
@@ -1018,37 +1020,37 @@ func (s *SituationBriefServiceSuite) TestReadersAfterServiceMerge() {
 		TenantID:  member.TenantID,
 		ExpiresAt: time.Now().Add(time.Hour),
 	})
-	_, confirmErr := confirmAsShown(memberCtx, h.proposals, proposal.ID)
+	_, confirmErr := s.confirmAsShown(memberCtx, f.proposals, proposal.ID)
 	s.Require().NoError(confirmErr)
 	survivorID := client.KnowledgeEntity.Query().Where(kne.Kind("service"), kne.MergedIntoIDIsNil()).OnlyIDX(ctx)
 
 	s.Run("the brief reads both situations through the survivor", func() {
 		for _, situation := range []*ent.Situation{survivorSituation, mergedSituation} {
-			brief := s.brief(ctx, h, situation)
+			brief := f.brief(ctx, situation)
 			s.Require().Len(brief.Services, 1)
 			s.Equal(survivorID, brief.Services[0].Entity.ID)
 		}
 	})
 
 	s.Run("proposals still list", func() {
-		listed, listErr := h.proposals.ListProposals(ctx, rez.ListProposalsParams{})
+		listed, listErr := f.proposals.ListProposals(ctx, rez.ListProposalsParams{})
 		s.Require().NoError(listErr)
 		s.Len(listed.Data, 1)
-		matches, matchesErr := h.proposals.ListUnconfirmedMatches(ctx, []uuid.UUID{survivorID})
+		matches, matchesErr := f.proposals.ListUnconfirmedMatches(ctx, []uuid.UUID{survivorID})
 		s.Require().NoError(matchesErr)
 		s.Empty(matches)
 	})
 
 	s.Run("the investigation's introduction reads the situation and its observations", func() {
-		listed, listErr := h.situations.ListSituations(ctx, rez.ListSituationsParams{})
+		listed, listErr := f.situations.ListSituations(ctx, rez.ListSituationsParams{})
 		s.Require().NoError(listErr)
 		s.Len(listed.Data, 2)
-		_, observationsErr := h.situations.LoadObservations(ctx, episodeRefs(*mergedMembers[0].AlertEpisodeID), rez.LoadSituationObservationsOptions{})
+		_, observationsErr := f.situations.LoadObservations(ctx, s.episodeRefs(*mergedMembers[0].AlertEpisodeID), rez.LoadSituationObservationsOptions{})
 		s.Require().NoError(observationsErr)
 	})
 
 	s.Run("a judgment citing the old service does not stop evaluation", func() {
-		s.Require().NoError(h.situations.EvaluateSituation(ctx, mergedSituation.ID))
+		s.Require().NoError(f.situations.EvaluateSituation(ctx, mergedSituation.ID))
 		stored := client.SituationJudgment.GetX(ctx, judgment.ID)
 		s.Equal([]uuid.UUID{otherID}, stored.Facts.Observations[0].EntityIDs, "facts are history and keep the old ID")
 	})

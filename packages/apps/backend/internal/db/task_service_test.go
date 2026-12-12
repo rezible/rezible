@@ -16,11 +16,11 @@ import (
 )
 
 type TaskServiceSuite struct {
-	test.Suite
+	dbTestSuite
 }
 
 func TestTaskServiceSuite(t *testing.T) {
-	suite.Run(t, &TaskServiceSuite{Suite: test.NewSuite()})
+	suite.Run(t, &TaskServiceSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}})
 }
 
 func (s *TaskServiceSuite) TestFollowUpTasksTrackAnExternalTicket() {

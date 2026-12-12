@@ -26,11 +26,21 @@ import (
 var noticeTestOpenedAt = time.Date(2026, 10, 16, 9, 30, 0, 0, time.UTC)
 
 type SituationNoticeServiceSuite struct {
-	test.Suite
+	dbTestSuite
 }
 
 func TestSituationNoticeServiceSuite(t *testing.T) {
-	suite.Run(t, &SituationNoticeServiceSuite{Suite: test.NewSuite()})
+	suite.Run(t, &SituationNoticeServiceSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}})
+}
+
+// situationNoticeServiceFixture holds the database the SituationNoticeServiceSuite tests use.
+type situationNoticeServiceFixture struct {
+	s   *SituationNoticeServiceSuite
+	tdb rez.Database
+}
+
+func (s *SituationNoticeServiceSuite) newSituationNoticeServiceFixture(ctx context.Context, tdb rez.Database) *situationNoticeServiceFixture {
+	return &situationNoticeServiceFixture{s: s, tdb: tdb}
 }
 
 // noticeHarness is a notice service whose installations are one sender, and whose queued jobs are kept for the
@@ -49,8 +59,8 @@ type noticeHarness struct {
 }
 
 func (s *SituationNoticeServiceSuite) newNoticeHarness(ctx context.Context, tdb rez.Database) *noticeHarness {
-	installation := createTestIntegration(ctx, s.Require(), tdb, "chat")
-	h := &noticeHarness{sender: &scriptedNoticeSender{noticeSender: noticeSender{installation: installation, channel: "channel-1"}}}
+	installation := s.createTestIntegration(ctx, tdb, "chat")
+	f := &noticeHarness{sender: &scriptedNoticeSender{noticeSender: noticeSender{installation: installation, channel: "channel-1"}}}
 	briefs := mocks.NewMockSituationBriefService(s.T())
 	briefs.EXPECT().ListBriefServices(mock.Anything, mock.Anything).Return(nil, nil).Maybe()
 	briefs.EXPECT().ListBriefSegments(mock.Anything, mock.Anything).Return(nil, nil).Maybe()
@@ -60,73 +70,74 @@ func (s *SituationNoticeServiceSuite) newNoticeHarness(ctx context.Context, tdb 
 	installations.EXPECT().
 		AsInstalledIntegration(mock.Anything).
 		RunAndReturn(func(*ent.Integration) (rez.InstalledIntegration, error) {
-			if h.senderErr != nil {
-				return nil, h.senderErr
+			if f.senderErr != nil {
+				return nil, f.senderErr
 			}
-			return h.sender, nil
+			return f.sender, nil
 		}).
 		Maybe()
 	noticeJobs := mocks.NewMockJobService(s.T())
 	noticeJobs.EXPECT().
 		Insert(mock.Anything, mock.Anything, mock.Anything).
 		RunAndReturn(func(_ context.Context, args river.JobArgs, _ *river.InsertOpts) (*rivertype.JobInsertResult, error) {
-			if h.insertErr != nil {
-				return nil, h.insertErr
+			if f.insertErr != nil {
+				return nil, f.insertErr
 			}
 			if sync, isSync := args.(jobs.SyncSituationNotices); isSync {
-				h.syncs = append(h.syncs, sync)
+				f.syncs = append(f.syncs, sync)
 				return &rivertype.JobInsertResult{Job: &rivertype.JobRow{}}, nil
 			}
-			if h.deliveryRunning {
+			if f.deliveryRunning {
 				running := &rivertype.JobRow{State: rivertype.JobStateRunning}
 				return &rivertype.JobInsertResult{Job: running, UniqueSkippedAsDuplicate: true}, nil
 			}
-			h.deliveries = append(h.deliveries, args.(jobs.DeliverSituationNotice))
+			f.deliveries = append(f.deliveries, args.(jobs.DeliverSituationNotice))
 			return &rivertype.JobInsertResult{Job: &rivertype.JobRow{}}, nil
 		}).
 		Maybe()
-	h.notices = NewSituationNoticeService(tdb, frontend.NewLinks(s.Config().App), test.NewClock(noticeTestOpenedAt.Add(time.Minute)), noticeJobs, briefs, nil, nil, installations, &OrganizationService{db: tdb})
-	return h
+	f.notices = NewSituationNoticeService(tdb, frontend.NewLinks(s.Config().App), test.NewClock(noticeTestOpenedAt.Add(time.Minute)), noticeJobs, briefs, nil, nil, installations, &OrganizationService{db: tdb})
+	return f
 }
 
 // deliverQueued runs each queued delivery, and returns the error of the last.
-func (h *noticeHarness) deliverQueued(ctx context.Context, lastAttempt bool) error {
+func (f *noticeHarness) deliverQueued(ctx context.Context, lastAttempt bool) error {
 	var deliverErr error
-	for _, delivery := range h.deliveries {
-		deliverErr = h.notices.deliver(ctx, delivery.NoticeID, lastAttempt)
+	for _, delivery := range f.deliveries {
+		deliverErr = f.notices.deliver(ctx, delivery.NoticeID, lastAttempt)
 	}
-	h.deliveries = nil
+	f.deliveries = nil
 	return deliverErr
 }
 
-func (s *SituationNoticeServiceSuite) onlyNotice(ctx context.Context, tdb rez.Database, situationID uuid.UUID) *ent.SituationNotice {
-	notice, getErr := tdb.Client(ctx).SituationNotice.Query().
+func (f *situationNoticeServiceFixture) onlyNotice(ctx context.Context, situationID uuid.UUID) *ent.SituationNotice {
+	notice, getErr := f.tdb.Client(ctx).SituationNotice.Query().
 		Where(sitnot.SituationID(situationID)).
 		Only(ctx)
-	s.Require().NoError(getErr)
+	f.s.Require().NoError(getErr)
 	return notice
 }
 
 func (s *SituationNoticeServiceSuite) TestFailedSyncSavesNoNotice() {
-	cases := map[string]func(h *noticeHarness){
-		"the write fails":                 func(h *noticeHarness) { h.insertErr = errors.New("database unavailable") },
-		"the installation cannot be read": func(h *noticeHarness) { h.senderErr = errors.New("decode installation config") },
+	cases := map[string]func(f *noticeHarness){
+		"the write fails":                 func(f *noticeHarness) { f.insertErr = errors.New("database unavailable") },
+		"the installation cannot be read": func(f *noticeHarness) { f.senderErr = errors.New("decode installation config") },
 	}
 	for name, fail := range cases {
 		s.Run(name, func() {
 			ctx, tdb := s.SetupTestDatabase()
-			situation := s.createRaisedSituation(ctx, tdb, 1)
-			h := s.newNoticeHarness(ctx, tdb)
-			fail(h)
+			noticeFixture := s.newSituationNoticeServiceFixture(ctx, tdb)
+			situation := noticeFixture.createRaisedSituation(ctx, 1)
+			f := s.newNoticeHarness(ctx, tdb)
+			fail(f)
 
-			s.Require().Error(h.notices.sync(ctx, situation.ID))
+			s.Require().Error(f.notices.sync(ctx, situation.ID))
 
 			exists, existsErr := tdb.Client(ctx).SituationNotice.Query().
 				Where(sitnot.SituationID(situation.ID)).
 				Exist(ctx)
 			s.Require().NoError(existsErr)
 			s.False(exists, "the notice was not saved")
-			s.Empty(h.deliveries)
+			s.Empty(f.deliveries)
 		})
 	}
 }
@@ -134,38 +145,39 @@ func (s *SituationNoticeServiceSuite) TestFailedSyncSavesNoNotice() {
 func (s *SituationNoticeServiceSuite) TestFailedDeliveryFailsOnLastAttempt() {
 	cases := []struct {
 		name   string
-		fail   func(h *noticeHarness)
+		fail   func(f *noticeHarness)
 		reason string
 	}{
 		{
 			name: "the provider refuses the post",
-			fail: func(h *noticeHarness) {
-				h.sender.deliveryErr = &integrations.NoticeDeliveryError{Reason: "channel_not_found", Err: errors.New("slack: channel_not_found")}
+			fail: func(f *noticeHarness) {
+				f.sender.deliveryErr = &integrations.NoticeDeliveryError{Reason: "channel_not_found", Err: errors.New("slack: channel_not_found")}
 			},
 			reason: "channel_not_found",
 		},
 		{
 			name:   "the installation cannot be read",
-			fail:   func(h *noticeHarness) { h.senderErr = errors.New("decode installation config") },
+			fail:   func(f *noticeHarness) { f.senderErr = errors.New("decode installation config") },
 			reason: noticeFailedReason,
 		},
 	}
 	for _, tc := range cases {
 		s.Run(tc.name, func() {
 			ctx, tdb := s.SetupTestDatabase()
-			situation := s.createRaisedSituation(ctx, tdb, 1)
-			h := s.newNoticeHarness(ctx, tdb)
-			s.Require().NoError(h.notices.sync(ctx, situation.ID))
-			s.Require().Len(h.deliveries, 1)
-			queued := h.deliveries
-			tc.fail(h)
+			noticeFixture := s.newSituationNoticeServiceFixture(ctx, tdb)
+			situation := noticeFixture.createRaisedSituation(ctx, 1)
+			f := s.newNoticeHarness(ctx, tdb)
+			s.Require().NoError(f.notices.sync(ctx, situation.ID))
+			s.Require().Len(f.deliveries, 1)
+			queued := f.deliveries
+			tc.fail(f)
 
-			s.Require().Error(h.deliverQueued(ctx, false))
-			s.Equal(sitnot.StatusSending, s.onlyNotice(ctx, tdb, situation.ID).Status, "an attempt that is not the last stays sending")
+			s.Require().Error(f.deliverQueued(ctx, false))
+			s.Equal(sitnot.StatusSending, noticeFixture.onlyNotice(ctx, situation.ID).Status, "an attempt that is not the last stays sending")
 
-			h.deliveries = queued
-			s.Require().Error(h.deliverQueued(ctx, true))
-			failed := s.onlyNotice(ctx, tdb, situation.ID)
+			f.deliveries = queued
+			s.Require().Error(f.deliverQueued(ctx, true))
+			failed := noticeFixture.onlyNotice(ctx, situation.ID)
 			s.Equal(sitnot.StatusFailed, failed.Status)
 			s.Equal(tc.reason, failed.Error)
 			s.Empty(failed.MessageRef)
@@ -175,42 +187,43 @@ func (s *SituationNoticeServiceSuite) TestFailedDeliveryFailsOnLastAttempt() {
 
 func (s *SituationNoticeServiceSuite) TestFailedNoticeIsRetriedOnce() {
 	ctx, tdb := s.SetupTestDatabase()
-	situation := s.createRaisedSituation(ctx, tdb, 1)
-	h := s.newNoticeHarness(ctx, tdb)
-	h.sender.digest = "shown"
+	noticeFixture := s.newSituationNoticeServiceFixture(ctx, tdb)
+	situation := noticeFixture.createRaisedSituation(ctx, 1)
+	f := s.newNoticeHarness(ctx, tdb)
+	f.sender.digest = "shown"
 	createNotice := tdb.Client(ctx).SituationNotice.Create().
 		SetSituationID(situation.ID).
-		SetIntegrationID(h.sender.installation.ID).
+		SetIntegrationID(f.sender.installation.ID).
 		SetChannelID("channel-1").
 		SetStatus(sitnot.StatusFailed).
 		SetError("channel_not_found")
 	s.Require().NoError(createNotice.Exec(ctx))
 
 	s.Run("a later sync leaves the failed notice alone", func() {
-		s.Require().NoError(h.notices.sync(ctx, situation.ID))
-		s.Empty(h.deliveries)
+		s.Require().NoError(f.notices.sync(ctx, situation.ID))
+		s.Empty(f.deliveries)
 
-		stillFailed := s.onlyNotice(ctx, tdb, situation.ID)
+		stillFailed := noticeFixture.onlyNotice(ctx, situation.ID)
 		s.Equal(sitnot.StatusFailed, stillFailed.Status)
 		s.Equal("channel_not_found", stillFailed.Error)
 	})
 
 	s.Run("a retry posts once", func() {
-		h.sender.deliveryErr = nil
-		h.sender.channel = "channel-2"
-		posts := h.sender.posts
+		f.sender.deliveryErr = nil
+		f.sender.channel = "channel-2"
+		posts := f.sender.posts
 
-		s.Require().NoError(h.notices.RetrySituationNotices(ctx, situation.ID))
-		s.Equal(sitnot.StatusSending, s.onlyNotice(ctx, tdb, situation.ID).Status)
-		s.Require().Len(h.syncs, 1)
-		s.Require().NoError(h.notices.sync(ctx, situation.ID))
-		s.Require().Len(h.deliveries, 1)
+		s.Require().NoError(f.notices.RetrySituationNotices(ctx, situation.ID))
+		s.Equal(sitnot.StatusSending, noticeFixture.onlyNotice(ctx, situation.ID).Status)
+		s.Require().Len(f.syncs, 1)
+		s.Require().NoError(f.notices.sync(ctx, situation.ID))
+		s.Require().Len(f.deliveries, 1)
 		// The delivery is queued again before the first runs.
-		h.deliveries = append(h.deliveries, h.deliveries[0])
-		s.Require().NoError(h.deliverQueued(ctx, false))
+		f.deliveries = append(f.deliveries, f.deliveries[0])
+		s.Require().NoError(f.deliverQueued(ctx, false))
 
-		s.Equal(posts+1, h.sender.posts)
-		posted := s.onlyNotice(ctx, tdb, situation.ID)
+		s.Equal(posts+1, f.sender.posts)
+		posted := noticeFixture.onlyNotice(ctx, situation.ID)
 		s.Equal(sitnot.StatusPosted, posted.Status)
 		s.Empty(posted.Error)
 		s.Equal("message-1", posted.MessageRef)
@@ -222,62 +235,65 @@ func (s *SituationNoticeServiceSuite) TestFailedNoticeIsRetriedOnce() {
 
 func (s *SituationNoticeServiceSuite) TestNoticeNotPostedBeforeNoticesTurnedOffIsSkipped() {
 	ctx, tdb := s.SetupTestDatabase()
-	situation := s.createRaisedSituation(ctx, tdb, 1)
-	h := s.newNoticeHarness(ctx, tdb)
-	s.Require().NoError(h.notices.sync(ctx, situation.ID))
-	h.sender.channel = ""
+	noticeFixture := s.newSituationNoticeServiceFixture(ctx, tdb)
+	situation := noticeFixture.createRaisedSituation(ctx, 1)
+	f := s.newNoticeHarness(ctx, tdb)
+	s.Require().NoError(f.notices.sync(ctx, situation.ID))
+	f.sender.channel = ""
 
-	s.Require().NoError(h.deliverQueued(ctx, false))
+	s.Require().NoError(f.deliverQueued(ctx, false))
 
-	skipped := s.onlyNotice(ctx, tdb, situation.ID)
+	skipped := noticeFixture.onlyNotice(ctx, situation.ID)
 	s.Equal(sitnot.StatusSkipped, skipped.Status)
 	s.Equal(noticeOffReason, skipped.Error)
-	s.Zero(h.sender.posts)
+	s.Zero(f.sender.posts)
 }
 
 func (s *SituationNoticeServiceSuite) TestUnconfirmedEditIsMadeAgain() {
 	ctx, tdb := s.SetupTestDatabase()
-	situation := s.createRaisedSituation(ctx, tdb, 1)
-	h := s.newNoticeHarness(ctx, tdb)
-	h.sender.digest = "first"
-	s.Require().NoError(h.notices.sync(ctx, situation.ID))
-	s.Require().NoError(h.deliverQueued(ctx, false))
+	noticeFixture := s.newSituationNoticeServiceFixture(ctx, tdb)
+	situation := noticeFixture.createRaisedSituation(ctx, 1)
+	f := s.newNoticeHarness(ctx, tdb)
+	f.sender.digest = "first"
+	s.Require().NoError(f.notices.sync(ctx, situation.ID))
+	s.Require().NoError(f.deliverQueued(ctx, false))
 
 	// The edit to the second state may have been applied, though it failed.
-	h.sender.digest = "second"
-	h.sender.deliveryErr = errors.New("request timed out")
-	s.Require().NoError(h.notices.sync(ctx, situation.ID))
-	s.Require().Error(h.deliverQueued(ctx, false))
-	s.Empty(s.onlyNotice(ctx, tdb, situation.ID).ShownDigest, "what the message shows is unknown")
+	f.sender.digest = "second"
+	f.sender.deliveryErr = errors.New("request timed out")
+	s.Require().NoError(f.notices.sync(ctx, situation.ID))
+	s.Require().Error(f.deliverQueued(ctx, false))
+	s.Empty(noticeFixture.onlyNotice(ctx, situation.ID).ShownDigest, "what the message shows is unknown")
 
-	h.sender.digest = "first"
-	h.sender.deliveryErr = nil
-	s.Require().NoError(h.notices.sync(ctx, situation.ID))
-	s.Require().NoError(h.deliverQueued(ctx, false))
+	f.sender.digest = "first"
+	f.sender.deliveryErr = nil
+	s.Require().NoError(f.notices.sync(ctx, situation.ID))
+	s.Require().NoError(f.deliverQueued(ctx, false))
 
-	s.Equal(2, h.sender.edits, "the message is edited back to the first state")
-	refreshed := s.onlyNotice(ctx, tdb, situation.ID)
+	s.Equal(2, f.sender.edits, "the message is edited back to the first state")
+	refreshed := noticeFixture.onlyNotice(ctx, situation.ID)
 	s.Equal(sitnot.StatusPosted, refreshed.Status)
 	s.Equal("first", refreshed.ShownDigest)
 }
 
 func (s *SituationNoticeServiceSuite) TestHourlyLimit() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newNoticeHarness(ctx, tdb)
+	noticeFixture := s.newSituationNoticeServiceFixture(ctx, tdb)
+	f := s.newNoticeHarness(ctx, tdb)
 	for number := range MaxNoticesPerHour {
-		sending := s.createRaisedSituation(ctx, tdb, number+1)
-		s.Require().NoError(h.notices.sync(ctx, sending.ID))
+		sending := noticeFixture.createRaisedSituation(ctx, number+1)
+		s.Require().NoError(f.notices.sync(ctx, sending.ID))
 	}
-	s.Require().Len(h.deliveries, MaxNoticesPerHour)
-	h.deliveries = nil
+	s.Require().Len(f.deliveries, MaxNoticesPerHour)
+	f.deliveries = nil
 
-	situation := s.createRaisedSituation(ctx, tdb, MaxNoticesPerHour+1)
-	s.Require().NoError(h.notices.sync(ctx, situation.ID))
+	situation := noticeFixture.createRaisedSituation(ctx, MaxNoticesPerHour+1)
+	s.Require().NoError(f.notices.sync(ctx, situation.ID))
 
-	skipped := s.onlyNotice(ctx, tdb, situation.ID)
+	skipped := noticeFixture.onlyNotice(ctx, situation.ID)
 	s.Equal(sitnot.StatusSkipped, skipped.Status)
 	s.Equal(noticeCapReason, skipped.Error)
-	s.Empty(h.deliveries)
+	s.Empty(f.deliveries)
 
 	s.Run("a failed notice does not count", func() {
 		sending, firstErr := tdb.Client(ctx).SituationNotice.Query().
@@ -285,82 +301,85 @@ func (s *SituationNoticeServiceSuite) TestHourlyLimit() {
 			First(ctx)
 		s.Require().NoError(firstErr)
 		s.Require().NoError(sending.Update().SetStatus(sitnot.StatusFailed).Exec(ctx))
-		fixed := s.createRaisedSituation(ctx, tdb, MaxNoticesPerHour+2)
+		fixed := noticeFixture.createRaisedSituation(ctx, MaxNoticesPerHour+2)
 
-		s.Require().NoError(h.notices.sync(ctx, fixed.ID))
+		s.Require().NoError(f.notices.sync(ctx, fixed.ID))
 
-		s.Equal(sitnot.StatusSending, s.onlyNotice(ctx, tdb, fixed.ID).Status)
+		s.Equal(sitnot.StatusSending, noticeFixture.onlyNotice(ctx, fixed.ID).Status)
 	})
 
 	s.Run("a notice created over an hour ago stops counting", func() {
 		ageNotices := tdb.Client(ctx).SituationNotice.Update().
 			SetCreatedAt(noticeTestOpenedAt.Add(-time.Hour))
 		s.Require().NoError(ageNotices.Exec(ctx))
-		later := s.createRaisedSituation(ctx, tdb, MaxNoticesPerHour+3)
+		later := noticeFixture.createRaisedSituation(ctx, MaxNoticesPerHour+3)
 
-		s.Require().NoError(h.notices.sync(ctx, later.ID))
+		s.Require().NoError(f.notices.sync(ctx, later.ID))
 
-		s.Equal(sitnot.StatusSending, s.onlyNotice(ctx, tdb, later.ID).Status)
+		s.Equal(sitnot.StatusSending, noticeFixture.onlyNotice(ctx, later.ID).Status)
 	})
 }
 
 func (s *SituationNoticeServiceSuite) TestRefreshWhileDeliveryRuns() {
 	ctx, tdb := s.SetupTestDatabase()
-	situation := s.createRaisedSituation(ctx, tdb, 1)
-	h := s.newNoticeHarness(ctx, tdb)
-	h.sender.digest = "first"
-	s.Require().NoError(h.notices.sync(ctx, situation.ID))
-	running := h.deliveries
-	h.deliveries = nil
+	noticeFixture := s.newSituationNoticeServiceFixture(ctx, tdb)
+	situation := noticeFixture.createRaisedSituation(ctx, 1)
+	f := s.newNoticeHarness(ctx, tdb)
+	f.sender.digest = "first"
+	s.Require().NoError(f.notices.sync(ctx, situation.ID))
+	running := f.deliveries
+	f.deliveries = nil
 
 	// The situation changes after the running delivery read it, and the refresh finds that delivery running.
-	h.deliveryRunning = true
-	syncErr := h.notices.sync(ctx, situation.ID)
+	f.deliveryRunning = true
+	syncErr := f.notices.sync(ctx, situation.ID)
 	_, snoozed := errors.AsType[*river.JobSnoozeError](syncErr)
 	s.Require().True(snoozed, "the sync is snoozed: %v", syncErr)
-	s.Empty(h.deliveries)
+	s.Empty(f.deliveries)
 
 	// The running delivery finishes with what it read, then the snoozed sync runs again.
-	h.deliveries = running
-	s.Require().NoError(h.deliverQueued(ctx, false))
-	h.deliveryRunning = false
-	h.sender.digest = "second"
-	s.Require().NoError(h.notices.sync(ctx, situation.ID))
-	s.Require().NoError(h.deliverQueued(ctx, false))
+	f.deliveries = running
+	s.Require().NoError(f.deliverQueued(ctx, false))
+	f.deliveryRunning = false
+	f.sender.digest = "second"
+	s.Require().NoError(f.notices.sync(ctx, situation.ID))
+	s.Require().NoError(f.deliverQueued(ctx, false))
 
-	s.Equal(1, h.sender.posts, "one message")
-	s.Equal(1, h.sender.edits)
-	notice := s.onlyNotice(ctx, tdb, situation.ID)
+	s.Equal(1, f.sender.posts, "one message")
+	s.Equal(1, f.sender.edits)
+	notice := noticeFixture.onlyNotice(ctx, situation.ID)
 	s.Equal(sitnot.StatusPosted, notice.Status)
 	s.Equal("second", notice.ShownDigest, "it shows the latest state")
 }
 
 func (s *SituationNoticeServiceSuite) TestUnchangedRefreshFillsMissingDetails() {
 	ctx, tdb := s.SetupTestDatabase()
-	situation := s.createRaisedSituation(ctx, tdb, 1)
-	h := s.newNoticeHarness(ctx, tdb)
-	h.sender.digest = "shown"
+	noticeFixture := s.newSituationNoticeServiceFixture(ctx, tdb)
+	situation := noticeFixture.createRaisedSituation(ctx, 1)
+	f := s.newNoticeHarness(ctx, tdb)
+	f.sender.digest = "shown"
 	createNotice := tdb.Client(ctx).SituationNotice.Create().
 		SetSituationID(situation.ID).
-		SetIntegrationID(h.sender.installation.ID).
+		SetIntegrationID(f.sender.installation.ID).
 		SetChannelID("channel-1").
 		SetMessageRef("message-1").
 		SetShownDigest("shown")
 	notice, createErr := createNotice.Save(ctx)
 	s.Require().NoError(createErr)
 
-	s.Require().NoError(h.notices.deliver(ctx, notice.ID, false))
+	s.Require().NoError(f.notices.deliver(ctx, notice.ID, false))
 
-	refreshed := s.onlyNotice(ctx, tdb, situation.ID)
+	refreshed := noticeFixture.onlyNotice(ctx, situation.ID)
 	s.Equal(sitnot.StatusPosted, refreshed.Status)
 	s.Equal("https://chat.test/message-1", refreshed.Permalink)
 	s.Equal("incidents", refreshed.ChannelName)
-	s.Zero(h.sender.edits, "the message already shows the situation")
+	s.Zero(f.sender.edits, "the message already shows the situation")
 }
 
 func (s *SituationNoticeServiceSuite) TestFailingDeploymentLookupOmitsDeployment() {
 	ctx, tdb := s.SetupTestDatabase()
-	situation := s.createRaisedSituation(ctx, tdb, 1)
+	f := s.newSituationNoticeServiceFixture(ctx, tdb)
+	situation := f.createRaisedSituation(ctx, 1)
 	checkout := &ent.KnowledgeEntity{ID: uuid.New()}
 
 	briefs := mocks.NewMockSituationBriefService(s.T())
@@ -390,8 +409,9 @@ func (s *SituationNoticeServiceSuite) TestFailingDeploymentLookupOmitsDeployment
 
 func (s *SituationNoticeServiceSuite) TestNoticeOffersTheUnresolvedIncidentOrDeclaringOne() {
 	ctx, tdb := s.SetupTestDatabase()
-	situation := s.createRaisedSituation(ctx, tdb, 1)
-	h := s.newNoticeHarness(ctx, tdb)
+	noticeFixture := s.newSituationNoticeServiceFixture(ctx, tdb)
+	situation := noticeFixture.createRaisedSituation(ctx, 1)
+	f := s.newNoticeHarness(ctx, tdb)
 	client := tdb.Client(ctx)
 	organizationID, organizationErr := client.Organization.Query().OnlyID(ctx)
 	s.Require().NoError(organizationErr)
@@ -407,27 +427,27 @@ func (s *SituationNoticeServiceSuite) TestNoticeOffersTheUnresolvedIncidentOrDec
 	linked, createErr := createIncident.Save(ctx)
 	s.Require().NoError(createErr)
 
-	unresolved, readErr := h.notices.readContent(ctx, situation.ID)
+	unresolved, readErr := f.notices.readContent(ctx, situation.ID)
 	s.Require().NoError(readErr)
 	s.Contains(unresolved.IncidentURL, linked.Reference())
 	s.Empty(unresolved.DeclareIncidentURL)
 
 	s.Require().NoError(linked.Update().SetResponseState(incident.ResponseStateResolved).Exec(ctx))
-	resolved, resolvedReadErr := h.notices.readContent(ctx, situation.ID)
+	resolved, resolvedReadErr := f.notices.readContent(ctx, situation.ID)
 	s.Require().NoError(resolvedReadErr)
 	s.Empty(resolved.IncidentURL)
 	s.Contains(resolved.DeclareIncidentURL, situation.Reference()+"?declare=incident")
 }
 
-func (s *SituationNoticeServiceSuite) createRaisedSituation(ctx context.Context, tdb rez.Database, number int) *ent.Situation {
-	createSituation := tdb.Client(ctx).Situation.Create().
+func (f *situationNoticeServiceFixture) createRaisedSituation(ctx context.Context, number int) *ent.Situation {
+	createSituation := f.tdb.Client(ctx).Situation.Create().
 		SetNumber(number).
-		SetEnvironmentID(s.ProductionEnvironmentID(ctx, tdb)).
+		SetEnvironmentID(f.s.ProductionEnvironmentID(ctx, f.tdb)).
 		SetTitle("Checkout errors").
 		SetOpenedAt(noticeTestOpenedAt).
 		SetRaisedAt(noticeTestOpenedAt)
 	situation, situationErr := createSituation.Save(ctx)
-	s.Require().NoError(situationErr)
+	f.s.Require().NoError(situationErr)
 	return situation
 }
 

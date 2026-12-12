@@ -38,7 +38,7 @@ type deploymentReportFixture struct {
 	attrs      projections.DeploymentEventAttributes
 }
 
-func newDeploymentReport(status string, receivedAt time.Time, service string) deploymentReportFixture {
+func (s *ProjectionServiceSuite) newDeploymentReport(status string, receivedAt time.Time, service string) deploymentReportFixture {
 	serviceName := projections.NormalizeString(service)
 	attrs := projections.DeploymentEventAttributes{
 		ExternalID: "run-1",
@@ -76,15 +76,15 @@ func (r deploymentReportFixture) withRepository(fullName string) deploymentRepor
 }
 
 // startedReport is checkout-api's deployment starting.
-func startedReport() deploymentReportFixture {
-	report := newDeploymentReport(projections.DeploymentStatusStarted, deploymentStartedAt, "checkout-api")
+func (s *ProjectionServiceSuite) startedReport() deploymentReportFixture {
+	report := s.newDeploymentReport(projections.DeploymentStatusStarted, deploymentStartedAt, "checkout-api")
 	report.attrs.StartedAt = &deploymentStartedAt
 	return report
 }
 
 // finishedReport is checkout-api's deployment finishing with a status at a time.
-func finishedReport(status string, finishedAt time.Time) deploymentReportFixture {
-	report := newDeploymentReport(status, finishedAt, "checkout-api")
+func (s *ProjectionServiceSuite) finishedReport(status string, finishedAt time.Time) deploymentReportFixture {
+	report := s.newDeploymentReport(status, finishedAt, "checkout-api")
 	report.attrs.FinishedAt = &finishedAt
 	return report
 }
@@ -121,26 +121,25 @@ func (deploymentFixtureProcessor) ProcessProviderEvent(ctx context.Context, prov
 // deploymentPipeline persists reports through the provider event ingester, which drops redelivered reports by
 // the normalized event's unique index, and projects them when the test chooses.
 type deploymentPipeline struct {
-	suite    *ProjectionServiceSuite
-	db       rez.Database
+	fixture  *projectionServiceFixture
 	ingester *db.ProviderEventIngester
 }
 
-func (s *ProjectionServiceSuite) newDeploymentPipeline(tdb rez.Database, service *ProjectionService) *deploymentPipeline {
+func (f *projectionServiceFixture) newDeploymentPipeline(service *ProjectionService) *deploymentPipeline {
 	processors := map[string]rez.ProviderEventProcessor{
 		"webhook": deploymentFixtureProcessor{},
 	}
-	return &deploymentPipeline{suite: s, db: tdb, ingester: db.NewProviderEventIngester(tdb, processors, service, s.ingestionService(tdb))}
+	return &deploymentPipeline{fixture: f, ingester: db.NewProviderEventIngester(f.tdb, processors, service, f.ingestionService())}
 }
 
 // persist processes a report's provider event and returns the normalized event it stored, or nil when the
 // report was a duplicate.
 func (p *deploymentPipeline) persist(ctx context.Context, report deploymentReportFixture) *uuid.UUID {
 	if report.attrs.EnvironmentScope.Resolved == nil && report.attrs.EnvironmentScope.Reported.Environment == "" {
-		report.attrs.EnvironmentScope = p.suite.watchedScope(ctx, p.db)
+		report.attrs.EnvironmentScope = p.fixture.watchedScope(ctx)
 	}
 	encoded, encodeErr := projections.EncodeAttributes(report.attrs)
-	p.suite.Require().NoError(encodeErr)
+	p.fixture.s.Require().NoError(encodeErr)
 	event := rez.ProviderEvent{
 		Provider:            "webhook",
 		ProviderNamespace:   testWebhookInstallation,
@@ -150,21 +149,21 @@ func (p *deploymentPipeline) persist(ctx context.Context, report deploymentRepor
 		ReceivedAt:          report.receivedAt,
 	}
 	eventIDs, processErr := p.ingester.ProcessProviderEvent(ctx, event)
-	p.suite.Require().NoError(processErr)
+	p.fixture.s.Require().NoError(processErr)
 	if len(eventIDs.NewEventIDs) == 0 {
 		return nil
 	}
-	p.suite.Require().Len(eventIDs.NewEventIDs, 1)
+	p.fixture.s.Require().Len(eventIDs.NewEventIDs, 1)
 	return &eventIDs.NewEventIDs[0]
 }
 
 func (p *deploymentPipeline) project(ctx context.Context, eventID uuid.UUID) {
-	p.suite.Require().NoError(p.ingester.ProjectNormalizedEvent(ctx, eventID, false))
+	p.fixture.s.Require().NoError(p.ingester.ProjectNormalizedEvent(ctx, eventID, false))
 }
 
 // receiveDeploymentReports persists and projects reports one at a time, in the order given.
-func (s *ProjectionServiceSuite) receiveDeploymentReports(ctx context.Context, tdb rez.Database, service *ProjectionService, reports ...deploymentReportFixture) {
-	p := s.newDeploymentPipeline(tdb, service)
+func (f *projectionServiceFixture) receiveDeploymentReports(ctx context.Context, service *ProjectionService, reports ...deploymentReportFixture) {
+	p := f.newDeploymentPipeline(service)
 	for _, report := range reports {
 		eventID := p.persist(ctx, report)
 		if eventID != nil {
@@ -173,9 +172,9 @@ func (s *ProjectionServiceSuite) receiveDeploymentReports(ctx context.Context, t
 	}
 }
 
-func (s *ProjectionServiceSuite) onlyDeployment(ctx context.Context, tdb rez.Database) *ent.ChangePoint {
-	point, queryErr := tdb.Client(ctx).ChangePoint.Query().WithLatestEvent().Only(ctx)
-	s.Require().NoError(queryErr)
+func (f *projectionServiceFixture) onlyDeployment(ctx context.Context) *ent.ChangePoint {
+	point, queryErr := f.tdb.Client(ctx).ChangePoint.Query().WithLatestEvent().Only(ctx)
+	f.s.Require().NoError(queryErr)
 	return point
 }
 
@@ -185,29 +184,29 @@ func (s *ProjectionServiceSuite) deploymentAttributes(point *ent.ChangePoint) pr
 	return decoded.Attributes
 }
 
-func (s *ProjectionServiceSuite) assertInvolvement(ctx context.Context, tdb rez.Database, role string, entityID uuid.UUID, count int) {
-	query := tdb.Client(ctx).KnowledgeEvidence.Query().
+func (f *projectionServiceFixture) assertInvolvement(ctx context.Context, role string, entityID uuid.UUID, count int) {
+	query := f.tdb.Client(ctx).KnowledgeEvidence.Query().
 		Where(ke.Assertion(role), ke.HasSubjectAliasWith(ksa.EntityID(entityID)))
 	evidence, queryErr := query.All(ctx)
-	s.Require().NoError(queryErr)
-	s.Require().Len(evidence, count)
+	f.s.Require().NoError(queryErr)
+	f.s.Require().Len(evidence, count)
 	for _, item := range evidence {
-		s.Equal(ke.KindObserved, item.Kind)
-		s.Equal(ke.StateModeMerge, item.StateMode)
-		s.Nil(item.ExpiresAt)
-		s.Empty(item.SubjectState.Description)
-		s.Empty(item.SubjectState.Properties)
+		f.s.Equal(ke.KindObserved, item.Kind)
+		f.s.Equal(ke.StateModeMerge, item.StateMode)
+		f.s.Nil(item.ExpiresAt)
+		f.s.Empty(item.SubjectState.Description)
+		f.s.Empty(item.SubjectState.Properties)
 	}
 }
 
 func (s *ProjectionServiceSuite) TestDeploymentStateIsTheFinishedReportInEitherProcessingOrder() {
-	started := startedReport().
+	started := s.startedReport().
 		withRepository("acme/checkout")
 	started.attrs.Sha = "0000000000000000000000000000000000000000"
 	started.attrs.Version = "v1.41.0"
 	started.attrs.URL = "https://ci.test/runs/1"
 
-	succeeded := finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt).
+	succeeded := s.finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt).
 		withRepository("Acme/Checkout")
 	// The started report's step ran late, so it is received after the succeeded report.
 	started.receivedAt = deploymentFinishedAt.Add(time.Minute)
@@ -222,13 +221,14 @@ func (s *ProjectionServiceSuite) TestDeploymentStateIsTheFinishedReportInEitherP
 	for name, order := range orders {
 		s.Run(name, func() {
 			ctx, tdb := s.SetupTestDatabase()
-			service := s.projectionService(tdb)
+			f := s.newProjectionServiceFixture(ctx, tdb)
+			service := f.projectionService()
 
-			s.receiveDeploymentReports(ctx, tdb, service, order...)
+			f.receiveDeploymentReports(ctx, service, order...)
 
-			deployment := s.onlyDeployment(ctx, tdb)
+			deployment := f.onlyDeployment(ctx)
 			expected := succeeded.attrs
-			expected.EnvironmentScope = s.watchedScope(ctx, tdb)
+			expected.EnvironmentScope = f.watchedScope(ctx)
 			s.Equal(expected, s.deploymentAttributes(deployment))
 			s.True(deploymentFinishedAt.Equal(deployment.OccurredAt))
 			s.Empty(s.deploymentAttributes(deployment).URL, "fields omitted by the latest snapshot are absent")
@@ -247,7 +247,7 @@ func (s *ProjectionServiceSuite) TestLaterFinishedReportWinsInEitherProcessingOr
 	later := deploymentFinishedAt.Add(time.Minute)
 	// The report later by deployment time is received first: deployment time decides, not receipt.
 	receivedInReverse := func(status string, finishedAt time.Time) deploymentReportFixture {
-		report := finishedReport(status, finishedAt)
+		report := s.finishedReport(status, finishedAt)
 		report.receivedAt = later.Add(time.Hour).Add(-finishedAt.Sub(deploymentFinishedAt))
 		return report
 	}
@@ -288,11 +288,12 @@ func (s *ProjectionServiceSuite) TestLaterFinishedReportWinsInEitherProcessingOr
 	for name, tc := range cases {
 		s.Run(name, func() {
 			ctx, tdb := s.SetupTestDatabase()
-			service := s.projectionService(tdb)
+			f := s.newProjectionServiceFixture(ctx, tdb)
+			service := f.projectionService()
 
-			s.receiveDeploymentReports(ctx, tdb, service, tc.reports...)
+			f.receiveDeploymentReports(ctx, service, tc.reports...)
 
-			deployment := s.onlyDeployment(ctx, tdb)
+			deployment := f.onlyDeployment(ctx)
 			s.Equal(tc.expected, s.deploymentAttributes(deployment).Status)
 			s.True(later.Equal(deployment.OccurredAt))
 		})
@@ -300,9 +301,9 @@ func (s *ProjectionServiceSuite) TestLaterFinishedReportWinsInEitherProcessingOr
 }
 
 func (s *ProjectionServiceSuite) TestReportsAtTheSameTimeGoToTheLastProcessed() {
-	succeeded := finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt)
+	succeeded := s.finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt)
 	succeeded.attrs.Version = "v1.42.0"
-	failed := finishedReport(projections.DeploymentStatusFailed, deploymentFinishedAt)
+	failed := s.finishedReport(projections.DeploymentStatusFailed, deploymentFinishedAt)
 	failed.attrs.Version = "v1.43.0"
 
 	cases := map[string]struct {
@@ -316,11 +317,12 @@ func (s *ProjectionServiceSuite) TestReportsAtTheSameTimeGoToTheLastProcessed() 
 	for name, tc := range cases {
 		s.Run(name, func() {
 			ctx, tdb := s.SetupTestDatabase()
-			service := s.projectionService(tdb)
+			f := s.newProjectionServiceFixture(ctx, tdb)
+			service := f.projectionService()
 
-			s.receiveDeploymentReports(ctx, tdb, service, tc.order...)
+			f.receiveDeploymentReports(ctx, service, tc.order...)
 
-			attributes := s.deploymentAttributes(s.onlyDeployment(ctx, tdb))
+			attributes := s.deploymentAttributes(f.onlyDeployment(ctx))
 			s.Equal(tc.expectedStatus, attributes.Status)
 			s.Equal(tc.expectedVersion, attributes.Version)
 		})
@@ -329,12 +331,13 @@ func (s *ProjectionServiceSuite) TestReportsAtTheSameTimeGoToTheLastProcessed() 
 
 func (s *ProjectionServiceSuite) TestRedeliveredReportAddsNothing() {
 	ctx, tdb := s.SetupTestDatabase()
-	service := s.projectionService(tdb)
-	succeeded := finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt).
+	f := s.newProjectionServiceFixture(ctx, tdb)
+	service := f.projectionService()
+	succeeded := s.finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt).
 		withRepository("acme/checkout")
 	succeeded.attrs.Version = "v1.42.0"
-	s.receiveDeploymentReports(ctx, tdb, service, succeeded)
-	before := s.onlyDeployment(ctx, tdb)
+	f.receiveDeploymentReports(ctx, service, succeeded)
+	before := f.onlyDeployment(ctx)
 	evidenceBefore, beforeErr := tdb.Client(ctx).KnowledgeEvidence.Query().Count(ctx)
 	s.Require().NoError(beforeErr)
 
@@ -342,11 +345,11 @@ func (s *ProjectionServiceSuite) TestRedeliveredReportAddsNothing() {
 	redelivered := succeeded
 	redelivered.receivedAt = deploymentFinishedAt.Add(time.Minute)
 	redelivered.attrs.Version = "v1.43.0"
-	p := s.newDeploymentPipeline(tdb, service)
+	p := f.newDeploymentPipeline(service)
 	redeliveredID := p.persist(ctx, redelivered)
 
 	s.Nil(redeliveredID, "the pipeline drops the redelivered report")
-	after := s.onlyDeployment(ctx, tdb)
+	after := f.onlyDeployment(ctx)
 	s.Equal(before.LatestEventID, after.LatestEventID)
 	s.Equal("v1.42.0", s.deploymentAttributes(after).Version)
 	evidenceAfter, afterErr := tdb.Client(ctx).KnowledgeEvidence.Query().Count(ctx)
@@ -358,102 +361,108 @@ func (s *ProjectionServiceSuite) TestDeploymentProjection() {
 	for _, status := range []string{projections.DeploymentStatusStarted, projections.DeploymentStatusSucceeded, projections.DeploymentStatusFailed} {
 		s.Run(status, func() {
 			ctx, tdb := s.SetupTestDatabase()
-			service := s.projectionService(tdb)
-			report := finishedReport(status, deploymentFinishedAt).withRepository("acme/checkout")
-			s.receiveDeploymentReports(ctx, tdb, service, report)
-			point := s.onlyDeployment(ctx, tdb)
+			f := s.newProjectionServiceFixture(ctx, tdb)
+			service := f.projectionService()
+			report := s.finishedReport(status, deploymentFinishedAt).withRepository("acme/checkout")
+			f.receiveDeploymentReports(ctx, service, report)
+			point := f.onlyDeployment(ctx)
 			s.Equal(status, s.deploymentAttributes(point).Status)
-			services := s.entitiesOfKind(ctx, tdb, kne.CategoryContainer, "service")
-			repositories := s.entitiesOfKind(ctx, tdb, kne.CategoryCode, knowledgegraph.EntityKindRepository)
+			services := f.entitiesOfKind(ctx, kne.CategoryContainer, "service")
+			repositories := f.entitiesOfKind(ctx, kne.CategoryCode, knowledgegraph.EntityKindRepository)
 			s.Require().Len(services, 1)
 			s.Require().Len(repositories, 1)
-			s.assertInvolvement(ctx, tdb, projections.AssertionDeploymentService, services[0].ID, 1)
-			s.assertInvolvement(ctx, tdb, projections.AssertionDeploymentRepository, repositories[0].ID, 1)
+			f.assertInvolvement(ctx, projections.AssertionDeploymentService, services[0].ID, 1)
+			f.assertInvolvement(ctx, projections.AssertionDeploymentRepository, repositories[0].ID, 1)
 		})
 	}
 }
 
 func (s *ProjectionServiceSuite) TestDeploymentAndAlertObserveOneService() {
-	deployment := finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt)
+	deployment := s.finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt)
 
 	s.Run("alert first", func() {
 		ctx, tdb := s.SetupTestDatabase()
-		service := s.projectionService(tdb)
+		f := s.newProjectionServiceFixture(ctx, tdb)
+		service := f.projectionService()
 
-		s.projectServiceAlert(ctx, tdb, service, "alertmanager-installation", "Checkout_API")
-		s.receiveDeploymentReports(ctx, tdb, service, deployment)
+		f.projectServiceAlert(ctx, service, "alertmanager-installation", "Checkout_API")
+		f.receiveDeploymentReports(ctx, service, deployment)
 
-		s.assertDeploymentAndAlertShareService(ctx, tdb)
+		f.assertDeploymentAndAlertShareService(ctx)
 	})
 
 	s.Run("deployment first", func() {
 		ctx, tdb := s.SetupTestDatabase()
-		service := s.projectionService(tdb)
+		f := s.newProjectionServiceFixture(ctx, tdb)
+		service := f.projectionService()
 
-		s.receiveDeploymentReports(ctx, tdb, service, deployment)
-		s.projectServiceAlert(ctx, tdb, service, "alertmanager-installation", "Checkout_API")
+		f.receiveDeploymentReports(ctx, service, deployment)
+		f.projectServiceAlert(ctx, service, "alertmanager-installation", "Checkout_API")
 
-		s.assertDeploymentAndAlertShareService(ctx, tdb)
+		f.assertDeploymentAndAlertShareService(ctx)
 	})
 }
 
-func (s *ProjectionServiceSuite) assertDeploymentAndAlertShareService(ctx context.Context, tdb rez.Database) {
-	services := s.entitiesOfKind(ctx, tdb, kne.CategoryContainer, "service")
-	s.Require().Len(services, 1)
-	observes := s.relationshipsOf(ctx, tdb, knr.PredicateObserves)
-	s.Require().Len(observes, 1)
-	s.Equal(services[0].ID, observes[0].TargetEntityID)
-	s.assertInvolvement(ctx, tdb, projections.AssertionDeploymentService, services[0].ID, 1)
+func (f *projectionServiceFixture) assertDeploymentAndAlertShareService(ctx context.Context) {
+	services := f.entitiesOfKind(ctx, kne.CategoryContainer, "service")
+	f.s.Require().Len(services, 1)
+	observes := f.relationshipsOf(ctx, knr.PredicateObserves)
+	f.s.Require().Len(observes, 1)
+	f.s.Equal(services[0].ID, observes[0].TargetEntityID)
+	f.assertInvolvement(ctx, projections.AssertionDeploymentService, services[0].ID, 1)
 }
 
 func (s *ProjectionServiceSuite) TestDeploymentAndGithubResolveToOneRepository() {
-	deployment := finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt).
+	deployment := s.finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt).
 		withRepository("acme/checkout")
-	githubCheckout := githubRepositoryObservation("42", "Acme/Checkout", "acme/checkout")
+	githubCheckout := s.githubRepositoryObservation("42", "Acme/Checkout", "acme/checkout")
 
 	s.Run("deployment first", func() {
 		ctx, tdb := s.SetupTestDatabase()
-		service := s.projectionService(tdb)
+		f := s.newProjectionServiceFixture(ctx, tdb)
+		service := f.projectionService()
 
-		s.receiveDeploymentReports(ctx, tdb, service, deployment)
-		s.Require().NoError(s.projectGithubChange(ctx, tdb, service, "change:42:abc123", githubCheckout))
+		f.receiveDeploymentReports(ctx, service, deployment)
+		s.Require().NoError(f.projectGithubChange(ctx, service, "change:42:abc123", githubCheckout))
 
-		s.assertDeploymentAndGithubShareRepository(ctx, tdb)
+		f.assertDeploymentAndGithubShareRepository(ctx)
 	})
 
 	s.Run("GitHub first", func() {
 		ctx, tdb := s.SetupTestDatabase()
-		service := s.projectionService(tdb)
+		f := s.newProjectionServiceFixture(ctx, tdb)
+		service := f.projectionService()
 
-		s.Require().NoError(s.projectGithubChange(ctx, tdb, service, "change:42:abc123", githubCheckout))
-		s.receiveDeploymentReports(ctx, tdb, service, deployment)
+		s.Require().NoError(f.projectGithubChange(ctx, service, "change:42:abc123", githubCheckout))
+		f.receiveDeploymentReports(ctx, service, deployment)
 
-		s.assertDeploymentAndGithubShareRepository(ctx, tdb)
+		f.assertDeploymentAndGithubShareRepository(ctx)
 	})
 }
 
-func (s *ProjectionServiceSuite) assertDeploymentAndGithubShareRepository(ctx context.Context, tdb rez.Database) {
-	repositories := s.entitiesOfKind(ctx, tdb, kne.CategoryCode, knowledgegraph.EntityKindRepository)
-	s.Require().Len(repositories, 1)
-	s.assertInvolvement(ctx, tdb, projections.AssertionDeploymentRepository, repositories[0].ID, 1)
-	s.assertInvolvement(ctx, tdb, projections.AssertionChangeRepository, repositories[0].ID, 1)
+func (f *projectionServiceFixture) assertDeploymentAndGithubShareRepository(ctx context.Context) {
+	repositories := f.entitiesOfKind(ctx, kne.CategoryCode, knowledgegraph.EntityKindRepository)
+	f.s.Require().Len(repositories, 1)
+	f.assertInvolvement(ctx, projections.AssertionDeploymentRepository, repositories[0].ID, 1)
+	f.assertInvolvement(ctx, projections.AssertionChangeRepository, repositories[0].ID, 1)
 }
 
 func (s *ProjectionServiceSuite) TestDeploymentPinsTheFirstReportsEnvironmentScope() {
 	ctx, tdb := s.SetupTestDatabase()
-	service := s.projectionService(tdb)
-	started := startedReport()
-	started.attrs.EnvironmentScope = s.watchedScope(ctx, tdb)
+	f := s.newProjectionServiceFixture(ctx, tdb)
+	service := f.projectionService()
+	started := s.startedReport()
+	started.attrs.EnvironmentScope = f.watchedScope(ctx)
 	eu := s.CreateEnvironmentSegment(ctx, tdb, s.ProductionEnvironmentID(ctx, tdb), nil, "EU")
 	started.attrs.EnvironmentScope.Resolved.EnvironmentSegmentID = &eu
-	succeeded := finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt)
+	succeeded := s.finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt)
 	// The installation's aliases changed between the reports: the rollout keeps the environment and segment it
 	// started in.
-	succeeded.attrs.EnvironmentScope = s.passiveScope(ctx, tdb)
+	succeeded.attrs.EnvironmentScope = f.passiveScope(ctx)
 
-	s.receiveDeploymentReports(ctx, tdb, service, started, succeeded)
+	f.receiveDeploymentReports(ctx, service, started, succeeded)
 
-	deployment := s.onlyDeployment(ctx, tdb)
+	deployment := f.onlyDeployment(ctx)
 	s.Equal(projections.DeploymentStatusSucceeded, s.deploymentAttributes(deployment).Status, "a passive report updates a recorded deployment")
 	s.Equal(s.ProductionEnvironmentID(ctx, tdb), deployment.EnvironmentID)
 	s.Equal(&eu, deployment.EnvironmentSegmentID)
@@ -461,30 +470,32 @@ func (s *ProjectionServiceSuite) TestDeploymentPinsTheFirstReportsEnvironmentSco
 
 func (s *ProjectionServiceSuite) TestDeploymentRecordsInAnEnvironmentArchivedAfterReceipt() {
 	ctx, tdb := s.SetupTestDatabase()
-	service := s.projectionService(tdb)
-	started := startedReport()
-	started.attrs.EnvironmentScope = s.passiveScope(ctx, tdb)
+	f := s.newProjectionServiceFixture(ctx, tdb)
+	service := f.projectionService()
+	started := s.startedReport()
+	started.attrs.EnvironmentScope = f.passiveScope(ctx)
 	started.attrs.EnvironmentScope.Resolved.WatchMode = environment.WatchModeWatched
 	archive := tdb.Client(ctx).Environment.UpdateOneID(started.attrs.EnvironmentScope.Resolved.EnvironmentID).SetArchivedAt(time.Now())
 	s.Require().NoError(archive.Exec(ctx))
 
-	s.receiveDeploymentReports(ctx, tdb, service, started)
+	f.receiveDeploymentReports(ctx, service, started)
 
-	s.Equal(started.attrs.EnvironmentScope.Resolved.EnvironmentID, s.onlyDeployment(ctx, tdb).EnvironmentID)
+	s.Equal(started.attrs.EnvironmentScope.Resolved.EnvironmentID, f.onlyDeployment(ctx).EnvironmentID)
 }
 
 func (s *ProjectionServiceSuite) TestUnresolvedDeploymentChangesNothing() {
 	ctx, tdb := s.SetupTestDatabase()
-	service := s.projectionService(tdb)
-	s.receiveDeploymentReports(ctx, tdb, service, startedReport())
+	f := s.newProjectionServiceFixture(ctx, tdb)
+	service := f.projectionService()
+	f.receiveDeploymentReports(ctx, service, s.startedReport())
 	evidenceBefore, beforeErr := tdb.Client(ctx).KnowledgeEvidence.Query().Count(ctx)
 	s.Require().NoError(beforeErr)
 
-	succeeded := finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt)
+	succeeded := s.finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt)
 	succeeded.attrs.EnvironmentScope = rez.EventEnvironmentScope{Reported: rez.ReportedEnvironmentScope{Environment: "unknown"}}
-	s.receiveDeploymentReports(ctx, tdb, service, succeeded)
+	f.receiveDeploymentReports(ctx, service, succeeded)
 
-	deployment := s.onlyDeployment(ctx, tdb)
+	deployment := f.onlyDeployment(ctx)
 	s.Equal(projections.DeploymentStatusStarted, s.deploymentAttributes(deployment).Status)
 	evidenceAfter, afterErr := tdb.Client(ctx).KnowledgeEvidence.Query().Count(ctx)
 	s.Require().NoError(afterErr)
@@ -492,20 +503,21 @@ func (s *ProjectionServiceSuite) TestUnresolvedDeploymentChangesNothing() {
 }
 
 func (s *ProjectionServiceSuite) TestDeploymentOutsideAWatchedEnvironmentRecordsNothingNew() {
-	envScopes := map[string]func(ctx context.Context, tdb rez.Database) rez.EventEnvironmentScope{
-		"passive": s.passiveScope,
-		"unresolved": func(context.Context, rez.Database) rez.EventEnvironmentScope {
+	envScopes := map[string]func(f *projectionServiceFixture, ctx context.Context) rez.EventEnvironmentScope{
+		"passive": (*projectionServiceFixture).passiveScope,
+		"unresolved": func(*projectionServiceFixture, context.Context) rez.EventEnvironmentScope {
 			return rez.EventEnvironmentScope{Reported: rez.ReportedEnvironmentScope{Environment: "unknown"}}
 		},
 	}
 	for name, envScope := range envScopes {
 		s.Run(name, func() {
 			ctx, tdb := s.SetupTestDatabase()
-			service := s.projectionService(tdb)
-			report := finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt)
-			report.attrs.EnvironmentScope = envScope(ctx, tdb)
+			f := s.newProjectionServiceFixture(ctx, tdb)
+			service := f.projectionService()
+			report := s.finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt)
+			report.attrs.EnvironmentScope = envScope(f, ctx)
 
-			s.receiveDeploymentReports(ctx, tdb, service, report)
+			f.receiveDeploymentReports(ctx, service, report)
 
 			points, pointsErr := tdb.Client(ctx).ChangePoint.Query().Count(ctx)
 			s.Require().NoError(pointsErr)
@@ -517,36 +529,37 @@ func (s *ProjectionServiceSuite) TestDeploymentOutsideAWatchedEnvironmentRecords
 	}
 }
 
-func (s *ProjectionServiceSuite) deploymentDetails(ctx context.Context, tdb rez.Database, point *ent.ChangePoint) *ent.DeploymentChangeDetails {
-	details, queryErr := tdb.Client(ctx).ChangePoint.QueryDeploymentDetails(point).Only(ctx)
-	s.Require().NoError(queryErr)
+func (f *projectionServiceFixture) deploymentDetails(ctx context.Context, point *ent.ChangePoint) *ent.DeploymentChangeDetails {
+	details, queryErr := f.tdb.Client(ctx).ChangePoint.QueryDeploymentDetails(point).Only(ctx)
+	f.s.Require().NoError(queryErr)
 	return details
 }
 
 func (s *ProjectionServiceSuite) TestLateStartKeepsTheFinishedReport() {
 	ctx, tdb := s.SetupTestDatabase()
-	service := s.projectionService(tdb)
-	started := startedReport().
+	f := s.newProjectionServiceFixture(ctx, tdb)
+	service := f.projectionService()
+	started := s.startedReport().
 		withRepository("acme/checkout")
 	started.attrs.Sha = "4f1c0d9e8b7a6f5e4d3c2b1a09f8e7d6c5b4a392"
 	started.attrs.Version = "v1.42.0"
 	// The finish states only its status; its start webhook is received two minutes after it.
-	succeeded := finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt)
+	succeeded := s.finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt)
 	started.receivedAt = deploymentFinishedAt.Add(2 * time.Minute)
 
-	s.receiveDeploymentReports(ctx, tdb, service, succeeded)
-	finished := s.onlyDeployment(ctx, tdb)
+	f.receiveDeploymentReports(ctx, service, succeeded)
+	finished := f.onlyDeployment(ctx)
 	involvementBefore, beforeErr := tdb.Client(ctx).ChangePointInvolvement.Query().IDs(ctx)
 	s.Require().NoError(beforeErr)
 
-	s.receiveDeploymentReports(ctx, tdb, service, started)
+	f.receiveDeploymentReports(ctx, service, started)
 
-	deployment := s.onlyDeployment(ctx, tdb)
+	deployment := f.onlyDeployment(ctx)
 	s.Equal(finished.LatestEventID, deployment.LatestEventID, "the finished report stays the latest")
 	involvementAfter, afterErr := tdb.Client(ctx).ChangePointInvolvement.Query().IDs(ctx)
 	s.Require().NoError(afterErr)
 	s.ElementsMatch(involvementBefore, involvementAfter, "the finished report's involvement stays")
-	details := s.deploymentDetails(ctx, tdb, deployment)
+	details := f.deploymentDetails(ctx, deployment)
 	s.Require().NotNil(details.StartedAt)
 	s.True(deploymentStartedAt.Equal(*details.StartedAt))
 	s.Require().NotNil(details.FinishedAt)
@@ -554,7 +567,7 @@ func (s *ProjectionServiceSuite) TestLateStartKeepsTheFinishedReport() {
 	s.Equal(dcd.RolloutStatusSucceeded, details.RolloutStatus)
 	s.Equal(&started.attrs.Sha, details.RevisionSha, "the start's revision fills in the status-only finish")
 	s.Equal(&started.attrs.Version, details.VersionLabel)
-	repositories := s.entitiesOfKind(ctx, tdb, kne.CategoryCode, knowledgegraph.EntityKindRepository)
+	repositories := f.entitiesOfKind(ctx, kne.CategoryCode, knowledgegraph.EntityKindRepository)
 	s.Require().Len(repositories, 1)
 	s.Equal(&repositories[0].ID, details.RepoEntityID)
 }
@@ -563,14 +576,15 @@ func (s *ProjectionServiceSuite) TestPassivePhaseMergesIntoTheWatchedRollout() {
 	for name, finishFirst := range map[string]bool{"start projected first": false, "finish projected first": true} {
 		s.Run(name, func() {
 			ctx, tdb := s.SetupTestDatabase()
-			service := s.projectionService(tdb)
-			started := startedReport()
-			started.attrs.EnvironmentScope = s.watchedScope(ctx, tdb)
+			f := s.newProjectionServiceFixture(ctx, tdb)
+			service := f.projectionService()
+			started := s.startedReport()
+			started.attrs.EnvironmentScope = f.watchedScope(ctx)
 			// The environment moved to passive before the finish was received.
-			succeeded := finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt)
-			succeeded.attrs.EnvironmentScope = s.watchedScope(ctx, tdb)
+			succeeded := s.finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt)
+			succeeded.attrs.EnvironmentScope = f.watchedScope(ctx)
 			succeeded.attrs.EnvironmentScope.Resolved.WatchMode = environment.WatchModePassive
-			p := s.newDeploymentPipeline(tdb, service)
+			p := f.newDeploymentPipeline(service)
 			startedID, succeededID := p.persist(ctx, started), p.persist(ctx, succeeded)
 			s.Require().NotNil(startedID)
 			s.Require().NotNil(succeededID)
@@ -586,35 +600,36 @@ func (s *ProjectionServiceSuite) TestPassivePhaseMergesIntoTheWatchedRollout() {
 				p.project(ctx, *succeededID)
 			}
 
-			deployment := s.onlyDeployment(ctx, tdb)
+			deployment := f.onlyDeployment(ctx)
 			s.Equal(*succeededID, deployment.LatestEventID)
-			details := s.deploymentDetails(ctx, tdb, deployment)
+			details := f.deploymentDetails(ctx, deployment)
 			s.Equal(dcd.RolloutStatusSucceeded, details.RolloutStatus)
 			s.Require().NotNil(details.StartedAt)
 			s.True(deploymentStartedAt.Equal(*details.StartedAt))
 			s.Require().NotNil(details.FinishedAt)
 			s.True(deploymentFinishedAt.Equal(*details.FinishedAt))
-			services := s.entitiesOfKind(ctx, tdb, kne.CategoryContainer, "service")
+			services := f.entitiesOfKind(ctx, kne.CategoryContainer, "service")
 			s.Require().Len(services, 1)
-			s.assertInvolvement(ctx, tdb, projections.AssertionDeploymentService, services[0].ID, 2)
+			f.assertInvolvement(ctx, projections.AssertionDeploymentService, services[0].ID, 2)
 		})
 	}
 }
 
 func (s *ProjectionServiceSuite) TestRolloutIsPinnedWhereItsCreatingPhaseWasReceived() {
 	ctx, tdb := s.SetupTestDatabase()
-	service := s.projectionService(tdb)
+	f := s.newProjectionServiceFixture(ctx, tdb)
+	service := f.projectionService()
 	productionID := s.ProductionEnvironmentID(ctx, tdb)
 	us := s.CreateEnvironmentSegment(ctx, tdb, productionID, nil, "US")
 	eu := s.CreateEnvironmentSegment(ctx, tdb, productionID, nil, "EU")
-	started := startedReport()
-	started.attrs.EnvironmentScope = s.watchedScope(ctx, tdb)
+	started := s.startedReport()
+	started.attrs.EnvironmentScope = f.watchedScope(ctx)
 	started.attrs.EnvironmentScope.Resolved.EnvironmentSegmentID = &us
 	// The installation's aliases changed between the reports.
-	succeeded := finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt)
-	succeeded.attrs.EnvironmentScope = s.watchedScope(ctx, tdb)
+	succeeded := s.finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt)
+	succeeded.attrs.EnvironmentScope = f.watchedScope(ctx)
 	succeeded.attrs.EnvironmentScope.Resolved.EnvironmentSegmentID = &eu
-	p := s.newDeploymentPipeline(tdb, service)
+	p := f.newDeploymentPipeline(service)
 	startedID, succeededID := p.persist(ctx, started), p.persist(ctx, succeeded)
 	s.Require().NotNil(startedID)
 	s.Require().NotNil(succeededID)
@@ -623,16 +638,17 @@ func (s *ProjectionServiceSuite) TestRolloutIsPinnedWhereItsCreatingPhaseWasRece
 	p.project(ctx, *succeededID)
 	p.project(ctx, *startedID)
 
-	deployment := s.onlyDeployment(ctx, tdb)
+	deployment := f.onlyDeployment(ctx)
 	s.Equal(&eu, deployment.EnvironmentSegmentID)
-	details := s.deploymentDetails(ctx, tdb, deployment)
+	details := f.deploymentDetails(ctx, deployment)
 	s.Require().NotNil(details.StartedAt)
 	s.True(deploymentStartedAt.Equal(*details.StartedAt), "the start received earlier merged in when the finish created the rollout")
 }
 
 func (s *ProjectionServiceSuite) TestRollbackRevertsTheDeploymentItSuperseded() {
 	ctx, tdb := s.SetupTestDatabase()
-	service := s.projectionService(tdb)
+	f := s.newProjectionServiceFixture(ctx, tdb)
+	service := f.projectionService()
 	productionID := s.ProductionEnvironmentID(ctx, tdb)
 	us := s.CreateEnvironmentSegment(ctx, tdb, productionID, nil, "US")
 	eu := s.CreateEnvironmentSegment(ctx, tdb, productionID, nil, "EU")
@@ -642,14 +658,14 @@ func (s *ProjectionServiceSuite) TestRollbackRevertsTheDeploymentItSuperseded() 
 	)
 	deployed := func(run string, segment uuid.UUID, sha string, status string, offset time.Duration) deploymentReportFixture {
 		finishedAt := deploymentFinishedAt.Add(offset)
-		report := finishedReport(status, finishedAt)
+		report := s.finishedReport(status, finishedAt)
 		report.attrs.ExternalID = run
 		report.attrs.Sha = sha
-		report.attrs.EnvironmentScope = s.watchedScope(ctx, tdb)
+		report.attrs.EnvironmentScope = f.watchedScope(ctx)
 		report.attrs.EnvironmentScope.Resolved.EnvironmentSegmentID = &segment
 		return report
 	}
-	s.receiveDeploymentReports(ctx, tdb, service,
+	f.receiveDeploymentReports(ctx, service,
 		deployed("us-1", us, previousSha, projections.DeploymentStatusSucceeded, 0),
 		deployed("eu-1", eu, previousSha, projections.DeploymentStatusSucceeded, 0),
 		deployed("us-2", us, releaseSha, projections.DeploymentStatusSucceeded, time.Hour),
@@ -679,16 +695,17 @@ func (s *ProjectionServiceSuite) TestRollbackRevertsTheDeploymentItSuperseded() 
 }
 
 func (s *ProjectionServiceSuite) TestSubjectlessFinishMergesIntoItsRollout() {
-	started := startedReport()
+	started := s.startedReport()
 	// The finish reports only its status: it names no service.
-	succeeded := finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt)
+	succeeded := s.finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt)
 	succeeded.attrs.Service = nil
 
 	s.Run("alone it records nothing", func() {
 		ctx, tdb := s.SetupTestDatabase()
-		service := s.projectionService(tdb)
+		f := s.newProjectionServiceFixture(ctx, tdb)
+		service := f.projectionService()
 
-		s.receiveDeploymentReports(ctx, tdb, service, succeeded)
+		f.receiveDeploymentReports(ctx, service, succeeded)
 
 		points, pointsErr := tdb.Client(ctx).ChangePoint.Query().Count(ctx)
 		s.Require().NoError(pointsErr)
@@ -701,13 +718,14 @@ func (s *ProjectionServiceSuite) TestSubjectlessFinishMergesIntoItsRollout() {
 	} {
 		s.Run(name, func() {
 			ctx, tdb := s.SetupTestDatabase()
-			service := s.projectionService(tdb)
+			f := s.newProjectionServiceFixture(ctx, tdb)
+			service := f.projectionService()
 
-			s.receiveDeploymentReports(ctx, tdb, service, order...)
+			f.receiveDeploymentReports(ctx, service, order...)
 
-			deployment := s.onlyDeployment(ctx, tdb)
+			deployment := f.onlyDeployment(ctx)
 			s.Equal(projections.DeploymentStatusSucceeded, s.deploymentAttributes(deployment).Status, "the finish is the latest")
-			s.Equal(dcd.RolloutStatusSucceeded, s.deploymentDetails(ctx, tdb, deployment).RolloutStatus)
+			s.Equal(dcd.RolloutStatusSucceeded, f.deploymentDetails(ctx, deployment).RolloutStatus)
 			involvement, involvementErr := tdb.Client(ctx).ChangePointInvolvement.Query().WithEvidence().All(ctx)
 			s.Require().NoError(involvementErr)
 			s.Require().Len(involvement, 1)
@@ -719,13 +737,14 @@ func (s *ProjectionServiceSuite) TestSubjectlessFinishMergesIntoItsRollout() {
 
 func (s *ProjectionServiceSuite) TestRollbacksReconcileAsTheHistoryChanges() {
 	ctx, tdb := s.SetupTestDatabase()
-	service := s.projectionService(tdb)
+	f := s.newProjectionServiceFixture(ctx, tdb)
+	service := f.projectionService()
 	const (
 		previousSha = "1111111111111111111111111111111111111111"
 		releaseSha  = "2222222222222222222222222222222222222222"
 	)
 	deployed := func(run string, sha string, offset time.Duration) deploymentReportFixture {
-		report := finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt.Add(offset))
+		report := s.finishedReport(projections.DeploymentStatusSucceeded, deploymentFinishedAt.Add(offset))
 		report.attrs.ExternalID = run
 		report.attrs.Sha = sha
 		return report
@@ -746,19 +765,19 @@ func (s *ProjectionServiceSuite) TestRollbacksReconcileAsTheHistoryChanges() {
 		return result
 	}
 
-	s.receiveDeploymentReports(ctx, tdb, service, deployed("1", previousSha, 0), deployed("3", previousSha, 2*time.Hour))
+	f.receiveDeploymentReports(ctx, service, deployed("1", previousSha, 0), deployed("3", previousSha, 2*time.Hour))
 	s.Empty(reverts(), "redeploying the running revision reverts nothing")
 
 	// The release between them is reported late.
-	s.receiveDeploymentReports(ctx, tdb, service, deployed("2", releaseSha, time.Hour))
+	f.receiveDeploymentReports(ctx, service, deployed("2", releaseSha, time.Hour))
 	s.Equal(map[string]string{"3": "2"}, reverts(), "a late earlier deployment makes the later one a rollback")
 
 	// A redeploy of the earlier revision is reported between the release and the rollback.
-	s.receiveDeploymentReports(ctx, tdb, service, deployed("2b", previousSha, 90*time.Minute))
+	f.receiveDeploymentReports(ctx, service, deployed("2b", previousSha, 90*time.Minute))
 	s.Equal(map[string]string{"2b": "2"}, reverts(), "the rollback moves to the new predecessor's successor, and the stale link is cleared")
 
 	// A deployment from another repository is in another history.
-	s.receiveDeploymentReports(ctx, tdb, service,
+	f.receiveDeploymentReports(ctx, service,
 		deployed("4", previousSha, 3*time.Hour).withRepository("acme/other"),
 		deployed("5", releaseSha, 4*time.Hour),
 	)
@@ -767,14 +786,15 @@ func (s *ProjectionServiceSuite) TestRollbacksReconcileAsTheHistoryChanges() {
 
 func (s *ProjectionServiceSuite) TestMergingServicesReconcilesTheirRollbacks() {
 	ctx, tdb := s.SetupTestDatabase()
-	service := s.projectionService(tdb)
+	f := s.newProjectionServiceFixture(ctx, tdb)
+	service := f.projectionService()
 	const (
 		previousSha = "1111111111111111111111111111111111111111"
 		releaseSha  = "2222222222222222222222222222222222222222"
 	)
 	deployed := func(serviceName string, run string, sha string, offset time.Duration) deploymentReportFixture {
 		finishedAt := deploymentFinishedAt.Add(offset)
-		report := newDeploymentReport(projections.DeploymentStatusSucceeded, finishedAt, serviceName)
+		report := s.newDeploymentReport(projections.DeploymentStatusSucceeded, finishedAt, serviceName)
 		report.attrs.FinishedAt = &finishedAt
 		report.attrs.ExternalID = run
 		report.attrs.Sha = sha
@@ -795,7 +815,7 @@ func (s *ProjectionServiceSuite) TestMergingServicesReconcilesTheirRollbacks() {
 		}
 		return result
 	}
-	s.receiveDeploymentReports(ctx, tdb, service,
+	f.receiveDeploymentReports(ctx, service,
 		deployed("checkout-api", "1", previousSha, 0),
 		deployed("checkout-api", "2", releaseSha, time.Hour),
 		deployed("checkout-api", "4", previousSha, 3*time.Hour),
@@ -806,13 +826,13 @@ func (s *ProjectionServiceSuite) TestMergingServicesReconcilesTheirRollbacks() {
 
 	proposal, proposalErr := tdb.Client(ctx).KnowledgeProposal.Query().Only(ctx)
 	s.Require().NoError(proposalErr)
-	services := s.entitiesOfKind(ctx, tdb, kne.CategoryContainer, "service")
+	services := f.entitiesOfKind(ctx, kne.CategoryContainer, "service")
 	s.Require().Len(services, 2)
 	merge := rez.MergeEntitiesParams{
 		ProposalID: proposal.ID,
 		EntityIDs:  [2]uuid.UUID{services[0].ID, services[1].ID},
 	}
-	_, mergeErr := s.ingestionService(tdb).MergeEntities(ctx, merge)
+	_, mergeErr := f.ingestionService().MergeEntities(ctx, merge)
 	s.Require().NoError(mergeErr)
 
 	s.Equal(map[string]string{"3": "2"}, reverts(), "the merged deployment rolls back the release, and the redeploy after it reverts nothing")

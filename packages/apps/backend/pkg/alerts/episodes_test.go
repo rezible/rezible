@@ -1,4 +1,4 @@
-package db
+package alerts
 
 import (
 	"fmt"
@@ -85,16 +85,16 @@ func TestAlertEpisodeStateSettle(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			settlement := newAlertEpisodeState(tc.windows).settle(tc.timeout, 5*time.Minute, at(tc.asOf))
-			ends := make([]string, len(settlement.ends))
-			for i, end := range settlement.ends {
+			settlement := NewEpisodeWindows(tc.windows).Settle(tc.timeout, 5*time.Minute, at(tc.asOf))
+			ends := make([]string, len(settlement.Ends))
+			for i, end := range settlement.Ends {
 				if end != nil {
-					ends[i] = fmt.Sprintf("%s@%s", end.reason, minutes(&end.at))
+					ends[i] = fmt.Sprintf("%s@%s", end.Reason, minutes(&end.At))
 				}
 			}
 			assert.Equal(t, tc.ends, ends)
-			assert.Equal(t, tc.closedAt, minutes(settlement.closedAt))
-			assert.Equal(t, tc.deadline, minutes(settlement.nextDeadline))
+			assert.Equal(t, tc.closedAt, minutes(settlement.ClosedAt))
+			assert.Equal(t, tc.deadline, minutes(settlement.NextDeadline))
 		})
 	}
 }

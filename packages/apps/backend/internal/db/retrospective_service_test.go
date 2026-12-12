@@ -30,28 +30,38 @@ import (
 )
 
 type RetrospectiveServiceSuite struct {
-	test.Suite
+	dbTestSuite
 }
 
 func TestRetrospectiveServiceSuite(t *testing.T) {
-	suite.Run(t, &RetrospectiveServiceSuite{Suite: test.NewSuite()})
+	suite.Run(t, &RetrospectiveServiceSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}})
 }
 
-func (s *RetrospectiveServiceSuite) createIncident(ctx context.Context, client *ent.Client) *ent.Incident {
-	severity, createErr := client.IncidentSeverity.Create().
+// retrospectiveServiceFixture holds the database the RetrospectiveServiceSuite tests use.
+type retrospectiveServiceFixture struct {
+	s   *RetrospectiveServiceSuite
+	tdb rez.Database
+}
+
+func (s *RetrospectiveServiceSuite) newRetrospectiveServiceFixture(ctx context.Context, tdb rez.Database) *retrospectiveServiceFixture {
+	return &retrospectiveServiceFixture{s: s, tdb: tdb}
+}
+
+func (f *retrospectiveServiceFixture) createIncident(ctx context.Context) *ent.Incident {
+	severity, createErr := f.tdb.Client(ctx).IncidentSeverity.Create().
 		SetName("SEV-1 " + uuid.NewString()).
 		SetRank(1).
 		SetDescription("Critical").
 		Save(ctx)
-	s.Require().NoError(createErr)
+	f.s.Require().NoError(createErr)
 
-	incidentType, createErr := client.IncidentType.Create().
+	incidentType, createErr := f.tdb.Client(ctx).IncidentType.Create().
 		SetName("Customer Impact " + uuid.NewString()).
 		Save(ctx)
-	s.Require().NoError(createErr)
+	f.s.Require().NoError(createErr)
 
-	inc, createErr := client.Incident.Create().
-		SetSystemAnalysis(client.SystemAnalysis.Create().SaveX(ctx)).
+	inc, createErr := f.tdb.Client(ctx).Incident.Create().
+		SetSystemAnalysis(f.tdb.Client(ctx).SystemAnalysis.Create().SaveX(ctx)).
 		SetNumber(1).
 		SetTitle("API outage").
 		SetSeverityID(severity.ID).
@@ -59,16 +69,16 @@ func (s *RetrospectiveServiceSuite) createIncident(ctx context.Context, client *
 		SetResponseState(incident.ResponseStateResolved).
 		SetResolvedAt(time.Now()).
 		Save(ctx)
-	s.Require().NoError(createErr)
+	f.s.Require().NoError(createErr)
 	return inc
 }
 
 func (s *RetrospectiveServiceSuite) TestCreateFullRetrospective() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newRetrospectiveServiceFixture(ctx, tdb)
 	svc := &RetrospectiveService{db: tdb}
 
-	client := tdb.Client(ctx)
-	inc := s.createIncident(ctx, client)
+	inc := f.createIncident(ctx)
 
 	retro, createErr := svc.CreateForIncident(ctx, inc.ID)
 	s.Require().NoError(createErr)
@@ -78,8 +88,9 @@ func (s *RetrospectiveServiceSuite) TestCreateFullRetrospective() {
 
 func (s *RetrospectiveServiceSuite) TestRejectUnresolvedIncident() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newRetrospectiveServiceFixture(ctx, tdb)
 	client := tdb.Client(ctx)
-	inc := s.createIncident(ctx, client)
+	inc := f.createIncident(ctx)
 	unresolve := client.Incident.UpdateOneID(inc.ID).
 		SetResponseState(incident.ResponseStateStarted).
 		ClearResolvedAt()
@@ -94,8 +105,9 @@ func (s *RetrospectiveServiceSuite) TestRejectUnresolvedIncident() {
 
 func (s *RetrospectiveServiceSuite) TestConcurrentCreationReusesWorkspace() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newRetrospectiveServiceFixture(ctx, tdb)
 	client := tdb.Client(ctx)
-	inc := s.createIncident(ctx, client)
+	inc := f.createIncident(ctx)
 	svc := &RetrospectiveService{db: tdb}
 	const callers = 8
 	results := make([]*ent.Retrospective, callers)
@@ -122,8 +134,9 @@ func (s *RetrospectiveServiceSuite) TestConcurrentCreationReusesWorkspace() {
 
 func (s *RetrospectiveServiceSuite) TestCreationRollsBackWithTransaction() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newRetrospectiveServiceFixture(ctx, tdb)
 	client := tdb.Client(ctx)
-	inc := s.createIncident(ctx, client)
+	inc := f.createIncident(ctx)
 	svc := &RetrospectiveService{db: tdb}
 	abort := fmt.Errorf("abort incident update")
 	txErr := tdb.WithTx(ctx, func(txCtx context.Context, _ *ent.Client) error {
@@ -267,6 +280,7 @@ func (s *RetrospectiveServiceSuite) TestReviewTransitions() {
 	for _, tc := range cases {
 		s.Run(tc.name, func() {
 			ctx, tdb := s.SetupTestDatabase()
+			f := s.newRetrospectiveServiceFixture(ctx, tdb)
 			client := tdb.Client(ctx)
 			owner, ownerErr := client.User.Query().First(ctx)
 			s.Require().NoError(ownerErr)
@@ -280,7 +294,7 @@ func (s *RetrospectiveServiceSuite) TestReviewTransitions() {
 			jobService.EXPECT().Insert(mock.Anything, mock.Anything, mock.Anything).Return(&rivertype.JobInsertResult{}, nil).Maybe()
 			svc, svcErr := NewRetrospectiveService(tdb, jobService)
 			s.Require().NoError(svcErr)
-			inc := s.createIncident(ctx, client)
+			inc := f.createIncident(ctx)
 			setDeclarer := client.Incident.UpdateOneID(inc.ID).SetDeclaredByID(owner.ID)
 			s.Require().NoError(setDeclarer.Exec(ctx))
 			retro, createErr := svc.CreateForIncident(ctx, inc.ID)
@@ -310,6 +324,7 @@ func (s *RetrospectiveServiceSuite) TestReviewTransitions() {
 
 func (s *RetrospectiveServiceSuite) TestReviewerMessages() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newRetrospectiveServiceFixture(ctx, tdb)
 	client := tdb.Client(ctx)
 	owner, ownerErr := client.User.Query().First(ctx)
 	s.Require().NoError(ownerErr)
@@ -324,7 +339,7 @@ func (s *RetrospectiveServiceSuite) TestReviewerMessages() {
 	installations := mocks.NewMockIntegrationService(s.T())
 	svc, svcErr := NewRetrospectiveService(tdb, jobService)
 	s.Require().NoError(svcErr)
-	inc := s.createIncident(ctx, client)
+	inc := f.createIncident(ctx)
 	setDeclarer := client.Incident.UpdateOneID(inc.ID).SetDeclaredByID(owner.ID)
 	s.Require().NoError(setDeclarer.Exec(ctx))
 	retro, createErr := svc.CreateForIncident(ctx, inc.ID)

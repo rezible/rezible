@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
-type DocumentsServiceSuite struct{ test.Suite }
+type DocumentsServiceSuite struct{ dbTestSuite }
 
 func TestDocumentsServiceSuite(t *testing.T) {
-	suite.Run(t, &DocumentsServiceSuite{Suite: test.NewSuite()})
+	suite.Run(t, &DocumentsServiceSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}})
 }
 
 func (s *DocumentsServiceSuite) TestClosedReviewSessionIsReadOnly() {

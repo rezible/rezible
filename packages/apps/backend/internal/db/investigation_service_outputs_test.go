@@ -43,9 +43,9 @@ import (
 	"github.com/stretchr/testify/mock"
 )
 
-func (s *InvestigationServiceSuite) outputFixture(ctx context.Context, tdb rez.Database, jobService *mocks.MockJobService) (*InvestigationService, *ent.Investigation, *ent.AgentTurn) {
-	service, investigation := s.createLifecycleInvestigation(ctx, tdb, jobService)
-	turn := s.createTurn(ctx, tdb, investigation.AgentSessionID, 1, agentturn.StatusRunning)
+func (f *investigationServiceFixture) outputFixture(ctx context.Context, jobService *mocks.MockJobService) (*InvestigationService, *ent.Investigation, *ent.AgentTurn) {
+	service, investigation := f.createLifecycleInvestigation(ctx, jobService)
+	turn := f.createTurn(ctx, investigation.AgentSessionID, 1, agentturn.StatusRunning)
 	return service, investigation, turn
 }
 
@@ -56,11 +56,11 @@ type investigationCitationFixture struct {
 	event          *ent.NormalizedEvent
 }
 
-func (s *InvestigationServiceSuite) outputCitationFixture(ctx context.Context, tdb rez.Database, analysisID uuid.UUID) investigationCitationFixture {
-	client := tdb.Client(ctx)
+func (f *investigationServiceFixture) outputCitationFixture(ctx context.Context, analysisID uuid.UUID) investigationCitationFixture {
+	client := f.tdb.Client(ctx)
 	now := time.Now().UTC().Truncate(time.Second)
 	encodedAttributes, encodeErr := projections.EncodeAttributes(struct{}{})
-	s.Require().NoError(encodeErr)
+	f.s.Require().NoError(encodeErr)
 
 	createEvent := client.NormalizedEvent.Create().
 		SetProvider("investigation-tests").
@@ -74,19 +74,19 @@ func (s *InvestigationServiceSuite) outputCitationFixture(ctx context.Context, t
 		SetLastOccurredAt(now).
 		SetReceivedAt(now)
 	event, eventErr := createEvent.Save(ctx)
-	s.Require().NoError(eventErr)
+	f.s.Require().NoError(eventErr)
 
 	createEntity := client.KnowledgeEntity.Create().
 		SetCategory(kne.CategoryContainer).
 		SetKind("service")
 	entity, entityErr := createEntity.Save(ctx)
-	s.Require().NoError(entityErr)
+	f.s.Require().NoError(entityErr)
 
 	attachAnalysisEntity := client.SystemAnalysisEntity.Create().
 		SetAnalysisID(analysisID).
 		SetKnowledgeEntityID(entity.ID)
 	attachAnalysisEntityErr := attachAnalysisEntity.Exec(ctx)
-	s.Require().NoError(attachAnalysisEntityErr)
+	f.s.Require().NoError(attachAnalysisEntityErr)
 
 	createAlias := client.KnowledgeSubjectAlias.Create().
 		SetAuthority(schematypes.KnowledgeAuthorityDeclared).
@@ -96,7 +96,7 @@ func (s *InvestigationServiceSuite) outputCitationFixture(ctx context.Context, t
 		SetProviderResourceRef(uuid.NewString()).
 		SetEntityID(entity.ID)
 	alias, aliasErr := createAlias.Save(ctx)
-	s.Require().NoError(aliasErr)
+	f.s.Require().NoError(aliasErr)
 
 	createEvidence := client.KnowledgeEvidence.Create().
 		SetEventID(event.ID).
@@ -108,7 +108,7 @@ func (s *InvestigationServiceSuite) outputCitationFixture(ctx context.Context, t
 			DisplayName: "Payment service",
 		})
 	evidence, evidenceErr := createEvidence.Save(ctx)
-	s.Require().NoError(evidenceErr)
+	f.s.Require().NoError(evidenceErr)
 
 	createSecondAlias := client.KnowledgeSubjectAlias.Create().
 		SetAuthority(schematypes.KnowledgeAuthorityDeclared).
@@ -118,7 +118,7 @@ func (s *InvestigationServiceSuite) outputCitationFixture(ctx context.Context, t
 		SetProviderResourceRef(uuid.NewString()).
 		SetEntityID(entity.ID)
 	secondAlias, secondAliasErr := createSecondAlias.Save(ctx)
-	s.Require().NoError(secondAliasErr)
+	f.s.Require().NoError(secondAliasErr)
 
 	createSecondEvidence := client.KnowledgeEvidence.Create().
 		SetEventID(event.ID).
@@ -130,7 +130,7 @@ func (s *InvestigationServiceSuite) outputCitationFixture(ctx context.Context, t
 			DisplayName: "Payment service",
 		})
 	secondEvidence, secondEvidenceErr := createSecondEvidence.Save(ctx)
-	s.Require().NoError(secondEvidenceErr)
+	f.s.Require().NoError(secondEvidenceErr)
 
 	createEntry := client.SystemAnalysisEntry.Create().
 		SetAnalysisID(analysisID).
@@ -138,28 +138,28 @@ func (s *InvestigationServiceSuite) outputCitationFixture(ctx context.Context, t
 		SetTitle("The payment service changed").
 		SetBody("A stored source record remains attached to this observation.")
 	entry, entryErr := createEntry.Save(ctx)
-	s.Require().NoError(entryErr)
+	f.s.Require().NoError(entryErr)
 
 	attachEntryEntity := client.SystemAnalysisEntrySubject.Create().
 		SetEntryID(entry.ID).
 		SetRole("primary").
 		SetKnowledgeEntityID(entity.ID)
 	attachEntryEntityErr := attachEntryEntity.Exec(ctx)
-	s.Require().NoError(attachEntryEntityErr)
+	f.s.Require().NoError(attachEntryEntityErr)
 
 	attachEvidence := client.SystemAnalysisEntrySubject.Create().
 		SetEntryID(entry.ID).
 		SetRole("evidence_for").
 		SetKnowledgeEvidenceID(evidence.ID)
 	attachEvidenceErr := attachEvidence.Exec(ctx)
-	s.Require().NoError(attachEvidenceErr)
+	f.s.Require().NoError(attachEvidenceErr)
 
 	attachSecondEvidence := client.SystemAnalysisEntrySubject.Create().
 		SetEntryID(entry.ID).
 		SetRole("evidence_for").
 		SetKnowledgeEvidenceID(secondEvidence.ID)
 	attachSecondEvidenceErr := attachSecondEvidence.Exec(ctx)
-	s.Require().NoError(attachSecondEvidenceErr)
+	f.s.Require().NoError(attachSecondEvidenceErr)
 
 	return investigationCitationFixture{
 		entity:         entity,
@@ -171,8 +171,9 @@ func (s *InvestigationServiceSuite) outputCitationFixture(ctx context.Context, t
 
 func (s *InvestigationServiceSuite) TestInvestigationReportPublicationSelectionAndRetry() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInvestigationServiceFixture(ctx, tdb)
 	jobService := mocks.NewMockJobService(s.T())
-	service, investigation, firstTurn := s.outputFixture(ctx, tdb, jobService)
+	service, investigation, firstTurn := f.outputFixture(ctx, jobService)
 
 	firstTurnScope := rez.InvestigationPublicationScope{
 		InvestigationID: investigation.ID,
@@ -192,7 +193,7 @@ func (s *InvestigationServiceSuite) TestInvestigationReportPublicationSelectionA
 	firstTurnCompletedErr := firstTurnCompleted.Exec(ctx)
 	s.Require().NoError(firstTurnCompletedErr)
 
-	secondTurn := s.createTurn(ctx, tdb, investigation.AgentSessionID, 2, agentturn.StatusRunning)
+	secondTurn := f.createTurn(ctx, investigation.AgentSessionID, 2, agentturn.StatusRunning)
 	secondTurnScope := rez.InvestigationPublicationScope{
 		InvestigationID: investigation.ID,
 		AgentTurnID:     secondTurn.ID,
@@ -233,7 +234,7 @@ func (s *InvestigationServiceSuite) TestInvestigationReportPublicationSelectionA
 		db:   tdb,
 		msgs: workerMessages,
 	}
-	_, automaticRetryErr := worker.saveInvocationResult(ctx, makeAgentTurnJob(secondTurn, 1), nil, nil, rezai.TurnUsage{}, errors.New("temporary model failure"))
+	_, automaticRetryErr := worker.saveInvocationResult(ctx, s.makeAgentTurnJob(secondTurn, 1), nil, nil, rezai.TurnUsage{}, errors.New("temporary model failure"))
 	s.Require().NoError(automaticRetryErr)
 
 	queued, queuedErr := service.GetInvestigationReport(ctx, rez.GetInvestigationReportParams{InvestigationID: investigation.ID})
@@ -307,7 +308,7 @@ func (s *InvestigationServiceSuite) TestInvestigationReportPublicationSelectionA
 	completedB, completedBErr := service.GetInvestigationReport(ctx, completedBParams)
 	s.Require().NoError(completedBErr)
 	s.Equal(reportB.ID, completedB.ID)
-	thirdTurn := s.createTurn(ctx, tdb, investigation.AgentSessionID, 3, agentturn.StatusRunning)
+	thirdTurn := f.createTurn(ctx, investigation.AgentSessionID, 3, agentturn.StatusRunning)
 	thirdTurnScope := rez.InvestigationPublicationScope{
 		InvestigationID: investigation.ID,
 		AgentTurnID:     thirdTurn.ID,
@@ -323,8 +324,9 @@ func (s *InvestigationServiceSuite) TestInvestigationReportPublicationSelectionA
 
 func (s *InvestigationServiceSuite) TestInvestigationReportSummary() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInvestigationServiceFixture(ctx, tdb)
 	jobService := mocks.NewMockJobService(s.T())
-	service, investigation, turn := s.outputFixture(ctx, tdb, jobService)
+	service, investigation, turn := f.outputFixture(ctx, jobService)
 	scope := rez.InvestigationPublicationScope{
 		InvestigationID: investigation.ID,
 		AgentTurnID:     turn.ID,
@@ -371,8 +373,9 @@ func (s *InvestigationServiceSuite) TestInvestigationReportSummary() {
 
 func (s *InvestigationServiceSuite) TestInvestigationAnswerOwnershipAndRevisions() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInvestigationServiceFixture(ctx, tdb)
 	jobService := mocks.NewMockJobService(s.T())
-	service, investigation, turn := s.outputFixture(ctx, tdb, jobService)
+	service, investigation, turn := f.outputFixture(ctx, jobService)
 	turnScope := rez.InvestigationPublicationScope{
 		InvestigationID: investigation.ID,
 		AgentTurnID:     turn.ID,
@@ -385,7 +388,7 @@ func (s *InvestigationServiceSuite) TestInvestigationAnswerOwnershipAndRevisions
 	initialAnswer, initialAnswerErr := service.PublishInvestigationAnswer(ctx, turnScope, initialAnswerParams)
 	s.Nil(initialAnswer)
 	s.ErrorIs(initialAnswerErr, errs.ErrInvalidInput)
-	userCtx := s.userContext(tdb, ctx)
+	userCtx := f.userContext(ctx)
 	userID, userIDSet := execution.GetContext(userCtx).UserID()
 	s.Require().True(userIDSet)
 	createFirstInput := tdb.Client(ctx).InvestigationUserInput.Create().
@@ -405,7 +408,7 @@ func (s *InvestigationServiceSuite) TestInvestigationAnswerOwnershipAndRevisions
 	waitingInput, waitingInputErr := createWaitingInput.Save(ctx)
 	s.Require().NoError(waitingInputErr)
 
-	citations := s.outputCitationFixture(ctx, tdb, investigation.SystemAnalysisID)
+	citations := f.outputCitationFixture(ctx, investigation.SystemAnalysisID)
 	evidenceIDs := []uuid.UUID{citations.secondEvidence.ID, citations.evidence.ID, citations.evidence.ID}
 	answerParams := rez.PublishInvestigationAnswerParams{
 		Title:       "Retry increase",
@@ -478,7 +481,7 @@ func (s *InvestigationServiceSuite) TestInvestigationAnswerOwnershipAndRevisions
 	turnCompletedErr := turnCompleted.Exec(ctx)
 	s.Require().NoError(turnCompletedErr)
 
-	secondTurn := s.createTurn(ctx, tdb, investigation.AgentSessionID, 2, agentturn.StatusRunning)
+	secondTurn := f.createTurn(ctx, investigation.AgentSessionID, 2, agentturn.StatusRunning)
 	createInvestigationEvidenceRevision := tdb.Client(ctx).InvestigationEvidenceRevision.Create().
 		SetInvestigationID(investigation.ID).
 		SetExplanation("Only evidence changed before this turn.").
@@ -514,9 +517,10 @@ func (s *InvestigationServiceSuite) TestInvestigationAnswerOwnershipAndRevisions
 
 func (s *InvestigationServiceSuite) TestInvestigationFindingCitationValidation() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInvestigationServiceFixture(ctx, tdb)
 	jobService := mocks.NewMockJobService(s.T())
-	service, investigation, firstTurn := s.outputFixture(ctx, tdb, jobService)
-	citations := s.outputCitationFixture(ctx, tdb, investigation.SystemAnalysisID)
+	service, investigation, firstTurn := f.outputFixture(ctx, jobService)
+	citations := f.outputCitationFixture(ctx, investigation.SystemAnalysisID)
 	firstTurnScope := rez.InvestigationPublicationScope{
 		InvestigationID: investigation.ID,
 		AgentTurnID:     firstTurn.ID,
@@ -607,13 +611,14 @@ func (s *InvestigationServiceSuite) TestInvestigationFindingCitationValidation()
 
 func (s *InvestigationServiceSuite) TestCitedSubjectsJoinTheAnalysis() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInvestigationServiceFixture(ctx, tdb)
 	jobService := mocks.NewMockJobService(s.T())
-	service, investigation, turn := s.outputFixture(ctx, tdb, jobService)
+	service, investigation, turn := f.outputFixture(ctx, jobService)
 	turnScope := rez.InvestigationPublicationScope{
 		InvestigationID: investigation.ID,
 		AgentTurnID:     turn.ID,
 	}
-	graph := newTestGraph(s.Require(), tdb)
+	graph := s.newKnowledgeGraphFixture(ctx, tdb)
 	checkout := graph.entity(kne.CategoryContainer, "service", "kubernetes", "checkout-api")
 	database := graph.entity(kne.CategoryContainer, "database", "kubernetes", "orders-db")
 	dependsOn := graph.relationship(knr.PredicateDependsOn, checkout, database)
@@ -662,7 +667,7 @@ func (s *InvestigationServiceSuite) TestCitedSubjectsJoinTheAnalysis() {
 	s.Equal([]uuid.UUID{graph.relationshipID(ctx, dependsOn)}, relationshipIDs)
 
 	otherTenantCtx, _ := s.SetupTestDatabase()
-	otherGraph := newTestGraph(s.Require(), tdb)
+	otherGraph := s.newKnowledgeGraphFixture(ctx, tdb)
 	otherService := otherGraph.entity(kne.CategoryContainer, "service", "kubernetes", "billing-api")
 	otherGraph.record(otherTenantCtx, time.Now().UTC(), otherGraph.observeEntity(otherService, "billing-api"))
 	otherEvidenceID := otherGraph.latestEvidenceID(otherTenantCtx, otherService.ProviderResourceRef)
@@ -685,8 +690,9 @@ func (s *InvestigationServiceSuite) TestCitedSubjectsJoinTheAnalysis() {
 
 func (s *InvestigationServiceSuite) TestInvestigationHypothesisStatusValidationAndSelection() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInvestigationServiceFixture(ctx, tdb)
 	jobService := mocks.NewMockJobService(s.T())
-	service, investigation, firstTurn := s.outputFixture(ctx, tdb, jobService)
+	service, investigation, firstTurn := f.outputFixture(ctx, jobService)
 	firstTurnScope := rez.InvestigationPublicationScope{
 		InvestigationID: investigation.ID,
 		AgentTurnID:     firstTurn.ID,
@@ -745,9 +751,10 @@ func (s *InvestigationServiceSuite) TestInvestigationHypothesisStatusValidationA
 
 func (s *InvestigationServiceSuite) TestInvestigationFindingPaginationInvalidationAndRevision() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInvestigationServiceFixture(ctx, tdb)
 	jobService := mocks.NewMockJobService(s.T())
-	service, investigation, firstTurn := s.outputFixture(ctx, tdb, jobService)
-	citations := s.outputCitationFixture(ctx, tdb, investigation.SystemAnalysisID)
+	service, investigation, firstTurn := f.outputFixture(ctx, jobService)
+	citations := f.outputCitationFixture(ctx, investigation.SystemAnalysisID)
 	firstTurnScope := rez.InvestigationPublicationScope{
 		InvestigationID: investigation.ID,
 		AgentTurnID:     firstTurn.ID,
@@ -767,7 +774,7 @@ func (s *InvestigationServiceSuite) TestInvestigationFindingPaginationInvalidati
 	firstTurnCompletedErr := firstTurnCompleted.Exec(ctx)
 	s.Require().NoError(firstTurnCompletedErr)
 
-	secondTurn := s.createTurn(ctx, tdb, investigation.AgentSessionID, 2, agentturn.StatusRunning)
+	secondTurn := f.createTurn(ctx, investigation.AgentSessionID, 2, agentturn.StatusRunning)
 	secondTurnScope := rez.InvestigationPublicationScope{
 		InvestigationID: investigation.ID,
 		AgentTurnID:     secondTurn.ID,
@@ -810,7 +817,7 @@ func (s *InvestigationServiceSuite) TestInvestigationFindingPaginationInvalidati
 	secondTurnCompletedErr := secondTurnCompleted.Exec(ctx)
 	s.Require().NoError(secondTurnCompletedErr)
 
-	thirdTurn := s.createTurn(ctx, tdb, investigation.AgentSessionID, 3, agentturn.StatusRunning)
+	thirdTurn := f.createTurn(ctx, investigation.AgentSessionID, 3, agentturn.StatusRunning)
 	thirdTurnScope := rez.InvestigationPublicationScope{
 		InvestigationID: investigation.ID,
 		AgentTurnID:     thirdTurn.ID,
@@ -848,9 +855,10 @@ func (s *InvestigationServiceSuite) TestInvestigationFindingPaginationInvalidati
 
 func (s *InvestigationServiceSuite) TestConcurrentInvestigationReportWritesDeduplicate() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInvestigationServiceFixture(ctx, tdb)
 	jobService := mocks.NewMockJobService(s.T())
-	service, investigation, turn := s.outputFixture(ctx, tdb, jobService)
-	citations := s.outputCitationFixture(ctx, tdb, investigation.SystemAnalysisID)
+	service, investigation, turn := f.outputFixture(ctx, jobService)
+	citations := f.outputCitationFixture(ctx, investigation.SystemAnalysisID)
 	params := rez.PublishInvestigationReportParams{
 		Text:        "Same report",
 		EvidenceIDs: []uuid.UUID{citations.evidence.ID},
@@ -904,8 +912,9 @@ func (s *InvestigationServiceSuite) TestConcurrentInvestigationReportWritesDedup
 
 func (s *InvestigationServiceSuite) TestInvestigationPublicationCannotRaceTurnCompletion() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInvestigationServiceFixture(ctx, tdb)
 	jobService := mocks.NewMockJobService(s.T())
-	service, investigation, turn := s.outputFixture(ctx, tdb, jobService)
+	service, investigation, turn := f.outputFixture(ctx, jobService)
 	start := make(chan struct{})
 	var workers sync.WaitGroup
 	var publication *ent.InvestigationReport
@@ -957,13 +966,14 @@ func (s *InvestigationServiceSuite) TestInvestigationPublicationCannotRaceTurnCo
 
 func (s *InvestigationServiceSuite) TestOutputsCiteProviderReads() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInvestigationServiceFixture(ctx, tdb)
 	jobService := mocks.NewMockJobService(s.T())
-	service, investigation, turn := s.outputFixture(ctx, tdb, jobService)
+	service, investigation, turn := f.outputFixture(ctx, jobService)
 	turnScope := rez.InvestigationPublicationScope{
 		InvestigationID: investigation.ID,
 		AgentTurnID:     turn.ID,
 	}
-	graph := newTestGraph(s.Require(), tdb)
+	graph := s.newKnowledgeGraphFixture(ctx, tdb)
 	checkout := graph.entity(kne.CategoryContainer, "service", "kubernetes", "checkout-api")
 	payments := graph.entity(kne.CategoryContainer, "service", "kubernetes", "payments-api")
 	graph.record(ctx, time.Now().UTC(),
@@ -972,7 +982,7 @@ func (s *InvestigationServiceSuite) TestOutputsCiteProviderReads() {
 	evidenceID := graph.latestEvidenceID(ctx, checkout.ProviderResourceRef)
 
 	reads := NewProviderReadService(tdb, test.NewClock(time.Now()))
-	integrationID := createTestIntegration(ctx, s.Require(), tdb, "installation-1").ID
+	integrationID := f.s.createTestIntegration(ctx, f.tdb, "installation-1").ID
 	paymentsID := graph.entityID(ctx, payments)
 	startRead := func(turn *ent.AgentTurn) uuid.UUID {
 		params := rez.StartProviderReadParams{
@@ -1071,8 +1081,8 @@ func (s *InvestigationServiceSuite) TestOutputsCiteProviderReads() {
 	s.Require().NoError(queryEntities.Scan(ctx, &analysisEntityIDs))
 	s.Equal([]uuid.UUID{graph.entityID(ctx, checkout)}, analysisEntityIDs, "only the evidence's subject joins the analysis")
 
-	_, otherInvestigation := s.createLifecycleInvestigation(ctx, tdb, jobService)
-	otherTurn := s.createTurn(ctx, tdb, otherInvestigation.AgentSessionID, 1, agentturn.StatusRunning)
+	_, otherInvestigation := f.createLifecycleInvestigation(ctx, jobService)
+	otherTurn := f.createTurn(ctx, otherInvestigation.AgentSessionID, 1, agentturn.StatusRunning)
 	otherReadID := startRead(otherTurn)
 	otherParams := rez.PublishInvestigationReportParams{
 		Text:        "Cites another session's read.",
@@ -1112,27 +1122,28 @@ func (s *InvestigationServiceSuite) TestOutputsCiteProviderReads() {
 
 func (s *InvestigationServiceSuite) TestSessionlessProviderReadIsCitedThroughItsOwnerLink() {
 	// A watch's check results are filled from scheduled reads, which have no session.
-	f := newWatchServiceFixture(&s.Suite)
-	f.deploy("setup", "checkout", nil)
-	f.enableNotices(f.define(f.serviceID("checkout")))
-	f.regressionRates(nil)
-	watch := f.onlyWatch(f.phase("d-1", projections.DeploymentStatusSucceeded, changesAt(10)))
-	watch = f.readAt(watch, changesAt(22))
-	finding := f.finding(watch)
+	ctx, tdb := s.SetupTestDatabase()
+	investigationFixture := s.newInvestigationServiceFixture(ctx, tdb)
+	watchFixture := s.newWatchServiceFixture(ctx, tdb)
+	watchFixture.deploy(ctx, "setup", "checkout", nil)
+	watchFixture.enableNotices(ctx, watchFixture.define(ctx, watchFixture.serviceID(ctx, "checkout")))
+	watchFixture.regressionRates(nil)
+	watch := watchFixture.onlyWatch(ctx, watchFixture.phase(ctx, "d-1", projections.DeploymentStatusSucceeded, s.changesAt(10)))
+	watch = watchFixture.readAt(ctx, watch, s.changesAt(22))
+	finding := watchFixture.finding(ctx, watch)
 	s.Require().NotNil(finding)
 	var systemReadID uuid.UUID
-	for _, result := range f.buckets(watch, wcr.PhaseEvaluation) {
+	for _, result := range watchFixture.buckets(ctx, watch, wcr.PhaseEvaluation) {
 		if result.ProviderReadID != nil {
 			systemReadID = *result.ProviderReadID
 		}
 	}
 	s.Require().NotEqual(uuid.Nil, systemReadID)
 
-	ctx, tdb := f.ctx, f.tdb
 	jobService := mocks.NewMockJobService(s.T())
-	service, investigation, turn := s.outputFixture(ctx, tdb, jobService)
-	_, otherInvestigation := s.createLifecycleInvestigation(ctx, tdb, jobService)
-	otherTurn := s.createTurn(ctx, tdb, otherInvestigation.AgentSessionID, 1, agentturn.StatusRunning)
+	service, investigation, turn := investigationFixture.outputFixture(ctx, jobService)
+	_, otherInvestigation := investigationFixture.createLifecycleInvestigation(ctx, jobService)
+	otherTurn := investigationFixture.createTurn(ctx, otherInvestigation.AgentSessionID, 1, agentturn.StatusRunning)
 	investigatedSituation := func(number int, investigationID uuid.UUID) uuid.UUID {
 		createSituation := tdb.Client(ctx).Situation.Create().
 			SetNumber(number).
@@ -1166,8 +1177,9 @@ func (s *InvestigationServiceSuite) TestSessionlessProviderReadIsCitedThroughIts
 
 func (s *InvestigationServiceSuite) TestInvestigationReportNextChecks() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInvestigationServiceFixture(ctx, tdb)
 	jobService := mocks.NewMockJobService(s.T())
-	service, investigation, turn := s.outputFixture(ctx, tdb, jobService)
+	service, investigation, turn := f.outputFixture(ctx, jobService)
 	scope := rez.InvestigationPublicationScope{
 		InvestigationID: investigation.ID,
 		AgentTurnID:     turn.ID,
@@ -1230,11 +1242,12 @@ func (s *InvestigationServiceSuite) TestInvestigationReportNextChecks() {
 
 func (s *InvestigationServiceSuite) TestOutputsCiteOperationalLearnings() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInvestigationServiceFixture(ctx, tdb)
 	jobService := mocks.NewMockJobService(s.T())
-	service, investigation, turn := s.outputFixture(ctx, tdb, jobService)
+	service, investigation, turn := f.outputFixture(ctx, jobService)
 	turnScope := rez.InvestigationPublicationScope{InvestigationID: investigation.ID, AgentTurnID: turn.ID}
 	learnings := NewOperationalLearningService(tdb, test.NewClock(time.Now()), &KnowledgeGraphQueryService{db: tdb})
-	graph := newTestGraph(s.Require(), tdb)
+	graph := s.newKnowledgeGraphFixture(ctx, tdb)
 	checkout := graph.entity(kne.CategoryContainer, "service", "kubernetes", "checkout-api")
 	graph.record(ctx, time.Now().UTC(), graph.observeEntity(checkout, "checkout-api"))
 	checkoutID := graph.entityID(ctx, checkout)
@@ -1266,7 +1279,7 @@ func (s *InvestigationServiceSuite) TestOutputsCiteOperationalLearnings() {
 	s.Equal(learning.ID, *reference.OperationalLearningID)
 	s.Nil(reference.KnowledgeEvidenceID)
 
-	memberCtx := s.userContext(tdb, ctx)
+	memberCtx := f.userContext(ctx)
 	edit := rez.SupersedeOperationalLearningParams{
 		ID: learning.ID,
 		Content: rez.OperationalLearningContent{
@@ -1284,7 +1297,7 @@ func (s *InvestigationServiceSuite) TestOutputsCiteOperationalLearnings() {
 		"the citation shows the text it cited")
 
 	otherCtx, otherDB := s.SetupTestDatabase()
-	otherGraph := newTestGraph(s.Require(), otherDB)
+	otherGraph := s.newKnowledgeGraphFixture(otherCtx, otherDB)
 	otherGraph.record(otherCtx, time.Now().UTC(), otherGraph.observeEntity(checkout, "checkout-api"))
 	otherCheckout := otherGraph.entityID(otherCtx, checkout)
 	otherEvidence := otherGraph.latestEvidenceID(otherCtx, checkout.ProviderResourceRef)

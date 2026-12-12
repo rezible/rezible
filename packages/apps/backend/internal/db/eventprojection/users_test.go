@@ -5,18 +5,17 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	entuser "github.com/rezible/rezible/ent/user"
 	"github.com/rezible/rezible/pkg/projections"
 )
 
-func (s *ProjectionServiceSuite) createUserProjectionEvent(ctx context.Context, tdb rez.Database, resourceRef string, attrs projections.UserEventAttributes) *ent.NormalizedEvent {
-	r := s.Require()
+func (f *projectionServiceFixture) createUserProjectionEvent(ctx context.Context, resourceRef string, attrs projections.UserEventAttributes) *ent.NormalizedEvent {
+	r := f.s.Require()
 	encoded, attrsErr := projections.EncodeAttributes(attrs)
 	r.NoError(attrsErr)
 	occurredAt := time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
-	createEvent := tdb.Client(ctx).NormalizedEvent.Create().
+	createEvent := f.tdb.Client(ctx).NormalizedEvent.Create().
 		SetProvider("test").
 		SetProviderNamespace("projection-tests").
 		SetProviderResourceRef(resourceRef).
@@ -34,8 +33,9 @@ func (s *ProjectionServiceSuite) createUserProjectionEvent(ctx context.Context, 
 
 func (s *ProjectionServiceSuite) TestUserProjectionCreatesAndLinksKnowledgeEntity() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newProjectionServiceFixture(ctx, tdb)
 
-	projector := s.projectionService(tdb)
+	projector := f.projectionService()
 
 	attrs := projections.UserEventAttributes{
 		Name:     "Projected User",
@@ -43,11 +43,11 @@ func (s *ProjectionServiceSuite) TestUserProjectionCreatesAndLinksKnowledgeEntit
 		ChatId:   "U123",
 		Timezone: "Australia/Sydney",
 	}
-	ev := s.createUserProjectionEvent(ctx, tdb, "user-1", attrs)
+	ev := f.createUserProjectionEvent(ctx, "user-1", attrs)
 
 	r := s.Require()
 
-	_, projErr := runProjection(ctx, projector, ev)
+	_, projErr := s.runProjection(ctx, projector, ev)
 	r.NoError(projErr)
 
 	findUser := tdb.Client(ctx).User.Query().
@@ -61,23 +61,24 @@ func (s *ProjectionServiceSuite) TestUserProjectionCreatesAndLinksKnowledgeEntit
 
 func (s *ProjectionServiceSuite) TestUserProjectionMatchesAliasesByEmail() {
 	ctx, tdb := s.SetupTestDatabase()
-	projector := s.projectionService(tdb)
+	f := s.newProjectionServiceFixture(ctx, tdb)
+	projector := f.projectionService()
 	email := "same-user+" + uuid.NewString() + "@example.com"
 	initialUserCount, initialUserCountErr := tdb.Client(ctx).User.Query().Count(ctx)
 	s.Require().NoError(initialUserCountErr)
 
-	first := s.createUserProjectionEvent(ctx, tdb, "provider-user-1", projections.UserEventAttributes{
+	first := f.createUserProjectionEvent(ctx, "provider-user-1", projections.UserEventAttributes{
 		Name:  "Alice",
 		Email: email,
 	})
-	second := s.createUserProjectionEvent(ctx, tdb, "provider-user-2", projections.UserEventAttributes{
+	second := f.createUserProjectionEvent(ctx, "provider-user-2", projections.UserEventAttributes{
 		Name:  "Alice Smith",
 		Email: email,
 	})
 
-	_, firstErr := runProjection(ctx, projector, first)
+	_, firstErr := s.runProjection(ctx, projector, first)
 	s.Require().NoError(firstErr)
-	_, secondErr := runProjection(ctx, projector, second)
+	_, secondErr := s.runProjection(ctx, projector, second)
 	s.Require().NoError(secondErr)
 
 	knowledgeEntityCount, knowledgeEntityCountErr := tdb.Client(ctx).KnowledgeEntity.Query().Count(ctx)
@@ -96,6 +97,7 @@ func (s *ProjectionServiceSuite) TestUserProjectionMatchesAliasesByEmail() {
 
 func (s *ProjectionServiceSuite) TestUserProjectionReusesExistingEmailUser() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newProjectionServiceFixture(ctx, tdb)
 
 	r := s.Require()
 
@@ -107,15 +109,15 @@ func (s *ProjectionServiceSuite) TestUserProjectionReusesExistingEmailUser() {
 		SetName("Existing")
 	r.NoError(createUser.Exec(ctx))
 
-	projector := s.projectionService(tdb)
+	projector := f.projectionService()
 
 	attrs := projections.UserEventAttributes{
 		Name:  "Existing Updated",
 		Email: email,
 	}
-	ev := s.createUserProjectionEvent(ctx, tdb, "user-2", attrs)
+	ev := f.createUserProjectionEvent(ctx, "user-2", attrs)
 
-	_, projErr := runProjection(ctx, projector, ev)
+	_, projErr := s.runProjection(ctx, projector, ev)
 	r.NoError(projErr)
 
 	queryUser := tdb.Client(ctx).User.Query().
@@ -129,6 +131,7 @@ func (s *ProjectionServiceSuite) TestUserProjectionReusesExistingEmailUser() {
 
 func (s *ProjectionServiceSuite) TestUserProjectionFailsWhenKnowledgeLinkConflictsWithEmailOwner() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newProjectionServiceFixture(ctx, tdb)
 
 	r := s.Require()
 
@@ -137,11 +140,11 @@ func (s *ProjectionServiceSuite) TestUserProjectionFailsWhenKnowledgeLinkConflic
 		Name:  "Linked User",
 		Email: "linked+" + uuid.NewString() + "@example.com",
 	}
-	first := s.createUserProjectionEvent(ctx, tdb, userRef, firstAttrs)
+	first := f.createUserProjectionEvent(ctx, userRef, firstAttrs)
 
-	projector := s.projectionService(tdb)
+	projector := f.projectionService()
 
-	_, projErr := runProjection(ctx, projector, first)
+	_, projErr := s.runProjection(ctx, projector, first)
 	r.NoError(projErr)
 
 	conflictEmail := "conflict+" + uuid.NewString() + "@example.com"
@@ -154,11 +157,11 @@ func (s *ProjectionServiceSuite) TestUserProjectionFailsWhenKnowledgeLinkConflic
 		Name:  "Linked User",
 		Email: conflictEmail,
 	}
-	second := s.createUserProjectionEvent(ctx, tdb, userRef, secondAttrs)
+	second := f.createUserProjectionEvent(ctx, userRef, secondAttrs)
 	evidenceBefore, queryEvidenceErr := tdb.Client(ctx).KnowledgeEvidence.Query().Count(ctx)
 	r.NoError(queryEvidenceErr)
 
-	_, projConfErr := runProjection(ctx, projector, second)
+	_, projConfErr := s.runProjection(ctx, projector, second)
 	r.Error(projConfErr)
 
 	evidenceAfter, queryEvidenceAfterErr := tdb.Client(ctx).KnowledgeEvidence.Query().Count(ctx)

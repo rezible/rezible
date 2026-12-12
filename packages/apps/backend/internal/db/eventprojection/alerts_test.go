@@ -17,8 +17,8 @@ import (
 )
 
 // watchedScope is the tenant's production environment, which is watched.
-func (s *ProjectionServiceSuite) watchedScope(ctx context.Context, db rez.Database) rez.EventEnvironmentScope {
-	productionID := s.ProductionEnvironmentID(ctx, db)
+func (f *projectionServiceFixture) watchedScope(ctx context.Context) rez.EventEnvironmentScope {
+	productionID := f.s.ProductionEnvironmentID(ctx, f.tdb)
 	return rez.EventEnvironmentScope{
 		Resolved: &rez.ResolvedEnvironmentScope{
 			EnvironmentID: productionID,
@@ -28,12 +28,12 @@ func (s *ProjectionServiceSuite) watchedScope(ctx context.Context, db rez.Databa
 }
 
 // passiveScope is a staging environment, which is not watched. Every call returns the same environment.
-func (s *ProjectionServiceSuite) passiveScope(ctx context.Context, db rez.Database) rez.EventEnvironmentScope {
-	queryStaging := db.Client(ctx).Environment.Query().
+func (f *projectionServiceFixture) passiveScope(ctx context.Context) rez.EventEnvironmentScope {
+	queryStaging := f.tdb.Client(ctx).Environment.Query().
 		Where(environment.IsProduction(false))
 	stagingID, queryErr := queryStaging.OnlyID(ctx)
 	if ent.IsNotFound(queryErr) {
-		createStaging := db.Client(ctx).Environment.Create().
+		createStaging := f.tdb.Client(ctx).Environment.Create().
 			SetDisplayName("Staging").
 			SetIsProduction(false).
 			SetWatchMode(environment.WatchModePassive)
@@ -43,7 +43,7 @@ func (s *ProjectionServiceSuite) passiveScope(ctx context.Context, db rez.Databa
 			stagingID = staging.ID
 		}
 	}
-	s.Require().NoError(queryErr)
+	f.s.Require().NoError(queryErr)
 	return rez.EventEnvironmentScope{
 		Resolved: &rez.ResolvedEnvironmentScope{
 			EnvironmentID: stagingID,
@@ -54,14 +54,14 @@ func (s *ProjectionServiceSuite) passiveScope(ctx context.Context, db rez.Databa
 
 // createAlertProjectionEvent stores the notification, in the watched production environment unless the
 // attributes already give it a resolved environment scope or mark it unresolved via a reported value.
-func (s *ProjectionServiceSuite) createAlertProjectionEvent(ctx context.Context, db rez.Database, subjectRef string, occurredAt time.Time, attrs projections.AlertInstanceEventAttributes) *ent.NormalizedEvent {
+func (f *projectionServiceFixture) createAlertProjectionEvent(ctx context.Context, subjectRef string, occurredAt time.Time, attrs projections.AlertInstanceEventAttributes) *ent.NormalizedEvent {
 	if attrs.EnvironmentScope.Resolved == nil && attrs.EnvironmentScope.Reported.Environment == "" {
-		attrs.EnvironmentScope = s.watchedScope(ctx, db)
+		attrs.EnvironmentScope = f.watchedScope(ctx)
 	}
 	encoded, encodeErr := projections.EncodeAttributes(attrs)
-	s.Require().NoError(encodeErr)
+	f.s.Require().NoError(encodeErr)
 
-	createEvent := db.Client(ctx).NormalizedEvent.Create().
+	createEvent := f.tdb.Client(ctx).NormalizedEvent.Create().
 		SetProvider("test").
 		SetProviderNamespace("projection-tests").
 		SetProviderResourceRef(subjectRef).
@@ -73,15 +73,16 @@ func (s *ProjectionServiceSuite) createAlertProjectionEvent(ctx context.Context,
 		SetReceivedAt(occurredAt).
 		SetAttributes(encoded)
 	event, saveErr := createEvent.Save(ctx)
-	s.Require().NoError(saveErr)
+	f.s.Require().NoError(saveErr)
 
 	return event
 }
 
 func (s *ProjectionServiceSuite) TestAlertProjectionCreatesUpdatesAndRecordsEvidence() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newProjectionServiceFixture(ctx, tdb)
 	client := tdb.Client(ctx)
-	service := s.projectionService(tdb)
+	service := f.projectionService()
 
 	startedAt := time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
 	attrs := projections.AlertInstanceEventAttributes{
@@ -104,12 +105,12 @@ func (s *ProjectionServiceSuite) TestAlertProjectionCreatesUpdatesAndRecordsEvid
 		}},
 	}
 	attrs.ExpressionOrigin = "http://prometheus:9090"
-	first := s.createAlertProjectionEvent(ctx, tdb, "alert-1", startedAt, attrs)
+	first := f.createAlertProjectionEvent(ctx, "alert-1", startedAt, attrs)
 
-	_, projectErr := runProjection(ctx, service, first)
+	_, projectErr := s.runProjection(ctx, service, first)
 	s.Require().NoError(projectErr)
 
-	_, projectErr = runProjection(ctx, service, first)
+	_, projectErr = s.runProjection(ctx, service, first)
 	s.Require().NoError(projectErr)
 
 	alerts, alertsErr := client.AlertDefinition.Query().All(ctx)
@@ -123,8 +124,8 @@ func (s *ProjectionServiceSuite) TestAlertProjectionCreatesUpdatesAndRecordsEvid
 	attrs.Title = "Search latency critical"
 	attrs.Expression = ""
 	attrs.ExpressionOrigin = ""
-	second := s.createAlertProjectionEvent(ctx, tdb, "alert-1", startedAt.Add(time.Minute), attrs)
-	_, projectErr = runProjection(ctx, service, second)
+	second := f.createAlertProjectionEvent(ctx, "alert-1", startedAt.Add(time.Minute), attrs)
+	_, projectErr = s.runProjection(ctx, service, second)
 	s.Require().NoError(projectErr)
 
 	queryUpdated := client.AlertDefinition.Query().
@@ -148,7 +149,8 @@ func (s *ProjectionServiceSuite) TestAlertProjectionCreatesUpdatesAndRecordsEvid
 
 func (s *ProjectionServiceSuite) TestAlertEntityCarriesRunbookURL() {
 	ctx, tdb := s.SetupTestDatabase()
-	service := s.projectionService(tdb)
+	f := s.newProjectionServiceFixture(ctx, tdb)
+	service := f.projectionService()
 	attrs := projections.AlertInstanceEventAttributes{
 		Title:      "CheckoutHighErrorRate",
 		Definition: "error_rate > 0.05",
@@ -157,12 +159,12 @@ func (s *ProjectionServiceSuite) TestAlertEntityCarriesRunbookURL() {
 		Severity:   "critical",
 		StartedAt:  linkingTestTime,
 	}
-	event := s.createAlertProjectionEvent(ctx, tdb, "alert:checkout", linkingTestTime, attrs)
+	event := f.createAlertProjectionEvent(ctx, "alert:checkout", linkingTestTime, attrs)
 
-	_, projectErr := runProjection(ctx, service, event)
+	_, projectErr := s.runProjection(ctx, service, event)
 	s.Require().NoError(projectErr)
 
-	alerts := s.entitiesOfKind(ctx, tdb, kne.CategorySignal, knowledgegraph.EntityKindAlert)
+	alerts := f.entitiesOfKind(ctx, kne.CategorySignal, knowledgegraph.EntityKindAlert)
 	s.Require().Len(alerts, 1)
 	s.Equal(map[string]any{
 		"definition":  attrs.Definition,
@@ -196,11 +198,12 @@ func (s *ProjectionServiceSuite) TestAlertOutsideAWatchedEnvironmentOnlySettlesA
 
 	s.Run("records nothing new", func() {
 		ctx, tdb := s.SetupTestDatabase()
-		service := s.projectionService(tdb)
+		f := s.newProjectionServiceFixture(ctx, tdb)
+		service := f.projectionService()
 		for _, state := range []string{projections.AlertStateFiring, projections.AlertStateResolved} {
-			for _, envScope := range []rez.EventEnvironmentScope{s.passiveScope(ctx, tdb), unresolved} {
-				event := s.createAlertProjectionEvent(ctx, tdb, "alert-1", startedAt.Add(time.Minute), notification(state, envScope))
-				_, projectErr := runProjection(ctx, service, event)
+			for _, envScope := range []rez.EventEnvironmentScope{f.passiveScope(ctx), unresolved} {
+				event := f.createAlertProjectionEvent(ctx, "alert-1", startedAt.Add(time.Minute), notification(state, envScope))
+				_, projectErr := s.runProjection(ctx, service, event)
 				s.Require().NoError(projectErr, "the notification is a successful no-op")
 			}
 		}
@@ -215,16 +218,17 @@ func (s *ProjectionServiceSuite) TestAlertOutsideAWatchedEnvironmentOnlySettlesA
 
 	s.Run("a resolution settles the window it pinned", func() {
 		ctx, tdb := s.SetupTestDatabase()
-		service := s.projectionService(tdb)
-		firing := s.createAlertProjectionEvent(ctx, tdb, "alert-1", startedAt.Add(time.Minute), notification(projections.AlertStateFiring, rez.EventEnvironmentScope{}))
-		_, firingErr := runProjection(ctx, service, firing)
+		f := s.newProjectionServiceFixture(ctx, tdb)
+		service := f.projectionService()
+		firing := f.createAlertProjectionEvent(ctx, "alert-1", startedAt.Add(time.Minute), notification(projections.AlertStateFiring, rez.EventEnvironmentScope{}))
+		_, firingErr := s.runProjection(ctx, service, firing)
 		s.Require().NoError(firingErr)
 		evidenceBefore, beforeErr := tdb.Client(ctx).KnowledgeEvidence.Query().Count(ctx)
 		s.Require().NoError(beforeErr)
 
 		// The alias was removed while the alert fired, so its resolution is unresolved.
-		resolved := s.createAlertProjectionEvent(ctx, tdb, "alert-1", startedAt.Add(5*time.Minute), notification(projections.AlertStateResolved, unresolved))
-		_, resolvedErr := runProjection(ctx, service, resolved)
+		resolved := f.createAlertProjectionEvent(ctx, "alert-1", startedAt.Add(5*time.Minute), notification(projections.AlertStateResolved, unresolved))
+		_, resolvedErr := s.runProjection(ctx, service, resolved)
 		s.Require().NoError(resolvedErr)
 
 		queryWindow := tdb.Client(ctx).AlertInstance.Query().WithEpisode()
@@ -239,8 +243,8 @@ func (s *ProjectionServiceSuite) TestAlertOutsideAWatchedEnvironmentOnlySettlesA
 
 		later := notification(projections.AlertStateResolved, unresolved)
 		later.EndedAt = new(startedAt.Add(10 * time.Minute))
-		again := s.createAlertProjectionEvent(ctx, tdb, "alert-1", startedAt.Add(10*time.Minute), later)
-		_, againErr := runProjection(ctx, service, again)
+		again := f.createAlertProjectionEvent(ctx, "alert-1", startedAt.Add(10*time.Minute), later)
+		_, againErr := s.runProjection(ctx, service, again)
 		s.Require().NoError(againErr)
 		queryClosed := tdb.Client(ctx).AlertInstance.Query().WithEvents()
 		closed, closedErr := queryClosed.Only(ctx)

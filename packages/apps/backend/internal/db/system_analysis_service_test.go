@@ -28,7 +28,7 @@ import (
 )
 
 type SystemAnalysisServiceSuite struct {
-	test.Suite
+	dbTestSuite
 }
 
 type systemAnalysisGraphFixture struct {
@@ -39,27 +39,35 @@ type systemAnalysisGraphFixture struct {
 }
 
 func TestSystemAnalysisServiceSuite(t *testing.T) {
-	suite.Run(t, &SystemAnalysisServiceSuite{Suite: test.NewSuite()})
+	suite.Run(t, &SystemAnalysisServiceSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}})
 }
 
-func (s *SystemAnalysisServiceSuite) service(tdb rez.Database) *SystemAnalysisService {
+// systemAnalysisServiceFixture holds the database and the system analysis service the SystemAnalysisServiceSuite
+// tests use.
+type systemAnalysisServiceFixture struct {
+	s       *SystemAnalysisServiceSuite
+	tdb     rez.Database
+	service *SystemAnalysisService
+}
+
+func (s *SystemAnalysisServiceSuite) newSystemAnalysisServiceFixture(ctx context.Context, tdb rez.Database) *systemAnalysisServiceFixture {
 	svc, svcErr := NewSystemAnalysisService(tdb)
 	s.Require().NoError(svcErr)
-	return svc
+	return &systemAnalysisServiceFixture{s: s, tdb: tdb, service: svc}
 }
 
-func (s *SystemAnalysisServiceSuite) createAnalysis(ctx context.Context, tdb rez.Database) *ent.SystemAnalysis {
-	create := tdb.Client(ctx).SystemAnalysis.Create()
+func (f *systemAnalysisServiceFixture) createAnalysis(ctx context.Context) *ent.SystemAnalysis {
+	create := f.tdb.Client(ctx).SystemAnalysis.Create()
 	analysis, createErr := create.Save(ctx)
-	s.Require().NoError(createErr)
+	f.s.Require().NoError(createErr)
 	return analysis
 }
 
-func (s *SystemAnalysisServiceSuite) createNormalizedEvent(ctx context.Context, tdb rez.Database, subjectRef string) *ent.NormalizedEvent {
+func (f *systemAnalysisServiceFixture) createNormalizedEvent(ctx context.Context, subjectRef string) *ent.NormalizedEvent {
 	now := time.Now().UTC()
 	encodedAttributes, encodeErr := projections.EncodeAttributes(struct{}{})
-	s.Require().NoError(encodeErr)
-	create := tdb.Client(ctx).NormalizedEvent.Create().
+	f.s.Require().NoError(encodeErr)
+	create := f.tdb.Client(ctx).NormalizedEvent.Create().
 		SetProvider("test").
 		SetProviderNamespace("system-analysis-tests").
 		SetProviderResourceRef(subjectRef).
@@ -71,30 +79,30 @@ func (s *SystemAnalysisServiceSuite) createNormalizedEvent(ctx context.Context, 
 		SetReceivedAt(now).
 		SetAttributes(encodedAttributes)
 	event, createErr := create.Save(ctx)
-	s.Require().NoError(createErr)
+	f.s.Require().NoError(createErr)
 	return event
 }
 
-func (s *SystemAnalysisServiceSuite) createGraphFixture(ctx context.Context, tdb rez.Database) systemAnalysisGraphFixture {
-	client := tdb.Client(ctx)
+func (f *systemAnalysisServiceFixture) createGraphFixture(ctx context.Context) systemAnalysisGraphFixture {
+	client := f.tdb.Client(ctx)
 	now := time.Now().UTC()
 
 	createSource := client.KnowledgeEntity.Create().
 		SetCategory(kne.CategoryContainer).
 		SetKind("service")
 	source, sourceErr := createSource.Save(ctx)
-	s.Require().NoError(sourceErr)
+	f.s.Require().NoError(sourceErr)
 	createTarget := client.KnowledgeEntity.Create().
 		SetCategory(kne.CategoryContainer).
 		SetKind("database")
 	target, targetErr := createTarget.Save(ctx)
-	s.Require().NoError(targetErr)
+	f.s.Require().NoError(targetErr)
 	createRelationship := client.KnowledgeRelationship.Create().
 		SetPredicate(knr.PredicateDependsOn).
 		SetSourceEntityID(source.ID).
 		SetTargetEntityID(target.ID)
 	relationship, relationshipErr := createRelationship.Save(ctx)
-	s.Require().NoError(relationshipErr)
+	f.s.Require().NoError(relationshipErr)
 
 	createAlias := client.KnowledgeSubjectAlias.Create().
 		SetAuthority(schematypes.KnowledgeAuthorityDeclared).
@@ -104,16 +112,16 @@ func (s *SystemAnalysisServiceSuite) createGraphFixture(ctx context.Context, tdb
 		SetProviderResourceRef("service:" + uuid.NewString()).
 		SetEntityID(source.ID)
 	alias, aliasErr := createAlias.Save(ctx)
-	s.Require().NoError(aliasErr)
+	f.s.Require().NoError(aliasErr)
 	createEvidence := client.KnowledgeEvidence.Create().
-		SetEventID(s.createNormalizedEvent(ctx, tdb, alias.ProviderResourceRef).ID).
+		SetEventID(f.createNormalizedEvent(ctx, alias.ProviderResourceRef).ID).
 		SetSubjectAliasID(alias.ID).
 		SetKind(kev.KindObserved).
 		SetAssertion("component_exists").
 		SetEffectiveAt(now).
 		SetSubjectState(schematypes.KnowledgeGraphSubjectState{DisplayName: "Checkout API"})
 	evidence, evidenceErr := createEvidence.Save(ctx)
-	s.Require().NoError(evidenceErr)
+	f.s.Require().NoError(evidenceErr)
 
 	return systemAnalysisGraphFixture{
 		Source:       source,
@@ -125,11 +133,11 @@ func (s *SystemAnalysisServiceSuite) createGraphFixture(ctx context.Context, tdb
 
 func (s *SystemAnalysisServiceSuite) TestAnalysisEntityMutationsAndDelete() {
 	ctx, tdb := s.SetupTestDatabase()
-	fixture := s.createGraphFixture(ctx, tdb)
-	svc := s.service(tdb)
-	analysis := s.createAnalysis(ctx, tdb)
+	f := s.newSystemAnalysisServiceFixture(ctx, tdb)
+	fixture := f.createGraphFixture(ctx)
+	analysis := f.createAnalysis(ctx)
 
-	node, createErr := svc.SetSystemAnalysisEntity(ctx, uuid.Nil, func(m *ent.SystemAnalysisEntityMutation) {
+	node, createErr := f.service.SetSystemAnalysisEntity(ctx, uuid.Nil, func(m *ent.SystemAnalysisEntityMutation) {
 		m.SetAnalysisID(analysis.ID)
 		m.SetKnowledgeEntityID(fixture.Source.ID)
 		m.SetPosX(10)
@@ -143,12 +151,12 @@ func (s *SystemAnalysisServiceSuite) TestAnalysisEntityMutationsAndDelete() {
 	s.Equal(10.0, *node.PosX)
 	s.Equal(20.0, *node.PosY)
 
-	_, retargetErr := svc.SetSystemAnalysisEntity(ctx, node.ID, func(m *ent.SystemAnalysisEntityMutation) {
+	_, retargetErr := f.service.SetSystemAnalysisEntity(ctx, node.ID, func(m *ent.SystemAnalysisEntityMutation) {
 		m.SetKnowledgeEntityID(fixture.Target.ID)
 	})
 	s.ErrorIs(retargetErr, errs.ErrInvalidInput)
 
-	updated, updateErr := svc.SetSystemAnalysisEntity(ctx, node.ID, func(m *ent.SystemAnalysisEntityMutation) {
+	updated, updateErr := f.service.SetSystemAnalysisEntity(ctx, node.ID, func(m *ent.SystemAnalysisEntityMutation) {
 		m.SetPosX(30)
 		m.SetPosY(40)
 	})
@@ -160,13 +168,13 @@ func (s *SystemAnalysisServiceSuite) TestAnalysisEntityMutationsAndDelete() {
 		ListParams: ent.ListParams{},
 		Predicates: []predicate.SystemAnalysisEntity{saentity.AnalysisID(analysis.ID)},
 	}
-	nodes, listErr := svc.ListSystemAnalysisEntities(ctx, params)
+	nodes, listErr := f.service.ListSystemAnalysisEntities(ctx, params)
 	s.Require().NoError(listErr)
 	s.Equal(1, nodes.Total)
 	s.Require().Len(nodes.Data, 1)
 	s.Equal(node.ID, nodes.Data[0].ID)
 
-	s.Require().NoError(svc.DeleteSystemAnalysisEntity(ctx, node.ID))
+	s.Require().NoError(f.service.DeleteSystemAnalysisEntity(ctx, node.ID))
 	nodeQuery := tdb.Client(ctx).SystemAnalysisEntity.Query().
 		Where(saentity.ID(node.ID))
 	s.Equal(0, nodeQuery.CountX(ctx))
@@ -174,11 +182,11 @@ func (s *SystemAnalysisServiceSuite) TestAnalysisEntityMutationsAndDelete() {
 
 func (s *SystemAnalysisServiceSuite) TestAnalysisRelationshipDerivesEndpointEntities() {
 	ctx, tdb := s.SetupTestDatabase()
-	fixture := s.createGraphFixture(ctx, tdb)
-	svc := s.service(tdb)
-	analysis := s.createAnalysis(ctx, tdb)
+	f := s.newSystemAnalysisServiceFixture(ctx, tdb)
+	fixture := f.createGraphFixture(ctx)
+	analysis := f.createAnalysis(ctx)
 
-	relationship, createErr := svc.SetSystemAnalysisRelationship(ctx, uuid.Nil, func(m *ent.SystemAnalysisRelationshipMutation) {
+	relationship, createErr := f.service.SetSystemAnalysisRelationship(ctx, uuid.Nil, func(m *ent.SystemAnalysisRelationshipMutation) {
 		m.SetAnalysisID(analysis.ID)
 		m.SetKnowledgeRelationshipID(fixture.Relationship.ID)
 		m.SetDescriptionOverride("service uses database")
@@ -190,7 +198,7 @@ func (s *SystemAnalysisServiceSuite) TestAnalysisRelationshipDerivesEndpointEnti
 		ListParams: ent.ListParams{Page: 2, PageSize: 1},
 		Predicates: []predicate.SystemAnalysisEntity{saentity.AnalysisID(analysis.ID)},
 	}
-	nodes, listNodesErr := svc.ListSystemAnalysisEntities(ctx, entityParams)
+	nodes, listNodesErr := f.service.ListSystemAnalysisEntities(ctx, entityParams)
 	s.Require().NoError(listNodesErr)
 	s.Equal(2, nodes.Total)
 	s.Require().Len(nodes.Data, 1)
@@ -199,19 +207,19 @@ func (s *SystemAnalysisServiceSuite) TestAnalysisRelationshipDerivesEndpointEnti
 		ListParams: ent.ListParams{},
 		Predicates: []predicate.SystemAnalysisRelationship{sarel.AnalysisID(analysis.ID)},
 	}
-	relationships, listRelationshipsErr := svc.ListSystemAnalysisRelationships(ctx, relsParams)
+	relationships, listRelationshipsErr := f.service.ListSystemAnalysisRelationships(ctx, relsParams)
 	s.Require().NoError(listRelationshipsErr)
 	s.Equal(1, relationships.Total)
 	s.Require().Len(relationships.Data, 1)
 	s.Require().NotNil(relationships.Data[0].Edges.KnowledgeRelationship)
 
-	_, retargetErr := svc.SetSystemAnalysisRelationship(ctx, relationship.ID, func(m *ent.SystemAnalysisRelationshipMutation) {
+	_, retargetErr := f.service.SetSystemAnalysisRelationship(ctx, relationship.ID, func(m *ent.SystemAnalysisRelationshipMutation) {
 		m.SetKnowledgeRelationshipID(uuid.New())
 	})
 	s.ErrorIs(retargetErr, errs.ErrInvalidInput)
 
 	layout := map[string]any{"curve": "smooth"}
-	updated, updateErr := svc.SetSystemAnalysisRelationship(ctx, relationship.ID, func(m *ent.SystemAnalysisRelationshipMutation) {
+	updated, updateErr := f.service.SetSystemAnalysisRelationship(ctx, relationship.ID, func(m *ent.SystemAnalysisRelationshipMutation) {
 		m.SetLayout(layout)
 	})
 	s.Require().NoError(updateErr)
@@ -221,7 +229,7 @@ func (s *SystemAnalysisServiceSuite) TestAnalysisRelationshipDerivesEndpointEnti
 	sourceNode := client.SystemAnalysisEntity.Query().
 		Where(saentity.AnalysisID(analysis.ID), saentity.KnowledgeEntityID(fixture.Source.ID)).
 		OnlyX(ctx)
-	s.Require().NoError(svc.DeleteSystemAnalysisEntity(ctx, sourceNode.ID))
+	s.Require().NoError(f.service.DeleteSystemAnalysisEntity(ctx, sourceNode.ID))
 	relationshipQuery := client.SystemAnalysisRelationship.Query().
 		Where(sarel.ID(relationship.ID))
 	s.Equal(0, relationshipQuery.CountX(ctx))
@@ -229,10 +237,10 @@ func (s *SystemAnalysisServiceSuite) TestAnalysisRelationshipDerivesEndpointEnti
 
 func (s *SystemAnalysisServiceSuite) TestListEntriesOrdersAndLoadsSubjects() {
 	ctx, tdb := s.SetupTestDatabase()
-	fixture := s.createGraphFixture(ctx, tdb)
-	svc := s.service(tdb)
-	analysis := s.createAnalysis(ctx, tdb)
-	s.Require().NoError(svc.IncludeSystemAnalysisSubjects(ctx, rez.IncludeSystemAnalysisSubjectsParams{
+	f := s.newSystemAnalysisServiceFixture(ctx, tdb)
+	fixture := f.createGraphFixture(ctx)
+	analysis := f.createAnalysis(ctx)
+	s.Require().NoError(f.service.IncludeSystemAnalysisSubjects(ctx, rez.IncludeSystemAnalysisSubjectsParams{
 		AnalysisId: analysis.ID,
 		EntityIds:  []uuid.UUID{fixture.Source.ID},
 	}))
@@ -245,7 +253,7 @@ func (s *SystemAnalysisServiceSuite) TestListEntriesOrdersAndLoadsSubjects() {
 		Body:       "Test context",
 		OccurredAt: &entryOccAt,
 	}
-	first, firstErr := svc.SetSystemAnalysisEntry(ctx, uuid.Nil, firstParams)
+	first, firstErr := f.service.SetSystemAnalysisEntry(ctx, uuid.Nil, firstParams)
 	s.Require().NoError(firstErr)
 
 	secondOccAt := entryOccAt.Add(time.Second)
@@ -255,11 +263,11 @@ func (s *SystemAnalysisServiceSuite) TestListEntriesOrdersAndLoadsSubjects() {
 		Title:      "Second",
 		OccurredAt: &secondOccAt,
 	}
-	second, secondErr := svc.SetSystemAnalysisEntry(ctx, uuid.Nil, secondParams)
+	second, secondErr := f.service.SetSystemAnalysisEntry(ctx, uuid.Nil, secondParams)
 	s.Require().NoError(secondErr)
 	s.Empty(second.Body)
 
-	_, subjectErr := svc.SetSystemAnalysisEntrySubject(ctx, uuid.Nil, func(m *ent.SystemAnalysisEntrySubjectMutation) {
+	_, subjectErr := f.service.SetSystemAnalysisEntrySubject(ctx, uuid.Nil, func(m *ent.SystemAnalysisEntrySubjectMutation) {
 		m.SetEntryID(second.ID)
 		m.SetRole("affected")
 		m.SetKnowledgeEntityID(fixture.Source.ID)
@@ -269,7 +277,7 @@ func (s *SystemAnalysisServiceSuite) TestListEntriesOrdersAndLoadsSubjects() {
 	params := rez.ListSystemAnalysisEntriesParams{
 		Predicates: []predicate.SystemAnalysisEntry{sae.AnalysisID(analysis.ID)},
 	}
-	entries, listErr := svc.ListSystemAnalysisEntries(ctx, params)
+	entries, listErr := f.service.ListSystemAnalysisEntries(ctx, params)
 	s.Require().NoError(listErr)
 	s.Require().Len(entries.Data, 2)
 	s.Equal(first.ID, entries.Data[0].ID)
@@ -287,7 +295,7 @@ func (s *SystemAnalysisServiceSuite) TestListEntriesOrdersAndLoadsSubjects() {
 		Predicates: []predicate.SystemAnalysisEntry{sae.AnalysisID(analysis.ID)},
 		ListParams: ent.ListParams{Page: 2, PageSize: 1},
 	}
-	page, pageErr := svc.ListSystemAnalysisEntries(ctx, params2)
+	page, pageErr := f.service.ListSystemAnalysisEntries(ctx, params2)
 	s.Require().NoError(pageErr)
 	s.Equal(2, page.Total)
 	s.Require().Len(page.Data, 1)
@@ -296,10 +304,10 @@ func (s *SystemAnalysisServiceSuite) TestListEntriesOrdersAndLoadsSubjects() {
 
 func (s *SystemAnalysisServiceSuite) TestEntryMutationsValidateUpdateAndDelete() {
 	ctx, tdb := s.SetupTestDatabase()
-	fixture := s.createGraphFixture(ctx, tdb)
-	svc := s.service(tdb)
-	analysis := s.createAnalysis(ctx, tdb)
-	s.Require().NoError(svc.IncludeSystemAnalysisSubjects(ctx, rez.IncludeSystemAnalysisSubjectsParams{
+	f := s.newSystemAnalysisServiceFixture(ctx, tdb)
+	fixture := f.createGraphFixture(ctx)
+	analysis := f.createAnalysis(ctx)
+	s.Require().NoError(f.service.IncludeSystemAnalysisSubjects(ctx, rez.IncludeSystemAnalysisSubjectsParams{
 		AnalysisId: analysis.ID,
 		EntityIds:  []uuid.UUID{fixture.Source.ID},
 	}))
@@ -309,7 +317,7 @@ func (s *SystemAnalysisServiceSuite) TestEntryMutationsValidateUpdateAndDelete()
 		Kind:       sae.Kind("timeline_event"),
 		Title:      "Invalid",
 	}
-	_, invalidErr := svc.SetSystemAnalysisEntry(ctx, uuid.Nil, invalidParams)
+	_, invalidErr := f.service.SetSystemAnalysisEntry(ctx, uuid.Nil, invalidParams)
 	s.Require().Error(invalidErr)
 
 	createParams := rez.SetSystemAnalysisEntryParams{
@@ -317,10 +325,10 @@ func (s *SystemAnalysisServiceSuite) TestEntryMutationsValidateUpdateAndDelete()
 		Kind:       sae.KindObservation,
 		Title:      "Original",
 	}
-	entry, createErr := svc.SetSystemAnalysisEntry(ctx, uuid.Nil, createParams)
+	entry, createErr := f.service.SetSystemAnalysisEntry(ctx, uuid.Nil, createParams)
 	s.Require().NoError(createErr)
 
-	_, addErr := svc.SetSystemAnalysisEntrySubject(ctx, uuid.Nil, func(m *ent.SystemAnalysisEntrySubjectMutation) {
+	_, addErr := f.service.SetSystemAnalysisEntrySubject(ctx, uuid.Nil, func(m *ent.SystemAnalysisEntrySubjectMutation) {
 		m.SetEntryID(entry.ID)
 		m.SetRole("affected")
 		m.SetKnowledgeEntityID(fixture.Source.ID)
@@ -332,10 +340,10 @@ func (s *SystemAnalysisServiceSuite) TestEntryMutationsValidateUpdateAndDelete()
 		Kind:       sae.KindObservation,
 		Title:      "Updated",
 	}
-	_, updateErr := svc.SetSystemAnalysisEntry(ctx, entry.ID, updateParams)
+	_, updateErr := f.service.SetSystemAnalysisEntry(ctx, entry.ID, updateParams)
 	s.Require().NoError(updateErr)
 
-	s.Require().NoError(svc.DeleteSystemAnalysisEntry(ctx, entry.ID))
+	s.Require().NoError(f.service.DeleteSystemAnalysisEntry(ctx, entry.ID))
 	client := tdb.Client(ctx)
 	entryQuery := client.SystemAnalysisEntry.Query().
 		Where(sae.ID(entry.ID))
@@ -347,10 +355,10 @@ func (s *SystemAnalysisServiceSuite) TestEntryMutationsValidateUpdateAndDelete()
 
 func (s *SystemAnalysisServiceSuite) TestEntrySubjectRequiresExactlyOneGraphReference() {
 	ctx, tdb := s.SetupTestDatabase()
-	fixture := s.createGraphFixture(ctx, tdb)
-	svc := s.service(tdb)
-	analysis := s.createAnalysis(ctx, tdb)
-	s.Require().NoError(svc.IncludeSystemAnalysisSubjects(ctx, rez.IncludeSystemAnalysisSubjectsParams{
+	f := s.newSystemAnalysisServiceFixture(ctx, tdb)
+	fixture := f.createGraphFixture(ctx)
+	analysis := f.createAnalysis(ctx)
+	s.Require().NoError(f.service.IncludeSystemAnalysisSubjects(ctx, rez.IncludeSystemAnalysisSubjectsParams{
 		AnalysisId:      analysis.ID,
 		RelationshipIds: []uuid.UUID{fixture.Relationship.ID},
 	}))
@@ -360,16 +368,16 @@ func (s *SystemAnalysisServiceSuite) TestEntrySubjectRequiresExactlyOneGraphRefe
 		Kind:       sae.KindObservation,
 		Title:      "Observation",
 	}
-	entry, createErr := svc.SetSystemAnalysisEntry(ctx, uuid.Nil, createParams)
+	entry, createErr := f.service.SetSystemAnalysisEntry(ctx, uuid.Nil, createParams)
 	s.Require().NoError(createErr)
 
-	_, missingErr := svc.SetSystemAnalysisEntrySubject(ctx, uuid.Nil, func(m *ent.SystemAnalysisEntrySubjectMutation) {
+	_, missingErr := f.service.SetSystemAnalysisEntrySubject(ctx, uuid.Nil, func(m *ent.SystemAnalysisEntrySubjectMutation) {
 		m.SetEntryID(entry.ID)
 		m.SetRole("missing")
 	})
 	s.ErrorIs(missingErr, errs.ErrUnprocessableInput)
 
-	_, multipleErr := svc.SetSystemAnalysisEntrySubject(ctx, uuid.Nil, func(m *ent.SystemAnalysisEntrySubjectMutation) {
+	_, multipleErr := f.service.SetSystemAnalysisEntrySubject(ctx, uuid.Nil, func(m *ent.SystemAnalysisEntrySubjectMutation) {
 		m.SetEntryID(entry.ID)
 		m.SetRole("multiple")
 		m.SetKnowledgeEntityID(fixture.Source.ID)
@@ -377,7 +385,7 @@ func (s *SystemAnalysisServiceSuite) TestEntrySubjectRequiresExactlyOneGraphRefe
 	})
 	s.ErrorIs(multipleErr, errs.ErrUnprocessableInput)
 
-	entitySubject, addErr := svc.SetSystemAnalysisEntrySubject(ctx, uuid.Nil, func(m *ent.SystemAnalysisEntrySubjectMutation) {
+	entitySubject, addErr := f.service.SetSystemAnalysisEntrySubject(ctx, uuid.Nil, func(m *ent.SystemAnalysisEntrySubjectMutation) {
 		m.SetEntryID(entry.ID)
 		m.SetRole("context")
 		m.SetKnowledgeEntityID(fixture.Source.ID)
@@ -386,7 +394,7 @@ func (s *SystemAnalysisServiceSuite) TestEntrySubjectRequiresExactlyOneGraphRefe
 	s.NotEqual(uuid.Nil, entitySubject.ID)
 	s.Require().NotNil(entitySubject.KnowledgeEntityID)
 
-	relationshipSubject, addErr := svc.SetSystemAnalysisEntrySubject(ctx, uuid.Nil, func(m *ent.SystemAnalysisEntrySubjectMutation) {
+	relationshipSubject, addErr := f.service.SetSystemAnalysisEntrySubject(ctx, uuid.Nil, func(m *ent.SystemAnalysisEntrySubjectMutation) {
 		m.SetEntryID(entry.ID)
 		m.SetRole("contributing")
 		m.SetKnowledgeRelationshipID(fixture.Relationship.ID)
@@ -394,7 +402,7 @@ func (s *SystemAnalysisServiceSuite) TestEntrySubjectRequiresExactlyOneGraphRefe
 	s.Require().NoError(addErr)
 	s.Require().NotNil(relationshipSubject.KnowledgeRelationshipID)
 
-	evidenceSubject, addErr := svc.SetSystemAnalysisEntrySubject(ctx, uuid.Nil, func(m *ent.SystemAnalysisEntrySubjectMutation) {
+	evidenceSubject, addErr := f.service.SetSystemAnalysisEntrySubject(ctx, uuid.Nil, func(m *ent.SystemAnalysisEntrySubjectMutation) {
 		m.SetEntryID(entry.ID)
 		m.SetRole("supports")
 		m.SetKnowledgeEvidenceID(fixture.Evidence.ID)
@@ -402,7 +410,7 @@ func (s *SystemAnalysisServiceSuite) TestEntrySubjectRequiresExactlyOneGraphRefe
 	s.Require().NoError(addErr)
 	s.Require().NotNil(evidenceSubject.KnowledgeEvidenceID)
 
-	_, retargetErr := svc.SetSystemAnalysisEntrySubject(ctx, entitySubject.ID, func(m *ent.SystemAnalysisEntrySubjectMutation) {
+	_, retargetErr := f.service.SetSystemAnalysisEntrySubject(ctx, entitySubject.ID, func(m *ent.SystemAnalysisEntrySubjectMutation) {
 		m.SetKnowledgeRelationshipID(fixture.Relationship.ID)
 	})
 	s.ErrorIs(retargetErr, errs.ErrInvalidInput)
@@ -411,18 +419,18 @@ func (s *SystemAnalysisServiceSuite) TestEntrySubjectRequiresExactlyOneGraphRefe
 
 func (s *SystemAnalysisServiceSuite) TestIncludeSystemAnalysisSubjectsAddsRelationshipEndpoints() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newSystemAnalysisServiceFixture(ctx, tdb)
 	client := tdb.Client(ctx)
-	fixture := s.createGraphFixture(ctx, tdb)
-	analysis := s.createAnalysis(ctx, tdb)
-	svc := s.service(tdb)
+	fixture := f.createGraphFixture(ctx)
+	analysis := f.createAnalysis(ctx)
 
 	includeParams := rez.IncludeSystemAnalysisSubjectsParams{
 		AnalysisId:      analysis.ID,
 		EntityIds:       []uuid.UUID{fixture.Source.ID},
 		RelationshipIds: []uuid.UUID{fixture.Relationship.ID},
 	}
-	s.Require().NoError(svc.IncludeSystemAnalysisSubjects(ctx, includeParams))
-	s.Require().NoError(svc.IncludeSystemAnalysisSubjects(ctx, includeParams))
+	s.Require().NoError(f.service.IncludeSystemAnalysisSubjects(ctx, includeParams))
+	s.Require().NoError(f.service.IncludeSystemAnalysisSubjects(ctx, includeParams))
 
 	entities := client.SystemAnalysisEntity.Query().
 		Where(saentity.AnalysisID(analysis.ID)).
@@ -441,9 +449,10 @@ func (s *SystemAnalysisServiceSuite) TestIncludeSystemAnalysisSubjectsAddsRelati
 
 func (s *SystemAnalysisServiceSuite) TestEntrySubjectDatabaseRequiresExactlyOneGraphReference() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newSystemAnalysisServiceFixture(ctx, tdb)
 	client := tdb.Client(ctx)
-	fixture := s.createGraphFixture(ctx, tdb)
-	analysis := s.createAnalysis(ctx, tdb)
+	fixture := f.createGraphFixture(ctx)
+	analysis := f.createAnalysis(ctx)
 	entry := client.SystemAnalysisEntry.Create().
 		SetAnalysisID(analysis.ID).
 		SetKind(sae.KindObservation).
@@ -466,11 +475,11 @@ func (s *SystemAnalysisServiceSuite) TestEntrySubjectDatabaseRequiresExactlyOneG
 
 func (s *SystemAnalysisServiceSuite) TestSetSystemAnalysisEntryCreatesSubjectsAtomicallyAndAppends() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newSystemAnalysisServiceFixture(ctx, tdb)
 	client := tdb.Client(ctx)
-	fixture := s.createGraphFixture(ctx, tdb)
-	analysis := s.createAnalysis(ctx, tdb)
-	svc := s.service(tdb)
-	s.Require().NoError(svc.IncludeSystemAnalysisSubjects(ctx, rez.IncludeSystemAnalysisSubjectsParams{
+	fixture := f.createGraphFixture(ctx)
+	analysis := f.createAnalysis(ctx)
+	s.Require().NoError(f.service.IncludeSystemAnalysisSubjects(ctx, rez.IncludeSystemAnalysisSubjectsParams{
 		AnalysisId:      analysis.ID,
 		RelationshipIds: []uuid.UUID{fixture.Relationship.ID},
 		EntityIds:       []uuid.UUID{fixture.Source.ID},
@@ -488,7 +497,7 @@ func (s *SystemAnalysisServiceSuite) TestSetSystemAnalysisEntryCreatesSubjectsAt
 			{Role: "supports", KnowledgeEvidenceID: &fixture.Evidence.ID},
 		},
 	}
-	entry, createErr := svc.SetSystemAnalysisEntry(ctx, uuid.Nil, params)
+	entry, createErr := f.service.SetSystemAnalysisEntry(ctx, uuid.Nil, params)
 	s.Require().NoError(createErr)
 	s.Equal(sae.KindFinding, entry.Kind)
 	s.Equal(1, entry.Sequence)
@@ -499,39 +508,40 @@ func (s *SystemAnalysisServiceSuite) TestSetSystemAnalysisEntryCreatesSubjectsAt
 		"entry attachments do not change prepared graph membership")
 
 	params.SetSubjects = nil
-	second, secondErr := svc.SetSystemAnalysisEntry(ctx, uuid.Nil, params)
+	second, secondErr := f.service.SetSystemAnalysisEntry(ctx, uuid.Nil, params)
 	s.Require().NoError(secondErr)
 	s.Equal(2, second.Sequence)
 }
 
 // closeReview attaches a resolved incident whose retrospective closed secondsAgo by the database clock.
-func (s *SystemAnalysisServiceSuite) closeReview(ctx context.Context, tdb rez.Database, analysisID uuid.UUID, secondsAgo int) {
-	client := tdb.Client(ctx)
+func (f *systemAnalysisServiceFixture) closeReview(ctx context.Context, analysisID uuid.UUID, secondsAgo int) {
+	client := f.tdb.Client(ctx)
 	createIncident := client.Incident.Create().
 		SetSystemAnalysisID(analysisID).
 		SetNumber(1).
 		SetTitle("Checkout outage").
 		SetResponseState(incident.ResponseStateResolved)
 	inc, incidentErr := createIncident.Save(ctx)
-	s.Require().NoError(incidentErr)
+	f.s.Require().NoError(incidentErr)
 	doc, documentErr := client.Document.Create().SetContent([]byte{}).Save(ctx)
-	s.Require().NoError(documentErr)
+	f.s.Require().NoError(documentErr)
 	createRetro := client.Retrospective.Create().
 		SetIncidentID(inc.ID).
 		SetDocumentID(doc.ID).
 		SetState(retrospective.StateClosed).
 		SetClosedAt(time.Now())
 	retro, retroErr := createRetro.Save(ctx)
-	s.Require().NoError(retroErr)
-	s.Require().NoError(tdb.WithTx(ctx, func(ctx context.Context, tx *ent.Client) error {
+	f.s.Require().NoError(retroErr)
+	f.s.Require().NoError(f.tdb.WithTx(ctx, func(ctx context.Context, tx *ent.Client) error {
 		return ent.ExecTx(ctx, "UPDATE retrospectives SET closed_at = now() - make_interval(secs => $1) WHERE id = $2", secondsAgo, retro.ID)
 	}))
 }
 
 func (s *SystemAnalysisServiceSuite) TestAnalysisWithoutRetrospectiveIsWritable() {
 	ctx, tdb := s.SetupTestDatabase()
-	analysis := s.createAnalysis(ctx, tdb)
-	_, writeErr := s.service(tdb).SetSystemAnalysis(ctx, analysis.ID, func(m *ent.SystemAnalysisMutation) { m.SetReferenceTime(time.Now()) })
+	f := s.newSystemAnalysisServiceFixture(ctx, tdb)
+	analysis := f.createAnalysis(ctx)
+	_, writeErr := f.service.SetSystemAnalysis(ctx, analysis.ID, func(m *ent.SystemAnalysisMutation) { m.SetReferenceTime(time.Now()) })
 	s.Require().NoError(writeErr)
 }
 
@@ -545,10 +555,10 @@ func (s *SystemAnalysisServiceSuite) TestClosedReviewGracePeriod() {
 	} {
 		s.Run(tc.name, func() {
 			ctx, tdb := s.SetupTestDatabase()
-			analysis := s.createAnalysis(ctx, tdb)
-			s.closeReview(ctx, tdb, analysis.ID, tc.secondsAgo)
-			svc := s.service(tdb)
-			_, writeErr := svc.SetSystemAnalysis(ctx, analysis.ID, func(m *ent.SystemAnalysisMutation) { m.SetReferenceTime(time.Now()) })
+			f := s.newSystemAnalysisServiceFixture(ctx, tdb)
+			analysis := f.createAnalysis(ctx)
+			f.closeReview(ctx, analysis.ID, tc.secondsAgo)
+			_, writeErr := f.service.SetSystemAnalysis(ctx, analysis.ID, func(m *ent.SystemAnalysisMutation) { m.SetReferenceTime(time.Now()) })
 			if tc.rejected {
 				s.Equal(errs.CodeConflict, errs.CodeOf(writeErr))
 			} else {
@@ -560,42 +570,42 @@ func (s *SystemAnalysisServiceSuite) TestClosedReviewGracePeriod() {
 
 func (s *SystemAnalysisServiceSuite) TestClosedReviewGuardsEveryAnalysisWrite() {
 	ctx, tdb := s.SetupTestDatabase()
-	svc := s.service(tdb)
-	analysis := s.createAnalysis(ctx, tdb)
-	graph := s.createGraphFixture(ctx, tdb)
-	relationship, relationshipErr := svc.SetSystemAnalysisRelationship(ctx, uuid.Nil, func(m *ent.SystemAnalysisRelationshipMutation) {
+	f := s.newSystemAnalysisServiceFixture(ctx, tdb)
+	analysis := f.createAnalysis(ctx)
+	graph := f.createGraphFixture(ctx)
+	relationship, relationshipErr := f.service.SetSystemAnalysisRelationship(ctx, uuid.Nil, func(m *ent.SystemAnalysisRelationshipMutation) {
 		m.SetAnalysisID(analysis.ID)
 		m.SetKnowledgeRelationshipID(graph.Relationship.ID)
 	})
 	s.Require().NoError(relationshipErr)
 	params := rez.SetSystemAnalysisEntryParams{AnalysisID: analysis.ID, Kind: sae.KindObservation, Title: "Timeline"}
-	entry, entryErr := svc.SetSystemAnalysisEntry(ctx, uuid.Nil, params)
+	entry, entryErr := f.service.SetSystemAnalysisEntry(ctx, uuid.Nil, params)
 	s.Require().NoError(entryErr)
-	subject, subjectErr := svc.SetSystemAnalysisEntrySubject(ctx, uuid.Nil, func(m *ent.SystemAnalysisEntrySubjectMutation) {
+	subject, subjectErr := f.service.SetSystemAnalysisEntrySubject(ctx, uuid.Nil, func(m *ent.SystemAnalysisEntrySubjectMutation) {
 		m.SetEntryID(entry.ID)
 		m.SetKnowledgeEntityID(graph.Source.ID)
 		m.SetRole("affected")
 	})
 	s.Require().NoError(subjectErr)
-	s.closeReview(ctx, tdb, analysis.ID, 120)
+	f.closeReview(ctx, analysis.ID, 120)
 	cases := []struct {
 		name  string
 		write func() error
 	}{
 		{"create by analysis", func() error {
-			_, writeErr := svc.SetSystemAnalysisEntity(ctx, uuid.Nil, func(m *ent.SystemAnalysisEntityMutation) {
+			_, writeErr := f.service.SetSystemAnalysisEntity(ctx, uuid.Nil, func(m *ent.SystemAnalysisEntityMutation) {
 				m.SetAnalysisID(analysis.ID)
 				m.SetKnowledgeEntityID(graph.Source.ID)
 			})
 			return writeErr
 		}},
 		{"update child", func() error {
-			_, writeErr := svc.SetSystemAnalysisRelationship(ctx, relationship.ID, func(*ent.SystemAnalysisRelationshipMutation) {})
+			_, writeErr := f.service.SetSystemAnalysisRelationship(ctx, relationship.ID, func(*ent.SystemAnalysisRelationshipMutation) {})
 			return writeErr
 		}},
-		{"delete child", func() error { return svc.DeleteSystemAnalysisEntry(ctx, entry.ID) }},
+		{"delete child", func() error { return f.service.DeleteSystemAnalysisEntry(ctx, entry.ID) }},
 		{"entry subject", func() error {
-			_, writeErr := svc.SetSystemAnalysisEntrySubject(ctx, subject.ID, func(m *ent.SystemAnalysisEntrySubjectMutation) { m.SetRole("affected") })
+			_, writeErr := f.service.SetSystemAnalysisEntrySubject(ctx, subject.ID, func(m *ent.SystemAnalysisEntrySubjectMutation) { m.SetRole("affected") })
 			return writeErr
 		}},
 	}

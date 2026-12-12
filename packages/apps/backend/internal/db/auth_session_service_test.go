@@ -20,11 +20,11 @@ import (
 )
 
 type AuthSessionServiceSuite struct {
-	test.Suite
+	dbTestSuite
 }
 
 func TestAuthSessionServiceSuite(t *testing.T) {
-	suite.Run(t, &AuthSessionServiceSuite{Suite: test.NewSuite()})
+	suite.Run(t, &AuthSessionServiceSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}})
 }
 
 func (s *AuthSessionServiceSuite) TestCreatingSessionPreservesExistingSessions() {

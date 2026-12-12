@@ -19,29 +19,39 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
-type DiscussionSuite struct{ test.Suite }
+type DiscussionSuite struct{ dbTestSuite }
 
 func TestDiscussionSuite(t *testing.T) {
 	suite.Run(t, &DiscussionSuite{
-		Suite: test.NewSuite(),
+		dbTestSuite: dbTestSuite{Suite: test.NewSuite()},
 	})
 }
 
-func (s *DiscussionSuite) createIncident(client *ent.Client, ctx context.Context) *ent.Incident {
-	createSeverity := client.IncidentSeverity.Create().
+// discussionServiceFixture holds the database the DiscussionSuite tests use.
+type discussionServiceFixture struct {
+	s   *DiscussionSuite
+	tdb rez.Database
+}
+
+func (s *DiscussionSuite) newDiscussionServiceFixture(ctx context.Context, tdb rez.Database) *discussionServiceFixture {
+	return &discussionServiceFixture{s: s, tdb: tdb}
+}
+
+func (f *discussionServiceFixture) createIncident(ctx context.Context) *ent.Incident {
+	createSeverity := f.tdb.Client(ctx).IncidentSeverity.Create().
 		SetName(uuid.NewString()).
 		SetRank(1).
 		SetDescription("critical")
 	severity, severityErr := createSeverity.Save(ctx)
-	s.Require().NoError(severityErr)
+	f.s.Require().NoError(severityErr)
 
-	createKind := client.IncidentType.Create().
+	createKind := f.tdb.Client(ctx).IncidentType.Create().
 		SetName(uuid.NewString())
 	kind, kindErr := createKind.Save(ctx)
-	s.Require().NoError(kindErr)
+	f.s.Require().NoError(kindErr)
 
-	createIncident := client.Incident.Create().
-		SetSystemAnalysis(client.SystemAnalysis.Create().SaveX(ctx)).
+	createIncident := f.tdb.Client(ctx).Incident.Create().
+		SetSystemAnalysis(f.tdb.Client(ctx).SystemAnalysis.Create().SaveX(ctx)).
 		SetNumber(1).
 		SetTitle("outage").
 		SetSeverity(severity).
@@ -49,13 +59,14 @@ func (s *DiscussionSuite) createIncident(client *ent.Client, ctx context.Context
 		SetResponseState(incidentpkg.ResponseStateResolved).
 		SetResolvedAt(time.Now())
 	incident, incidentErr := createIncident.Save(ctx)
-	s.Require().NoError(incidentErr)
+	f.s.Require().NoError(incidentErr)
 
 	return incident
 }
 
 func (s *DiscussionSuite) TestThreadRequiresExactlyOneOwnerAndReverseEdges() {
 	ctx, db := s.SetupTestDatabase()
+	f := s.newDiscussionServiceFixture(ctx, db)
 	client := db.Client(ctx)
 	user, userErr := client.User.Query().Only(ctx)
 	s.Require().NoError(userErr)
@@ -63,7 +74,7 @@ func (s *DiscussionSuite) TestThreadRequiresExactlyOneOwnerAndReverseEdges() {
 	analysis, analysisErr := client.SystemAnalysis.Create().Save(ctx)
 	s.Require().NoError(analysisErr)
 
-	incident := s.createIncident(client, ctx)
+	incident := f.createIncident(ctx)
 	retrospectives, retrospectiveServiceErr := NewRetrospectiveService(db, nil)
 	s.Require().NoError(retrospectiveServiceErr)
 
@@ -176,9 +187,9 @@ func (s *DiscussionSuite) TestCommentListIsThreadScopedAndPaginated() {
 }
 
 // createThreadTargets creates one thing of each kind a thread on the analysis can be about.
-func (s *DiscussionSuite) createThreadTargets(ctx context.Context, tdb rez.Database, analysis *ent.SystemAnalysis) map[rez.DiscussionThreadTargetKind]uuid.UUID {
-	client := tdb.Client(ctx)
-	graph := newTestGraph(s.Require(), tdb)
+func (f *discussionServiceFixture) createThreadTargets(ctx context.Context, analysis *ent.SystemAnalysis) map[rez.DiscussionThreadTargetKind]uuid.UUID {
+	client := f.tdb.Client(ctx)
+	graph := f.s.newKnowledgeGraphFixture(ctx, f.tdb)
 	service := graph.entity(kne.CategoryContainer, "service", "provider-a", "service:"+uuid.NewString())
 	alert := graph.entity(kne.CategorySignal, "alert", "provider-a", "alert:"+uuid.NewString())
 	observes := graph.relationship(knr.PredicateObserves, alert, service)
@@ -199,30 +210,30 @@ func (s *DiscussionSuite) createThreadTargets(ctx context.Context, tdb rez.Datab
 		SetReceivedAt(time.Date(2026, 6, 1, 10, 5, 0, 0, time.UTC)).
 		SetAttributes([]byte(`{}`))
 	event, eventErr := createEvent.Save(ctx)
-	s.Require().NoError(eventErr)
+	f.s.Require().NoError(eventErr)
 
 	createEntry := client.SystemAnalysisEntry.Create().
 		SetAnalysisID(analysis.ID).
 		SetKind(systemanalysisentry.KindObservation).
 		SetTitle("Checkout errors rose")
 	entry, entryErr := createEntry.Save(ctx)
-	s.Require().NoError(entryErr)
+	f.s.Require().NoError(entryErr)
 
 	createSession := client.AgentSession.Create().
 		SetAgentName("investigation").
 		SetInput([]byte(`{}`))
 	session, sessionErr := createSession.Save(ctx)
-	s.Require().NoError(sessionErr)
+	f.s.Require().NoError(sessionErr)
 	createInvestigation := client.Investigation.Create().
 		SetAgentSessionID(session.ID).
 		SetSystemAnalysisID(analysis.ID)
 	investigation, investigationErr := createInvestigation.Save(ctx)
-	s.Require().NoError(investigationErr)
+	f.s.Require().NoError(investigationErr)
 	createFinding := client.InvestigationFinding.Create().
 		SetInvestigationID(investigation.ID).
 		SetKey("answer")
 	finding, findingErr := createFinding.Save(ctx)
-	s.Require().NoError(findingErr)
+	f.s.Require().NoError(findingErr)
 
 	return map[rez.DiscussionThreadTargetKind]uuid.UUID{
 		rez.DiscussionThreadTargetFinding:               finding.ID,
@@ -244,12 +255,13 @@ var threadTargetColumns = map[rez.DiscussionThreadTargetKind]string{
 
 func (s *DiscussionSuite) TestThreadHasAtMostOneTarget() {
 	ctx, db := s.SetupTestDatabase()
+	f := s.newDiscussionServiceFixture(ctx, db)
 	client := db.Client(ctx)
 	user, userErr := client.User.Query().Only(ctx)
 	s.Require().NoError(userErr)
 	analysis, analysisErr := client.SystemAnalysis.Create().Save(ctx)
 	s.Require().NoError(analysisErr)
-	targets := s.createThreadTargets(ctx, db, analysis)
+	targets := f.createThreadTargets(ctx, analysis)
 
 	createTwoTargetThread := client.DiscussionThread.Create().
 		SetUser(user).
@@ -263,12 +275,13 @@ func (s *DiscussionSuite) TestThreadHasAtMostOneTarget() {
 
 func (s *DiscussionSuite) TestListThreadsByTarget() {
 	ctx, db := s.SetupTestDatabase()
+	f := s.newDiscussionServiceFixture(ctx, db)
 	client := db.Client(ctx)
 	user, userErr := client.User.Query().Only(ctx)
 	s.Require().NoError(userErr)
 	analysis, analysisErr := client.SystemAnalysis.Create().Save(ctx)
 	s.Require().NoError(analysisErr)
-	targets := s.createThreadTargets(ctx, db, analysis)
+	targets := f.createThreadTargets(ctx, analysis)
 
 	threads := make(map[rez.DiscussionThreadTargetKind]uuid.UUID, len(targets))
 	for kind, targetID := range targets {

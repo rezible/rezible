@@ -37,11 +37,21 @@ import (
 )
 
 type KnowledgeGraphIngestionServiceSuite struct {
-	test.Suite
+	dbTestSuite
 }
 
 func TestKnowledgeGraphIngestionServiceSuite(t *testing.T) {
-	suite.Run(t, &KnowledgeGraphIngestionServiceSuite{Suite: test.NewSuite()})
+	suite.Run(t, &KnowledgeGraphIngestionServiceSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}})
+}
+
+// knowledgeGraphIngestionServiceFixture holds the database the KnowledgeGraphIngestionServiceSuite tests use.
+type knowledgeGraphIngestionServiceFixture struct {
+	s   *KnowledgeGraphIngestionServiceSuite
+	tdb rez.Database
+}
+
+func (s *KnowledgeGraphIngestionServiceSuite) newKnowledgeGraphIngestionServiceFixture(ctx context.Context, tdb rez.Database) *knowledgeGraphIngestionServiceFixture {
+	return &knowledgeGraphIngestionServiceFixture{s: s, tdb: tdb}
 }
 
 // discardedObservationNotices drops the notifications of an ingestion service whose test has no situations.
@@ -57,18 +67,18 @@ func (discardedObservationNotices) NotifyStructureChanged(context.Context) error
 
 // mergingChangePoints is the change point service of an ingestion service whose test records no deployment
 // through it. An entity merge only reconciles deployments' rollbacks, which publishes nothing.
-func mergingChangePoints(tdb rez.Database) *ChangePointService {
+func (s *dbTestSuite) mergingChangePoints(tdb rez.Database) *ChangePointService {
 	return &ChangePointService{db: tdb}
 }
 
-func (s *KnowledgeGraphIngestionServiceSuite) makeService(tdb rez.Database) *KnowledgeGraphIngestionService {
-	service, serviceErr := NewKnowledgeGraphIngestionService(tdb, discardedObservationNotices{}, mergingChangePoints(tdb))
-	s.Require().NoError(serviceErr)
+func (f *knowledgeGraphIngestionServiceFixture) makeService() *KnowledgeGraphIngestionService {
+	service, serviceErr := NewKnowledgeGraphIngestionService(f.tdb, discardedObservationNotices{}, f.s.mergingChangePoints(f.tdb))
+	f.s.Require().NoError(serviceErr)
 	return service
 }
 
-func (s *KnowledgeGraphIngestionServiceSuite) createEvent(ctx context.Context, tdb rez.Database, resourceRef string, occurredAt time.Time) *ent.NormalizedEvent {
-	event, createErr := tdb.Client(ctx).NormalizedEvent.Create().
+func (f *knowledgeGraphIngestionServiceFixture) createEvent(ctx context.Context, resourceRef string, occurredAt time.Time) *ent.NormalizedEvent {
+	event, createErr := f.tdb.Client(ctx).NormalizedEvent.Create().
 		SetProvider("test").
 		SetProviderNamespace("knowledge-graph-tests").
 		SetProviderResourceRef(resourceRef).
@@ -80,7 +90,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) createEvent(ctx context.Context, t
 		SetReceivedAt(occurredAt).
 		SetAttributes([]byte(`{}`)).
 		Save(ctx)
-	s.Require().NoError(createErr)
+	f.s.Require().NoError(createErr)
 	return event
 }
 
@@ -94,8 +104,9 @@ func (s *KnowledgeGraphIngestionServiceSuite) testProviderRef(resourceRef string
 
 func (s *KnowledgeGraphIngestionServiceSuite) TestKnowledgeSubjectAliasCannotMapOneResourceToDifferentSubjects() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
 	client := tdb.Client(ctx)
-	service := s.makeService(tdb)
+	service := f.makeService()
 
 	createFirst := client.KnowledgeEntity.Create().
 		SetCategory(kne.CategoryActor).
@@ -136,7 +147,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestKnowledgeSubjectAliasCannotMap
 		SubjectState: schematypes.KnowledgeGraphSubjectState{DisplayName: "Second"},
 		Subject:      rez.KnowledgeSubjectRef{Entity: &entityRef},
 	}
-	event := s.createEvent(ctx, tdb, "event:shared-resource", evidence.EffectiveAt)
+	event := f.createEvent(ctx, "event:shared-resource", evidence.EffectiveAt)
 	s.Require().Error(secondAliasErr)
 	ingestErr := service.IngestEvidence(ctx, event, evidence)
 	s.Require().NoError(ingestErr)
@@ -152,7 +163,8 @@ func (a testEntityLinkingAttributes) Values() map[string]string {
 
 func (s *KnowledgeGraphIngestionServiceSuite) TestEntityAliasesMatchLinkingAttributes() {
 	ctx, tdb := s.SetupTestDatabase()
-	svc := s.makeService(tdb)
+	f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
+	svc := f.makeService()
 	now := time.Now().UTC()
 
 	firstRef := rez.KnowledgeEntityRef{
@@ -185,8 +197,8 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestEntityAliasesMatchLinkingAttri
 	}
 	secondEvidence := firstEvidence
 	secondEvidence.Subject.Entity = &secondRef
-	s.Require().NoError(svc.IngestEvidence(ctx, s.createEvent(ctx, tdb, "event:first", now), firstEvidence))
-	s.Require().NoError(svc.IngestEvidence(ctx, s.createEvent(ctx, tdb, "event:second", now.Add(time.Minute)), secondEvidence))
+	s.Require().NoError(svc.IngestEvidence(ctx, f.createEvent(ctx, "event:first", now), firstEvidence))
+	s.Require().NoError(svc.IngestEvidence(ctx, f.createEvent(ctx, "event:second", now.Add(time.Minute)), secondEvidence))
 
 	client := tdb.Client(ctx)
 	s.Equal(1, client.KnowledgeEntity.Query().Where(kne.CategoryEQ(kne.CategoryActor), kne.KindEQ("user")).CountX(ctx))
@@ -201,7 +213,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestEntityAliasesMatchLinkingAttri
 func (s *KnowledgeGraphIngestionServiceSuite) TestProjectionResolvingAMergedEntityWritesTheSurvivor() {
 	ctx, tdb := s.SetupTestDatabase()
 	client := tdb.Client(ctx)
-	graph := newTestGraph(s.Require(), tdb)
+	graph := s.newKnowledgeGraphFixture(ctx, tdb)
 	at := time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
 	checkout := graph.entity(kne.CategoryContainer, "service", "provider-a", "service:checkout")
 	graph.record(ctx, at, graph.observeEntity(checkout, "checkout"))
@@ -245,11 +257,12 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestMergeBeforeTheEntityLockPropos
 	for _, tc := range cases {
 		s.Run(tc.name, func() {
 			ctx, tdb := s.SetupTestDatabase(test.WithFreshDatabase())
+			f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
 			client := tdb.Client(ctx)
-			s.mustObserve(ctx, tdb, s.proposalServiceRef("provider-a", "service-1", "checkout"))
-			s.mustObserve(ctx, tdb, s.proposalServiceRef("provider-b", "service:payments", "payments"))
-			mergedID := s.entityNamed(ctx, tdb, projections.LinkingAttributeServiceName, "checkout")
-			survivorID := s.entityNamed(ctx, tdb, projections.LinkingAttributeServiceName, "payments")
+			f.mustObserve(ctx, s.proposalServiceRef("provider-a", "service-1", "checkout"))
+			f.mustObserve(ctx, s.proposalServiceRef("provider-b", "service:payments", "payments"))
+			mergedID := f.entityNamed(ctx, projections.LinkingAttributeServiceName, "checkout")
+			survivorID := f.entityNamed(ctx, projections.LinkingAttributeServiceName, "payments")
 
 			type nestedQuery struct{}
 			merged := false
@@ -265,9 +278,9 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestMergeBeforeTheEntityLockPropos
 				})
 			}))
 
-			s.mustObserve(ctx, tdb, tc.ref)
+			f.mustObserve(ctx, tc.ref)
 			s.True(merged)
-			s.Empty(s.proposals(ctx, tdb), "the projection's own name is not another entity's")
+			s.Empty(f.proposals(ctx), "the projection's own name is not another entity's")
 			alias := client.KnowledgeSubjectAlias.Query().Where(ksa.ProviderResourceRef(tc.ref.ProviderResourceRef.ResourceRef)).OnlyX(ctx)
 			s.Equal(&survivorID, alias.EntityID)
 		})
@@ -276,7 +289,8 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestMergeBeforeTheEntityLockPropos
 
 func (s *KnowledgeGraphIngestionServiceSuite) TestEntityLinkingAttributeConflictRollsBackEvidence() {
 	ctx, tdb := s.SetupTestDatabase()
-	svc := s.makeService(tdb)
+	f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
+	svc := f.makeService()
 	now := time.Now().UTC()
 	makeRef := func(resourceRef string, values map[string]string) rez.KnowledgeEntityRef {
 		return rez.KnowledgeEntityRef{
@@ -298,14 +312,14 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestEntityLinkingAttributeConflict
 	}
 	firstRef := makeRef("first", map[string]string{"user.email": "first@example.com"})
 	secondRef := makeRef("second", map[string]string{"user.employee_id": "second"})
-	s.Require().NoError(svc.IngestEvidence(ctx, s.createEvent(ctx, tdb, "event:first", now), makeEvidence(&firstRef)))
-	s.Require().NoError(svc.IngestEvidence(ctx, s.createEvent(ctx, tdb, "event:second", now), makeEvidence(&secondRef)))
+	s.Require().NoError(svc.IngestEvidence(ctx, f.createEvent(ctx, "event:first", now), makeEvidence(&firstRef)))
+	s.Require().NoError(svc.IngestEvidence(ctx, f.createEvent(ctx, "event:second", now), makeEvidence(&secondRef)))
 
 	conflictRef := makeRef("third", map[string]string{
 		"user.email":       "first@example.com",
 		"user.employee_id": "second",
 	})
-	conflictEvent := s.createEvent(ctx, tdb, "event:third", now.Add(time.Minute))
+	conflictEvent := f.createEvent(ctx, "event:third", now.Add(time.Minute))
 	conflictErr := svc.IngestEvidence(ctx, conflictEvent, makeEvidence(&conflictRef))
 	s.Require().ErrorIs(conflictErr, errs.ErrConflict)
 	s.Equal(2, tdb.Client(ctx).KnowledgeEntity.Query().CountX(ctx))
@@ -316,7 +330,8 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestEntityLinkingAttributeConflict
 
 func (s *KnowledgeGraphIngestionServiceSuite) TestRelationshipAliasesConvergeThroughLinkedEndpointEntities() {
 	ctx, tdb := s.SetupTestDatabase()
-	service := s.makeService(tdb)
+	f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
+	service := f.makeService()
 	now := time.Now().UTC()
 	targetRef := rez.KnowledgeEntityRef{
 		Category:            kne.CategoryContainer,
@@ -354,7 +369,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestRelationshipAliasesConvergeThr
 			Subject:     rez.KnowledgeSubjectRef{Relationship: ref},
 		}
 	}
-	s.Require().NoError(service.IngestEvidence(ctx, s.createEvent(ctx, tdb, "event:relationship:one", now),
+	s.Require().NoError(service.IngestEvidence(ctx, f.createEvent(ctx, "event:relationship:one", now),
 		entityEvidence(&firstSourceRef, "Alice"),
 		entityEvidence(&targetRef, "API"),
 		relationshipEvidence(&firstRelationshipRef),
@@ -369,7 +384,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestRelationshipAliasesConvergeThr
 	secondRelationshipRef := firstRelationshipRef
 	secondRelationshipRef.ProviderResourceRef = s.testProviderRef("relationship:two")
 	secondRelationshipRef.Source = secondSourceRef
-	s.Require().NoError(service.IngestEvidence(ctx, s.createEvent(ctx, tdb, "event:relationship:two", now.Add(time.Minute)),
+	s.Require().NoError(service.IngestEvidence(ctx, f.createEvent(ctx, "event:relationship:two", now.Add(time.Minute)),
 		entityEvidence(&secondSourceRef, "Alice"),
 		relationshipEvidence(&secondRelationshipRef),
 	))
@@ -382,8 +397,9 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestRelationshipAliasesConvergeThr
 
 func (s *KnowledgeGraphIngestionServiceSuite) TestRelationshipIngestionRollsBackWhenEndpointHasNoEvidence() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
 	client := tdb.Client(ctx)
-	service := s.makeService(tdb)
+	service := f.makeService()
 	now := time.Now().UTC()
 
 	sourceRef := rez.KnowledgeEntityRef{
@@ -417,7 +433,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestRelationshipIngestionRollsBack
 		EffectiveAt: now,
 		Subject:     rez.KnowledgeSubjectRef{Relationship: &relationshipRef},
 	}
-	event := s.createEvent(ctx, tdb, relationshipRef.ProviderResourceRef.ResourceRef, now)
+	event := f.createEvent(ctx, relationshipRef.ProviderResourceRef.ResourceRef, now)
 
 	ingestErr := service.IngestEvidence(ctx, event, relationshipEvidence, sourceEvidence)
 	s.Require().Error(ingestErr)
@@ -430,8 +446,9 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestRelationshipIngestionRollsBack
 
 func (s *KnowledgeGraphIngestionServiceSuite) TestRelationshipIngestionEvidenceBacksEndpointsRegardlessOfInputOrder() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
 	client := tdb.Client(ctx)
-	service := s.makeService(tdb)
+	service := f.makeService()
 	now := time.Now().UTC()
 
 	sourceRef := rez.KnowledgeEntityRef{
@@ -473,7 +490,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestRelationshipIngestionEvidenceB
 		EffectiveAt: now,
 		Subject:     rez.KnowledgeSubjectRef{Relationship: &relationshipRef},
 	}
-	event := s.createEvent(ctx, tdb, relationshipRef.ProviderResourceRef.ResourceRef, now)
+	event := f.createEvent(ctx, relationshipRef.ProviderResourceRef.ResourceRef, now)
 
 	ingestErr := service.IngestEvidence(ctx, event, relationshipEvidence, targetEvidence, sourceEvidence)
 	s.Require().NoError(ingestErr)
@@ -483,7 +500,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestRelationshipIngestionEvidenceB
 	s.Equal(3, client.KnowledgeEvidence.Query().CountX(ctx))
 }
 
-func (s *KnowledgeGraphIngestionServiceSuite) ingestEntityState(ctx context.Context, tdb rez.Database, ref *rez.KnowledgeEntityRef, effectiveAt time.Time, state schematypes.KnowledgeGraphSubjectState) *ent.KnowledgeEntity {
+func (f *knowledgeGraphIngestionServiceFixture) ingestEntityState(ctx context.Context, ref *rez.KnowledgeEntityRef, effectiveAt time.Time, state schematypes.KnowledgeGraphSubjectState) *ent.KnowledgeEntity {
 	evidence := rez.KnowledgeEvidenceRef{
 		Authority:    schematypes.KnowledgeAuthorityDeclared,
 		Kind:         ke.KindObserved,
@@ -492,13 +509,13 @@ func (s *KnowledgeGraphIngestionServiceSuite) ingestEntityState(ctx context.Cont
 		SubjectState: state,
 		Subject:      rez.KnowledgeSubjectRef{Entity: ref},
 	}
-	event := s.createEvent(ctx, tdb, "event:"+uuid.NewString(), effectiveAt)
-	s.Require().NoError(s.makeService(tdb).IngestEvidence(ctx, event, evidence))
+	event := f.createEvent(ctx, "event:"+uuid.NewString(), effectiveAt)
+	f.s.Require().NoError(f.makeService().IngestEvidence(ctx, event, evidence))
 
-	entityQuery := tdb.Client(ctx).KnowledgeEntity.Query().
+	entityQuery := f.tdb.Client(ctx).KnowledgeEntity.Query().
 		Where(kne.HasAliasesWith(ksa.ProviderResourceRef(ref.ProviderResourceRef.ResourceRef)))
 	entity, queryErr := entityQuery.Only(ctx)
-	s.Require().NoError(queryErr)
+	f.s.Require().NoError(queryErr)
 	return entity
 }
 
@@ -512,16 +529,17 @@ func (s *KnowledgeGraphIngestionServiceSuite) serviceEntityRef() *rez.KnowledgeE
 
 func (s *KnowledgeGraphIngestionServiceSuite) TestEntityStateStoresNewestObservedEvidence() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
 	ref := s.serviceEntityRef()
 	older := time.Now().UTC().Truncate(time.Microsecond)
 	newer := older.Add(time.Minute)
 
-	s.ingestEntityState(ctx, tdb, ref, older, schematypes.KnowledgeGraphSubjectState{
+	f.ingestEntityState(ctx, ref, older, schematypes.KnowledgeGraphSubjectState{
 		DisplayName: "checkout",
 		Description: "Takes payments",
 		Properties:  map[string]any{"tier": "2"},
 	})
-	entity := s.ingestEntityState(ctx, tdb, ref, newer, schematypes.KnowledgeGraphSubjectState{
+	entity := f.ingestEntityState(ctx, ref, newer, schematypes.KnowledgeGraphSubjectState{
 		DisplayName: "Checkout",
 		Properties:  map[string]any{"tier": "1"},
 	})
@@ -535,15 +553,16 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestEntityStateStoresNewestObserve
 
 func (s *KnowledgeGraphIngestionServiceSuite) TestEntityStateKeepsNewerFieldsAgainstOlderEvidence() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
 	ref := s.serviceEntityRef()
 	newer := time.Now().UTC().Truncate(time.Microsecond)
 	older := newer.Add(-time.Minute)
 
-	s.ingestEntityState(ctx, tdb, ref, newer, schematypes.KnowledgeGraphSubjectState{
+	f.ingestEntityState(ctx, ref, newer, schematypes.KnowledgeGraphSubjectState{
 		DisplayName: "Checkout",
 		Properties:  map[string]any{"tier": "1"},
 	})
-	entity := s.ingestEntityState(ctx, tdb, ref, older, schematypes.KnowledgeGraphSubjectState{
+	entity := f.ingestEntityState(ctx, ref, older, schematypes.KnowledgeGraphSubjectState{
 		DisplayName: "checkout-legacy",
 		Description: "Old description",
 		Properties:  map[string]any{"tier": "3"},
@@ -558,12 +577,13 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestEntityStateKeepsNewerFieldsAga
 
 func (s *KnowledgeGraphIngestionServiceSuite) TestEntityStateEmptyEvidenceDoesNotBlockOlderEvidence() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
 	ref := s.serviceEntityRef()
 	older := time.Now().UTC().Truncate(time.Microsecond)
 	newer := older.Add(time.Minute)
 
-	s.ingestEntityState(ctx, tdb, ref, newer, schematypes.KnowledgeGraphSubjectState{})
-	entity := s.ingestEntityState(ctx, tdb, ref, older, schematypes.KnowledgeGraphSubjectState{
+	f.ingestEntityState(ctx, ref, newer, schematypes.KnowledgeGraphSubjectState{})
+	entity := f.ingestEntityState(ctx, ref, older, schematypes.KnowledgeGraphSubjectState{
 		DisplayName: "Checkout",
 	})
 
@@ -574,19 +594,21 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestEntityStateEmptyEvidenceDoesNo
 
 func (s *KnowledgeGraphIngestionServiceSuite) TestUnchangedObservationLeavesTheEntityRow() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
 	ref := s.serviceEntityRef()
 	observedAt := time.Now().UTC().Truncate(time.Microsecond)
 	state := schematypes.KnowledgeGraphSubjectState{DisplayName: "checkout", Properties: map[string]any{"tier": "1"}}
 
-	first := s.ingestEntityState(ctx, tdb, ref, observedAt, state)
-	again := s.ingestEntityState(ctx, tdb, ref, observedAt, state)
+	first := f.ingestEntityState(ctx, ref, observedAt, state)
+	again := f.ingestEntityState(ctx, ref, observedAt, state)
 
 	s.True(first.UpdatedAt.Equal(again.UpdatedAt), "a second event stating the same state at the same time changes nothing")
 }
 
 func (s *KnowledgeGraphIngestionServiceSuite) TestIngestRejectsInvalidRelationship() {
 	ctx, tdb := s.SetupTestDatabase()
-	service := s.makeService(tdb)
+	f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
+	service := f.makeService()
 	now := time.Now().UTC()
 	entity := func(name string, category kne.Category, kind string) rez.KnowledgeEntityRef {
 		return rez.KnowledgeEntityRef{Category: category, Kind: kind, ProviderResourceRef: s.testProviderRef("invalid:" + name)}
@@ -625,7 +647,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestIngestRejectsInvalidRelationsh
 			if tc.target != tc.source {
 				evidence = append(evidence, observe(rez.KnowledgeSubjectRef{Entity: &tc.target}))
 			}
-			ingestErr := service.IngestEvidence(ctx, s.createEvent(ctx, tdb, "event:"+tc.name, now), evidence...)
+			ingestErr := service.IngestEvidence(ctx, f.createEvent(ctx, "event:"+tc.name, now), evidence...)
 			s.ErrorIs(ingestErr, errs.ErrInvalidInput)
 			var invalid *invalidRelationshipRefError
 			s.True(errors.As(ingestErr, &invalid))
@@ -636,14 +658,15 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestIngestRejectsInvalidRelationsh
 
 func (s *KnowledgeGraphIngestionServiceSuite) TestEvidenceAuthority() {
 	ctx, tdb := s.SetupTestDatabase()
-	service := s.makeService(tdb)
+	f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
+	service := f.makeService()
 	at := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	ref := s.serviceEntityRef()
 	ingest := func(authority schematypes.KnowledgeAuthority) error {
 		at = at.Add(time.Hour)
 		evidence := rez.KnowledgeEvidenceRef{Authority: authority, Kind: ke.KindObserved, Assertion: "observed", EffectiveAt: at,
 			Subject: rez.KnowledgeSubjectRef{Entity: ref}}
-		return service.IngestEvidence(ctx, s.createEvent(ctx, tdb, "event:"+uuid.NewString(), at), evidence)
+		return service.IngestEvidence(ctx, f.createEvent(ctx, "event:"+uuid.NewString(), at), evidence)
 	}
 	authority := func() schematypes.KnowledgeAuthority {
 		return tdb.Client(ctx).KnowledgeSubjectAlias.Query().OnlyX(ctx).Authority
@@ -665,7 +688,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestEvidenceAuthority() {
 	at = at.Add(time.Hour)
 	observedEvidence := rez.KnowledgeEvidenceRef{Authority: schematypes.KnowledgeAuthorityObserved, Kind: ke.KindObserved,
 		Assertion: "observed", EffectiveAt: at, Subject: rez.KnowledgeSubjectRef{Entity: observedOnly}}
-	s.Require().NoError(service.IngestEvidence(ctx, s.createEvent(ctx, tdb, "event:"+uuid.NewString(), at), observedEvidence))
+	s.Require().NoError(service.IngestEvidence(ctx, f.createEvent(ctx, "event:"+uuid.NewString(), at), observedEvidence))
 	byAuthority := tdb.Client(ctx).KnowledgeSubjectAlias.Query().
 		Order(ksa.ByAuthority(sql.OrderDesc())).
 		AllX(ctx)
@@ -684,6 +707,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestEvidenceAuthority() {
 	} {
 		s.Run(string(order[0])+" first", func() {
 			ctx, tdb := s.SetupTestDatabase()
+			f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
 			at := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 			ref := &rez.KnowledgeEntityRef{Category: kne.CategoryContainer, Kind: "service",
 				ProviderResourceRef: s.testProviderRef("service:twice-" + string(order[0]))}
@@ -692,8 +716,8 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestEvidenceAuthority() {
 				refs = append(refs, rez.KnowledgeEvidenceRef{Authority: authority, Kind: ke.KindObserved, Assertion: "observed",
 					EffectiveAt: at, Subject: rez.KnowledgeSubjectRef{Entity: ref}})
 			}
-			event := s.createEvent(ctx, tdb, "event:"+uuid.NewString(), at)
-			s.Require().NoError(s.makeService(tdb).IngestEvidence(ctx, event, refs...))
+			event := f.createEvent(ctx, "event:"+uuid.NewString(), at)
+			s.Require().NoError(f.makeService().IngestEvidence(ctx, event, refs...))
 			queryAlias := tdb.Client(ctx).KnowledgeSubjectAlias.Query().
 				Where(ksa.ProviderResourceRef(ref.ProviderResourceRef.ResourceRef))
 			s.Equal(schematypes.KnowledgeAuthorityDeclared, queryAlias.OnlyX(ctx).Authority)
@@ -702,11 +726,11 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestEvidenceAuthority() {
 }
 
 // observeService ingests one observation of the checkout service through a source's alias, linked by name.
-func (s *KnowledgeGraphIngestionServiceSuite) observeService(ctx context.Context, tdb rez.Database, source string, evidence rez.KnowledgeEvidenceRef) *ent.KnowledgeEntity {
+func (f *knowledgeGraphIngestionServiceFixture) observeService(ctx context.Context, source string, evidence rez.KnowledgeEvidenceRef) *ent.KnowledgeEntity {
 	ref := &rez.KnowledgeEntityRef{
 		Category:            kne.CategoryContainer,
 		Kind:                "service",
-		ProviderResourceRef: s.testProviderRef(source + ":checkout"),
+		ProviderResourceRef: f.s.testProviderRef(source + ":checkout"),
 		LinkingAttributes:   testEntityLinkingAttributes{"service.name": "checkout"},
 	}
 	evidence.Assertion = "service_observed"
@@ -714,37 +738,38 @@ func (s *KnowledgeGraphIngestionServiceSuite) observeService(ctx context.Context
 	if evidence.Kind == "" {
 		evidence.Kind = ke.KindObserved
 	}
-	event := s.createEvent(ctx, tdb, "event:"+uuid.NewString(), evidence.EffectiveAt)
-	s.Require().NoError(s.makeService(tdb).IngestEvidence(ctx, event, evidence))
-	entityQuery := tdb.Client(ctx).KnowledgeEntity.Query().
+	event := f.createEvent(ctx, "event:"+uuid.NewString(), evidence.EffectiveAt)
+	f.s.Require().NoError(f.makeService().IngestEvidence(ctx, event, evidence))
+	entityQuery := f.tdb.Client(ctx).KnowledgeEntity.Query().
 		Where(kne.HasAliasesWith(ksa.ProviderResourceRef(ref.ProviderResourceRef.ResourceRef)))
 	entity, queryErr := entityQuery.Only(ctx)
-	s.Require().NoError(queryErr)
+	f.s.Require().NoError(queryErr)
 	return entity
 }
 
 func (s *KnowledgeGraphIngestionServiceSuite) TestSubjectStateMerge() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
 	day := func(d int) time.Time { return time.Date(2026, 10, d, 0, 0, 0, 0, time.UTC) }
 
-	s.observeService(ctx, tdb, "grafana", rez.KnowledgeEvidenceRef{
+	f.observeService(ctx, "grafana", rez.KnowledgeEvidenceRef{
 		Authority:    schematypes.KnowledgeAuthorityObserved,
 		EffectiveAt:  day(6),
 		ValidFor:     3 * time.Hour,
 		SubjectState: schematypes.KnowledgeGraphSubjectState{DisplayName: "checkout"},
 	})
-	s.observeService(ctx, tdb, "catalogue", rez.KnowledgeEvidenceRef{
+	f.observeService(ctx, "catalogue", rez.KnowledgeEvidenceRef{
 		Authority:    schematypes.KnowledgeAuthorityDeclared,
 		EffectiveAt:  day(1),
 		StateMode:    ke.StateModeReplace,
 		SubjectState: schematypes.KnowledgeGraphSubjectState{Properties: map[string]any{"tier": "core", "lifecycle": "production", "owner": "commerce"}},
 	})
-	s.observeService(ctx, tdb, "alerts", rez.KnowledgeEvidenceRef{
+	f.observeService(ctx, "alerts", rez.KnowledgeEvidenceRef{
 		Authority:    schematypes.KnowledgeAuthorityObserved,
 		EffectiveAt:  day(3),
 		SubjectState: schematypes.KnowledgeGraphSubjectState{Properties: map[string]any{"tier": "critical", "runbook": "https://runbooks.test/checkout"}},
 	})
-	entity := s.observeService(ctx, tdb, "catalogue", rez.KnowledgeEvidenceRef{
+	entity := f.observeService(ctx, "catalogue", rez.KnowledgeEvidenceRef{
 		Authority:    schematypes.KnowledgeAuthorityDeclared,
 		EffectiveAt:  day(6),
 		StateMode:    ke.StateModeReplace,
@@ -760,7 +785,8 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestSubjectStateMerge() {
 
 func (s *KnowledgeGraphIngestionServiceSuite) TestWithdrawal() {
 	ctx, tdb := s.SetupTestDatabase()
-	service := s.makeService(tdb)
+	f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
+	service := f.makeService()
 	query, queryServiceErr := NewKnowledgeGraphQueryService(tdb)
 	s.Require().NoError(queryServiceErr)
 	at := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
@@ -772,7 +798,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestWithdrawal() {
 			SubjectState: schematypes.KnowledgeGraphSubjectState{DisplayName: "Search"}}
 	}
 	ingest := func(at time.Time, refs ...rez.KnowledgeEvidenceRef) {
-		s.Require().NoError(service.IngestEvidence(ctx, s.createEvent(ctx, tdb, "event:"+uuid.NewString(), at), refs...))
+		s.Require().NoError(service.IngestEvidence(ctx, f.createEvent(ctx, "event:"+uuid.NewString(), at), refs...))
 	}
 	ingest(at,
 		evidence(ke.KindObserved, at, rez.KnowledgeSubjectRef{Entity: &team}),
@@ -803,9 +829,10 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestWithdrawal() {
 
 func (s *KnowledgeGraphIngestionServiceSuite) TestExpiry() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
 	synced := time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)
 
-	entity := s.observeService(ctx, tdb, "grafana", rez.KnowledgeEvidenceRef{
+	entity := f.observeService(ctx, "grafana", rez.KnowledgeEvidenceRef{
 		Authority:    schematypes.KnowledgeAuthorityObserved,
 		EffectiveAt:  synced,
 		ValidFor:     3 * time.Hour,
@@ -814,25 +841,25 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestExpiry() {
 	s.False(knowledgegraph.IsStale(entity.ExpiresAt, synced.Add(3*time.Hour)))
 	s.True(knowledgegraph.IsStale(entity.ExpiresAt, synced.Add(3*time.Hour+time.Minute)))
 
-	entity = s.observeService(ctx, tdb, "alerts", rez.KnowledgeEvidenceRef{Authority: schematypes.KnowledgeAuthorityObserved, EffectiveAt: synced})
+	entity = f.observeService(ctx, "alerts", rez.KnowledgeEvidenceRef{Authority: schematypes.KnowledgeAuthorityObserved, EffectiveAt: synced})
 	s.False(knowledgegraph.IsStale(entity.ExpiresAt, synced.Add(24*time.Hour)), "the alert-observed alias never expires")
 }
 
 // parentFixture ingests logical entities and contains claims between them, each in its own event, in order.
 type parentFixture struct {
 	s       *KnowledgeGraphIngestionServiceSuite
-	ctx     context.Context
 	tdb     rez.Database
 	at      time.Time
 	ids     map[string]uuid.UUID
 	queries *KnowledgeGraphQueryService
+	// ingestion creates the fixture's events and ingests them.
+	ingestion *knowledgeGraphIngestionServiceFixture
 }
 
-func (s *KnowledgeGraphIngestionServiceSuite) newParentFixture() *parentFixture {
-	ctx, tdb := s.SetupTestDatabase()
+func (s *KnowledgeGraphIngestionServiceSuite) newParentFixture(ctx context.Context, tdb rez.Database) *parentFixture {
 	queries, queriesErr := NewKnowledgeGraphQueryService(tdb)
 	s.Require().NoError(queriesErr)
-	return &parentFixture{s: s, ctx: ctx, tdb: tdb, at: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), ids: make(map[string]uuid.UUID), queries: queries}
+	return &parentFixture{s: s, tdb: tdb, at: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), ids: make(map[string]uuid.UUID), queries: queries, ingestion: s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)}
 }
 
 func (f *parentFixture) entityRef(name string) rez.KnowledgeEntityRef {
@@ -845,7 +872,7 @@ func (f *parentFixture) entityRef(name string) rez.KnowledgeEntityRef {
 
 // prepare creates the next event and stamps the refs with its time, for ingestion. A ref that already has an
 // effective time keeps it.
-func (f *parentFixture) prepare(refs ...rez.KnowledgeEvidenceRef) *ent.NormalizedEvent {
+func (f *parentFixture) prepare(ctx context.Context, refs ...rez.KnowledgeEvidenceRef) *ent.NormalizedEvent {
 	f.at = f.at.Add(time.Hour)
 	for i := range refs {
 		refs[i].Assertion = "observed"
@@ -853,21 +880,21 @@ func (f *parentFixture) prepare(refs ...rez.KnowledgeEvidenceRef) *ent.Normalize
 			refs[i].EffectiveAt = f.at
 		}
 	}
-	return f.s.createEvent(f.ctx, f.tdb, "event:"+uuid.NewString(), f.at)
+	return f.ingestion.createEvent(ctx, "event:"+uuid.NewString(), f.at)
 }
 
-func (f *parentFixture) ingest(refs ...rez.KnowledgeEvidenceRef) {
-	event := f.prepare(refs...)
-	f.s.Require().NoError(f.s.makeService(f.tdb).IngestEvidence(f.ctx, event, refs...))
-	assertPlacement(f.ctx, f.s.T(), f.tdb)
+func (f *parentFixture) ingest(ctx context.Context, refs ...rez.KnowledgeEvidenceRef) {
+	event := f.prepare(ctx, refs...)
+	f.s.Require().NoError(f.ingestion.makeService().IngestEvidence(ctx, event, refs...))
+	f.ingestion.assertPlacement(ctx)
 }
 
-func (f *parentFixture) entity(kind ke.Kind, name string) {
+func (f *parentFixture) entity(ctx context.Context, kind ke.Kind, name string) {
 	ref := f.entityRef(name)
-	f.ingest(rez.KnowledgeEvidenceRef{Authority: schematypes.KnowledgeAuthorityDeclared, Kind: kind, Subject: rez.KnowledgeSubjectRef{Entity: &ref}})
-	entityQuery := f.tdb.Client(f.ctx).KnowledgeEntity.Query().
+	f.ingest(ctx, rez.KnowledgeEvidenceRef{Authority: schematypes.KnowledgeAuthorityDeclared, Kind: kind, Subject: rez.KnowledgeSubjectRef{Entity: &ref}})
+	entityQuery := f.tdb.Client(ctx).KnowledgeEntity.Query().
 		Where(kne.HasAliasesWith(ksa.ProviderResourceRef(ref.ProviderResourceRef.ResourceRef)))
-	f.ids[name] = entityQuery.OnlyIDX(f.ctx)
+	f.ids[name] = entityQuery.OnlyIDX(ctx)
 }
 
 func (f *parentFixture) containsRef(kind ke.Kind, parent, child string) rez.KnowledgeEvidenceRef {
@@ -880,16 +907,16 @@ func (f *parentFixture) containsRef(kind ke.Kind, parent, child string) rez.Know
 	return rez.KnowledgeEvidenceRef{Authority: schematypes.KnowledgeAuthorityDeclared, Kind: kind, Subject: rez.KnowledgeSubjectRef{Relationship: &ref}}
 }
 
-func (f *parentFixture) contains(kind ke.Kind, parent, child string) {
-	f.ingest(f.containsRef(kind, parent, child))
+func (f *parentFixture) contains(ctx context.Context, kind ke.Kind, parent, child string) {
+	f.ingest(ctx, f.containsRef(kind, parent, child))
 }
 
-func (f *parentFixture) isFallback(name string) bool {
-	return f.tdb.Client(f.ctx).KnowledgeEntity.GetX(f.ctx, f.ids[name]).ParentIsFallback
+func (f *parentFixture) isFallback(ctx context.Context, name string) bool {
+	return f.tdb.Client(ctx).KnowledgeEntity.GetX(ctx, f.ids[name]).ParentIsFallback
 }
 
-func (f *parentFixture) parentOf(name string) string {
-	claim := f.parentClaim(name)
+func (f *parentFixture) parentOf(ctx context.Context, name string) string {
+	claim := f.parentClaim(ctx, name)
 	for candidate, id := range f.ids {
 		if claim != nil && id == claim.SourceEntityID {
 			return candidate
@@ -899,10 +926,10 @@ func (f *parentFixture) parentOf(name string) string {
 }
 
 // parentClaim returns the claim flagged as the entity's parent, nil when there is none.
-func (f *parentFixture) parentClaim(name string) *ent.KnowledgeRelationship {
-	queryFlagged := f.tdb.Client(f.ctx).KnowledgeRelationship.Query().
+func (f *parentFixture) parentClaim(ctx context.Context, name string) *ent.KnowledgeRelationship {
+	queryFlagged := f.tdb.Client(ctx).KnowledgeRelationship.Query().
 		Where(knr.TargetEntityID(f.ids[name]), knr.IsParent(true))
-	flagged := queryFlagged.AllX(f.ctx)
+	flagged := queryFlagged.AllX(ctx)
 	f.s.Require().LessOrEqual(len(flagged), 1)
 	if len(flagged) == 0 {
 		return nil
@@ -914,9 +941,10 @@ func (f *parentFixture) parentClaim(name string) *ent.KnowledgeRelationship {
 // knowledgegraph.RankParentClaims and the committed parent graph for the cycle check, and asserts that the flagged
 // claim is that choice and is current, and that parent_is_fallback is set exactly when a better-ranked claim was
 // skipped for closing a cycle. Rows a merge left as redirects are frozen, and queries leave them out.
-func assertPlacement(ctx context.Context, t *testing.T, database rez.Database) {
+func (f *knowledgeGraphIngestionServiceFixture) assertPlacement(ctx context.Context) {
+	t := f.s.T()
 	t.Helper()
-	client := database.Client(ctx)
+	client := f.tdb.Client(ctx)
 	entities := client.KnowledgeEntity.Query().AllX(ctx)
 	queryContains := client.KnowledgeRelationship.Query().
 		Where(knr.PredicateEQ(knr.PredicateContains)).
@@ -971,130 +999,137 @@ func assertPlacement(ctx context.Context, t *testing.T, database rez.Database) {
 
 func (s *KnowledgeGraphIngestionServiceSuite) TestParentChoice() {
 	s.Run("the first claim wins and the others are other claims", func() {
-		f := s.newParentFixture()
-		f.entity(ke.KindObserved, "commerce")
-		f.entity(ke.KindObserved, "experience")
-		f.entity(ke.KindObserved, "service-search")
-		f.contains(ke.KindObserved, "commerce", "service-search")
-		f.contains(ke.KindObserved, "experience", "service-search")
-		s.Equal("commerce", f.parentOf("service-search"))
+		ctx, tdb := s.SetupTestDatabase()
+		f := s.newParentFixture(ctx, tdb)
+		f.entity(ctx, ke.KindObserved, "commerce")
+		f.entity(ctx, ke.KindObserved, "experience")
+		f.entity(ctx, ke.KindObserved, "service-search")
+		f.contains(ctx, ke.KindObserved, "commerce", "service-search")
+		f.contains(ctx, ke.KindObserved, "experience", "service-search")
+		s.Equal("commerce", f.parentOf(ctx, "service-search"))
 
-		claims, claimsErr := f.queries.ListParentClaims(f.ctx, []uuid.UUID{f.ids["service-search"]})
+		claims, claimsErr := f.queries.ListParentClaims(ctx, []uuid.UUID{f.ids["service-search"]})
 		s.Require().NoError(claimsErr)
 		s.Require().Len(claims[f.ids["service-search"]], 1)
 		s.Equal(f.ids["experience"], claims[f.ids["service-search"]][0].SourceEntityID)
-		chosenID, remainingID := f.parentClaim("service-search").ID, claims[f.ids["service-search"]][0].ID
+		chosenID, remainingID := f.parentClaim(ctx, "service-search").ID, claims[f.ids["service-search"]][0].ID
 
-		f.contains(ke.KindDeleted, "commerce", "service-search")
-		s.Equal(remainingID, f.parentClaim("service-search").ID, "a withdrawn claim stops being a candidate")
-		s.False(f.tdb.Client(f.ctx).KnowledgeRelationship.GetX(f.ctx, chosenID).IsParent)
+		f.contains(ctx, ke.KindDeleted, "commerce", "service-search")
+		s.Equal(remainingID, f.parentClaim(ctx, "service-search").ID, "a withdrawn claim stops being a candidate")
+		s.False(f.tdb.Client(ctx).KnowledgeRelationship.GetX(ctx, chosenID).IsParent)
 	})
 
 	s.Run("a child has at most one parent claim", func() {
-		f := s.newParentFixture()
-		f.entity(ke.KindObserved, "commerce")
-		f.entity(ke.KindObserved, "experience")
-		f.entity(ke.KindObserved, "service-search")
-		f.contains(ke.KindObserved, "commerce", "service-search")
-		f.contains(ke.KindObserved, "experience", "service-search")
-		claims, claimsErr := f.queries.ListParentClaims(f.ctx, []uuid.UUID{f.ids["service-search"]})
+		ctx, tdb := s.SetupTestDatabase()
+		f := s.newParentFixture(ctx, tdb)
+		f.entity(ctx, ke.KindObserved, "commerce")
+		f.entity(ctx, ke.KindObserved, "experience")
+		f.entity(ctx, ke.KindObserved, "service-search")
+		f.contains(ctx, ke.KindObserved, "commerce", "service-search")
+		f.contains(ctx, ke.KindObserved, "experience", "service-search")
+		claims, claimsErr := f.queries.ListParentClaims(ctx, []uuid.UUID{f.ids["service-search"]})
 		s.Require().NoError(claimsErr)
 		s.Require().Len(claims[f.ids["service-search"]], 1)
 
-		flagErr := f.tdb.Client(f.ctx).KnowledgeRelationship.UpdateOneID(claims[f.ids["service-search"]][0].ID).
+		flagErr := f.tdb.Client(ctx).KnowledgeRelationship.UpdateOneID(claims[f.ids["service-search"]][0].ID).
 			SetIsParent(true).
-			Exec(f.ctx)
+			Exec(ctx)
 		s.True(ent.IsConstraintError(flagErr), "the unique index refuses a second parent claim: %v", flagErr)
 	})
 
 	s.Run("a withdrawn parent falls back to the next claim, and back when restored", func() {
-		f := s.newParentFixture()
-		f.entity(ke.KindObserved, "commerce")
-		f.entity(ke.KindObserved, "experience")
-		f.entity(ke.KindObserved, "service-search")
-		f.contains(ke.KindObserved, "commerce", "service-search")
-		f.contains(ke.KindObserved, "experience", "service-search")
+		ctx, tdb := s.SetupTestDatabase()
+		f := s.newParentFixture(ctx, tdb)
+		f.entity(ctx, ke.KindObserved, "commerce")
+		f.entity(ctx, ke.KindObserved, "experience")
+		f.entity(ctx, ke.KindObserved, "service-search")
+		f.contains(ctx, ke.KindObserved, "commerce", "service-search")
+		f.contains(ctx, ke.KindObserved, "experience", "service-search")
 
-		f.entity(ke.KindDeleted, "commerce")
-		s.Equal("experience", f.parentOf("service-search"))
-		f.entity(ke.KindObserved, "commerce")
-		s.Equal("commerce", f.parentOf("service-search"))
+		f.entity(ctx, ke.KindDeleted, "commerce")
+		s.Equal("experience", f.parentOf(ctx, "service-search"))
+		f.entity(ctx, ke.KindObserved, "commerce")
+		s.Equal("commerce", f.parentOf(ctx, "service-search"))
 	})
 
 	s.Run("a claim that would make a cycle is skipped", func() {
-		f := s.newParentFixture()
-		f.entity(ke.KindObserved, "service-a")
-		f.entity(ke.KindObserved, "service-b")
-		f.contains(ke.KindObserved, "service-a", "service-b")
-		f.contains(ke.KindObserved, "service-b", "service-a")
-		s.Equal("service-a", f.parentOf("service-b"))
-		s.Empty(f.parentOf("service-a"))
+		ctx, tdb := s.SetupTestDatabase()
+		f := s.newParentFixture(ctx, tdb)
+		f.entity(ctx, ke.KindObserved, "service-a")
+		f.entity(ctx, ke.KindObserved, "service-b")
+		f.contains(ctx, ke.KindObserved, "service-a", "service-b")
+		f.contains(ctx, ke.KindObserved, "service-b", "service-a")
+		s.Equal("service-a", f.parentOf(ctx, "service-b"))
+		s.Empty(f.parentOf(ctx, "service-a"))
 	})
 
 	s.Run("a claim closing a deep cycle is skipped", func() {
-		f := s.newParentFixture()
+		ctx, tdb := s.SetupTestDatabase()
+		f := s.newParentFixture(ctx, tdb)
 		const depth = 20
 		name := func(level int) string { return fmt.Sprintf("service-%d", level) }
 		for level := range depth + 1 {
-			f.entity(ke.KindObserved, name(level))
+			f.entity(ctx, ke.KindObserved, name(level))
 		}
 		for level := range depth {
-			f.contains(ke.KindObserved, name(level), name(level+1))
+			f.contains(ctx, ke.KindObserved, name(level), name(level+1))
 		}
-		f.contains(ke.KindObserved, name(depth), name(0))
-		s.Equal(name(depth-1), f.parentOf(name(depth)))
-		s.Empty(f.parentOf(name(0)))
+		f.contains(ctx, ke.KindObserved, name(depth), name(0))
+		s.Equal(name(depth-1), f.parentOf(ctx, name(depth)))
+		s.Empty(f.parentOf(ctx, name(0)))
 	})
 
 	s.Run("a fallback parent gives way to the best claim once its cycle is gone", func() {
-		f := s.newParentFixture()
+		ctx, tdb := s.SetupTestDatabase()
+		f := s.newParentFixture(ctx, tdb)
 		for _, name := range []string{"service-a", "service-b", "service-c", "service-d"} {
-			f.entity(ke.KindObserved, name)
+			f.entity(ctx, ke.KindObserved, name)
 		}
-		f.contains(ke.KindObserved, "service-a", "service-b")
-		f.contains(ke.KindObserved, "service-b", "service-a")
-		f.contains(ke.KindObserved, "service-c", "service-a")
-		s.Equal("service-c", f.parentOf("service-a"), "the best claim would close a cycle")
-		s.True(f.isFallback("service-a"))
+		f.contains(ctx, ke.KindObserved, "service-a", "service-b")
+		f.contains(ctx, ke.KindObserved, "service-b", "service-a")
+		f.contains(ctx, ke.KindObserved, "service-c", "service-a")
+		s.Equal("service-c", f.parentOf(ctx, "service-a"), "the best claim would close a cycle")
+		s.True(f.isFallback(ctx, "service-a"))
 
-		f.contains(ke.KindObserved, "service-d", "service-b")
-		f.contains(ke.KindDeleted, "service-a", "service-b")
-		s.Equal("service-d", f.parentOf("service-b"))
-		s.Equal("service-b", f.parentOf("service-a"))
-		s.False(f.isFallback("service-a"))
+		f.contains(ctx, ke.KindObserved, "service-d", "service-b")
+		f.contains(ctx, ke.KindDeleted, "service-a", "service-b")
+		s.Equal("service-d", f.parentOf(ctx, "service-b"))
+		s.Equal("service-b", f.parentOf(ctx, "service-a"))
+		s.False(f.isFallback(ctx, "service-a"))
 	})
 
 	s.Run("a fallback that moves frees an earlier fallback's claim", func() {
-		f := s.newParentFixture()
+		ctx, tdb := s.SetupTestDatabase()
+		f := s.newParentFixture(ctx, tdb)
 		// a is created before b, so the fallback pass visits a first.
 		for _, name := range []string{"service-a", "service-b", "service-c", "service-d", "service-e"} {
-			f.entity(ke.KindObserved, name)
+			f.entity(ctx, ke.KindObserved, name)
 		}
 		idA, idB := f.ids["service-a"], f.ids["service-b"]
 		s.Require().Negative(bytes.Compare(idA[:], idB[:]))
 		// Observed first and withdrawn, the claims c → a and d → b rank first on a and b once restored.
-		f.contains(ke.KindObserved, "service-c", "service-a")
-		f.contains(ke.KindDeleted, "service-c", "service-a")
-		f.contains(ke.KindObserved, "service-d", "service-b")
-		f.contains(ke.KindDeleted, "service-d", "service-b")
-		f.contains(ke.KindObserved, "service-e", "service-a")
-		f.contains(ke.KindObserved, "service-a", "service-b")
-		f.contains(ke.KindObserved, "service-b", "service-c")
-		f.contains(ke.KindObserved, "service-b", "service-d")
-		f.contains(ke.KindObserved, "service-c", "service-a")
-		f.contains(ke.KindObserved, "service-d", "service-b")
-		f.contains(ke.KindObserved, "service-e", "service-d")
-		s.Equal("service-e", f.parentOf("service-a"))
-		s.Equal("service-a", f.parentOf("service-b"))
-		s.True(f.isFallback("service-a"))
-		s.True(f.isFallback("service-b"))
+		f.contains(ctx, ke.KindObserved, "service-c", "service-a")
+		f.contains(ctx, ke.KindDeleted, "service-c", "service-a")
+		f.contains(ctx, ke.KindObserved, "service-d", "service-b")
+		f.contains(ctx, ke.KindDeleted, "service-d", "service-b")
+		f.contains(ctx, ke.KindObserved, "service-e", "service-a")
+		f.contains(ctx, ke.KindObserved, "service-a", "service-b")
+		f.contains(ctx, ke.KindObserved, "service-b", "service-c")
+		f.contains(ctx, ke.KindObserved, "service-b", "service-d")
+		f.contains(ctx, ke.KindObserved, "service-c", "service-a")
+		f.contains(ctx, ke.KindObserved, "service-d", "service-b")
+		f.contains(ctx, ke.KindObserved, "service-e", "service-d")
+		s.Equal("service-e", f.parentOf(ctx, "service-a"))
+		s.Equal("service-a", f.parentOf(ctx, "service-b"))
+		s.True(f.isFallback(ctx, "service-a"))
+		s.True(f.isFallback(ctx, "service-b"))
 
-		f.contains(ke.KindDeleted, "service-b", "service-d")
-		s.Equal("service-e", f.parentOf("service-d"))
-		s.Equal("service-d", f.parentOf("service-b"), "d no longer descends from b")
-		s.Equal("service-c", f.parentOf("service-a"), "c no longer descends from a once b moved")
-		s.False(f.isFallback("service-a"))
-		s.False(f.isFallback("service-b"))
+		f.contains(ctx, ke.KindDeleted, "service-b", "service-d")
+		s.Equal("service-e", f.parentOf(ctx, "service-d"))
+		s.Equal("service-d", f.parentOf(ctx, "service-b"), "d no longer descends from b")
+		s.Equal("service-c", f.parentOf(ctx, "service-a"), "c no longer descends from a once b moved")
+		s.False(f.isFallback(ctx, "service-a"))
+		s.False(f.isFallback(ctx, "service-b"))
 	})
 }
 
@@ -1106,32 +1141,35 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestParentRanking() {
 		ref.Authority, ref.EffectiveAt = authority, at
 		return ref
 	}
-	entities := func(f *parentFixture, names ...string) {
+	entities := func(ctx context.Context, f *parentFixture, names ...string) {
 		for _, name := range names {
-			f.entity(ke.KindObserved, name)
+			f.entity(ctx, ke.KindObserved, name)
 		}
 	}
 
 	s.Run("authority first", func() {
-		f := s.newParentFixture()
-		entities(f, "commerce", "experience", "service-search")
-		f.ingest(claim(f, observed, day(1), "commerce", "service-search"))
-		f.ingest(claim(f, declared, day(3), "experience", "service-search"))
-		s.Equal("experience", f.parentOf("service-search"))
+		ctx, tdb := s.SetupTestDatabase()
+		f := s.newParentFixture(ctx, tdb)
+		entities(ctx, f, "commerce", "experience", "service-search")
+		f.ingest(ctx, claim(f, observed, day(1), "commerce", "service-search"))
+		f.ingest(ctx, claim(f, declared, day(3), "experience", "service-search"))
+		s.Equal("experience", f.parentOf(ctx, "service-search"))
 	})
 
 	s.Run("first observation, not insertion", func() {
-		f := s.newParentFixture()
-		entities(f, "commerce", "experience", "service-search")
-		f.ingest(claim(f, declared, day(3), "commerce", "service-search"))
-		f.ingest(claim(f, declared, day(1), "experience", "service-search"))
-		s.Equal("experience", f.parentOf("service-search"))
+		ctx, tdb := s.SetupTestDatabase()
+		f := s.newParentFixture(ctx, tdb)
+		entities(ctx, f, "commerce", "experience", "service-search")
+		f.ingest(ctx, claim(f, declared, day(3), "commerce", "service-search"))
+		f.ingest(ctx, claim(f, declared, day(1), "experience", "service-search"))
+		s.Equal("experience", f.parentOf(ctx, "service-search"))
 	})
 
 	s.Run("rebuilding in another order gives the same parents", func() {
 		build := func(reverse bool) map[string]string {
-			f := s.newParentFixture()
-			entities(f, "platform", "commerce", "experience", "service-search", "service-cart")
+			ctx, tdb := s.SetupTestDatabase()
+			f := s.newParentFixture(ctx, tdb)
+			entities(ctx, f, "platform", "commerce", "experience", "service-search", "service-cart")
 			claims := []rez.KnowledgeEvidenceRef{
 				claim(f, observed, day(1), "commerce", "service-search"),
 				claim(f, declared, day(4), "experience", "service-search"),
@@ -1144,11 +1182,11 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestParentRanking() {
 				slices.Reverse(claims)
 			}
 			for _, ref := range claims {
-				f.ingest(ref)
+				f.ingest(ctx, ref)
 			}
 			parents := make(map[string]string)
 			for name := range f.ids {
-				parents[name] = f.parentOf(name)
+				parents[name] = f.parentOf(ctx, name)
 			}
 			return parents
 		}
@@ -1159,58 +1197,61 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestParentRanking() {
 	})
 
 	s.Run("an older observation of a withdrawn claim leaves it withdrawn", func() {
-		f := s.newParentFixture()
-		entities(f, "commerce", "service-search")
-		f.ingest(claim(f, observed, day(2), "commerce", "service-search"))
+		ctx, tdb := s.SetupTestDatabase()
+		f := s.newParentFixture(ctx, tdb)
+		entities(ctx, f, "commerce", "service-search")
+		f.ingest(ctx, claim(f, observed, day(2), "commerce", "service-search"))
 		withdrawal := claim(f, observed, day(3), "commerce", "service-search")
 		withdrawal.Kind = ke.KindDeleted
-		f.ingest(withdrawal)
-		s.Empty(f.parentOf("service-search"))
+		f.ingest(ctx, withdrawal)
+		s.Empty(f.parentOf(ctx, "service-search"))
 
-		f.ingest(claim(f, declared, day(1), "commerce", "service-search"))
-		s.Empty(f.parentOf("service-search"), "the alias stays withdrawn, so its earlier observation and higher authority rank nothing")
+		f.ingest(ctx, claim(f, declared, day(1), "commerce", "service-search"))
+		s.Empty(f.parentOf(ctx, "service-search"), "the alias stays withdrawn, so its earlier observation and higher authority rank nothing")
 	})
 
 	s.Run("a declared alias on another claim moves the parent in the same write", func() {
-		f := s.newParentFixture()
-		entities(f, "commerce", "experience", "service-search")
-		f.ingest(claim(f, observed, day(1), "commerce", "service-search"))
-		f.ingest(claim(f, observed, day(2), "experience", "service-search"))
-		s.Equal("commerce", f.parentOf("service-search"))
+		ctx, tdb := s.SetupTestDatabase()
+		f := s.newParentFixture(ctx, tdb)
+		entities(ctx, f, "commerce", "experience", "service-search")
+		f.ingest(ctx, claim(f, observed, day(1), "commerce", "service-search"))
+		f.ingest(ctx, claim(f, observed, day(2), "experience", "service-search"))
+		s.Equal("commerce", f.parentOf(ctx, "service-search"))
 
 		catalogue := claim(f, declared, day(5), "experience", "service-search")
 		catalogue.Subject.Relationship.ProviderResourceRef = f.s.testProviderRef("catalogue:contains:experience:service-search")
-		f.ingest(catalogue)
-		s.Equal("experience", f.parentOf("service-search"))
-		s.Equal(1, f.tdb.Client(f.ctx).KnowledgeRelationship.Query().
+		f.ingest(ctx, catalogue)
+		s.Equal("experience", f.parentOf(ctx, "service-search"))
+		s.Equal(1, f.tdb.Client(ctx).KnowledgeRelationship.Query().
 			Where(knr.SourceEntityID(f.ids["experience"])).
-			CountX(f.ctx), "the catalogue's alias joins the existing claim")
+			CountX(ctx), "the catalogue's alias joins the existing claim")
 	})
 }
 
 // TestListingReobservationOfAClaimKeepsItsParent re-observes a time-bounded contains claim through a repeated
 // listing: the claim's freshness advances, and its target keeps its parent.
 func (s *KnowledgeGraphIngestionServiceSuite) TestListingReobservationOfAClaimKeepsItsParent() {
-	f := s.newParentFixture()
-	f.entity(ke.KindObserved, "commerce")
-	f.entity(ke.KindObserved, "service-search")
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newParentFixture(ctx, tdb)
+	f.entity(ctx, ke.KindObserved, "commerce")
+	f.entity(ctx, ke.KindObserved, "service-search")
 	claims := []rez.KnowledgeEvidenceRef{f.containsRef(ke.KindObserved, "commerce", "service-search")}
 	claims[0].ValidFor = 3 * time.Hour
-	event := f.prepare(claims...)
+	event := f.prepare(ctx, claims...)
 	claim := claims[0]
-	ingestion := s.makeService(f.tdb)
+	ingestion := f.ingestion.makeService()
 	ingester := NewProviderEventIngester(f.tdb, nil, &evidenceProjector{ingestion, claims}, ingestion)
-	s.Require().NoError(ingester.ProjectNormalizedEvent(f.ctx, event.ID, false))
-	s.Equal("commerce", f.parentOf("service-search"))
-	relationshipID := f.tdb.Client(f.ctx).KnowledgeRelationship.Query().OnlyIDX(f.ctx)
+	s.Require().NoError(ingester.ProjectNormalizedEvent(ctx, event.ID, false))
+	s.Equal("commerce", f.parentOf(ctx, "service-search"))
+	relationshipID := f.tdb.Client(ctx).KnowledgeRelationship.Query().OnlyIDX(ctx)
 
 	repeatedAt := claim.EffectiveAt.Add(2 * time.Hour)
-	s.Require().NoError(ingester.ReobserveNormalizedEvent(f.ctx, event.ID, repeatedAt))
+	s.Require().NoError(ingester.ReobserveNormalizedEvent(ctx, event.ID, repeatedAt))
 
-	relationship := f.tdb.Client(f.ctx).KnowledgeRelationship.GetX(f.ctx, relationshipID)
+	relationship := f.tdb.Client(ctx).KnowledgeRelationship.GetX(ctx, relationshipID)
 	s.Require().NotNil(relationship.ExpiresAt)
 	s.True(relationship.ExpiresAt.Equal(repeatedAt.Add(claim.ValidFor)), "the repeat extends the claim's validity")
-	s.Equal("commerce", f.parentOf("service-search"))
+	s.Equal("commerce", f.parentOf(ctx, "service-search"))
 }
 
 // evidenceProjector exercises the projection runner with a batch produced by a provider projector.
@@ -1227,7 +1268,8 @@ func (p *evidenceProjector) GetEventProjectorFunc(*ent.NormalizedEvent) (rez.Eve
 
 func (s *KnowledgeGraphIngestionServiceSuite) TestProjectionSkipsInvalidRelationships() {
 	ctx, tdb := s.SetupTestDatabase()
-	graph := newTestGraph(s.Require(), tdb)
+	f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
+	graph := s.newKnowledgeGraphFixture(ctx, tdb)
 	source := graph.entity(kne.CategoryContainer, "service", "test", "source")
 	target := graph.entity(kne.CategoryContainer, "service", "test", "target")
 	missing := graph.entity(kne.CategoryContainer, "service", "test", "missing")
@@ -1244,9 +1286,9 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestProjectionSkipsInvalidRelation
 	for i := range refs {
 		refs[i].EffectiveAt = at.Add(time.Hour)
 	}
-	ingestion := s.makeService(tdb)
+	ingestion := f.makeService()
 	ingester := NewProviderEventIngester(tdb, nil, &evidenceProjector{ingestion, refs}, ingestion)
-	event := s.createEvent(ctx, tdb, "partial", at.Add(time.Hour))
+	event := f.createEvent(ctx, "partial", at.Add(time.Hour))
 	s.Require().NoError(ingester.ProjectNormalizedEvent(ctx, event.ID, false))
 	receipt := tdb.Client(ctx).NormalizedEventProjection.Query().Where(nep.EventID(event.ID)).OnlyX(ctx)
 	reasons := []schematypes.SkippedEvidenceReason{}
@@ -1280,7 +1322,8 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestProjectionRetriesMissingEndpoi
 		}
 		s.Run(name, func() {
 			ctx, tdb := s.SetupTestDatabase()
-			graph := newTestGraph(s.Require(), tdb)
+			f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
+			graph := s.newKnowledgeGraphFixture(ctx, tdb)
 			source := graph.entity(kne.CategoryContainer, "service", "test", "source")
 			target := graph.entity(kne.CategoryContainer, "service", "test", "target")
 			relationship := graph.relationship(knr.PredicateDependsOn, source, target)
@@ -1289,12 +1332,12 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestProjectionRetriesMissingEndpoi
 			for i := range refs {
 				refs[i].EffectiveAt = at
 			}
-			ingestion := s.makeService(tdb)
+			ingestion := f.makeService()
 			projector := &evidenceProjector{ingestion, refs}
 			ingester := NewProviderEventIngester(tdb, nil, projector, ingestion)
 			pipeline := &ProviderEventPipelineService{db: tdb, ingester: ingester}
 			worker := river.WorkFunc(pipeline.HandleEventProjectionJob)
-			event := s.createEvent(ctx, tdb, "relationship", at)
+			event := f.createEvent(ctx, "relationship", at)
 			job := &river.Job[jobs.ProjectNormalizedEvent]{
 				JobRow: &rivertype.JobRow{Attempt: 1}, Args: jobs.ProjectNormalizedEvent{EventId: event.ID},
 			}
@@ -1311,7 +1354,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestProjectionRetriesMissingEndpoi
 				s.Zero(tdb.Client(ctx).KnowledgeSubjectAlias.Query().CountX(ctx), "alias creation rolls back too")
 			}
 			if endpointArrives {
-				endpointEvent := s.createEvent(ctx, tdb, "endpoint", at)
+				endpointEvent := f.createEvent(ctx, "endpoint", at)
 				endpointRef := graph.observeEntity(target, "target")
 				endpointRef.EffectiveAt = at
 				projector.refs = []rez.KnowledgeEvidenceRef{endpointRef}

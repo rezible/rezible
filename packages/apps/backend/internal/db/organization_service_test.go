@@ -14,11 +14,11 @@ import (
 )
 
 type OrganizationsServiceSuite struct {
-	test.Suite
+	dbTestSuite
 }
 
 func TestOrganizationsServiceSuite(t *testing.T) {
-	suite.Run(t, &OrganizationsServiceSuite{Suite: test.NewSuite()})
+	suite.Run(t, &OrganizationsServiceSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}})
 }
 
 func (s *OrganizationsServiceSuite) TestSetPreferencesSetsTimestamp() {

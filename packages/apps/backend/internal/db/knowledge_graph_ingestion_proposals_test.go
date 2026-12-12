@@ -36,9 +36,9 @@ func (s *KnowledgeGraphIngestionServiceSuite) proposalServiceRef(provider string
 }
 
 // observe ingests one event observing the entity and returns the event.
-func (s *KnowledgeGraphIngestionServiceSuite) observe(ctx context.Context, tdb rez.Database, ref *rez.KnowledgeEntityRef) (*ent.NormalizedEvent, error) {
+func (f *knowledgeGraphIngestionServiceFixture) observe(ctx context.Context, ref *rez.KnowledgeEntityRef) (*ent.NormalizedEvent, error) {
 	now := time.Now().UTC()
-	event := s.createEvent(ctx, tdb, "event:"+uuid.NewString(), now)
+	event := f.createEvent(ctx, "event:"+uuid.NewString(), now)
 	evidence := rez.KnowledgeEvidenceRef{
 		Authority:    schematypes.KnowledgeAuthorityDeclared,
 		Kind:         ke.KindObserved,
@@ -47,29 +47,29 @@ func (s *KnowledgeGraphIngestionServiceSuite) observe(ctx context.Context, tdb r
 		SubjectState: schematypes.KnowledgeGraphSubjectState{DisplayName: ref.ProviderResourceRef.ResourceRef},
 		Subject:      rez.KnowledgeSubjectRef{Entity: ref},
 	}
-	return event, s.makeService(tdb).IngestEvidence(ctx, event, evidence)
+	return event, f.makeService().IngestEvidence(ctx, event, evidence)
 }
 
-func (s *KnowledgeGraphIngestionServiceSuite) mustObserve(ctx context.Context, tdb rez.Database, ref *rez.KnowledgeEntityRef) *ent.NormalizedEvent {
-	event, ingestErr := s.observe(ctx, tdb, ref)
-	s.Require().NoError(ingestErr)
+func (f *knowledgeGraphIngestionServiceFixture) mustObserve(ctx context.Context, ref *rez.KnowledgeEntityRef) *ent.NormalizedEvent {
+	event, ingestErr := f.observe(ctx, ref)
+	f.s.Require().NoError(ingestErr)
 	return event
 }
 
-func (s *KnowledgeGraphIngestionServiceSuite) proposals(ctx context.Context, tdb rez.Database) []*ent.KnowledgeProposal {
-	queryProposals := tdb.Client(ctx).KnowledgeProposal.Query().
+func (f *knowledgeGraphIngestionServiceFixture) proposals(ctx context.Context) []*ent.KnowledgeProposal {
+	queryProposals := f.tdb.Client(ctx).KnowledgeProposal.Query().
 		Order(kp.ByValueA(), kp.ByValueB())
 	return queryProposals.AllX(ctx)
 }
 
-func (s *KnowledgeGraphIngestionServiceSuite) eventEvidenceID(ctx context.Context, tdb rez.Database, event *ent.NormalizedEvent) uuid.UUID {
-	evidenceQuery := tdb.Client(ctx).KnowledgeEvidence.Query().
+func (f *knowledgeGraphIngestionServiceFixture) eventEvidenceID(ctx context.Context, event *ent.NormalizedEvent) uuid.UUID {
+	evidenceQuery := f.tdb.Client(ctx).KnowledgeEvidence.Query().
 		Where(ke.EventID(event.ID))
 	return evidenceQuery.OnlyIDX(ctx)
 }
 
-func (s *KnowledgeGraphIngestionServiceSuite) entityNamed(ctx context.Context, tdb rez.Database, attribute string, value string) uuid.UUID {
-	valueQuery := tdb.Client(ctx).KnowledgeEntityLinkingAttribute.Query().
+func (f *knowledgeGraphIngestionServiceFixture) entityNamed(ctx context.Context, attribute string, value string) uuid.UUID {
+	valueQuery := f.tdb.Client(ctx).KnowledgeEntityLinkingAttribute.Query().
 		Where(kela.Attribute(attribute), kela.Value(value))
 	return valueQuery.OnlyX(ctx).EntityID
 }
@@ -93,12 +93,13 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestSimilarNameBecomesProposal() {
 	for _, order := range orders {
 		s.Run(order.name, func() {
 			ctx, tdb := s.SetupTestDatabase()
-			s.mustObserve(ctx, tdb, order.first)
+			f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
+			f.mustObserve(ctx, order.first)
 
-			secondEvent := s.mustObserve(ctx, tdb, order.second)
+			secondEvent := f.mustObserve(ctx, order.second)
 
 			s.Equal(2, tdb.Client(ctx).KnowledgeEntity.Query().CountX(ctx))
-			proposals := s.proposals(ctx, tdb)
+			proposals := f.proposals(ctx)
 			s.Require().Len(proposals, 1)
 			proposal := proposals[0]
 			s.Equal(kp.StatusPending, proposal.Status)
@@ -109,10 +110,10 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestSimilarNameBecomesProposal() {
 			s.Equal("checkout", proposal.ValueA)
 			s.Equal("checkout-api", proposal.ValueB)
 			s.Contains(proposal.Rationale, "differ only by the generic term `api`")
-			s.Equal(s.eventEvidenceID(ctx, tdb, secondEvent), proposal.EvidenceID)
+			s.Equal(f.eventEvidenceID(ctx, secondEvent), proposal.EvidenceID)
 
 			// The second event again, and a third provider naming an existing name, add nothing.
-			ingestAgainErr := s.makeService(tdb).IngestEvidence(ctx, secondEvent, rez.KnowledgeEvidenceRef{
+			ingestAgainErr := f.makeService().IngestEvidence(ctx, secondEvent, rez.KnowledgeEvidenceRef{
 				Authority:   schematypes.KnowledgeAuthorityDeclared,
 				Kind:        ke.KindObserved,
 				Assertion:   "entity_observed",
@@ -120,43 +121,47 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestSimilarNameBecomesProposal() {
 				Subject:     rez.KnowledgeSubjectRef{Entity: order.second},
 			})
 			s.Require().NoError(ingestAgainErr)
-			s.mustObserve(ctx, tdb, s.proposalServiceRef("provider-c", "service:checkout", "checkout"))
-			s.Len(s.proposals(ctx, tdb), 1)
+			f.mustObserve(ctx, s.proposalServiceRef("provider-c", "service:checkout", "checkout"))
+			s.Len(f.proposals(ctx), 1)
 		})
 	}
 
 	s.Run("a different process of the same product is not proposed", func() {
 		ctx, tdb := s.SetupTestDatabase()
-		s.mustObserve(ctx, tdb, s.proposalServiceRef("provider-a", "service:payments-api", "payments-api"))
+		f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
+		f.mustObserve(ctx, s.proposalServiceRef("provider-a", "service:payments-api", "payments-api"))
 
-		s.mustObserve(ctx, tdb, s.proposalServiceRef("provider-b", "service:payments-worker", "payments-worker"))
+		f.mustObserve(ctx, s.proposalServiceRef("provider-b", "service:payments-worker", "payments-worker"))
 
-		s.Empty(s.proposals(ctx, tdb))
+		s.Empty(f.proposals(ctx))
 	})
 
 	s.Run("a name whose stem matches nothing is not proposed", func() {
 		ctx, tdb := s.SetupTestDatabase()
-		s.mustObserve(ctx, tdb, s.proposalServiceRef("provider-a", "service:checkout-api", "checkout-api"))
+		f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
+		f.mustObserve(ctx, s.proposalServiceRef("provider-a", "service:checkout-api", "checkout-api"))
 
-		s.mustObserve(ctx, tdb, s.proposalServiceRef("provider-b", "service:inventory-api", "inventory-api"))
+		f.mustObserve(ctx, s.proposalServiceRef("provider-b", "service:inventory-api", "inventory-api"))
 
-		s.Empty(s.proposals(ctx, tdb))
+		s.Empty(f.proposals(ctx))
 	})
 
 	s.Run("an entity holding both names is not proposed against itself", func() {
 		ctx, tdb := s.SetupTestDatabase()
-		s.mustObserve(ctx, tdb, s.proposalServiceRef("provider-a", "service-1", "checkout"))
+		f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
+		f.mustObserve(ctx, s.proposalServiceRef("provider-a", "service-1", "checkout"))
 
-		s.mustObserve(ctx, tdb, s.proposalServiceRef("provider-a", "service-1", "checkout-api"))
+		f.mustObserve(ctx, s.proposalServiceRef("provider-a", "service-1", "checkout-api"))
 
 		s.Equal(1, tdb.Client(ctx).KnowledgeEntity.Query().CountX(ctx))
 		s.Equal(2, tdb.Client(ctx).KnowledgeEntityLinkingAttribute.Query().CountX(ctx))
-		s.Empty(s.proposals(ctx, tdb))
+		s.Empty(f.proposals(ctx))
 	})
 
 	s.Run("a rejected pair is not proposed again", func() {
 		ctx, tdb := s.SetupTestDatabase()
-		firstEvent := s.mustObserve(ctx, tdb, s.proposalServiceRef("provider-a", "service:checkout-api", "checkout-api"))
+		f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
+		firstEvent := f.mustObserve(ctx, s.proposalServiceRef("provider-a", "service:checkout-api", "checkout-api"))
 		createRejected := tdb.Client(ctx).KnowledgeProposal.Create().
 			SetCategory(kp.CategoryContainer).
 			SetKind("service").
@@ -166,18 +171,19 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestSimilarNameBecomesProposal() {
 			SetStatus(kp.StatusRejected).
 			SetOrigin(kp.OriginNameSimilarity).
 			SetRationale("Rejected earlier.").
-			SetEvidenceID(s.eventEvidenceID(ctx, tdb, firstEvent))
+			SetEvidenceID(f.eventEvidenceID(ctx, firstEvent))
 		createRejected.ExecX(ctx)
 
-		s.mustObserve(ctx, tdb, s.proposalServiceRef("provider-b", "service:checkout", "checkout"))
+		f.mustObserve(ctx, s.proposalServiceRef("provider-b", "service:checkout", "checkout"))
 
-		proposals := s.proposals(ctx, tdb)
+		proposals := f.proposals(ctx)
 		s.Require().Len(proposals, 1)
 		s.Equal(kp.StatusRejected, proposals[0].Status)
 	})
 
 	s.Run("a repository named like another is not proposed", func() {
 		ctx, tdb := s.SetupTestDatabase()
+		f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
 		repositoryRef := func(fullName string) *rez.KnowledgeEntityRef {
 			return &rez.KnowledgeEntityRef{
 				Category:            kne.CategoryCode,
@@ -188,16 +194,17 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestSimilarNameBecomesProposal() {
 				},
 			}
 		}
-		s.mustObserve(ctx, tdb, repositoryRef("acme/checkout"))
+		f.mustObserve(ctx, repositoryRef("acme/checkout"))
 
-		s.mustObserve(ctx, tdb, repositoryRef("acme/checkout-api"))
+		f.mustObserve(ctx, repositoryRef("acme/checkout-api"))
 
-		s.Empty(s.proposals(ctx, tdb))
+		s.Empty(f.proposals(ctx))
 	})
 
 	s.Run("similar names ingested concurrently are proposed once", func() {
 		for range 5 {
 			ctx, tdb := s.SetupTestDatabase()
+			f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
 			refs := []*rez.KnowledgeEntityRef{
 				s.proposalServiceRef("provider-a", "service:checkout-api", "checkout-api"),
 				s.proposalServiceRef("provider-b", "service:checkout", "checkout"),
@@ -207,7 +214,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestSimilarNameBecomesProposal() {
 			var wg sync.WaitGroup
 			for i, ref := range refs {
 				wg.Go(func() {
-					_, ingestErrs[i] = s.observe(ctx, tdb, ref)
+					_, ingestErrs[i] = f.observe(ctx, ref)
 				})
 			}
 			wg.Wait()
@@ -215,7 +222,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestSimilarNameBecomesProposal() {
 			for _, ingestErr := range ingestErrs {
 				s.Require().NoError(ingestErr)
 			}
-			s.Len(s.proposals(ctx, tdb), 1)
+			s.Len(f.proposals(ctx), 1)
 		}
 	})
 }
@@ -223,14 +230,15 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestSimilarNameBecomesProposal() {
 func (s *KnowledgeGraphIngestionServiceSuite) TestIdentityConflictBecomesProposal() {
 	s.Run("an alias naming another service's name stays on its entity", func() {
 		ctx, tdb := s.SetupTestDatabase()
+		f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
 		client := tdb.Client(ctx)
-		s.mustObserve(ctx, tdb, s.proposalServiceRef("provider-a", "service-1", "checkout"))
-		s.mustObserve(ctx, tdb, s.proposalServiceRef("provider-b", "service:payments", "payments"))
-		checkoutID := s.entityNamed(ctx, tdb, projections.LinkingAttributeServiceName, "checkout")
-		paymentsID := s.entityNamed(ctx, tdb, projections.LinkingAttributeServiceName, "payments")
+		f.mustObserve(ctx, s.proposalServiceRef("provider-a", "service-1", "checkout"))
+		f.mustObserve(ctx, s.proposalServiceRef("provider-b", "service:payments", "payments"))
+		checkoutID := f.entityNamed(ctx, projections.LinkingAttributeServiceName, "checkout")
+		paymentsID := f.entityNamed(ctx, projections.LinkingAttributeServiceName, "payments")
 
 		renamed := s.proposalServiceRef("provider-a", "service-1", "payments")
-		conflictEvent := s.mustObserve(ctx, tdb, renamed)
+		conflictEvent := f.mustObserve(ctx, renamed)
 
 		conflictEvidenceQuery := client.KnowledgeEvidence.Query().
 			Where(ke.EventID(conflictEvent.ID)).
@@ -240,9 +248,9 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestIdentityConflictBecomesProposa
 		checkoutValuesQuery := client.KnowledgeEntityLinkingAttribute.Query().
 			Where(kela.EntityID(checkoutID))
 		s.Equal(1, checkoutValuesQuery.CountX(ctx))
-		s.Equal(paymentsID, s.entityNamed(ctx, tdb, projections.LinkingAttributeServiceName, "payments"))
+		s.Equal(paymentsID, f.entityNamed(ctx, projections.LinkingAttributeServiceName, "payments"))
 
-		proposals := s.proposals(ctx, tdb)
+		proposals := f.proposals(ctx)
 		s.Require().Len(proposals, 1)
 		s.Equal(kp.StatusPending, proposals[0].Status)
 		s.Equal(kp.OriginIdentityConflict, proposals[0].Origin)
@@ -250,7 +258,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestIdentityConflictBecomesProposa
 		s.Equal("payments", proposals[0].ValueB)
 		s.Equal(conflictEvidence.ID, proposals[0].EvidenceID)
 
-		againErr := s.makeService(tdb).IngestEvidence(ctx, conflictEvent, rez.KnowledgeEvidenceRef{
+		againErr := f.makeService().IngestEvidence(ctx, conflictEvent, rez.KnowledgeEvidenceRef{
 			Authority:   schematypes.KnowledgeAuthorityDeclared,
 			Kind:        ke.KindObserved,
 			Assertion:   "entity_observed",
@@ -258,7 +266,7 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestIdentityConflictBecomesProposa
 			Subject:     rez.KnowledgeSubjectRef{Entity: renamed},
 		})
 		s.Require().NoError(againErr)
-		s.Len(s.proposals(ctx, tdb), 1)
+		s.Len(f.proposals(ctx), 1)
 		aliasEvidenceQuery := client.KnowledgeEvidence.Query().
 			Where(ke.HasSubjectAliasWith(ksa.ProviderResourceRef("service-1")))
 		s.Equal(2, aliasEvidenceQuery.CountX(ctx))
@@ -266,19 +274,21 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestIdentityConflictBecomesProposa
 
 	s.Run("an alias whose entity holds no name still fails", func() {
 		ctx, tdb := s.SetupTestDatabase()
+		f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
 		unnamed := s.proposalServiceRef("provider-a", "service-1", "checkout")
 		unnamed.LinkingAttributes = nil
-		s.mustObserve(ctx, tdb, unnamed)
-		s.mustObserve(ctx, tdb, s.proposalServiceRef("provider-b", "service:payments", "payments"))
+		f.mustObserve(ctx, unnamed)
+		f.mustObserve(ctx, s.proposalServiceRef("provider-b", "service:payments", "payments"))
 
-		_, conflictErr := s.observe(ctx, tdb, s.proposalServiceRef("provider-a", "service-1", "payments"))
+		_, conflictErr := f.observe(ctx, s.proposalServiceRef("provider-a", "service-1", "payments"))
 
 		s.ErrorIs(conflictErr, errs.ErrConflict)
-		s.Empty(s.proposals(ctx, tdb))
+		s.Empty(f.proposals(ctx))
 	})
 
 	s.Run("a conflict on a user still fails", func() {
 		ctx, tdb := s.SetupTestDatabase()
+		f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
 		userRef := func(resourceRef string, email string) *rez.KnowledgeEntityRef {
 			return &rez.KnowledgeEntityRef{
 				Category:            kne.CategoryActor,
@@ -287,30 +297,31 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestIdentityConflictBecomesProposa
 				LinkingAttributes:   testEntityLinkingAttributes{"user.email": email},
 			}
 		}
-		s.mustObserve(ctx, tdb, userRef("user-1", "alice@example.com"))
-		s.mustObserve(ctx, tdb, userRef("user-2", "bob@example.com"))
+		f.mustObserve(ctx, userRef("user-1", "alice@example.com"))
+		f.mustObserve(ctx, userRef("user-2", "bob@example.com"))
 
-		_, conflictErr := s.observe(ctx, tdb, userRef("user-1", "bob@example.com"))
+		_, conflictErr := f.observe(ctx, userRef("user-1", "bob@example.com"))
 
 		s.ErrorIs(conflictErr, errs.ErrConflict)
-		s.Empty(s.proposals(ctx, tdb))
+		s.Empty(f.proposals(ctx))
 	})
 }
 
 func (s *KnowledgeGraphIngestionServiceSuite) TestListProposals() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
 	client := tdb.Client(ctx)
-	proposalService := s.makeProposalService(tdb)
-	s.mustObserve(ctx, tdb, s.proposalServiceRef("provider-a", "service:checkout-api", "checkout-api"))
-	s.mustObserve(ctx, tdb, s.proposalServiceRef("provider-b", "service:checkout", "checkout"))
-	s.mustObserve(ctx, tdb, s.proposalServiceRef("provider-a", "service:payments-api", "payments-api"))
-	s.mustObserve(ctx, tdb, s.proposalServiceRef("provider-b", "service:payments-svc", "payments-svc"))
+	proposalService := f.makeProposalService()
+	f.mustObserve(ctx, s.proposalServiceRef("provider-a", "service:checkout-api", "checkout-api"))
+	f.mustObserve(ctx, s.proposalServiceRef("provider-b", "service:checkout", "checkout"))
+	f.mustObserve(ctx, s.proposalServiceRef("provider-a", "service:payments-api", "payments-api"))
+	f.mustObserve(ctx, s.proposalServiceRef("provider-b", "service:payments-svc", "payments-svc"))
 	rejectPayments := client.KnowledgeProposal.Update().
 		Where(kp.ValueA("payments-api")).
 		SetStatus(kp.StatusRejected)
 	rejectPayments.ExecX(ctx)
-	checkoutID := s.entityNamed(ctx, tdb, projections.LinkingAttributeServiceName, "checkout")
-	checkoutAPIID := s.entityNamed(ctx, tdb, projections.LinkingAttributeServiceName, "checkout-api")
+	checkoutID := f.entityNamed(ctx, projections.LinkingAttributeServiceName, "checkout")
+	checkoutAPIID := f.entityNamed(ctx, projections.LinkingAttributeServiceName, "checkout-api")
 	list := func(params rez.ListProposalsParams) *ent.ListResult[ent.KnowledgeProposal] {
 		result, listErr := proposalService.ListProposals(ctx, params)
 		s.Require().NoError(listErr)

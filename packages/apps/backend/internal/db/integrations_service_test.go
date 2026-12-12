@@ -23,16 +23,25 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/mock"
-	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 )
 
 type IntegrationsServiceSuite struct {
-	test.Suite
+	dbTestSuite
 }
 
 func TestIntegrationsServiceSuite(t *testing.T) {
-	suite.Run(t, &IntegrationsServiceSuite{Suite: test.NewSuite()})
+	suite.Run(t, &IntegrationsServiceSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}})
+}
+
+// integrationsServiceFixture holds the database the IntegrationsServiceSuite tests use.
+type integrationsServiceFixture struct {
+	s   *IntegrationsServiceSuite
+	tdb rez.Database
+}
+
+func (s *IntegrationsServiceSuite) newIntegrationsServiceFixture(ctx context.Context, tdb rez.Database) *integrationsServiceFixture {
+	return &integrationsServiceFixture{s: s, tdb: tdb}
 }
 
 func (s *IntegrationsServiceSuite) newRegistry(defs ...rez.IntegrationDefinition) *integrations.Registry {
@@ -41,16 +50,16 @@ func (s *IntegrationsServiceSuite) newRegistry(defs ...rez.IntegrationDefinition
 	return reg
 }
 
-func (s *IntegrationsServiceSuite) newService(tdb rez.Database, reg *integrations.Registry) *IntegrationsService {
-	jobs := mocks.NewMockJobService(s.T())
+func (f *integrationsServiceFixture) newService(reg *integrations.Registry) *IntegrationsService {
+	jobs := mocks.NewMockJobService(f.s.T())
 	jobs.EXPECT().Insert(mock.Anything, mock.Anything, mock.Anything).
 		Return(nil, nil)
 
-	installations, installationsErr := NewIntegrationInstallationsService(tdb)
-	s.Require().NoError(installationsErr)
+	installations, installationsErr := NewIntegrationInstallationsService(f.tdb)
+	f.s.Require().NoError(installationsErr)
 
-	svc, serviceErr := NewIntegrationsService(s.Config(), frontend.NewLinks(s.Config().App), tdb, jobs, installations, reg)
-	s.Require().NoError(serviceErr)
+	svc, serviceErr := NewIntegrationsService(f.s.Config(), frontend.NewLinks(f.s.Config().App), f.tdb, jobs, installations, reg)
+	f.s.Require().NoError(serviceErr)
 
 	return svc
 }
@@ -72,13 +81,14 @@ func (s *IntegrationsServiceSuite) installTestIntegration(ctx context.Context, s
 
 func (s *IntegrationsServiceSuite) TestInstallIntegration() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newIntegrationsServiceFixture(ctx, tdb)
 
 	i := &testIntegration{
 		maxInstalls: new(1),
 	}
 	reg := s.newRegistry(i)
 
-	svc := s.newService(tdb, reg)
+	svc := f.newService(reg)
 
 	cfg := testInstalledIntegrationConfig{TestRef: "foobar"}
 	rawCfg, jsonErr := json.Marshal(cfg)
@@ -112,9 +122,10 @@ func (s *IntegrationsServiceSuite) TestGetInstalledIntegrationReportsMissingAsNo
 
 func (s *IntegrationsServiceSuite) TestInstallSameTargetUpdatesExistingInstallation() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newIntegrationsServiceFixture(ctx, tdb)
 
 	i := &testIntegration{}
-	svc := s.newService(tdb, s.newRegistry(i))
+	svc := f.newService(s.newRegistry(i))
 
 	first := s.installTestIntegration(ctx, svc, i, "same-target")
 	second := s.installTestIntegration(ctx, svc, i, "same-target")
@@ -128,11 +139,12 @@ func (s *IntegrationsServiceSuite) TestInstallSameTargetUpdatesExistingInstallat
 
 func (s *IntegrationsServiceSuite) TestInstallRejectsNewTargetsBeyondMaxInstalls() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newIntegrationsServiceFixture(ctx, tdb)
 
 	i := &testIntegration{
 		maxInstalls: new(1),
 	}
-	svc := s.newService(tdb, s.newRegistry(i))
+	svc := f.newService(s.newRegistry(i))
 	first := s.installTestIntegration(ctx, svc, i, "target-a")
 
 	secondTarget := rez.IntegrationInstallationTarget{
@@ -151,9 +163,10 @@ func (s *IntegrationsServiceSuite) TestInstallRejectsNewTargetsBeyondMaxInstalls
 
 func (s *IntegrationsServiceSuite) TestIssueWebhookTokenReplacesEarlierToken() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newIntegrationsServiceFixture(ctx, tdb)
 
 	i := &testIntegration{}
-	svc := s.newService(tdb, s.newRegistry(i))
+	svc := f.newService(s.newRegistry(i))
 	installed := s.installTestIntegration(ctx, svc, i, "webhook-target")
 	id := installed.Integration().ID
 
@@ -187,9 +200,10 @@ func (s *IntegrationsServiceSuite) TestIssueWebhookTokenReplacesEarlierToken() {
 
 func (s *IntegrationsServiceSuite) TestInstallationConfigIsEncryptedAtRest() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newIntegrationsServiceFixture(ctx, tdb)
 
 	i := &testIntegration{}
-	svc := s.newService(tdb, s.newRegistry(i))
+	svc := f.newService(s.newRegistry(i))
 	id := s.installTestIntegration(ctx, svc, i, "secret-target").Integration().ID
 
 	storedConfig := func() []byte {
@@ -251,6 +265,7 @@ func (s *IntegrationsServiceSuite) TestUserInstallationTargetsAreEncryptedAtRest
 
 func (s *IntegrationsServiceSuite) TestInstallRequirementsUseOrganizationPreferences() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newIntegrationsServiceFixture(ctx, tdb)
 	organizationID, organizationErr := tdb.Client(ctx).Organization.Query().OnlyID(ctx)
 	s.Require().NoError(organizationErr)
 
@@ -269,7 +284,7 @@ func (s *IntegrationsServiceSuite) TestInstallRequirementsUseOrganizationPrefere
 			return nil
 		},
 	}
-	svc := s.newService(tdb, s.newRegistry(unrestrictedIntg, requiresIncidentMgmtIntg))
+	svc := f.newService(s.newRegistry(unrestrictedIntg, requiresIncidentMgmtIntg))
 
 	installable, listErr := svc.ListInstallable(ctx)
 	s.Require().NoError(listErr)
@@ -296,6 +311,7 @@ func (s *IntegrationsServiceSuite) TestInstallRequirementsUseOrganizationPrefere
 
 func (s *IntegrationsServiceSuite) TestGetAvailableAgentToolsSkipsIntegrationsWithoutTools() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newIntegrationsServiceFixture(ctx, tdb)
 	client := tdb.Client(ctx)
 
 	intgs := client.Integration.Query().AllX(ctx)
@@ -304,7 +320,7 @@ func (s *IntegrationsServiceSuite) TestGetAvailableAgentToolsSkipsIntegrationsWi
 	}
 
 	i := &testIntegration{}
-	svc := s.newService(tdb, s.newRegistry(i))
+	svc := f.newService(s.newRegistry(i))
 	s.installTestIntegration(ctx, svc, i, "target-a")
 
 	tools, toolsErr := svc.GetAvailableAgentTools(ctx, rez.GetAvailableAiAgentToolsParams{})
@@ -314,12 +330,13 @@ func (s *IntegrationsServiceSuite) TestGetAvailableAgentToolsSkipsIntegrationsWi
 
 func (s *IntegrationsServiceSuite) TestGetAvailableAgentToolsRejectsDuplicateToolNames() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newIntegrationsServiceFixture(ctx, tdb)
 
-	tools := []ai.Tool{newTestAgentTool("duplicate_tool")}
+	tools := []ai.Tool{s.newTestAgentTool("duplicate_tool")}
 	i1 := &testIntegration{name: "pkg-a", tools: tools}
 	i2 := &testIntegration{name: "pkg-b", tools: tools}
 
-	svc := s.newService(tdb, s.newRegistry(i1, i2))
+	svc := f.newService(s.newRegistry(i1, i2))
 	s.installTestIntegration(ctx, svc, i1, "target-a")
 	s.installTestIntegration(ctx, svc, i2, "target-b")
 
@@ -441,7 +458,7 @@ func (c *testInstalledIntegrationConfig) InstallationTargetRef() rez.ProviderRes
 	}
 }
 
-func newTestAgentTool(name string) ai.Tool {
+func (s *IntegrationsServiceSuite) newTestAgentTool(name string) ai.Tool {
 	return ai.NewTool[map[string]any, map[string]any](
 		name,
 		"test tool",
@@ -510,7 +527,7 @@ func (p *scheduledSyncTestIntegration) ScheduledSyncSources() []string {
 }
 
 // createTestIntegration creates an installation of provider-a with the installation reference.
-func createTestIntegration(ctx context.Context, require *require.Assertions, tdb rez.Database, ref string) *ent.Integration {
+func (s *dbTestSuite) createTestIntegration(ctx context.Context, tdb rez.Database, ref string) *ent.Integration {
 	createIntegration := tdb.Client(ctx).Integration.Create().
 		SetProvider("provider-a").
 		SetName("provider-a").
@@ -518,6 +535,6 @@ func createTestIntegration(ctx context.Context, require *require.Assertions, tdb
 		SetProviderInstallationRef(ref).
 		SetInstallationConfig([]byte(`{}`))
 	integration, integrationErr := createIntegration.Save(ctx)
-	require.NoError(integrationErr)
+	s.Require().NoError(integrationErr)
 	return integration
 }

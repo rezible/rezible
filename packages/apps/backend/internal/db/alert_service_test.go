@@ -16,7 +16,6 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/mock"
-	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
 	rez "github.com/rezible/rezible"
@@ -34,16 +33,18 @@ import (
 )
 
 type AlertServiceSuite struct {
-	test.Suite
+	dbTestSuite
 }
 
 func TestAlertServiceSuite(t *testing.T) {
-	suite.Run(t, &AlertServiceSuite{Suite: test.NewSuite()})
+	suite.Run(t, &AlertServiceSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}})
 }
 
 var alertTestStart = time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
 
 type alertServiceFixture struct {
+	s            *AlertServiceSuite
+	tdb          rez.Database
 	clock        *test.Clock
 	knowledge    *KnowledgeGraphIngestionService
 	alerts       *AlertService
@@ -53,10 +54,10 @@ type alertServiceFixture struct {
 	notified []uuid.UUID
 }
 
-func (s *AlertServiceSuite) newFixture(tdb rez.Database) *alertServiceFixture {
-	knowledge, knowledgeErr := NewKnowledgeGraphIngestionService(tdb, discardedObservationNotices{}, mergingChangePoints(tdb))
+func (s *AlertServiceSuite) newAlertServiceFixture(ctx context.Context, tdb rez.Database) *alertServiceFixture {
+	knowledge, knowledgeErr := NewKnowledgeGraphIngestionService(tdb, discardedObservationNotices{}, s.mergingChangePoints(tdb))
 	s.Require().NoError(knowledgeErr)
-	h := &alertServiceFixture{clock: test.NewClock(alertTestStart), knowledge: knowledge}
+	f := &alertServiceFixture{s: s, tdb: tdb, clock: test.NewClock(alertTestStart), knowledge: knowledge}
 	jobService := mocks.NewMockJobService(s.T())
 	jobService.EXPECT().
 		Insert(mock.Anything, mock.Anything, mock.Anything).
@@ -64,9 +65,9 @@ func (s *AlertServiceSuite) newFixture(tdb rez.Database) *alertServiceFixture {
 			switch args := args.(type) {
 			case jobs.SettleAlertEpisode:
 				s.True(args.DueAt.Equal(opts.ScheduledAt), "a settlement is scheduled at its due time")
-				h.settlements = append(h.settlements, args)
+				f.settlements = append(f.settlements, args)
 			case jobs.ProcessSituationObservation:
-				h.notified = append(h.notified, args.Ref.AlertEpisodeID)
+				f.notified = append(f.notified, args.Ref.AlertEpisodeID)
 			}
 			return &rivertype.JobInsertResult{Job: &rivertype.JobRow{}}, nil
 		}).
@@ -76,34 +77,34 @@ func (s *AlertServiceSuite) newFixture(tdb rez.Database) *alertServiceFixture {
 		RunAndReturn(func(_ context.Context, params []river.InsertManyParams) ([]*rivertype.JobInsertResult, error) {
 			for _, param := range params {
 				if args, isObservation := param.Args.(jobs.ProcessSituationObservation); isObservation {
-					h.notified = append(h.notified, args.Ref.AlertEpisodeID)
+					f.notified = append(f.notified, args.Ref.AlertEpisodeID)
 				}
 			}
 			return make([]*rivertype.JobInsertResult, len(params)), nil
 		}).
 		Maybe()
-	alerts, alertsErr := NewAlertService(rez.DefaultConfig().Alerts, h.clock, tdb, jobService, NewSituationObservationService(h.clock, jobService))
+	alerts, alertsErr := NewAlertService(rez.DefaultConfig().Alerts, f.clock, tdb, jobService, NewSituationObservationService(f.clock, jobService))
 	s.Require().NoError(alertsErr)
-	h.alerts = alerts
-	h.observations = NewAlertEpisodeObservationSource(tdb, h.clock)
-	return h
+	f.alerts = alerts
+	f.observations = NewAlertEpisodeObservationSource(tdb, f.clock)
+	return f
 }
 
 // sourceID is the ID of the definition's observation source.
-func (s *AlertServiceSuite) sourceID(ctx context.Context, tdb rez.Database, definition *ent.AlertDefinition) uuid.UUID {
-	querySource := tdb.Client(ctx).ObservationSource.Query().
+func (f *alertServiceFixture) sourceID(ctx context.Context, definition *ent.AlertDefinition) uuid.UUID {
+	querySource := f.tdb.Client(ctx).ObservationSource.Query().
 		Where(obsrc.AlertDefinitionID(definition.ID))
 	id, queryErr := querySource.OnlyID(ctx)
-	s.Require().NoError(queryErr)
+	f.s.Require().NoError(queryErr)
 	return id
 }
 
 // setAttention stores the attention of the definition's observation source, set now.
-func (s *AlertServiceSuite) setAttention(ctx context.Context, tdb rez.Database, h *alertServiceFixture, definition *ent.AlertDefinition, level obsrc.AttentionLevel) {
-	updateSource := tdb.Client(ctx).ObservationSource.UpdateOneID(s.sourceID(ctx, tdb, definition)).
+func (f *alertServiceFixture) setAttention(ctx context.Context, definition *ent.AlertDefinition, level obsrc.AttentionLevel) {
+	updateSource := f.tdb.Client(ctx).ObservationSource.UpdateOneID(f.sourceID(ctx, definition)).
 		SetAttentionLevel(level).
-		SetAttentionSetAt(h.clock.Now())
-	s.Require().NoError(updateSource.Exec(ctx))
+		SetAttentionSetAt(f.clock.Now())
+	f.s.Require().NoError(updateSource.Exec(ctx))
 }
 
 // testAlert is one notification of the test definition, timed in minutes from alertTestStart.
@@ -129,7 +130,7 @@ type testAlert struct {
 
 // record delivers the notification as the alert projector does: definition evidence through knowledge
 // ingestion, then recording.
-func (s *AlertServiceSuite) record(ctx context.Context, tdb rez.Database, h *alertServiceFixture, n testAlert) *ent.AlertDefinition {
+func (f *alertServiceFixture) record(ctx context.Context, n testAlert) *ent.AlertDefinition {
 	minute := func(m int) time.Time { return alertTestStart.Add(time.Duration(m) * time.Minute) }
 	definitionRef := rez.ProviderResourceRef{Provider: "test", ProviderNamespace: "alert-tests", ResourceRef: cmp.Or(n.definition, "checkout-errors")}
 	attrs := projections.AlertInstanceEventAttributes{
@@ -148,7 +149,7 @@ func (s *AlertServiceSuite) record(ctx context.Context, tdb rez.Database, h *ale
 			},
 		}
 	}
-	event := createAlertEvent(ctx, s.Require(), tdb, definitionRef, cmp.Or(n.ref, uuid.NewString()), minute(n.at), !n.resolved, attrs)
+	event := f.s.createAlertEvent(ctx, f.tdb, definitionRef, cmp.Or(n.ref, uuid.NewString()), minute(n.at), !n.resolved, attrs)
 	definitionEntityRef := rez.KnowledgeEntityRef{Category: kne.CategorySignal, Kind: "alert", ProviderResourceRef: definitionRef}
 	definitionEvidence := rez.KnowledgeEvidenceRef{
 		Authority:   schematypes.KnowledgeAuthorityDeclared,
@@ -157,11 +158,11 @@ func (s *AlertServiceSuite) record(ctx context.Context, tdb rez.Database, h *ale
 		EffectiveAt: event.OccurredAt,
 		Subject:     rez.KnowledgeSubjectRef{Entity: &definitionEntityRef},
 	}
-	s.Require().NoError(h.knowledge.IngestEvidence(ctx, event, definitionEvidence))
-	queryAlias := tdb.Client(ctx).KnowledgeSubjectAlias.Query().
+	f.s.Require().NoError(f.knowledge.IngestEvidence(ctx, event, definitionEvidence))
+	queryAlias := f.tdb.Client(ctx).KnowledgeSubjectAlias.Query().
 		Where(ksa.ProviderResourceRef(definitionRef.ResourceRef))
 	alias, aliasErr := queryAlias.Only(ctx)
-	s.Require().NoError(aliasErr)
+	f.s.Require().NoError(aliasErr)
 
 	params := rez.RecordAlertInstanceParams{
 		Event: event,
@@ -180,18 +181,18 @@ func (s *AlertServiceSuite) record(ctx context.Context, tdb rez.Database, h *ale
 			Severity:             n.severity,
 			Firing:               !n.resolved,
 			StartedAt:            minute(n.start),
-			EnvironmentID:        cmp.Or(n.environment, s.ProductionEnvironmentID(ctx, tdb)),
+			EnvironmentID:        cmp.Or(n.environment, f.s.ProductionEnvironmentID(ctx, f.tdb)),
 			EnvironmentSegmentID: n.segment,
 		},
 	}
-	recorded, recordErr := h.alerts.RecordAlertInstance(ctx, params)
-	s.Require().NoError(recordErr)
+	recorded, recordErr := f.alerts.RecordAlertInstance(ctx, params)
+	f.s.Require().NoError(recordErr)
 	return recorded
 }
 
 // createAlertEvent stores a notification of the alert definition at ref, firing or resolved, as an alert
 // projection stores it.
-func createAlertEvent(ctx context.Context, require *require.Assertions, tdb rez.Database, ref rez.ProviderResourceRef, eventRef string, at time.Time, firing bool, attrs projections.AlertInstanceEventAttributes) *ent.NormalizedEvent {
+func (s *dbTestSuite) createAlertEvent(ctx context.Context, tdb rez.Database, ref rez.ProviderResourceRef, eventRef string, at time.Time, firing bool, attrs projections.AlertInstanceEventAttributes) *ent.NormalizedEvent {
 	attrs.State = projections.AlertStateFiring
 	if !firing {
 		attrs.State = projections.AlertStateResolved
@@ -200,7 +201,7 @@ func createAlertEvent(ctx context.Context, require *require.Assertions, tdb rez.
 		queryProduction := tdb.Client(ctx).Environment.Query().
 			Where(environment.IsProduction(true))
 		productionID, productionErr := queryProduction.OnlyID(ctx)
-		require.NoError(productionErr)
+		s.Require().NoError(productionErr)
 		attrs.EnvironmentScope = rez.EventEnvironmentScope{
 			Resolved: &rez.ResolvedEnvironmentScope{
 				EnvironmentID: productionID,
@@ -209,7 +210,7 @@ func createAlertEvent(ctx context.Context, require *require.Assertions, tdb rez.
 		}
 	}
 	encoded, encodeErr := projections.EncodeAttributes(attrs)
-	require.NoError(encodeErr)
+	s.Require().NoError(encodeErr)
 	createEvent := tdb.Client(ctx).NormalizedEvent.Create().
 		SetProvider(ref.Provider).
 		SetProviderNamespace(ref.ProviderNamespace).
@@ -222,32 +223,32 @@ func createAlertEvent(ctx context.Context, require *require.Assertions, tdb rez.
 		SetReceivedAt(at).
 		SetAttributes(encoded)
 	event, eventErr := createEvent.Save(ctx)
-	require.NoError(eventErr)
+	s.Require().NoError(eventErr)
 	return event
 }
 
 // episodes loads the tenant's episodes by start, with windows by start and their event links.
-func (s *AlertServiceSuite) episodes(ctx context.Context, tdb rez.Database) []*ent.AlertEpisode {
-	queryEpisodes := tdb.Client(ctx).AlertEpisode.Query().
+func (f *alertServiceFixture) episodes(ctx context.Context) []*ent.AlertEpisode {
+	queryEpisodes := f.tdb.Client(ctx).AlertEpisode.Query().
 		WithInstances(func(query *ent.AlertInstanceQuery) {
 			query.Order(ali.ByFiredAt(), ali.ByInstanceKey()).WithEvents()
 		}).
 		Order(ale.ByStartedAt())
 	episodes, queryErr := queryEpisodes.All(ctx)
-	s.Require().NoError(queryErr)
+	f.s.Require().NoError(queryErr)
 	return episodes
 }
 
 func (s *AlertServiceSuite) TestRemindersAndResolvesOfOneWindow() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newAlertServiceFixture(ctx, tdb)
 
-	s.record(ctx, tdb, h, testAlert{key: "a", labels: map[string]string{"v": "1"}, severity: schematypes.SignalSeverityWarning})
-	s.record(ctx, tdb, h, testAlert{at: 2, key: "a", labels: map[string]string{"v": "2"}, severity: schematypes.SignalSeverityCritical})
-	s.record(ctx, tdb, h, testAlert{at: 1, key: "a", labels: map[string]string{"v": "late"}, severity: schematypes.SignalSeverityInfo})
-	s.record(ctx, tdb, h, testAlert{at: 9, key: "a", labels: map[string]string{"v": "2"}, resolved: true})
+	f.record(ctx, testAlert{key: "a", labels: map[string]string{"v": "1"}, severity: schematypes.SignalSeverityWarning})
+	f.record(ctx, testAlert{at: 2, key: "a", labels: map[string]string{"v": "2"}, severity: schematypes.SignalSeverityCritical})
+	f.record(ctx, testAlert{at: 1, key: "a", labels: map[string]string{"v": "late"}, severity: schematypes.SignalSeverityInfo})
+	f.record(ctx, testAlert{at: 9, key: "a", labels: map[string]string{"v": "2"}, resolved: true})
 
-	episodes := s.episodes(ctx, tdb)
+	episodes := f.episodes(ctx)
 	s.Require().Len(episodes, 1)
 	s.Require().Len(episodes[0].Edges.Instances, 1)
 	window := episodes[0].Edges.Instances[0]
@@ -263,11 +264,11 @@ func (s *AlertServiceSuite) TestRemindersAndResolvesOfOneWindow() {
 func (s *AlertServiceSuite) TestSummarizeAlertServiceMatches() {
 	ctx, tdb := s.SetupTestDatabase()
 	otherCtx, otherDB := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
-	now := h.clock.Now()
-	installation := createTestIntegration(ctx, s.Require(), tdb, "installation-1").ID
-	other := createTestIntegration(ctx, s.Require(), tdb, "installation-2").ID
-	foreign := createTestIntegration(otherCtx, s.Require(), otherDB, "installation-1").ID
+	f := s.newAlertServiceFixture(ctx, tdb)
+	now := f.clock.Now()
+	installation := f.s.createTestIntegration(ctx, f.tdb, "installation-1").ID
+	other := f.s.createTestIntegration(ctx, f.tdb, "installation-2").ID
+	foreign := s.createTestIntegration(otherCtx, otherDB, "installation-1").ID
 	service := projections.EntityObservation{
 		Ref:      rez.ProviderResourceRef{Provider: "provider-a", ProviderNamespace: "alerts", ResourceRef: "service:checkout"},
 		Category: kne.CategoryContainer,
@@ -282,7 +283,7 @@ func (s *AlertServiceSuite) TestSummarizeAlertServiceMatches() {
 		observed []projections.EntityObservation
 		failed   bool
 	}
-	deliver := func(ctx context.Context, db rez.Database, n notification) {
+	deliver := func(ctx context.Context, tdb rez.Database, n notification) {
 		attrs := projections.AlertInstanceEventAttributes{
 			Title:            "Checkout errors",
 			InstanceID:       n.instanceID,
@@ -292,7 +293,7 @@ func (s *AlertServiceSuite) TestSummarizeAlertServiceMatches() {
 			ObservedEntities: n.observed,
 		}
 		ref := rez.ProviderResourceRef{Provider: "provider-a", ProviderNamespace: n.integrationID.String(), ResourceRef: "alert:checkout"}
-		event := createAlertEvent(ctx, s.Require(), db, ref, uuid.NewString(), now.Add(-n.receivedAgo), true, attrs)
+		event := s.createAlertEvent(ctx, tdb, ref, uuid.NewString(), now.Add(-n.receivedAgo), true, attrs)
 		update := event.Update().
 			SetIntegrationID(n.integrationID)
 		if n.failed {
@@ -303,19 +304,19 @@ func (s *AlertServiceSuite) TestSummarizeAlertServiceMatches() {
 	errorsLabels := map[string]string{"alertname": "Errors", "service": "checkout"}
 
 	// The newest notification of an alert decides whether it named a service.
-	deliver(ctx, tdb, notification{integrationID: installation, instanceID: "a", receivedAgo: 2 * time.Hour, labels: errorsLabels, observed: []projections.EntityObservation{service}})
-	deliver(ctx, tdb, notification{integrationID: installation, instanceID: "a", receivedAgo: 10 * time.Minute, labels: map[string]string{"alertname": "Errors", "pod": "p-1", "namespace": "shop"}})
+	deliver(ctx, f.tdb, notification{integrationID: installation, instanceID: "a", receivedAgo: 2 * time.Hour, labels: errorsLabels, observed: []projections.EntityObservation{service}})
+	deliver(ctx, f.tdb, notification{integrationID: installation, instanceID: "a", receivedAgo: 10 * time.Minute, labels: map[string]string{"alertname": "Errors", "pod": "p-1", "namespace": "shop"}})
 	// Reminders of one alert count once.
-	deliver(ctx, tdb, notification{integrationID: installation, instanceID: "b", receivedAgo: 4 * time.Hour, labels: errorsLabels, observed: []projections.EntityObservation{service}})
-	deliver(ctx, tdb, notification{integrationID: installation, instanceID: "b", receivedAgo: 30 * time.Minute, labels: errorsLabels, observed: []projections.EntityObservation{service}})
+	deliver(ctx, f.tdb, notification{integrationID: installation, instanceID: "b", receivedAgo: 4 * time.Hour, labels: errorsLabels, observed: []projections.EntityObservation{service}})
+	deliver(ctx, f.tdb, notification{integrationID: installation, instanceID: "b", receivedAgo: 30 * time.Minute, labels: errorsLabels, observed: []projections.EntityObservation{service}})
 	// A received alert counts whatever became of it after receipt, and observations of null observe nothing.
-	deliver(ctx, tdb, notification{integrationID: installation, instanceID: "c", receivedAgo: 3 * time.Hour, labels: map[string]string{"alertname": "Latency", "pod": "p-2"}, failed: true})
+	deliver(ctx, f.tdb, notification{integrationID: installation, instanceID: "c", receivedAgo: 3 * time.Hour, labels: map[string]string{"alertname": "Latency", "pod": "p-2"}, failed: true})
 	// Not counted: older than a day, another installation, another tenant.
-	deliver(ctx, tdb, notification{integrationID: installation, instanceID: "d", receivedAgo: 25 * time.Hour, labels: map[string]string{"alertname": "Old", "job": "api"}})
-	deliver(ctx, tdb, notification{integrationID: other, instanceID: "e", receivedAgo: time.Hour, labels: map[string]string{"alertname": "Elsewhere", "app": "cart"}})
+	deliver(ctx, f.tdb, notification{integrationID: installation, instanceID: "d", receivedAgo: 25 * time.Hour, labels: map[string]string{"alertname": "Old", "job": "api"}})
+	deliver(ctx, f.tdb, notification{integrationID: other, instanceID: "e", receivedAgo: time.Hour, labels: map[string]string{"alertname": "Elsewhere", "app": "cart"}})
 	deliver(otherCtx, otherDB, notification{integrationID: foreign, instanceID: "f", receivedAgo: time.Hour, labels: map[string]string{"alertname": "Foreign", "team": "x"}})
 
-	summary, summaryErr := h.alerts.SummarizeAlertServiceMatches(ctx, installation)
+	summary, summaryErr := f.alerts.SummarizeAlertServiceMatches(ctx, installation)
 	s.Require().NoError(summaryErr)
 	s.True(now.Add(-24 * time.Hour).Equal(summary.Since))
 	s.Equal(3, summary.Alerts, "alerts a, b and c")
@@ -327,7 +328,7 @@ func (s *AlertServiceSuite) TestSummarizeAlertServiceMatches() {
 	}
 	s.Equal(expected, summary.UnmatchedLabels)
 
-	empty, emptyErr := h.alerts.SummarizeAlertServiceMatches(ctx, foreign)
+	empty, emptyErr := f.alerts.SummarizeAlertServiceMatches(ctx, foreign)
 	s.Require().NoError(emptyErr)
 	s.Zero(empty.Alerts, "another tenant's installation shows nothing")
 	s.Empty(empty.UnmatchedLabels)
@@ -335,15 +336,15 @@ func (s *AlertServiceSuite) TestSummarizeAlertServiceMatches() {
 
 func (s *AlertServiceSuite) TestInstanceKeysAndGroupingKeys() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newAlertServiceFixture(ctx, tdb)
 
 	podA := map[string]string{"service": "checkout", "pod": "a"}
 	podB := map[string]string{"service": "checkout", "pod": "b"}
-	s.record(ctx, tdb, h, testAlert{labels: podA, groupBy: []string{"service"}, severity: schematypes.SignalSeverityCritical})
-	s.record(ctx, tdb, h, testAlert{at: 1, start: 1, labels: podB, groupBy: []string{"pod"}, severity: schematypes.SignalSeverityWarning})
-	s.record(ctx, tdb, h, testAlert{at: 2, labels: podA, resolved: true})
+	f.record(ctx, testAlert{labels: podA, groupBy: []string{"service"}, severity: schematypes.SignalSeverityCritical})
+	f.record(ctx, testAlert{at: 1, start: 1, labels: podB, groupBy: []string{"pod"}, severity: schematypes.SignalSeverityWarning})
+	f.record(ctx, testAlert{at: 2, labels: podA, resolved: true})
 
-	episodes := s.episodes(ctx, tdb)
+	episodes := f.episodes(ctx)
 	s.Require().Len(episodes, 1)
 	s.Equal([]string{"service"}, episodes[0].IdentityGroupLabels, "a source proposal fills only an empty value")
 	windows := episodes[0].Edges.Instances
@@ -358,7 +359,7 @@ func (s *AlertServiceSuite) TestInstanceKeysAndGroupingKeys() {
 
 func (s *AlertServiceSuite) TestOverlappingWindowsJoinOnlyAnEpisodeInTheirPlace() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newAlertServiceFixture(ctx, tdb)
 	createStaging := tdb.Client(ctx).Environment.Create().
 		SetDisplayName("Staging").
 		SetIsProduction(false).
@@ -369,20 +370,20 @@ func (s *AlertServiceSuite) TestOverlappingWindowsJoinOnlyAnEpisodeInTheirPlace(
 	production := s.ProductionEnvironmentID(ctx, tdb)
 	eu := s.CreateEnvironmentSegment(ctx, tdb, production, nil, "EU")
 	stagingUS := s.CreateEnvironmentSegment(ctx, tdb, staging.ID, nil, "US")
-	s.record(ctx, tdb, h, testAlert{key: "a"})
-	s.record(ctx, tdb, h, testAlert{at: 1, start: 1, key: "b"})
-	s.record(ctx, tdb, h, testAlert{at: 1, start: 1, key: "c", environment: staging.ID})
-	s.record(ctx, tdb, h, testAlert{at: 1, start: 1, key: "d", segment: &eu})
-	s.record(ctx, tdb, h, testAlert{at: 2, start: 2, key: "e", segment: &eu})
+	f.record(ctx, testAlert{key: "a"})
+	f.record(ctx, testAlert{at: 1, start: 1, key: "b"})
+	f.record(ctx, testAlert{at: 1, start: 1, key: "c", environment: staging.ID})
+	f.record(ctx, testAlert{at: 1, start: 1, key: "d", segment: &eu})
+	f.record(ctx, testAlert{at: 2, start: 2, key: "e", segment: &eu})
 	// A later notification of a window keeps it in its episode, whatever place it resolved to.
-	s.record(ctx, tdb, h, testAlert{at: 3, key: "a", environment: staging.ID, segment: &stagingUS})
+	f.record(ctx, testAlert{at: 3, key: "a", environment: staging.ID, segment: &stagingUS})
 
 	type place struct {
 		environment uuid.UUID
 		segment     uuid.UUID
 	}
 	windows := map[place][]string{}
-	for _, episode := range s.episodes(ctx, tdb) {
+	for _, episode := range f.episodes(ctx) {
 		key := place{episode.EnvironmentID, uuid.Nil}
 		if episode.EnvironmentSegmentID != nil {
 			key.segment = *episode.EnvironmentSegmentID
@@ -401,15 +402,15 @@ func (s *AlertServiceSuite) TestOverlappingWindowsJoinOnlyAnEpisodeInTheirPlace(
 
 func (s *AlertServiceSuite) TestRefireWithinAndAfterTheGrace() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newAlertServiceFixture(ctx, tdb)
 
-	s.record(ctx, tdb, h, testAlert{key: "a"})
-	s.record(ctx, tdb, h, testAlert{at: 10, key: "a", resolved: true})
-	s.record(ctx, tdb, h, testAlert{at: 14, start: 14, key: "a"})
-	s.record(ctx, tdb, h, testAlert{at: 15, start: 14, key: "a", resolved: true})
-	s.record(ctx, tdb, h, testAlert{at: 21, start: 21, key: "a"})
+	f.record(ctx, testAlert{key: "a"})
+	f.record(ctx, testAlert{at: 10, key: "a", resolved: true})
+	f.record(ctx, testAlert{at: 14, start: 14, key: "a"})
+	f.record(ctx, testAlert{at: 15, start: 14, key: "a", resolved: true})
+	f.record(ctx, testAlert{at: 21, start: 21, key: "a"})
 
-	episodes := s.episodes(ctx, tdb)
+	episodes := f.episodes(ctx)
 	s.Require().Len(episodes, 2)
 	s.Len(episodes[0].Edges.Instances, 2, "a refire within the grace joins the episode")
 	s.True(alertTestStart.Add(21*time.Minute).Equal(episodes[1].StartedAt), "a refire after the grace opens an episode")
@@ -417,20 +418,20 @@ func (s *AlertServiceSuite) TestRefireWithinAndAfterTheGrace() {
 
 func (s *AlertServiceSuite) TestTimeoutResumptionAndSupersession() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newAlertServiceFixture(ctx, tdb)
 	timeout := new(600)
 
-	h.clock.Set(alertTestStart.Add(11 * time.Minute))
-	s.record(ctx, tdb, h, testAlert{key: "a", timeout: timeout})
-	window := s.episodes(ctx, tdb)[0].Edges.Instances[0]
+	f.clock.Set(alertTestStart.Add(11 * time.Minute))
+	f.record(ctx, testAlert{key: "a", timeout: timeout})
+	window := f.episodes(ctx)[0].Edges.Instances[0]
 	s.Equal(ali.EndReasonTimeout, *window.EndReason, "a notification delivered after its timeout ends its window")
 	s.True(alertTestStart.Add(10 * time.Minute).Equal(*window.EndedAt))
 
-	s.record(ctx, tdb, h, testAlert{at: 5, key: "a"})
-	s.Nil(s.episodes(ctx, tdb)[0].Edges.Instances[0].EndedAt, "a later firing resumes a timed-out window")
+	f.record(ctx, testAlert{at: 5, key: "a"})
+	s.Nil(f.episodes(ctx)[0].Edges.Instances[0].EndedAt, "a later firing resumes a timed-out window")
 
-	s.record(ctx, tdb, h, testAlert{at: 11, start: 11, key: "a"})
-	windows := s.episodes(ctx, tdb)[0].Edges.Instances
+	f.record(ctx, testAlert{at: 11, start: 11, key: "a"})
+	windows := f.episodes(ctx)[0].Edges.Instances
 	s.Require().Len(windows, 2)
 	s.Equal(ali.EndReasonSuperseded, *windows[0].EndReason)
 	s.True(alertTestStart.Add(11 * time.Minute).Equal(*windows[0].EndedAt))
@@ -439,45 +440,45 @@ func (s *AlertServiceSuite) TestTimeoutResumptionAndSupersession() {
 
 func (s *AlertServiceSuite) TestSettlementAtDeadlines() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newAlertServiceFixture(ctx, tdb)
 
-	s.record(ctx, tdb, h, testAlert{key: "a", timeout: new(600)})
-	s.Require().Len(h.settlements, 1)
-	s.True(alertTestStart.Add(10*time.Minute).Equal(h.settlements[0].DueAt), "the timeout is the next deadline")
+	f.record(ctx, testAlert{key: "a", timeout: new(600)})
+	s.Require().Len(f.settlements, 1)
+	s.True(alertTestStart.Add(10*time.Minute).Equal(f.settlements[0].DueAt), "the timeout is the next deadline")
 
-	h.clock.Set(h.settlements[0].DueAt)
-	s.Require().NoError(h.alerts.settleAlertEpisode(ctx, h.settlements[0]))
-	episode := s.episodes(ctx, tdb)[0]
+	f.clock.Set(f.settlements[0].DueAt)
+	s.Require().NoError(f.alerts.settleAlertEpisode(ctx, f.settlements[0]))
+	episode := f.episodes(ctx)[0]
 	s.Equal(ali.EndReasonTimeout, *episode.Edges.Instances[0].EndReason)
 	s.Nil(episode.ClosedAt, "the episode waits out the grace")
-	s.Require().Len(h.settlements, 2)
+	s.Require().Len(f.settlements, 2)
 
-	h.clock.Set(h.settlements[1].DueAt)
-	s.Require().NoError(h.alerts.settleAlertEpisode(ctx, h.settlements[1]))
-	episode = s.episodes(ctx, tdb)[0]
+	f.clock.Set(f.settlements[1].DueAt)
+	s.Require().NoError(f.alerts.settleAlertEpisode(ctx, f.settlements[1]))
+	episode = f.episodes(ctx)[0]
 	s.Require().NotNil(episode.ClosedAt)
 	s.True(alertTestStart.Add(15 * time.Minute).Equal(*episode.ClosedAt))
-	s.Len(h.settlements, 2, "a closed episode has no deadline")
+	s.Len(f.settlements, 2, "a closed episode has no deadline")
 }
 
 func (s *AlertServiceSuite) TestSignalChangeNotifications() {
 	_, tdb := s.SetupTestDatabase()
 	ctx, _ := s.NewIdentity(tdb, "alert owner")
-	h := s.newFixture(tdb)
+	f := s.newAlertServiceFixture(ctx, tdb)
 
-	s.record(ctx, tdb, h, testAlert{key: "a", timeout: new(600)})
-	signal := s.episodes(ctx, tdb)[0].ID
-	s.Equal([]uuid.UUID{signal}, h.notified, "recording notifies")
+	f.record(ctx, testAlert{key: "a", timeout: new(600)})
+	signal := f.episodes(ctx)[0].ID
+	s.Equal([]uuid.UUID{signal}, f.notified, "recording notifies")
 
-	h.clock.Set(h.settlements[0].DueAt)
-	s.Require().NoError(h.alerts.settleAlertEpisode(ctx, h.settlements[0]))
-	s.Len(h.notified, 2, "a settlement that ends a window notifies")
-	s.Require().NoError(h.alerts.settleAlertEpisode(ctx, h.settlements[0]))
-	s.Len(h.notified, 2, "a settlement that changes nothing does not notify")
+	f.clock.Set(f.settlements[0].DueAt)
+	s.Require().NoError(f.alerts.settleAlertEpisode(ctx, f.settlements[0]))
+	s.Len(f.notified, 2, "a settlement that ends a window notifies")
+	s.Require().NoError(f.alerts.settleAlertEpisode(ctx, f.settlements[0]))
+	s.Len(f.notified, 2, "a settlement that changes nothing does not notify")
 
-	h.clock.Set(h.settlements[1].DueAt)
-	s.Require().NoError(h.alerts.settleAlertEpisode(ctx, h.settlements[1]))
-	s.Len(h.notified, 3, "closing the episode notifies")
+	f.clock.Set(f.settlements[1].DueAt)
+	s.Require().NoError(f.alerts.settleAlertEpisode(ctx, f.settlements[1]))
+	s.Len(f.notified, 3, "closing the episode notifies")
 }
 
 func (s *AlertServiceSuite) TestDeliveryOrderDoesNotChangeWindows() {
@@ -506,17 +507,17 @@ func (s *AlertServiceSuite) TestDeliveryOrderDoesNotChangeWindows() {
 // window was recorded.
 func (s *AlertServiceSuite) recordedWindows(deliveries []testAlert) []string {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newAlertServiceFixture(ctx, tdb)
 	for _, delivery := range deliveries {
 		delivery.timeout = new(1800)
-		s.record(ctx, tdb, h, delivery)
+		f.record(ctx, delivery)
 	}
-	h.clock.Set(alertTestStart.Add(3 * time.Hour))
+	f.clock.Set(alertTestStart.Add(3 * time.Hour))
 	var described []string
-	for _, episode := range s.episodes(ctx, tdb) {
-		s.Require().NoError(h.alerts.settleAlertEpisode(ctx, jobs.SettleAlertEpisode{EpisodeID: episode.ID}))
+	for _, episode := range f.episodes(ctx) {
+		s.Require().NoError(f.alerts.settleAlertEpisode(ctx, jobs.SettleAlertEpisode{EpisodeID: episode.ID}))
 	}
-	for _, episode := range s.episodes(ctx, tdb) {
+	for _, episode := range f.episodes(ctx) {
 		for _, w := range episode.Edges.Instances {
 			resolvedAt, endedAt, endReason := "-", "-", "-"
 			if w.ResolvedAt != nil {
@@ -535,34 +536,34 @@ func (s *AlertServiceSuite) recordedWindows(deliveries []testAlert) []string {
 
 func (s *AlertServiceSuite) TestOlderNotificationsDoNotOverwriteDefinitionMetadata() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newAlertServiceFixture(ctx, tdb)
 	const expression, origin = "rate(errors[5m]) > 0.05", "http://prometheus:9090"
 
 	suffix := uuid.NewString()
-	s.record(ctx, tdb, h, testAlert{at: 5, title: "Newest", ref: "b-" + suffix, timeout: new(60), expression: expression, origin: origin})
-	s.record(ctx, tdb, h, testAlert{at: 5, title: "Tied lower ref", ref: "a-" + suffix, timeout: new(120)})
-	recorded := s.record(ctx, tdb, h, testAlert{at: 1, title: "Older", expression: "errors > 0"})
+	f.record(ctx, testAlert{at: 5, title: "Newest", ref: "b-" + suffix, timeout: new(60), expression: expression, origin: origin})
+	f.record(ctx, testAlert{at: 5, title: "Tied lower ref", ref: "a-" + suffix, timeout: new(120)})
+	recorded := f.record(ctx, testAlert{at: 1, title: "Older", expression: "errors > 0"})
 
 	s.Equal("Newest", recorded.Title)
 	s.Equal(60, recorded.ResolutionTimeoutSeconds)
 	s.Equal(expression, recorded.Expression)
 	s.Equal(origin, recorded.ExpressionOrigin)
 
-	cleared := s.record(ctx, tdb, h, testAlert{at: 6})
+	cleared := f.record(ctx, testAlert{at: 6})
 	s.Empty(cleared.Expression, "a newer notification without an expression clears it")
 	s.Empty(cleared.ExpressionOrigin)
 }
 
 func (s *AlertServiceSuite) TestDefinitionOwnsOneObservationSource() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newAlertServiceFixture(ctx, tdb)
 
-	first := s.record(ctx, tdb, h, testAlert{definition: "latency", key: "a"})
-	again := s.record(ctx, tdb, h, testAlert{definition: "latency", at: 1, key: "b"})
-	other := s.record(ctx, tdb, h, testAlert{definition: "errors", key: "c"})
+	first := f.record(ctx, testAlert{definition: "latency", key: "a"})
+	again := f.record(ctx, testAlert{definition: "latency", at: 1, key: "b"})
+	other := f.record(ctx, testAlert{definition: "errors", key: "c"})
 
-	s.Equal(s.sourceID(ctx, tdb, first), s.sourceID(ctx, tdb, again), "a later notification keeps the definition's source")
-	s.NotEqual(s.sourceID(ctx, tdb, first), s.sourceID(ctx, tdb, other))
+	s.Equal(f.sourceID(ctx, first), f.sourceID(ctx, again), "a later notification keeps the definition's source")
+	s.NotEqual(f.sourceID(ctx, first), f.sourceID(ctx, other))
 	sources, sourcesErr := tdb.Client(ctx).ObservationSource.Query().All(ctx)
 	s.Require().NoError(sourcesErr)
 	s.Len(sources, 2, "each definition has one source")
@@ -576,13 +577,13 @@ func (s *AlertServiceSuite) TestDefinitionOwnsOneObservationSource() {
 func (s *AlertServiceSuite) TestDefinitionSettings() {
 	_, tdb := s.SetupTestDatabase()
 	ctx, _ := s.NewIdentity(tdb, "alert owner")
-	h := s.newFixture(tdb)
-	definition := s.record(ctx, tdb, h, testAlert{})
+	f := s.newAlertServiceFixture(ctx, tdb)
+	definition := f.record(ctx, testAlert{})
 
-	labelled, labelsErr := h.alerts.SetAlertIdentityGroupLabels(ctx, definition.ID, []string{" service ", "service", ""})
+	labelled, labelsErr := f.alerts.SetAlertIdentityGroupLabels(ctx, definition.ID, []string{" service ", "service", ""})
 	s.Require().NoError(labelsErr)
 	s.Equal([]string{"service"}, labelled.IdentityGroupLabels)
-	proposed := s.record(ctx, tdb, h, testAlert{at: 1, groupBy: []string{"pod"}})
+	proposed := f.record(ctx, testAlert{at: 1, groupBy: []string{"pod"}})
 	s.Equal([]string{"service"}, proposed.IdentityGroupLabels, "a source proposal does not replace a set value")
 }
 
@@ -591,14 +592,14 @@ func (s *AlertServiceSuite) TestIdentityGroupLabelsPreserveReturnedAttention() {
 		s.Run(level.String(), func() {
 			_, tdb := s.SetupTestDatabase()
 			ctx, _ := s.NewIdentity(tdb, "alert owner")
-			h := s.newFixture(tdb)
-			definition := s.record(ctx, tdb, h, testAlert{})
-			setAt := h.clock.Now()
+			f := s.newAlertServiceFixture(ctx, tdb)
+			definition := f.record(ctx, testAlert{})
+			setAt := f.clock.Now()
 
-			s.setAttention(ctx, tdb, h, definition, level)
-			h.clock.Advance(time.Hour)
+			f.setAttention(ctx, definition, level)
+			f.clock.Advance(time.Hour)
 
-			labelled, labelsErr := h.alerts.SetAlertIdentityGroupLabels(ctx, definition.ID, []string{"service"})
+			labelled, labelsErr := f.alerts.SetAlertIdentityGroupLabels(ctx, definition.ID, []string{"service"})
 
 			s.Require().NoError(labelsErr)
 			s.Equal([]string{"service"}, labelled.IdentityGroupLabels)
@@ -607,8 +608,8 @@ func (s *AlertServiceSuite) TestIdentityGroupLabelsPreserveReturnedAttention() {
 			s.Require().NotNil(labelled.Edges.ObservationSource.AttentionSetAt)
 			s.True(setAt.Equal(*labelled.Edges.ObservationSource.AttentionSetAt))
 
-			h.clock.Advance(time.Hour)
-			cleared, clearErr := h.alerts.SetAlertIdentityGroupLabels(ctx, definition.ID, nil)
+			f.clock.Advance(time.Hour)
+			cleared, clearErr := f.alerts.SetAlertIdentityGroupLabels(ctx, definition.ID, nil)
 
 			s.Require().NoError(clearErr)
 			s.Empty(cleared.IdentityGroupLabels)
@@ -623,17 +624,17 @@ func (s *AlertServiceSuite) TestIdentityGroupLabelsPreserveReturnedAttention() {
 func (s *AlertServiceSuite) TestListAlertsByAttentionLevel() {
 	_, tdb := s.SetupTestDatabase()
 	ctx, _ := s.NewIdentity(tdb, "alert owner")
-	h := s.newFixture(tdb)
+	f := s.newAlertServiceFixture(ctx, tdb)
 
-	unset := s.record(ctx, tdb, h, testAlert{definition: "unset", title: "Unset", key: "a"})
-	reset := s.record(ctx, tdb, h, testAlert{definition: "reset", title: "Reset", key: "b"})
-	watched := s.record(ctx, tdb, h, testAlert{definition: "watched", title: "Watched", key: "c"})
-	s.setAttention(ctx, tdb, h, reset, obsrc.AttentionLevelWatchOnly)
-	s.setAttention(ctx, tdb, h, reset, obsrc.AttentionLevelDefault)
-	s.setAttention(ctx, tdb, h, watched, obsrc.AttentionLevelWatchOnly)
+	unset := f.record(ctx, testAlert{definition: "unset", title: "Unset", key: "a"})
+	reset := f.record(ctx, testAlert{definition: "reset", title: "Reset", key: "b"})
+	watched := f.record(ctx, testAlert{definition: "watched", title: "Watched", key: "c"})
+	f.setAttention(ctx, reset, obsrc.AttentionLevelWatchOnly)
+	f.setAttention(ctx, reset, obsrc.AttentionLevelDefault)
+	f.setAttention(ctx, watched, obsrc.AttentionLevelWatchOnly)
 
 	listIDs := func(level obsrc.AttentionLevel) []uuid.UUID {
-		listed, listErr := h.alerts.ListAlerts(ctx, rez.ListAlertsParams{AttentionLevel: level})
+		listed, listErr := f.alerts.ListAlerts(ctx, rez.ListAlertsParams{AttentionLevel: level})
 		s.Require().NoError(listErr)
 		ids := make([]uuid.UUID, len(listed.Data))
 		for i, definition := range listed.Data {
@@ -651,23 +652,23 @@ func (s *AlertServiceSuite) TestListAlertsByAttentionLevel() {
 func (s *AlertServiceSuite) TestGetAlertEpisode() {
 	_, tdb := s.SetupTestDatabase()
 	ctx, _ := s.NewIdentity(tdb, "alert owner")
-	h := s.newFixture(tdb)
+	f := s.newAlertServiceFixture(ctx, tdb)
 
-	definition := s.record(ctx, tdb, h, testAlert{at: 2, start: 2, key: "later", summary: "later window"})
-	s.record(ctx, tdb, h, testAlert{at: 3, start: 0, key: "early-a", summary: "early a"})
-	s.record(ctx, tdb, h, testAlert{at: 3, start: 0, key: "early-b", summary: "early b"})
-	s.setAttention(ctx, tdb, h, definition, obsrc.AttentionLevelWatchOnly)
+	definition := f.record(ctx, testAlert{at: 2, start: 2, key: "later", summary: "later window"})
+	f.record(ctx, testAlert{at: 3, start: 0, key: "early-a", summary: "early a"})
+	f.record(ctx, testAlert{at: 3, start: 0, key: "early-b", summary: "early b"})
+	f.setAttention(ctx, definition, obsrc.AttentionLevelWatchOnly)
 
-	episodes := s.episodes(ctx, tdb)
+	episodes := f.episodes(ctx)
 	s.Require().Len(episodes, 1)
 
-	episode, getErr := h.alerts.GetAlertEpisode(ctx, episodes[0].ID)
+	episode, getErr := f.alerts.GetAlertEpisode(ctx, episodes[0].ID)
 	s.Require().NoError(getErr)
 	s.Equal(episodes[0].ID, episode.ID)
 	s.Require().NotNil(episode.Edges.AlertDefinition)
 	s.Equal(definition.ID, episode.Edges.AlertDefinition.ID)
 	s.Require().NotNil(episode.Edges.AlertDefinition.Edges.ObservationSource)
-	s.Equal(s.sourceID(ctx, tdb, definition), episode.Edges.AlertDefinition.Edges.ObservationSource.ID)
+	s.Equal(f.sourceID(ctx, definition), episode.Edges.AlertDefinition.Edges.ObservationSource.ID)
 	s.Equal(obsrc.AttentionLevelWatchOnly, episode.Edges.AlertDefinition.Edges.ObservationSource.AttentionLevel)
 
 	windows := episode.Edges.Instances
@@ -677,6 +678,6 @@ func (s *AlertServiceSuite) TestGetAlertEpisode() {
 	s.True(windows[1].FiredAt.Before(windows[2].FiredAt), "later window comes last")
 	s.Equal("later window", windows[2].Summary)
 
-	_, missingErr := h.alerts.GetAlertEpisode(ctx, uuid.New())
+	_, missingErr := f.alerts.GetAlertEpisode(ctx, uuid.New())
 	s.True(ent.IsNotFound(missingErr))
 }

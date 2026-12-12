@@ -9,7 +9,6 @@ import (
 
 	"github.com/google/uuid"
 
-	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	"github.com/rezible/rezible/ent/schema/schematypes"
@@ -50,31 +49,31 @@ func (j offJudge) Run(context.Context, rezai.SituationJudgeInput) (rezai.Situati
 
 // persistentCandidate is a candidate whose one alert, about a checkout service, has been active long enough
 // to persist, so its outcome needs a decision. The collection window has passed.
-func (s *SituationServiceSuite) persistentCandidate(ctx context.Context, tdb rez.Database, h *situationServiceFixture, judge *stubJudge) *ent.Situation {
-	h.situations.cfg.ModelJudge = true
-	h.situations.judge = judge
-	episode := s.alertEpisode(ctx, tdb, h, "checkout-errors", 0, s.entityRef(kne.CategoryContainer, "checkout"))
-	candidate := s.create(ctx, h, map[string][]uuid.UUID{"Checkout": {episode}})
-	h.clock.Advance(situations.CollectionWindow)
+func (f *situationServiceFixture) persistentCandidate(ctx context.Context, judge *stubJudge) *ent.Situation {
+	f.situations.cfg.ModelJudge = true
+	f.situations.judge = judge
+	episode := f.alertEpisode(ctx, "checkout-errors", 0, f.entityRef(kne.CategoryContainer, "checkout"))
+	candidate := f.create(ctx, map[string][]uuid.UUID{"Checkout": {episode}})
+	f.clock.Advance(situations.CollectionWindow)
 	return candidate
 }
 
-func (s *SituationServiceSuite) countJudgments(ctx context.Context, tdb rez.Database, situationID uuid.UUID) int {
-	queryJudgments := tdb.Client(ctx).SituationJudgment.Query().
+func (f *situationServiceFixture) countJudgments(ctx context.Context, situationID uuid.UUID) int {
+	queryJudgments := f.tdb.Client(ctx).SituationJudgment.Query().
 		Where(sitjudg.SituationID(situationID))
 	count, countErr := queryJudgments.Count(ctx)
-	s.Require().NoError(countErr)
+	f.s.Require().NoError(countErr)
 	return count
 }
 
 func (s *SituationServiceSuite) TestModelJudgeDecidesOnceForUnchangedFacts() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newSituationServiceFixture(ctx, tdb)
 	judge := &stubJudge{s: s, answer: rezai.SituationJudgeOutput{Decision: "hold", Reasons: []schematypes.SituationRaiseReason{}, Explanation: "Only one alert."}}
-	candidate := s.persistentCandidate(ctx, tdb, h, judge)
+	candidate := f.persistentCandidate(ctx, judge)
 
-	held, _ := s.evaluate(ctx, h, candidate.ID)
-	s.evaluate(ctx, h, candidate.ID)
+	held, _ := f.evaluate(ctx, candidate.ID)
+	f.evaluate(ctx, candidate.ID)
 	s.Nil(held.RaisedAt)
 	s.Require().Len(judge.inputs, 1, "unchanged facts are judged once")
 	s.Equal(situations.JudgeModel, held.Edges.Judgments[0].Judge)
@@ -82,16 +81,16 @@ func (s *SituationServiceSuite) TestModelJudgeDecidesOnceForUnchangedFacts() {
 	facts := judge.inputs[0].Facts
 	s.Require().Len(facts.Entities, 1, "the judge sees the situation's entities")
 	s.Equal([]uuid.UUID{facts.Entities[0].ID}, facts.Observations[0].EntityIDs)
-	s.Equal(1, s.countJudgments(ctx, tdb, candidate.ID))
+	s.Equal(1, f.countJudgments(ctx, candidate.ID))
 }
 
 func (s *SituationServiceSuite) TestConcurrentEvaluationsCallJudgeTwiceButRecordOnce() {
 	ctx, tdb := s.SetupTestDatabase()
+	f := s.newSituationServiceFixture(ctx, tdb)
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	h := s.newFixture(tdb)
 	judge := &stubJudge{s: s, answer: rezai.SituationJudgeOutput{Decision: "hold", Explanation: "Only one alert."}}
-	candidate := s.persistentCandidate(ctx, tdb, h, judge)
+	candidate := f.persistentCandidate(ctx, judge)
 	entered := make(chan struct{})
 	release := make(chan struct{})
 	judge.running = func() {
@@ -109,7 +108,7 @@ func (s *SituationServiceSuite) TestConcurrentEvaluationsCallJudgeTwiceButRecord
 	done := make(chan error, 1)
 	go func() {
 		defer close(done)
-		done <- h.situations.EvaluateSituation(ctx, candidate.ID)
+		done <- f.situations.EvaluateSituation(ctx, candidate.ID)
 	}()
 	s.T().Cleanup(func() { cancel(); <-done })
 	select {
@@ -119,7 +118,7 @@ func (s *SituationServiceSuite) TestConcurrentEvaluationsCallJudgeTwiceButRecord
 	}
 
 	// Capture reserves no in-flight judgment, so unchanged facts still trigger a second model call.
-	held, _ := s.evaluate(ctx, h, candidate.ID)
+	held, _ := f.evaluate(ctx, candidate.ID)
 	s.Require().Len(judge.inputs, 2)
 	s.Require().NotEmpty(held.Edges.Judgments)
 	judgmentID := held.Edges.Judgments[0].ID
@@ -127,24 +126,24 @@ func (s *SituationServiceSuite) TestConcurrentEvaluationsCallJudgeTwiceButRecord
 	s.Require().NoError(<-done)
 
 	// The second evaluation committed first; apply discards the first call's now-redundant answer.
-	final, getErr := h.situations.GetSituation(ctx, sit.ID(candidate.ID))
+	final, getErr := f.situations.GetSituation(ctx, sit.ID(candidate.ID))
 	s.Require().NoError(getErr)
 	s.Nil(final.RaisedAt)
 	s.Equal(judgmentID, final.Edges.Judgments[0].ID)
-	s.Equal(1, s.countJudgments(ctx, tdb, candidate.ID))
+	s.Equal(1, f.countJudgments(ctx, candidate.ID))
 }
 
 func (s *SituationServiceSuite) TestModelJudgeRaises() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newSituationServiceFixture(ctx, tdb)
 	answer := rezai.SituationJudgeOutput{
 		Decision:    "raise",
 		Reasons:     []schematypes.SituationRaiseReason{schematypes.SituationRaiseReasonPersistence},
 		Explanation: "Checkout has failed for half an hour.",
 	}
-	candidate := s.persistentCandidate(ctx, tdb, h, &stubJudge{s: s, answer: answer})
+	candidate := f.persistentCandidate(ctx, &stubJudge{s: s, answer: answer})
 
-	raised, _ := s.evaluate(ctx, h, candidate.ID)
+	raised, _ := f.evaluate(ctx, candidate.ID)
 	s.NotNil(raised.RaisedAt)
 	s.NotNil(raised.InvestigationID)
 	s.Equal(situations.JudgeModel, raised.Edges.Judgments[0].Judge)
@@ -164,11 +163,11 @@ func (s *SituationServiceSuite) TestModelJudgeRejectsMalformedAndInvalidAnswers(
 	for name, judge := range answers {
 		s.Run(name, func() {
 			ctx, tdb := s.SetupTestDatabase()
-			h := s.newFixture(tdb)
+			f := s.newSituationServiceFixture(ctx, tdb)
 			judge.s = s
-			candidate := s.persistentCandidate(ctx, tdb, h, judge)
+			candidate := f.persistentCandidate(ctx, judge)
 
-			rejected, _ := s.evaluate(ctx, h, candidate.ID)
+			rejected, _ := f.evaluate(ctx, candidate.ID)
 			s.Nil(rejected.RaisedAt)
 			s.Equal(situations.JudgeModelRejected, rejected.Edges.Judgments[0].Judge)
 			s.Equal(sitjudg.DecisionHold, rejected.Edges.Judgments[0].Decision)
@@ -178,54 +177,54 @@ func (s *SituationServiceSuite) TestModelJudgeRejectsMalformedAndInvalidAnswers(
 
 func (s *SituationServiceSuite) TestModelJudgeRetriesWhenUnavailable() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newSituationServiceFixture(ctx, tdb)
 	judge := &stubJudge{s: s, fail: errors.New("model overloaded")}
-	candidate := s.persistentCandidate(ctx, tdb, h, judge)
+	candidate := f.persistentCandidate(ctx, judge)
 
-	unavailable, deadline := s.evaluate(ctx, h, candidate.ID)
+	unavailable, deadline := f.evaluate(ctx, candidate.ID)
 	s.Nil(unavailable.RaisedAt)
 	s.Equal(situations.JudgeUnavailable, unavailable.Edges.Judgments[0].Judge)
 	s.Require().NotNil(deadline)
-	s.True(h.clock.Now().Add(situations.JudgeRetryAfter).Equal(*deadline), "the retry is scheduled as a deadline")
+	s.True(f.clock.Now().Add(situations.JudgeRetryAfter).Equal(*deadline), "the retry is scheduled as a deadline")
 
-	h.clock.Advance(situations.JudgeRetryAfter - time.Second)
-	s.evaluate(ctx, h, candidate.ID)
+	f.clock.Advance(situations.JudgeRetryAfter - time.Second)
+	f.evaluate(ctx, candidate.ID)
 	s.Len(judge.inputs, 1, "not retried before JudgeRetryAfter")
 
-	h.clock.Set(*deadline)
+	f.clock.Set(*deadline)
 	judge.fail = nil
 	judge.answer = rezai.SituationJudgeOutput{Decision: "hold", Explanation: "Only one alert."}
-	judged, _ := s.evaluate(ctx, h, candidate.ID)
+	judged, _ := f.evaluate(ctx, candidate.ID)
 	s.Len(judge.inputs, 2)
 	s.Equal(situations.JudgeModel, judged.Edges.Judgments[0].Judge)
 }
 
 func (s *SituationServiceSuite) TestModelJudgeAnswerIsDiscardedWhenFactsChange() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newSituationServiceFixture(ctx, tdb)
 	judge := &stubJudge{s: s, answer: rezai.SituationJudgeOutput{
 		Decision:    "raise",
 		Reasons:     []schematypes.SituationRaiseReason{schematypes.SituationRaiseReasonPersistence},
 		Explanation: "Checkout has failed for half an hour.",
 	}}
-	candidate := s.persistentCandidate(ctx, tdb, h, judge)
+	candidate := f.persistentCandidate(ctx, judge)
 	judge.running = func() {
-		s.resolve(ctx, tdb, h, "checkout-errors", 0, 31)
+		f.resolve(ctx, "checkout-errors", 0, 31)
 	}
 
-	discarded, _ := s.evaluate(ctx, h, candidate.ID)
+	discarded, _ := f.evaluate(ctx, candidate.ID)
 	s.Nil(discarded.RaisedAt)
 	s.Empty(discarded.Edges.Judgments)
-	s.Contains(h.evaluations, jobs.EvaluateSituation{SituationID: candidate.ID}, "an evaluation is requested now")
+	s.Contains(f.evaluations, jobs.EvaluateSituation{SituationID: candidate.ID}, "an evaluation is requested now")
 }
 
 func (s *SituationServiceSuite) TestModelJudgeIsLimitedPerHour() {
 	ctx, tdb := s.SetupTestDatabase()
-	h := s.newFixture(tdb)
+	f := s.newSituationServiceFixture(ctx, tdb)
 	judge := &stubJudge{s: s, fail: errors.New("model overloaded")}
-	candidate := s.persistentCandidate(ctx, tdb, h, judge)
-	other := s.create(ctx, h, map[string][]uuid.UUID{"Payments": {s.alertEpisode(ctx, tdb, h, "payment-errors", 0)}})
-	start := h.clock.Now()
+	candidate := f.persistentCandidate(ctx, judge)
+	other := f.create(ctx, map[string][]uuid.UUID{"Payments": {f.alertEpisode(ctx, "payment-errors", 0)}})
+	start := f.clock.Now()
 	earlierCalls := tdb.Client(ctx).SituationJudgment.MapCreateBulk(make([]struct{}, situations.JudgeCallLimit-1), func(c *ent.SituationJudgmentCreate, _ int) {
 		c.SetSituationID(other.ID).
 			SetJudgedAt(start).
@@ -240,32 +239,32 @@ func (s *SituationServiceSuite) TestModelJudgeIsLimitedPerHour() {
 	})
 	s.Require().NoError(earlierCalls.Exec(ctx))
 
-	failed, _ := s.evaluate(ctx, h, candidate.ID)
+	failed, _ := f.evaluate(ctx, candidate.ID)
 	s.Equal(situations.JudgeUnavailable, failed.Edges.Judgments[0].Judge, "the last call under the limit fails")
 
-	h.clock.Advance(situations.JudgeRetryAfter)
-	limited, deadline := s.evaluate(ctx, h, candidate.ID)
+	f.clock.Advance(situations.JudgeRetryAfter)
+	limited, deadline := f.evaluate(ctx, candidate.ID)
 	s.Len(judge.inputs, 1, "the failed call counted, so the judge is not called")
 	s.Equal(situations.JudgeLimited, limited.Edges.Judgments[0].Judge)
 	s.Equal(sitjudg.DecisionHold, limited.Edges.Judgments[0].Decision)
 	s.Require().NotNil(deadline)
-	s.True(h.clock.Now().Add(situations.JudgeRetryAfter).Equal(*deadline), "a limited hold is judged again after the retry delay")
+	s.True(f.clock.Now().Add(situations.JudgeRetryAfter).Equal(*deadline), "a limited hold is judged again after the retry delay")
 
-	h.clock.Set(*deadline)
-	s.evaluate(ctx, h, candidate.ID)
-	s.Equal(3, s.countJudgments(ctx, tdb, candidate.ID), "judged again, and still limited")
+	f.clock.Set(*deadline)
+	f.evaluate(ctx, candidate.ID)
+	s.Equal(3, f.countJudgments(ctx, candidate.ID), "judged again, and still limited")
 	s.Len(judge.inputs, 1)
 
 	otherCtx, _ := s.SetupTestDatabase()
-	otherCandidate := s.persistentCandidate(otherCtx, tdb, h, judge)
-	otherJudged, _ := s.evaluate(otherCtx, h, otherCandidate.ID)
+	otherCandidate := f.persistentCandidate(otherCtx, judge)
+	otherJudged, _ := f.evaluate(otherCtx, otherCandidate.ID)
 	s.Len(judge.inputs, 2, "another organization's limit is its own")
 	s.NotEqual(situations.JudgeLimited, otherJudged.Edges.Judgments[0].Judge)
 
-	h.clock.Set(start.Add(situations.JudgeCallWindow + time.Second))
+	f.clock.Set(start.Add(situations.JudgeCallWindow + time.Second))
 	judge.fail = nil
 	judge.answer = rezai.SituationJudgeOutput{Decision: "hold", Explanation: "Only one alert."}
-	judged, _ := s.evaluate(ctx, h, candidate.ID)
+	judged, _ := f.evaluate(ctx, candidate.ID)
 	s.Len(judge.inputs, 3, "the judge is called once the earlier calls leave the hour")
 	s.Equal(situations.JudgeModel, judged.Edges.Judgments[0].Judge)
 }
