@@ -123,7 +123,7 @@ func (s *SituationServiceSuite) newFixture(tdb rez.Database) *situationServiceFi
 	s.Require().NoError(queryServiceErr)
 	knowledge, knowledgeErr := NewKnowledgeGraphIngestionService(tdb, NewSituationObservationService(h.clock, jobService), mergingChangePoints(tdb))
 	s.Require().NoError(knowledgeErr)
-	analysisService, analysisServiceErr := NewSystemAnalysisService(tdb, knowledgeQuery)
+	analysisService, analysisServiceErr := NewSystemAnalysisService(tdb)
 	s.Require().NoError(analysisServiceErr)
 
 	h.knowledge = knowledge
@@ -923,7 +923,7 @@ func (s *SituationServiceSuite) newIncidents(ctx context.Context, tdb rez.Databa
 		Maybe()
 	retrospectives, retrospectivesErr := NewRetrospectiveService(tdb, nil)
 	s.Require().NoError(retrospectivesErr)
-	details, detailsErr := NewIncidentDetailsService(tdb, msgs, h.jobs, h.situations)
+	details, detailsErr := NewIncidentDetailsService(tdb, msgs, h.situations)
 	s.Require().NoError(detailsErr)
 	orgs, orgsErr := NewOrganizationService(tdb, nil)
 	s.Require().NoError(orgsErr)

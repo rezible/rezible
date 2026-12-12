@@ -85,8 +85,7 @@ func (s *DiscussionService) threadTargetPredicate(kind rez.DiscussionThreadTarge
 }
 
 func (s *DiscussionService) CreateThread(ctx context.Context, params rez.CreateDiscussionThreadParams) (*ent.DiscussionThread, error) {
-	//TODO implement me
-	panic("implement me")
+	return nil, errs.ErrNotImplemented
 }
 
 func (s *DiscussionService) GetThread(ctx context.Context, id uuid.UUID) (*ent.DiscussionThread, error) {
@@ -116,11 +115,9 @@ func (s *DiscussionService) GetComment(ctx context.Context, id uuid.UUID) (*ent.
 }
 
 func (s *DiscussionService) CreateComment(ctx context.Context, params rez.CreateDiscussionCommentParams) (*ent.DiscussionComment, error) {
-	//TODO implement me
-	panic("implement me")
+	return nil, errs.ErrNotImplemented
 }
 
 func (s *DiscussionService) UpdateComment(ctx context.Context, u uuid.UUID, params rez.UpdateDiscussionCommentParams) (*ent.DiscussionComment, error) {
-	//TODO implement me
-	panic("implement me")
+	return nil, errs.ErrNotImplemented
 }

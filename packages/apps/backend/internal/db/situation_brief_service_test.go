@@ -188,7 +188,7 @@ func (s *SituationBriefServiceSuite) newFixture(tdb rez.Database) *briefFixture 
 	s.Require().NoError(queryErr)
 	knowledge, knowledgeErr := NewKnowledgeGraphIngestionService(tdb, NewSituationObservationService(h.clock, jobService), mergingChangePoints(tdb))
 	s.Require().NoError(knowledgeErr)
-	analyses, analysesErr := NewSystemAnalysisService(tdb, knowledgeQuery)
+	analyses, analysesErr := NewSystemAnalysisService(tdb)
 	s.Require().NoError(analysesErr)
 	alerts, alertsErr := NewAlertService(rez.DefaultConfig().Alerts, h.clock, tdb, jobService, NewSituationObservationService(h.clock, jobService))
 	s.Require().NoError(alertsErr)

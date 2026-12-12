@@ -71,11 +71,11 @@ func (s *ProjectionServiceSuite) projectionService(tdb rez.Database) *Projection
 }
 
 func (s *ProjectionServiceSuite) projectionServiceWith(tdb rez.Database, msgs rez.MessageQueue) *ProjectionService {
-	users, usersErr := db.NewUserService(tdb, mocks.NewMockOrganizationService(s.T()))
+	users, usersErr := db.NewUserService(tdb)
 	s.Require().NoError(usersErr)
 
 	// Observing an incident publishes nothing and touches no situation.
-	incidents, incidentsErr := db.NewIncidentDetailsService(tdb, mocks.NewMockMessageQueue(s.T()), mocks.NewMockJobService(s.T()), mocks.NewMockSituationService(s.T()))
+	incidents, incidentsErr := db.NewIncidentDetailsService(tdb, mocks.NewMockMessageQueue(s.T()), mocks.NewMockSituationService(s.T()))
 	s.Require().NoError(incidentsErr)
 
 	knowledge := s.ingestionService(tdb)

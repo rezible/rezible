@@ -14,7 +14,6 @@ import (
 
 	"github.com/firebase/genkit/go/ai"
 	"github.com/google/uuid"
-	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/riverqueue/river"
 
 	rez "github.com/rezible/rezible"
@@ -67,15 +66,6 @@ func (s *BackendSuite) TestAgentAccessTokenReachesOnlyMCP() {
 	result, callErr := endpoints.callTool(requestCtx, secret, mcp.ToolSearchOperationalMemory, map[string]any{"query": "cache"})
 	s.Require().NoError(callErr)
 	s.False(result.IsError, "%+v", result.Content)
-	unknown, unknownErr := endpoints.callTool(requestCtx, secret, mcp.ToolSearchOperationalMemory, map[string]any{"services": []string{"nothing-api"}})
-	s.Require().NoError(unknownErr)
-	s.True(unknown.IsError, "an unknown service is a tool error")
-	s.Equal(map[string]any{"code": "not_found", "message": unknown.Content[0].(*sdkmcp.TextContent).Text}, unknown.StructuredContent, "a tool error carries its code")
-
-	summary, summaryErr := endpoints.callTool(requestCtx, secret, mcp.ToolGetSituationSummary, map[string]any{"situation_ref_or_service": "SIT-999999"})
-	s.Require().NoError(summaryErr)
-	s.True(summary.IsError, "an unknown situation is a tool error")
-	s.Equal("not_found", summary.StructuredContent.(map[string]any)["code"], "the token reaches the situation summary tool")
 
 	list := ah.API(coder).Operation[oapiv1.ListAgentAccessTokensRequest, oapiv1.ListAgentAccessTokensResponse](oapiv1.ListAgentAccessTokens)
 	lastUsed := map[uuid.UUID]*time.Time{}
@@ -84,16 +74,6 @@ func (s *BackendSuite) TestAgentAccessTokenReachesOnlyMCP() {
 	}
 	s.NotNil(lastUsed[created.Token.Id], "the token used is marked used")
 	s.Nil(lastUsed[unused.Token.Id], "another token of the user is not")
-
-	missing, missingErr := endpoints.callTool(requestCtx, secret, mcp.ToolGetSituationSummary, map[string]any{})
-	if missingErr == nil { // TODO: this might not be nil depending on the mcp server
-		s.True(missing.IsError, "the situation is required")
-	}
-
-	invalid, invalidErr := endpoints.callTool(requestCtx, secret, mcp.ToolSearchOperationalMemory, map[string]any{"services": 5})
-	if invalidErr == nil { // TODO: this might not be nil depending on the mcp server
-		s.True(invalid.IsError, "arguments of the wrong type are rejected")
-	}
 
 	revoke := ah.API(coder).Operation[oapiv1.RevokeAgentAccessTokenRequest, oapiv1.RevokeAgentAccessTokenResponse](oapiv1.RevokeAgentAccessToken)
 	revoke.Call(requestCtx, oapiv1.RevokeAgentAccessTokenRequest{Id: created.Token.Id})

@@ -35,8 +35,7 @@ func (s *SituationServiceSuite) TestIncidentBriefNamesTheChecksStillToMake() {
 		ListSituationOutcomes(mock.Anything, mock.Anything).
 		Return(&rez.SituationOutcomes{}, nil)
 	learnings := mocks.NewMockOperationalLearningService(s.T())
-	service, serviceErr := NewIncidentBriefService(tdb, incidents, briefs, outcomes, &WatchService{db: tdb}, learnings)
-	s.Require().NoError(serviceErr)
+	service := NewIncidentBriefService(incidents, briefs, outcomes, &WatchService{db: tdb}, learnings)
 
 	proposal := s.changeProposal(ctx, tdb, h, 7, "Raise the checkout timeout")
 	_, linkErr := incidents.SetIncidentChange(declarerCtx, declared.ID, rez.SetIncidentChangeParams{ChangeProposalID: &proposal.ID, Role: ic.RoleFix})
@@ -102,8 +101,7 @@ func (s *SituationServiceSuite) TestIncidentBriefOffersDeploymentsAroundTheSitua
 			recalled := []rez.RecalledOperationalLearning{{Learning: evidence}, {Learning: precedent}}
 			return &rez.OperationalMemoryRecall{Learnings: recalled}, nil
 		})
-	service, serviceErr := NewIncidentBriefService(tdb, incidents, briefs, outcomes, &WatchService{db: tdb}, learnings)
-	s.Require().NoError(serviceErr)
+	service := NewIncidentBriefService(incidents, briefs, outcomes, &WatchService{db: tdb}, learnings)
 
 	brief, briefErr := service.GetIncidentBrief(ctx, declared.ID)
 	s.Require().NoError(briefErr)

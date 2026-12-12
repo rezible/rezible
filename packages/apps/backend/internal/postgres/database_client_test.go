@@ -272,7 +272,7 @@ func (s *DatabaseClientSuite) TestWithTxReturningNestedServiceRollback() {
 	txCtx, cancelTx := context.WithTimeout(ctx, 10*time.Second)
 	defer cancelTx()
 
-	users, serviceErr := dbservices.NewUserService(tdb, nil)
+	users, serviceErr := dbservices.NewUserService(tdb)
 	s.Require().NoError(serviceErr)
 
 	expectedErr := errors.New("force outer transaction rollback")

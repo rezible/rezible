@@ -137,7 +137,7 @@ func (a *App) makeRecordActionModalView(meta recordActionMetadata, situations []
 	situationOptions := make([]*slack.OptionBlockObject, len(situations))
 	var initialSituation *slack.OptionBlockObject
 	for i, situation := range situations {
-		label := truncateRunes(fmt.Sprintf("#%d %s", situation.Number, situation.Title), 75)
+		label := slackintegration.TruncateRunes(fmt.Sprintf("#%d %s", situation.Number, situation.Title), 75)
 		situationOptions[i] = slack.NewOptionBlockObject(situation.ID.String(), slackintegration.PlainTextBlock(label), nil)
 		if selected != nil && situation.ID == *selected {
 			initialSituation = situationOptions[i]
@@ -156,7 +156,7 @@ func (a *App) makeRecordActionModalView(meta recordActionMetadata, situations []
 	kindSelect.InitialOption = kindOptions[0]
 
 	titleInput := slack.NewPlainTextInputBlockElement(nil, recordActionTitleText).
-		WithInitialValue(truncateRunes(strings.TrimSpace(meta.Text), recordActionTitleLength)).
+		WithInitialValue(slackintegration.TruncateRunes(strings.TrimSpace(meta.Text), recordActionTitleLength)).
 		WithMaxLength(recordActionTitleLength)
 
 	remedialOption := slack.NewOptionBlockObject(recordActionRemedialValue, slackintegration.PlainTextBlock("This was a fix for the situation"), nil)
@@ -226,15 +226,6 @@ func (a *App) handleRecordActionSubmission(ctx context.Context, ic *slack.Intera
 	return nil, nil
 }
 
-// truncateRunes cuts text to at most limit runes.
-func truncateRunes(text string, limit int) string {
-	runes := []rune(text)
-	if len(runes) <= limit {
-		return text
-	}
-	return string(runes[:limit-1]) + "…"
-}
-
 // recordActionCommandPrefixRe and recordActionCommandRe are the explicit command a mention records an action with: "record action SIT-12: what
 // was done", or "record fix SIT-12: ..." for a fix. Any other mention is chat.
 var (
@@ -295,7 +286,7 @@ func (a *App) recordMentionedAction(userCtx context.Context, cw *slackintegratio
 	params := rez.RecordSituationActionParams{
 		Reference:  &reference,
 		Kind:       sae.ActionKindManual,
-		Title:      truncateRunes(strings.TrimSpace(firstLine), recordActionTitleLength),
+		Title:      slackintegration.TruncateRunes(strings.TrimSpace(firstLine), recordActionTitleLength),
 		Body:       command.text,
 		OccurredAt: occurredAt,
 		Remedial:   command.remedial,

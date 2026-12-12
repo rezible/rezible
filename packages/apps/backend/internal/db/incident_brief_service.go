@@ -32,24 +32,21 @@ const (
 // linked situations, which their briefs already hold, their watches, precedents recalled for their
 // services, its actions and its change links. The incident page and its chat details message show it.
 type IncidentBriefService struct {
-	db        rez.Database
 	incidents rez.IncidentDetailsService
 	briefs    rez.SituationBriefService
 	outcomes  rez.OutcomeVerificationService
-	reports   rez.WatchService
+	watches   rez.WatchService
 	learnings rez.OperationalLearningService
 }
 
-func NewIncidentBriefService(db rez.Database, incidents rez.IncidentDetailsService, briefs rez.SituationBriefService, outcomes rez.OutcomeVerificationService, reports rez.WatchService, learnings rez.OperationalLearningService) (*IncidentBriefService, error) {
-	service := &IncidentBriefService{
-		db:        db,
+func NewIncidentBriefService(incidents rez.IncidentDetailsService, briefs rez.SituationBriefService, outcomes rez.OutcomeVerificationService, watches rez.WatchService, learnings rez.OperationalLearningService) *IncidentBriefService {
+	return &IncidentBriefService{
 		incidents: incidents,
 		briefs:    briefs,
 		outcomes:  outcomes,
-		reports:   reports,
+		watches:   watches,
 		learnings: learnings,
 	}
-	return service, nil
 }
 
 func (s *IncidentBriefService) GetIncidentBrief(ctx context.Context, incidentID uuid.UUID) (*rez.IncidentBrief, error) {
@@ -77,11 +74,11 @@ func (s *IncidentBriefService) GetIncidentBrief(ctx context.Context, incidentID 
 		}
 		situationID := situation.ID
 		params := rez.ListWatchOutcomesParams{SituationID: &situationID, Limit: maxIncidentBriefWatches}
-		reports, reportsErr := s.reports.ListWatchOutcomes(ctx, params)
-		if reportsErr != nil {
-			return nil, fmt.Errorf("list situation watch outcomes: %w", reportsErr)
+		watchOutcomes, watchOutcomesErr := s.watches.ListWatchOutcomes(ctx, params)
+		if watchOutcomesErr != nil {
+			return nil, fmt.Errorf("list situation watch outcomes: %w", watchOutcomesErr)
 		}
-		linkedBrief := rez.IncidentBriefSituation{Summary: summary, Outcomes: outcomes, Watches: reports}
+		linkedBrief := rez.IncidentBriefSituation{Summary: summary, Outcomes: outcomes, Watches: watchOutcomes}
 		brief.Situations = append(brief.Situations, linkedBrief)
 	}
 	if learningsErr := s.addLearnings(ctx, brief); learningsErr != nil {

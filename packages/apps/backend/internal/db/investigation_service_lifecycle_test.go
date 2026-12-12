@@ -378,10 +378,7 @@ func (s *InvestigationServiceSuite) TestEvidenceAnalysisChangeAndRevisionShareCa
 	jobService := mocks.NewMockJobService(s.T())
 	service, investigation := s.createLifecycleInvestigation(ctx, tdb, jobService)
 	s.expectReconcileJobs(jobService, investigation.ID, 1)
-	queryService, queryServiceErr := NewKnowledgeGraphQueryService(tdb)
-	s.Require().NoError(queryServiceErr)
-
-	analysisService, analysisServiceErr := NewSystemAnalysisService(tdb, queryService)
+	analysisService, analysisServiceErr := NewSystemAnalysisService(tdb)
 	s.Require().NoError(analysisServiceErr)
 
 	rollbackErr := errors.New("rollback analysis and evidence revision")

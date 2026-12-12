@@ -27,7 +27,7 @@ func (s *UserSessionsHandlerSuite) TestSessionReportsItsOwnRole() {
 	_, tdb := s.SetupTestDatabase()
 	orgs, orgsErr := db.NewOrganizationService(tdb, nil)
 	s.Require().NoError(orgsErr)
-	users, usersErr := db.NewUserService(tdb, orgs)
+	users, usersErr := db.NewUserService(tdb)
 	s.Require().NoError(usersErr)
 	sessions, sessionsErr := db.NewAuthSessionService(tdb, orgs, users, test.NewClock(time.Now()), "https://app.test/api/mcp")
 	s.Require().NoError(sessionsErr)

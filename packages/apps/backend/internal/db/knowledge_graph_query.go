@@ -414,12 +414,6 @@ func (s *KnowledgeGraphQueryService) GetRelationship(ctx context.Context, id uui
 		Only(ent.IncludeMerged(ctx))
 }
 
-func (s *KnowledgeGraphQueryService) relationshipQueryWithEvidence(ctx context.Context, id uuid.UUID, evP ...predicate.KnowledgeEvidence) *ent.KnowledgeRelationshipQuery {
-	return s.db.Client(ctx).KnowledgeRelationship.Query().
-		Where(knr.ID(id)).
-		WithAliases(subjectAliasWithEvidence(evP...))
-}
-
 func subjectAliasWithEvidence(evidencePreds ...predicate.KnowledgeEvidence) func(*ent.KnowledgeSubjectAliasQuery) {
 	return func(aq *ent.KnowledgeSubjectAliasQuery) {
 		//aq.Where(subjectAliasPred)

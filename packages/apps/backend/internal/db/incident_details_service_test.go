@@ -31,7 +31,7 @@ func TestIncidentDetailsServiceSuite(t *testing.T) {
 }
 
 func (s *IncidentDetailsServiceSuite) newService(tdb rez.Database) *IncidentDetailsService {
-	svc, svcErr := NewIncidentDetailsService(tdb, mocks.NewMockMessageQueue(s.T()), mocks.NewMockJobService(s.T()), mocks.NewMockSituationService(s.T()))
+	svc, svcErr := NewIncidentDetailsService(tdb, mocks.NewMockMessageQueue(s.T()), mocks.NewMockSituationService(s.T()))
 	s.Require().NoError(svcErr)
 	return svc
 }

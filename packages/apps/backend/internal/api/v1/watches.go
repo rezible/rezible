@@ -31,8 +31,8 @@ func (h *watchesHandler) ListAutoWatchDefinitions(ctx context.Context, req *oapi
 	}
 	eligibility := h.definitions.AutoWatchDefinitionReadEligibility(ctx, definitions)
 	resp.Body.Data = make([]oapi.AutoWatchDefinition, len(definitions))
-	for i, config := range definitions {
-		resp.Body.Data[i] = oapi.AutoWatchDefinitionFromEnt(config, eligibility[config.ID])
+	for i, definition := range definitions {
+		resp.Body.Data[i] = oapi.AutoWatchDefinitionFromEnt(definition, eligibility[definition.ID])
 	}
 	resp.Body.ReadEstimate = oapi.AutoWatchReadEstimateFromWatches()
 
@@ -53,7 +53,7 @@ func (h *watchesHandler) CreateAutoWatchDefinition(ctx context.Context, req *oap
 	if createErr != nil {
 		return nil, oapi.Error(ctx, "create auto watch definition", createErr)
 	}
-	resp.Body.Data = h.config(ctx, created)
+	resp.Body.Data = h.convertDefinition(ctx, created)
 
 	return &resp, nil
 }
@@ -72,7 +72,7 @@ func (h *watchesHandler) UpdateAutoWatchDefinition(ctx context.Context, req *oap
 	if updateErr != nil {
 		return nil, oapi.Error(ctx, "update auto watch definition", updateErr)
 	}
-	resp.Body.Data = h.config(ctx, updated)
+	resp.Body.Data = h.convertDefinition(ctx, updated)
 
 	return &resp, nil
 }
@@ -84,7 +84,7 @@ func (h *watchesHandler) VerifyAutoWatchDefinition(ctx context.Context, req *oap
 	if verifyErr != nil {
 		return nil, oapi.Error(ctx, "verify auto watch definition", verifyErr)
 	}
-	resp.Body.Data = h.config(ctx, verified)
+	resp.Body.Data = h.convertDefinition(ctx, verified)
 
 	return &resp, nil
 }
@@ -96,7 +96,7 @@ func (h *watchesHandler) SetAutoWatchDefinitionMode(ctx context.Context, req *oa
 	if setErr != nil {
 		return nil, oapi.Error(ctx, "set auto watch definition mode", setErr)
 	}
-	resp.Body.Data = h.config(ctx, updated)
+	resp.Body.Data = h.convertDefinition(ctx, updated)
 
 	return &resp, nil
 }
@@ -108,14 +108,14 @@ func (h *watchesHandler) SetAutoWatchDefinitionEnabled(ctx context.Context, req 
 	if setErr != nil {
 		return nil, oapi.Error(ctx, "set auto watch definition enabled", setErr)
 	}
-	resp.Body.Data = h.config(ctx, updated)
+	resp.Body.Data = h.convertDefinition(ctx, updated)
 
 	return &resp, nil
 }
 
-func (h *watchesHandler) config(ctx context.Context, config *ent.AutoWatchDefinition) oapi.AutoWatchDefinition {
-	eligibility := h.definitions.AutoWatchDefinitionReadEligibility(ctx, []*ent.AutoWatchDefinition{config})
-	return oapi.AutoWatchDefinitionFromEnt(config, eligibility[config.ID])
+func (h *watchesHandler) convertDefinition(ctx context.Context, definition *ent.AutoWatchDefinition) oapi.AutoWatchDefinition {
+	eligibility := h.definitions.AutoWatchDefinitionReadEligibility(ctx, []*ent.AutoWatchDefinition{definition})
+	return oapi.AutoWatchDefinitionFromEnt(definition, eligibility[definition.ID])
 }
 
 func (h *watchesHandler) scopeParams(scope oapi.WatchScope) rez.WatchScopeParams {

@@ -43,9 +43,7 @@ func TestInvestigationServiceSuite(t *testing.T) {
 }
 
 func (s *InvestigationServiceSuite) newService(tdb rez.Database, jobService *mocks.MockJobService) *InvestigationService {
-	knowledge, knowledgeErr := NewKnowledgeGraphQueryService(tdb)
-	s.Require().NoError(knowledgeErr)
-	analyses, analysesErr := NewSystemAnalysisService(tdb, knowledge)
+	analyses, analysesErr := NewSystemAnalysisService(tdb)
 	s.Require().NoError(analysesErr)
 	messageQueue := mocks.NewMockMessageQueue(s.T())
 	messageQueue.EXPECT().
@@ -135,10 +133,7 @@ func (s *InvestigationServiceSuite) TestCreateInvestigationUsesPreparedAnalysisA
 	evidence, evidenceErr := createEvidence.Save(ctx)
 	s.Require().NoError(evidenceErr)
 
-	queryService, queryServiceErr := NewKnowledgeGraphQueryService(tdb)
-	s.Require().NoError(queryServiceErr)
-
-	analysisService, analysisServiceErr := NewSystemAnalysisService(tdb, queryService)
+	analysisService, analysisServiceErr := NewSystemAnalysisService(tdb)
 	s.Require().NoError(analysisServiceErr)
 
 	analysis := s.createAnalysis(tdb, ctx)

@@ -16,14 +16,12 @@ import (
 )
 
 type OncallRostersService struct {
-	db   rez.Database
-	jobs rez.JobService
+	db rez.Database
 }
 
-func NewOncallRostersService(db rez.Database, jobSvc rez.JobService) (*OncallRostersService, error) {
+func NewOncallRostersService(db rez.Database) (*OncallRostersService, error) {
 	s := &OncallRostersService{
-		db:   db,
-		jobs: jobSvc,
+		db: db,
 	}
 
 	return s, nil

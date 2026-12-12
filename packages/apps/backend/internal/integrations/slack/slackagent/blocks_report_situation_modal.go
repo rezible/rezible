@@ -56,7 +56,7 @@ func (a *App) openReportSituationModal(ctx context.Context, cw *slackintegration
 	meta := reportSituationMetadata{
 		ChannelID: ic.Channel.ID,
 		MessageTs: ic.Message.Timestamp,
-		Text:      truncateRunes(strings.TrimSpace(ic.Message.Text), reportSituationTextLength),
+		Text:      slackintegration.TruncateRunes(strings.TrimSpace(ic.Message.Text), reportSituationTextLength),
 	}
 	// The environment service depends on integrations, so the app reads the active environments itself.
 	queryEnvironments := a.db.Client(ctx).Environment.Query().
@@ -104,13 +104,13 @@ func (a *App) makeReportSituationModalView(meta reportSituationMetadata, environ
 
 	firstLine, _, _ := strings.Cut(meta.Text, "\n")
 	titleInput := slack.NewPlainTextInputBlockElement(nil, reportSituationTitleText).
-		WithInitialValue(truncateRunes(strings.TrimSpace(firstLine), reportSituationTitleLength)).
+		WithInitialValue(slackintegration.TruncateRunes(strings.TrimSpace(firstLine), reportSituationTitleLength)).
 		WithMaxLength(reportSituationTitleLength)
 
 	environmentOptions := make([]*slack.OptionBlockObject, len(environments))
 	var productionOptions []*slack.OptionBlockObject
 	for i, env := range environments {
-		label := truncateRunes(env.DisplayName, 75)
+		label := slackintegration.TruncateRunes(env.DisplayName, 75)
 		environmentOptions[i] = slack.NewOptionBlockObject(env.ID.String(), slackintegration.PlainTextBlock(label), nil)
 		if env.IsProduction {
 			productionOptions = append(productionOptions, environmentOptions[i])
@@ -133,7 +133,7 @@ func (a *App) makeReportSituationModalView(meta reportSituationMetadata, environ
 		if name == "" {
 			continue
 		}
-		serviceOptions = append(serviceOptions, slack.NewOptionBlockObject(service.ID.String(), slackintegration.PlainTextBlock(truncateRunes(name, 75)), nil))
+		serviceOptions = append(serviceOptions, slack.NewOptionBlockObject(service.ID.String(), slackintegration.PlainTextBlock(slackintegration.TruncateRunes(name, 75)), nil))
 	}
 	if len(serviceOptions) > 0 {
 		serviceSelect := slack.NewOptionsSelectBlockElement(slack.OptTypeStatic, nil, reportSituationServiceSelect, serviceOptions...)

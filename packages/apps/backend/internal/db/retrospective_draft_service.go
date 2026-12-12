@@ -34,14 +34,13 @@ type RetrospectiveDraftService struct {
 	learnings rez.OperationalLearningService
 }
 
-func NewRetrospectiveDraftService(db rez.Database, clock rez.Clock, briefs rez.IncidentBriefService, learnings rez.OperationalLearningService) (*RetrospectiveDraftService, error) {
-	service := &RetrospectiveDraftService{
+func NewRetrospectiveDraftService(db rez.Database, clock rez.Clock, briefs rez.IncidentBriefService, learnings rez.OperationalLearningService) *RetrospectiveDraftService {
+	return &RetrospectiveDraftService{
 		db:        db,
 		clock:     clock,
 		briefs:    briefs,
 		learnings: learnings,
 	}
-	return service, nil
 }
 
 func (s *RetrospectiveDraftService) GetRetrospectiveDraft(ctx context.Context, retrospectiveID uuid.UUID) (*rez.RetrospectiveDraft, error) {

@@ -430,14 +430,6 @@ func (s *IntegrationsService) set(ctx context.Context, id uuid.UUID, setFn func(
 	return intg, nil
 }
 
-func (s *IntegrationsService) makeUserInstallStatePredicate(ctx context.Context, intgName string) (predicate.IntegrationUserInstallState, error) {
-	userId, ok := execution.GetContext(ctx).UserID()
-	if !ok {
-		return nil, errs.ErrAuthSessionMissing
-	}
-	return iuis.And(iuis.UserIDEQ(userId), iuis.IntegrationName(intgName)), nil
-}
-
 func (s *IntegrationsService) deleteUserInstallationState(ctx context.Context, userId uuid.UUID, intgName string) error {
 	del := s.db.Client(ctx).IntegrationUserInstallState.Delete().
 		Where(iuis.And(iuis.UserIDEQ(userId), iuis.IntegrationName(intgName)))

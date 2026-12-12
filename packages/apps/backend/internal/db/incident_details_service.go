@@ -30,12 +30,11 @@ import (
 type IncidentDetailsService struct {
 	db         rez.Database
 	msgs       rez.MessageQueue
-	jobs       rez.JobService
 	situations rez.SituationService
 }
 
-func NewIncidentDetailsService(db rez.Database, msgs rez.MessageQueue, jobService rez.JobService, situations rez.SituationService) (*IncidentDetailsService, error) {
-	return &IncidentDetailsService{db: db, msgs: msgs, jobs: jobService, situations: situations}, nil
+func NewIncidentDetailsService(db rez.Database, msgs rez.MessageQueue, situations rez.SituationService) (*IncidentDetailsService, error) {
+	return &IncidentDetailsService{db: db, msgs: msgs, situations: situations}, nil
 }
 
 var errIncidentNeedsSituation = errs.New(errs.CodeConflict, "An incident keeps at least one situation. Link another situation before unlinking this one.")

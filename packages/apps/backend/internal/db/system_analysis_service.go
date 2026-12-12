@@ -23,12 +23,11 @@ import (
 )
 
 type SystemAnalysisService struct {
-	db        rez.Database
-	knowledge rez.KnowledgeGraphQueryService
+	db rez.Database
 }
 
-func NewSystemAnalysisService(db rez.Database, knowledge rez.KnowledgeGraphQueryService) (*SystemAnalysisService, error) {
-	return &SystemAnalysisService{db: db, knowledge: knowledge}, nil
+func NewSystemAnalysisService(db rez.Database) (*SystemAnalysisService, error) {
+	return &SystemAnalysisService{db: db}, nil
 }
 
 func (s *SystemAnalysisService) systemAnalysisEntrySubjectsQuery(q *ent.SystemAnalysisEntrySubjectQuery) {

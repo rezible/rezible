@@ -13,14 +13,12 @@ import (
 )
 
 type UserService struct {
-	db   rez.Database
-	orgs rez.OrganizationService
+	db rez.Database
 }
 
-func NewUserService(db rez.Database, orgs rez.OrganizationService) (*UserService, error) {
+func NewUserService(db rez.Database) (*UserService, error) {
 	s := &UserService{
-		db:   db,
-		orgs: orgs,
+		db: db,
 	}
 
 	return s, nil

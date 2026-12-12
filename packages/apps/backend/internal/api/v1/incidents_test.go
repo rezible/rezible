@@ -56,7 +56,7 @@ func (s *IncidentsHandlerSuite) TestGetIncidentByReference() {
 	client := tdb.Client(ctx)
 	client.Incident.Create().SetNumber(1).SetTitle("First").SetSystemAnalysis(client.SystemAnalysis.Create().SaveX(ctx)).ExecX(ctx)
 	second := client.Incident.Create().SetNumber(2).SetTitle("Second").SetSystemAnalysis(client.SystemAnalysis.Create().SaveX(ctx)).SaveX(ctx)
-	details, detailsErr := db.NewIncidentDetailsService(tdb, mocks.NewMockMessageQueue(s.T()), mocks.NewMockJobService(s.T()), mocks.NewMockSituationService(s.T()))
+	details, detailsErr := db.NewIncidentDetailsService(tdb, mocks.NewMockMessageQueue(s.T()), mocks.NewMockSituationService(s.T()))
 	s.Require().NoError(detailsErr)
 
 	api := newUserAPI(s.T(), identity.Session)
@@ -88,7 +88,7 @@ func (s *IncidentsHandlerSuite) TestReferencesToAnotherTenantAreNotFound() {
 	s.Require().NoError(situationsErr)
 	retros, retrosErr := db.NewRetrospectiveService(tdb, jobService)
 	s.Require().NoError(retrosErr)
-	details, detailsErr := db.NewIncidentDetailsService(tdb, msgs, jobService, situations)
+	details, detailsErr := db.NewIncidentDetailsService(tdb, msgs, situations)
 	s.Require().NoError(detailsErr)
 	management, managementErr := db.NewIncidentManagementService(tdb, msgs, orgs, situations, retros, details, nil)
 	s.Require().NoError(managementErr)

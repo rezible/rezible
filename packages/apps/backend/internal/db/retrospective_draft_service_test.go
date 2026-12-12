@@ -73,10 +73,8 @@ func (s *SituationServiceSuite) TestTheDraftIsComposedFromTheIncidentsEvidenceWh
 	outcomes.EXPECT().
 		ListSituationOutcomes(mock.Anything, mock.Anything).
 		Return(&rez.SituationOutcomes{Verifications: []*ent.OutcomeVerification{verification}}, nil)
-	incidentBriefs, briefsErr := NewIncidentBriefService(tdb, incidents, briefs, outcomes, &WatchService{db: tdb}, learnings)
-	s.Require().NoError(briefsErr)
-	drafts, draftsErr := NewRetrospectiveDraftService(tdb, h.clock, incidentBriefs, learnings)
-	s.Require().NoError(draftsErr)
+	incidentBriefs := NewIncidentBriefService(incidents, briefs, outcomes, &WatchService{db: tdb}, learnings)
+	drafts := NewRetrospectiveDraftService(tdb, h.clock, incidentBriefs, learnings)
 	retros, retrosErr := NewRetrospectiveService(tdb, nil)
 	s.Require().NoError(retrosErr)
 

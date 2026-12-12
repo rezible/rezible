@@ -165,10 +165,7 @@ var Package = do.Package(
 	do.Bind[*TenantService, rez.TenantService](),
 
 	do.Lazy(func(i do.Injector) (*UserService, error) {
-		return NewUserService(
-			do.MustInvoke[rez.Database](i),
-			do.MustInvoke[rez.OrganizationService](i),
-		)
+		return NewUserService(do.MustInvoke[rez.Database](i))
 	}),
 	do.Bind[*UserService, rez.UserService](),
 
@@ -204,7 +201,6 @@ var Package = do.Package(
 		return NewIncidentDetailsService(
 			do.MustInvoke[rez.Database](i),
 			do.MustInvoke[rez.MessageQueue](i),
-			do.MustInvoke[rez.JobService](i),
 			do.MustInvoke[rez.SituationService](i),
 		)
 	}),
@@ -224,10 +220,7 @@ var Package = do.Package(
 	do.Bind[*IncidentManagementService, rez.IncidentManagementService](),
 
 	do.Lazy(func(i do.Injector) (*OncallRostersService, error) {
-		return NewOncallRostersService(
-			do.MustInvoke[rez.Database](i),
-			do.MustInvoke[rez.JobService](i),
-		)
+		return NewOncallRostersService(do.MustInvoke[rez.Database](i))
 	}),
 	do.Bind[*OncallRostersService, rez.OncallRostersService](),
 
@@ -297,21 +290,17 @@ var Package = do.Package(
 
 	do.Lazy(func(i do.Injector) (*IncidentBriefService, error) {
 		return NewIncidentBriefService(
-			do.MustInvoke[rez.Database](i),
 			do.MustInvoke[rez.IncidentDetailsService](i),
 			do.MustInvoke[rez.SituationBriefService](i),
 			do.MustInvoke[rez.OutcomeVerificationService](i),
 			do.MustInvoke[rez.WatchService](i),
 			do.MustInvoke[rez.OperationalLearningService](i),
-		)
+		), nil
 	}),
 	do.Bind[*IncidentBriefService, rez.IncidentBriefService](),
 
 	do.Lazy(func(i do.Injector) (*SystemAnalysisService, error) {
-		return NewSystemAnalysisService(
-			do.MustInvoke[rez.Database](i),
-			do.MustInvoke[rez.KnowledgeGraphQueryService](i),
-		)
+		return NewSystemAnalysisService(do.MustInvoke[rez.Database](i))
 	}),
 	do.Bind[*SystemAnalysisService, rez.SystemAnalysisService](),
 
@@ -337,7 +326,7 @@ var Package = do.Package(
 			do.MustInvoke[rez.Clock](i),
 			do.MustInvoke[rez.IncidentBriefService](i),
 			do.MustInvoke[rez.OperationalLearningService](i),
-		)
+		), nil
 	}),
 	do.Bind[*RetrospectiveDraftService, rez.RetrospectiveDraftService](),
 
