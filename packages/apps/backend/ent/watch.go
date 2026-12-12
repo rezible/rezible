@@ -86,6 +86,16 @@ type Watch struct {
 	ReadsReserved int `json:"reads_reserved,omitempty"`
 	// RetryUntil holds the value of the "retry_until" field.
 	RetryUntil *time.Time `json:"retry_until,omitempty"`
+	// RetryPhase holds the value of the "retry_phase" field.
+	RetryPhase *watch.RetryPhase `json:"retry_phase,omitempty"`
+	// RetryRangeStart holds the value of the "retry_range_start" field.
+	RetryRangeStart *time.Time `json:"retry_range_start,omitempty"`
+	// RetryRangeEnd holds the value of the "retry_range_end" field.
+	RetryRangeEnd *time.Time `json:"retry_range_end,omitempty"`
+	// RetryReason holds the value of the "retry_reason" field.
+	RetryReason *schematypes.WatchCheckReason `json:"retry_reason,omitempty"`
+	// RetrySettledJobID holds the value of the "retry_settled_job_id" field.
+	RetrySettledJobID *int64 `json:"retry_settled_job_id,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the WatchQuery when eager-loading is set.
 	Edges        WatchEdges `json:"edges"`
@@ -199,11 +209,11 @@ func (*Watch) scanValues(columns []string) ([]any, error) {
 			values[i] = new([]byte)
 		case watch.FieldEvalEndProvisional:
 			values[i] = new(sql.NullBool)
-		case watch.FieldTenantID, watch.FieldAssessmentRevision, watch.FieldReadsConsumed, watch.FieldReadJobID, watch.FieldReadsReserved:
+		case watch.FieldTenantID, watch.FieldAssessmentRevision, watch.FieldReadsConsumed, watch.FieldReadJobID, watch.FieldReadsReserved, watch.FieldRetrySettledJobID:
 			values[i] = new(sql.NullInt64)
-		case watch.FieldStopReason, watch.FieldMode, watch.FieldWindowKind, watch.FieldStatus:
+		case watch.FieldStopReason, watch.FieldMode, watch.FieldWindowKind, watch.FieldStatus, watch.FieldRetryPhase, watch.FieldRetryReason:
 			values[i] = new(sql.NullString)
-		case watch.FieldCreatedAt, watch.FieldUpdatedAt, watch.FieldStartsAt, watch.FieldEndsAt, watch.FieldBaselineStart, watch.FieldBaselineEnd, watch.FieldEvalStart, watch.FieldEvalEnd, watch.FieldConfirmedAt, watch.FieldRegressionFinishedAt, watch.FieldFirstReadAt, watch.FieldReadClaimExpiresAt, watch.FieldRetryUntil:
+		case watch.FieldCreatedAt, watch.FieldUpdatedAt, watch.FieldStartsAt, watch.FieldEndsAt, watch.FieldBaselineStart, watch.FieldBaselineEnd, watch.FieldEvalStart, watch.FieldEvalEnd, watch.FieldConfirmedAt, watch.FieldRegressionFinishedAt, watch.FieldFirstReadAt, watch.FieldReadClaimExpiresAt, watch.FieldRetryUntil, watch.FieldRetryRangeStart, watch.FieldRetryRangeEnd:
 			values[i] = new(sql.NullTime)
 		case watch.FieldID:
 			values[i] = new(uuid.UUID)
@@ -426,6 +436,41 @@ func (_m *Watch) assignValues(columns []string, values []any) error {
 				_m.RetryUntil = new(time.Time)
 				*_m.RetryUntil = value.Time
 			}
+		case watch.FieldRetryPhase:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field retry_phase", values[i])
+			} else if value.Valid {
+				_m.RetryPhase = new(watch.RetryPhase)
+				*_m.RetryPhase = watch.RetryPhase(value.String)
+			}
+		case watch.FieldRetryRangeStart:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field retry_range_start", values[i])
+			} else if value.Valid {
+				_m.RetryRangeStart = new(time.Time)
+				*_m.RetryRangeStart = value.Time
+			}
+		case watch.FieldRetryRangeEnd:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field retry_range_end", values[i])
+			} else if value.Valid {
+				_m.RetryRangeEnd = new(time.Time)
+				*_m.RetryRangeEnd = value.Time
+			}
+		case watch.FieldRetryReason:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field retry_reason", values[i])
+			} else if value.Valid {
+				_m.RetryReason = new(schematypes.WatchCheckReason)
+				*_m.RetryReason = schematypes.WatchCheckReason(value.String)
+			}
+		case watch.FieldRetrySettledJobID:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field retry_settled_job_id", values[i])
+			} else if value.Valid {
+				_m.RetrySettledJobID = new(int64)
+				*_m.RetrySettledJobID = value.Int64
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -613,6 +658,31 @@ func (_m *Watch) String() string {
 	if v := _m.RetryUntil; v != nil {
 		builder.WriteString("retry_until=")
 		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	if v := _m.RetryPhase; v != nil {
+		builder.WriteString("retry_phase=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.RetryRangeStart; v != nil {
+		builder.WriteString("retry_range_start=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	if v := _m.RetryRangeEnd; v != nil {
+		builder.WriteString("retry_range_end=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	if v := _m.RetryReason; v != nil {
+		builder.WriteString("retry_reason=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.RetrySettledJobID; v != nil {
+		builder.WriteString("retry_settled_job_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
 	builder.WriteByte(')')
 	return builder.String()

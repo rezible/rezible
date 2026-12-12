@@ -53,6 +53,12 @@ type WatchMutation struct {
 	reads_reserved                     *int
 	addreads_reserved                  *int
 	retry_until                        *time.Time
+	retry_phase                        *watch.RetryPhase
+	retry_range_start                  *time.Time
+	retry_range_end                    *time.Time
+	retry_reason                       *schematypes.WatchCheckReason
+	retry_settled_job_id               *int64
+	addretry_settled_job_id            *int64
 	clearedFields                      map[string]struct{}
 	tenant                             *int
 	clearedtenant                      bool
@@ -1536,6 +1542,272 @@ func (m *WatchMutation) ResetRetryUntil() {
 	delete(m.clearedFields, watch.FieldRetryUntil)
 }
 
+// SetRetryPhase sets the "retry_phase" field.
+func (m *WatchMutation) SetRetryPhase(wp watch.RetryPhase) {
+	m.retry_phase = &wp
+}
+
+// RetryPhase returns the value of the "retry_phase" field in the mutation.
+func (m *WatchMutation) RetryPhase() (r watch.RetryPhase, exists bool) {
+	v := m.retry_phase
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRetryPhase returns the old "retry_phase" field's value of the Watch entity.
+// If the Watch object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WatchMutation) OldRetryPhase(ctx context.Context) (v *watch.RetryPhase, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRetryPhase is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRetryPhase requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRetryPhase: %w", err)
+	}
+	return oldValue.RetryPhase, nil
+}
+
+// ClearRetryPhase clears the value of the "retry_phase" field.
+func (m *WatchMutation) ClearRetryPhase() {
+	m.retry_phase = nil
+	m.clearedFields[watch.FieldRetryPhase] = struct{}{}
+}
+
+// RetryPhaseCleared returns if the "retry_phase" field was cleared in this mutation.
+func (m *WatchMutation) RetryPhaseCleared() bool {
+	_, ok := m.clearedFields[watch.FieldRetryPhase]
+	return ok
+}
+
+// ResetRetryPhase resets all changes to the "retry_phase" field.
+func (m *WatchMutation) ResetRetryPhase() {
+	m.retry_phase = nil
+	delete(m.clearedFields, watch.FieldRetryPhase)
+}
+
+// SetRetryRangeStart sets the "retry_range_start" field.
+func (m *WatchMutation) SetRetryRangeStart(t time.Time) {
+	m.retry_range_start = &t
+}
+
+// RetryRangeStart returns the value of the "retry_range_start" field in the mutation.
+func (m *WatchMutation) RetryRangeStart() (r time.Time, exists bool) {
+	v := m.retry_range_start
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRetryRangeStart returns the old "retry_range_start" field's value of the Watch entity.
+// If the Watch object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WatchMutation) OldRetryRangeStart(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRetryRangeStart is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRetryRangeStart requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRetryRangeStart: %w", err)
+	}
+	return oldValue.RetryRangeStart, nil
+}
+
+// ClearRetryRangeStart clears the value of the "retry_range_start" field.
+func (m *WatchMutation) ClearRetryRangeStart() {
+	m.retry_range_start = nil
+	m.clearedFields[watch.FieldRetryRangeStart] = struct{}{}
+}
+
+// RetryRangeStartCleared returns if the "retry_range_start" field was cleared in this mutation.
+func (m *WatchMutation) RetryRangeStartCleared() bool {
+	_, ok := m.clearedFields[watch.FieldRetryRangeStart]
+	return ok
+}
+
+// ResetRetryRangeStart resets all changes to the "retry_range_start" field.
+func (m *WatchMutation) ResetRetryRangeStart() {
+	m.retry_range_start = nil
+	delete(m.clearedFields, watch.FieldRetryRangeStart)
+}
+
+// SetRetryRangeEnd sets the "retry_range_end" field.
+func (m *WatchMutation) SetRetryRangeEnd(t time.Time) {
+	m.retry_range_end = &t
+}
+
+// RetryRangeEnd returns the value of the "retry_range_end" field in the mutation.
+func (m *WatchMutation) RetryRangeEnd() (r time.Time, exists bool) {
+	v := m.retry_range_end
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRetryRangeEnd returns the old "retry_range_end" field's value of the Watch entity.
+// If the Watch object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WatchMutation) OldRetryRangeEnd(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRetryRangeEnd is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRetryRangeEnd requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRetryRangeEnd: %w", err)
+	}
+	return oldValue.RetryRangeEnd, nil
+}
+
+// ClearRetryRangeEnd clears the value of the "retry_range_end" field.
+func (m *WatchMutation) ClearRetryRangeEnd() {
+	m.retry_range_end = nil
+	m.clearedFields[watch.FieldRetryRangeEnd] = struct{}{}
+}
+
+// RetryRangeEndCleared returns if the "retry_range_end" field was cleared in this mutation.
+func (m *WatchMutation) RetryRangeEndCleared() bool {
+	_, ok := m.clearedFields[watch.FieldRetryRangeEnd]
+	return ok
+}
+
+// ResetRetryRangeEnd resets all changes to the "retry_range_end" field.
+func (m *WatchMutation) ResetRetryRangeEnd() {
+	m.retry_range_end = nil
+	delete(m.clearedFields, watch.FieldRetryRangeEnd)
+}
+
+// SetRetryReason sets the "retry_reason" field.
+func (m *WatchMutation) SetRetryReason(scr schematypes.WatchCheckReason) {
+	m.retry_reason = &scr
+}
+
+// RetryReason returns the value of the "retry_reason" field in the mutation.
+func (m *WatchMutation) RetryReason() (r schematypes.WatchCheckReason, exists bool) {
+	v := m.retry_reason
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRetryReason returns the old "retry_reason" field's value of the Watch entity.
+// If the Watch object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WatchMutation) OldRetryReason(ctx context.Context) (v *schematypes.WatchCheckReason, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRetryReason is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRetryReason requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRetryReason: %w", err)
+	}
+	return oldValue.RetryReason, nil
+}
+
+// ClearRetryReason clears the value of the "retry_reason" field.
+func (m *WatchMutation) ClearRetryReason() {
+	m.retry_reason = nil
+	m.clearedFields[watch.FieldRetryReason] = struct{}{}
+}
+
+// RetryReasonCleared returns if the "retry_reason" field was cleared in this mutation.
+func (m *WatchMutation) RetryReasonCleared() bool {
+	_, ok := m.clearedFields[watch.FieldRetryReason]
+	return ok
+}
+
+// ResetRetryReason resets all changes to the "retry_reason" field.
+func (m *WatchMutation) ResetRetryReason() {
+	m.retry_reason = nil
+	delete(m.clearedFields, watch.FieldRetryReason)
+}
+
+// SetRetrySettledJobID sets the "retry_settled_job_id" field.
+func (m *WatchMutation) SetRetrySettledJobID(i int64) {
+	m.retry_settled_job_id = &i
+	m.addretry_settled_job_id = nil
+}
+
+// RetrySettledJobID returns the value of the "retry_settled_job_id" field in the mutation.
+func (m *WatchMutation) RetrySettledJobID() (r int64, exists bool) {
+	v := m.retry_settled_job_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRetrySettledJobID returns the old "retry_settled_job_id" field's value of the Watch entity.
+// If the Watch object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *WatchMutation) OldRetrySettledJobID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRetrySettledJobID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRetrySettledJobID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRetrySettledJobID: %w", err)
+	}
+	return oldValue.RetrySettledJobID, nil
+}
+
+// AddRetrySettledJobID adds i to the "retry_settled_job_id" field.
+func (m *WatchMutation) AddRetrySettledJobID(i int64) {
+	if m.addretry_settled_job_id != nil {
+		*m.addretry_settled_job_id += i
+	} else {
+		m.addretry_settled_job_id = &i
+	}
+}
+
+// AddedRetrySettledJobID returns the value that was added to the "retry_settled_job_id" field in this mutation.
+func (m *WatchMutation) AddedRetrySettledJobID() (r int64, exists bool) {
+	v := m.addretry_settled_job_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearRetrySettledJobID clears the value of the "retry_settled_job_id" field.
+func (m *WatchMutation) ClearRetrySettledJobID() {
+	m.retry_settled_job_id = nil
+	m.addretry_settled_job_id = nil
+	m.clearedFields[watch.FieldRetrySettledJobID] = struct{}{}
+}
+
+// RetrySettledJobIDCleared returns if the "retry_settled_job_id" field was cleared in this mutation.
+func (m *WatchMutation) RetrySettledJobIDCleared() bool {
+	_, ok := m.clearedFields[watch.FieldRetrySettledJobID]
+	return ok
+}
+
+// ResetRetrySettledJobID resets all changes to the "retry_settled_job_id" field.
+func (m *WatchMutation) ResetRetrySettledJobID() {
+	m.retry_settled_job_id = nil
+	m.addretry_settled_job_id = nil
+	delete(m.clearedFields, watch.FieldRetrySettledJobID)
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *WatchMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -1798,7 +2070,7 @@ func (m *WatchMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *WatchMutation) Fields() []string {
-	fields := make([]string, 0, 30)
+	fields := make([]string, 0, 35)
 	if m.tenant != nil {
 		fields = append(fields, watch.FieldTenantID)
 	}
@@ -1889,6 +2161,21 @@ func (m *WatchMutation) Fields() []string {
 	if m.retry_until != nil {
 		fields = append(fields, watch.FieldRetryUntil)
 	}
+	if m.retry_phase != nil {
+		fields = append(fields, watch.FieldRetryPhase)
+	}
+	if m.retry_range_start != nil {
+		fields = append(fields, watch.FieldRetryRangeStart)
+	}
+	if m.retry_range_end != nil {
+		fields = append(fields, watch.FieldRetryRangeEnd)
+	}
+	if m.retry_reason != nil {
+		fields = append(fields, watch.FieldRetryReason)
+	}
+	if m.retry_settled_job_id != nil {
+		fields = append(fields, watch.FieldRetrySettledJobID)
+	}
 	return fields
 }
 
@@ -1957,6 +2244,16 @@ func (m *WatchMutation) Field(name string) (ent.Value, bool) {
 		return m.ReadsReserved()
 	case watch.FieldRetryUntil:
 		return m.RetryUntil()
+	case watch.FieldRetryPhase:
+		return m.RetryPhase()
+	case watch.FieldRetryRangeStart:
+		return m.RetryRangeStart()
+	case watch.FieldRetryRangeEnd:
+		return m.RetryRangeEnd()
+	case watch.FieldRetryReason:
+		return m.RetryReason()
+	case watch.FieldRetrySettledJobID:
+		return m.RetrySettledJobID()
 	}
 	return nil, false
 }
@@ -2026,6 +2323,16 @@ func (m *WatchMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldReadsReserved(ctx)
 	case watch.FieldRetryUntil:
 		return m.OldRetryUntil(ctx)
+	case watch.FieldRetryPhase:
+		return m.OldRetryPhase(ctx)
+	case watch.FieldRetryRangeStart:
+		return m.OldRetryRangeStart(ctx)
+	case watch.FieldRetryRangeEnd:
+		return m.OldRetryRangeEnd(ctx)
+	case watch.FieldRetryReason:
+		return m.OldRetryReason(ctx)
+	case watch.FieldRetrySettledJobID:
+		return m.OldRetrySettledJobID(ctx)
 	}
 	return nil, fmt.Errorf("unknown Watch field %s", name)
 }
@@ -2245,6 +2552,41 @@ func (m *WatchMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetRetryUntil(v)
 		return nil
+	case watch.FieldRetryPhase:
+		v, ok := value.(watch.RetryPhase)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRetryPhase(v)
+		return nil
+	case watch.FieldRetryRangeStart:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRetryRangeStart(v)
+		return nil
+	case watch.FieldRetryRangeEnd:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRetryRangeEnd(v)
+		return nil
+	case watch.FieldRetryReason:
+		v, ok := value.(schematypes.WatchCheckReason)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRetryReason(v)
+		return nil
+	case watch.FieldRetrySettledJobID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRetrySettledJobID(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Watch field %s", name)
 }
@@ -2265,6 +2607,9 @@ func (m *WatchMutation) AddedFields() []string {
 	if m.addreads_reserved != nil {
 		fields = append(fields, watch.FieldReadsReserved)
 	}
+	if m.addretry_settled_job_id != nil {
+		fields = append(fields, watch.FieldRetrySettledJobID)
+	}
 	return fields
 }
 
@@ -2281,6 +2626,8 @@ func (m *WatchMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedReadJobID()
 	case watch.FieldReadsReserved:
 		return m.AddedReadsReserved()
+	case watch.FieldRetrySettledJobID:
+		return m.AddedRetrySettledJobID()
 	}
 	return nil, false
 }
@@ -2317,6 +2664,13 @@ func (m *WatchMutation) AddField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.AddReadsReserved(v)
+		return nil
+	case watch.FieldRetrySettledJobID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRetrySettledJobID(v)
 		return nil
 	}
 	return fmt.Errorf("unknown Watch numeric field %s", name)
@@ -2367,6 +2721,21 @@ func (m *WatchMutation) ClearedFields() []string {
 	}
 	if m.FieldCleared(watch.FieldRetryUntil) {
 		fields = append(fields, watch.FieldRetryUntil)
+	}
+	if m.FieldCleared(watch.FieldRetryPhase) {
+		fields = append(fields, watch.FieldRetryPhase)
+	}
+	if m.FieldCleared(watch.FieldRetryRangeStart) {
+		fields = append(fields, watch.FieldRetryRangeStart)
+	}
+	if m.FieldCleared(watch.FieldRetryRangeEnd) {
+		fields = append(fields, watch.FieldRetryRangeEnd)
+	}
+	if m.FieldCleared(watch.FieldRetryReason) {
+		fields = append(fields, watch.FieldRetryReason)
+	}
+	if m.FieldCleared(watch.FieldRetrySettledJobID) {
+		fields = append(fields, watch.FieldRetrySettledJobID)
 	}
 	return fields
 }
@@ -2423,6 +2792,21 @@ func (m *WatchMutation) ClearField(name string) error {
 		return nil
 	case watch.FieldRetryUntil:
 		m.ClearRetryUntil()
+		return nil
+	case watch.FieldRetryPhase:
+		m.ClearRetryPhase()
+		return nil
+	case watch.FieldRetryRangeStart:
+		m.ClearRetryRangeStart()
+		return nil
+	case watch.FieldRetryRangeEnd:
+		m.ClearRetryRangeEnd()
+		return nil
+	case watch.FieldRetryReason:
+		m.ClearRetryReason()
+		return nil
+	case watch.FieldRetrySettledJobID:
+		m.ClearRetrySettledJobID()
 		return nil
 	}
 	return fmt.Errorf("unknown Watch nullable field %s", name)
@@ -2521,6 +2905,21 @@ func (m *WatchMutation) ResetField(name string) error {
 		return nil
 	case watch.FieldRetryUntil:
 		m.ResetRetryUntil()
+		return nil
+	case watch.FieldRetryPhase:
+		m.ResetRetryPhase()
+		return nil
+	case watch.FieldRetryRangeStart:
+		m.ResetRetryRangeStart()
+		return nil
+	case watch.FieldRetryRangeEnd:
+		m.ResetRetryRangeEnd()
+		return nil
+	case watch.FieldRetryReason:
+		m.ResetRetryReason()
+		return nil
+	case watch.FieldRetrySettledJobID:
+		m.ResetRetrySettledJobID()
 		return nil
 	}
 	return fmt.Errorf("unknown Watch field %s", name)

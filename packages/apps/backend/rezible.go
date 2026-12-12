@@ -1157,8 +1157,9 @@ type (
 		// reassesses without a read. It reads under a claim issued to owner, and does nothing while another owner's
 		// claim or retry hold covers the watch. Each read reserves its queries within the check's read limit first,
 		// and is charged the queries it sent whether or not its results are recorded. A provider read that fails,
-		// other than for a changed datasource, returns its error and records no results unless it is the owner's
-		// final attempt; then its results are recorded as failed.
+		// other than for a changed datasource, before the owner's final attempt records the phases read before it,
+		// holds the watch for the job's retry and returns its error; the retry hold's cutoff records its buckets
+		// still missing as failed. On the final attempt its results are recorded as failed.
 		RunWatchChecks(ctx context.Context, watchID uuid.UUID, owner WatchCheckOwner) error
 		// ListWatches lists the matching watches, latest evaluation start first.
 		ListWatches(ctx context.Context, params ListWatchesParams) (*ent.ListResult[ent.Watch], error)

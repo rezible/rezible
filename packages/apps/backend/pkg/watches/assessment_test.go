@@ -49,6 +49,8 @@ func TestClassify(t *testing.T) {
 type assessmentAt struct {
 	deployedAt time.Time
 	results    []*ent.WatchCheckResult
+	// retrying is the recovery read held for its job's retry, if any.
+	retrying *BucketRange
 }
 
 func newAssessmentAt() *assessmentAt {
@@ -109,9 +111,10 @@ func (a *assessmentAt) assess(evalEnd time.Time, provisional bool, endsAt *time.
 			BaselineStart: a.deployedAt.Add(-BaselineWindow), BaselineEnd: a.deployedAt,
 			EvalStart: a.deployedAt, EvalEnd: evalEnd, Provisional: provisional,
 		},
-		EndsAt:  endsAt,
-		Results: a.results,
-		Now:     now,
+		EndsAt:           endsAt,
+		Results:          a.results,
+		Now:              now,
+		RetryingRecovery: a.retrying,
 	})
 }
 
@@ -178,6 +181,56 @@ func TestAssessErrorRatio(t *testing.T) {
 		corrected := a.assess(a.at(62), false, nil, a.at(72))
 		assert.Equal(t, Assessment{Status: schematypes.WatchStatusClear}, corrected)
 		assert.Len(t, a.results, 26, "the correction leaves the results intact")
+	})
+}
+
+func TestARetryingRecoveryReadDefersTheDeadline(t *testing.T) {
+	// The regression confirms at 15 minutes; its recovery runs from the evaluation end at 60 to its cap.
+	regression := func(retrying BucketRange) *assessmentAt {
+		a := newAssessmentAt().evaluation("cqq" + strings.Repeat("c", 9))
+		a.retrying = &retrying
+		return a
+	}
+	recoveryEndsAt := newAssessmentAt().at(15).Add(RecoveryCap)
+	deadline := RecoveryDeadline(recoveryEndsAt)
+
+	t.Run("a missing bucket of the read keeps the regression active past the deadline", func(t *testing.T) {
+		a := regression(BucketRange{Start: newAssessmentAt().at(60), End: newAssessmentAt().at(70)})
+		got := a.assess(a.at(60), false, nil, deadline)
+		assert.Equal(t, schematypes.WatchStatusRegression, got.Status)
+		assert.Equal(t, a.at(15), *got.ConfirmedAt)
+		assert.Nil(t, got.RegressionFinishedAt)
+	})
+	t.Run("its buckets recorded failed, at its final failure, cutoff or exhausted budget, settle it", func(t *testing.T) {
+		a := regression(BucketRange{Start: newAssessmentAt().at(60), End: newAssessmentAt().at(70)})
+		a.recovery(a.at(60), "ff")
+		got := a.assess(a.at(60), false, nil, deadline)
+		assert.Equal(t, schematypes.WatchStatusRecoveryUnverified, got.Status)
+		assert.Equal(t, recoveryEndsAt, *got.RegressionFinishedAt)
+	})
+	t.Run("its retry recovering it settles it recovered", func(t *testing.T) {
+		a := regression(BucketRange{Start: newAssessmentAt().at(60), End: newAssessmentAt().at(70)})
+		a.recovery(a.at(60), "rr")
+		got := a.assess(a.at(60), false, nil, deadline)
+		assert.Equal(t, schematypes.WatchStatusRecovered, got.Status)
+		assert.Equal(t, a.at(70), *got.RegressionFinishedAt)
+	})
+	t.Run("a stop settles it at the end", func(t *testing.T) {
+		a := regression(BucketRange{Start: newAssessmentAt().at(60), End: newAssessmentAt().at(70)})
+		endsAt := deadline.Add(-time.Minute)
+		got := a.assess(a.at(60), false, &endsAt, deadline)
+		assert.Equal(t, schematypes.WatchStatusRecoveryUnverified, got.Status)
+		assert.Equal(t, recoveryEndsAt, *got.RegressionFinishedAt)
+	})
+	t.Run("a provisional evaluation has no recovery to wait for", func(t *testing.T) {
+		a := regression(BucketRange{Start: newAssessmentAt().at(70), End: newAssessmentAt().at(80)})
+		got := a.assess(a.at(70), true, nil, deadline)
+		assert.Equal(t, schematypes.WatchStatusRecoveryUnverified, got.Status)
+	})
+	t.Run("a read the corrected recovery no longer covers defers nothing", func(t *testing.T) {
+		a := regression(BucketRange{Start: newAssessmentAt().at(60), End: newAssessmentAt().at(70)})
+		got := a.assess(a.at(80), false, nil, deadline)
+		assert.Equal(t, schematypes.WatchStatusRecoveryUnverified, got.Status)
 	})
 }
 

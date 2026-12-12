@@ -380,6 +380,113 @@ func (_u *WatchUpdate) ClearRetryUntil() *WatchUpdate {
 	return _u
 }
 
+// SetRetryPhase sets the "retry_phase" field.
+func (_u *WatchUpdate) SetRetryPhase(v watch.RetryPhase) *WatchUpdate {
+	_u.mutation.SetRetryPhase(v)
+	return _u
+}
+
+// SetNillableRetryPhase sets the "retry_phase" field if the given value is not nil.
+func (_u *WatchUpdate) SetNillableRetryPhase(v *watch.RetryPhase) *WatchUpdate {
+	if v != nil {
+		_u.SetRetryPhase(*v)
+	}
+	return _u
+}
+
+// ClearRetryPhase clears the value of the "retry_phase" field.
+func (_u *WatchUpdate) ClearRetryPhase() *WatchUpdate {
+	_u.mutation.ClearRetryPhase()
+	return _u
+}
+
+// SetRetryRangeStart sets the "retry_range_start" field.
+func (_u *WatchUpdate) SetRetryRangeStart(v time.Time) *WatchUpdate {
+	_u.mutation.SetRetryRangeStart(v)
+	return _u
+}
+
+// SetNillableRetryRangeStart sets the "retry_range_start" field if the given value is not nil.
+func (_u *WatchUpdate) SetNillableRetryRangeStart(v *time.Time) *WatchUpdate {
+	if v != nil {
+		_u.SetRetryRangeStart(*v)
+	}
+	return _u
+}
+
+// ClearRetryRangeStart clears the value of the "retry_range_start" field.
+func (_u *WatchUpdate) ClearRetryRangeStart() *WatchUpdate {
+	_u.mutation.ClearRetryRangeStart()
+	return _u
+}
+
+// SetRetryRangeEnd sets the "retry_range_end" field.
+func (_u *WatchUpdate) SetRetryRangeEnd(v time.Time) *WatchUpdate {
+	_u.mutation.SetRetryRangeEnd(v)
+	return _u
+}
+
+// SetNillableRetryRangeEnd sets the "retry_range_end" field if the given value is not nil.
+func (_u *WatchUpdate) SetNillableRetryRangeEnd(v *time.Time) *WatchUpdate {
+	if v != nil {
+		_u.SetRetryRangeEnd(*v)
+	}
+	return _u
+}
+
+// ClearRetryRangeEnd clears the value of the "retry_range_end" field.
+func (_u *WatchUpdate) ClearRetryRangeEnd() *WatchUpdate {
+	_u.mutation.ClearRetryRangeEnd()
+	return _u
+}
+
+// SetRetryReason sets the "retry_reason" field.
+func (_u *WatchUpdate) SetRetryReason(v schematypes.WatchCheckReason) *WatchUpdate {
+	_u.mutation.SetRetryReason(v)
+	return _u
+}
+
+// SetNillableRetryReason sets the "retry_reason" field if the given value is not nil.
+func (_u *WatchUpdate) SetNillableRetryReason(v *schematypes.WatchCheckReason) *WatchUpdate {
+	if v != nil {
+		_u.SetRetryReason(*v)
+	}
+	return _u
+}
+
+// ClearRetryReason clears the value of the "retry_reason" field.
+func (_u *WatchUpdate) ClearRetryReason() *WatchUpdate {
+	_u.mutation.ClearRetryReason()
+	return _u
+}
+
+// SetRetrySettledJobID sets the "retry_settled_job_id" field.
+func (_u *WatchUpdate) SetRetrySettledJobID(v int64) *WatchUpdate {
+	_u.mutation.ResetRetrySettledJobID()
+	_u.mutation.SetRetrySettledJobID(v)
+	return _u
+}
+
+// SetNillableRetrySettledJobID sets the "retry_settled_job_id" field if the given value is not nil.
+func (_u *WatchUpdate) SetNillableRetrySettledJobID(v *int64) *WatchUpdate {
+	if v != nil {
+		_u.SetRetrySettledJobID(*v)
+	}
+	return _u
+}
+
+// AddRetrySettledJobID adds value to the "retry_settled_job_id" field.
+func (_u *WatchUpdate) AddRetrySettledJobID(v int64) *WatchUpdate {
+	_u.mutation.AddRetrySettledJobID(v)
+	return _u
+}
+
+// ClearRetrySettledJobID clears the value of the "retry_settled_job_id" field.
+func (_u *WatchUpdate) ClearRetrySettledJobID() *WatchUpdate {
+	_u.mutation.ClearRetrySettledJobID()
+	return _u
+}
+
 // SetKnowledgeEntity sets the "knowledge_entity" edge to the KnowledgeEntity entity.
 func (_u *WatchUpdate) SetKnowledgeEntity(v *KnowledgeEntity) *WatchUpdate {
 	return _u.SetKnowledgeEntityID(v.ID)
@@ -521,6 +628,11 @@ func (_u *WatchUpdate) check() error {
 			return &ValidationError{Name: "reads_reserved", err: fmt.Errorf(`ent: validator failed for field "Watch.reads_reserved": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.RetryPhase(); ok {
+		if err := watch.RetryPhaseValidator(v); err != nil {
+			return &ValidationError{Name: "retry_phase", err: fmt.Errorf(`ent: validator failed for field "Watch.retry_phase": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "Watch.tenant"`)
 	}
@@ -645,6 +757,39 @@ func (_u *WatchUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.RetryUntilCleared() {
 		_spec.ClearField(watch.FieldRetryUntil, field.TypeTime)
+	}
+	if value, ok := _u.mutation.RetryPhase(); ok {
+		_spec.SetField(watch.FieldRetryPhase, field.TypeEnum, value)
+	}
+	if _u.mutation.RetryPhaseCleared() {
+		_spec.ClearField(watch.FieldRetryPhase, field.TypeEnum)
+	}
+	if value, ok := _u.mutation.RetryRangeStart(); ok {
+		_spec.SetField(watch.FieldRetryRangeStart, field.TypeTime, value)
+	}
+	if _u.mutation.RetryRangeStartCleared() {
+		_spec.ClearField(watch.FieldRetryRangeStart, field.TypeTime)
+	}
+	if value, ok := _u.mutation.RetryRangeEnd(); ok {
+		_spec.SetField(watch.FieldRetryRangeEnd, field.TypeTime, value)
+	}
+	if _u.mutation.RetryRangeEndCleared() {
+		_spec.ClearField(watch.FieldRetryRangeEnd, field.TypeTime)
+	}
+	if value, ok := _u.mutation.RetryReason(); ok {
+		_spec.SetField(watch.FieldRetryReason, field.TypeString, value)
+	}
+	if _u.mutation.RetryReasonCleared() {
+		_spec.ClearField(watch.FieldRetryReason, field.TypeString)
+	}
+	if value, ok := _u.mutation.RetrySettledJobID(); ok {
+		_spec.SetField(watch.FieldRetrySettledJobID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedRetrySettledJobID(); ok {
+		_spec.AddField(watch.FieldRetrySettledJobID, field.TypeInt64, value)
+	}
+	if _u.mutation.RetrySettledJobIDCleared() {
+		_spec.ClearField(watch.FieldRetrySettledJobID, field.TypeInt64)
 	}
 	if _u.mutation.KnowledgeEntityCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -1124,6 +1269,113 @@ func (_u *WatchUpdateOne) ClearRetryUntil() *WatchUpdateOne {
 	return _u
 }
 
+// SetRetryPhase sets the "retry_phase" field.
+func (_u *WatchUpdateOne) SetRetryPhase(v watch.RetryPhase) *WatchUpdateOne {
+	_u.mutation.SetRetryPhase(v)
+	return _u
+}
+
+// SetNillableRetryPhase sets the "retry_phase" field if the given value is not nil.
+func (_u *WatchUpdateOne) SetNillableRetryPhase(v *watch.RetryPhase) *WatchUpdateOne {
+	if v != nil {
+		_u.SetRetryPhase(*v)
+	}
+	return _u
+}
+
+// ClearRetryPhase clears the value of the "retry_phase" field.
+func (_u *WatchUpdateOne) ClearRetryPhase() *WatchUpdateOne {
+	_u.mutation.ClearRetryPhase()
+	return _u
+}
+
+// SetRetryRangeStart sets the "retry_range_start" field.
+func (_u *WatchUpdateOne) SetRetryRangeStart(v time.Time) *WatchUpdateOne {
+	_u.mutation.SetRetryRangeStart(v)
+	return _u
+}
+
+// SetNillableRetryRangeStart sets the "retry_range_start" field if the given value is not nil.
+func (_u *WatchUpdateOne) SetNillableRetryRangeStart(v *time.Time) *WatchUpdateOne {
+	if v != nil {
+		_u.SetRetryRangeStart(*v)
+	}
+	return _u
+}
+
+// ClearRetryRangeStart clears the value of the "retry_range_start" field.
+func (_u *WatchUpdateOne) ClearRetryRangeStart() *WatchUpdateOne {
+	_u.mutation.ClearRetryRangeStart()
+	return _u
+}
+
+// SetRetryRangeEnd sets the "retry_range_end" field.
+func (_u *WatchUpdateOne) SetRetryRangeEnd(v time.Time) *WatchUpdateOne {
+	_u.mutation.SetRetryRangeEnd(v)
+	return _u
+}
+
+// SetNillableRetryRangeEnd sets the "retry_range_end" field if the given value is not nil.
+func (_u *WatchUpdateOne) SetNillableRetryRangeEnd(v *time.Time) *WatchUpdateOne {
+	if v != nil {
+		_u.SetRetryRangeEnd(*v)
+	}
+	return _u
+}
+
+// ClearRetryRangeEnd clears the value of the "retry_range_end" field.
+func (_u *WatchUpdateOne) ClearRetryRangeEnd() *WatchUpdateOne {
+	_u.mutation.ClearRetryRangeEnd()
+	return _u
+}
+
+// SetRetryReason sets the "retry_reason" field.
+func (_u *WatchUpdateOne) SetRetryReason(v schematypes.WatchCheckReason) *WatchUpdateOne {
+	_u.mutation.SetRetryReason(v)
+	return _u
+}
+
+// SetNillableRetryReason sets the "retry_reason" field if the given value is not nil.
+func (_u *WatchUpdateOne) SetNillableRetryReason(v *schematypes.WatchCheckReason) *WatchUpdateOne {
+	if v != nil {
+		_u.SetRetryReason(*v)
+	}
+	return _u
+}
+
+// ClearRetryReason clears the value of the "retry_reason" field.
+func (_u *WatchUpdateOne) ClearRetryReason() *WatchUpdateOne {
+	_u.mutation.ClearRetryReason()
+	return _u
+}
+
+// SetRetrySettledJobID sets the "retry_settled_job_id" field.
+func (_u *WatchUpdateOne) SetRetrySettledJobID(v int64) *WatchUpdateOne {
+	_u.mutation.ResetRetrySettledJobID()
+	_u.mutation.SetRetrySettledJobID(v)
+	return _u
+}
+
+// SetNillableRetrySettledJobID sets the "retry_settled_job_id" field if the given value is not nil.
+func (_u *WatchUpdateOne) SetNillableRetrySettledJobID(v *int64) *WatchUpdateOne {
+	if v != nil {
+		_u.SetRetrySettledJobID(*v)
+	}
+	return _u
+}
+
+// AddRetrySettledJobID adds value to the "retry_settled_job_id" field.
+func (_u *WatchUpdateOne) AddRetrySettledJobID(v int64) *WatchUpdateOne {
+	_u.mutation.AddRetrySettledJobID(v)
+	return _u
+}
+
+// ClearRetrySettledJobID clears the value of the "retry_settled_job_id" field.
+func (_u *WatchUpdateOne) ClearRetrySettledJobID() *WatchUpdateOne {
+	_u.mutation.ClearRetrySettledJobID()
+	return _u
+}
+
 // SetKnowledgeEntity sets the "knowledge_entity" edge to the KnowledgeEntity entity.
 func (_u *WatchUpdateOne) SetKnowledgeEntity(v *KnowledgeEntity) *WatchUpdateOne {
 	return _u.SetKnowledgeEntityID(v.ID)
@@ -1278,6 +1530,11 @@ func (_u *WatchUpdateOne) check() error {
 			return &ValidationError{Name: "reads_reserved", err: fmt.Errorf(`ent: validator failed for field "Watch.reads_reserved": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.RetryPhase(); ok {
+		if err := watch.RetryPhaseValidator(v); err != nil {
+			return &ValidationError{Name: "retry_phase", err: fmt.Errorf(`ent: validator failed for field "Watch.retry_phase": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "Watch.tenant"`)
 	}
@@ -1419,6 +1676,39 @@ func (_u *WatchUpdateOne) sqlSave(ctx context.Context) (_node *Watch, err error)
 	}
 	if _u.mutation.RetryUntilCleared() {
 		_spec.ClearField(watch.FieldRetryUntil, field.TypeTime)
+	}
+	if value, ok := _u.mutation.RetryPhase(); ok {
+		_spec.SetField(watch.FieldRetryPhase, field.TypeEnum, value)
+	}
+	if _u.mutation.RetryPhaseCleared() {
+		_spec.ClearField(watch.FieldRetryPhase, field.TypeEnum)
+	}
+	if value, ok := _u.mutation.RetryRangeStart(); ok {
+		_spec.SetField(watch.FieldRetryRangeStart, field.TypeTime, value)
+	}
+	if _u.mutation.RetryRangeStartCleared() {
+		_spec.ClearField(watch.FieldRetryRangeStart, field.TypeTime)
+	}
+	if value, ok := _u.mutation.RetryRangeEnd(); ok {
+		_spec.SetField(watch.FieldRetryRangeEnd, field.TypeTime, value)
+	}
+	if _u.mutation.RetryRangeEndCleared() {
+		_spec.ClearField(watch.FieldRetryRangeEnd, field.TypeTime)
+	}
+	if value, ok := _u.mutation.RetryReason(); ok {
+		_spec.SetField(watch.FieldRetryReason, field.TypeString, value)
+	}
+	if _u.mutation.RetryReasonCleared() {
+		_spec.ClearField(watch.FieldRetryReason, field.TypeString)
+	}
+	if value, ok := _u.mutation.RetrySettledJobID(); ok {
+		_spec.SetField(watch.FieldRetrySettledJobID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedRetrySettledJobID(); ok {
+		_spec.AddField(watch.FieldRetrySettledJobID, field.TypeInt64, value)
+	}
+	if _u.mutation.RetrySettledJobIDCleared() {
+		_spec.ClearField(watch.FieldRetrySettledJobID, field.TypeInt64)
 	}
 	if _u.mutation.KnowledgeEntityCleared() {
 		edge := &sqlgraph.EdgeSpec{

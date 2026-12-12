@@ -183,6 +183,27 @@ func RetryUntil(v time.Time) predicate.Watch {
 	return predicate.Watch(sql.FieldEQ(FieldRetryUntil, v))
 }
 
+// RetryRangeStart applies equality check predicate on the "retry_range_start" field. It's identical to RetryRangeStartEQ.
+func RetryRangeStart(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldEQ(FieldRetryRangeStart, v))
+}
+
+// RetryRangeEnd applies equality check predicate on the "retry_range_end" field. It's identical to RetryRangeEndEQ.
+func RetryRangeEnd(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldEQ(FieldRetryRangeEnd, v))
+}
+
+// RetryReason applies equality check predicate on the "retry_reason" field. It's identical to RetryReasonEQ.
+func RetryReason(v schematypes.WatchCheckReason) predicate.Watch {
+	vc := string(v)
+	return predicate.Watch(sql.FieldEQ(FieldRetryReason, vc))
+}
+
+// RetrySettledJobID applies equality check predicate on the "retry_settled_job_id" field. It's identical to RetrySettledJobIDEQ.
+func RetrySettledJobID(v int64) predicate.Watch {
+	return predicate.Watch(sql.FieldEQ(FieldRetrySettledJobID, v))
+}
+
 // TenantIDEQ applies the EQ predicate on the "tenant_id" field.
 func TenantIDEQ(v int) predicate.Watch {
 	return predicate.Watch(sql.FieldEQ(FieldTenantID, v))
@@ -1286,6 +1307,280 @@ func RetryUntilIsNil() predicate.Watch {
 // RetryUntilNotNil applies the NotNil predicate on the "retry_until" field.
 func RetryUntilNotNil() predicate.Watch {
 	return predicate.Watch(sql.FieldNotNull(FieldRetryUntil))
+}
+
+// RetryPhaseEQ applies the EQ predicate on the "retry_phase" field.
+func RetryPhaseEQ(v RetryPhase) predicate.Watch {
+	return predicate.Watch(sql.FieldEQ(FieldRetryPhase, v))
+}
+
+// RetryPhaseNEQ applies the NEQ predicate on the "retry_phase" field.
+func RetryPhaseNEQ(v RetryPhase) predicate.Watch {
+	return predicate.Watch(sql.FieldNEQ(FieldRetryPhase, v))
+}
+
+// RetryPhaseIn applies the In predicate on the "retry_phase" field.
+func RetryPhaseIn(vs ...RetryPhase) predicate.Watch {
+	return predicate.Watch(sql.FieldIn(FieldRetryPhase, vs...))
+}
+
+// RetryPhaseNotIn applies the NotIn predicate on the "retry_phase" field.
+func RetryPhaseNotIn(vs ...RetryPhase) predicate.Watch {
+	return predicate.Watch(sql.FieldNotIn(FieldRetryPhase, vs...))
+}
+
+// RetryPhaseIsNil applies the IsNil predicate on the "retry_phase" field.
+func RetryPhaseIsNil() predicate.Watch {
+	return predicate.Watch(sql.FieldIsNull(FieldRetryPhase))
+}
+
+// RetryPhaseNotNil applies the NotNil predicate on the "retry_phase" field.
+func RetryPhaseNotNil() predicate.Watch {
+	return predicate.Watch(sql.FieldNotNull(FieldRetryPhase))
+}
+
+// RetryRangeStartEQ applies the EQ predicate on the "retry_range_start" field.
+func RetryRangeStartEQ(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldEQ(FieldRetryRangeStart, v))
+}
+
+// RetryRangeStartNEQ applies the NEQ predicate on the "retry_range_start" field.
+func RetryRangeStartNEQ(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldNEQ(FieldRetryRangeStart, v))
+}
+
+// RetryRangeStartIn applies the In predicate on the "retry_range_start" field.
+func RetryRangeStartIn(vs ...time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldIn(FieldRetryRangeStart, vs...))
+}
+
+// RetryRangeStartNotIn applies the NotIn predicate on the "retry_range_start" field.
+func RetryRangeStartNotIn(vs ...time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldNotIn(FieldRetryRangeStart, vs...))
+}
+
+// RetryRangeStartGT applies the GT predicate on the "retry_range_start" field.
+func RetryRangeStartGT(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldGT(FieldRetryRangeStart, v))
+}
+
+// RetryRangeStartGTE applies the GTE predicate on the "retry_range_start" field.
+func RetryRangeStartGTE(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldGTE(FieldRetryRangeStart, v))
+}
+
+// RetryRangeStartLT applies the LT predicate on the "retry_range_start" field.
+func RetryRangeStartLT(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldLT(FieldRetryRangeStart, v))
+}
+
+// RetryRangeStartLTE applies the LTE predicate on the "retry_range_start" field.
+func RetryRangeStartLTE(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldLTE(FieldRetryRangeStart, v))
+}
+
+// RetryRangeStartIsNil applies the IsNil predicate on the "retry_range_start" field.
+func RetryRangeStartIsNil() predicate.Watch {
+	return predicate.Watch(sql.FieldIsNull(FieldRetryRangeStart))
+}
+
+// RetryRangeStartNotNil applies the NotNil predicate on the "retry_range_start" field.
+func RetryRangeStartNotNil() predicate.Watch {
+	return predicate.Watch(sql.FieldNotNull(FieldRetryRangeStart))
+}
+
+// RetryRangeEndEQ applies the EQ predicate on the "retry_range_end" field.
+func RetryRangeEndEQ(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldEQ(FieldRetryRangeEnd, v))
+}
+
+// RetryRangeEndNEQ applies the NEQ predicate on the "retry_range_end" field.
+func RetryRangeEndNEQ(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldNEQ(FieldRetryRangeEnd, v))
+}
+
+// RetryRangeEndIn applies the In predicate on the "retry_range_end" field.
+func RetryRangeEndIn(vs ...time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldIn(FieldRetryRangeEnd, vs...))
+}
+
+// RetryRangeEndNotIn applies the NotIn predicate on the "retry_range_end" field.
+func RetryRangeEndNotIn(vs ...time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldNotIn(FieldRetryRangeEnd, vs...))
+}
+
+// RetryRangeEndGT applies the GT predicate on the "retry_range_end" field.
+func RetryRangeEndGT(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldGT(FieldRetryRangeEnd, v))
+}
+
+// RetryRangeEndGTE applies the GTE predicate on the "retry_range_end" field.
+func RetryRangeEndGTE(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldGTE(FieldRetryRangeEnd, v))
+}
+
+// RetryRangeEndLT applies the LT predicate on the "retry_range_end" field.
+func RetryRangeEndLT(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldLT(FieldRetryRangeEnd, v))
+}
+
+// RetryRangeEndLTE applies the LTE predicate on the "retry_range_end" field.
+func RetryRangeEndLTE(v time.Time) predicate.Watch {
+	return predicate.Watch(sql.FieldLTE(FieldRetryRangeEnd, v))
+}
+
+// RetryRangeEndIsNil applies the IsNil predicate on the "retry_range_end" field.
+func RetryRangeEndIsNil() predicate.Watch {
+	return predicate.Watch(sql.FieldIsNull(FieldRetryRangeEnd))
+}
+
+// RetryRangeEndNotNil applies the NotNil predicate on the "retry_range_end" field.
+func RetryRangeEndNotNil() predicate.Watch {
+	return predicate.Watch(sql.FieldNotNull(FieldRetryRangeEnd))
+}
+
+// RetryReasonEQ applies the EQ predicate on the "retry_reason" field.
+func RetryReasonEQ(v schematypes.WatchCheckReason) predicate.Watch {
+	vc := string(v)
+	return predicate.Watch(sql.FieldEQ(FieldRetryReason, vc))
+}
+
+// RetryReasonNEQ applies the NEQ predicate on the "retry_reason" field.
+func RetryReasonNEQ(v schematypes.WatchCheckReason) predicate.Watch {
+	vc := string(v)
+	return predicate.Watch(sql.FieldNEQ(FieldRetryReason, vc))
+}
+
+// RetryReasonIn applies the In predicate on the "retry_reason" field.
+func RetryReasonIn(vs ...schematypes.WatchCheckReason) predicate.Watch {
+	v := make([]any, len(vs))
+	for i := range v {
+		v[i] = string(vs[i])
+	}
+	return predicate.Watch(sql.FieldIn(FieldRetryReason, v...))
+}
+
+// RetryReasonNotIn applies the NotIn predicate on the "retry_reason" field.
+func RetryReasonNotIn(vs ...schematypes.WatchCheckReason) predicate.Watch {
+	v := make([]any, len(vs))
+	for i := range v {
+		v[i] = string(vs[i])
+	}
+	return predicate.Watch(sql.FieldNotIn(FieldRetryReason, v...))
+}
+
+// RetryReasonGT applies the GT predicate on the "retry_reason" field.
+func RetryReasonGT(v schematypes.WatchCheckReason) predicate.Watch {
+	vc := string(v)
+	return predicate.Watch(sql.FieldGT(FieldRetryReason, vc))
+}
+
+// RetryReasonGTE applies the GTE predicate on the "retry_reason" field.
+func RetryReasonGTE(v schematypes.WatchCheckReason) predicate.Watch {
+	vc := string(v)
+	return predicate.Watch(sql.FieldGTE(FieldRetryReason, vc))
+}
+
+// RetryReasonLT applies the LT predicate on the "retry_reason" field.
+func RetryReasonLT(v schematypes.WatchCheckReason) predicate.Watch {
+	vc := string(v)
+	return predicate.Watch(sql.FieldLT(FieldRetryReason, vc))
+}
+
+// RetryReasonLTE applies the LTE predicate on the "retry_reason" field.
+func RetryReasonLTE(v schematypes.WatchCheckReason) predicate.Watch {
+	vc := string(v)
+	return predicate.Watch(sql.FieldLTE(FieldRetryReason, vc))
+}
+
+// RetryReasonContains applies the Contains predicate on the "retry_reason" field.
+func RetryReasonContains(v schematypes.WatchCheckReason) predicate.Watch {
+	vc := string(v)
+	return predicate.Watch(sql.FieldContains(FieldRetryReason, vc))
+}
+
+// RetryReasonHasPrefix applies the HasPrefix predicate on the "retry_reason" field.
+func RetryReasonHasPrefix(v schematypes.WatchCheckReason) predicate.Watch {
+	vc := string(v)
+	return predicate.Watch(sql.FieldHasPrefix(FieldRetryReason, vc))
+}
+
+// RetryReasonHasSuffix applies the HasSuffix predicate on the "retry_reason" field.
+func RetryReasonHasSuffix(v schematypes.WatchCheckReason) predicate.Watch {
+	vc := string(v)
+	return predicate.Watch(sql.FieldHasSuffix(FieldRetryReason, vc))
+}
+
+// RetryReasonIsNil applies the IsNil predicate on the "retry_reason" field.
+func RetryReasonIsNil() predicate.Watch {
+	return predicate.Watch(sql.FieldIsNull(FieldRetryReason))
+}
+
+// RetryReasonNotNil applies the NotNil predicate on the "retry_reason" field.
+func RetryReasonNotNil() predicate.Watch {
+	return predicate.Watch(sql.FieldNotNull(FieldRetryReason))
+}
+
+// RetryReasonEqualFold applies the EqualFold predicate on the "retry_reason" field.
+func RetryReasonEqualFold(v schematypes.WatchCheckReason) predicate.Watch {
+	vc := string(v)
+	return predicate.Watch(sql.FieldEqualFold(FieldRetryReason, vc))
+}
+
+// RetryReasonContainsFold applies the ContainsFold predicate on the "retry_reason" field.
+func RetryReasonContainsFold(v schematypes.WatchCheckReason) predicate.Watch {
+	vc := string(v)
+	return predicate.Watch(sql.FieldContainsFold(FieldRetryReason, vc))
+}
+
+// RetrySettledJobIDEQ applies the EQ predicate on the "retry_settled_job_id" field.
+func RetrySettledJobIDEQ(v int64) predicate.Watch {
+	return predicate.Watch(sql.FieldEQ(FieldRetrySettledJobID, v))
+}
+
+// RetrySettledJobIDNEQ applies the NEQ predicate on the "retry_settled_job_id" field.
+func RetrySettledJobIDNEQ(v int64) predicate.Watch {
+	return predicate.Watch(sql.FieldNEQ(FieldRetrySettledJobID, v))
+}
+
+// RetrySettledJobIDIn applies the In predicate on the "retry_settled_job_id" field.
+func RetrySettledJobIDIn(vs ...int64) predicate.Watch {
+	return predicate.Watch(sql.FieldIn(FieldRetrySettledJobID, vs...))
+}
+
+// RetrySettledJobIDNotIn applies the NotIn predicate on the "retry_settled_job_id" field.
+func RetrySettledJobIDNotIn(vs ...int64) predicate.Watch {
+	return predicate.Watch(sql.FieldNotIn(FieldRetrySettledJobID, vs...))
+}
+
+// RetrySettledJobIDGT applies the GT predicate on the "retry_settled_job_id" field.
+func RetrySettledJobIDGT(v int64) predicate.Watch {
+	return predicate.Watch(sql.FieldGT(FieldRetrySettledJobID, v))
+}
+
+// RetrySettledJobIDGTE applies the GTE predicate on the "retry_settled_job_id" field.
+func RetrySettledJobIDGTE(v int64) predicate.Watch {
+	return predicate.Watch(sql.FieldGTE(FieldRetrySettledJobID, v))
+}
+
+// RetrySettledJobIDLT applies the LT predicate on the "retry_settled_job_id" field.
+func RetrySettledJobIDLT(v int64) predicate.Watch {
+	return predicate.Watch(sql.FieldLT(FieldRetrySettledJobID, v))
+}
+
+// RetrySettledJobIDLTE applies the LTE predicate on the "retry_settled_job_id" field.
+func RetrySettledJobIDLTE(v int64) predicate.Watch {
+	return predicate.Watch(sql.FieldLTE(FieldRetrySettledJobID, v))
+}
+
+// RetrySettledJobIDIsNil applies the IsNil predicate on the "retry_settled_job_id" field.
+func RetrySettledJobIDIsNil() predicate.Watch {
+	return predicate.Watch(sql.FieldIsNull(FieldRetrySettledJobID))
+}
+
+// RetrySettledJobIDNotNil applies the NotNil predicate on the "retry_settled_job_id" field.
+func RetrySettledJobIDNotNil() predicate.Watch {
+	return predicate.Watch(sql.FieldNotNull(FieldRetrySettledJobID))
 }
 
 // HasTenant applies the HasEdge predicate on the "tenant" edge.

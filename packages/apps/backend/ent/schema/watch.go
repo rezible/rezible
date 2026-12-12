@@ -211,9 +211,7 @@ func (Watch) Fields() []ent.Field {
 		field.Time("read_claim_expires_at").
 			Optional().
 			Nillable(),
-		// The River job that holds the claim or the retry hold, or whose retry hold was settled at its cutoff, which
-		// refuses that job's later retries until another owner claims the watch; nil for a direct owner or without
-		// any.
+		// The River job that holds the claim or the retry hold; nil for a direct owner or without either.
 		field.Int64("read_job_id").
 			Optional().
 			Nillable(),
@@ -223,6 +221,28 @@ func (Watch) Fields() []ent.Field {
 			NonNegative(),
 		// The fixed cutoff until which only read_job_id may read the watch after a retryable failure.
 		field.Time("retry_until").
+			Optional().
+			Nillable(),
+		// retry_phase, retry_range_start, retry_range_end and retry_reason are the buckets of the latest read whose
+		// retryable failure the retry hold protects, and why it failed. The buckets still missing at the cutoff are
+		// recorded failed for that reason while the watch's windows include them.
+		field.Enum("retry_phase").
+			Values("baseline", "evaluation", "recovery").
+			Optional().
+			Nillable(),
+		field.Time("retry_range_start").
+			Optional().
+			Nillable(),
+		field.Time("retry_range_end").
+			Optional().
+			Nillable(),
+		field.String("retry_reason").
+			GoType(schematypes.WatchCheckReason("")).
+			Optional().
+			Nillable(),
+		// The River job whose retry hold the latest cutoff settled. It refuses that job's later attempts, including
+		// one already running when the job was cancelled, whichever owners claimed the watch since.
+		field.Int64("retry_settled_job_id").
 			Optional().
 			Nillable(),
 	}
@@ -260,10 +280,12 @@ func (Watch) Annotations() []entschema.Annotation {
 	return []entschema.Annotation{
 		entsql.Annotation{Checks: map[string]string{
 			"watch_scoped": "num_nonnulls(environment_id, knowledge_entity_id) >= 1",
-			// A claim has an expiry, only a claim reserves queries, and a retry hold names its job.
-			"watch_read_claim":     "(read_claim_id IS NULL) = (read_claim_expires_at IS NULL)",
-			"watch_reads_reserved": "reads_reserved = 0 OR read_claim_id IS NOT NULL",
-			"watch_retry_hold_job": "retry_until IS NULL OR read_job_id IS NOT NULL",
+			// A claim has an expiry, only a claim reserves queries, and a retry hold names its job and the failed
+			// read it protects.
+			"watch_read_claim":      "(read_claim_id IS NULL) = (read_claim_expires_at IS NULL)",
+			"watch_reads_reserved":  "reads_reserved = 0 OR read_claim_id IS NOT NULL",
+			"watch_retry_hold_job":  "retry_until IS NULL OR read_job_id IS NOT NULL",
+			"watch_retry_hold_read": "num_nulls(retry_until, retry_phase, retry_range_start, retry_range_end, retry_reason) IN (0, 5)",
 		}},
 	}
 }

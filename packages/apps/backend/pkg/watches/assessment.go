@@ -234,6 +234,29 @@ type AssessmentInput struct {
 	EndsAt     *time.Time
 	Results    []*ent.WatchCheckResult
 	Now        time.Time
+	// RetryingRecovery is the range of a recovery read that failed transiently and that its job may still retry;
+	// nil without one.
+	RetryingRecovery *BucketRange
+}
+
+// BucketRange is the buckets that start from Start and before End.
+type BucketRange struct {
+	Start time.Time
+	End   time.Time
+}
+
+// Contains is whether the bucket starting at start is in the range.
+func (r BucketRange) Contains(start time.Time) bool {
+	return !start.Before(r.Start) && start.Before(r.End)
+}
+
+// RetryingRecovery is the range of the watch's recovery read held for its job's retry; nil when the watch's retry
+// hold protects no recovery read, or it has none.
+func RetryingRecovery(watch *ent.Watch) *BucketRange {
+	if watch.RetryPhase == nil || *watch.RetryPhase != entwatch.RetryPhaseRecovery {
+		return nil
+	}
+	return &BucketRange{Start: *watch.RetryRangeStart, End: *watch.RetryRangeEnd}
 }
 
 // Assessment is a watch's assessment of its error ratio results.
@@ -262,7 +285,8 @@ func (a Assessment) Equal(other Assessment) bool {
 // A confirmed regression's recovery results follow the last whole evaluation bucket once the evaluation end is
 // exact, to its recovery cap. The first run of consecutive recovered results long enough recovers it at the end of
 // its last bucket. Otherwise it goes unverified once every recovery result to the cap is recorded, its recovery
-// deadline has passed, or the watch has ended, at its cap or the watch's earlier end.
+// deadline has passed, or the watch has ended, at its cap or the watch's earlier end. A passed deadline waits while
+// a recovery bucket the retrying recovery read covers is missing, so the retry can record it.
 func AssessErrorRatio(in AssessmentInput) Assessment {
 	judged := JudgeErrorRatio(in.Thresholds, in.Windows.EvalEnd, in.Results)
 	recorded := map[wcr.Phase]map[int64]int{
@@ -327,8 +351,12 @@ func AssessErrorRatio(in AssessmentInput) Assessment {
 			return assessment
 		}
 	}
-	complete := (recoveryRecorded && evalRecorded && !in.Windows.Provisional) || ended ||
-		!in.Now.Before(RecoveryDeadline(recoveryEndsAt))
+	retrying := in.RetryingRecovery != nil && slices.ContainsFunc(recoveryStarts, func(start time.Time) bool {
+		_, found := recorded[wcr.PhaseRecovery][start.Unix()]
+		return !found && in.RetryingRecovery.Contains(start)
+	})
+	deadlinePassed := !in.Now.Before(RecoveryDeadline(recoveryEndsAt)) && !retrying
+	complete := (recoveryRecorded && evalRecorded && !in.Windows.Provisional) || ended || deadlinePassed
 	if complete {
 		finishedAt := recoveryEndsAt
 		if ended && in.EndsAt.Before(finishedAt) {

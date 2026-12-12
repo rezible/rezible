@@ -2689,6 +2689,11 @@ var schemaGraph = func() *sqlgraph.Schema {
 			watch.FieldReadJobID:                 {Type: field.TypeInt64, Column: watch.FieldReadJobID},
 			watch.FieldReadsReserved:             {Type: field.TypeInt, Column: watch.FieldReadsReserved},
 			watch.FieldRetryUntil:                {Type: field.TypeTime, Column: watch.FieldRetryUntil},
+			watch.FieldRetryPhase:                {Type: field.TypeEnum, Column: watch.FieldRetryPhase},
+			watch.FieldRetryRangeStart:           {Type: field.TypeTime, Column: watch.FieldRetryRangeStart},
+			watch.FieldRetryRangeEnd:             {Type: field.TypeTime, Column: watch.FieldRetryRangeEnd},
+			watch.FieldRetryReason:               {Type: field.TypeString, Column: watch.FieldRetryReason},
+			watch.FieldRetrySettledJobID:         {Type: field.TypeInt64, Column: watch.FieldRetrySettledJobID},
 		},
 	}
 	graph.Nodes[119] = &sqlgraph.Node{
@@ -25798,6 +25803,31 @@ func (f *WatchFilter) WhereReadsReserved(p entql.IntP) {
 // WhereRetryUntil applies the entql time.Time predicate on the retry_until field.
 func (f *WatchFilter) WhereRetryUntil(p entql.TimeP) {
 	f.Where(p.Field(watch.FieldRetryUntil))
+}
+
+// WhereRetryPhase applies the entql string predicate on the retry_phase field.
+func (f *WatchFilter) WhereRetryPhase(p entql.StringP) {
+	f.Where(p.Field(watch.FieldRetryPhase))
+}
+
+// WhereRetryRangeStart applies the entql time.Time predicate on the retry_range_start field.
+func (f *WatchFilter) WhereRetryRangeStart(p entql.TimeP) {
+	f.Where(p.Field(watch.FieldRetryRangeStart))
+}
+
+// WhereRetryRangeEnd applies the entql time.Time predicate on the retry_range_end field.
+func (f *WatchFilter) WhereRetryRangeEnd(p entql.TimeP) {
+	f.Where(p.Field(watch.FieldRetryRangeEnd))
+}
+
+// WhereRetryReason applies the entql string predicate on the retry_reason field.
+func (f *WatchFilter) WhereRetryReason(p entql.StringP) {
+	f.Where(p.Field(watch.FieldRetryReason))
+}
+
+// WhereRetrySettledJobID applies the entql int64 predicate on the retry_settled_job_id field.
+func (f *WatchFilter) WhereRetrySettledJobID(p entql.Int64P) {
+	f.Where(p.Field(watch.FieldRetrySettledJobID))
 }
 
 // WhereHasTenant applies a predicate to check if query has an edge tenant.

@@ -347,8 +347,9 @@ func (SendReviewRequestMessage) InsertOpts() river.InsertOpts {
 
 // RunWatchChecks records a watch's results due by DueAt, the due time of its next unrecorded bucket or of an
 // assessment deadline, reassesses the watch, and schedules the next. It is unique by args, so scheduling one due time again is one job. A
-// failed provider read is retried until the last attempt, which records it. Each attempt reads under a fresh claim
-// issued to the job's ID.
+// failed provider read is retried until the last attempt, which records it; the phases read before it are recorded,
+// and the watch is held for the job's retries until a cutoff, which cancels the job and records the failed read's
+// buckets as failed. Each attempt reads under a fresh claim issued to the job's ID.
 type RunWatchChecks struct {
 	WatchID uuid.UUID `json:"watch_id" river:"unique"`
 	DueAt   time.Time `json:"due_at" river:"unique"`

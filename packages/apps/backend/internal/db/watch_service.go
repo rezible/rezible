@@ -578,15 +578,25 @@ func (p *watchProgress) nextBucketDue() (time.Time, bool) {
 
 // scheduleNext schedules the job that reads the watch's next unrecorded bucket when it is due, or reassesses it at
 // a regression's recovery deadline. Once the watch has ended it schedules only the settling of an assessment the
-// end left pending, at the end.
+// end left pending, at the end. A watch held for a job's retry schedules nothing: the job's retry, or the hold's
+// settlement at its cutoff, schedules from the committed state.
 func (s *WatchService) scheduleNext(ctx context.Context, watch *ent.Watch, buckets []*ent.WatchCheckResult) error {
+	if watch.RetryUntil != nil {
+		return nil
+	}
+	now := s.clock.Now()
 	dueAt, pending := newWatchProgress(watch, buckets).nextDue()
-	if watches.Ended(watch.EndsAt, s.clock.Now()) {
+	if watches.Ended(watch.EndsAt, now) {
 		unsettled := watch.Status == schematypes.WatchStatusWatching || watch.Status == schematypes.WatchStatusRegression
 		dueAt, pending = *watch.EndsAt, unsettled
 	}
 	if !pending {
 		return nil
+	}
+	// Work already due is due now. A running check was due by when it started, so the job is never taken for a
+	// duplicate of the check scheduling it, which River's uniqueness would drop.
+	if dueAt.Before(now) {
+		dueAt = now
 	}
 	args := jobs.RunWatchChecks{WatchID: watch.ID, DueAt: dueAt}
 	if _, insertErr := s.jobs.Insert(ctx, args, &river.InsertOpts{ScheduledAt: dueAt}); insertErr != nil {
@@ -595,7 +605,8 @@ func (s *WatchService) scheduleNext(ctx context.Context, watch *ent.Watch, bucke
 	return nil
 }
 
-// assessment is the watch's assessment of its results at now, by its check's kind.
+// assessment is the watch's assessment of its results at now, by its check's kind. A recovery read held for its
+// job's retry defers the settlement its deadline would decide.
 func (s *WatchService) assessment(watch *ent.Watch, results []*ent.WatchCheckResult, now time.Time) (watches.Assessment, error) {
 	check := watch.Check
 	switch check.Kind {
@@ -603,11 +614,12 @@ func (s *WatchService) assessment(watch *ent.Watch, results []*ent.WatchCheckRes
 		switch check.ProviderRead.Read {
 		case schematypes.WatchReadErrorRatio:
 			input := watches.AssessmentInput{
-				Thresholds: check.Thresholds(),
-				Windows:    watches.WatchWindows(watch),
-				EndsAt:     watch.EndsAt,
-				Results:    results,
-				Now:        now,
+				Thresholds:       check.Thresholds(),
+				Windows:          watches.WatchWindows(watch),
+				EndsAt:           watch.EndsAt,
+				Results:          results,
+				Now:              now,
+				RetryingRecovery: watches.RetryingRecovery(watch),
 			}
 			return watches.AssessErrorRatio(input), nil
 		}
@@ -762,35 +774,36 @@ func (r watchReadRecord) queries() int {
 	return sent
 }
 
-// recordProviderRead records the run's range read as one session-less provider read, finished when the provider
-// returned.
-func (s *WatchService) recordProviderRead(ctx context.Context, tx *ent.Client, run bucketRun, integrationID uuid.UUID, result *integrations.WatchBucketReadResult, readErr error, finishedAt time.Time) (uuid.UUID, error) {
-	input, inputErr := json.Marshal(watchReadInput{WatchID: run.watch.ID, Phase: run.phase, Start: run.starts[0], End: run.end()})
+// recordProviderRead records the read as one session-less provider read of the locked watch, finished when the
+// provider returned.
+func (s *WatchService) recordProviderRead(ctx context.Context, tx *ent.Client, watch *ent.Watch, read *runRead) (uuid.UUID, error) {
+	run := read.run
+	input, inputErr := json.Marshal(watchReadInput{WatchID: watch.ID, Phase: run.phase, Start: run.starts[0], End: run.end()})
 	if inputErr != nil {
 		return uuid.Nil, fmt.Errorf("encode watch read input: %w", inputErr)
 	}
-	record, recordErr := json.Marshal(watchReadRecord{Requests: result.RequestRead, Errors: result.ErrorRead})
+	record, recordErr := json.Marshal(watchReadRecord{Requests: read.result.RequestRead, Errors: read.result.ErrorRead})
 	if recordErr != nil {
 		return uuid.Nil, fmt.Errorf("encode watch read: %w", recordErr)
 	}
 	createRead := tx.ProviderRead.Create().
 		SetToolName(watchReadTool).
-		SetNillableSubjectEntityID(run.watch.KnowledgeEntityID).
-		SetIntegrationID(integrationID).
+		SetNillableSubjectEntityID(watch.KnowledgeEntityID).
+		SetIntegrationID(read.integrationID).
 		SetInput(input).
 		SetRead(record).
-		SetFinishedAt(finishedAt)
-	if readErr != nil {
+		SetFinishedAt(read.finishedAt)
+	if read.readErr != nil {
 		createRead.SetStatus(providerread.StatusFailed).
-			SetError(string(result.FailureReason))
+			SetError(string(read.result.FailureReason))
 	} else {
 		createRead.SetStatus(providerread.StatusSucceeded)
 	}
-	read, createErr := createRead.Save(ctx)
+	created, createErr := createRead.Save(ctx)
 	if createErr != nil {
 		return uuid.Nil, fmt.Errorf("create watch provider read: %w", createErr)
 	}
-	return read.ID, nil
+	return created.ID, nil
 }
 
 func (s *WatchService) ListWatches(ctx context.Context, params rez.ListWatchesParams) (*ent.ListResult[ent.Watch], error) {

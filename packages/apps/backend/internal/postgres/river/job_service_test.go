@@ -166,6 +166,7 @@ func (s *JobServiceSuite) SetupTest() {
 		})),
 		jobs.DefineWorkerFunc(func(context.Context, jobs.ScanOncallShifts) error { return nil }),
 		jobs.DefineWorkerFunc(func(context.Context, jobs.StartLearningExtraction) error { return nil }),
+		jobs.DefineWorkerFunc(func(context.Context, jobs.RunWatchChecks) error { return nil }),
 		jobs.DefineWorker[failingJobArgs](failingWorker{}),
 		jobs.DefineWorker(river.WorkFunc(func(ctx context.Context, job *river.Job[blockingJobArgs]) error {
 			s.started <- job.ID
@@ -253,6 +254,52 @@ func (s *JobServiceSuite) TestALearningExtractionStartIsUniqueOnlyWhenDeferred()
 	deferred := jobs.StartLearningExtraction{RunID: runID, DueAt: resetsAt}
 	insert(deferred, &river.InsertOpts{ScheduledAt: resetsAt})
 	s.True(insert(deferred, &river.InsertOpts{ScheduledAt: resetsAt}).UniqueSkippedAsDuplicate, "a deferred start is scheduled once per reset")
+}
+
+func (s *JobServiceSuite) TestCancellingAHeldWatchCheckFreesItsDueTime() {
+	ctx := execution.NewTenantContext(s.T().Context(), 101)
+	dueAt := time.Now().Add(time.Hour).UTC()
+	// heldCheck is a watch check job in the state, its due time taken by its unique key.
+	heldCheck := func(state rivertype.JobState) (jobs.RunWatchChecks, int64) {
+		args := jobs.RunWatchChecks{WatchID: uuid.New(), DueAt: dueAt}
+		held, insertErr := s.service.Insert(ctx, args, &river.InsertOpts{ScheduledAt: dueAt})
+		s.Require().NoError(insertErr)
+		_, updateErr := s.pool.Exec(ctx, "UPDATE river.river_job SET state = $2 WHERE id = $1", held.Job.ID, state)
+		s.Require().NoError(updateErr)
+		again, againErr := s.service.Insert(ctx, args, &river.InsertOpts{ScheduledAt: dueAt})
+		s.Require().NoError(againErr)
+		s.Require().True(again.UniqueSkippedAsDuplicate, "the held job's key takes its due time")
+		return args, held.Job.ID
+	}
+	// cancelThenSchedule cancels the job and schedules the check again in one transaction, as a retry hold's
+	// settlement does.
+	cancelThenSchedule := func(args jobs.RunWatchChecks, jobID int64) *rivertype.JobInsertResult {
+		next, txErr := ent.WithTxReturning(ctx, s.db, func(ctx context.Context, _ *ent.Client) (*rivertype.JobInsertResult, error) {
+			if cancelErr := s.service.Cancel(ctx, jobID); cancelErr != nil {
+				return nil, cancelErr
+			}
+			return s.service.Insert(ctx, args, &river.InsertOpts{ScheduledAt: dueAt})
+		})
+		s.Require().NoError(txErr)
+		return next
+	}
+
+	for _, state := range []rivertype.JobState{rivertype.JobStateScheduled, rivertype.JobStateRetryable} {
+		s.Run(string(state), func() {
+			args, jobID := heldCheck(state)
+			next := cancelThenSchedule(args, jobID)
+			s.Require().NotNil(next)
+			s.False(next.UniqueSkippedAsDuplicate, "cancelling the job in the transaction frees its due time")
+			s.NotEqual(jobID, next.Job.ID)
+		})
+	}
+
+	s.Run("running", func() {
+		args, jobID := heldCheck(rivertype.JobStateRunning)
+		next := cancelThenSchedule(args, jobID)
+		s.Require().NotNil(next)
+		s.True(next.UniqueSkippedAsDuplicate, "a running job keeps its due time until it returns, so a check never schedules its own")
+	})
 }
 
 func (s *JobServiceSuite) TestPreparationFailureInsertsNoJobs() {

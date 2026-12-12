@@ -52,6 +52,12 @@ type watchServiceFixture struct {
 	holdWakeUps  []jobs.SettleWatchRetryHold
 	// notified are the observations situations were told of, in order.
 	notified []rez.SituationObservationRef
+	// failSchedule fails the next check job's insertion.
+	failSchedule bool
+	// cancelled are the jobs cancelled, in order.
+	cancelled []int64
+	// verifications are the outcome verifications enqueued, in order.
+	verifications []jobs.VerifyWatchOutcome
 }
 
 // newWatchServiceFixture is the watch service fixture, for the suites that test watches.
@@ -63,6 +69,10 @@ func (s *dbTestSuite) newWatchServiceFixture(ctx context.Context, tdb rez.Databa
 		RunAndReturn(func(_ context.Context, args river.JobArgs, _ *river.InsertOpts) (*rivertype.JobInsertResult, error) {
 			switch args := args.(type) {
 			case jobs.RunWatchChecks:
+				if f.failSchedule {
+					f.failSchedule = false
+					return nil, errors.New("insert failed")
+				}
 				f.scheduled = append(f.scheduled, args)
 			case jobs.ExpireWatchReadClaim:
 				f.expiryChecks = append(f.expiryChecks, args)
@@ -70,8 +80,17 @@ func (s *dbTestSuite) newWatchServiceFixture(ctx context.Context, tdb rez.Databa
 				f.holdWakeUps = append(f.holdWakeUps, args)
 			case jobs.ProcessSituationObservation:
 				f.notified = append(f.notified, args.Ref)
+			case jobs.VerifyWatchOutcome:
+				f.verifications = append(f.verifications, args)
 			}
 			return &rivertype.JobInsertResult{Job: &rivertype.JobRow{}}, nil
+		}).
+		Maybe()
+	jobService.EXPECT().
+		Cancel(mock.Anything, mock.Anything).
+		RunAndReturn(func(_ context.Context, jobID int64) error {
+			f.cancelled = append(f.cancelled, jobID)
+			return nil
 		}).
 		Maybe()
 	f.watchService = NewWatchService(f.tdb, f.clock, jobService, f.service, f.installed)
@@ -272,8 +291,8 @@ func (s *WatchServiceSuite) TestWatchComparesEvaluationBucketsWithTheBaseline() 
 	for i, scheduled := range f.scheduled {
 		dueTimes[i] = scheduled.DueAt.UTC()
 	}
-	s.Equal([]time.Time{s.changesAt(2), s.changesAt(7), s.changesAt(12), s.changesAt(82)}, dueTimes,
-		"each read schedules the next due bucket, after the ingestion delay, then the regression's next recovery bucket")
+	s.Equal([]time.Time{s.changesAt(11), s.changesAt(7), s.changesAt(12), s.changesAt(82)}, dueTimes,
+		"the watch recorded after its baseline was due is checked at once, then each read schedules the next due bucket, after the ingestion delay, then the regression's next recovery bucket")
 }
 
 func (s *WatchServiceSuite) TestLateStartAndDuplicateEventsKeepTheWatch() {
@@ -817,11 +836,11 @@ func (s *WatchServiceSuite) TestFailedReadsBeforeTheLastAttempt() {
 		return ctx, f, watch
 	}
 
-	s.Run("a failed evaluation read discards the baseline read before it and charges both", func() {
+	s.Run("a failed evaluation read keeps the baseline read before it", func() {
 		calls := 0
 		ctx, f, watch := readOn(func(params integrations.WatchBucketReadParams) (*integrations.WatchBucketReadResult, error) {
 			calls++
-			if calls == 1 {
+			if calls != 2 {
 				return healthy(params)
 			}
 			partial := &integrations.WatchBucketReadResult{
@@ -830,17 +849,41 @@ func (s *WatchServiceSuite) TestFailedReadsBeforeTheLastAttempt() {
 			}
 			return partial, errors.New("read timed out")
 		})
+		scheduled := len(f.scheduled)
 
 		s.Require().Error(f.watchService.RunWatchChecks(ctx, watch.ID, f.jobAttempt(1, 1)))
 		s.Equal(2, calls, "the baseline was read before the evaluation failed")
-		s.Empty(f.buckets(ctx, watch, wcr.PhaseBaseline))
-		s.Empty(f.buckets(ctx, watch, wcr.PhaseEvaluation))
-		s.Zero(f.tdb.Client(ctx).ProviderRead.Query().Where(providerread.ToolName(watchReadTool)).CountX(ctx))
-		stored := f.tdb.Client(ctx).Watch.GetX(ctx, watch.ID)
-		s.Equal(3, stored.ReadsConsumed, "the baseline's two queries and the failed read's request query stay charged")
+		baselineRead := f.providerReadOf(ctx, watch, wcr.PhaseBaseline)
+		s.Equal(providerread.StatusSucceeded, baselineRead.Status)
+		for _, bucket := range f.buckets(ctx, watch, wcr.PhaseBaseline) {
+			s.Equal(wcr.StatusSucceeded, bucket.Status)
+			s.Equal(baselineRead.ID, *bucket.ProviderReadID, "the baseline is linked to its evidence")
+		}
+		s.Empty(f.buckets(ctx, watch, wcr.PhaseEvaluation), "the failed evaluation buckets stay missing")
+		failedRead := f.tdb.Client(ctx).ProviderRead.Query().
+			Where(providerread.ToolName(watchReadTool), providerread.StatusEQ(providerread.StatusFailed)).
+			OnlyX(ctx)
+		s.Equal("timeout", *failedRead.Error, "the failed read's query is recorded")
+		stored := f.stored(ctx, watch)
+		s.Equal(3, stored.ReadsConsumed, "the baseline's two queries and the failed read's request query are charged")
 		s.Zero(stored.ReadsReserved)
-		s.Nil(stored.ReadClaimID, "the failed attempt releases its claim")
-		s.Nil(stored.FirstReadAt, "the discarded baseline read is not the first")
+		s.Nil(stored.ReadClaimID)
+		s.Require().NotNil(stored.FirstReadAt)
+		s.True(baselineRead.FinishedAt.Equal(*stored.FirstReadAt))
+		s.Equal(int64(1), *stored.ReadJobID, "the watch is held for the job's retry")
+		s.Equal(wch.RetryPhaseEvaluation, *stored.RetryPhase)
+		s.True(s.changesAt(10).Equal(*stored.RetryRangeStart))
+		s.True(s.changesAt(70).Equal(*stored.RetryRangeEnd))
+		s.Len(f.scheduled, scheduled, "no check competes with the retry")
+
+		s.Require().NoError(f.watchService.RunWatchChecks(ctx, watch.ID, f.jobAttempt(1, 2)))
+		s.Require().Len(f.reader.bucketReads, 3)
+		s.True(s.changesAt(10).Equal(f.reader.bucketReads[2].Start), "the retry reads only the evaluation")
+		s.Len(f.buckets(ctx, watch, wcr.PhaseEvaluation), 12)
+		retried := f.stored(ctx, watch)
+		s.Equal(5, retried.ReadsConsumed)
+		s.Nil(retried.RetryUntil, "the retry's success clears the hold")
+		s.Equal(schematypes.WatchStatusClear, retried.Status)
 	})
 
 	s.Run("a changed datasource is recorded at once", func() {
@@ -1003,6 +1046,105 @@ func (s *WatchServiceSuite) TestADelayedRunReadsTheRecoveryItsConfirmationMakesD
 	s.NotEmpty(f.buckets(ctx, watch, wcr.PhaseRecovery), "the due recovery is read before the deadline settles it")
 	s.Equal(schematypes.WatchStatusRecovered, watch.Status)
 	s.True(s.changesAt(80).Equal(*watch.RegressionFinishedAt))
+}
+
+func (s *WatchServiceSuite) TestARecoveryReadFailingAtTheDeadlineDefersSettlement() {
+	// failedAtTheDeadline is a notices-enabled watch whose regression confirms at changesAt(20) and recovers from
+	// the evaluation end at changesAt(70), first checked at its recovery deadline by job 1, whose recovery read
+	// fails while failing is set.
+	failedAtTheDeadline := func() (context.Context, *watchServiceFixture, *ent.Watch, *bool) {
+		ctx, tdb := s.SetupTestDatabase()
+		f := s.newWatchServiceFixture(ctx, tdb)
+		f.deploy(ctx, "setup", "checkout", nil)
+		f.enableNotices(ctx, f.define(ctx, f.serviceID(ctx, "checkout")))
+		f.regressionRates(func(int) float64 { return 0.022 })
+		scripted := f.reader.readBuckets
+		failing := true
+		f.reader.readBuckets = func(params integrations.WatchBucketReadParams) (*integrations.WatchBucketReadResult, error) {
+			if failing && !params.Start.Before(s.changesAt(70)) {
+				partial := &integrations.WatchBucketReadResult{
+					RequestRead:   &integrations.ReadRecord{Query: "requests"},
+					FailureReason: integrations.WatchReadTimeout,
+				}
+				return partial, errors.New("read timed out")
+			}
+			return scripted(params)
+		}
+		watch := f.onlyWatch(ctx, f.phase(ctx, "d-1", projections.DeploymentStatusSucceeded, s.changesAt(10)))
+		f.clock.Set(watches.RecoveryDeadline(watches.RecoveryEndsAt(watch.Check.Thresholds(), s.changesAt(20))))
+
+		s.Require().Error(f.watchService.RunWatchChecks(ctx, watch.ID, f.jobAttempt(1, 1)))
+		watch = f.stored(ctx, watch)
+		s.Require().Equal(schematypes.WatchStatusRegression, watch.Status, "the confirmation stays active past its deadline")
+		s.Require().Nil(watch.RegressionFinishedAt)
+		s.Require().True(s.changesAt(20).Equal(*watch.ConfirmedAt))
+		s.Require().NotNil(f.finding(ctx, watch))
+		s.Require().Len(f.notified, 1, "the confirmation is published")
+		s.Require().Empty(f.verifications, "an unsettled assessment is not verified")
+		s.Require().Empty(f.buckets(ctx, watch, wcr.PhaseRecovery))
+		return ctx, f, watch, &failing
+	}
+	// unverified asserts the regression went unverified at its cap and its outcome is verified.
+	unverified := func(ctx context.Context, f *watchServiceFixture, watch *ent.Watch) {
+		stored := f.stored(ctx, watch)
+		s.Equal(schematypes.WatchStatusRecoveryUnverified, stored.Status)
+		s.True(s.changesAt(260).Equal(*stored.RegressionFinishedAt))
+		s.Nil(stored.RetryUntil)
+		s.Len(f.verifications, 1)
+	}
+
+	s.Run("the retry records the recovery", func() {
+		ctx, f, watch, failing := failedAtTheDeadline()
+		*failing = false
+
+		s.Require().NoError(f.watchService.RunWatchChecks(ctx, watch.ID, f.jobAttempt(1, 2)))
+		watch = f.stored(ctx, watch)
+		s.Equal(schematypes.WatchStatusRecovered, watch.Status)
+		s.True(s.changesAt(80).Equal(*watch.RegressionFinishedAt))
+		s.True(s.changesAt(20).Equal(*watch.ConfirmedAt), "the original confirmation is kept")
+		s.Len(f.verifications, 1)
+	})
+
+	s.Run("a final failure settles it", func() {
+		ctx, f, watch, _ := failedAtTheDeadline()
+
+		s.Require().NoError(f.watchService.RunWatchChecks(ctx, watch.ID, f.jobAttempt(1, 3)))
+		unverified(ctx, f, watch)
+	})
+
+	s.Run("the cutoff settles it without another read", func() {
+		ctx, f, watch, _ := failedAtTheDeadline()
+		reads := len(f.reader.bucketReads)
+
+		f.clock.Set(*watch.RetryUntil)
+		s.Require().NoError(f.watchService.settleRetryHoldAtCutoff(ctx, f.holdWakeUps[0]))
+		s.Len(f.reader.bucketReads, reads)
+		unverified(ctx, f, watch)
+		for _, bucket := range f.buckets(ctx, watch, wcr.PhaseRecovery) {
+			s.Equal(schematypes.WatchCheckReason(integrations.WatchReadTimeout), *bucket.Reason)
+		}
+	})
+
+	s.Run("an exhausted budget settles it", func() {
+		ctx, f, watch, failing := failedAtTheDeadline()
+		*failing = false
+		reads := len(f.reader.bucketReads)
+		f.tdb.Client(ctx).Watch.UpdateOneID(watch.ID).
+			SetReadsConsumed(watch.Check.Thresholds().MaxReads - 1).
+			ExecX(ctx)
+
+		s.Require().NoError(f.watchService.RunWatchChecks(ctx, watch.ID, f.jobAttempt(1, 2)))
+		s.Len(f.reader.bucketReads, reads, "the retry's read would pass the limit")
+		unverified(ctx, f, watch)
+	})
+
+	s.Run("a stop settles it", func() {
+		ctx, f, watch, _ := failedAtTheDeadline()
+
+		_, stopErr := f.watchService.StopWatch(ctx, watch.ID, "the rollout was reverted")
+		s.Require().NoError(stopErr)
+		unverified(ctx, f, watch)
+	})
 }
 
 func (s *WatchServiceSuite) TestRecoveryFollowsTheWatchsResults() {

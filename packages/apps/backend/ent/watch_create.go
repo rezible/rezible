@@ -380,6 +380,76 @@ func (_c *WatchCreate) SetNillableRetryUntil(v *time.Time) *WatchCreate {
 	return _c
 }
 
+// SetRetryPhase sets the "retry_phase" field.
+func (_c *WatchCreate) SetRetryPhase(v watch.RetryPhase) *WatchCreate {
+	_c.mutation.SetRetryPhase(v)
+	return _c
+}
+
+// SetNillableRetryPhase sets the "retry_phase" field if the given value is not nil.
+func (_c *WatchCreate) SetNillableRetryPhase(v *watch.RetryPhase) *WatchCreate {
+	if v != nil {
+		_c.SetRetryPhase(*v)
+	}
+	return _c
+}
+
+// SetRetryRangeStart sets the "retry_range_start" field.
+func (_c *WatchCreate) SetRetryRangeStart(v time.Time) *WatchCreate {
+	_c.mutation.SetRetryRangeStart(v)
+	return _c
+}
+
+// SetNillableRetryRangeStart sets the "retry_range_start" field if the given value is not nil.
+func (_c *WatchCreate) SetNillableRetryRangeStart(v *time.Time) *WatchCreate {
+	if v != nil {
+		_c.SetRetryRangeStart(*v)
+	}
+	return _c
+}
+
+// SetRetryRangeEnd sets the "retry_range_end" field.
+func (_c *WatchCreate) SetRetryRangeEnd(v time.Time) *WatchCreate {
+	_c.mutation.SetRetryRangeEnd(v)
+	return _c
+}
+
+// SetNillableRetryRangeEnd sets the "retry_range_end" field if the given value is not nil.
+func (_c *WatchCreate) SetNillableRetryRangeEnd(v *time.Time) *WatchCreate {
+	if v != nil {
+		_c.SetRetryRangeEnd(*v)
+	}
+	return _c
+}
+
+// SetRetryReason sets the "retry_reason" field.
+func (_c *WatchCreate) SetRetryReason(v schematypes.WatchCheckReason) *WatchCreate {
+	_c.mutation.SetRetryReason(v)
+	return _c
+}
+
+// SetNillableRetryReason sets the "retry_reason" field if the given value is not nil.
+func (_c *WatchCreate) SetNillableRetryReason(v *schematypes.WatchCheckReason) *WatchCreate {
+	if v != nil {
+		_c.SetRetryReason(*v)
+	}
+	return _c
+}
+
+// SetRetrySettledJobID sets the "retry_settled_job_id" field.
+func (_c *WatchCreate) SetRetrySettledJobID(v int64) *WatchCreate {
+	_c.mutation.SetRetrySettledJobID(v)
+	return _c
+}
+
+// SetNillableRetrySettledJobID sets the "retry_settled_job_id" field if the given value is not nil.
+func (_c *WatchCreate) SetNillableRetrySettledJobID(v *int64) *WatchCreate {
+	if v != nil {
+		_c.SetRetrySettledJobID(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *WatchCreate) SetID(v uuid.UUID) *WatchCreate {
 	_c.mutation.SetID(v)
@@ -618,6 +688,11 @@ func (_c *WatchCreate) check() error {
 			return &ValidationError{Name: "reads_reserved", err: fmt.Errorf(`ent: validator failed for field "Watch.reads_reserved": %w`, err)}
 		}
 	}
+	if v, ok := _c.mutation.RetryPhase(); ok {
+		if err := watch.RetryPhaseValidator(v); err != nil {
+			return &ValidationError{Name: "retry_phase", err: fmt.Errorf(`ent: validator failed for field "Watch.retry_phase": %w`, err)}
+		}
+	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "Watch.tenant"`)}
 	}
@@ -757,6 +832,26 @@ func (_c *WatchCreate) createSpec() (*Watch, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.RetryUntil(); ok {
 		_spec.SetField(watch.FieldRetryUntil, field.TypeTime, value)
 		_node.RetryUntil = &value
+	}
+	if value, ok := _c.mutation.RetryPhase(); ok {
+		_spec.SetField(watch.FieldRetryPhase, field.TypeEnum, value)
+		_node.RetryPhase = &value
+	}
+	if value, ok := _c.mutation.RetryRangeStart(); ok {
+		_spec.SetField(watch.FieldRetryRangeStart, field.TypeTime, value)
+		_node.RetryRangeStart = &value
+	}
+	if value, ok := _c.mutation.RetryRangeEnd(); ok {
+		_spec.SetField(watch.FieldRetryRangeEnd, field.TypeTime, value)
+		_node.RetryRangeEnd = &value
+	}
+	if value, ok := _c.mutation.RetryReason(); ok {
+		_spec.SetField(watch.FieldRetryReason, field.TypeString, value)
+		_node.RetryReason = &value
+	}
+	if value, ok := _c.mutation.RetrySettledJobID(); ok {
+		_spec.SetField(watch.FieldRetrySettledJobID, field.TypeInt64, value)
+		_node.RetrySettledJobID = &value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -1246,6 +1341,102 @@ func (u *WatchUpsert) ClearRetryUntil() *WatchUpsert {
 	return u
 }
 
+// SetRetryPhase sets the "retry_phase" field.
+func (u *WatchUpsert) SetRetryPhase(v watch.RetryPhase) *WatchUpsert {
+	u.Set(watch.FieldRetryPhase, v)
+	return u
+}
+
+// UpdateRetryPhase sets the "retry_phase" field to the value that was provided on create.
+func (u *WatchUpsert) UpdateRetryPhase() *WatchUpsert {
+	u.SetExcluded(watch.FieldRetryPhase)
+	return u
+}
+
+// ClearRetryPhase clears the value of the "retry_phase" field.
+func (u *WatchUpsert) ClearRetryPhase() *WatchUpsert {
+	u.SetNull(watch.FieldRetryPhase)
+	return u
+}
+
+// SetRetryRangeStart sets the "retry_range_start" field.
+func (u *WatchUpsert) SetRetryRangeStart(v time.Time) *WatchUpsert {
+	u.Set(watch.FieldRetryRangeStart, v)
+	return u
+}
+
+// UpdateRetryRangeStart sets the "retry_range_start" field to the value that was provided on create.
+func (u *WatchUpsert) UpdateRetryRangeStart() *WatchUpsert {
+	u.SetExcluded(watch.FieldRetryRangeStart)
+	return u
+}
+
+// ClearRetryRangeStart clears the value of the "retry_range_start" field.
+func (u *WatchUpsert) ClearRetryRangeStart() *WatchUpsert {
+	u.SetNull(watch.FieldRetryRangeStart)
+	return u
+}
+
+// SetRetryRangeEnd sets the "retry_range_end" field.
+func (u *WatchUpsert) SetRetryRangeEnd(v time.Time) *WatchUpsert {
+	u.Set(watch.FieldRetryRangeEnd, v)
+	return u
+}
+
+// UpdateRetryRangeEnd sets the "retry_range_end" field to the value that was provided on create.
+func (u *WatchUpsert) UpdateRetryRangeEnd() *WatchUpsert {
+	u.SetExcluded(watch.FieldRetryRangeEnd)
+	return u
+}
+
+// ClearRetryRangeEnd clears the value of the "retry_range_end" field.
+func (u *WatchUpsert) ClearRetryRangeEnd() *WatchUpsert {
+	u.SetNull(watch.FieldRetryRangeEnd)
+	return u
+}
+
+// SetRetryReason sets the "retry_reason" field.
+func (u *WatchUpsert) SetRetryReason(v schematypes.WatchCheckReason) *WatchUpsert {
+	u.Set(watch.FieldRetryReason, v)
+	return u
+}
+
+// UpdateRetryReason sets the "retry_reason" field to the value that was provided on create.
+func (u *WatchUpsert) UpdateRetryReason() *WatchUpsert {
+	u.SetExcluded(watch.FieldRetryReason)
+	return u
+}
+
+// ClearRetryReason clears the value of the "retry_reason" field.
+func (u *WatchUpsert) ClearRetryReason() *WatchUpsert {
+	u.SetNull(watch.FieldRetryReason)
+	return u
+}
+
+// SetRetrySettledJobID sets the "retry_settled_job_id" field.
+func (u *WatchUpsert) SetRetrySettledJobID(v int64) *WatchUpsert {
+	u.Set(watch.FieldRetrySettledJobID, v)
+	return u
+}
+
+// UpdateRetrySettledJobID sets the "retry_settled_job_id" field to the value that was provided on create.
+func (u *WatchUpsert) UpdateRetrySettledJobID() *WatchUpsert {
+	u.SetExcluded(watch.FieldRetrySettledJobID)
+	return u
+}
+
+// AddRetrySettledJobID adds v to the "retry_settled_job_id" field.
+func (u *WatchUpsert) AddRetrySettledJobID(v int64) *WatchUpsert {
+	u.Add(watch.FieldRetrySettledJobID, v)
+	return u
+}
+
+// ClearRetrySettledJobID clears the value of the "retry_settled_job_id" field.
+func (u *WatchUpsert) ClearRetrySettledJobID() *WatchUpsert {
+	u.SetNull(watch.FieldRetrySettledJobID)
+	return u
+}
+
 // UpdateNewValues updates the mutable fields using the new values that were set on create except the ID field.
 // Using this option is equivalent to using:
 //
@@ -1688,6 +1879,118 @@ func (u *WatchUpsertOne) UpdateRetryUntil() *WatchUpsertOne {
 func (u *WatchUpsertOne) ClearRetryUntil() *WatchUpsertOne {
 	return u.Update(func(s *WatchUpsert) {
 		s.ClearRetryUntil()
+	})
+}
+
+// SetRetryPhase sets the "retry_phase" field.
+func (u *WatchUpsertOne) SetRetryPhase(v watch.RetryPhase) *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.SetRetryPhase(v)
+	})
+}
+
+// UpdateRetryPhase sets the "retry_phase" field to the value that was provided on create.
+func (u *WatchUpsertOne) UpdateRetryPhase() *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.UpdateRetryPhase()
+	})
+}
+
+// ClearRetryPhase clears the value of the "retry_phase" field.
+func (u *WatchUpsertOne) ClearRetryPhase() *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.ClearRetryPhase()
+	})
+}
+
+// SetRetryRangeStart sets the "retry_range_start" field.
+func (u *WatchUpsertOne) SetRetryRangeStart(v time.Time) *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.SetRetryRangeStart(v)
+	})
+}
+
+// UpdateRetryRangeStart sets the "retry_range_start" field to the value that was provided on create.
+func (u *WatchUpsertOne) UpdateRetryRangeStart() *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.UpdateRetryRangeStart()
+	})
+}
+
+// ClearRetryRangeStart clears the value of the "retry_range_start" field.
+func (u *WatchUpsertOne) ClearRetryRangeStart() *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.ClearRetryRangeStart()
+	})
+}
+
+// SetRetryRangeEnd sets the "retry_range_end" field.
+func (u *WatchUpsertOne) SetRetryRangeEnd(v time.Time) *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.SetRetryRangeEnd(v)
+	})
+}
+
+// UpdateRetryRangeEnd sets the "retry_range_end" field to the value that was provided on create.
+func (u *WatchUpsertOne) UpdateRetryRangeEnd() *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.UpdateRetryRangeEnd()
+	})
+}
+
+// ClearRetryRangeEnd clears the value of the "retry_range_end" field.
+func (u *WatchUpsertOne) ClearRetryRangeEnd() *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.ClearRetryRangeEnd()
+	})
+}
+
+// SetRetryReason sets the "retry_reason" field.
+func (u *WatchUpsertOne) SetRetryReason(v schematypes.WatchCheckReason) *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.SetRetryReason(v)
+	})
+}
+
+// UpdateRetryReason sets the "retry_reason" field to the value that was provided on create.
+func (u *WatchUpsertOne) UpdateRetryReason() *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.UpdateRetryReason()
+	})
+}
+
+// ClearRetryReason clears the value of the "retry_reason" field.
+func (u *WatchUpsertOne) ClearRetryReason() *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.ClearRetryReason()
+	})
+}
+
+// SetRetrySettledJobID sets the "retry_settled_job_id" field.
+func (u *WatchUpsertOne) SetRetrySettledJobID(v int64) *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.SetRetrySettledJobID(v)
+	})
+}
+
+// AddRetrySettledJobID adds v to the "retry_settled_job_id" field.
+func (u *WatchUpsertOne) AddRetrySettledJobID(v int64) *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.AddRetrySettledJobID(v)
+	})
+}
+
+// UpdateRetrySettledJobID sets the "retry_settled_job_id" field to the value that was provided on create.
+func (u *WatchUpsertOne) UpdateRetrySettledJobID() *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.UpdateRetrySettledJobID()
+	})
+}
+
+// ClearRetrySettledJobID clears the value of the "retry_settled_job_id" field.
+func (u *WatchUpsertOne) ClearRetrySettledJobID() *WatchUpsertOne {
+	return u.Update(func(s *WatchUpsert) {
+		s.ClearRetrySettledJobID()
 	})
 }
 
@@ -2300,6 +2603,118 @@ func (u *WatchUpsertBulk) UpdateRetryUntil() *WatchUpsertBulk {
 func (u *WatchUpsertBulk) ClearRetryUntil() *WatchUpsertBulk {
 	return u.Update(func(s *WatchUpsert) {
 		s.ClearRetryUntil()
+	})
+}
+
+// SetRetryPhase sets the "retry_phase" field.
+func (u *WatchUpsertBulk) SetRetryPhase(v watch.RetryPhase) *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.SetRetryPhase(v)
+	})
+}
+
+// UpdateRetryPhase sets the "retry_phase" field to the value that was provided on create.
+func (u *WatchUpsertBulk) UpdateRetryPhase() *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.UpdateRetryPhase()
+	})
+}
+
+// ClearRetryPhase clears the value of the "retry_phase" field.
+func (u *WatchUpsertBulk) ClearRetryPhase() *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.ClearRetryPhase()
+	})
+}
+
+// SetRetryRangeStart sets the "retry_range_start" field.
+func (u *WatchUpsertBulk) SetRetryRangeStart(v time.Time) *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.SetRetryRangeStart(v)
+	})
+}
+
+// UpdateRetryRangeStart sets the "retry_range_start" field to the value that was provided on create.
+func (u *WatchUpsertBulk) UpdateRetryRangeStart() *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.UpdateRetryRangeStart()
+	})
+}
+
+// ClearRetryRangeStart clears the value of the "retry_range_start" field.
+func (u *WatchUpsertBulk) ClearRetryRangeStart() *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.ClearRetryRangeStart()
+	})
+}
+
+// SetRetryRangeEnd sets the "retry_range_end" field.
+func (u *WatchUpsertBulk) SetRetryRangeEnd(v time.Time) *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.SetRetryRangeEnd(v)
+	})
+}
+
+// UpdateRetryRangeEnd sets the "retry_range_end" field to the value that was provided on create.
+func (u *WatchUpsertBulk) UpdateRetryRangeEnd() *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.UpdateRetryRangeEnd()
+	})
+}
+
+// ClearRetryRangeEnd clears the value of the "retry_range_end" field.
+func (u *WatchUpsertBulk) ClearRetryRangeEnd() *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.ClearRetryRangeEnd()
+	})
+}
+
+// SetRetryReason sets the "retry_reason" field.
+func (u *WatchUpsertBulk) SetRetryReason(v schematypes.WatchCheckReason) *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.SetRetryReason(v)
+	})
+}
+
+// UpdateRetryReason sets the "retry_reason" field to the value that was provided on create.
+func (u *WatchUpsertBulk) UpdateRetryReason() *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.UpdateRetryReason()
+	})
+}
+
+// ClearRetryReason clears the value of the "retry_reason" field.
+func (u *WatchUpsertBulk) ClearRetryReason() *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.ClearRetryReason()
+	})
+}
+
+// SetRetrySettledJobID sets the "retry_settled_job_id" field.
+func (u *WatchUpsertBulk) SetRetrySettledJobID(v int64) *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.SetRetrySettledJobID(v)
+	})
+}
+
+// AddRetrySettledJobID adds v to the "retry_settled_job_id" field.
+func (u *WatchUpsertBulk) AddRetrySettledJobID(v int64) *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.AddRetrySettledJobID(v)
+	})
+}
+
+// UpdateRetrySettledJobID sets the "retry_settled_job_id" field to the value that was provided on create.
+func (u *WatchUpsertBulk) UpdateRetrySettledJobID() *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.UpdateRetrySettledJobID()
+	})
+}
+
+// ClearRetrySettledJobID clears the value of the "retry_settled_job_id" field.
+func (u *WatchUpsertBulk) ClearRetrySettledJobID() *WatchUpsertBulk {
+	return u.Update(func(s *WatchUpsert) {
+		s.ClearRetrySettledJobID()
 	})
 }
 

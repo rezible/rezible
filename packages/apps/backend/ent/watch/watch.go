@@ -78,6 +78,16 @@ const (
 	FieldReadsReserved = "reads_reserved"
 	// FieldRetryUntil holds the string denoting the retry_until field in the database.
 	FieldRetryUntil = "retry_until"
+	// FieldRetryPhase holds the string denoting the retry_phase field in the database.
+	FieldRetryPhase = "retry_phase"
+	// FieldRetryRangeStart holds the string denoting the retry_range_start field in the database.
+	FieldRetryRangeStart = "retry_range_start"
+	// FieldRetryRangeEnd holds the string denoting the retry_range_end field in the database.
+	FieldRetryRangeEnd = "retry_range_end"
+	// FieldRetryReason holds the string denoting the retry_reason field in the database.
+	FieldRetryReason = "retry_reason"
+	// FieldRetrySettledJobID holds the string denoting the retry_settled_job_id field in the database.
+	FieldRetrySettledJobID = "retry_settled_job_id"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeChangePoint holds the string denoting the change_point edge name in mutations.
@@ -178,6 +188,11 @@ var Columns = []string{
 	FieldReadJobID,
 	FieldReadsReserved,
 	FieldRetryUntil,
+	FieldRetryPhase,
+	FieldRetryRangeStart,
+	FieldRetryRangeEnd,
+	FieldRetryReason,
+	FieldRetrySettledJobID,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -280,6 +295,30 @@ func StatusValidator(s schematypes.WatchStatus) error {
 		return nil
 	default:
 		return fmt.Errorf("watch: invalid enum value for status field: %q", s)
+	}
+}
+
+// RetryPhase defines the type for the "retry_phase" enum field.
+type RetryPhase string
+
+// RetryPhase values.
+const (
+	RetryPhaseBaseline   RetryPhase = "baseline"
+	RetryPhaseEvaluation RetryPhase = "evaluation"
+	RetryPhaseRecovery   RetryPhase = "recovery"
+)
+
+func (rp RetryPhase) String() string {
+	return string(rp)
+}
+
+// RetryPhaseValidator is a validator for the "retry_phase" field enum values. It is called by the builders before save.
+func RetryPhaseValidator(rp RetryPhase) error {
+	switch rp {
+	case RetryPhaseBaseline, RetryPhaseEvaluation, RetryPhaseRecovery:
+		return nil
+	default:
+		return fmt.Errorf("watch: invalid enum value for retry_phase field: %q", rp)
 	}
 }
 
@@ -431,6 +470,31 @@ func ByRetryUntil(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldRetryUntil, opts...).ToFunc()
 }
 
+// ByRetryPhase orders the results by the retry_phase field.
+func ByRetryPhase(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRetryPhase, opts...).ToFunc()
+}
+
+// ByRetryRangeStart orders the results by the retry_range_start field.
+func ByRetryRangeStart(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRetryRangeStart, opts...).ToFunc()
+}
+
+// ByRetryRangeEnd orders the results by the retry_range_end field.
+func ByRetryRangeEnd(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRetryRangeEnd, opts...).ToFunc()
+}
+
+// ByRetryReason orders the results by the retry_reason field.
+func ByRetryReason(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRetryReason, opts...).ToFunc()
+}
+
+// ByRetrySettledJobID orders the results by the retry_settled_job_id field.
+func ByRetrySettledJobID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRetrySettledJobID, opts...).ToFunc()
+}
+
 // ByTenantField orders the results by tenant field.
 func ByTenantField(field string, opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
@@ -547,4 +611,11 @@ var WindowKindValues = []string{
 	"start_and_finish",
 	"finish_only",
 	"start_only",
+}
+
+// RetryPhaseValues contains all permitted values. Treat this slice as read-only.
+var RetryPhaseValues = []string{
+	"baseline",
+	"evaluation",
+	"recovery",
 }
