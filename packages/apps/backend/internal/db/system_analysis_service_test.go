@@ -302,6 +302,47 @@ func (s *SystemAnalysisServiceSuite) TestListEntriesOrdersAndLoadsSubjects() {
 	s.Equal(second.ID, page.Data[0].ID)
 }
 
+func (s *SystemAnalysisServiceSuite) TestListEntriesFiltersByKind() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newSystemAnalysisServiceFixture(ctx, tdb)
+	analysis := f.createAnalysis(ctx)
+
+	baseOccAt := time.Now()
+	kinds := []sae.Kind{sae.KindObservation, sae.KindContext, sae.KindDecision}
+	entryIDs := make(map[sae.Kind]uuid.UUID, len(kinds))
+	for i, kind := range kinds {
+		occurredAt := baseOccAt.Add(time.Duration(i) * time.Second)
+		entryParams := rez.SetSystemAnalysisEntryParams{
+			AnalysisID: analysis.ID,
+			Kind:       kind,
+			Title:      string(kind),
+			OccurredAt: &occurredAt,
+		}
+		entry, entryErr := f.service.SetSystemAnalysisEntry(ctx, uuid.Nil, entryParams)
+		s.Require().NoError(entryErr)
+		entryIDs[kind] = entry.ID
+	}
+
+	filteredParams := rez.ListSystemAnalysisEntriesParams{
+		Predicates: []predicate.SystemAnalysisEntry{sae.AnalysisID(analysis.ID)},
+		Kinds:      []sae.Kind{sae.KindObservation, sae.KindDecision},
+	}
+	filtered, filteredErr := f.service.ListSystemAnalysisEntries(ctx, filteredParams)
+	s.Require().NoError(filteredErr)
+	s.Equal(2, filtered.Total)
+	s.Require().Len(filtered.Data, 2)
+	s.Equal(entryIDs[sae.KindObservation], filtered.Data[0].ID)
+	s.Equal(entryIDs[sae.KindDecision], filtered.Data[1].ID)
+
+	unfilteredParams := rez.ListSystemAnalysisEntriesParams{
+		Predicates: []predicate.SystemAnalysisEntry{sae.AnalysisID(analysis.ID)},
+	}
+	unfiltered, unfilteredErr := f.service.ListSystemAnalysisEntries(ctx, unfilteredParams)
+	s.Require().NoError(unfilteredErr)
+	s.Equal(3, unfiltered.Total)
+	s.Require().Len(unfiltered.Data, 3)
+}
+
 func (s *SystemAnalysisServiceSuite) TestEntryMutationsValidateUpdateAndDelete() {
 	ctx, tdb := s.SetupTestDatabase()
 	f := s.newSystemAnalysisServiceFixture(ctx, tdb)

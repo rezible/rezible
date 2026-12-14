@@ -377,6 +377,9 @@ func (s *SystemAnalysisService) ListSystemAnalysisEntries(ctx context.Context, p
 		WithReviews().
 		WithSubjects(s.systemAnalysisEntrySubjectsQuery).
 		Order(sae.ByOccurredAt(), sae.BySequence(), sae.ByID())
+	if len(params.Kinds) > 0 {
+		query.Where(sae.KindIn(params.Kinds...))
+	}
 	return ent.DoListQuery[ent.SystemAnalysisEntry, *ent.SystemAnalysisEntryQuery](ctx, query, params.ListParams)
 }
 

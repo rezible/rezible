@@ -231,7 +231,7 @@ func (h *systemAnalysisHandler) ListSystemAnalysisEntries(ctx context.Context, r
 	}
 	preds := []predicate.SystemAnalysisEntry{sae.AnalysisID(request.Id)}
 	if len(request.SelectedEntryIDs) > 0 {
-		// TODO
+		preds = append(preds, sae.IDIn(request.SelectedEntryIDs...))
 	}
 	params := rez.ListSystemAnalysisEntriesParams{
 		ListParams: listParams,
