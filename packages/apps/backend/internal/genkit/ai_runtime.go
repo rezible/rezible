@@ -53,7 +53,7 @@ func (r *AiRuntime) Init(ctx context.Context) error {
 		plugins = append(plugins, extraModelsPlugin(r.extraModels))
 	}
 	for _, provider := range providers {
-		plugins = append(plugins, provider.plugin(r.cfg.Models))
+		plugins = append(plugins, provider.plugin)
 	}
 	gkOpts := []genkit.GenkitOption{
 		genkit.WithExperimental(),
@@ -130,7 +130,7 @@ type modelProvider struct {
 	// investigationModel, when set, is the investigation agent's model when ai.models.default and
 	// ai.models.investigation are empty and this is the only enabled provider.
 	investigationModel string
-	plugin             func(rez.AiModelsConfig) gkapi.Plugin
+	plugin             gkapi.Plugin
 }
 
 func enabledProviders(cfg rez.AiProvidersConfig) []modelProvider {
@@ -138,45 +138,20 @@ func enabledProviders(cfg rez.AiProvidersConfig) []modelProvider {
 	if cfg.GoogleAI.Enabled {
 		providers = append(providers, modelProvider{
 			defaultModel: "googleai/gemini-flash-latest",
-			plugin: func(rez.AiModelsConfig) gkapi.Plugin {
-				return &googlegenai.GoogleAI{APIKey: cfg.GoogleAI.APIKey}
-			},
+			plugin:       &googlegenai.GoogleAI{APIKey: cfg.GoogleAI.APIKey},
 		})
 	}
 	if cfg.Anthropic.Enabled {
 		providers = append(providers, modelProvider{
 			defaultModel:       "anthropic/claude-haiku-5-5",
 			investigationModel: "anthropic/claude-sonnet-5-5",
-			plugin: func(models rez.AiModelsConfig) gkapi.Plugin {
-				return anthropicPlugin(cfg.Anthropic, models.Names())
+			plugin: &anthropic.Anthropic{
+				APIKey: cfg.Anthropic.APIKey,
+				Opts:   []option.RequestOption{option.WithMiddleware(cacheAnthropicMessages)},
 			},
 		})
 	}
 	return providers
-}
-
-// anthropicPlugin serves Claude models. The plugin only assumes native structured output for the models it lists,
-// so each configured model it serves is declared with it; current models support it.
-func anthropicPlugin(cfg rez.AiProviderConfigAnthropic, modelNames []string) *anthropic.Anthropic {
-	plugin := &anthropic.Anthropic{
-		APIKey: cfg.APIKey,
-		Opts:   []option.RequestOption{option.WithMiddleware(cacheAnthropicMessages)},
-		Models: make(map[string]ai.ModelOptions),
-	}
-	structured := ai.ModelOptions{Supports: &ai.ModelSupports{
-		Multiturn:   true,
-		Tools:       true,
-		SystemRole:  true,
-		Media:       true,
-		Output:      []string{"text", "json"},
-		Constrained: ai.ConstrainedSupportAll,
-	}}
-	for _, name := range modelNames {
-		if strings.HasPrefix(name, plugin.Name()+"/") {
-			plugin.Models[name] = structured
-		}
-	}
-	return plugin
 }
 
 // cacheAnthropicMessages turns on the API's automatic prompt caching for each Messages request, so a tool loop's

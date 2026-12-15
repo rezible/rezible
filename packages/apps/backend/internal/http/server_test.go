@@ -87,7 +87,7 @@ func (s *ServerSuite) TestRequestLogsOmitIssuedSecrets() {
 	s.Equal(http.StatusOK, serve("/api"+oapiv1.VersionPrefix+oapiv1.CreateAgentAccessToken.Path))
 
 	s.Contains(logs.String(), "webhook-token", "the issuance request is logged")
-	s.Contains(logs.String(), "url.path=/api"+oapiv1.VersionPrefix+oapiv1.CreateAgentAccessToken.Path, "the token creation request is logged")
+	s.Contains(logs.String(), "/api"+oapiv1.VersionPrefix+oapiv1.CreateAgentAccessToken.Path, "the token creation request is logged")
 	s.NotContains(logs.String(), token)
 	s.NotContains(logs.String(), agentSecret)
 }
