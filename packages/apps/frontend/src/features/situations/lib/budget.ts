@@ -34,6 +34,6 @@ export function budgetUsageMessage(budget: InvestigationBudget) {
 	return (
 		`Investigation budget: ${used} of ${total} tokens used in ${budgetMonth(budget)} (${percent}%). ` +
 		`Resets on ${budgetReset(budget)}. Investigations, questions and chat with the Rezible agent use it. ` +
-		"Situations are still raised and notified when it is used."
+		"When the budget is used up, situations are still raised and notified, but investigations do not run."
 	);
 }

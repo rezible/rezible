@@ -3,12 +3,22 @@
 	import type { BriefServiceView } from "$features/situations/lib/brief";
 	import { catalogueProposalPath } from "$features/system/lib/catalogue/links";
 
-	type Props = { service: BriefServiceView };
-	const { service }: Props = $props();
+	type Props = {
+		service: BriefServiceView;
+		/** Links the name, such as to the service's catalogue page. */
+		href?: string;
+	};
+	const { service, href }: Props = $props();
 </script>
 
 <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-	<span class="text-sm font-medium wrap-anywhere">{service.name}</span>
+	{#if href}
+		<a {href} class="text-sm font-medium text-primary underline-offset-2 wrap-anywhere hover:underline">
+			{service.name}
+		</a>
+	{:else}
+		<span class="text-sm font-medium wrap-anywhere">{service.name}</span>
+	{/if}
 	{#each service.unconfirmedMatches as match (match.key)}
 		<Tooltip.Root>
 			<Tooltip.Trigger>

@@ -44,9 +44,6 @@
 		}
 		return undefined;
 	});
-	const isPartial = $derived(
-		graph.enumeration.stopReason !== "exhausted" || graph.unresolvedRelationships.length > 0
-	);
 
 	function select(target: MapSelection, event: MouseEvent) {
 		onSelectionChange(target, event.currentTarget as HTMLElement);
@@ -131,14 +128,6 @@
 				<Button variant="ghost" size="sm" onclick={clearSelection}>Clear</Button>
 			{/if}
 		</div>
-		{#if isPartial}
-			<Alert.Root>
-				<Alert.Description>
-					Partial supplied subset. Counts and relationships describe only the records available
-					here.
-				</Alert.Description>
-			</Alert.Root>
-		{/if}
 	</div>
 
 	{#if selection && inspectionView}
@@ -155,8 +144,6 @@
 
 				{#if inspectionView.entity}
 					<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
-						<dt class="text-muted-foreground">ID</dt>
-						<dd class="wrap-anywhere font-mono">{inspectionView.entity.id}</dd>
 						<dt class="text-muted-foreground">Category</dt>
 						<dd class="wrap-anywhere">{inspectionView.entity.category}</dd>
 						<dt class="text-muted-foreground">Kind</dt>
@@ -196,8 +183,6 @@
 				{:else if inspectionView.relationship}
 					<div class="flex flex-col gap-2 text-xs">
 						<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
-							<dt class="text-muted-foreground">ID</dt>
-							<dd class="wrap-anywhere font-mono">{inspectionView.relationship.id}</dd>
 							<dt class="text-muted-foreground">Predicate</dt>
 							<dd class="wrap-anywhere">{inspectionView.relationship.predicate}</dd>
 						</dl>
@@ -300,7 +285,7 @@
 					</span>
 				</Button>
 			{:else}
-				<p class="text-muted-foreground p-3 text-xs">No source records are supplied.</p>
+				<p class="text-muted-foreground p-3 text-xs">No entities are supplied.</p>
 			{/each}
 		</div>
 	</section>

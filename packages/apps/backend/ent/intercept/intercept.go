@@ -126,6 +126,7 @@ import (
 	"github.com/rezible/rezible/ent/unresolvedenvironmentalias"
 	"github.com/rezible/rezible/ent/user"
 	"github.com/rezible/rezible/ent/userauthsession"
+	"github.com/rezible/rezible/ent/userpreferences"
 	"github.com/rezible/rezible/ent/videoconference"
 	"github.com/rezible/rezible/ent/watch"
 	"github.com/rezible/rezible/ent/watchcheckresult"
@@ -3347,6 +3348,33 @@ func (f TraverseUserAuthSession) Traverse(ctx context.Context, q ent.Query) erro
 	return fmt.Errorf("unexpected query type %T. expect *ent.UserAuthSessionQuery", q)
 }
 
+// The UserPreferencesFunc type is an adapter to allow the use of ordinary function as a Querier.
+type UserPreferencesFunc func(context.Context, *ent.UserPreferencesQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f UserPreferencesFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.UserPreferencesQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.UserPreferencesQuery", q)
+}
+
+// The TraverseUserPreferences type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseUserPreferences func(context.Context, *ent.UserPreferencesQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseUserPreferences) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseUserPreferences) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.UserPreferencesQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.UserPreferencesQuery", q)
+}
+
 // The VideoConferenceFunc type is an adapter to allow the use of ordinary function as a Querier.
 type VideoConferenceFunc func(context.Context, *ent.VideoConferenceQuery) (ent.Value, error)
 
@@ -3692,6 +3720,8 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.UserQuery, predicate.User, user.OrderOption]{typ: ent.TypeUser, tq: q}, nil
 	case *ent.UserAuthSessionQuery:
 		return &query[*ent.UserAuthSessionQuery, predicate.UserAuthSession, userauthsession.OrderOption]{typ: ent.TypeUserAuthSession, tq: q}, nil
+	case *ent.UserPreferencesQuery:
+		return &query[*ent.UserPreferencesQuery, predicate.UserPreferences, userpreferences.OrderOption]{typ: ent.TypeUserPreferences, tq: q}, nil
 	case *ent.VideoConferenceQuery:
 		return &query[*ent.VideoConferenceQuery, predicate.VideoConference, videoconference.OrderOption]{typ: ent.TypeVideoConference, tq: q}, nil
 	case *ent.WatchQuery:

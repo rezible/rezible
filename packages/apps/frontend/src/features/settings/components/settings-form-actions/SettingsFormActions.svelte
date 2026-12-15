@@ -24,7 +24,8 @@
 		cancelRequiresChanges = true,
 	}: Props = $props();
 
-	const cancelDisabled = $derived(disabled || pending || (cancelRequiresChanges && !dirty));
+	const showCancel = $derived(!cancelRequiresChanges || dirty);
+	const cancelDisabled = $derived(disabled || pending);
 </script>
 
 <div class="flex flex-wrap items-center gap-2">
@@ -34,5 +35,7 @@
 		{/if}
 		{pending ? "Saving…" : saveLabel}
 	</Button>
-	<Button variant="outline" onclick={onCancel} disabled={cancelDisabled}>Cancel</Button>
+	{#if showCancel}
+		<Button variant="outline" onclick={onCancel} disabled={cancelDisabled}>Cancel</Button>
+	{/if}
 </div>

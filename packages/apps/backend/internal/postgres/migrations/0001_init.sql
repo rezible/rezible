@@ -862,6 +862,12 @@ CREATE UNIQUE INDEX "user_tenant_id_email" ON "users" ("tenant_id", "email");
 CREATE TABLE "user_auth_sessions" ("id" uuid NOT NULL, "expires_at" timestamptz NOT NULL, "role" character varying NOT NULL DEFAULT 'member', "provider_refresh_token" bytea NULL, "tenant_id" bigint NOT NULL, "user_id" uuid NOT NULL, "organization_id" uuid NOT NULL, PRIMARY KEY ("id"));
 -- create index "userauthsession_tenant_id" to table: "user_auth_sessions"
 CREATE INDEX "userauthsession_tenant_id" ON "user_auth_sessions" ("tenant_id");
+-- create "user_preferences" table
+CREATE TABLE "user_preferences" ("id" uuid NOT NULL, "timezone_display" character varying NOT NULL DEFAULT 'user', "theme" character varying NOT NULL DEFAULT 'system', "time_format" character varying NOT NULL DEFAULT '24h', "user_id" uuid NOT NULL, "tenant_id" bigint NOT NULL, PRIMARY KEY ("id"));
+-- create index "user_preferences_user_id_key" to table: "user_preferences"
+CREATE UNIQUE INDEX "user_preferences_user_id_key" ON "user_preferences" ("user_id");
+-- create index "userpreferences_tenant_id" to table: "user_preferences"
+CREATE INDEX "userpreferences_tenant_id" ON "user_preferences" ("tenant_id");
 -- create "video_conferences" table
 CREATE TABLE "video_conferences" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "provider" character varying NOT NULL, "external_id" character varying NULL, "join_url" character varying NOT NULL, "host_url" character varying NULL, "dial_in" character varying NULL, "passcode" character varying NULL, "status" character varying NOT NULL DEFAULT 'creating', "metadata" jsonb NULL, "created_by_integration" character varying NULL, "meeting_session_id" uuid NULL, "tenant_id" bigint NOT NULL, "incident_id" uuid NULL, PRIMARY KEY ("id"));
 -- create index "video_conferences_meeting_session_id_key" to table: "video_conferences"
@@ -1160,6 +1166,8 @@ ALTER TABLE "unresolved_environment_alias" ADD CONSTRAINT "unresolved_environmen
 ALTER TABLE "users" ADD CONSTRAINT "users_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE, ADD CONSTRAINT "users_knowledge_entities_knowledge_entity" FOREIGN KEY ("knowledge_entity_id") REFERENCES "knowledge_entities" ("id") ON DELETE SET NULL;
 -- modify "user_auth_sessions" table
 ALTER TABLE "user_auth_sessions" ADD CONSTRAINT "user_auth_sessions_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE, ADD CONSTRAINT "user_auth_sessions_users_user" FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE NO ACTION, ADD CONSTRAINT "user_auth_sessions_organizations_organization" FOREIGN KEY ("organization_id") REFERENCES "organizations" ("id") ON DELETE NO ACTION;
+-- modify "user_preferences" table
+ALTER TABLE "user_preferences" ADD CONSTRAINT "user_preferences_users_preferences" FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE NO ACTION, ADD CONSTRAINT "user_preferences_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE;
 -- modify "video_conferences" table
 ALTER TABLE "video_conferences" ADD CONSTRAINT "video_conferences_meeting_sessions_video_conference" FOREIGN KEY ("meeting_session_id") REFERENCES "meeting_sessions" ("id") ON DELETE SET NULL, ADD CONSTRAINT "video_conferences_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE, ADD CONSTRAINT "video_conferences_incidents_incident" FOREIGN KEY ("incident_id") REFERENCES "incidents" ("id") ON DELETE SET NULL;
 -- modify "watches" table

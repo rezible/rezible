@@ -75,7 +75,7 @@ test("the closed banner line names the closer, time and outcome", () => {
 		closedAt: new Date(2026, 9, 6, 14, 32).toISOString(),
 		skipReason: "Duplicate of INC-12",
 	};
-	const time = formatTime(closed.closedAt).absolute;
+	const time = formatTime(closed.closedAt);
 	expect(closedReviewLine({ ...closed, outcome: "reviewed" })).toBe(
 		`Closed by Ava Patel after review · ${time}`
 	);

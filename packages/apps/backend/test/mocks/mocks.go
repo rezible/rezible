@@ -6436,6 +6436,74 @@ func (_c *MockUserService_Get_Call) RunAndReturn(run func(context1 context.Conte
 	return _c
 }
 
+// GetPreferences provides a mock function for the type MockUserService
+func (_mock *MockUserService) GetPreferences(context1 context.Context, uUID uuid.UUID) (*ent.UserPreferences, error) {
+	ret := _mock.Called(context1, uUID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetPreferences")
+	}
+
+	var r0 *ent.UserPreferences
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) (*ent.UserPreferences, error)); ok {
+		return returnFunc(context1, uUID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) *ent.UserPreferences); ok {
+		r0 = returnFunc(context1, uUID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*ent.UserPreferences)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID) error); ok {
+		r1 = returnFunc(context1, uUID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUserService_GetPreferences_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetPreferences'
+type MockUserService_GetPreferences_Call struct {
+	*mock.Call
+}
+
+// GetPreferences is a helper method to define mock.On call
+//   - context1 context.Context
+//   - uUID uuid.UUID
+func (_e *MockUserService_Expecter) GetPreferences(context1 interface{}, uUID interface{}) *MockUserService_GetPreferences_Call {
+	return &MockUserService_GetPreferences_Call{Call: _e.mock.On("GetPreferences", context1, uUID)}
+}
+
+func (_c *MockUserService_GetPreferences_Call) Run(run func(context1 context.Context, uUID uuid.UUID)) *MockUserService_GetPreferences_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUserService_GetPreferences_Call) Return(userPreferences *ent.UserPreferences, err error) *MockUserService_GetPreferences_Call {
+	_c.Call.Return(userPreferences, err)
+	return _c
+}
+
+func (_c *MockUserService_GetPreferences_Call) RunAndReturn(run func(context1 context.Context, uUID uuid.UUID) (*ent.UserPreferences, error)) *MockUserService_GetPreferences_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // List provides a mock function for the type MockUserService
 func (_mock *MockUserService) List(context1 context.Context, listUsersParams rez.ListUsersParams) (*ent.ListResult[ent.User], error) {
 	ret := _mock.Called(context1, listUsersParams)
@@ -6574,6 +6642,80 @@ func (_c *MockUserService_Set_Call) Return(user *ent.User, err error) *MockUserS
 }
 
 func (_c *MockUserService_Set_Call) RunAndReturn(run func(context1 context.Context, uUID uuid.UUID, fn func(*ent.UserMutation)) (*ent.User, error)) *MockUserService_Set_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SetPreferences provides a mock function for the type MockUserService
+func (_mock *MockUserService) SetPreferences(context1 context.Context, uUID uuid.UUID, fn func(*ent.UserPreferencesMutation)) (*ent.UserPreferences, error) {
+	ret := _mock.Called(context1, uUID, fn)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetPreferences")
+	}
+
+	var r0 *ent.UserPreferences
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, func(*ent.UserPreferencesMutation)) (*ent.UserPreferences, error)); ok {
+		return returnFunc(context1, uUID, fn)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, func(*ent.UserPreferencesMutation)) *ent.UserPreferences); ok {
+		r0 = returnFunc(context1, uUID, fn)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*ent.UserPreferences)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, func(*ent.UserPreferencesMutation)) error); ok {
+		r1 = returnFunc(context1, uUID, fn)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUserService_SetPreferences_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetPreferences'
+type MockUserService_SetPreferences_Call struct {
+	*mock.Call
+}
+
+// SetPreferences is a helper method to define mock.On call
+//   - context1 context.Context
+//   - uUID uuid.UUID
+//   - fn func(*ent.UserPreferencesMutation)
+func (_e *MockUserService_Expecter) SetPreferences(context1 interface{}, uUID interface{}, fn interface{}) *MockUserService_SetPreferences_Call {
+	return &MockUserService_SetPreferences_Call{Call: _e.mock.On("SetPreferences", context1, uUID, fn)}
+}
+
+func (_c *MockUserService_SetPreferences_Call) Run(run func(context1 context.Context, uUID uuid.UUID, fn func(*ent.UserPreferencesMutation))) *MockUserService_SetPreferences_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		var arg2 func(*ent.UserPreferencesMutation)
+		if args[2] != nil {
+			arg2 = args[2].(func(*ent.UserPreferencesMutation))
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUserService_SetPreferences_Call) Return(userPreferences *ent.UserPreferences, err error) *MockUserService_SetPreferences_Call {
+	_c.Call.Return(userPreferences, err)
+	return _c
+}
+
+func (_c *MockUserService_SetPreferences_Call) RunAndReturn(run func(context1 context.Context, uUID uuid.UUID, fn func(*ent.UserPreferencesMutation)) (*ent.UserPreferences, error)) *MockUserService_SetPreferences_Call {
 	_c.Call.Return(run)
 	return _c
 }

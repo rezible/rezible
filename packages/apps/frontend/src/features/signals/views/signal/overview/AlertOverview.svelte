@@ -2,6 +2,7 @@
 	import PageCanvas from "$components/layout/page-canvas/PageCanvas.svelte";
 	import LoadingQueryWrapper from "$components/layout/loading-query-wrapper/LoadingQueryWrapper.svelte";
 	import Avatar from "$components/common/entity-avatar/EntityAvatar.svelte";
+	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
 	import { initAlertOverviewController } from "./controller.svelte";
 	import AttentionPanel from "./AttentionPanel.svelte";
 	import IdentityLabelsPanel from "./IdentityLabelsPanel.svelte";
@@ -12,6 +13,10 @@
 {#snippet settings()}
 	<AttentionPanel />
 	<IdentityLabelsPanel />
+{/snippet}
+
+{#snippet metricsPeriod()}
+	<span class="text-xs text-muted-foreground">Last 7 days</span>
 {/snippet}
 
 {#snippet metricsList()}
@@ -42,17 +47,14 @@
 			{/if}
 		</header>
 
-		<section aria-labelledby="signal-activity-title" class="flex max-w-xl flex-col gap-2">
-			<div class="flex items-baseline justify-between gap-2">
-				<h2 id="signal-activity-title" class="region-label">Activity</h2>
-				<span class="text-xs text-muted-foreground">{overview.metricsPeriodLabel}</span>
-			</div>
+		<section aria-labelledby="signal-activity-title" class="flex flex-col gap-2">
+			<SectionHeading id="signal-activity-title" title="Activity" actions={metricsPeriod} />
 			<LoadingQueryWrapper query={overview.metricsQuery} view={metricsList} />
 		</section>
 
 		{#if overview.definitionText}
 			<section aria-labelledby="signal-definition-title" class="flex flex-col gap-2">
-				<h2 id="signal-definition-title" class="region-label">Definition</h2>
+				<SectionHeading id="signal-definition-title" title="Definition" />
 				<p
 					class="rounded-lg border bg-card px-3 py-2 font-mono text-sm whitespace-pre-wrap wrap-anywhere"
 				>
@@ -61,9 +63,20 @@
 			</section>
 		{/if}
 
+		{#if overview.expression}
+			<section aria-labelledby="signal-query-title" class="flex flex-col gap-2">
+				<SectionHeading id="signal-query-title" title="Query" />
+				<p
+					class="rounded-lg border bg-card px-3 py-2 font-mono text-sm whitespace-pre-wrap wrap-anywhere"
+				>
+					{overview.expression}
+				</p>
+			</section>
+		{/if}
+
 		{#if overview.rosterId}
 			<section aria-labelledby="signal-roster-title" class="flex flex-col gap-2">
-				<h2 id="signal-roster-title" class="region-label">Roster</h2>
+				<SectionHeading id="signal-roster-title" title="Roster" />
 				<div class="flex items-center gap-2">
 					<Avatar kind="roster" size={24} id={overview.rosterId} />
 					<span class="text-sm font-medium">{overview.rosterName}</span>

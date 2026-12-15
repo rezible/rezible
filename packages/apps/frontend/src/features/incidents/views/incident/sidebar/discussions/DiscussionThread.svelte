@@ -37,11 +37,7 @@
 >
 	<div class="flex flex-col">
 		<span class="font-medium">{discussion.attributes.userId}</span>
-		<Timestamp
-			value={discussion.attributes.createdAt}
-			format="absolute"
-			class="text-sm text-muted-foreground"
-		/>
+		<Timestamp value={discussion.attributes.createdAt} class="text-sm text-muted-foreground" />
 	</div>
 
 	{#if commentsController.query.isPending}

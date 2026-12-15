@@ -16,7 +16,6 @@ export class TeamsListController {
 	});
 
 	query = $derived(this.paginatedTeamsQuery.query);
-	total = $derived(this.query.data?.pagination.total);
 
 	setSearch = (value: string) => {
 		this.search = value;

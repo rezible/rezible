@@ -9,7 +9,7 @@ import {
 	longRunningStatus,
 	mergedIntoLink,
 	situationStatus,
-	situationSummaryTimes,
+	situationRowTime,
 	TRANSCRIPT_PRUNED_MESSAGE,
 } from "./status";
 
@@ -99,16 +99,15 @@ test("activeHoldUntil protects only before the deadline", () => {
 	expect(activeHoldUntil(situation({ holdUntil: later, closedAt: at }), now)).toBeUndefined();
 });
 
-test("situationSummaryTimes: first observation, then closed, muted, raised or watching", () => {
+test("situationRowTime: closed, then muted, raised or watching", () => {
 	const cases: [Partial<SituationAttributes>, string][] = [
-		[{ closedAt: at, mutedAt: at, raisedAt: at }, "closed"],
-		[{ mutedAt: at, raisedAt: at }, "muted"],
-		[{ raisedAt: at }, "raised"],
-		[{}, "watching"],
+		[{ closedAt: at, mutedAt: at, raisedAt: at }, "Closed"],
+		[{ mutedAt: at, raisedAt: at }, "Muted"],
+		[{ raisedAt: at }, "Raised"],
+		[{}, "Watching since"],
 	];
-	for (const [attributes, state] of cases) {
-		const times = situationSummaryTimes(situation({ openedAt: at, createdAt: at, ...attributes }));
-		expect(times.map((time) => time.key)).toEqual(["first-observation", state]);
+	for (const [attributes, label] of cases) {
+		expect(situationRowTime(situation({ openedAt: at, createdAt: at, ...attributes })).label).toBe(label);
 	}
 });
 

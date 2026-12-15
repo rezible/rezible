@@ -19,6 +19,7 @@ import {
 export type BriefSection =
 	| { kind: "interpretation"; nextChecks: NextCheckView[] }
 	| { kind: "observations" }
+	| { kind: "services"; services: BriefServiceView[] }
 	| { kind: "changes"; state: ChangesState }
 	| { kind: "checked"; state: CheckedState }
 	| { kind: "unseen"; state: UnseenState };
@@ -136,6 +137,7 @@ export function briefSections(
 	return [
 		{ kind: "interpretation", nextChecks: nextCheckViews(report?.nextChecks ?? []) },
 		{ kind: "observations" },
+		{ kind: "services", services: briefServices(load) },
 		{ kind: "changes", state: changesState(load) },
 		{ kind: "checked", state: checkedState(report) },
 		{ kind: "unseen", state: unseenState(load) },
@@ -166,6 +168,14 @@ function serviceView(service: SituationBriefService): BriefServiceView {
 		name: service.displayName,
 		unconfirmedMatches: unconfirmedMatchViews(service.unconfirmedMatches),
 	};
+}
+
+/** The situation's services; empty while the brief is not loaded. */
+export function briefServices(load: BriefLoad): BriefServiceView[] {
+	if (load.kind !== "loaded") {
+		return [];
+	}
+	return load.brief.services.map(serviceView);
 }
 
 export function changesState(load: BriefLoad): ChangesState {
@@ -308,8 +318,8 @@ export function checkedState(report: InvestigationReportAttributes | undefined):
 }
 
 /**
- * "Environment: Production", the situation's environment, followed by the segments its observations stated:
- * "Environment: Production · EU, US / Cell 3". Undefined while the brief is not loaded.
+ * "Environment Production", the situation's environment, followed by the segments its observations stated:
+ * "Environment Production · EU, US / Cell 3". Undefined while the brief is not loaded.
  */
 export function environmentLabel(load: BriefLoad): string | undefined {
 	if (load.kind !== "loaded") {
@@ -319,9 +329,9 @@ export function environmentLabel(load: BriefLoad): string | undefined {
 	const environmentName = load.brief.environment.displayName;
 	const segments = load.brief.segments;
 	if (segments.length === 0) {
-		return `Environment: ${environmentName}`;
+		return `Environment ${environmentName}`;
 	}
-	return `Environment: ${environmentName} · ${segments.map(segmentPathLabel).join(", ")}`;
+	return `Environment ${environmentName} · ${segments.map(segmentPathLabel).join(", ")}`;
 }
 
 export function unseenState(load: BriefLoad): UnseenState {

@@ -12,3 +12,6 @@ export const entityCategoryLabel = (category: string): string =>
 
 /** Relationship labels are presentation text; callers retain the original predicate value. */
 export const relationshipPredicateLabel = (predicate: string): string => predicate.replaceAll("_", " ");
+
+/** Kind labels are presentation text, such as "web app" for `web_app`; callers retain the original kind. */
+export const entityKindLabel = (kind: string): string => kind.replaceAll("_", " ");

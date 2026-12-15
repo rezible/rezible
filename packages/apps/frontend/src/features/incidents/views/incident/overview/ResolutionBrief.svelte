@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatProseTimes } from "$lib/time";
 	import RiCloseLine from "remixicon-svelte/icons/close-line";
 
 	import ErrorAlert from "$components/layout/error-alert/ErrorAlert.svelte";
@@ -101,7 +102,7 @@
 		{#if brief.nextChecks.length}
 			<ol class="flex list-decimal flex-col gap-1 pl-5 text-sm">
 				{#each brief.nextChecks as check, index (index)}
-					<li>{check}</li>
+					<li>{formatProseTimes(check)}</li>
 				{/each}
 			</ol>
 		{:else}

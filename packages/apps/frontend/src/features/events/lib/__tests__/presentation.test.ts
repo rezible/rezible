@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Event } from "$lib/api";
-import { eventRowPresentation } from "./events";
+import { eventRowPresentation } from "../presentation";
 
 function event(kind: string, attributes: unknown): Event {
 	return {

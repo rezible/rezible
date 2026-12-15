@@ -42,7 +42,7 @@ export default {
 		},
 		{
 			action: "click",
-			selector: 'ul > li:first-child a[data-row-link][href^="/incidents/"]',
+			selector: 'a[data-row-link][href="/incidents/INC-2"]',
 		},
 		{
 			action: "waitFor",

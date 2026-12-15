@@ -186,22 +186,6 @@ export class GraphQueryController {
 		return this.currentPublished?.graph.entities.length ?? 0;
 	}
 
-	get relationshipCount(): number {
-		return this.currentPublished?.graph.relationships.length ?? 0;
-	}
-
-	get unresolvedRelationshipCount(): number {
-		return this.currentPublished?.graph.unresolvedRelationships.length ?? 0;
-	}
-
-	get partial(): boolean {
-		const graph = this.currentPublished?.graph;
-		return (
-			graph !== undefined &&
-			(graph.enumeration.stopReason !== "exhausted" || graph.unresolvedRelationships.length > 0)
-		);
-	}
-
 	constructor(queryClient: QueryClient) {
 		this.queryClient = queryClient;
 	}

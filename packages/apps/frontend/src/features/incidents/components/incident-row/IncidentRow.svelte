@@ -2,6 +2,7 @@
 	import { resolve } from "$app/paths";
 	import type { Incident } from "$lib/api";
 	import ListRow from "$components/common/list-row/ListRow.svelte";
+	import ListRowFact from "$components/common/list-row-fact/ListRowFact.svelte";
 	import StatusBadge from "$components/common/status-badge/StatusBadge.svelte";
 	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
 	import { incidentListRow } from "$features/incidents/lib/row";
@@ -17,12 +18,15 @@
 </script>
 
 {#snippet facts()}
-	<span>Opened <Timestamp value={row.openedAt} /></span>
+	<ListRowFact>
+		<span>Opened <Timestamp value={row.openedAt} style="compact" /></span>
+	</ListRowFact>
 	{#if row.services.length}
-		<span aria-hidden="true">·</span>
-		<span>
-			{row.services.join(", ")}{#if row.moreServices > 0}&nbsp;+{row.moreServices}{/if}
-		</span>
+		<ListRowFact>
+			<span>
+				{row.services.join(", ")}{#if row.moreServices > 0}&nbsp;+{row.moreServices}{/if}
+			</span>
+		</ListRowFact>
 	{/if}
 {/snippet}
 
@@ -30,7 +34,6 @@
 	{#if row.severity}
 		<StatusBadge status={row.severity} />
 	{/if}
-	<span>Updated <Timestamp value={row.updatedAt} /></span>
 {/snippet}
 
 <ListRow
@@ -40,5 +43,5 @@
 	status={row.response}
 	reference={row.reference}
 	{facts}
-	{aside}
+	aside={row.severity ? aside : undefined}
 />

@@ -35,7 +35,7 @@ export const declareSituationFrom = (situation: SituationSummary): DeclareSituat
 	id: situation.id,
 	title: situation.attributes.title,
 	stage: situation.attributes.stage,
-	linkedIncidentIds: situation.attributes.linkedIncidentIds,
+	linkedIncidentIds: situation.attributes.linkedIncidents.map((incident) => incident.id),
 });
 
 /** The declare incident dialog, mounted once in the app shell. */

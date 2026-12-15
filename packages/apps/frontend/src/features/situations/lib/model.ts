@@ -7,7 +7,6 @@ import type {
 } from "$lib/api";
 import type { StatusPresentation } from "$components/common/status-badge/status";
 import { attentionStatus } from "$features/signals/lib/attention";
-import { formatTime, type FormattedTime } from "$lib/time";
 import { markdownSummary } from "$components/rich-text-view/markdown-summary";
 import type { Component } from "svelte";
 import RiAlarmWarningLine from "remixicon-svelte/icons/alarm-warning-line";
@@ -20,7 +19,7 @@ export type SourceRecord = {
 	type: "Event" | "Alert episode" | "Watch finding" | "Person's report";
 	title: string;
 	source: string;
-	time: FormattedTime;
+	at: string;
 	timeLabel: string;
 	content: string;
 	fields: { label: string; value: string }[];
@@ -67,13 +66,16 @@ function observationSourceRecord(observation: SituationObservation): SourceRecor
 		type,
 		title: observation.title,
 		source: type,
-		time: formatTime(observation.startedAt),
+		at: observation.startedAt,
 		timeLabel: "Started",
 		content: observation.summary,
 		fields: [],
 		links: [],
-		attention: attentionStatus(observation.source?.attention),
 	};
+	const attention = observation.source?.attention;
+	if (attention && attention.level !== "default") {
+		record.attention = attentionStatus(attention);
+	}
 	if (observation.kind === "alert_episode") {
 		record.alertEpisodeId = observation.refId;
 	}
@@ -105,8 +107,6 @@ export function sourceIcon(record: SourceRecord): Component {
 	return RiAlarmWarningLine;
 }
 
-const UNGROUPED_OBSERVATIONS_TITLE = "Ungrouped observations";
-
 /** Groups with their records. Ungrouped observations come first, as a group of their own. */
 export function observationGroups(observations: SituationObservation[], groups: SituationObservationGroup[]) {
 	const records = (groupId: string | undefined) =>
@@ -124,7 +124,12 @@ export function observationGroups(observations: SituationObservation[], groups: 
 		return grouped;
 	}
 	return [
-		{ id: "ungrouped", title: UNGROUPED_OBSERVATIONS_TITLE, body: undefined, records: ungrouped },
+		{
+			id: "ungrouped",
+			title: "Ungrouped observations",
+			body: undefined,
+			records: ungrouped,
+		},
 		...grouped,
 	];
 }

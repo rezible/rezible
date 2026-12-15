@@ -438,10 +438,11 @@ func (s *SituationBriefService) unseen(sources integrations.Sources, loaded *bri
 			Text: fmt.Sprintf("This situation involves %d services; the brief covers the first %d.", loaded.total, len(loaded.services)),
 		})
 	}
-	if len(withoutExpression) > 0 {
+	// Without a metrics source no query is run, which the unavailable source already says.
+	if sources.Metrics.Available && len(withoutExpression) > 0 {
 		unseen = append(unseen, rez.SituationBriefUnseen{
 			Kind: rez.SituationBriefUnseenNotRead,
-			Text: "These alerts state no expression, so their metric cannot be read: " + strings.Join(withoutExpression, ", ") + ".",
+			Text: "These alerts' notifications include no query Rezible can run: " + strings.Join(withoutExpression, ", ") + ".",
 		})
 	}
 	notRead := "Rezible does not read traces."

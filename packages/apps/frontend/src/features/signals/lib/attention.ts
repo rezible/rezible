@@ -1,5 +1,6 @@
 import type { ObservationSourceAttention } from "$lib/api";
 import type { StatusPresentation } from "$components/common/status-badge/status";
+import RiAlarmWarningLine from "remixicon-svelte/icons/alarm-warning-line";
 import RiEyeLine from "remixicon-svelte/icons/eye-line";
 import RiLinksLine from "remixicon-svelte/icons/links-line";
 
@@ -10,7 +11,7 @@ export type AttentionLevelOption = { value: AttentionLevel; label: string; help:
 export const attentionLevelOptions: AttentionLevelOption[] = [
 	{
 		value: "default",
-		label: "Default",
+		label: "Can raise",
 		help: "Can raise a situation on its own when a reason applies.",
 	},
 	{
@@ -29,7 +30,7 @@ export function attentionLevelOption(level: AttentionLevel) {
 	return attentionLevelOptions.find((option) => option.value === level) ?? attentionLevelOptions[0];
 }
 
-/** A neutral badge for a definition that cannot raise on its own; none for the default level. */
+/** A neutral badge naming how a definition's alerts may raise situations. */
 export function attentionStatus(
 	attention: ObservationSourceAttention | undefined
 ): StatusPresentation | undefined {
@@ -38,6 +39,8 @@ export function attentionStatus(
 			return { label: "Watch only", tone: "neutral", icon: RiEyeLine };
 		case "join_only":
 			return { label: "Join only", tone: "neutral", icon: RiLinksLine };
+		case "default":
+			return { label: "Can raise", tone: "neutral", icon: RiAlarmWarningLine };
 		default:
 			return undefined;
 	}

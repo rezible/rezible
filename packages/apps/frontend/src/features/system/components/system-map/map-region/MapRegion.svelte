@@ -1,17 +1,29 @@
 <script lang="ts">
 	import { Handle, Position } from "@xyflow/svelte";
+	import { fitLabel } from "$features/system/lib/system-map/label-measure";
 	import {
 		REGION_LABEL_HEIGHT,
 		REGION_PADDING,
-		regionContentBox,
+		regionLabelFont,
 	} from "$features/system/lib/system-map/layout";
+	import { useSystemMapController } from "../controller.svelte";
 	import type { RegionNodeProps } from "../projection";
 
 	type Props = RegionNodeProps;
 	const { data, selected, width = 0, height = 0 }: Props = $props();
 
+	/** The name's size in map units: constant on screen, capped so two lines fit the label band. */
+	const MAX_LABEL_SIZE = 26;
+
+	const controller = useSystemMapController();
 	const level = $derived(data.region.level);
-	const content = $derived(regionContentBox({ x: 0, y: 0, width, height }));
+	const labelWidth = $derived(width - 2 * REGION_PADDING);
+	// Shrinks below the on-screen size only where the region is too narrow on screen for its name.
+	const fittedLabel = $derived.by(() => {
+		const font = regionLabelFont(level);
+		const size = Math.min(font.size / controller.zoom, MAX_LABEL_SIZE);
+		return fitLabel(data.label, { ...font, size }, labelWidth);
+	});
 </script>
 
 <!-- Svelte Flow draws an edge only between handles; the edge component ignores their position. -->
@@ -32,16 +44,19 @@
 	{#if data.band !== "landscape"}
 		<div
 			class="label-band absolute flex min-w-0 items-end"
-			style:left="{content.x + REGION_PADDING}px"
-			style:top="{content.y}px"
-			style:width="{content.width - 2 * REGION_PADDING}px"
+			style:left="{REGION_PADDING}px"
+			style:top="0px"
+			style:width="{labelWidth}px"
 			style:height="{REGION_PADDING + REGION_LABEL_HEIGHT}px"
 		>
 			<span
-				class="name text-foreground truncate font-semibold uppercase"
+				class="name text-foreground flex min-w-0 flex-col font-semibold uppercase"
 				class:landscape={level === "landscape"}
+				style:font-size="{fittedLabel.size}px"
 			>
-				{data.label}
+				{#each fittedLabel.lines as line, index (index)}
+					<span class="truncate">{line}</span>
+				{/each}
 			</span>
 		</div>
 	{/if}
@@ -65,27 +80,22 @@
 		overflow: visible;
 	}
 
+	/* Systems sit on the raised card surface with a solid stroke; landscapes on the canvas with a dashed one. */
 	.shape {
-		--tier: var(--chart-4);
-		--surface: var(--card);
 		pointer-events: visiblePainted;
 		cursor: pointer;
-		/*
-		 * Opaque, so a system's hue reads on its own rather than mixed with its landscape's. Systems tint the
-		 * raised card surface so they sit lighter than the landscape around them in both themes.
-		 */
-		fill: color-mix(in srgb, var(--tier) 10%, var(--surface));
-		stroke: color-mix(in srgb, var(--tier) 35%, transparent);
+		fill: var(--card);
+		stroke: var(--border);
 		stroke-width: calc(1px / var(--map-zoom, 1));
 	}
 
-	.landscape {
-		--tier: var(--chart-1);
-		--surface: var(--background);
+	.shape.landscape {
+		fill: var(--background);
+		stroke-dasharray: calc(6px / var(--map-zoom, 1)) calc(4px / var(--map-zoom, 1));
 	}
 
 	.shape:hover {
-		stroke: color-mix(in srgb, var(--tier) 70%, transparent);
+		stroke: var(--muted-foreground);
 	}
 
 	.shape.highlighted {
@@ -108,11 +118,10 @@
 		padding-bottom: 8px;
 	}
 
-	/* Constant on screen, capped so the name fits the label band at any zoom. */
+	/* The size is set inline: constant on screen, capped by MAX_LABEL_SIZE and fitted to the region. */
 	.name {
 		line-height: 1.2;
 		letter-spacing: 0.06em;
-		font-size: min(calc(13px / var(--map-zoom, 1)), 26px);
 	}
 
 	.name.landscape {

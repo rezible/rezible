@@ -2,6 +2,7 @@
 	import { Badge } from "$components/ui/badge";
 	import { Button } from "$components/ui/button";
 	import { Spinner } from "$components/ui/spinner";
+	import { formatTime } from "$lib/time";
 	import { cn } from "$lib/utils";
 	import { useSituationInvestigationController, type InvestigationQuestionRow } from "./controller.svelte";
 	import LearningCitation from "./LearningCitation.svelte";
@@ -20,8 +21,8 @@
 >
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<Badge variant="secondary">{row.statusLabel}</Badge>
-		<time datetime={row.submittedAt.iso} class="text-xs text-muted-foreground">
-			Asked {row.submittedAt.absolute}
+		<time datetime={row.submittedAt} class="text-xs text-muted-foreground">
+			Asked {formatTime(row.submittedAt)}
 		</time>
 	</div>
 	<p class="whitespace-pre-wrap text-sm leading-relaxed wrap-anywhere">
@@ -69,8 +70,8 @@
 						</div>
 					{/if}
 					<div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-						<time datetime={row.answerPublishedAt.iso}>
-							Published {row.answerPublishedAt.absolute}
+						<time datetime={row.answerPublishedAt}>
+							Published {formatTime(row.answerPublishedAt)}
 						</time>
 						<Badge variant={answer.turnStatus === "running" ? "outline" : "secondary"}>
 							{answer.turnStatus === "running" ? "Running" : "Completed"}

@@ -3,6 +3,7 @@
 	import RiGithubFill from "remixicon-svelte/icons/github-fill";
 
 	import * as Card from "$components/ui/card";
+	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
 	import * as Empty from "$components/ui/empty";
 
 	import IntegrationConnections from "../../integration-connections/IntegrationConnections.svelte";
@@ -48,7 +49,7 @@
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title>Accounts</Card.Title>
+		<SectionHeading title="Accounts" />
 		<Card.Description>
 			Each connection is a GitHub user or organization account. Rezible can only find accounts where the
 			Rezible GitHub App is installed, so install the app on an account before connecting it.

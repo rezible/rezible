@@ -181,7 +181,7 @@ export class SystemAnalysisController {
 				title: attributes.title,
 				body: attributes.body,
 				kind: attributes.kind,
-				occurredAt: attributes.occurredAt ? formatTime(attributes.occurredAt).absolute : undefined,
+				occurredAt: attributes.occurredAt ? formatTime(attributes.occurredAt) : undefined,
 			})),
 		};
 	});

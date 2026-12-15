@@ -246,6 +246,8 @@ type Tx struct {
 	User *UserClient
 	// UserAuthSession is the client for interacting with the UserAuthSession builders.
 	UserAuthSession *UserAuthSessionClient
+	// UserPreferences is the client for interacting with the UserPreferences builders.
+	UserPreferences *UserPreferencesClient
 	// VideoConference is the client for interacting with the VideoConference builders.
 	VideoConference *VideoConferenceClient
 	// Watch is the client for interacting with the Watch builders.
@@ -502,6 +504,7 @@ func (tx *Tx) init() {
 	tx.UnresolvedEnvironmentAlias = NewUnresolvedEnvironmentAliasClient(tx.config)
 	tx.User = NewUserClient(tx.config)
 	tx.UserAuthSession = NewUserAuthSessionClient(tx.config)
+	tx.UserPreferences = NewUserPreferencesClient(tx.config)
 	tx.VideoConference = NewVideoConferenceClient(tx.config)
 	tx.Watch = NewWatchClient(tx.config)
 	tx.WatchCheckResult = NewWatchCheckResultClient(tx.config)

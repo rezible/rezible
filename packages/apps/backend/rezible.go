@@ -908,11 +908,13 @@ type (
 
 	ListEventsParams struct {
 		ent.ListParams
-		Kind                 string
+		// Kinds limits the list to events of any of these kinds; empty lists every kind.
+		Kinds                []string
 		From                 time.Time
 		To                   time.Time
 		SituationID          uuid.UUID
 		AnalysisID           uuid.UUID
+		AlertID              uuid.UUID
 		Predicates           []predicate.NormalizedEvent
 		WithProjection       bool
 		WithAnnotations      bool
@@ -1329,6 +1331,8 @@ type (
 		Get(context.Context, predicate.User) (*ent.User, error)
 		Set(context.Context, uuid.UUID, func(*ent.UserMutation)) (*ent.User, error)
 		List(context.Context, ListUsersParams) (*ent.ListResult[ent.User], error)
+		GetPreferences(context.Context, uuid.UUID) (*ent.UserPreferences, error)
+		SetPreferences(context.Context, uuid.UUID, func(*ent.UserPreferencesMutation)) (*ent.UserPreferences, error)
 	}
 )
 
@@ -1702,10 +1706,9 @@ type (
 	}
 
 	GetAlertMetricsParams struct {
-		AlertId  uuid.UUID
-		RosterId uuid.UUID
-		From     time.Time
-		To       time.Time
+		AlertId uuid.UUID
+		From    time.Time
+		To      time.Time
 	}
 
 	RecordAlertInstanceParams struct {

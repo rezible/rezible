@@ -21,8 +21,6 @@ import {
 	aliasViews,
 } from "../proposals";
 
-const now = Date.parse("2026-10-16T12:00:00Z");
-
 const member = { id: "user-1", name: "Ana" };
 
 const valueHeldBy = (value: string, entityId: string | undefined): KnowledgeProposalValue => {
@@ -95,24 +93,21 @@ describe("merge impact", () => {
 
 describe("decisions", () => {
 	test("say who decided, and when a confirmation came with another match", () => {
-		const views = decisionViews(
-			[
-				{ status: "rejected", user: member, createdAt: "2026-10-16T10:00:00Z" },
-				{
-					status: "confirmed",
-					user: member,
-					createdAt: "2026-10-16T11:00:00Z",
-					impliedByProposalId: "other",
-				},
-			],
-			now
-		);
+		const views = decisionViews([
+			{ status: "rejected", user: member, createdAt: "2026-10-16T10:00:00Z" },
+			{
+				status: "confirmed",
+				user: member,
+				createdAt: "2026-10-16T11:00:00Z",
+				impliedByProposalId: "other",
+			},
+		]);
 
 		expect(views.map((view) => view.text)).toEqual([
 			"Rejected by Ana",
 			"Confirmed by Ana with another match",
 		]);
-		expect(views[0].time).toBe("2 hours ago");
+		expect(views[0].time).toBe(formatTime("2026-10-16T10:00:00Z"));
 	});
 });
 
@@ -149,12 +144,12 @@ describe("aliases", () => {
 			},
 		];
 
-		const [merged, unrecorded] = aliasViews(aliases, now);
+		const [merged, unrecorded] = aliasViews(aliases);
 
 		expect(merged.integration).toBe("webhook");
-		expect(merged.lastRecorded).toBe(`last recorded ${formatTime("2026-10-16T11:55:00Z").absolute}`);
+		expect(merged.lastRecordedAt).toBe("2026-10-16T11:55:00Z");
 		expect(merged.mergedNote).toContain("Ana");
-		expect(unrecorded.lastRecorded).toBe("nothing recorded");
+		expect(unrecorded.lastRecordedAt).toBeUndefined();
 		expect(unrecorded.mergedNote).toBeUndefined();
 	});
 });
@@ -162,8 +157,7 @@ describe("aliases", () => {
 describe("values", () => {
 	test("a value no entity holds any more is marked", () => {
 		const [held, unheld] = proposalValueViews(
-			proposal("pending", ["entity-a", undefined]).attributes.values,
-			now
+			proposal("pending", ["entity-a", undefined]).attributes.values
 		);
 
 		expect(held.unheld).toBe(false);
@@ -180,22 +174,19 @@ describe("confirming", () => {
 	});
 
 	test("lists the proposals it settles, with who rejected a rejected one", () => {
-		const views = impliedProposalViews(
-			[
-				{ id: "p1", values: ["checkout", "checkout-svc"], status: "pending" },
-				{
-					id: "p2",
-					values: ["checkout-api", "checkout-svc"],
-					status: "rejected",
-					rejectedBy: member,
-					rejectedAt: "2026-10-15T12:00:00Z",
-				},
-			],
-			now
-		);
+		const views = impliedProposalViews([
+			{ id: "p1", values: ["checkout", "checkout-svc"], status: "pending" },
+			{
+				id: "p2",
+				values: ["checkout-api", "checkout-svc"],
+				status: "rejected",
+				rejectedBy: member,
+				rejectedAt: "2026-10-15T12:00:00Z",
+			},
+		]);
 
 		expect(views[0]).toEqual({ key: "p1", values: "checkout and checkout-svc" });
-		expect(views[1].rejection).toBe("rejected by Ana, yesterday");
+		expect(views[1].rejection).toBe(`rejected by Ana on ${formatTime("2026-10-15T12:00:00Z")}`);
 	});
 });
 
@@ -231,12 +222,10 @@ describe("entity rows", () => {
 	test("fall back to the first value, then to Unnamed, without a display name", () => {
 		const matches = new Map([["entity-a", "proposal-1"]]);
 
-		expect(entityRowView(entity("Checkout", ["checkout"]), matches, now).displayName).toBe("Checkout");
-		expect(entityRowView(entity("", ["checkout", "checkout-api"]), matches, now).displayName).toBe(
-			"checkout"
-		);
-		expect(entityRowView(entity("", []), new Map(), now).displayName).toBe("Unnamed");
-		expect(entityRowView(entity("", []), matches, now).possibleMatchProposalId).toBe("proposal-1");
+		expect(entityRowView(entity("Checkout", ["checkout"]), matches).displayName).toBe("Checkout");
+		expect(entityRowView(entity("", ["checkout", "checkout-api"]), matches).displayName).toBe("checkout");
+		expect(entityRowView(entity("", []), new Map()).displayName).toBe("Unnamed");
+		expect(entityRowView(entity("", []), matches).possibleMatchProposalId).toBe("proposal-1");
 	});
 });
 
@@ -249,11 +238,11 @@ describe("origin", () => {
 
 describe("proposal view", () => {
 	test("shows the entity once when both values already belong to it", () => {
-		expect(proposalView(proposal("confirmed", ["entity-a", "entity-a"]), now).sharedEntity).toEqual({
+		expect(proposalView(proposal("confirmed", ["entity-a", "entity-a"])).sharedEntity).toEqual({
 			kind: "service",
 			aliases: [],
 		});
-		expect(proposalView(proposal("pending"), now).sharedEntity).toBeUndefined();
+		expect(proposalView(proposal("pending")).sharedEntity).toBeUndefined();
 	});
 
 	test("shows the values in the rationale as code", () => {

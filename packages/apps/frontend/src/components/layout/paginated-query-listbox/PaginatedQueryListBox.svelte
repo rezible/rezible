@@ -12,11 +12,9 @@
 		query: PaginatedQuery;
 		/** Narrow box that scrolls its own rows, for lists embedded in a bounded panel. */
 		dense?: boolean;
-		/** Set false when the surrounding page already shows that results are refreshing. */
-		showUpdating?: boolean;
 		children: Snippet;
 	};
-	const { paginator, query, dense = false, showUpdating = true, children }: Props = $props();
+	const { paginator, query, dense = false, children }: Props = $props();
 
 	const fetching = $derived(query.isFetching);
 	const pagination = $derived(query.data?.pagination);
@@ -27,8 +25,9 @@
 	const rangeStart = $derived(total === 0 ? 0 : (page - 1) * pageSize + 1);
 	const rangeEnd = $derived(Math.min(page * pageSize, total));
 
-	const showPages = $derived(total > pageSize || page > 1);
 	const showPageSize = $derived(total > pageSizeOptions[0]);
+	// The footer shows the range and page controls even for a single page.
+	const showFooter = $derived(total > 0 || fetching);
 
 	const onPageSizeSelected = (opt: string) => {
 		if (opt) paginator.setPageSize(Number(opt));
@@ -44,7 +43,7 @@
 		{@render children()}
 	</div>
 
-	{#if total > 0 || (fetching && showUpdating)}
+	{#if showFooter}
 		<div
 			class="sticky bottom-0 z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 bg-background py-3 text-sm text-muted-foreground"
 		>
@@ -52,7 +51,7 @@
 				{#if total > 0}
 					<span class="tabular-nums">{rangeStart}–{rangeEnd} of {total}</span>
 				{/if}
-				{#if fetching && showUpdating}
+				{#if fetching}
 					<span aria-live="polite">Updating…</span>
 				{/if}
 			</div>
@@ -78,7 +77,7 @@
 					</Select.Root>
 				{/if}
 
-				{#if showPages}
+				{#if total > 0}
 					<Pagination.Root class="w-auto" count={total} perPage={pageSize} {page} {onPageChange}>
 						{#snippet children({ pages, currentPage })}
 							{@const isFirstPage = currentPage <= 1}

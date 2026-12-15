@@ -1,5 +1,7 @@
 <script lang="ts">
 	import * as Card from "$components/ui/card";
+	import PageCanvas from "$components/layout/page-canvas/PageCanvas.svelte";
+	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
 	import InlineAlert from "$components/layout/error-alert/ErrorAlert.svelte";
 	import { Skeleton } from "$components/ui/skeleton";
 	import { resolve } from "$app/paths";
@@ -9,24 +11,29 @@
 	const view = initOrganizationSettingsViewController();
 
 	registerPageDescriptor(() => ({
-		title: "Preferences",
-		parents: [
-			{ label: "Settings", path: resolve("/settings") },
-			{ label: "Organization", path: resolve("/settings/organization") },
-		],
+		title: "Organization",
+		parents: [{ label: "Settings", path: resolve("/settings") }],
 	}));
 </script>
 
-<Card.Root class="max-w-2xl">
-	<Card.Header>
-		<Card.Title>Organization</Card.Title>
-	</Card.Header>
-	<Card.Content>
-		<div class="grid gap-1">
-			<div class="text-sm font-medium text-muted-foreground">Name</div>
-			<div>{view.orgName || "Organization"}</div>
-		</div>
-		<div class="mt-4">
+<PageCanvas>
+	<Card.Root>
+		<Card.Header>
+			<SectionHeading id="organization-settings-heading" title="Organization" />
+		</Card.Header>
+		<Card.Content>
+			<div class="grid gap-1">
+				<div class="text-sm font-medium text-muted-foreground">Name</div>
+				<div>{view.orgName || "Organization"}</div>
+			</div>
+		</Card.Content>
+	</Card.Root>
+
+	<Card.Root>
+		<Card.Header>
+			<SectionHeading title="Investigation budget" />
+		</Card.Header>
+		<Card.Content>
 			{#if view.budgetLoading}
 				<Skeleton class="h-10 w-full" />
 			{:else if view.budgetError}
@@ -34,6 +41,6 @@
 			{:else if view.budgetUsage}
 				<p class="text-sm text-muted-foreground">{view.budgetUsage}</p>
 			{/if}
-		</div>
-	</Card.Content>
-</Card.Root>
+		</Card.Content>
+	</Card.Root>
+</PageCanvas>

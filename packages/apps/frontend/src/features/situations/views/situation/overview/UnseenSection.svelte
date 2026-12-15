@@ -1,14 +1,17 @@
 <script lang="ts">
+	import { resolve } from "$app/paths";
 	import { Button } from "$components/ui/button";
 	import { Skeleton } from "$components/ui/skeleton";
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
 	import type { UnseenState } from "$features/situations/lib/brief";
+	import { useUserSessionState } from "$lib/user-session.svelte";
 	import { useSituationOverviewController } from "./controller.svelte";
 
 	type Props = { state: UnseenState };
 	const { state }: Props = $props();
 
 	const controller = useSituationOverviewController();
+	const session = useUserSessionState();
 </script>
 
 <section aria-labelledby="unseen-title" class="flex flex-col gap-3">
@@ -29,5 +32,10 @@
 				<li class="wrap-anywhere">{entry.text}</li>
 			{/each}
 		</ul>
+		{#if session.isAdmin}
+			<Button variant="link" size="inline" class="self-start" href={resolve("/settings/integrations")}>
+				Connect integrations
+			</Button>
+		{/if}
 	{/if}
 </section>

@@ -61,7 +61,7 @@
 				<div class="flex items-center gap-2">
 					<span class="font-medium">{title}</span>
 					{#if installation}
-						<Badge variant="secondary">Installed</Badge>
+						<Badge variant="secondary">Connected</Badge>
 					{/if}
 				</div>
 				<span class="text-sm text-muted-foreground">{description}</span>

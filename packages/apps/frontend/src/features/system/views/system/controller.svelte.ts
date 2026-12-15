@@ -10,7 +10,7 @@ const screenTitle = (view: SystemViewParam): string => {
 		case "changes":
 			return "Changes";
 		case "saved-views":
-			return "Saved Views";
+			return "Saved views";
 		default:
 			return "Map";
 	}
@@ -20,13 +20,8 @@ export class SystemViewController {
 	private currentView: () => SystemViewParam = () => undefined;
 	title = $derived(screenTitle(this.currentView()));
 
-	// The map is the System home; other screens sit under it.
-	parents = $derived.by((): PageBreadcrumb[] => {
-		if (this.currentView() === undefined) {
-			return [];
-		}
-		return [{ label: "System", path: resolve("/system") }];
-	});
+	// Every screen, the map included, sits under System.
+	parents: PageBreadcrumb[] = [{ label: "System", path: resolve("/system") }];
 
 	constructor(currentView: () => SystemViewParam) {
 		this.currentView = currentView;

@@ -7,6 +7,7 @@
 	import { Input } from "$components/ui/input";
 	import * as NativeSelect from "$components/ui/native-select";
 	import { Skeleton } from "$components/ui/skeleton";
+	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
 
 	import SettingsFormActions from "../settings-form-actions/SettingsFormActions.svelte";
 	import {
@@ -26,11 +27,11 @@
 
 <section class="flex flex-col gap-4 border-t pt-4" aria-labelledby={`${idPrefix}-heading`}>
 	<div class="flex flex-col gap-1">
-		<h3 id={`${idPrefix}-heading`} class="text-sm font-medium">Environments</h3>
+		<SectionHeading id={`${idPrefix}-heading`} title="Environments" level={3} />
 		<p class="text-sm text-muted-foreground">
-			A reported environment resolves to the
+			Reported environment names map to the
 			<a class="underline underline-offset-4" href={resolve("/settings/environments")}>environment</a>
-			it is an alias of.
+			they are an alias of.
 		</p>
 	</div>
 
@@ -80,7 +81,9 @@
 				pending={ctrl.saving}
 			/>
 		</div>
-		<p class="text-sm text-muted-foreground">Where events that report no environment are.</p>
+		<p class="text-sm text-muted-foreground">
+			Events that report no environment are assigned to this environment.
+		</p>
 	</div>
 {/snippet}
 

@@ -132,6 +132,7 @@ import (
 	"github.com/rezible/rezible/ent/unresolvedenvironmentalias"
 	"github.com/rezible/rezible/ent/user"
 	"github.com/rezible/rezible/ent/userauthsession"
+	"github.com/rezible/rezible/ent/userpreferences"
 	"github.com/rezible/rezible/ent/videoconference"
 	"github.com/rezible/rezible/ent/watch"
 	"github.com/rezible/rezible/ent/watchcheckresult"
@@ -379,6 +380,8 @@ type Client struct {
 	User *UserClient
 	// UserAuthSession is the client for interacting with the UserAuthSession builders.
 	UserAuthSession *UserAuthSessionClient
+	// UserPreferences is the client for interacting with the UserPreferences builders.
+	UserPreferences *UserPreferencesClient
 	// VideoConference is the client for interacting with the VideoConference builders.
 	VideoConference *VideoConferenceClient
 	// Watch is the client for interacting with the Watch builders.
@@ -515,6 +518,7 @@ func (c *Client) init() {
 	c.UnresolvedEnvironmentAlias = NewUnresolvedEnvironmentAliasClient(c.config)
 	c.User = NewUserClient(c.config)
 	c.UserAuthSession = NewUserAuthSessionClient(c.config)
+	c.UserPreferences = NewUserPreferencesClient(c.config)
 	c.VideoConference = NewVideoConferenceClient(c.config)
 	c.Watch = NewWatchClient(c.config)
 	c.WatchCheckResult = NewWatchCheckResultClient(c.config)
@@ -731,6 +735,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		UnresolvedEnvironmentAlias:      NewUnresolvedEnvironmentAliasClient(cfg),
 		User:                            NewUserClient(cfg),
 		UserAuthSession:                 NewUserAuthSessionClient(cfg),
+		UserPreferences:                 NewUserPreferencesClient(cfg),
 		VideoConference:                 NewVideoConferenceClient(cfg),
 		Watch:                           NewWatchClient(cfg),
 		WatchCheckResult:                NewWatchCheckResultClient(cfg),
@@ -871,6 +876,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		UnresolvedEnvironmentAlias:      NewUnresolvedEnvironmentAliasClient(cfg),
 		User:                            NewUserClient(cfg),
 		UserAuthSession:                 NewUserAuthSessionClient(cfg),
+		UserPreferences:                 NewUserPreferencesClient(cfg),
 		VideoConference:                 NewVideoConferenceClient(cfg),
 		Watch:                           NewWatchClient(cfg),
 		WatchCheckResult:                NewWatchCheckResultClient(cfg),
@@ -940,8 +946,8 @@ func (c *Client) Use(hooks ...Hook) {
 		c.SystemAnalysisEntry, c.SystemAnalysisEntrySubject,
 		c.SystemAnalysisRelationship, c.SystemHazard, c.SystemHazardRiskAssessment,
 		c.Task, c.Team, c.TeamMembership, c.Tenant, c.Ticket,
-		c.UnresolvedEnvironmentAlias, c.User, c.UserAuthSession, c.VideoConference,
-		c.Watch, c.WatchCheckResult, c.WatchFinding,
+		c.UnresolvedEnvironmentAlias, c.User, c.UserAuthSession, c.UserPreferences,
+		c.VideoConference, c.Watch, c.WatchCheckResult, c.WatchFinding,
 	} {
 		n.Use(hooks...)
 	}
@@ -987,8 +993,8 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.SystemAnalysisEntry, c.SystemAnalysisEntrySubject,
 		c.SystemAnalysisRelationship, c.SystemHazard, c.SystemHazardRiskAssessment,
 		c.Task, c.Team, c.TeamMembership, c.Tenant, c.Ticket,
-		c.UnresolvedEnvironmentAlias, c.User, c.UserAuthSession, c.VideoConference,
-		c.Watch, c.WatchCheckResult, c.WatchFinding,
+		c.UnresolvedEnvironmentAlias, c.User, c.UserAuthSession, c.UserPreferences,
+		c.VideoConference, c.Watch, c.WatchCheckResult, c.WatchFinding,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -1229,6 +1235,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.User.mutate(ctx, m)
 	case *UserAuthSessionMutation:
 		return c.UserAuthSession.mutate(ctx, m)
+	case *UserPreferencesMutation:
+		return c.UserPreferences.mutate(ctx, m)
 	case *VideoConferenceMutation:
 		return c.VideoConference.mutate(ctx, m)
 	case *WatchMutation:
@@ -25847,6 +25855,25 @@ func (c *UserClient) QueryKnowledgeEntity(_m *User) *KnowledgeEntityQuery {
 	return query
 }
 
+// QueryPreferences queries the preferences edge of a User.
+func (c *UserClient) QueryPreferences(_m *User) *UserPreferencesQuery {
+	query := (&UserPreferencesClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, id),
+			sqlgraph.To(userpreferences.Table, userpreferences.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, false, user.PreferencesTable, user.PreferencesColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.UserPreferences
+		step.Edge.Schema = schemaConfig.UserPreferences
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // QueryTeams queries the teams edge of a User.
 func (c *UserClient) QueryTeams(_m *User) *TeamQuery {
 	query := (&TeamClient{config: c.config}).Query()
@@ -26327,6 +26354,178 @@ func (c *UserAuthSessionClient) mutate(ctx context.Context, m *UserAuthSessionMu
 		return (&UserAuthSessionDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown UserAuthSession mutation op: %q", m.Op())
+	}
+}
+
+// UserPreferencesClient is a client for the UserPreferences schema.
+type UserPreferencesClient struct {
+	config
+}
+
+// NewUserPreferencesClient returns a client for the UserPreferences from the given config.
+func NewUserPreferencesClient(c config) *UserPreferencesClient {
+	return &UserPreferencesClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `userpreferences.Hooks(f(g(h())))`.
+func (c *UserPreferencesClient) Use(hooks ...Hook) {
+	c.hooks.UserPreferences = append(c.hooks.UserPreferences, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `userpreferences.Intercept(f(g(h())))`.
+func (c *UserPreferencesClient) Intercept(interceptors ...Interceptor) {
+	c.inters.UserPreferences = append(c.inters.UserPreferences, interceptors...)
+}
+
+// Create returns a builder for creating a UserPreferences entity.
+func (c *UserPreferencesClient) Create() *UserPreferencesCreate {
+	mutation := newUserPreferencesMutation(c.config, OpCreate)
+	return &UserPreferencesCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of UserPreferences entities.
+func (c *UserPreferencesClient) CreateBulk(builders ...*UserPreferencesCreate) *UserPreferencesCreateBulk {
+	return &UserPreferencesCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *UserPreferencesClient) MapCreateBulk(slice any, setFunc func(*UserPreferencesCreate, int)) *UserPreferencesCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &UserPreferencesCreateBulk{err: fmt.Errorf("calling to UserPreferencesClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*UserPreferencesCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &UserPreferencesCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for UserPreferences.
+func (c *UserPreferencesClient) Update() *UserPreferencesUpdate {
+	mutation := newUserPreferencesMutation(c.config, OpUpdate)
+	return &UserPreferencesUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *UserPreferencesClient) UpdateOne(_m *UserPreferences) *UserPreferencesUpdateOne {
+	mutation := newUserPreferencesMutation(c.config, OpUpdateOne, withUserPreferences(_m))
+	return &UserPreferencesUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *UserPreferencesClient) UpdateOneID(id uuid.UUID) *UserPreferencesUpdateOne {
+	mutation := newUserPreferencesMutation(c.config, OpUpdateOne, withUserPreferencesID(id))
+	return &UserPreferencesUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for UserPreferences.
+func (c *UserPreferencesClient) Delete() *UserPreferencesDelete {
+	mutation := newUserPreferencesMutation(c.config, OpDelete)
+	return &UserPreferencesDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *UserPreferencesClient) DeleteOne(_m *UserPreferences) *UserPreferencesDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *UserPreferencesClient) DeleteOneID(id uuid.UUID) *UserPreferencesDeleteOne {
+	builder := c.Delete().Where(userpreferences.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &UserPreferencesDeleteOne{builder}
+}
+
+// Query returns a query builder for UserPreferences.
+func (c *UserPreferencesClient) Query() *UserPreferencesQuery {
+	return &UserPreferencesQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeUserPreferences},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a UserPreferences entity by its id.
+func (c *UserPreferencesClient) Get(ctx context.Context, id uuid.UUID) (*UserPreferences, error) {
+	return c.Query().Where(userpreferences.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *UserPreferencesClient) GetX(ctx context.Context, id uuid.UUID) *UserPreferences {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a UserPreferences.
+func (c *UserPreferencesClient) QueryTenant(_m *UserPreferences) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(userpreferences.Table, userpreferences.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, userpreferences.TenantTable, userpreferences.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.UserPreferences
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryUser queries the user edge of a UserPreferences.
+func (c *UserPreferencesClient) QueryUser(_m *UserPreferences) *UserQuery {
+	query := (&UserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(userpreferences.Table, userpreferences.FieldID, id),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, true, userpreferences.UserTable, userpreferences.UserColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.User
+		step.Edge.Schema = schemaConfig.UserPreferences
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *UserPreferencesClient) Hooks() []Hook {
+	hooks := c.hooks.UserPreferences
+	return append(hooks[:len(hooks):len(hooks)], userpreferences.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *UserPreferencesClient) Interceptors() []Interceptor {
+	return c.inters.UserPreferences
+}
+
+func (c *UserPreferencesClient) mutate(ctx context.Context, m *UserPreferencesMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&UserPreferencesCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&UserPreferencesUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&UserPreferencesUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&UserPreferencesDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown UserPreferences mutation op: %q", m.Op())
 	}
 }
 
@@ -27224,8 +27423,8 @@ type (
 		SystemAnalysis, SystemAnalysisEntity, SystemAnalysisEntry,
 		SystemAnalysisEntrySubject, SystemAnalysisRelationship, SystemHazard,
 		SystemHazardRiskAssessment, Task, Team, TeamMembership, Tenant, Ticket,
-		UnresolvedEnvironmentAlias, User, UserAuthSession, VideoConference, Watch,
-		WatchCheckResult, WatchFinding []ent.Hook
+		UnresolvedEnvironmentAlias, User, UserAuthSession, UserPreferences,
+		VideoConference, Watch, WatchCheckResult, WatchFinding []ent.Hook
 	}
 	inters struct {
 		AgentAccessToken, AgentArtifact, AgentMessage, AgentSession,
@@ -27260,8 +27459,8 @@ type (
 		SystemAnalysis, SystemAnalysisEntity, SystemAnalysisEntry,
 		SystemAnalysisEntrySubject, SystemAnalysisRelationship, SystemHazard,
 		SystemHazardRiskAssessment, Task, Team, TeamMembership, Tenant, Ticket,
-		UnresolvedEnvironmentAlias, User, UserAuthSession, VideoConference, Watch,
-		WatchCheckResult, WatchFinding []ent.Interceptor
+		UnresolvedEnvironmentAlias, User, UserAuthSession, UserPreferences,
+		VideoConference, Watch, WatchCheckResult, WatchFinding []ent.Interceptor
 	}
 )
 
@@ -27399,6 +27598,7 @@ var (
 		User:                                      tableSchemas[0],
 		UserWatchedOncallRosters:                  tableSchemas[0],
 		UserAuthSession:                           tableSchemas[0],
+		UserPreferences:                           tableSchemas[0],
 		VideoConference:                           tableSchemas[0],
 		Watch:                                     tableSchemas[0],
 		WatchCheckResult:                          tableSchemas[0],

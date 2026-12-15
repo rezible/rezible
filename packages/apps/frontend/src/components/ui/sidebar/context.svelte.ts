@@ -4,8 +4,10 @@ import { getContext, setContext } from "svelte";
 type Getter<T> = () => T;
 
 export type SidebarStateProps = {
-	/** Desktop only: collapse to the icon rail. Decided by the page, not toggled by the user. */
+	/** Desktop only: collapse to the icon rail, as the user chose. */
 	collapsed: Getter<boolean>;
+	/** Desktop only: collapses or expands the icon rail; the owner stores the choice. */
+	toggleCollapsed: () => void;
 };
 
 class SidebarState {
@@ -36,9 +38,13 @@ class SidebarState {
 		this.openMobile = value;
 	};
 
-	/** Opens or closes the mobile sheet. The desktop sidebar has no toggle. */
+	/** Opens or closes the mobile sheet; on desktop, collapses or expands the icon rail. */
 	toggle = () => {
-		this.openMobile = !this.openMobile;
+		if (this.isMobile) {
+			this.openMobile = !this.openMobile;
+			return;
+		}
+		this.props.toggleCollapsed();
 	};
 }
 

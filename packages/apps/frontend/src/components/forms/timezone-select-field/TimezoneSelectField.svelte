@@ -4,16 +4,25 @@
 	import * as Popover from "$src/components/ui/popover";
 	import RiCheckLine from "remixicon-svelte/icons/check-line";
 	import RiCloseLine from "remixicon-svelte/icons/close-line";
+	import RiArrowDownSLine from "remixicon-svelte/icons/arrow-down-s-line";
 	import { tick } from "svelte";
 
 	type Props = {
 		value?: string;
 		id?: string;
 		disabled?: boolean;
+		/** Shown when no timezone is selected. */
+		emptyLabel?: string;
 		"aria-invalid"?: boolean;
 		"aria-describedby"?: string;
 	};
-	let { value = $bindable(""), id, disabled = false, ...aria }: Props = $props();
+	let {
+		value = $bindable(""),
+		id,
+		disabled = false,
+		emptyLabel = "Select timezone",
+		...aria
+	}: Props = $props();
 
 	const CLEAR_TIMEZONE_VALUE = "__clear__";
 	const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -48,7 +57,7 @@
 	});
 	const visibleZones = $derived(zones.filter(matchesSearch));
 	const showClear = $derived(Boolean(value) && "clear timezone".includes(searchQuery));
-	const triggerLabel = $derived(value ? formatTimezone(value) : "Select timezone");
+	const triggerLabel = $derived(value ? formatTimezone(value) : emptyLabel);
 </script>
 
 <Popover.Root
@@ -67,7 +76,8 @@
 				role="combobox"
 				aria-expanded={open}
 			>
-				<span class="truncate">{triggerLabel}</span>
+				<span class="flex-1 truncate text-left">{triggerLabel}</span>
+				<RiArrowDownSLine aria-hidden="true" class="text-muted-foreground" />
 			</Button>
 		{/snippet}
 	</Popover.Trigger>

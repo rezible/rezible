@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { formatDuration, formatTime, setDisplayTimeZone } from "./time";
+import { formatCompactTime, formatDuration, formatProseTimes, formatTime } from "./time";
 
 const now = Date.parse("2026-05-14T12:00:00Z");
 const before = (ms: number) => new Date(now - ms).toISOString();
@@ -9,31 +9,23 @@ const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+const utc = { timeZone: "UTC" };
+
 test("formatTime treats missing, empty, unparsable and zero times as unavailable", () => {
 	for (const value of [undefined, null, "", "not a date", "0001-01-01T00:00:00Z"]) {
-		const formatted = formatTime(value, now);
-		expect(formatted.iso).toBeUndefined();
-		expect(formatted.epochMs).toBeUndefined();
-		expect(formatted.absolute).toBe("Time unavailable");
-		expect(formatted.relative).toBe("Time unavailable");
-		expect(formatted.clock).toBe("—");
+		expect(formatTime(value, utc)).toBe("Time unavailable");
 	}
 });
 
-test("formatTime returns ISO and epoch values for valid input", () => {
-	const formatted = formatTime("2026-05-14T04:45:00Z", now);
-	expect(formatted.iso).toBe("2026-05-14T04:45:00.000Z");
-	expect(formatted.epochMs).toBe(Date.parse("2026-05-14T04:45:00Z"));
-	expect(formatted.absolute).not.toBe("Time unavailable");
+test("formatTime shows the date, 24-hour time and zone in the given timezone", () => {
+	expect(formatTime("2026-12-15T05:02:00Z", utc)).toBe("15 Dec 2026, 05:02 UTC");
+	expect(formatTime("2026-05-14T16:45:00Z", utc)).toBe("14 May 2026, 16:45 UTC");
+	expect(formatTime("2026-05-14T16:45:00Z", { timeZone: "Asia/Tokyo" })).toBe("15 May 2026, 01:45 GMT+9");
 });
 
-test("formatTime relative thresholds", () => {
-	expect(formatTime(before(44 * SECOND), now).relative).toBe("just now");
-	expect(formatTime(before(5 * MINUTE), now).relative).toContain("5 minutes");
-	expect(formatTime(before(59 * MINUTE), now).relative).toContain("59 minutes");
-	expect(formatTime(before(3 * HOUR), now).relative).toContain("3 hours");
-	expect(formatTime(before(4 * DAY), now).relative).toContain("4 days");
-	expect(formatTime(before(40 * DAY), now).relative).not.toContain("ago");
+test("formatTime uses a 12-hour clock when asked", () => {
+	const twelveHour = { timeZone: "UTC", hourCycle: "h12" } as const;
+	expect(formatTime("2026-05-14T16:45:00Z", twelveHour)).toMatch(/^14 May 2026, 0?4:45\s?pm UTC$/i);
 });
 
 test("formatDuration units", () => {
@@ -54,20 +46,34 @@ test("formatDuration rejects invalid ranges and defaults end to now", () => {
 	expect(formatDuration(before(30 * MINUTE), null, now)).toBe("30 min");
 });
 
-test("formatTime uses the display timezone and ignores invalid zones", () => {
-	setDisplayTimeZone("Asia/Tokyo");
-	const tokyoClock = new Intl.DateTimeFormat(undefined, {
-		hour: "2-digit",
-		minute: "2-digit",
-		timeZone: "Asia/Tokyo",
-	}).format(new Date("2026-05-14T04:45:00Z"));
-	expect(formatTime("2026-05-14T04:45:00Z", now).clock).toBe(tokyoClock);
+test("formatCompactTime shows the time alone for today in the display timezone", () => {
+	const at = Date.parse("2026-12-15T09:00:00Z");
+	expect(formatCompactTime("2026-12-15T07:30:00Z", utc, at)).toBe("07:30");
+	// 23:30 UTC on the 14th is already the 15th in Perth.
+	expect(formatCompactTime("2026-12-14T23:30:00Z", { timeZone: "Australia/Perth" }, at)).toBe("07:30");
+	expect(formatCompactTime("2026-12-14T23:30:00Z", utc, at)).toBe("14 Dec");
+});
 
-	setDisplayTimeZone("Not/AZone");
-	const browserClock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(
-		new Date("2026-05-14T04:45:00Z")
+test("formatCompactTime drops the year within the current year and keeps it otherwise", () => {
+	const at = Date.parse("2026-12-15T09:00:00Z");
+	expect(formatCompactTime("2026-05-14T16:45:00Z", utc, at)).toBe("14 May");
+	expect(formatCompactTime("2025-05-14T16:45:00Z", utc, at)).toBe("14 May 2025");
+	// The new year starts earlier in Tokyo than in UTC.
+	const newYear = Date.parse("2027-01-01T01:00:00Z");
+	expect(formatCompactTime("2026-12-31T10:00:00Z", { timeZone: "Asia/Tokyo" }, newYear)).toBe(
+		"31 Dec 2026"
 	);
-	expect(formatTime("2026-05-14T04:45:00Z", now).clock).toBe(browserClock);
+	expect(formatCompactTime("2026-12-31T10:00:00Z", utc, newYear)).toBe("31 Dec 2026");
+});
 
-	setDisplayTimeZone(undefined);
+test("formatCompactTime treats invalid times as unavailable", () => {
+	expect(formatCompactTime("not a date", utc)).toBe("Time unavailable");
+});
+
+test("formatProseTimes writes each valid timestamp in the display timezone and leaves other text", () => {
+	expect(
+		formatProseTimes("Opened 2026-12-15T07:30:00Z, not at 07:30Z or 2026-13-45T07:30:00Z.", {
+			timeZone: "Asia/Tokyo",
+		})
+	).toBe("Opened 15 Dec 2026, 16:30 GMT+9, not at 07:30Z or 2026-13-45T07:30:00Z.");
 });

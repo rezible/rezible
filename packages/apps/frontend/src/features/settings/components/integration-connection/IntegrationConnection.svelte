@@ -32,7 +32,7 @@
 			<div class="flex min-w-0 items-center gap-2">
 				<span class="truncate font-medium">{attributes.displayName}</span>
 				<!-- Connection health from data sync will appear beside this status. -->
-				<Badge variant="secondary">Installed</Badge>
+				<Badge variant="secondary">Connected</Badge>
 			</div>
 			{#if referenceLabel}
 				<span class="truncate text-xs text-muted-foreground">

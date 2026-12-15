@@ -390,6 +390,9 @@ func UserAuthSessionOrErr(p UserAuthSession, err error) UserAuthSession {
 	}
 }
 
+// UserPreferences is the predicate function for userpreferences builders.
+type UserPreferences func(*sql.Selector)
+
 // VideoConference is the predicate function for videoconference builders.
 type VideoConference func(*sql.Selector)
 

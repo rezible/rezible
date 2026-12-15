@@ -14,7 +14,7 @@ import {
 	type UnresolvedEnvironmentAlias,
 } from "$lib/api";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
-import { formatDistanceToNow } from "date-fns";
+import { formatTime } from "$lib/time";
 import { watch } from "runed";
 import { toast } from "svelte-sonner";
 
@@ -184,8 +184,7 @@ export class IntegrationEnvironmentsController {
 
 	unresolvedSeen(unresolved: UnresolvedEnvironmentAlias) {
 		const events = unresolved.count === 1 ? "1 event" : `${unresolved.count} events`;
-		const lastSeen = formatDistanceToNow(new Date(unresolved.lastSeenAt), { addSuffix: true });
-		return `${events}, last ${lastSeen}`;
+		return `${events}, last seen ${formatTime(unresolved.lastSeenAt)}`;
 	}
 
 	unresolvedResolution(unresolved: UnresolvedEnvironmentAlias) {

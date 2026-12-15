@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { Input } from "$components/ui/input";
-	import * as Select from "$components/ui/select";
+	import FilterMultiSelect from "$components/forms/filter-multi-select/FilterMultiSelect.svelte";
+	import FilterSelect, { type FilterOption } from "$components/forms/filter-select/FilterSelect.svelte";
+	import { eventKindLabel, eventKinds } from "$features/events/lib/presentation";
 	import { eventTimeOptions, type EventFilters } from "../../lib/filters";
 
 	type Props = {
@@ -10,34 +11,30 @@
 
 	let { filters, onchange }: Props = $props();
 
-	const id = $props.id();
+	const kindOptions: FilterOption<string>[] = eventKinds.map((kind) => ({
+		value: kind,
+		label: eventKindLabel(kind),
+	}));
+
+	const selectedKinds = $derived(filters.kind ? filters.kind.split(",") : []);
+
+	const setKinds = (kinds: string[]) => {
+		onchange({ kind: kinds.join(",") });
+	};
 </script>
 
-<div class="flex flex-wrap items-end gap-2">
-	<div class="min-w-0 flex-1 basis-40">
-		<label for={`${id}-kind`} class="mb-1 block text-xs text-muted-foreground">Exact event kind</label>
-		<Input
-			id={`${id}-kind`}
-			type="search"
-			value={filters.kind}
-			oninput={(event) => onchange({ kind: event.currentTarget.value })}
-		/>
-	</div>
-	<div class="min-w-0">
-		<label for={`${id}-time`} class="mb-1 block text-xs text-muted-foreground">Occurred time</label>
-		<Select.Root
-			type="single"
-			value={filters.time}
-			onValueChange={(value) => onchange({ time: value as EventFilters["time"] })}
-		>
-			<Select.Trigger id={`${id}-time`} class="w-full">
-				{eventTimeOptions.find((option) => option.value === filters.time)?.label}
-			</Select.Trigger>
-			<Select.Content>
-				{#each eventTimeOptions as option (option.value)}
-					<Select.Item value={option.value}>{option.label}</Select.Item>
-				{/each}
-			</Select.Content>
-		</Select.Root>
-	</div>
-</div>
+<FilterMultiSelect
+	id="event-kind-filter"
+	label="Kind"
+	noun="kinds"
+	options={kindOptions}
+	value={selectedKinds}
+	onchange={setKinds}
+/>
+<FilterSelect
+	id="event-time-filter"
+	label="Occurred"
+	options={eventTimeOptions}
+	value={filters.time}
+	onchange={(time) => onchange({ time })}
+/>

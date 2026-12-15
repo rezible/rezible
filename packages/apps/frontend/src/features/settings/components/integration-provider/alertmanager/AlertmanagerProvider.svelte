@@ -8,6 +8,7 @@
 	import InlineAlert from "$components/layout/error-alert/ErrorAlert.svelte";
 	import { Button } from "$components/ui/button";
 	import * as Card from "$components/ui/card";
+	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
 	import * as Empty from "$components/ui/empty";
 	import { Spinner } from "$components/ui/spinner";
 
@@ -92,11 +93,12 @@
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title>Alertmanager receivers</Card.Title>
+		<SectionHeading title="Alertmanager receivers" />
 		<Card.Description>
-			Each installation has its own webhook URL for one Alertmanager. There is no separate connection
-			status: a firing alert that reaches Rezible appears under
+			Each installation has its own webhook URL for one Alertmanager. A firing alert that reaches
+			Rezible appears under
 			<a class="underline underline-offset-4" href={resolve("/signals")}>Signals</a>
+			.
 		</Card.Description>
 	</Card.Header>
 
@@ -108,7 +110,7 @@
 						<Empty.Media variant="icon">
 							<RiAlarmWarningLine />
 						</Empty.Media>
-						<Empty.Title>Alertmanager is not installed</Empty.Title>
+						<Empty.Title>Alertmanager is not connected</Empty.Title>
 						{#if !canInstall}
 							<Empty.Description>
 								Alertmanager is not available in this deployment.
@@ -117,7 +119,7 @@
 					</Empty.Header>
 					{#if canInstall}
 						<Empty.Content>
-							{@render installButton("Install Alertmanager")}
+							{@render installButton("Connect Alertmanager")}
 						</Empty.Content>
 					{/if}
 				</Empty.Root>

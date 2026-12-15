@@ -48,7 +48,11 @@
 {/if}
 
 {#if controller.canDeclareIncident}
-	<Button size="sm" variant="outline" href={declareIncidentHref(controller.linkRef)}>
+	<Button
+		size="sm"
+		variant={controller.declareIncidentPrimary ? "default" : "outline"}
+		href={declareIncidentHref(controller.linkRef)}
+	>
 		Declare incident
 	</Button>
 {/if}

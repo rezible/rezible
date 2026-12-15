@@ -8,7 +8,7 @@ type MemberRolePresentation = {
 };
 
 const memberRoles: Record<MemberRole, MemberRolePresentation> = {
-	admin: { label: "Admin", badgeVariant: "default" },
+	admin: { label: "Admin", badgeVariant: "secondary" },
 	member: { label: "Member", badgeVariant: "secondary" },
 };
 

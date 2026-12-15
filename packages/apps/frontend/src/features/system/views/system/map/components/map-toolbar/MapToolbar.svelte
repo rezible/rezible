@@ -2,7 +2,9 @@
 	import { Button } from "$components/ui/button";
 	import * as Checkbox from "$components/ui/checkbox";
 	import * as Popover from "$components/ui/popover";
-	import * as ToggleGroup from "$components/ui/toggle-group";
+	import * as Tabs from "$components/ui/tabs";
+	import { Toggle } from "$components/ui/toggle";
+	import { MapModeSelects } from "$features/system/components/system-map";
 	import { getMapCategoryDisplay } from "$features/system/lib/system-map/category";
 	import { useSystemMapViewController, type MapViewKind } from "../../controller.svelte";
 
@@ -11,27 +13,19 @@
 	let categoriesOpen = $state(false);
 	let kindsOpen = $state(false);
 
-	/** Pressing the active item again would deselect it; the view stays as it is. */
 	function mapViewChanged(value: string) {
-		if (value) {
-			view.setMapView(value as MapViewKind);
-		}
+		view.setMapView(value as MapViewKind);
 	}
 </script>
 
 <header class="border-border flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
 	<div class="flex min-w-0 flex-wrap items-center gap-2">
-		<ToggleGroup.Root
-			type="single"
-			value={view.mapView}
-			onValueChange={mapViewChanged}
-			aria-label="Map view"
-			variant="outline"
-			size="sm"
-		>
-			<ToggleGroup.Item value="structure">Structure</ToggleGroup.Item>
-			<ToggleGroup.Item value="deployment">Deployment</ToggleGroup.Item>
-		</ToggleGroup.Root>
+		<Tabs.Root value={view.mapView} onValueChange={mapViewChanged}>
+			<Tabs.List aria-label="Map view">
+				<Tabs.Trigger value="structure">Structure</Tabs.Trigger>
+				<Tabs.Trigger value="deployment">Deployment</Tabs.Trigger>
+			</Tabs.List>
+		</Tabs.Root>
 
 		<Popover.Root bind:open={categoriesOpen}>
 			<Popover.Trigger>
@@ -71,7 +65,9 @@
 			<Popover.Content align="start" class="max-h-80 w-72 overflow-y-auto p-2">
 				<p class="px-2 pb-2 text-xs font-medium">Filter by exact kind</p>
 				{#if view.availableKinds.length === 0}
-					<p class="text-muted-foreground px-2 py-1 text-sm">No kinds are in the loaded records.</p>
+					<p class="text-muted-foreground px-2 py-1 text-sm">
+						No kinds are in the loaded entities.
+					</p>
 				{:else}
 					<div class="flex flex-col gap-1" role="group" aria-label="Kinds">
 						{#each view.availableKinds as kind (kind)}
@@ -95,16 +91,17 @@
 	</div>
 
 	<div class="flex shrink-0 flex-wrap items-center gap-2">
+		<MapModeSelects bind:detailMode={view.detailMode} bind:relationshipMode={view.relationshipMode} />
 		<Button variant="outline" size="sm" disabled={!map} onclick={() => map?.fit()}>Fit</Button>
 		<Button variant="outline" size="sm" disabled={!map} onclick={() => map?.recenter()}>Recenter</Button>
-		<Button
-			variant={view.inspectorOpen ? "secondary" : "outline"}
+		<Toggle
+			variant="outline"
 			size="sm"
-			aria-pressed={view.inspectorOpen}
-			onclick={view.toggleInspector}
+			pressed={view.inspectorOpen}
+			onPressedChange={view.toggleInspector}
 		>
 			Inspector
-		</Button>
+		</Toggle>
 		<Button variant="outline" size="sm" onclick={view.refresh}>Refresh</Button>
 	</div>
 </header>

@@ -22,15 +22,14 @@ export type DecisionView = {
 	key: string;
 	text: string;
 	time: string;
-	timeTitle: string;
 };
 
 export type AliasView = {
 	key: string;
 	integration: string;
 	name: string;
-	lastRecorded: string;
-	lastRecordedTitle: string;
+	/** When Rezible last recorded the alias; undefined when nothing was recorded. */
+	lastRecordedAt?: string;
 	/** Set when the alias joined the entity through a confirmed match. */
 	mergedNote?: string;
 };
@@ -51,7 +50,6 @@ export type EvidenceView = {
 	resourceRef: string;
 	assertion: string;
 	recorded: string;
-	recordedTitle: string;
 };
 
 export type RationalePart = {
@@ -74,7 +72,6 @@ export type ProposalView = {
 	evidence: EvidenceView;
 	decisions: DecisionView[];
 	created: string;
-	createdTitle: string;
 };
 
 export type ImpliedProposalView = {
@@ -92,6 +89,7 @@ export type ConfirmQuestion = {
 export type EntityRowView = {
 	id: string;
 	category: string;
+	kind: string;
 	displayName: string;
 	values: string[];
 	aliases: AliasView[];
@@ -117,9 +115,8 @@ export function originLabel(origin: KnowledgeProposal["attributes"]["origin"]): 
 	return "Similar names";
 }
 
-export function decisionViews(decisions: KnowledgeProposalDecision[], now = Date.now()): DecisionView[] {
+export function decisionViews(decisions: KnowledgeProposalDecision[]): DecisionView[] {
 	return decisions.map((decision, index) => {
-		const time = formatTime(decision.createdAt, now);
 		let text: string;
 		if (decision.status === "rejected") {
 			text = `Rejected by ${decision.user.name}`;
@@ -128,37 +125,30 @@ export function decisionViews(decisions: KnowledgeProposalDecision[], now = Date
 		} else {
 			text = `Confirmed by ${decision.user.name}`;
 		}
-		return { key: `${index}:${decision.createdAt}`, text, time: time.relative, timeTitle: time.absolute };
+		return { key: `${index}:${decision.createdAt}`, text, time: formatTime(decision.createdAt) };
 	});
 }
 
-export function aliasViews(aliases: KnowledgeGraphEntityAlias[], now = Date.now()): AliasView[] {
+export function aliasViews(aliases: KnowledgeGraphEntityAlias[]): AliasView[] {
 	return aliases.map((alias) => {
-		const recorded = formatTime(alias.lastRecordedAt, now);
 		const view: AliasView = {
 			key: alias.id,
 			integration:
 				alias.integrationDisplayName || alias.provider || alias.attributes.resourceRef.provider,
 			name: alias.name || alias.attributes.resourceRef.resourceRef,
-			// One absolute format keeps the column comparable; the relative time is on hover.
-			lastRecorded: `last recorded ${recorded.absolute}`,
-			lastRecordedTitle: recorded.relative,
+			lastRecordedAt: alias.lastRecordedAt || undefined,
 		};
-		if (!alias.lastRecordedAt) {
-			view.lastRecorded = "nothing recorded";
-		}
 
 		const merge = alias.mergedByProposal;
 		if (merge) {
-			const confirmedAt = formatTime(merge.confirmedAt, now);
 			const confirmer = merge.confirmedBy?.name ?? "someone";
-			view.mergedNote = `Joined through a match confirmed by ${confirmer}, ${confirmedAt.relative}`;
+			view.mergedNote = `Joined through a match confirmed by ${confirmer} on ${formatTime(merge.confirmedAt)}`;
 		}
 		return view;
 	});
 }
 
-export function proposalValueViews(values: KnowledgeProposalValue[], now = Date.now()): ProposalValueView[] {
+export function proposalValueViews(values: KnowledgeProposalValue[]): ProposalValueView[] {
 	return values.map((value) => {
 		const entity = value.entity;
 		if (!entity) {
@@ -168,7 +158,7 @@ export function proposalValueViews(values: KnowledgeProposalValue[], now = Date.
 		const view: ProposalValueView = {
 			key: value.value,
 			value: value.value,
-			aliases: aliasViews(entity.aliases, now),
+			aliases: aliasViews(entity.aliases),
 			unheld: false,
 		};
 		if (entity.displayName && entity.displayName !== value.value) {
@@ -178,15 +168,13 @@ export function proposalValueViews(values: KnowledgeProposalValue[], now = Date.
 	});
 }
 
-export function evidenceView(evidence: KnowledgeProposalEvidence, now = Date.now()): EvidenceView {
-	const recorded = formatTime(evidence.effectiveAt, now);
+export function evidenceView(evidence: KnowledgeProposalEvidence): EvidenceView {
 	return {
 		integration: evidence.integrationDisplayName || evidence.provider,
 		name: evidence.displayName || evidence.resourceRef,
 		resourceRef: evidence.resourceRef,
 		assertion: evidence.assertion.replaceAll("_", " "),
-		recorded: recorded.relative,
-		recordedTitle: recorded.absolute,
+		recorded: formatTime(evidence.effectiveAt),
 	};
 }
 
@@ -197,29 +185,27 @@ export function rationaleParts(rationale: string): RationalePart[] {
 		.filter((part) => part.text !== "");
 }
 
-function sharedEntity(proposal: KnowledgeProposal, now: number): ProposalView["sharedEntity"] {
+function sharedEntity(proposal: KnowledgeProposal): ProposalView["sharedEntity"] {
 	const [first, second] = proposal.attributes.values.map((value) => value.entity);
 	if (!first || !second || first.id !== second.id) {
 		return undefined;
 	}
-	return { kind: proposal.attributes.kind, aliases: aliasViews(first.aliases, now) };
+	return { kind: proposal.attributes.kind, aliases: aliasViews(first.aliases) };
 }
 
-export function proposalView(proposal: KnowledgeProposal, now = Date.now()): ProposalView {
+export function proposalView(proposal: KnowledgeProposal): ProposalView {
 	const attributes = proposal.attributes;
-	const created = formatTime(attributes.createdAt, now);
 	return {
 		id: proposal.id,
 		label: attributes.values.map((value) => value.value).join(" and "),
 		status: proposalStatusView(attributes.status),
-		values: proposalValueViews(attributes.values, now),
-		sharedEntity: sharedEntity(proposal, now),
+		values: proposalValueViews(attributes.values),
+		sharedEntity: sharedEntity(proposal),
 		rationale: rationaleParts(attributes.rationale),
 		origin: originLabel(attributes.origin),
-		evidence: evidenceView(attributes.evidence, now),
-		decisions: decisionViews(attributes.decisions, now),
-		created: created.relative,
-		createdTitle: created.absolute,
+		evidence: evidenceView(attributes.evidence),
+		decisions: decisionViews(attributes.decisions),
+		created: formatTime(attributes.createdAt),
 	};
 }
 
@@ -232,10 +218,7 @@ export function confirmQuestion(proposal: KnowledgeProposal): ConfirmQuestion {
 	};
 }
 
-export function impliedProposalViews(
-	implies: KnowledgeProposalImplication[],
-	now = Date.now()
-): ImpliedProposalView[] {
+export function impliedProposalViews(implies: KnowledgeProposalImplication[]): ImpliedProposalView[] {
 	return implies.map((implied) => {
 		const view: ImpliedProposalView = {
 			key: implied.id,
@@ -243,8 +226,7 @@ export function impliedProposalViews(
 		};
 		if (implied.status === "rejected") {
 			const rejecter = implied.rejectedBy?.name ?? "someone";
-			const rejectedAt = formatTime(implied.rejectedAt, now);
-			view.rejection = `rejected by ${rejecter}, ${rejectedAt.relative}`;
+			view.rejection = `rejected by ${rejecter} on ${formatTime(implied.rejectedAt)}`;
 		}
 		return view;
 	});
@@ -296,8 +278,7 @@ export function possibleMatchesByEntity(proposals: KnowledgeProposal[]): Map<str
 
 export function entityRowView(
 	entity: KnowledgeGraphEntity,
-	possibleMatches: Map<string, string>,
-	now = Date.now()
+	possibleMatches: Map<string, string>
 ): EntityRowView {
 	const attributes = entity.attributes;
 	const values = attributes.linkingAttributes.map((linkingAttribute) => linkingAttribute.value);
@@ -308,9 +289,10 @@ export function entityRowView(
 	return {
 		id: entity.id,
 		category: attributes.category,
+		kind: attributes.kind,
 		displayName,
 		values,
-		aliases: aliasViews(attributes.aliases, now),
+		aliases: aliasViews(attributes.aliases),
 		possibleMatchProposalId: possibleMatches.get(entity.id),
 	};
 }

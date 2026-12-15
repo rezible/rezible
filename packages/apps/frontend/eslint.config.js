@@ -31,7 +31,7 @@ const tsRules = {
 	"@typescript-eslint/no-explicit-any": "warn",
 
 	// disabled for now, too noisy
-	"@typescript-eslint/no-unused-vars": "off", /*[
+	"@typescript-eslint/no-unused-vars": "off" /*[
 		"error",
 		{
 			vars: "all",
@@ -39,7 +39,7 @@ const tsRules = {
 			args: "after-used",
 			argsIgnorePattern: "^_",
 		},
-	],*/
+	],*/,
 };
 
 export default [

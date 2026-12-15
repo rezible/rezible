@@ -1,26 +1,27 @@
 <script lang="ts">
 	import SearchInput from "$components/forms/search-input/SearchInput.svelte";
-	import FilterOptions, { type FilterOption } from "$components/forms/filter-options/FilterOptions.svelte";
-	import type { IncidentFilters, IncidentStatusFilter } from "../../lib/filters";
+	import FilterSelect, { type FilterOption } from "$components/forms/filter-select/FilterSelect.svelte";
+	import { incidentStatusOptions, type IncidentFilters } from "../../lib/filters";
 
 	type Props = {
 		filters: IncidentFilters;
 		onchange: (values: Partial<IncidentFilters>) => void;
-		statusOptions: FilterOption<IncidentStatusFilter>[];
 		severityOptions: FilterOption<string>[];
 	};
 
-	let { filters, onchange, statusOptions, severityOptions }: Props = $props();
+	let { filters, onchange, severityOptions }: Props = $props();
 </script>
 
 <SearchInput value={filters.search} oninput={(search) => onchange({ search })} />
-<FilterOptions
+<FilterSelect
+	id="incident-status-filter"
 	label="Status"
-	options={statusOptions}
+	options={incidentStatusOptions}
 	value={filters.status}
 	onchange={(status) => onchange({ status })}
 />
-<FilterOptions
+<FilterSelect
+	id="incident-severity-filter"
 	label="Severity"
 	options={severityOptions}
 	value={filters.severityId}

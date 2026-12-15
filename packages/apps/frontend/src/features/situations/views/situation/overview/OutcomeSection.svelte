@@ -14,10 +14,13 @@
 	import { Textarea } from "$components/ui/textarea";
 	import { ACTION_KIND_OPTIONS, STATED_VERDICT_OPTIONS } from "$features/situations/lib/outcomes";
 
+	import { useSituationController } from "../controller.svelte";
 	import type { SituationOutcomesController } from "./situationOutcomes.svelte";
 
 	type Props = { outcomes: SituationOutcomesController };
 	const { outcomes }: Props = $props();
+
+	const situation = useSituationController();
 
 	const panel = $derived(outcomes.panel);
 	const actionDraft = $derived(outcomes.actionDraft);
@@ -29,7 +32,13 @@
 		<Button variant="outline" size="sm" onclick={outcomes.openActionDialog}>Record action</Button>
 	{/if}
 	{#if panel.canState}
-		<Button variant="outline" size="sm" onclick={outcomes.openOutcomeDialog}>State outcome</Button>
+		<Button
+			variant={situation.stateOutcomePrimary ? "default" : "outline"}
+			size="sm"
+			onclick={outcomes.openOutcomeDialog}
+		>
+			State outcome
+		</Button>
 	{/if}
 {/snippet}
 

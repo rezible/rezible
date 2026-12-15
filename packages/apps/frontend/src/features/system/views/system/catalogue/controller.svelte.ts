@@ -1,8 +1,6 @@
 import { page } from "$app/state";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
 import { Context } from "runed";
-import { useSearchParams } from "runed/kit";
-import { onMount } from "svelte";
 import { toast } from "svelte-sonner";
 import { z } from "zod";
 import {
@@ -18,6 +16,7 @@ import {
 	type KnowledgeProposal,
 } from "$lib/api";
 import { createPaginatedQuery } from "$lib/api/queryPaginator.svelte";
+import { ListFilters } from "$lib/list-filters.svelte";
 import {
 	confirmQuestion,
 	entityRowView,
@@ -27,16 +26,19 @@ import {
 	proposalView,
 } from "$features/system/lib/catalogue/proposals";
 
-export const catalogueTabs = ["services", "withdrawn"] as const;
-export type CatalogueTab = (typeof catalogueTabs)[number];
+export const catalogueTabOptions = [
+	{ value: "services", label: "Services" },
+	{ value: "withdrawn", label: "Withdrawn" },
+] as const;
+type CatalogueTab = (typeof catalogueTabOptions)[number]["value"];
 
 const catalogueParamsSchema = z.object({
-	tab: z.enum(catalogueTabs).default("services"),
-	q: z.string().default(""),
+	tab: z
+		.enum(catalogueTabOptions.map((option) => option.value))
+		.default("services")
+		.catch("services"),
+	search: z.string().default("").catch(""),
 });
-
-const isCatalogueTab = (value: string): value is CatalogueTab =>
-	(catalogueTabs as readonly string[]).includes(value);
 
 // Withdrawn entities of any category are listed together.
 const tabEntityFilters: Record<
@@ -51,41 +53,11 @@ const tabEntityFilters: Record<
 const PROPOSAL_PREVIEW_SIZE = 10;
 /** One request covers the proposals naming a page of entities. */
 const POSSIBLE_MATCHES_PAGE_SIZE = 50;
-const URL_WRITE_DEBOUNCE_MS = 300;
 
 export class CatalogueController {
 	private queryClient = useQueryClient();
-	constructor() {
-		onMount(() => {
-			return () => this.catalogueParams.cleanup();
-		});
-	}
 
-	// The tab and name filter are written to the URL once input pauses. Queries and the page reset read the
-	// committed URL, so the entity paginator's own URL write never races a pending one.
-	private catalogueParams = useSearchParams(catalogueParamsSchema, {
-		debounce: URL_WRITE_DEBOUNCE_MS,
-		noScroll: true,
-	});
-
-	private committed = $derived.by(() => {
-		const parsed = catalogueParamsSchema.safeParse(Object.fromEntries(page.url.searchParams));
-		if (!parsed.success) {
-			return catalogueParamsSchema.parse({});
-		}
-		return parsed.data;
-	});
-
-	private committedSearch = $derived(this.committed.q.trim());
-	private committedKey = $derived(`${this.committed.tab}:${this.committedSearch}`);
-
-	tab = $derived(this.catalogueParams.tab);
-
-	setTab = (tab: string) => {
-		if (isCatalogueTab(tab)) {
-			this.catalogueParams.tab = tab;
-		}
-	};
+	filters = new ListFilters(catalogueParamsSchema, { debounce: ["search"] });
 
 	// The proposal a link points at, such as the situation brief's unconfirmed match, in any status.
 	focusedProposalId = $derived(page.url.searchParams.get("proposal") ?? undefined);
@@ -138,44 +110,18 @@ export class CatalogueController {
 	rejectedViews = $derived((this.rejectedQuery.data?.data ?? []).map((proposal) => proposalView(proposal)));
 	rejectedTotal = $derived(this.rejectedQuery.data?.pagination.total ?? 0);
 
-	get search(): string {
-		return this.catalogueParams.q;
-	}
-
-	set search(value: string) {
-		this.catalogueParams.q = value;
-	}
-
 	entities = createPaginatedQuery({
 		queryOptions: (pagination) =>
 			listKnowledgeGraphEntitiesOptions({
 				query: {
-					...tabEntityFilters[this.committed.tab],
-					search: this.committedSearch || undefined,
+					...tabEntityFilters[this.filters.committed.tab],
+					search: this.filters.committed.search.trim() || undefined,
 					...pagination,
 				},
 			}),
-		resetWhen: () => this.committedKey,
 	});
 
 	entitiesQuery = $derived(this.entities.query);
-
-	filtered = $derived(this.committedSearch !== "");
-	showsWithdrawn = $derived(this.committed.tab === "withdrawn");
-
-	clearFilter = () => {
-		this.search = "";
-	};
-
-	emptyEntitiesMessage = $derived.by(() => {
-		if (this.filtered) {
-			return "Nothing matches the filter.";
-		}
-		if (this.committed.tab === "withdrawn") {
-			return "Nothing is withdrawn.";
-		}
-		return "No services yet.";
-	});
 
 	private pageEntityIds = $derived((this.entitiesQuery.data?.data ?? []).map((entity) => entity.id));
 

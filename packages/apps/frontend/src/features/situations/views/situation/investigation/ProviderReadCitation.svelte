@@ -44,7 +44,7 @@
 			{#each read.highlight as item (item.key)}
 				<li class="flex flex-col">
 					<div class="flex flex-wrap items-baseline gap-x-2">
-						<Timestamp value={item.time} format="clock" class="text-muted-foreground" />
+						<Timestamp value={item.time} class="text-muted-foreground" />
 						{#if item.repeats}
 							<span class="text-muted-foreground">{item.repeats}</span>
 						{/if}

@@ -21,7 +21,7 @@
 	<MeetingsPageActions />
 {/snippet}
 
-<FilterPage title="Meetings" count={controller.total} updating={controller.query.isFetching}>
+<FilterPage>
 	<LoadingQueryWrapper
 		query={controller.query}
 		feedback="quiet"

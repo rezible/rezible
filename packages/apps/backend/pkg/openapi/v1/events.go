@@ -134,9 +134,10 @@ var ListEvents = huma.Operation{
 
 type ListEventsRequest struct {
 	PaginationRequest
-	Kind           string    `query:"kind" required:"false"`
+	Kind           []string  `query:"kind" required:"false" doc:"Lists only events of any of these kinds; absent lists every kind"`
 	SituationId    uuid.UUID `query:"situationId,omitempty"`
 	AnalysisId     uuid.UUID `query:"analysisId,omitempty"`
+	AlertId        uuid.UUID `query:"alertId,omitempty" doc:"Only notifications of this alert"`
 	From           time.Time `query:"from"`
 	To             time.Time `query:"to"`
 	WithProjection bool      `query:"withProjection"`

@@ -127,6 +127,7 @@ import (
 	"github.com/rezible/rezible/ent/unresolvedenvironmentalias"
 	"github.com/rezible/rezible/ent/user"
 	"github.com/rezible/rezible/ent/userauthsession"
+	"github.com/rezible/rezible/ent/userpreferences"
 	"github.com/rezible/rezible/ent/videoconference"
 	"github.com/rezible/rezible/ent/watch"
 	"github.com/rezible/rezible/ent/watchcheckresult"
@@ -3590,6 +3591,24 @@ func init() {
 	userauthsessionDescID := userauthsessionMixinFields0[0].Descriptor()
 	// userauthsession.DefaultID holds the default value on creation for the id field.
 	userauthsession.DefaultID = userauthsessionDescID.Default.(func() uuid.UUID)
+	userpreferencesMixin := schema.UserPreferences{}.Mixin()
+	userpreferences.Policy = privacy.NewPolicies(userpreferencesMixin[1], userpreferencesMixin[2], schema.UserPreferences{})
+	userpreferences.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := userpreferences.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	userpreferencesMixinFields0 := userpreferencesMixin[0].Fields()
+	_ = userpreferencesMixinFields0
+	userpreferencesFields := schema.UserPreferences{}.Fields()
+	_ = userpreferencesFields
+	// userpreferencesDescID is the schema descriptor for id field.
+	userpreferencesDescID := userpreferencesMixinFields0[0].Descriptor()
+	// userpreferences.DefaultID holds the default value on creation for the id field.
+	userpreferences.DefaultID = userpreferencesDescID.Default.(func() uuid.UUID)
 	videoconferenceMixin := schema.VideoConference{}.Mixin()
 	videoconference.Policy = privacy.NewPolicies(videoconferenceMixin[1], videoconferenceMixin[2], schema.VideoConference{})
 	videoconference.Hooks[0] = func(next ent.Mutator) ent.Mutator {

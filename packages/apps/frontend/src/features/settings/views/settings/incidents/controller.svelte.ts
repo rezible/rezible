@@ -29,6 +29,8 @@ import { SettingsDraft, SettingsDraftList } from "$features/settings/lib/setting
 import { sortSeveritiesByRank } from "$features/settings/lib/incidentSeverities";
 import { SvelteMap } from "svelte/reactivity";
 
+type MetadataList = "severity" | "type" | "role" | "tag" | "field";
+
 export class IncidentSettingsController {
 	session = useUserSessionState();
 	integrations = useIntegrationsController();
@@ -64,16 +66,22 @@ export class IncidentSettingsController {
 	// Saved values order the list, so a row does not move while its rank is being edited.
 	severityRows = $derived(sortSeveritiesByRank(this.severities.savedItems));
 
-	// One severity and one type row are open for editing at a time. Adding opens its own form.
-	editingSeverityId = $state<string>();
-	addingSeverity = $state(false);
-	editingTypeId = $state<string>();
-	addingType = $state(false);
+	// One row of each list is open for editing at a time, and one add form across the lists.
+	editing = $state<Partial<Record<MetadataList, string>>>({});
+	adding = $state<MetadataList>();
 	newRole = new SettingsDraft<{ name: string; maxAssignees?: number }>({ name: "" });
 	newRoleLimitError = $derived(this.roleLimitError(this.newRole.value.maxAssignees));
 	newTag = new SettingsDraft("");
 	newField = new SettingsDraft({ name: "", options: "" });
 	fieldOptionTextEdits = new SvelteMap<string, string>();
+
+	private drafts = {
+		severity: { list: this.severities, draft: this.newSeverity },
+		type: { list: this.types, draft: this.newType },
+		role: { list: this.roles, draft: this.newRole },
+		tag: { list: this.tags, draft: this.newTag },
+		field: { list: this.fields, draft: this.newField },
+	};
 
 	private async invalidateMetadata() {
 		await this.queryClient.invalidateQueries({ queryKey: getIncidentMetadataQueryKey() });
@@ -141,7 +149,7 @@ export class IncidentSettingsController {
 	private createSeverityMut = createMutation(() => ({
 		...createIncidentSeverityMutation(),
 		...this.mutationOptions(this.severities, () => {
-			this.addingSeverity = false;
+			this.closeNew("severity");
 			this.newSeverity.accept({
 				name: "",
 				rank: this.newSeverity.value.rank + 1,
@@ -153,52 +161,59 @@ export class IncidentSettingsController {
 	private updateSeverityMut = createMutation(() => ({
 		...updateIncidentSeverityMutation(),
 		...this.mutationOptions(this.severities, () => {
-			this.editingSeverityId = undefined;
+			this.closeEditor("severity");
 		}),
 	}));
 	private createTypeMut = createMutation(() => ({
 		...createIncidentTypeMutation(),
 		...this.mutationOptions(this.types, () => {
-			this.addingType = false;
+			this.closeNew("type");
 			this.newType.accept("");
 		}),
 	}));
 	private updateTypeMut = createMutation(() => ({
 		...updateIncidentTypeMutation(),
 		...this.mutationOptions(this.types, () => {
-			this.editingTypeId = undefined;
+			this.closeEditor("type");
 		}),
 	}));
 	private createRoleMut = createMutation(() => ({
 		...createIncidentRoleMutation(),
 		...this.mutationOptions(this.roles, () => {
+			this.closeNew("role");
 			this.newRole.accept({ name: "" });
 		}),
 	}));
 	private updateRoleMut = createMutation(() => ({
 		...updateIncidentRoleMutation(),
-		...this.mutationOptions(this.roles),
+		...this.mutationOptions(this.roles, () => {
+			this.closeEditor("role");
+		}),
 	}));
 	private createTagMut = createMutation(() => ({
 		...createIncidentTagMutation(),
 		...this.mutationOptions(this.tags, () => {
+			this.closeNew("tag");
 			this.newTag.accept("");
 		}),
 	}));
 	private updateTagMut = createMutation(() => ({
 		...updateIncidentTagMutation(),
-		...this.mutationOptions(this.tags),
+		...this.mutationOptions(this.tags, () => {
+			this.closeEditor("tag");
+		}),
 	}));
 	private createFieldMut = createMutation(() => ({
 		...createIncidentFieldMutation(),
 		...this.mutationOptions(this.fields, () => {
+			this.closeNew("field");
 			this.newField.accept({ name: "", options: "" });
 		}),
 	}));
 	private updateFieldMut = createMutation(() => ({
 		...updateIncidentFieldMutation(),
-		...this.mutationOptions(this.fields, (item) => {
-			this.fieldOptionTextEdits.delete(item.id);
+		...this.mutationOptions(this.fields, () => {
+			this.closeEditor("field");
 		}),
 	}));
 
@@ -216,6 +231,34 @@ export class IncidentSettingsController {
 			this.updateFieldMut.isPending
 	);
 
+	edit = (list: MetadataList, id: string) => {
+		this.closeEditor(list);
+		this.editing[list] = id;
+	};
+
+	closeEditor = (list: MetadataList) => {
+		const id = this.editing[list];
+		if (id) {
+			this.drafts[list].list.get(id).cancel();
+			this.fieldOptionTextEdits.delete(id);
+		}
+		this.editing[list] = undefined;
+	};
+
+	openNew = (list: MetadataList) => {
+		if (this.adding) {
+			this.closeNew(this.adding);
+		}
+		this.adding = list;
+	};
+
+	closeNew = (list: MetadataList) => {
+		this.drafts[list].draft.cancel();
+		if (this.adding === list) {
+			this.adding = undefined;
+		}
+	};
+
 	setIncidentManagementEnabled(enabled: boolean) {
 		const orgId = this.session.org?.id;
 		if (!orgId || !this.showEnableToggle) return;
@@ -224,27 +267,6 @@ export class IncidentSettingsController {
 			body: { attributes: { enableIncidentManagement: enabled } },
 		});
 	}
-
-	editSeverity = (id: string) => {
-		this.closeSeverityEditor();
-		this.editingSeverityId = id;
-	};
-
-	closeSeverityEditor = () => {
-		if (this.editingSeverityId) {
-			this.severities.get(this.editingSeverityId).cancel();
-		}
-		this.editingSeverityId = undefined;
-	};
-
-	openNewSeverity = () => {
-		this.addingSeverity = true;
-	};
-
-	closeNewSeverity = () => {
-		this.newSeverity.cancel();
-		this.addingSeverity = false;
-	};
 
 	createSeverity() {
 		if (this.saving || !this.canEdit || !this.newSeverity.value.name.trim()) return;
@@ -260,27 +282,6 @@ export class IncidentSettingsController {
 			body: { attributes: { ...item.attributes } },
 		});
 	}
-
-	editType = (id: string) => {
-		this.closeTypeEditor();
-		this.editingTypeId = id;
-	};
-
-	closeTypeEditor = () => {
-		if (this.editingTypeId) {
-			this.types.get(this.editingTypeId).cancel();
-		}
-		this.editingTypeId = undefined;
-	};
-
-	openNewType = () => {
-		this.addingType = true;
-	};
-
-	closeNewType = () => {
-		this.newType.cancel();
-		this.addingType = false;
-	};
 
 	createType() {
 		if (this.saving || !this.canEdit || !this.newType.value.trim()) return;
@@ -362,11 +363,6 @@ export class IncidentSettingsController {
 		if (value === savedText) this.fieldOptionTextEdits.delete(id);
 		else this.fieldOptionTextEdits.set(id, value);
 	}
-
-	cancelField = (id: string) => {
-		this.fields.get(id).cancel();
-		this.fieldOptionTextEdits.delete(id);
-	};
 
 	createField() {
 		const options = this.fieldOptionsFromText(this.newField.value.options);

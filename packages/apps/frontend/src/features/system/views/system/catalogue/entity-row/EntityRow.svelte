@@ -16,10 +16,11 @@
 	});
 </script>
 
-<li class="grid gap-1 px-4 py-3 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:gap-4">
+<li class="grid gap-1 px-4 py-3 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:items-center sm:gap-4">
 	<div class="min-w-0">
 		<div class="flex flex-wrap items-baseline gap-x-2">
 			<span class="font-medium wrap-anywhere">{entity.displayName}</span>
+			<span class="text-xs text-muted-foreground">{entity.kind}</span>
 			{#if possibleMatchPath}
 				<a
 					href={possibleMatchPath}
@@ -36,5 +37,5 @@
 			{/each}
 		</div>
 	</div>
-	<AliasList aliases={entity.aliases} />
+	<AliasList aliases={entity.aliases} entityName={entity.displayName} />
 </li>

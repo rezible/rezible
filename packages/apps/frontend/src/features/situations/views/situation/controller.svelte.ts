@@ -180,12 +180,14 @@ export class SituationController {
 	/** Presentation time for holds and the long-running marker; never used for detection. */
 	now = $state(Date.now());
 
-	incidentIds = $derived([...new SvelteSet(this.situation?.attributes.linkedIncidentIds ?? [])]);
+	incidentIds = $derived([
+		...new SvelteSet(this.situation?.attributes.linkedIncidents.map((incident) => incident.id) ?? []),
+	]);
 	incidentsQuery = createQueries(() => ({
 		queries: this.incidentIds.map((id) => getIncidentOptions({ path: { id } })),
 	}));
 
-	/** Loaded linked incidents in `linkedIncidentIds` order; loading or failed ones are omitted. */
+	/** Loaded linked incidents in the situation's order; loading or failed ones are omitted. */
 	linkedIncidents = $derived(this.getLinkedIncidents());
 	linkedIncidentsLoading = $derived(this.incidentsQuery.some((query) => query.isPending && !query.data));
 	relatedLinks = $derived<PageRelatedLink[]>(
@@ -193,7 +195,7 @@ export class SituationController {
 			key: incident.id,
 			kind: "Incident",
 			icon: RiFireLine,
-			label: incident.attributes.title,
+			label: incident.attributes.reference,
 			path: resolve("/incidents/[ref]/[[view=incidentView]]", { ref: incident.attributes.reference }),
 			status: incidentResponseStatus(incident.attributes.responseState),
 		}))
@@ -286,6 +288,16 @@ export class SituationController {
 		this.situation ? longRunningStatus(this.situation.attributes, this.now) : undefined
 	);
 	actions = $derived(this.getActions());
+	/** Read from the summary's linked incidents, so it is known before the incident queries load. */
+	private hasUnresolvedIncident = $derived(
+		!!this.situation?.attributes.linkedIncidents.some((incident) => !incident.resolved)
+	);
+	declareIncidentPrimary = $derived(
+		this.stage === "raised" && !this.actions.startInvestigation && !this.hasUnresolvedIncident
+	);
+	stateOutcomePrimary = $derived(
+		this.stage === "raised" && !this.actions.startInvestigation && this.hasUnresolvedIncident
+	);
 	investigationOffer = $derived(this.getInvestigationOffer());
 
 	raiseMutation = createMutation(() => ({

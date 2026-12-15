@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { listChangeProposalsOptions } from "$lib/api";
+	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
 	import { createPaginatedQuery } from "$lib/api/queryPaginator.svelte";
 	import * as ToggleGroup from "$components/ui/toggle-group";
 	import { Badge } from "$components/ui/badge";
 	import PaginatedQueryListBox from "$components/layout/paginated-query-listbox/PaginatedQueryListBox.svelte";
 	import LoadingQueryWrapper from "$components/layout/loading-query-wrapper/LoadingQueryWrapper.svelte";
 	import {
-		formatChangeTime,
 		linkCountLabel,
 		proposalStateFilters,
 		proposalStateLabel,
@@ -63,7 +63,7 @@
 						<span>{attrs.repositoryName}</span>
 						<span>{attrs.author}</span>
 						<span>{attrs.headRef} → {attrs.baseRef}</span>
-						<span>Updated {formatChangeTime(attrs.updatedAt)}</span>
+						<span>Updated <Timestamp value={attrs.updatedAt} style="compact" /></span>
 						<span>{linkCountLabel(attrs.linkCount, "runtime change")}</span>
 						{#if attrs.externalUrl}
 							<a

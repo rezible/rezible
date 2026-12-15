@@ -10,6 +10,7 @@ import (
 	"github.com/rezible/rezible/ent/predicate"
 	"github.com/rezible/rezible/ent/team"
 	"github.com/rezible/rezible/ent/user"
+	"github.com/rezible/rezible/ent/userpreferences"
 )
 
 type UserService struct {
@@ -38,6 +39,43 @@ func (s *UserService) Set(ctx context.Context, id uuid.UUID, setFn func(*ent.Use
 			mutator = tx.User.UpdateOneID(id)
 		}
 
+		setFn(mutator.Mutation())
+
+		saved, saveErr := mutator.Save(ctx)
+		if saveErr != nil {
+			return nil, fmt.Errorf("save: %w", saveErr)
+		}
+		return saved, nil
+	})
+}
+
+// GetPreferences returns the user's preferences, or nil when the user has never saved any.
+func (s *UserService) GetPreferences(ctx context.Context, userId uuid.UUID) (*ent.UserPreferences, error) {
+	prefs, queryErr := s.db.Client(ctx).UserPreferences.Query().
+		Where(userpreferences.UserID(userId)).
+		Only(ctx)
+	if ent.IsNotFound(queryErr) {
+		return nil, nil
+	}
+	return prefs, queryErr
+}
+
+// SetPreferences applies setFn to the user's preferences, creating the row on first save.
+func (s *UserService) SetPreferences(ctx context.Context, userId uuid.UUID, setFn func(*ent.UserPreferencesMutation)) (*ent.UserPreferences, error) {
+	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*ent.UserPreferences, error) {
+		curr, queryErr := tx.UserPreferences.Query().
+			Where(userpreferences.UserID(userId)).
+			Only(ctx)
+		if queryErr != nil && !ent.IsNotFound(queryErr) {
+			return nil, queryErr
+		}
+
+		var mutator ent.EntityMutator[*ent.UserPreferences, *ent.UserPreferencesMutation]
+		if curr != nil {
+			mutator = curr.Update()
+		} else {
+			mutator = tx.UserPreferences.Create().SetUserID(userId)
+		}
 		setFn(mutator.Mutation())
 
 		saved, saveErr := mutator.Save(ctx)

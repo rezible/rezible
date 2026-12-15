@@ -8,6 +8,7 @@ import {
 } from "$lib/api";
 import { createPaginatedQuery } from "$lib/api/queryPaginator.svelte";
 import { createInvestigationConclusions } from "$features/situations/lib/conclusions.svelte";
+import { situationStatusOption } from "$features/situations/lib/filters";
 import { inboxRow, type HomeInboxRow } from "./model";
 
 const PREVIEW_PAGE_SIZE = 5;
@@ -29,7 +30,7 @@ class HomeController {
 		source: "local",
 		queryOptions: () =>
 			listSituationsOptions({
-				query: { page: 1, pageSize: PREVIEW_PAGE_SIZE, stage: ["candidate", "raised"] },
+				query: { ...situationStatusOption("raised").query, page: 1, pageSize: PREVIEW_PAGE_SIZE },
 			}),
 	});
 	situationsQuery = $derived(this.situationsPage.query);

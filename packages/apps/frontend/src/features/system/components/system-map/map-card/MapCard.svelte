@@ -32,8 +32,10 @@
 		)}
 	>
 		<CategoryIcon class="icon mb-1 size-5 shrink-0" aria-hidden="true" />
-		<span class="line-clamp-2 text-base leading-5 font-medium break-words" title={data.label}>
-			{data.label}
+		<span class="flex max-w-full flex-col text-base leading-5 font-medium" title={data.label}>
+			{#each data.labelLines as line, index (index)}
+				<span class="truncate">{line}</span>
+			{/each}
 		</span>
 		<span
 			class="text-muted-foreground max-w-full truncate text-[13px] leading-4"
@@ -75,7 +77,7 @@
 
 	.map-card {
 		background: color-mix(in srgb, var(--chart-2) 7%, var(--card));
-		border: 1px solid color-mix(in srgb, var(--chart-2) 35%, transparent);
+		border: 1px dotted color-mix(in srgb, var(--chart-2) 35%, transparent);
 	}
 
 	.map-card:hover {
@@ -98,7 +100,6 @@
 	/* No source observes it any more; it may be gone. */
 	.map-card.stale {
 		opacity: 0.6;
-		border-style: dotted;
 	}
 
 	.map-card.selected {

@@ -30,8 +30,8 @@ export type IntegrationProviderSummary = IntegrationProviderInfo & {
 	installable: InstallableIntegration[];
 	installations: IntegrationInstallation[];
 	capabilityPills: string[];
-	// What is connected, or undefined when nothing is.
-	status?: string;
+	// What is connected, or "Not connected" when nothing is.
+	status: string;
 	// When its installations last sent data, or undefined when that is not worth showing.
 	lastData?: string;
 };

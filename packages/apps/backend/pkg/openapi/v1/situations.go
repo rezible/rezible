@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	entincident "github.com/rezible/rezible/ent/incident"
 	ov "github.com/rezible/rezible/ent/outcomeverification"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	"github.com/rezible/rezible/ent/situation"
@@ -106,7 +107,7 @@ type (
 		CloseReason                   *string               `json:"closeReason,omitempty" enum:"closed,stabilized,expired,merged,dismissed"`
 		MergedInto                    *SituationMergeTarget `json:"mergedInto,omitempty" doc:"Set when the situation was merged"`
 		UpdatedAt                     time.Time             `json:"updatedAt"`
-		LinkedIncidentIds             []uuid.UUID           `json:"linkedIncidentIds"`
+		LinkedIncidents               []SituationIncident   `json:"linkedIncidents"`
 		InvestigationId               *uuid.UUID            `json:"investigationId,omitempty"`
 		InvestigationNotStartedReason *string               `json:"investigationNotStartedReason,omitempty" enum:"automatic_limit,budget" doc:"Why it was raised without an investigation; set only while it has none"`
 		ObservationCount              int                   `json:"observationCount"`
@@ -116,6 +117,13 @@ type (
 	SituationEnvironment struct {
 		Id          uuid.UUID `json:"id"`
 		DisplayName string    `json:"displayName"`
+	}
+
+	// SituationIncident is an incident linked to a situation.
+	SituationIncident struct {
+		Id        uuid.UUID `json:"id"`
+		Reference string    `json:"reference"`
+		Resolved  bool      `json:"resolved"`
 	}
 
 	// SituationMergeTarget is the situation a merged situation was merged into.
@@ -294,11 +302,15 @@ func situationSummaryAttributesFromEnt(s *ent.Situation, observationCount int) S
 		ClosedAt:           s.ClosedAt,
 		UpdatedAt:          s.UpdatedAt,
 		InvestigationId:    s.InvestigationID,
-		LinkedIncidentIds:  make([]uuid.UUID, len(s.Edges.Incidents)),
+		LinkedIncidents:    make([]SituationIncident, len(s.Edges.Incidents)),
 		ObservationCount:   observationCount,
 	}
 	for i, incident := range s.Edges.Incidents {
-		attrs.LinkedIncidentIds[i] = incident.ID
+		attrs.LinkedIncidents[i] = SituationIncident{
+			Id:        incident.ID,
+			Reference: incident.Reference(),
+			Resolved:  incident.ResponseState == entincident.ResponseStateResolved,
+		}
 	}
 	if s.MuteReason != nil {
 		attrs.MuteReason = new(s.MuteReason.String())

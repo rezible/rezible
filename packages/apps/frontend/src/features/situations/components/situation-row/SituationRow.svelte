@@ -1,16 +1,15 @@
 <script lang="ts">
+	import { formatProseTimes } from "$lib/time";
+	import { resolve } from "$app/paths";
 	import type { SituationSummary } from "$lib/api";
 	import { Skeleton } from "$components/ui/skeleton";
 	import ListRow from "$components/common/list-row/ListRow.svelte";
+	import ListRowFact from "$components/common/list-row-fact/ListRowFact.svelte";
 	import StatusBadge from "$components/common/status-badge/StatusBadge.svelte";
-	import SituationTimes from "$features/situations/components/situation-times/SituationTimes.svelte";
+	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
 	import type { SituationConclusion } from "$features/situations/lib/model";
 	import { situationHref } from "$features/situations/lib/routes";
-	import {
-		longRunningStatus,
-		situationStatus,
-		situationSummaryTimes,
-	} from "$features/situations/lib/status";
+	import { longRunningStatus, situationStatus, situationRowTime } from "$features/situations/lib/status";
 
 	type Props = {
 		situation: SituationSummary;
@@ -26,8 +25,14 @@
 	const status = $derived(situationStatus(attributes));
 	const longRunning = $derived(longRunningStatus(attributes, now));
 	const observationCount = $derived(attributes.observationCount);
-	const linkedIncidentCount = $derived(attributes.linkedIncidentIds.length);
-	const times = $derived(situationSummaryTimes(attributes));
+	const linkedIncidents = $derived(
+		attributes.linkedIncidents.map((incident) => ({
+			id: incident.id,
+			href: resolve("/incidents/[ref]/[[view=incidentView]]", { ref: incident.reference }),
+			label: incident.resolved ? `${incident.reference} (resolved)` : incident.reference,
+		}))
+	);
+	const time = $derived(situationRowTime(attributes));
 	const summary = $derived(attributes.summary.trim());
 </script>
 
@@ -37,7 +42,7 @@
 	{:else if conclusion?.kind === "text"}
 		<p class="line-clamp-1 text-sm">
 			<span class="text-muted-foreground">Latest conclusion ·</span>
-			{conclusion.text}
+			{formatProseTimes(conclusion.text)}
 		</p>
 	{:else if summary}
 		<p class="line-clamp-1 text-sm text-muted-foreground wrap-anywhere">{summary}</p>
@@ -45,23 +50,36 @@
 {/snippet}
 
 {#snippet facts()}
-	<SituationTimes {times} />
-	<span aria-hidden="true">·</span>
-	<span class="tabular-nums">
-		{observationCount}
-		{observationCount === 1 ? "observation" : "observations"}
-	</span>
-	{#if attributes.declaredIncidentId}
-		<span aria-hidden="true">·</span>
-		<span>Created for an incident</span>
+	<ListRowFact>
+		<span>{time.label}</span>
+		<Timestamp value={time.at} style="compact" />
+	</ListRowFact>
+	{#if time.reason}
+		<ListRowFact>
+			<span>{time.reason}</span>
+		</ListRowFact>
 	{/if}
-	{#if linkedIncidentCount > 0}
-		<span aria-hidden="true">·</span>
+	<ListRowFact>
+		<span>{attributes.environment.displayName}</span>
+	</ListRowFact>
+	<ListRowFact>
 		<span class="tabular-nums">
-			Linked to {linkedIncidentCount}
-			{linkedIncidentCount === 1 ? "incident" : "incidents"}
+			{observationCount}
+			{observationCount === 1 ? "observation" : "observations"}
 		</span>
+	</ListRowFact>
+	{#if attributes.declaredIncidentId}
+		<ListRowFact>
+			<span>Created for an incident</span>
+		</ListRowFact>
 	{/if}
+	{#each linkedIncidents as incident (incident.id)}
+		<ListRowFact>
+			<a class="relative z-10 underline-offset-4 hover:underline" href={incident.href}>
+				{incident.label}
+			</a>
+		</ListRowFact>
+	{/each}
 {/snippet}
 
 {#snippet aside()}

@@ -42,7 +42,7 @@
 		{#if setAt}
 			Changed <Timestamp value={setAt} />.
 		{:else}
-			Never changed.
+			Applies immediately.
 		{/if}
 		Rezible reassesses affected situations after a change.
 	</p>

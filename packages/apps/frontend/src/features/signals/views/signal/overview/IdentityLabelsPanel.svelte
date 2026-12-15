@@ -28,14 +28,11 @@
 		<Field.Label for="identity-labels">Label names</Field.Label>
 		<Input
 			id="identity-labels"
-			placeholder="service, cluster"
 			value={view.labelsInput}
 			disabled={pending}
 			oninput={(event) => view.setLabelsInput(event.currentTarget.value)}
 		/>
-		<Field.Description>
-			Separate names with commas. A change applies when this definition's next episode opens.
-		</Field.Description>
+		<Field.Description>Separate names with commas, for example service, cluster.</Field.Description>
 	</Field.Field>
 
 	<div class="flex flex-wrap gap-2">

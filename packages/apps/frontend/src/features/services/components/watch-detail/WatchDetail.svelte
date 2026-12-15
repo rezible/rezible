@@ -25,12 +25,8 @@
 	const thresholds = $derived(read?.thresholds);
 	const readEligibility = $derived(read?.readEligibility ?? "eligible");
 
-	function clock(value: string | undefined): string {
-		return formatTime(value).clock;
-	}
-
 	function windowText(start: string, end: string): string {
-		return `${formatTime(start).absolute} – ${clock(end)}`;
+		return `${formatTime(start)} – ${formatTime(end)}`;
 	}
 
 	function countText(value: number | undefined): string {
@@ -50,22 +46,22 @@
 
 	const finishText = $derived.by(() => {
 		if (deployment?.finishedAt) {
-			return `${formatTime(deployment.finishedAt).absolute} (${deployment.rolloutStatus})`;
+			return `${formatTime(deployment.finishedAt)} (${deployment.rolloutStatus})`;
 		}
 		return "Finish unknown";
 	});
 	const startText = $derived.by(() => {
 		if (deployment?.startedAt) {
-			return formatTime(deployment.startedAt).absolute;
+			return formatTime(deployment.startedAt);
 		}
 		return "Start unknown";
 	});
 	const runsText = $derived.by(() => {
-		const start = formatTime(attributes.startsAt).absolute;
+		const start = formatTime(attributes.startsAt);
 		if (!attributes.endsAt) {
 			return `From ${start}`;
 		}
-		const text = `${start} – ${formatTime(attributes.endsAt).absolute}`;
+		const text = `${start} – ${formatTime(attributes.endsAt)}`;
 		if (attributes.stopReason) {
 			return `${text}, stopped: ${attributes.stopReason}`;
 		}
@@ -113,14 +109,14 @@
 		{#if attributes.confirmedAt}
 			<dt class="text-muted-foreground">Confirmed</dt>
 			<dd>
-				Regression confirmed by the bucket ending {clock(attributes.confirmedAt)};
-				{confirmationOutcomeText(detail, clock)}
+				Regression confirmed by the bucket ending {formatTime(attributes.confirmedAt)};
+				{confirmationOutcomeText(detail)}
 			</dd>
 		{:else if detail.finding}
 			<dt class="text-muted-foreground">Confirmed</dt>
 			<dd>
-				A regression first confirmed by the bucket ending {clock(detail.finding.confirmedAt)} is no longer
-				confirmed after the deployment's timing was corrected; {noticeText(detail.finding)}
+				A regression first confirmed by the bucket ending {formatTime(detail.finding.confirmedAt)} is no
+				longer confirmed after the deployment's timing was corrected; {noticeText(detail.finding)}
 			</dd>
 		{/if}
 		<dt class="text-muted-foreground">Reads</dt>
@@ -130,7 +126,7 @@
 				of {thresholds.maxReads}
 			{/if}
 			{#if attributes.firstReadAt}
-				· first completed {clock(attributes.firstReadAt)}
+				· first completed {formatTime(attributes.firstReadAt)}
 			{/if}
 		</dd>
 		{#if readEligibility !== "eligible"}
@@ -148,10 +144,12 @@
 			<dd class="flex flex-col">
 				{#each detail.overlapping as overlap (overlap.watchId)}
 					<span>
-						{overlap.versionLabel ?? "A deployment"} at {formatTime(overlap.boundary).absolute},
+						{overlap.versionLabel ?? "A deployment"} at {formatTime(overlap.boundary)},
 						{overlapPositionText(overlap.position)}
 						<span class="text-muted-foreground">
-							· overlapping {clock(overlap.overlapStart)}–{clock(overlap.overlapEnd)}
+							· overlapping {formatTime(overlap.overlapStart)} – {formatTime(
+								overlap.overlapEnd
+							)}
 						</span>
 					</span>
 				{/each}
@@ -161,9 +159,9 @@
 		<dd class="flex flex-col">
 			{#each detail.alerts as alert (alert.instanceId)}
 				<span>
-					{alert.title} ({alert.severity}) fired {formatTime(alert.firedAt).absolute}
+					{alert.title} ({alert.severity}) fired {formatTime(alert.firedAt)}
 					{#if alert.endedAt}
-						· ended {clock(alert.endedAt)}
+						· ended {formatTime(alert.endedAt)}
 					{/if}
 				</span>
 			{:else}
@@ -188,7 +186,7 @@
 				<Table.Row class={bucket.inWindow ? undefined : "text-muted-foreground"}>
 					<Table.Cell>
 						<span class="text-muted-foreground">{bucket.phase}</span>
-						{clock(bucket.start)}–{clock(bucket.end)}
+						{formatTime(bucket.start)} – {formatTime(bucket.end)}
 						{#if !bucket.inWindow}
 							<span>· after the evaluation end, not counted</span>
 						{/if}

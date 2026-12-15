@@ -890,7 +890,7 @@ func (s *AiRuntimeSuite) TestSignalMetricRefusalsDoNotCount() {
 				f.metric.Expression = ""
 				return []rez.InstalledIntegration{f.reader}
 			},
-			text: "This alert's source states no expression for this episode, so its metric cannot be read.",
+			text: "This alert's notifications include no query Rezible can run.",
 		},
 		"a mismatched expression": {
 			setup: func(f *signalMetricFixture) []rez.InstalledIntegration {

@@ -23,14 +23,6 @@ export const runtimeChangePlace = (
 	attrs: Pick<RuntimeChangeAttributes, "environmentName" | "segmentName">
 ) => (attrs.segmentName ? `${attrs.environmentName} / ${attrs.segmentName}` : attrs.environmentName);
 
-export const formatChangeTime = (value: string): string =>
-	new Intl.DateTimeFormat(undefined, {
-		month: "short",
-		day: "numeric",
-		hour: "numeric",
-		minute: "2-digit",
-	}).format(new Date(value));
-
 /** The change shown in the detail sheet. */
 export type ChangeSelection = { kind: "proposal" | "runtime"; id: string };
 

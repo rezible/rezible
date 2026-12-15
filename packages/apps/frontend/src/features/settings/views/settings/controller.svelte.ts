@@ -29,7 +29,7 @@ const makeSettingsSidebar = (isAdmin: boolean): AppSidebarModel => {
 
 	if (isAdmin) {
 		const organizationItems: AppSidebarItem[] = [
-			{ label: "Preferences", href: "/settings/organization", icon: RiBuilding2Line },
+			{ label: "Organization", href: "/settings/organization", icon: RiBuilding2Line },
 			{ label: "Members", href: "/settings/organization/members", icon: RiTeamLine },
 			{ label: "Environments", href: "/settings/environments", icon: RiStackLine },
 			{ label: "Integrations", href: "/settings/integrations", icon: RiPlugLine },

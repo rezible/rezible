@@ -1,7 +1,6 @@
 import { z } from "zod";
 import {
 	createQuery,
-	keepPreviousData,
 	type CreateQueryOptions,
 	type CreateQueryResult,
 	type QueryKey,
@@ -81,6 +80,17 @@ export type PaginatedQuery<R extends PaginatedQueryResult = PaginatedQueryResult
 	ApiError
 >;
 
+/**
+ * Keeps the previous page on screen while the next query loads, unless it was empty: an empty result shown under
+ * new filters would claim they match nothing.
+ */
+function keepPreviousNonEmpty<T extends PaginatedQueryResult>(previous: T | undefined) {
+	if (!previous?.pagination.total) {
+		return undefined;
+	}
+	return previous;
+}
+
 export const createPaginatedQuery = <
 	TQueryData extends PaginatedQueryResult,
 	TData extends PaginatedQueryResult = TQueryData,
@@ -99,7 +109,7 @@ export const createPaginatedQuery = <
 	keepPreviousQueryData?: boolean;
 }) => {
 	const paginator = new QueryPaginator(source, resetWhen);
-	const placeholderData = keepPreviousQueryData ? keepPreviousData : undefined;
+	const placeholderData = keepPreviousQueryData ? keepPreviousNonEmpty : undefined;
 	const query = createQuery(() => ({
 		...queryOptions(paginator.queryParams),
 		placeholderData,
@@ -132,7 +142,7 @@ export const createPaginatedQuerySimple = <
 	keepPreviousQueryData?: boolean;
 }) => {
 	const paginator = new QueryPaginator(source);
-	const placeholderData = keepPreviousQueryData ? keepPreviousData : undefined;
+	const placeholderData = keepPreviousQueryData ? keepPreviousNonEmpty : undefined;
 
 	const query = createQuery(() => ({
 		...optsFn({ ...paginator.queryParams, ...queryParams() }),

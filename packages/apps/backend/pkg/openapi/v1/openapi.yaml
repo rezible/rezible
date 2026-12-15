@@ -8290,7 +8290,10 @@ components:
         enableIncidentManagement:
           type: boolean
         timezone:
-          type: string
+          description: IANA timezone; null when not set
+          type:
+            - string
+            - "null"
       required:
         - enableIncidentManagement
         - timezone
@@ -10861,9 +10864,9 @@ components:
         latestJudgment:
           $ref: "#/components/schemas/SituationJudgment"
           description: Set when getting one situation
-        linkedIncidentIds:
+        linkedIncidents:
           items:
-            type: string
+            $ref: "#/components/schemas/SituationIncident"
           type: array
         mergedInto:
           $ref: "#/components/schemas/SituationMergeTarget"
@@ -10926,7 +10929,7 @@ components:
         - openedAt
         - createdAt
         - updatedAt
-        - linkedIncidentIds
+        - linkedIncidents
         - observationCount
       type: object
     SituationBaselineFacts:
@@ -11390,6 +11393,20 @@ components:
         - opened_at
         - observations
         - linked_incidents
+      type: object
+    SituationIncident:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        reference:
+          type: string
+        resolved:
+          type: boolean
+      required:
+        - id
+        - reference
+        - resolved
       type: object
     SituationIncidentFacts:
       additionalProperties: false
@@ -11862,9 +11879,9 @@ components:
             - automatic_limit
             - budget
           type: string
-        linkedIncidentIds:
+        linkedIncidents:
           items:
-            type: string
+            $ref: "#/components/schemas/SituationIncident"
           type: array
         mergedInto:
           $ref: "#/components/schemas/SituationMergeTarget"
@@ -11912,7 +11929,7 @@ components:
         - openedAt
         - createdAt
         - updatedAt
-        - linkedIncidentIds
+        - linkedIncidents
         - observationCount
       type: object
     SituationUnconfirmedMatch:
@@ -13711,7 +13728,24 @@ components:
       properties:
         name:
           type: string
+        theme:
+          enum:
+            - system
+            - light
+            - dark
+          type: string
+        timeFormat:
+          enum:
+            - 12h
+            - 24h
+          type: string
         timezone:
+          description: IANA timezone; an empty string clears it
+          type: string
+        timezoneDisplay:
+          enum:
+            - user
+            - organization
           type: string
       type: object
     UpdateUserSessionPreferencesRequestBody:
@@ -13833,12 +13867,6 @@ components:
             - "null"
         profile:
           $ref: "#/components/schemas/UserSessionPreferencesProfile"
-        reducedMotion:
-          enum:
-            - system
-            - reduce
-            - full
-          type: string
         theme:
           enum:
             - system
@@ -13851,16 +13879,22 @@ components:
             - 24h
           type: string
         timezone:
-          description: IANA timezone; null follows the browser timezone.
+          description: IANA timezone; null when not set
           type:
             - string
             - "null"
+        timezoneDisplay:
+          description: Whose timezone times are shown in
+          enum:
+            - user
+            - organization
+          type: string
       required:
         - profile
         - theme
         - timezone
+        - timezoneDisplay
         - timeFormat
-        - reducedMotion
         - defaultTeamId
       type: object
     UserSessionPreferencesProfile:
@@ -15606,24 +15640,23 @@ paths:
           required: true
           schema:
             type: string
-        - explode: false
-          in: query
-          name: rosterId
-          schema:
-            type: string
-        - explode: false
+        - description: Start of the window, inclusive
+          explode: false
           in: query
           name: from
           required: true
           schema:
-            format: date
+            description: Start of the window, inclusive
+            format: date-time
             type: string
-        - explode: false
+        - description: End of the window, exclusive
+          explode: false
           in: query
           name: to
           required: true
           schema:
-            format: date
+            description: End of the window, exclusive
+            format: date-time
             type: string
       responses:
         "200":
@@ -17990,11 +18023,15 @@ paths:
             maximum: 50
             minimum: 1
             type: integer
-        - explode: false
+        - description: Lists only events of any of these kinds; absent lists every kind
+          explode: false
           in: query
           name: kind
           schema:
-            type: string
+            description: Lists only events of any of these kinds; absent lists every kind
+            items:
+              type: string
+            type: array
         - explode: false
           in: query
           name: situationId
@@ -18004,6 +18041,13 @@ paths:
           in: query
           name: analysisId
           schema:
+            type: string
+        - description: Only notifications of this alert
+          explode: false
+          in: query
+          name: alertId
+          schema:
+            description: Only notifications of this alert
             type: string
         - explode: false
           in: query

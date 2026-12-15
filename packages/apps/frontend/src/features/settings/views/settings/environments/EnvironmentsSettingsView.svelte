@@ -10,6 +10,7 @@
 	import { Badge } from "$components/ui/badge";
 	import { Button } from "$components/ui/button";
 	import * as Card from "$components/ui/card";
+	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
 	import { Checkbox } from "$components/ui/checkbox";
 	import { Input } from "$components/ui/input";
 	import { Label } from "$components/ui/label";
@@ -22,6 +23,7 @@
 	import { registerPageDescriptor } from "$lib/app-shell.svelte";
 
 	import { initEnvironmentsSettingsController } from "./controller.svelte";
+	import PageCanvas from "$components/layout/page-canvas/PageCanvas.svelte";
 
 	const controller = initEnvironmentsSettingsController();
 
@@ -45,57 +47,61 @@
 	}));
 </script>
 
-<div class="flex max-w-3xl flex-col gap-4">
-	{#if controller.saveError}
-		<InlineAlert bind:error={controller.saveError} />
-	{/if}
+<PageCanvas>
+	<div class="flex flex-col gap-4">
+		{#if controller.saveError}
+			<InlineAlert bind:error={controller.saveError} />
+		{/if}
 
-	<LoadingQueryWrapper query={controller.environmentsQuery}>
-		{#snippet view()}
-			<fieldset disabled={controller.saving} class="flex min-w-0 flex-col gap-4">
-				<Card.Root>
-					<Card.Header>
-						<Card.Title>Environments</Card.Title>
-						<Card.Description>
-							The running copies of your system that alerts and deployments report. A reported
-							value resolves to the environment it is an alias of, whichever integration reports
-							it. Rezible opens situations only in watched environments.
-						</Card.Description>
-						{#if controller.canEdit && !controller.adding}
-							<Card.Action>
-								<Button size="sm" variant="outline" onclick={controller.openNew}>
-									<RiAddLine data-icon="inline-start" />
-									Add environment
-								</Button>
-							</Card.Action>
-						{/if}
-					</Card.Header>
-					<Card.Content class="grid">
-						{#if controller.adding}
-							{@render newEnvironmentForm()}
-						{:else if controller.environmentRows.length === 0}
-							<p class="text-sm text-muted-foreground">No environments yet.</p>
-						{/if}
-						{#each controller.environmentRows as environment (environment.id)}
-							{#if controller.editingId === environment.id}
-								{@render environmentEditor(controller.environments.get(environment.id).value)}
-							{:else}
-								{@render environmentRow(environment)}
+		<LoadingQueryWrapper query={controller.environmentsQuery}>
+			{#snippet view()}
+				<fieldset disabled={controller.saving} class="flex min-w-0 flex-col gap-4">
+					<Card.Root>
+						<Card.Header>
+							<SectionHeading id="environments-settings-heading" title="Environments" />
+							<Card.Description>
+								The running copies of your system that alerts and deployments report. A
+								reported value resolves to the environment it is an alias of, whichever
+								integration reports it. Rezible opens situations only in watched environments.
+							</Card.Description>
+							{#if controller.canEdit && !controller.adding}
+								<Card.Action>
+									<Button size="sm" variant="outline" onclick={controller.openNew}>
+										<RiAddLine data-icon="inline-start" />
+										Add environment
+									</Button>
+								</Card.Action>
 							{/if}
-						{/each}
-					</Card.Content>
-				</Card.Root>
-			</fieldset>
-		{/snippet}
-	</LoadingQueryWrapper>
-</div>
+						</Card.Header>
+						<Card.Content class="grid">
+							{#if controller.adding}
+								{@render newEnvironmentForm()}
+							{:else if controller.environmentRows.length === 0}
+								<p class="text-sm text-muted-foreground">No environments yet.</p>
+							{/if}
+							{#each controller.environmentRows as environment (environment.id)}
+								{#if controller.editingId === environment.id}
+									{@render environmentEditor(
+										controller.environments.get(environment.id).value
+									)}
+								{:else}
+									{@render environmentRow(environment)}
+								{/if}
+							{/each}
+						</Card.Content>
+					</Card.Root>
+				</fieldset>
+			{/snippet}
+		</LoadingQueryWrapper>
+	</div>
+</PageCanvas>
 
 {@render archiveDialog()}
 
 {#snippet newEnvironmentForm()}
 	{@const draft = controller.newEnvironment}
 	<div class="grid gap-3 pb-3">
-		<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+		<div class="grid max-w-2xl grid-cols-1 gap-3 sm:grid-cols-2">
 			<div class="grid gap-1.5">
 				<Label for="new-environment-name">Display name</Label>
 				<Input

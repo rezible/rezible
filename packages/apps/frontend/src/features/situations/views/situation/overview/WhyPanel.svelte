@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatProseTimes } from "$lib/time";
 	import { Badge } from "$components/ui/badge";
 	import StatusBadge from "$components/common/status-badge/StatusBadge.svelte";
 	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
@@ -52,7 +53,7 @@
 		<div class="flex flex-wrap items-center justify-between gap-2">
 			<h3 class="text-sm font-medium">
 				{assessment.title} recorded
-				<Timestamp value={assessment.judgedAt} format="absolute" />
+				<Timestamp value={assessment.judgedAt} />
 			</h3>
 			<StatusBadge status={assessment.verdict} />
 		</div>
@@ -106,7 +107,9 @@
 				{#if assessment.explanationContext}
 					<p class="text-xs text-muted-foreground">{assessment.explanationContext}</p>
 				{/if}
-				<p class="max-w-[72ch] text-sm whitespace-pre-wrap wrap-anywhere">{assessment.explanation}</p>
+				<p class="max-w-[72ch] text-sm whitespace-pre-wrap wrap-anywhere">
+					{formatProseTimes(assessment.explanation)}
+				</p>
 			</div>
 		{/if}
 
@@ -138,7 +141,7 @@
 				{#if why.lastAssessedAt}
 					<div class="flex flex-col gap-1 sm:contents">
 						<dt class="text-muted-foreground">Last assessed</dt>
-						<dd><Timestamp value={why.lastAssessedAt} format="absolute" /></dd>
+						<dd><Timestamp value={why.lastAssessedAt} /></dd>
 					</div>
 				{/if}
 			{:else if why.kind === "raised"}

@@ -49,16 +49,10 @@ func (h *alertsHandler) GetAlertDefinition(ctx context.Context, req *oapi.GetAle
 func (h *alertsHandler) GetAlertMetrics(ctx context.Context, req *oapi.GetAlertMetricsRequest) (*oapi.GetAlertMetricsResponse, error) {
 	var resp oapi.GetAlertMetricsResponse
 
-	dateFrom, dateTo, windowErr := oapi.GetCalendarDateWindow(req.From, req.To)
-	if windowErr != nil {
-		return nil, oapi.Error(ctx, "invalid date window", windowErr)
-	}
-
 	params := rez.GetAlertMetricsParams{
-		AlertId:  req.Id,
-		RosterId: req.RosterId,
-		From:     dateFrom,
-		To:       dateTo,
+		AlertId: req.Id,
+		From:    req.From,
+		To:      req.To,
 	}
 	metrics, getErr := h.alerts.GetAlertMetrics(ctx, params)
 	if getErr != nil {

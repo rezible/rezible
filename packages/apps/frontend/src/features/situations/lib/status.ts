@@ -1,4 +1,9 @@
-import type { InvestigationAttributes, SituationAttributes, SituationSummaryAttributes } from "$lib/api";
+import type {
+	InvestigationAttributes,
+	SituationAttributes,
+	SituationIncident,
+	SituationSummaryAttributes,
+} from "$lib/api";
 import type { StatusPresentation } from "$components/common/status-badge/status";
 
 import RiArchiveLine from "remixicon-svelte/icons/archive-line";
@@ -138,45 +143,35 @@ export function activeHoldUntil(attributes: SituationAttributes, now: number): s
 	return attributes.holdUntil;
 }
 
-export type SituationTime = { key: string; label: string; at: string; reason?: string };
+export type SituationTime = { label: string; at: string; reason?: string };
 
 export const FIRST_OBSERVATION_LABEL = "First observation";
 export const RAISED_LABEL = "Raised";
 export const WATCHING_SINCE_LABEL = "Watching since";
 
 /**
- * The times a situation summary shows, in the brief's order: its first observation, then the one time that
- * describes its current state, with the reason for a mute or close.
+ * The one time a situation list row shows: the time that describes its current state, with the reason for a
+ * mute or close.
  */
-export function situationSummaryTimes(attributes: SituationSummaryAttributes): SituationTime[] {
-	const firstObservation: SituationTime = {
-		key: "first-observation",
-		label: FIRST_OBSERVATION_LABEL,
-		at: attributes.openedAt,
-	};
-
-	let state: SituationTime;
+export function situationRowTime(attributes: SituationSummaryAttributes): SituationTime {
 	if (attributes.closedAt) {
-		state = {
-			key: "closed",
+		return {
 			label: "Closed",
 			at: attributes.closedAt,
 			reason: closeReasonLabel(attributes.closeReason),
 		};
-	} else if (attributes.mutedAt) {
-		state = {
-			key: "muted",
+	}
+	if (attributes.mutedAt) {
+		return {
 			label: "Muted",
 			at: attributes.mutedAt,
 			reason: muteReasonLabel(attributes.muteReason),
 		};
-	} else if (attributes.raisedAt) {
-		state = { key: "raised", label: RAISED_LABEL, at: attributes.raisedAt };
-	} else {
-		state = { key: "watching", label: WATCHING_SINCE_LABEL, at: attributes.createdAt };
 	}
-
-	return [firstObservation, state];
+	if (attributes.raisedAt) {
+		return { label: RAISED_LABEL, at: attributes.raisedAt };
+	}
+	return { label: WATCHING_SINCE_LABEL, at: attributes.createdAt };
 }
 
 export function investigationRunStatus(attributes?: InvestigationAttributes): StatusPresentation {

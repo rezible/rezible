@@ -36,9 +36,10 @@ func (h *eventsHandler) GetEvent(ctx context.Context, req *oapi.GetEventRequest)
 func (h *eventsHandler) ListEvents(ctx context.Context, req *oapi.ListEventsRequest) (*oapi.ListEventsResponse, error) {
 	params := rez.ListEventsParams{
 		ListParams:     req.ListParams(),
-		Kind:           req.Kind,
+		Kinds:          req.Kind,
 		SituationID:    req.SituationId,
 		AnalysisID:     req.AnalysisId,
+		AlertID:        req.AlertId,
 		From:           req.From,
 		To:             req.To,
 		WithProjection: req.WithProjection,

@@ -29,6 +29,7 @@ import (
 	"github.com/rezible/rezible/ent/team"
 	"github.com/rezible/rezible/ent/teammembership"
 	"github.com/rezible/rezible/ent/user"
+	"github.com/rezible/rezible/ent/userpreferences"
 )
 
 // UserUpdate is the builder for updating User entities.
@@ -190,6 +191,25 @@ func (_u *UserUpdate) ClearDeactivatedAt() *UserUpdate {
 // SetKnowledgeEntity sets the "knowledge_entity" edge to the KnowledgeEntity entity.
 func (_u *UserUpdate) SetKnowledgeEntity(v *KnowledgeEntity) *UserUpdate {
 	return _u.SetKnowledgeEntityID(v.ID)
+}
+
+// SetPreferencesID sets the "preferences" edge to the UserPreferences entity by ID.
+func (_u *UserUpdate) SetPreferencesID(id uuid.UUID) *UserUpdate {
+	_u.mutation.SetPreferencesID(id)
+	return _u
+}
+
+// SetNillablePreferencesID sets the "preferences" edge to the UserPreferences entity by ID if the given value is not nil.
+func (_u *UserUpdate) SetNillablePreferencesID(id *uuid.UUID) *UserUpdate {
+	if id != nil {
+		_u = _u.SetPreferencesID(*id)
+	}
+	return _u
+}
+
+// SetPreferences sets the "preferences" edge to the UserPreferences entity.
+func (_u *UserUpdate) SetPreferences(v *UserPreferences) *UserUpdate {
+	return _u.SetPreferencesID(v.ID)
 }
 
 // AddTeamIDs adds the "teams" edge to the Team entity by IDs.
@@ -410,6 +430,12 @@ func (_u *UserUpdate) Mutation() *UserMutation {
 // ClearKnowledgeEntity clears the "knowledge_entity" edge to the KnowledgeEntity entity.
 func (_u *UserUpdate) ClearKnowledgeEntity() *UserUpdate {
 	_u.mutation.ClearKnowledgeEntity()
+	return _u
+}
+
+// ClearPreferences clears the "preferences" edge to the UserPreferences entity.
+func (_u *UserUpdate) ClearPreferences() *UserUpdate {
+	_u.mutation.ClearPreferences()
 	return _u
 }
 
@@ -824,6 +850,37 @@ func (_u *UserUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 			},
 		}
 		edge.Schema = _u.schemaConfig.User
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.PreferencesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   user.PreferencesTable,
+			Columns: []string{user.PreferencesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(userpreferences.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.UserPreferences
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.PreferencesIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   user.PreferencesTable,
+			Columns: []string{user.PreferencesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(userpreferences.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.UserPreferences
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
@@ -1693,6 +1750,25 @@ func (_u *UserUpdateOne) SetKnowledgeEntity(v *KnowledgeEntity) *UserUpdateOne {
 	return _u.SetKnowledgeEntityID(v.ID)
 }
 
+// SetPreferencesID sets the "preferences" edge to the UserPreferences entity by ID.
+func (_u *UserUpdateOne) SetPreferencesID(id uuid.UUID) *UserUpdateOne {
+	_u.mutation.SetPreferencesID(id)
+	return _u
+}
+
+// SetNillablePreferencesID sets the "preferences" edge to the UserPreferences entity by ID if the given value is not nil.
+func (_u *UserUpdateOne) SetNillablePreferencesID(id *uuid.UUID) *UserUpdateOne {
+	if id != nil {
+		_u = _u.SetPreferencesID(*id)
+	}
+	return _u
+}
+
+// SetPreferences sets the "preferences" edge to the UserPreferences entity.
+func (_u *UserUpdateOne) SetPreferences(v *UserPreferences) *UserUpdateOne {
+	return _u.SetPreferencesID(v.ID)
+}
+
 // AddTeamIDs adds the "teams" edge to the Team entity by IDs.
 func (_u *UserUpdateOne) AddTeamIDs(ids ...uuid.UUID) *UserUpdateOne {
 	_u.mutation.AddTeamIDs(ids...)
@@ -1911,6 +1987,12 @@ func (_u *UserUpdateOne) Mutation() *UserMutation {
 // ClearKnowledgeEntity clears the "knowledge_entity" edge to the KnowledgeEntity entity.
 func (_u *UserUpdateOne) ClearKnowledgeEntity() *UserUpdateOne {
 	_u.mutation.ClearKnowledgeEntity()
+	return _u
+}
+
+// ClearPreferences clears the "preferences" edge to the UserPreferences entity.
+func (_u *UserUpdateOne) ClearPreferences() *UserUpdateOne {
+	_u.mutation.ClearPreferences()
 	return _u
 }
 
@@ -2355,6 +2437,37 @@ func (_u *UserUpdateOne) sqlSave(ctx context.Context) (_node *User, err error) {
 			},
 		}
 		edge.Schema = _u.schemaConfig.User
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.PreferencesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   user.PreferencesTable,
+			Columns: []string{user.PreferencesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(userpreferences.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.UserPreferences
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.PreferencesIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   user.PreferencesTable,
+			Columns: []string{user.PreferencesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(userpreferences.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.UserPreferences
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}

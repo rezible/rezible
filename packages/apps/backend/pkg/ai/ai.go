@@ -11,6 +11,8 @@ import (
 	"github.com/rezible/rezible/ent/agentturn"
 )
 
+const timestampRule = "Write every instant as a full RFC 3339 UTC timestamp, such as 2026-12-15T07:30:00Z, never as a bare clock time, a time with a zone abbreviation or a relative day. Rezible shows each timestamp in the reader's timezone."
+
 func makeMessageEventScopes(sessId, turnId uuid.UUID) rez.MessageEventScopes {
 	return rez.MessageEventScopes{
 		"agent_session:" + sessId.String(),

@@ -23,6 +23,7 @@ var capabilities = []string{
 	"demo_data",
 	"event_sync",
 	integrations.CapabilityCodeChanges,
+	integrations.CapabilityDeployments,
 	integrations.CapabilityEnvironments,
 	integrations.CapabilityWatchMetrics,
 }

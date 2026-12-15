@@ -8,6 +8,7 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/organization"
+	"github.com/rezible/rezible/ent/userpreferences"
 	oapi "github.com/rezible/rezible/pkg/openapi/v1"
 )
 
@@ -61,7 +62,12 @@ func (h *userSessionsHandler) GetUserSessionPreferences(ctx context.Context, req
 		return nil, userErr
 	}
 
-	resp.Body.Data = oapi.UserSessionPreferencesFromEnt(u)
+	prefs, prefsErr := h.users.GetPreferences(ctx, u.ID)
+	if prefsErr != nil {
+		return nil, oapi.Error(ctx, "failed to get preferences", prefsErr)
+	}
+
+	resp.Body.Data = oapi.UserSessionPreferencesFromEnt(u, prefs)
 	return &resp, nil
 }
 
@@ -75,19 +81,48 @@ func (h *userSessionsHandler) UpdateUserSessionPreferences(ctx context.Context, 
 
 	attrs := req.Body.Attributes
 
-	u, updateErr := h.users.Set(ctx, curr.ID, func(m *ent.UserMutation) {
-		if attrs.Name != nil {
-			m.SetName(strings.TrimSpace(*attrs.Name))
+	u := curr
+	if attrs.Name != nil || attrs.Timezone != nil {
+		updated, updateErr := h.users.Set(ctx, curr.ID, func(m *ent.UserMutation) {
+			if attrs.Name != nil {
+				m.SetName(strings.TrimSpace(*attrs.Name))
+			}
+			if attrs.Timezone != nil {
+				if timezone := strings.TrimSpace(*attrs.Timezone); timezone != "" {
+					m.SetTimezone(timezone)
+				} else {
+					m.ClearTimezone()
+				}
+			}
+		})
+		if updateErr != nil {
+			return nil, oapi.Error(ctx, "failed to update profile", updateErr)
 		}
-		if attrs.Timezone != nil {
-			m.SetTimezone(strings.TrimSpace(*attrs.Timezone))
-		}
-	})
-	if updateErr != nil {
-		return nil, oapi.Error(ctx, "failed to update preferences", updateErr)
+		u = updated
 	}
 
-	resp.Body.Data = oapi.UserSessionPreferencesFromEnt(u)
+	var prefs *ent.UserPreferences
+	var prefsErr error
+	if attrs.TimezoneDisplay != nil || attrs.Theme != nil || attrs.TimeFormat != nil {
+		prefs, prefsErr = h.users.SetPreferences(ctx, curr.ID, func(m *ent.UserPreferencesMutation) {
+			if attrs.TimezoneDisplay != nil {
+				m.SetTimezoneDisplay(userpreferences.TimezoneDisplay(*attrs.TimezoneDisplay))
+			}
+			if attrs.Theme != nil {
+				m.SetTheme(userpreferences.Theme(*attrs.Theme))
+			}
+			if attrs.TimeFormat != nil {
+				m.SetTimeFormat(userpreferences.TimeFormat(*attrs.TimeFormat))
+			}
+		})
+	} else {
+		prefs, prefsErr = h.users.GetPreferences(ctx, curr.ID)
+	}
+	if prefsErr != nil {
+		return nil, oapi.Error(ctx, "failed to update preferences", prefsErr)
+	}
+
+	resp.Body.Data = oapi.UserSessionPreferencesFromEnt(u, prefs)
 	return &resp, nil
 }
 

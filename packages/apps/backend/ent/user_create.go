@@ -29,6 +29,7 @@ import (
 	"github.com/rezible/rezible/ent/teammembership"
 	"github.com/rezible/rezible/ent/tenant"
 	"github.com/rezible/rezible/ent/user"
+	"github.com/rezible/rezible/ent/userpreferences"
 )
 
 // UserCreate is the builder for creating a User entity.
@@ -171,6 +172,25 @@ func (_c *UserCreate) SetTenant(v *Tenant) *UserCreate {
 // SetKnowledgeEntity sets the "knowledge_entity" edge to the KnowledgeEntity entity.
 func (_c *UserCreate) SetKnowledgeEntity(v *KnowledgeEntity) *UserCreate {
 	return _c.SetKnowledgeEntityID(v.ID)
+}
+
+// SetPreferencesID sets the "preferences" edge to the UserPreferences entity by ID.
+func (_c *UserCreate) SetPreferencesID(id uuid.UUID) *UserCreate {
+	_c.mutation.SetPreferencesID(id)
+	return _c
+}
+
+// SetNillablePreferencesID sets the "preferences" edge to the UserPreferences entity by ID if the given value is not nil.
+func (_c *UserCreate) SetNillablePreferencesID(id *uuid.UUID) *UserCreate {
+	if id != nil {
+		_c = _c.SetPreferencesID(*id)
+	}
+	return _c
+}
+
+// SetPreferences sets the "preferences" edge to the UserPreferences entity.
+func (_c *UserCreate) SetPreferences(v *UserPreferences) *UserCreate {
+	return _c.SetPreferencesID(v.ID)
 }
 
 // AddTeamIDs adds the "teams" edge to the Team entity by IDs.
@@ -559,6 +579,23 @@ func (_c *UserCreate) createSpec() (*User, *sqlgraph.CreateSpec) {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
 		_node.KnowledgeEntityID = &nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.PreferencesIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   user.PreferencesTable,
+			Columns: []string{user.PreferencesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(userpreferences.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.UserPreferences
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	if nodes := _c.mutation.TeamsIDs(); len(nodes) > 0 {

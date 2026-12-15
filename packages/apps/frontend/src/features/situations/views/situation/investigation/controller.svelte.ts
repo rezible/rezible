@@ -23,7 +23,6 @@ import {
 import { createPaginatedQuery } from "$lib/api/queryPaginator.svelte";
 import { Context, watch } from "runed";
 import { SITUATION_POLL_INTERVAL_MS, isDefinitiveUnavailableError } from "$features/situations/lib/model";
-import { formatTime } from "$lib/time";
 import {
 	buildCitationIndex,
 	buildFindingViews,
@@ -40,7 +39,6 @@ import { CANDIDATE_NOT_INVESTIGATED_MESSAGE } from "$features/situations/lib/sta
 import { useSituationController } from "../controller.svelte";
 import { SourceInspection } from "$features/situations/lib/sourceInspection.svelte";
 
-export const QUESTION_PAGE_SIZE = 25;
 export const OUTPUT_PAGE_SIZE = 50;
 
 const idPath = (id?: string) => ({ id: id ?? "" });
@@ -93,7 +91,7 @@ export class SituationInvestigationController {
 		queryOptions: (pagination) => ({
 			...listInvestigationUserInputsOptions({
 				path: idPath(this.investigationId),
-				query: { ...pagination, pageSize: QUESTION_PAGE_SIZE },
+				query: pagination,
 			}),
 			enabled: !!this.investigationId,
 			refetchInterval: (query) => {
@@ -158,9 +156,6 @@ export class SituationInvestigationController {
 	citedEvidenceCount = $derived(this.citationIndex.size);
 	conclusion = $derived(this.getConclusion());
 	expandedOutputIds = new SvelteSet<string>();
-	questionTotal = $derived(this.questionQuery.data?.pagination.total ?? 0);
-	lastQuestionPage = $derived(Math.max(1, Math.ceil(this.questionTotal / QUESTION_PAGE_SIZE)));
-	questionFetching = $derived(this.questionQuery.isFetching);
 	questionInputsUnavailable = $derived(
 		isDefinitiveUnavailableError(this.questionQuery.error) || this.investigationUnavailable
 	);
@@ -357,7 +352,8 @@ export class SituationInvestigationController {
 		const refreshed = await this.refreshVisibleInvestigationData();
 		const pagination = refreshed.data?.pagination;
 		if (!refreshed.isError && pagination) {
-			const lastPage = Math.max(1, Math.ceil(pagination.total / QUESTION_PAGE_SIZE));
+			const pageSize = this.questionPage.paginator.pageSize;
+			const lastPage = Math.max(1, Math.ceil(pagination.total / pageSize));
 			this.questionPage.paginator.setPage(lastPage);
 		}
 	};
@@ -506,8 +502,8 @@ export class SituationInvestigationController {
 			const turn = input.attributes.agentTurn;
 			rows.push({
 				input,
-				submittedAt: formatTime(input.attributes.createdAt),
-				answerPublishedAt: formatTime(answer?.attributes.createdAt),
+				submittedAt: input.attributes.createdAt,
+				answerPublishedAt: answer?.attributes.createdAt,
 				statusLabel: userInputStatusLabel(turn),
 				noAnswerPublished: turn?.status === "completed" && !input.attributes.answerVersionId,
 				hasSelectedAnswer: !!versionId,

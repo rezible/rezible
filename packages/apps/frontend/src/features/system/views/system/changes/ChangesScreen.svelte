@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from "$app/state";
 	import * as Tabs from "$components/ui/tabs";
+	import PageCanvas from "$components/layout/page-canvas/PageCanvas.svelte";
 	import ProposalsList from "./ProposalsList.svelte";
 	import RuntimeChangesList from "./RuntimeChangesList.svelte";
 	import ChangeDetailSheet from "./ChangeDetailSheet.svelte";
@@ -15,18 +16,20 @@
 	const select = (next: ChangeSelection) => (selection = next);
 </script>
 
-<section class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-4" aria-label="Changes">
-	<Tabs.Root bind:value={tab}>
-		<Tabs.List variant="line">
-			<Tabs.Trigger value="proposals">Proposals</Tabs.Trigger>
-			<Tabs.Trigger value="runtime">Runtime changes</Tabs.Trigger>
-		</Tabs.List>
-		<Tabs.Content value="proposals">
-			<ProposalsList onSelect={select} />
-		</Tabs.Content>
-		<Tabs.Content value="runtime">
-			<RuntimeChangesList onSelect={select} />
-		</Tabs.Content>
-	</Tabs.Root>
-	<ChangeDetailSheet {selection} onSelect={select} onClose={() => (selection = undefined)} />
-</section>
+<PageCanvas>
+	<section class="flex min-w-0 flex-col gap-3" aria-label="Changes">
+		<Tabs.Root bind:value={tab}>
+			<Tabs.List variant="line">
+				<Tabs.Trigger value="proposals">Proposals</Tabs.Trigger>
+				<Tabs.Trigger value="runtime">Runtime changes</Tabs.Trigger>
+			</Tabs.List>
+			<Tabs.Content value="proposals">
+				<ProposalsList onSelect={select} />
+			</Tabs.Content>
+			<Tabs.Content value="runtime">
+				<RuntimeChangesList onSelect={select} />
+			</Tabs.Content>
+		</Tabs.Root>
+		<ChangeDetailSheet {selection} onSelect={select} onClose={() => (selection = undefined)} />
+	</section>
+</PageCanvas>

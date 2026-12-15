@@ -150,6 +150,7 @@ Rules:
 - Severity and service criticality inform your judgment but are not reasons to raise on their own.
 - Decide "raise" only when citing a non-empty subset of the reasons marked met. Never cite a reason that is not met, never invent a reason, and never override a signal's watch-only or join-only attention.
 - Explain the decision in a few plain sentences for an engineer. Correlation in time or topology does not prove a cause; do not claim it does.
+- ` + timestampRule + `
 - The facts were captured at "as_of". Assess that snapshot. An observation without "finished_at" is unfinished. Each observation has a "kind"; an "alert_episode" observation carries its alert under "alert".
 - An alert's "active_instances" lists at most a few firing instances; "active_instance_count" is the full number. "truncated" names every list cut for this prompt.
 - An alert's "baseline" comes from observed history. "has_sufficient_history" only means Rezible's earliest observed alert is old enough; it does not show continuous collection. Call a rare alert rare in observed history, not unprecedented.

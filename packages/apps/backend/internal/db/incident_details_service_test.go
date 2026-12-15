@@ -371,26 +371,8 @@ func (s *IncidentDetailsServiceSuite) TestListIncidentsUsesFilteredTotalsAndStab
 	client := tdb.Client(ctx)
 	openedAt := time.Now().UTC()
 
-	incidents := make([]*ent.Incident, 2)
-	for i := range incidents {
-		incidents[i] = f.createIncident(ctx, "Matching incident", openedAt)
-	}
-	highest := client.IncidentSeverity.Create().
-		SetName("SEV-0").
-		SetRank(0).
-		SaveX(ctx)
-	lower := client.IncidentSeverity.Create().
-		SetName("SEV-2").
-		SetRank(2).
-		SaveX(ctx)
-	incidents[0] = client.Incident.UpdateOneID(incidents[0].ID).
-		SetSeverityID(highest.ID).
-		SetUpdatedAt(openedAt.Add(2 * time.Hour)).
-		SaveX(ctx)
-	incidents[1] = client.Incident.UpdateOneID(incidents[1].ID).
-		SetSeverityID(lower.ID).
-		SetUpdatedAt(openedAt.Add(3 * time.Hour)).
-		SaveX(ctx)
+	earlier := f.createIncident(ctx, "Matching incident", openedAt.Add(-time.Hour))
+	later := f.createIncident(ctx, "Matching incident", openedAt)
 	unrelated := f.createIncident(ctx, "Unrelated incident", openedAt)
 
 	params := rez.ListIncidentsParams{Search: "matching", PageSize: 1}
@@ -400,14 +382,14 @@ func (s *IncidentDetailsServiceSuite) TestListIncidentsUsesFilteredTotalsAndStab
 	s.Equal(1, firstPage.Page)
 	s.Equal(1, firstPage.PageSize)
 	s.Require().Len(firstPage.Data, 1)
-	s.Equal(incidents[0].ID, firstPage.Data[0].ID)
+	s.Equal(later.ID, firstPage.Data[0].ID, "the most recently opened incident comes first")
 
 	params.Page = 2
 	secondPage, secondErr := f.service.ListIncidents(ctx, params)
 	s.Require().NoError(secondErr)
 	s.Equal(2, secondPage.Total)
 	s.Require().Len(secondPage.Data, 1)
-	s.NotEqual(firstPage.Data[0].ID, secondPage.Data[0].ID)
+	s.Equal(earlier.ID, secondPage.Data[0].ID)
 
 	repeatedFirstPage, repeatedErr := f.service.ListIncidents(ctx, rez.ListIncidentsParams{
 		Search: "matching", PageSize: 1,
@@ -415,25 +397,16 @@ func (s *IncidentDetailsServiceSuite) TestListIncidentsUsesFilteredTotalsAndStab
 	s.Require().NoError(repeatedErr)
 	s.Equal(firstPage.Data[0].ID, repeatedFirstPage.Data[0].ID)
 
-	// Within the same severity, latest update wins before the page is sliced.
-	updateSecond := client.Incident.UpdateOneID(incidents[1].ID).
-		SetSeverityID(highest.ID).
-		SetUpdatedAt(openedAt.Add(3 * time.Hour))
-	s.Require().NoError(updateSecond.Exec(ctx))
-	latest, latestErr := f.service.ListIncidents(ctx, rez.ListIncidentsParams{Search: "matching", PageSize: 1})
-	s.Require().NoError(latestErr)
-	s.Require().Len(latest.Data, 1)
-	s.Equal(incidents[1].ID, latest.Data[0].ID)
-
-	updateFirst := client.Incident.UpdateOneID(incidents[0].ID).
-		SetUpdatedAt(openedAt.Add(3 * time.Hour))
-	s.Require().NoError(updateFirst.Exec(ctx))
+	// Incidents opened at the same time are ordered by ID, before the page is sliced.
+	openTogether := client.Incident.UpdateOneID(earlier.ID).
+		SetOpenedAt(later.OpenedAt)
+	s.Require().NoError(openTogether.Exec(ctx))
 	tied, tiedErr := f.service.ListIncidents(ctx, rez.ListIncidentsParams{Search: "matching", PageSize: 1})
 	s.Require().NoError(tiedErr)
 	s.Require().Len(tied.Data, 1)
-	expected := incidents[0].ID
-	if incidents[1].ID.String() < expected.String() {
-		expected = incidents[1].ID
+	expected := earlier.ID
+	if later.ID.String() < expected.String() {
+		expected = later.ID
 	}
 	s.Equal(expected, tied.Data[0].ID)
 

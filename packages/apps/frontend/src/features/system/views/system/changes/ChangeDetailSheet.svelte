@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { createQuery } from "@tanstack/svelte-query";
 	import { getChangeProposalOptions, getRuntimeChangeOptions } from "$lib/api";
+	import { formatTime } from "$lib/time";
 	import * as Sheet from "$components/ui/sheet";
 	import { Badge } from "$components/ui/badge";
 	import { Button } from "$components/ui/button";
 	import LoadingQueryWrapper from "$components/layout/loading-query-wrapper/LoadingQueryWrapper.svelte";
 	import {
-		formatChangeTime,
 		linkageCoverageLabel,
 		matchMethodLabel,
 		proposalStateLabel,
@@ -59,7 +59,7 @@
 								<span class="font-mono">
 									{shortSha(revision.baseSha)}…{shortSha(revision.headSha)}
 								</span>
-								<span>{formatChangeTime(revision.recordedAt)}</span>
+								<span>{formatTime(revision.recordedAt)}</span>
 								<span>
 									{revision.changedFiles} file{revision.changedFiles === 1
 										? ""
@@ -89,7 +89,7 @@
 									{/if}
 								</button>
 								<span class="text-muted-foreground">
-									{formatChangeTime(link.runtimeChange.occurredAt)} · {matchMethodLabel(
+									{formatTime(link.runtimeChange.occurredAt)} · {matchMethodLabel(
 										link.matchMethod
 									)}
 								</span>
@@ -122,7 +122,7 @@
 					</Sheet.Title>
 					<Sheet.Description>
 						<span class="capitalize">{attrs.kind}</span>
-						to {runtimeChangePlace(attrs)} · {formatChangeTime(attrs.occurredAt)}
+						to {runtimeChangePlace(attrs)} · {formatTime(attrs.occurredAt)}
 					</Sheet.Description>
 				</Sheet.Header>
 				<div class="flex flex-col gap-4 px-4 pb-4 text-sm">

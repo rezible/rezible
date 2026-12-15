@@ -18,6 +18,8 @@ type Options = {
 	graph: () => GraphSubset;
 	selection: () => MapSelection | undefined;
 	highlights: () => MapHighlights | undefined;
+	detailMode: () => DetailMode;
+	relationshipMode: () => RelationshipMode;
 	onSelectionChange: (selection: MapSelection | undefined, trigger?: HTMLElement) => void;
 	onExploreDeployment: () => ((targetId: string) => void) | undefined;
 };
@@ -36,8 +38,6 @@ export class SystemMapController {
 	nodes = $state.raw<FlowNode[]>([]);
 	edges = $state.raw<FlowEdge[]>([]);
 
-	detailMode = $state<DetailMode>("auto");
-	relationshipMode = $state<RelationshipMode>("focused");
 	band = $state<DetailBand>("landscape");
 	/** The viewport zoom, for drawing labels at a constant size on screen. */
 	zoom = $state(1);
@@ -63,6 +63,21 @@ export class SystemMapController {
 		watch(
 			() => [this.options.selection(), this.options.highlights()] as const,
 			() => this.syncMapState()
+		);
+
+		watch(
+			() => this.options.relationshipMode(),
+			() => {
+				this.hoveredEdgeId = undefined;
+				this.syncMapState();
+			},
+			{ lazy: true }
+		);
+
+		watch(
+			() => this.options.detailMode(),
+			() => this.syncDetailBand(),
+			{ lazy: true }
 		);
 
 		onMount(() => {
@@ -96,7 +111,7 @@ export class SystemMapController {
 		const updated = applyMapState(this.projection, {
 			graph: this.options.graph(),
 			band: this.band,
-			relationshipMode: this.relationshipMode,
+			relationshipMode: this.options.relationshipMode(),
 			selection: this.options.selection(),
 			highlights: this.options.highlights(),
 			hoveredEdgeId: this.hoveredEdgeId,
@@ -104,17 +119,6 @@ export class SystemMapController {
 		this.nodes = updated.nodes;
 		this.edges = updated.edges;
 	}
-
-	setRelationshipMode = (mode: RelationshipMode) => {
-		this.relationshipMode = mode;
-		this.hoveredEdgeId = undefined;
-		this.syncMapState();
-	};
-
-	setDetailMode = (mode: DetailMode) => {
-		this.detailMode = mode;
-		this.syncDetailBand();
-	};
 
 	viewportZoom = (zoom: number) => {
 		this.zoom = zoom;
@@ -130,7 +134,7 @@ export class SystemMapController {
 	};
 
 	private syncDetailBand() {
-		const band = resolveDetailBand(this.detailMode, this.autoBand);
+		const band = resolveDetailBand(this.options.detailMode(), this.autoBand);
 		if (band === this.band) return;
 		this.band = band;
 		this.hoveredEdgeId = undefined;
@@ -190,7 +194,7 @@ export class SystemMapController {
 		const revealsCard = this.nodes.some(
 			(node) => ids.includes(node.id) && node.type === "system-map-card"
 		);
-		if (revealsCard && this.detailMode === "auto") {
+		if (revealsCard && this.options.detailMode() === "auto") {
 			this.viewportApi?.fit(ids, { minZoom: runtimeThreshold(this.fitZoom) * 1.05 });
 			return;
 		}

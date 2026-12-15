@@ -16,7 +16,8 @@ import {
 } from "$features/system/lib/system-map/geometry";
 import type { GraphEntity, GraphSubset } from "$features/system/lib/system-map/graph";
 import { entityLabel, relationshipPredicateLabel } from "$features/system/lib/system-map/labels";
-import { layoutStructure } from "$features/system/lib/system-map/layout";
+import { CARD_LABEL_FONT, measureLabel } from "$features/system/lib/system-map/label-measure";
+import { CARD_LABEL_PADDING, layoutStructure } from "$features/system/lib/system-map/layout";
 import {
 	breadcrumb,
 	placementChips,
@@ -73,6 +74,8 @@ export type CardPlacement = {
 export type CardNodeData = NodeState & {
 	card: StructureCard;
 	label: string;
+	/** The label in at most two lines at the card's width; the last truncates. */
+	labelLines: readonly string[];
 	/** Every target by display name, then id; the first few as chips and the rest behind "+N". */
 	placement: {
 		targets: readonly CardPlacement[];
@@ -129,7 +132,7 @@ function regionNode(region: StructureRegion, box: Box): RegionFlowNode {
 	}
 
 	const label = entityLabel(region.entity);
-	const path = regionPath({ x: 0, y: 0, width: box.width, height: box.height }, region.id);
+	const path = regionPath({ x: 0, y: 0, width: box.width, height: box.height });
 	return {
 		id: region.id,
 		type: "system-map-region",
@@ -149,6 +152,7 @@ function cardNode(
 	targets: readonly CardPlacement[]
 ): CardFlowNode {
 	const label = entityLabel(card.entity);
+	const labelLines = measureLabel(label, CARD_LABEL_FONT, box.width - 2 * CARD_LABEL_PADDING).lines;
 
 	let alsoClaimedLabel: string | undefined;
 	if (card.otherParentIds.length > 0) {
@@ -171,6 +175,7 @@ function cardNode(
 			band: "landscape",
 			card,
 			label,
+			labelLines,
 			placement: { targets, ...placementChips(targets) },
 			partOfLabel: card.partOf ? `Part of ${entityLabel(card.partOf)}` : undefined,
 			alsoClaimedLabel,

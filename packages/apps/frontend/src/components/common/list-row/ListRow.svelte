@@ -2,6 +2,7 @@
 	import type { Snippet } from "svelte";
 	import type { StatusPresentation } from "$components/common/status-badge/status";
 	import StatusBadge from "$components/common/status-badge/StatusBadge.svelte";
+	import ListRowFact from "$components/common/list-row-fact/ListRowFact.svelte";
 
 	type Props = {
 		title: string;
@@ -14,7 +15,7 @@
 		status?: StatusPresentation;
 		/** Human reference such as INC-3; follows the status. */
 		reference?: string;
-		/** Further facts after the reference: times, counts, owners. */
+		/** Further facts after the reference: times, counts, owners. Wrap each fact in `ListRowFact`. */
 		facts?: Snippet;
 		/** Right column: at most one pill or action, then a time. */
 		aside?: Snippet;
@@ -47,22 +48,18 @@
 		{/if}
 
 		{#if status || reference || facts}
-			<div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+			<div
+				class="row-facts flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground"
+			>
 				{#if status}
 					<StatusBadge {status} variant="inline" />
 				{/if}
 				{#if reference}
-					{#if status}
-						<span aria-hidden="true">·</span>
-					{/if}
-					<span class="tabular-nums">{reference}</span>
+					<ListRowFact>
+						<span class="tabular-nums">{reference}</span>
+					</ListRowFact>
 				{/if}
-				{#if facts}
-					{#if status || reference}
-						<span aria-hidden="true">·</span>
-					{/if}
-					{@render facts()}
-				{/if}
+				{@render facts?.()}
 			</div>
 		{/if}
 	</div>
@@ -75,3 +72,11 @@
 		</div>
 	{/if}
 </li>
+
+<style>
+	/* A fact after another item leads with a separator drawn inside it, so the two wrap together. */
+	.row-facts > :global(* + [data-slot="list-row-fact"])::before {
+		content: "·";
+		content: "·" / "";
+	}
+</style>

@@ -5,6 +5,8 @@ import (
 	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
 	"entgo.io/ent/schema/index"
+
+	"github.com/google/uuid"
 )
 
 type User struct {
@@ -39,6 +41,8 @@ func (User) Fields() []ent.Field {
 
 func (User) Edges() []ent.Edge {
 	return []ent.Edge{
+		edge.To("preferences", UserPreferences.Type).
+			Unique(),
 		edge.To("teams", Team.Type).
 			Through("team_memberships", TeamMembership.Type),
 		edge.To("watched_oncall_rosters", OncallRoster.Type),
@@ -60,5 +64,43 @@ func (User) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("tenant_id", "auth_provider_id").Unique(),
 		index.Fields("tenant_id", "email").Unique(),
+	}
+}
+
+type UserPreferences struct {
+	ent.Schema
+}
+
+func (UserPreferences) Mixin() []ent.Mixin {
+	return []ent.Mixin{
+		IDMixin{},
+		BaseMixin{},
+		TenantMixin{},
+	}
+}
+
+func (UserPreferences) Fields() []ent.Field {
+	return []ent.Field{
+		field.UUID("user_id", uuid.UUID{}),
+		field.Enum("timezone_display").
+			Values("user", "organization").
+			Default("user").
+			Comment("Whose timezone times are shown in: the user's own or the organization's"),
+		field.Enum("theme").
+			Values("system", "light", "dark").
+			Default("system"),
+		field.Enum("time_format").
+			NamedValues("Hour12", "12h", "Hour24", "24h").
+			Default("24h"),
+	}
+}
+
+func (UserPreferences) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.From("user", User.Type).
+			Ref("preferences").
+			Field("user_id").
+			Unique().
+			Required(),
 	}
 }

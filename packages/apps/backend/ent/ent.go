@@ -129,6 +129,7 @@ import (
 	"github.com/rezible/rezible/ent/unresolvedenvironmentalias"
 	"github.com/rezible/rezible/ent/user"
 	"github.com/rezible/rezible/ent/userauthsession"
+	"github.com/rezible/rezible/ent/userpreferences"
 	"github.com/rezible/rezible/ent/videoconference"
 	"github.com/rezible/rezible/ent/watch"
 	"github.com/rezible/rezible/ent/watchcheckresult"
@@ -310,6 +311,7 @@ func checkColumn(t, c string) error {
 			unresolvedenvironmentalias.Table:      unresolvedenvironmentalias.ValidColumn,
 			user.Table:                            user.ValidColumn,
 			userauthsession.Table:                 userauthsession.ValidColumn,
+			userpreferences.Table:                 userpreferences.ValidColumn,
 			videoconference.Table:                 videoconference.ValidColumn,
 			watch.Table:                           watch.ValidColumn,
 			watchcheckresult.Table:                watchcheckresult.ValidColumn,

@@ -3,6 +3,7 @@
 	import * as Sheet from "$components/ui/sheet";
 	import { Button } from "$components/ui/button";
 	import { Spinner } from "$components/ui/spinner";
+	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
 	import AlertEpisodeDetail from "$features/signals/components/alert-episode-detail/AlertEpisodeDetail.svelte";
 	import { initSituationSourceSheetController } from "./controller.svelte";
 	import type { SourceTarget } from "$features/situations/lib/model";
@@ -47,7 +48,7 @@
 				</div>
 				<div>
 					<dt class="text-muted-foreground">{directRecord.timeLabel}</dt>
-					<dd><time datetime={directRecord.time.iso}>{directRecord.time.absolute}</time></dd>
+					<dd><Timestamp value={directRecord.at} /></dd>
 				</div>
 				<div>
 					<dt class="text-muted-foreground">Source content</dt>
@@ -127,11 +128,7 @@
 					</div>
 					<div>
 						<dt class="text-muted-foreground">Effective time</dt>
-						<dd>
-							<time datetime={controller.evidenceTime.iso}>
-								{controller.evidenceTime.absolute}
-							</time>
-						</dd>
+						<dd><Timestamp value={evidenceAttributes.effectiveAt} /></dd>
 					</div>
 					{#if evidenceAttributes.subjectState.displayName}
 						<div>

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { InstallableIntegration, IntegrationInstallation } from "$lib/api";
+import { formatTime } from "$lib/time";
 
 import {
 	capabilityPills,
@@ -41,8 +42,8 @@ const slack = (installations: IntegrationInstallation[]): CatalogueProviderInput
 });
 
 describe("connectionStatus", () => {
-	test("is empty without connections", () => {
-		expect(connectionStatus(slack([]))).toBeUndefined();
+	test("says not connected without connections", () => {
+		expect(connectionStatus(slack([]))).toBe("Not connected");
 	});
 
 	test("hides connection names that repeat the app name", () => {
@@ -104,10 +105,14 @@ describe("lastDataLabel", () => {
 	});
 
 	test("shows the more recent of the last event and the last sync", () => {
-		expect(lastDataLabel(github([active(minutesAgo(5), minutesAgo(30))]))).toBe(
-			"Last data 5 minutes ago"
+		const fiveMinutesAgo = minutesAgo(5);
+		const thirtyMinutesAgo = minutesAgo(30);
+		expect(lastDataLabel(github([active(fiveMinutesAgo, thirtyMinutesAgo)]))).toBe(
+			`Last data ${formatTime(fiveMinutesAgo)}`
 		);
-		expect(lastDataLabel(github([active(minutesAgo(90), minutesAgo(30))]))).toBe("Synced 30 minutes ago");
+		expect(lastDataLabel(github([active(minutesAgo(90), thirtyMinutesAgo)]))).toBe(
+			`Synced ${formatTime(thirtyMinutesAgo)}`
+		);
 	});
 
 	test("says no data has arrived for an installation that sends events", () => {

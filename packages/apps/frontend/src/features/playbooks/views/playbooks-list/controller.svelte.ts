@@ -16,7 +16,6 @@ export class PlaybooksListController {
 	});
 
 	query = $derived(this.paginatedPlaybooksQuery.query);
-	total = $derived(this.query.data?.pagination.total);
 
 	setSearch = (value: string) => {
 		this.search = value;

@@ -9,6 +9,7 @@
 	import { useIntegrationsController } from "$features/settings/lib/integrationsController.svelte";
 
 	import IntegrationProviderCard from "./integration-provider-card/IntegrationProviderCard.svelte";
+	import PageCanvas from "$components/layout/page-canvas/PageCanvas.svelte";
 
 	const controller = useIntegrationsController();
 
@@ -23,31 +24,34 @@
 	const hasProviders = $derived(controller.providers.length > 0);
 </script>
 
-<div class="@container flex w-full max-w-6xl flex-col gap-4">
-	{#if controller.loading}
-		<div class="grid grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] gap-4">
-			{#each { length: 3 }, index (index)}
-				<Skeleton class="h-44 w-full" />
-			{/each}
-		</div>
-	{:else if controller.error}
-		<InlineAlert error={controller.error} dismissable={false} />
-	{:else if !hasProviders}
-		<Empty.Root class="border">
-			<Empty.Header>
-				<Empty.Title>No integrations available</Empty.Title>
-				<Empty.Description>This deployment does not have any integrations enabled.</Empty.Description>
-			</Empty.Header>
-		</Empty.Root>
-	{:else}
-		<p class="text-sm text-muted-foreground">Connect them in this order.</p>
-		<!-- Fill the width with as many columns as fit; when only one fits, center it at a readable width. -->
-		<div
-			class="grid w-full grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] gap-4 @max-[45rem]:mx-auto @max-[45rem]:max-w-md @max-[45rem]:grid-cols-1"
-		>
-			{#each controller.providers as provider (provider.name)}
-				<IntegrationProviderCard {provider} />
-			{/each}
-		</div>
-	{/if}
-</div>
+<PageCanvas>
+	<div class="@container flex w-full flex-col gap-4">
+		{#if controller.loading}
+			<div class="grid grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] gap-4">
+				{#each { length: 3 }, index (index)}
+					<Skeleton class="h-44 w-full" />
+				{/each}
+			</div>
+		{:else if controller.error}
+			<InlineAlert error={controller.error} dismissable={false} />
+		{:else if !hasProviders}
+			<Empty.Root class="border">
+				<Empty.Header>
+					<Empty.Title>No integrations available</Empty.Title>
+					<Empty.Description>
+						This deployment does not have any integrations enabled.
+					</Empty.Description>
+				</Empty.Header>
+			</Empty.Root>
+		{:else}
+			<!-- Fill the width with as many columns as fit; when only one fits, center it at a readable width. -->
+			<div
+				class="grid w-full grid-cols-[repeat(auto-fill,minmax(22rem,1fr))] gap-4 @max-[45rem]:mx-auto @max-[45rem]:max-w-md @max-[45rem]:grid-cols-1"
+			>
+				{#each controller.providers as provider (provider.name)}
+					<IntegrationProviderCard {provider} />
+				{/each}
+			</div>
+		{/if}
+	</div>
+</PageCanvas>

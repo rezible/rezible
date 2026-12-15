@@ -121,6 +121,7 @@ import (
 	"github.com/rezible/rezible/ent/unresolvedenvironmentalias"
 	"github.com/rezible/rezible/ent/user"
 	"github.com/rezible/rezible/ent/userauthsession"
+	"github.com/rezible/rezible/ent/userpreferences"
 	"github.com/rezible/rezible/ent/videoconference"
 	"github.com/rezible/rezible/ent/watch"
 	"github.com/rezible/rezible/ent/watchcheckresult"
@@ -134,7 +135,7 @@ import (
 
 // schemaGraph holds a representation of ent/schema at runtime.
 var schemaGraph = func() *sqlgraph.Schema {
-	graph := &sqlgraph.Schema{Nodes: make([]*sqlgraph.Node, 121)}
+	graph := &sqlgraph.Schema{Nodes: make([]*sqlgraph.Node, 122)}
 	graph.Nodes[0] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   agentaccesstoken.Table,
@@ -2623,6 +2624,24 @@ var schemaGraph = func() *sqlgraph.Schema {
 	}
 	graph.Nodes[117] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
+			Table:   userpreferences.Table,
+			Columns: userpreferences.Columns,
+			ID: &sqlgraph.FieldSpec{
+				Type:   field.TypeUUID,
+				Column: userpreferences.FieldID,
+			},
+		},
+		Type: "UserPreferences",
+		Fields: map[string]*sqlgraph.FieldSpec{
+			userpreferences.FieldTenantID:        {Type: field.TypeInt, Column: userpreferences.FieldTenantID},
+			userpreferences.FieldUserID:          {Type: field.TypeUUID, Column: userpreferences.FieldUserID},
+			userpreferences.FieldTimezoneDisplay: {Type: field.TypeEnum, Column: userpreferences.FieldTimezoneDisplay},
+			userpreferences.FieldTheme:           {Type: field.TypeEnum, Column: userpreferences.FieldTheme},
+			userpreferences.FieldTimeFormat:      {Type: field.TypeEnum, Column: userpreferences.FieldTimeFormat},
+		},
+	}
+	graph.Nodes[118] = &sqlgraph.Node{
+		NodeSpec: sqlgraph.NodeSpec{
 			Table:   videoconference.Table,
 			Columns: videoconference.Columns,
 			ID: &sqlgraph.FieldSpec{
@@ -2648,7 +2667,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			videoconference.FieldCreatedByIntegration: {Type: field.TypeString, Column: videoconference.FieldCreatedByIntegration},
 		},
 	}
-	graph.Nodes[118] = &sqlgraph.Node{
+	graph.Nodes[119] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   watch.Table,
 			Columns: watch.Columns,
@@ -2696,7 +2715,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			watch.FieldRetrySettledJobID:         {Type: field.TypeInt64, Column: watch.FieldRetrySettledJobID},
 		},
 	}
-	graph.Nodes[119] = &sqlgraph.Node{
+	graph.Nodes[120] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   watchcheckresult.Table,
 			Columns: watchcheckresult.Columns,
@@ -2720,7 +2739,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			watchcheckresult.FieldProviderReadID: {Type: field.TypeUUID, Column: watchcheckresult.FieldProviderReadID},
 		},
 	}
-	graph.Nodes[120] = &sqlgraph.Node{
+	graph.Nodes[121] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   watchfinding.Table,
 			Columns: watchfinding.Columns,
@@ -8537,6 +8556,18 @@ var schemaGraph = func() *sqlgraph.Schema {
 		"KnowledgeEntity",
 	)
 	graph.MustAddE(
+		"preferences",
+		&sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   user.PreferencesTable,
+			Columns: []string{user.PreferencesColumn},
+			Bidi:    false,
+		},
+		"User",
+		"UserPreferences",
+	)
+	graph.MustAddE(
 		"teams",
 		&sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.M2M,
@@ -8739,6 +8770,30 @@ var schemaGraph = func() *sqlgraph.Schema {
 		},
 		"UserAuthSession",
 		"Organization",
+	)
+	graph.MustAddE(
+		"tenant",
+		&sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   userpreferences.TenantTable,
+			Columns: []string{userpreferences.TenantColumn},
+			Bidi:    false,
+		},
+		"UserPreferences",
+		"Tenant",
+	)
+	graph.MustAddE(
+		"user",
+		&sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: true,
+			Table:   userpreferences.UserTable,
+			Columns: []string{userpreferences.UserColumn},
+			Bidi:    false,
+		},
+		"UserPreferences",
+		"User",
 	)
 	graph.MustAddE(
 		"tenant",
@@ -25155,6 +25210,20 @@ func (f *UserFilter) WhereHasKnowledgeEntityWith(preds ...predicate.KnowledgeEnt
 	})))
 }
 
+// WhereHasPreferences applies a predicate to check if query has an edge preferences.
+func (f *UserFilter) WhereHasPreferences() {
+	f.Where(entql.HasEdge("preferences"))
+}
+
+// WhereHasPreferencesWith applies a predicate to check if query has an edge preferences with a given conditions (other predicates).
+func (f *UserFilter) WhereHasPreferencesWith(preds ...predicate.UserPreferences) {
+	f.Where(entql.HasEdgeWith("preferences", sqlgraph.WrapFunc(func(s *sql.Selector) {
+		for _, p := range preds {
+			p(s)
+		}
+	})))
+}
+
 // WhereHasTeams applies a predicate to check if query has an edge teams.
 func (f *UserFilter) WhereHasTeams() {
 	f.Where(entql.HasEdge("teams"))
@@ -25464,6 +25533,99 @@ func (f *UserAuthSessionFilter) WhereHasOrganizationWith(preds ...predicate.Orga
 }
 
 // addPredicate implements the predicateAdder interface.
+func (_q *UserPreferencesQuery) addPredicate(pred func(s *sql.Selector)) {
+	_q.predicates = append(_q.predicates, pred)
+}
+
+// Filter returns a Filter implementation to apply filters on the UserPreferencesQuery builder.
+func (_q *UserPreferencesQuery) Filter() *UserPreferencesFilter {
+	return &UserPreferencesFilter{config: _q.config, predicateAdder: _q}
+}
+
+// addPredicate implements the predicateAdder interface.
+func (m *UserPreferencesMutation) addPredicate(pred func(s *sql.Selector)) {
+	m.predicates = append(m.predicates, pred)
+}
+
+// Filter returns an entql.Where implementation to apply filters on the UserPreferencesMutation builder.
+func (m *UserPreferencesMutation) Filter() *UserPreferencesFilter {
+	return &UserPreferencesFilter{config: m.config, predicateAdder: m}
+}
+
+// UserPreferencesFilter provides a generic filtering capability at runtime for UserPreferencesQuery.
+type UserPreferencesFilter struct {
+	predicateAdder
+	config
+}
+
+// Where applies the entql predicate on the query filter.
+func (f *UserPreferencesFilter) Where(p entql.P) {
+	f.addPredicate(func(s *sql.Selector) {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[117].Type, p, s); err != nil {
+			s.AddError(err)
+		}
+	})
+}
+
+// WhereID applies the entql [16]byte predicate on the id field.
+func (f *UserPreferencesFilter) WhereID(p entql.ValueP) {
+	f.Where(p.Field(userpreferences.FieldID))
+}
+
+// WhereTenantID applies the entql int predicate on the tenant_id field.
+func (f *UserPreferencesFilter) WhereTenantID(p entql.IntP) {
+	f.Where(p.Field(userpreferences.FieldTenantID))
+}
+
+// WhereUserID applies the entql [16]byte predicate on the user_id field.
+func (f *UserPreferencesFilter) WhereUserID(p entql.ValueP) {
+	f.Where(p.Field(userpreferences.FieldUserID))
+}
+
+// WhereTimezoneDisplay applies the entql string predicate on the timezone_display field.
+func (f *UserPreferencesFilter) WhereTimezoneDisplay(p entql.StringP) {
+	f.Where(p.Field(userpreferences.FieldTimezoneDisplay))
+}
+
+// WhereTheme applies the entql string predicate on the theme field.
+func (f *UserPreferencesFilter) WhereTheme(p entql.StringP) {
+	f.Where(p.Field(userpreferences.FieldTheme))
+}
+
+// WhereTimeFormat applies the entql string predicate on the time_format field.
+func (f *UserPreferencesFilter) WhereTimeFormat(p entql.StringP) {
+	f.Where(p.Field(userpreferences.FieldTimeFormat))
+}
+
+// WhereHasTenant applies a predicate to check if query has an edge tenant.
+func (f *UserPreferencesFilter) WhereHasTenant() {
+	f.Where(entql.HasEdge("tenant"))
+}
+
+// WhereHasTenantWith applies a predicate to check if query has an edge tenant with a given conditions (other predicates).
+func (f *UserPreferencesFilter) WhereHasTenantWith(preds ...predicate.Tenant) {
+	f.Where(entql.HasEdgeWith("tenant", sqlgraph.WrapFunc(func(s *sql.Selector) {
+		for _, p := range preds {
+			p(s)
+		}
+	})))
+}
+
+// WhereHasUser applies a predicate to check if query has an edge user.
+func (f *UserPreferencesFilter) WhereHasUser() {
+	f.Where(entql.HasEdge("user"))
+}
+
+// WhereHasUserWith applies a predicate to check if query has an edge user with a given conditions (other predicates).
+func (f *UserPreferencesFilter) WhereHasUserWith(preds ...predicate.User) {
+	f.Where(entql.HasEdgeWith("user", sqlgraph.WrapFunc(func(s *sql.Selector) {
+		for _, p := range preds {
+			p(s)
+		}
+	})))
+}
+
+// addPredicate implements the predicateAdder interface.
 func (_q *VideoConferenceQuery) addPredicate(pred func(s *sql.Selector)) {
 	_q.predicates = append(_q.predicates, pred)
 }
@@ -25492,7 +25654,7 @@ type VideoConferenceFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *VideoConferenceFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[117].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[118].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -25644,7 +25806,7 @@ type WatchFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *WatchFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[118].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[119].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -25957,7 +26119,7 @@ type WatchCheckResultFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *WatchCheckResultFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[119].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[120].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -26094,7 +26256,7 @@ type WatchFindingFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *WatchFindingFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[120].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[121].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})

@@ -2,6 +2,7 @@
 	import { resolve } from "$app/paths";
 	import { registerPageDescriptor } from "$lib/app-shell.svelte";
 	import ListRow from "$components/common/list-row/ListRow.svelte";
+	import ListRowFact from "$components/common/list-row-fact/ListRowFact.svelte";
 	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
 	import FilterPage from "$components/layout/filter-page/FilterPage.svelte";
 	import ListSkeleton from "$components/layout/list-skeleton/ListSkeleton.svelte";
@@ -15,8 +16,8 @@
 	const controller = initOncallShiftsListController();
 </script>
 
-<FilterPage title="Shifts" count={controller.total} updating={controller.query.isFetching}>
-	<PaginatedQueryListBox {...controller.paginatedShiftsQuery} showUpdating={false}>
+<FilterPage>
+	<PaginatedQueryListBox {...controller.paginatedShiftsQuery}>
 		<LoadingQueryWrapper
 			query={controller.query}
 			feedback="quiet"
@@ -32,9 +33,11 @@
 				<ul class="divide-y overflow-hidden rounded-lg border bg-card">
 					{#each shifts as shift (shift.id)}
 						{#snippet window()}
-							<Timestamp value={shift.attributes.startAt} format="absolute" />
-							<span aria-hidden="true">–</span>
-							<Timestamp value={shift.attributes.endAt} format="absolute" />
+							<ListRowFact>
+								<Timestamp value={shift.attributes.startAt} />
+								<span aria-hidden="true">–</span>
+								<Timestamp value={shift.attributes.endAt} />
+							</ListRowFact>
 						{/snippet}
 						<ListRow
 							title={shift.attributes.roster.attributes.name}

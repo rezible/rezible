@@ -4,7 +4,7 @@
 
 	type Props = {
 		/** Element id for aria-labelledby on the parent section. */
-		id: string;
+		id?: string;
 		title: string;
 		/** Shown muted after the title. Omit when unknown. */
 		count?: number;

@@ -830,6 +830,7 @@ export const updateEventAnnotation = <ThrowOnError extends boolean = false>(opti
  * List Events
  */
 export const listEvents = <ThrowOnError extends boolean = false>(options?: Options<ListEventsData, ThrowOnError>): RequestResult<ListEventsResponses, ListEventsErrors, ThrowOnError> => (options?.client ?? client).get<ListEventsResponses, ListEventsErrors, ThrowOnError>({
+    querySerializer: { parameters: { kind: { array: { explode: false } } } },
     security: [{
             key: 'app-cookie',
             scheme: 'bearer',

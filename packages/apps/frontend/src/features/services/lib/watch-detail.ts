@@ -6,6 +6,7 @@ import type {
 	WatchOverlap,
 	WatchThresholds,
 } from "$lib/api";
+import { formatTime } from "$lib/time";
 
 type BadgeVariant = "default" | "secondary" | "destructive" | "outline";
 
@@ -143,17 +144,17 @@ export function noticeText(finding: WatchFinding | undefined): string {
 
 /**
  * What a confirmed regression led to: the notice decided when it was first confirmed, and the watch's current
- * assessment of its recovery. `clock` formats a time.
+ * assessment of its recovery.
  */
-export function confirmationOutcomeText(detail: WatchDetail, clock: (value: string) => string): string {
+export function confirmationOutcomeText(detail: WatchDetail): string {
 	const attributes = detail.attributes;
 	const notice = noticeText(detail.finding);
 	switch (attributes.status) {
 		case "recovered":
-			return `${notice}; it recovered by ${clock(attributes.regressionFinishedAt ?? "")}`;
+			return `${notice}; it recovered by ${formatTime(attributes.regressionFinishedAt ?? "")}`;
 		case "recovery_unverified":
-			return `${notice}; recovery unverified, not seen to recover by ${clock(attributes.regressionFinishedAt ?? "")}`;
+			return `${notice}; recovery unverified, not seen to recover by ${formatTime(attributes.regressionFinishedAt ?? "")}`;
 		default:
-			return `${notice}; watching for recovery until ${clock(attributes.recoveryEndsAt ?? "")}`;
+			return `${notice}; watching for recovery until ${formatTime(attributes.recoveryEndsAt ?? "")}`;
 	}
 }

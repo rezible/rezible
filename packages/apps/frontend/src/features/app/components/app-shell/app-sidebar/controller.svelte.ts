@@ -1,4 +1,4 @@
-import { Context } from "runed";
+import { Context, watch } from "runed";
 import { page } from "$app/state";
 import { afterNavigate } from "$app/navigation";
 import { useSidebar } from "$components/ui/sidebar";
@@ -15,6 +15,7 @@ import RiFireLine from "remixicon-svelte/icons/fire-line";
 import RiArticleLine from "remixicon-svelte/icons/article-line";
 import RiPulseLine from "remixicon-svelte/icons/pulse-line";
 import RiConnectorLine from "remixicon-svelte/icons/connector-line";
+import RiHistoryLine from "remixicon-svelte/icons/history-line";
 
 const isActive = (href: string, pathname: string) => {
 	if (href === "/" || pathname === "/") return pathname === href;
@@ -67,6 +68,7 @@ const defaultSidebarModel: AppSidebarModel = {
 				{ label: "Incidents", href: "/incidents", icon: RiFireLine },
 				{ label: "Situations", href: "/situations", icon: RiArticleLine },
 				{ label: "Signals", href: "/signals", icon: RiPulseLine },
+				{ label: "Events", href: "/events", icon: RiHistoryLine },
 				{ label: "System", href: "/system", icon: RiConnectorLine },
 			],
 		},
@@ -80,6 +82,15 @@ class AppSidebarController {
 		afterNavigate(() => {
 			this.sidebarState.setOpenMobile(false);
 		});
+		// The search is hidden in the icon rail, so collapsing also clears its query.
+		watch(
+			() => this.expanded,
+			(expanded) => {
+				if (!expanded) {
+					this.searchQuery = "";
+				}
+			}
+		);
 	}
 
 	private session = useUserSessionState();
@@ -87,15 +98,13 @@ class AppSidebarController {
 
 	private sidebarState = useSidebar();
 
-	/** Labels are shown; false when the page collapses the sidebar to the icon rail. */
+	/** Labels are shown; false when the user collapses the sidebar to the icon rail. */
 	expanded = $derived(this.sidebarState.expanded);
 
 	isDefault = $derived(!this.shell.childSidebar);
 	model = $derived(!this.shell.childSidebar ? defaultSidebarModel : this.shell.childSidebar);
 
-	showUserMenu = $derived(!!this.isDefault);
-
-	showSearch = $derived(!!this.model.search);
+	showSearch = $derived(!!this.model.search && this.expanded);
 	searchQuery = $state("");
 	private normalizedQuery = $derived(this.searchQuery.trim().toLowerCase());
 

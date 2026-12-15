@@ -45,7 +45,7 @@
 				<p>
 					{notice.message}
 					{#if notice.at}
-						<Timestamp value={notice.at} format="clock" />{notice.messageEnd}
+						<Timestamp value={notice.at} />{notice.messageEnd}
 					{/if}
 				</p>
 			{/if}

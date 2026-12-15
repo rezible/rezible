@@ -4,7 +4,7 @@
 
 <Empty.Root>
 	<Empty.Header>
-		<Empty.Title>No retrospective yet</Empty.Title>
-		<Empty.Description>The retrospective starts when the incident is resolved.</Empty.Description>
+		<Empty.Title>No retrospective</Empty.Title>
+		<Empty.Description>No retrospective for this incident.</Empty.Description>
 	</Empty.Header>
 </Empty.Root>

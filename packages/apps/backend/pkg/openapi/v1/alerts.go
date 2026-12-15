@@ -261,9 +261,8 @@ var GetAlertMetrics = openapi.Operation{
 
 type GetAlertMetricsRequest struct {
 	IdRequest
-	RosterId uuid.UUID    `query:"rosterId"`
-	From     CalendarDate `query:"from" format:"date" required:"true"`
-	To       CalendarDate `query:"to" format:"date" required:"true"`
+	From time.Time `query:"from" required:"true" doc:"Start of the window, inclusive"`
+	To   time.Time `query:"to" required:"true" doc:"End of the window, exclusive"`
 }
 type GetAlertMetricsResponse ItemResponse[AlertMetrics]
 

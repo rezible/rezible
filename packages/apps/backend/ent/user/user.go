@@ -38,6 +38,8 @@ const (
 	EdgeTenant = "tenant"
 	// EdgeKnowledgeEntity holds the string denoting the knowledge_entity edge name in mutations.
 	EdgeKnowledgeEntity = "knowledge_entity"
+	// EdgePreferences holds the string denoting the preferences edge name in mutations.
+	EdgePreferences = "preferences"
 	// EdgeTeams holds the string denoting the teams edge name in mutations.
 	EdgeTeams = "teams"
 	// EdgeWatchedOncallRosters holds the string denoting the watched_oncall_rosters edge name in mutations.
@@ -82,6 +84,13 @@ const (
 	KnowledgeEntityInverseTable = "knowledge_entities"
 	// KnowledgeEntityColumn is the table column denoting the knowledge_entity relation/edge.
 	KnowledgeEntityColumn = "knowledge_entity_id"
+	// PreferencesTable is the table that holds the preferences relation/edge.
+	PreferencesTable = "user_preferences"
+	// PreferencesInverseTable is the table name for the UserPreferences entity.
+	// It exists in this package in order to avoid circular dependency with the "userpreferences" package.
+	PreferencesInverseTable = "user_preferences"
+	// PreferencesColumn is the table column denoting the preferences relation/edge.
+	PreferencesColumn = "user_id"
 	// TeamsTable is the table that holds the teams relation/edge. The primary key declared below.
 	TeamsTable = "team_memberships"
 	// TeamsInverseTable is the table name for the Team entity.
@@ -318,6 +327,13 @@ func ByKnowledgeEntityField(field string, opts ...sql.OrderTermOption) OrderOpti
 	}
 }
 
+// ByPreferencesField orders the results by preferences field.
+func ByPreferencesField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newPreferencesStep(), sql.OrderByField(field, opts...))
+	}
+}
+
 // ByTeamsCount orders the results by teams count.
 func ByTeamsCount(opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
@@ -525,6 +541,13 @@ func newKnowledgeEntityStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(KnowledgeEntityInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.M2O, false, KnowledgeEntityTable, KnowledgeEntityColumn),
+	)
+}
+func newPreferencesStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(PreferencesInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2O, false, PreferencesTable, PreferencesColumn),
 	)
 }
 func newTeamsStep() *sqlgraph.Step {

@@ -3,9 +3,7 @@ import type { JourneyPlan } from "../types";
 export default {
 	description:
 		"Inspect settings and integration coverage without changing preferences or installing anything.",
-	prerequisites: [
-		"Running dev stack with `just dev demo`. No valid forms are submitted.",
-	],
+	prerequisites: ["Running dev stack with `just dev demo`. No valid forms are submitted."],
 	viewport: {
 		width: 1440,
 		height: 900,
@@ -52,7 +50,7 @@ export default {
 		{
 			action: "screenshot",
 			name: "03-organization",
-			caption: "Organization preferences; no changes submitted.",
+			caption: "Organization settings; no changes submitted.",
 		},
 		{
 			action: "navigate",
@@ -94,7 +92,7 @@ export default {
 		{
 			action: "screenshot",
 			name: "06-integrations",
-			caption: "Installed demo and available integration providers.",
+			caption: "Connected demo and available integration providers.",
 		},
 		{
 			action: "click",
@@ -114,7 +112,7 @@ export default {
 		{
 			action: "screenshot",
 			name: "07-demo",
-			caption: "Installed demo integration management; no actions submitted.",
+			caption: "Connected demo integration management; no actions submitted.",
 		},
 		{
 			action: "navigate",

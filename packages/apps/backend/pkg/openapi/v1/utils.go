@@ -3,12 +3,10 @@ package v1
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"reflect"
 	"strings"
-	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
@@ -170,24 +168,6 @@ func MaybeConvertPaginatedResultBody[T any, R any](result *ent.ListResult[R], fn
 		return nil, dataErr
 	}
 	return &PaginatedResponseBody[T]{Data: data, Pagination: ConvertResultPagination(result)}, nil
-}
-
-type CalendarDate string
-
-func (r CalendarDate) Parse() (time.Time, error) {
-	return time.Parse("2006-01-02", string(r))
-}
-
-type CalendarDateTime string
-
-func (r CalendarDateTime) Parse() (time.Time, error) {
-	return time.Parse("2006-01-02", string(r))
-}
-
-func GetCalendarDateWindow(from, to CalendarDate) (time.Time, time.Time, error) {
-	parsedFrom, fromErr := from.Parse()
-	parsedTo, toErr := to.Parse()
-	return parsedFrom, parsedTo, errors.Join(fromErr, toErr)
 }
 
 // FlexibleId is a field which can be either a UUID, or a key: a slug or a reference

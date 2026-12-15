@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatProseTimes } from "$lib/time";
 	import { Button } from "$components/ui/button";
 	import * as Tooltip from "$components/ui/tooltip";
 	import { Badge } from "$components/ui/badge";
@@ -68,7 +69,7 @@
 			{#if overview.declaredBy}
 				<p class="text-sm text-muted-foreground">
 					Declared by {overview.declaredBy} ·
-					<Timestamp value={overview.attributes.openedAt} format="absolute" />
+					<Timestamp value={overview.attributes.openedAt} />
 				</p>
 			{/if}
 			{#if overview.summary}
@@ -89,7 +90,7 @@
 							<StatusBadge status={fact.status} />
 						{:else if fact.kind === "time"}
 							{#if fact.value}
-								<Timestamp value={fact.value} format="absolute" />
+								<Timestamp value={fact.value} />
 							{:else}
 								<span class="font-normal text-muted-foreground">{fact.fallback}</span>
 							{/if}
@@ -179,7 +180,7 @@
 								{/if}
 								{#if situation.closedAt}
 									<span class="text-xs text-muted-foreground">
-										closed <Timestamp value={situation.closedAt} format="absolute" />
+										closed <Timestamp value={situation.closedAt} />
 									</span>
 								{/if}
 								{@render unlinkSituation(situation)}
@@ -187,7 +188,9 @@
 							{#if situation.conclusion}
 								<div class="flex flex-col gap-1 pb-1">
 									<span class="text-xs text-muted-foreground">Current understanding</span>
-									<p class="max-w-[65ch] text-[15px] leading-6">{situation.conclusion}</p>
+									<p class="max-w-[65ch] text-[15px] leading-6">
+										{formatProseTimes(situation.conclusion)}
+									</p>
 									{#if situation.reportHref}
 										<Button
 											variant="link"
@@ -242,7 +245,6 @@
 								</span>
 								<Timestamp
 									value={entry.at}
-									format="absolute"
 									class="self-start text-xs text-muted-foreground"
 								/>
 								{#if entry.description}

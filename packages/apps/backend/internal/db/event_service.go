@@ -7,6 +7,9 @@ import (
 	"github.com/google/uuid"
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	ale "github.com/rezible/rezible/ent/alertepisode"
+	ali "github.com/rezible/rezible/ent/alertinstance"
+	aie "github.com/rezible/rezible/ent/alertinstanceevent"
 	ea "github.com/rezible/rezible/ent/eventannotation"
 	ne "github.com/rezible/rezible/ent/normalizedevent"
 	"github.com/rezible/rezible/ent/predicate"
@@ -44,8 +47,8 @@ func (s *EventsService) ListEvents(ctx context.Context, params rez.ListEventsPar
 
 	query.Order(ne.ByOccurredAt(params.GetOrder()), ne.ByID(params.GetOrder()))
 	query.Where(params.Predicates...)
-	if params.Kind != "" {
-		query.Where(ne.KindEQ(params.Kind))
+	if len(params.Kinds) > 0 {
+		query.Where(ne.KindIn(params.Kinds...))
 	}
 	if !params.From.IsZero() {
 		query.Where(ne.OccurredAtGTE(params.From))
@@ -59,6 +62,16 @@ func (s *EventsService) ListEvents(ctx context.Context, params rez.ListEventsPar
 			return nil, fmt.Errorf("list situation events: %w", situationErr)
 		}
 		query.Where(ne.IDIn(situationEventIDs...))
+	}
+	if params.AlertID != uuid.Nil {
+		queryAlertEventIDs := s.db.Client(ctx).AlertInstanceEvent.Query().
+			Where(aie.HasInstanceWith(ali.HasEpisodeWith(ale.AlertDefinitionID(params.AlertID)))).
+			Select(aie.FieldEventID)
+		var alertEventIDs []uuid.UUID
+		if alertErr := queryAlertEventIDs.Scan(ctx, &alertEventIDs); alertErr != nil {
+			return nil, fmt.Errorf("list alert events: %w", alertErr)
+		}
+		query.Where(ne.IDIn(alertEventIDs...))
 	}
 	if params.AnalysisID != uuid.Nil {
 		// TODO

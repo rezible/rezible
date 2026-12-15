@@ -14,7 +14,7 @@
 	const { provider }: Props = $props();
 
 	const installed = $derived(provider.installations.length > 0);
-	const actionLabel = $derived(installed ? "Manage" : "Set up");
+	const actionLabel = $derived(installed ? "Manage" : "Connect");
 	const href = $derived(resolve("/settings/integrations/[provider]", { provider: provider.name }));
 </script>
 
@@ -24,7 +24,7 @@
 >
 	<Card.Header>
 		<div class="flex min-w-0 items-start gap-3">
-			<div class="grid size-11 shrink-0 place-items-center border bg-muted">
+			<div class="grid size-11 shrink-0 place-items-center rounded-md border bg-muted">
 				<provider.icon class="size-6" />
 			</div>
 			<div class="flex min-w-0 flex-col gap-2">
@@ -46,23 +46,16 @@
 
 	<Card.Footer class="mt-auto justify-between gap-3">
 		<div class="flex min-w-0 flex-col gap-1 text-xs">
-			{#if provider.status}
-				<span class="flex min-w-0 items-center gap-2">
-					<span
-						class="size-2 shrink-0 rounded-full bg-status-success-foreground"
-						aria-hidden="true"
-					></span>
-					<span class="truncate">{provider.status}</span>
-				</span>
-			{:else}
-				<span class="flex min-w-0 items-center gap-2 text-muted-foreground">
-					<span
-						class="size-2 shrink-0 rounded-full border border-muted-foreground"
-						aria-hidden="true"
-					></span>
-					Not connected
-				</span>
-			{/if}
+			<span class={["flex min-w-0 items-center gap-2", !installed && "text-muted-foreground"]}>
+				<span
+					class={[
+						"size-2 shrink-0 rounded-full",
+						installed ? "bg-status-success-foreground" : "border border-muted-foreground",
+					]}
+					aria-hidden="true"
+				></span>
+				<span class="truncate">{provider.status}</span>
+			</span>
 			{#if provider.lastData}
 				<span class="truncate pl-4 text-muted-foreground">{provider.lastData}</span>
 			{/if}

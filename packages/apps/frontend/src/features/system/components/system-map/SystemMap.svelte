@@ -10,7 +10,6 @@
 	import "@xyflow/svelte/dist/style.css";
 
 	import { mode } from "mode-watcher";
-	import * as NativeSelect from "$components/ui/native-select";
 	import type { RelationshipMode } from "$features/system/lib/system-map/rollup";
 	import type { DetailMode } from "$features/system/lib/system-map/detail";
 	import * as Empty from "$components/ui/empty";
@@ -22,6 +21,7 @@
 	import MapConnection from "./map-connection/MapConnection.svelte";
 	import MapRegion from "./map-region/MapRegion.svelte";
 	import MapRegionLabels from "./map-region-labels/MapRegionLabels.svelte";
+	import MapModeSelects from "./map-mode-selects/MapModeSelects.svelte";
 	import SystemMapViewport from "./SystemMapViewport.svelte";
 	import { setSystemMapController, SystemMapController } from "./controller.svelte";
 
@@ -33,21 +33,34 @@
 		onSelectionChange: (selection: MapSelection | undefined, trigger?: HTMLElement) => void;
 		/** Opens the host's deployment view at a placement target; without it, cards do not offer to. */
 		onExploreDeployment?: (targetId: string) => void;
+		detailMode?: DetailMode;
+		relationshipMode?: RelationshipMode;
+		/** Draws the floating Detail and Relationships panel; a host rendering its own selects turns it off. */
+		viewControls?: boolean;
 	};
 
-	const { graph, selection, highlights, onSelectionChange, onExploreDeployment }: SystemMapProps = $props();
+	let {
+		graph,
+		selection,
+		highlights,
+		onSelectionChange,
+		onExploreDeployment,
+		detailMode = $bindable("auto"),
+		relationshipMode = $bindable("focused"),
+		viewControls = true,
+	}: SystemMapProps = $props();
 
 	const controller = setSystemMapController(
 		new SystemMapController({
 			graph: () => graph,
 			selection: () => selection,
 			highlights: () => highlights,
+			detailMode: () => detailMode,
+			relationshipMode: () => relationshipMode,
 			onSelectionChange: (next, trigger) => onSelectionChange(next, trigger),
 			onExploreDeployment: () => onExploreDeployment,
 		})
 	);
-	const detailId = $props.id();
-	const relationshipsId = `${detailId}-relationships`;
 	const nodeTypes: NodeTypes = { "system-map-region": MapRegion, "system-map-card": MapCard };
 	const edgeTypes: EdgeTypes = { "system-map-connection": MapConnection };
 
@@ -91,35 +104,11 @@
 			onpaneclick={controller.clearSelection}
 			onmove={(_, viewport) => controller.viewportZoom(viewport.zoom)}
 		>
-			<Panel position="top-left" class="bg-card border-border space-y-2 rounded-md border p-2">
-				<div class="flex items-center gap-2 text-sm">
-					<label for={detailId}>Detail</label>
-					<NativeSelect.Root
-						id={detailId}
-						size="sm"
-						value={controller.detailMode}
-						onchange={(event) =>
-							controller.setDetailMode(event.currentTarget.value as DetailMode)}
-					>
-						<NativeSelect.Option value="auto">Auto</NativeSelect.Option>
-						<NativeSelect.Option value="landscape">Landscape</NativeSelect.Option>
-						<NativeSelect.Option value="runtime">Runtime</NativeSelect.Option>
-					</NativeSelect.Root>
-				</div>
-				<div class="flex items-center gap-2 text-sm">
-					<label for={relationshipsId}>Relationships</label>
-					<NativeSelect.Root
-						id={relationshipsId}
-						size="sm"
-						value={controller.relationshipMode}
-						onchange={(event) =>
-							controller.setRelationshipMode(event.currentTarget.value as RelationshipMode)}
-					>
-						<NativeSelect.Option value="focused">Focused</NativeSelect.Option>
-						<NativeSelect.Option value="all">All</NativeSelect.Option>
-					</NativeSelect.Root>
-				</div>
-			</Panel>
+			{#if viewControls}
+				<Panel position="top-left" class="bg-card border-border space-y-2 rounded-md border p-2">
+					<MapModeSelects bind:detailMode bind:relationshipMode />
+				</Panel>
+			{/if}
 			<Panel
 				position="bottom-center"
 				class="bg-card border-border text-muted-foreground flex items-center gap-4 rounded-md border px-3 py-2 text-xs"
@@ -130,7 +119,7 @@
 				</span>
 				<span class="flex items-center gap-1.5">
 					<span class="swatch system" aria-hidden="true"></span>
-					System
+					Software system
 				</span>
 				<span class="flex items-center gap-1.5">
 					<span class="swatch runtime" aria-hidden="true"></span>
@@ -140,7 +129,7 @@
 			</Panel>
 			<SystemMapViewport {controller} />
 			{#if controller.band === "landscape"}
-				<MapRegionLabels nodes={controller.nodes} />
+				<MapRegionLabels nodes={controller.nodes} zoom={controller.zoom} />
 			{/if}
 			<Controls showFitView={false} showLock={false} />
 		</SvelteFlow>
@@ -168,24 +157,29 @@
 		outline: none;
 	}
 
-	/* The tier hues at the region fill and stroke strengths. */
+	/* Each level's fill and stroke, as the regions and cards draw them. */
 	.swatch {
-		width: 10px;
+		width: 12px;
 		height: 10px;
-		border-radius: 9999px;
-		background: color-mix(in srgb, var(--tier) 25%, var(--card));
-		border: 1px solid color-mix(in srgb, var(--tier) 60%, transparent);
+		border-radius: 2px;
+		border-width: 1px;
 	}
 
 	.swatch.landscape {
-		--tier: var(--chart-1);
+		background: var(--background);
+		border-color: var(--border);
+		border-style: dashed;
 	}
 
 	.swatch.system {
-		--tier: var(--chart-4);
+		background: var(--card);
+		border-color: var(--border);
+		border-style: solid;
 	}
 
 	.swatch.runtime {
-		--tier: var(--chart-2);
+		background: color-mix(in srgb, var(--chart-2) 7%, var(--card));
+		border-color: color-mix(in srgb, var(--chart-2) 35%, transparent);
+		border-style: dotted;
 	}
 </style>

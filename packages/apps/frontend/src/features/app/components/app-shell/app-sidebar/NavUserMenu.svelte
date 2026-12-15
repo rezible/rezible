@@ -1,15 +1,14 @@
 <script lang="ts">
 	import { useUserSessionState } from "$src/lib/user-session.svelte";
 	import * as Sidebar from "$components/ui/sidebar";
+	import { cn } from "$lib/utils";
 	import * as Avatar from "$components/ui/avatar";
 	import UserAvatar from "$components/common/entity-avatar/EntityAvatar.svelte";
 	import * as DropdownMenu from "$components/ui/dropdown-menu";
 	import { useAppSidebarController } from "./controller.svelte";
 
-	import RiUserSettingsLine from "remixicon-svelte/icons/user-settings-line";
 	import RiLogoutBoxRLine from "remixicon-svelte/icons/logout-box-r-line";
 	import RiArrowUpSLine from "remixicon-svelte/icons/arrow-drop-up-fill";
-	import RiSettings3Line from "remixicon-svelte/icons/settings-3-line";
 
 	const auth = useUserSessionState();
 	const controller = useAppSidebarController();
@@ -36,34 +35,14 @@
 
 	<DropdownMenu.Separator />
 
-	<DropdownMenu.Group>
-		<DropdownMenu.Item>
-			{#snippet child({ props })}
-				<a {...props} href="/settings">
-					<RiSettings3Line />
-					Settings
-				</a>
-			{/snippet}
-		</DropdownMenu.Item>
-		<DropdownMenu.Item>
-			{#snippet child({ props })}
-				<a {...props} href="/settings/user">
-					<RiUserSettingsLine />
-					Preferences
-				</a>
-			{/snippet}
-		</DropdownMenu.Item>
-	</DropdownMenu.Group>
-
-	<DropdownMenu.Separator />
-
 	<DropdownMenu.Item onSelect={() => auth.logout()}>
 		<RiLogoutBoxRLine />
 		Log out
 	</DropdownMenu.Item>
 {/snippet}
 
-<Sidebar.Menu>
+<!-- In the icon rail the avatar centres on the same axis as the nav icons. -->
+<Sidebar.Menu class={cn(!controller.expanded && "items-center")}>
 	<Sidebar.MenuItem>
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
@@ -71,7 +50,10 @@
 					<Sidebar.MenuButton
 						size="default"
 						aria-label={menuLabel}
-						class="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+						class={cn(
+							"data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground",
+							!controller.expanded && "justify-center p-1.5!"
+						)}
 						{...props}
 					>
 						<Avatar.Root class="size-7 shrink-0 [&_svg]:size-7!" loadingStatus="loaded">

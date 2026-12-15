@@ -1,3 +1,3 @@
-import AppShell from "./components/app-shell/AppShell.svelte";
+import AppRoot from "./components/app-root/AppRoot.svelte";
 
-export { AppShell };
+export { AppRoot };

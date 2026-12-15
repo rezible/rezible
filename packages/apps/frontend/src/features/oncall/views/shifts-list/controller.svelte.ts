@@ -8,7 +8,6 @@ export class OncallShiftsListController {
 	});
 
 	query = $derived(this.paginatedShiftsQuery.query);
-	total = $derived(this.query.data?.pagination.total);
 
 	/** Render time for each shift's status, refreshed with each fetch. */
 	now = $derived.by(() => {

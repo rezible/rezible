@@ -2,6 +2,7 @@
 	import { resolve } from "$app/paths";
 	import type { AlertDefinition } from "$lib/api";
 	import ListRow from "$components/common/list-row/ListRow.svelte";
+	import ListRowFact from "$components/common/list-row-fact/ListRowFact.svelte";
 	import { attentionStatus } from "$features/signals/lib/attention";
 
 	type Props = {
@@ -12,20 +13,13 @@
 
 	const attrs = $derived(definition.attributes);
 	const attention = $derived(attentionStatus(attrs.attention));
-	const rosterName = $derived(attrs.roster?.attributes?.name);
 	const groupLabels = $derived(attrs.identityGroupLabels.join(", "));
 </script>
 
 {#snippet facts()}
-	{#if rosterName}
-		<span>Roster: {rosterName}</span>
-	{/if}
-	{#if rosterName && groupLabels}
-		<span aria-hidden="true">·</span>
-	{/if}
-	{#if groupLabels}
+	<ListRowFact>
 		<span>Grouped by {groupLabels}</span>
-	{/if}
+	</ListRowFact>
 {/snippet}
 
 <ListRow
@@ -33,5 +27,5 @@
 	href={resolve("/signals/[id]/[[view=signalView]]", { id: definition.id })}
 	summary={attrs.description}
 	status={attention}
-	facts={rosterName || groupLabels ? facts : undefined}
+	facts={groupLabels ? facts : undefined}
 />

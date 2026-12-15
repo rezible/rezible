@@ -2,6 +2,7 @@
 	import RiSlackFill from "remixicon-svelte/icons/slack-fill";
 
 	import * as Card from "$components/ui/card";
+	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
 	import * as Empty from "$components/ui/empty";
 	import { useUserSessionState } from "$lib/user-session.svelte";
 
@@ -45,7 +46,7 @@
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title>Workspaces</Card.Title>
+		<SectionHeading title="Workspaces" />
 		<Card.Description>
 			Add Rezible to a Slack workspace, then choose which Rezible apps it uses. Slack asks which
 			workspace to add an app to.

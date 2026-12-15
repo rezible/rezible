@@ -1,7 +1,7 @@
 import type { GraphEntity, GraphRelationship, GraphSubset } from "$features/system/lib/system-map/graph";
 import type { MapSelection } from "$features/system/lib/system-map/presentation";
 import {
-	entityCategoryLabel,
+	entityKindLabel,
 	entityLabel,
 	relationshipPredicateLabel,
 } from "$features/system/lib/system-map/labels";
@@ -79,8 +79,8 @@ const inspectedRelationship = (
 	target: entitiesById.get(relationship.target),
 });
 
-const endpointInventoryLabel = (entityId: string, entity?: GraphEntity): string =>
-	entity ? `${entityLabel(entity)} · ${entity.id}` : `${entityId} (unavailable in this subset)`;
+const endpointInventoryLabel = (entity?: GraphEntity): string =>
+	entity ? entityLabel(entity) : "Unavailable in this subset";
 
 const countRuntimes = (node: StructureNode): number => {
 	if (node.type === "card") {
@@ -199,24 +199,28 @@ export const resolveInspection = (graph: GraphSubset, selection: MapSelection | 
 	}
 };
 
-/** Lists every supplied canonical record without consulting map projection or layout. */
+const compareItemNames = (a: MapInspectorItem, b: MapInspectorItem): number =>
+	a.label.localeCompare(b.label) || a.id.localeCompare(b.id);
+
+/**
+ * Lists every supplied canonical record without consulting map projection or layout: entities, then
+ * relationships, each sorted by name.
+ */
 export const buildInspectionItems = (graph: GraphSubset): MapInspectorItem[] => {
 	const entitiesById = new Map(graph.entities.map((entity) => [entity.id, entity]));
-	const items = graph.entities.map<MapInspectorItem>((entity) => ({
+	const entityItems = graph.entities.map<MapInspectorItem>((entity) => ({
 		id: `entity:${entity.id}`,
 		label: entityLabel(entity),
-		detail: `${entityCategoryLabel(entity.category)} · ${entity.id}`,
+		detail: entityKindLabel(entity.kind),
 		target: { kind: "entity", entityId: entity.id },
 	}));
 
-	for (const relationship of allRelationships(graph)) {
-		items.push({
-			id: `relationship:${relationship.id}`,
-			label: relationshipPredicateLabel(relationship.predicate),
-			detail: `${endpointInventoryLabel(relationship.source, entitiesById.get(relationship.source))} → ${endpointInventoryLabel(relationship.target, entitiesById.get(relationship.target))} · ${relationship.id}`,
-			target: { kind: "relationship", relationshipId: relationship.id },
-		});
-	}
+	const relationshipItems = allRelationships(graph).map<MapInspectorItem>((relationship) => ({
+		id: `relationship:${relationship.id}`,
+		label: relationshipPredicateLabel(relationship.predicate),
+		detail: `${endpointInventoryLabel(entitiesById.get(relationship.source))} → ${endpointInventoryLabel(entitiesById.get(relationship.target))}`,
+		target: { kind: "relationship", relationshipId: relationship.id },
+	}));
 
-	return items;
+	return [...entityItems.toSorted(compareItemNames), ...relationshipItems.toSorted(compareItemNames)];
 };

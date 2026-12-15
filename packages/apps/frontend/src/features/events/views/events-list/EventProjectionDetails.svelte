@@ -1,23 +1,12 @@
 <script lang="ts">
 	import type { EventProjection } from "$lib/api";
+	import { formatTime } from "$lib/time";
 	import ProjectedEntity from "./ProjectedEntity.svelte";
 
 	type Props = {
 		projection?: EventProjection;
 	};
 	const { projection }: Props = $props();
-
-	function formatDateTime(value: string | undefined) {
-		if (!value) return "Unknown";
-		const date = new Date(value);
-		if (Number.isNaN(date.getTime())) return "Unknown";
-		return new Intl.DateTimeFormat(undefined, {
-			month: "short",
-			day: "numeric",
-			hour: "numeric",
-			minute: "2-digit",
-		}).format(date);
-	}
 </script>
 
 <div class="grid gap-3">
@@ -27,7 +16,7 @@
 		{@const attrs = projection.attributes}
 		<div class="grid gap-3 rounded-md border bg-background p-3">
 			<div class="text-xs text-muted-foreground">
-				Completed {formatDateTime(attrs.completedAt)}
+				Completed {formatTime(attrs.completedAt)}
 			</div>
 
 			<div class="grid gap-2">

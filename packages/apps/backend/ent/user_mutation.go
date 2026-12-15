@@ -34,6 +34,8 @@ type UserMutation struct {
 	clearedtenant                   bool
 	knowledge_entity                *uuid.UUID
 	clearedknowledge_entity         bool
+	preferences                     *uuid.UUID
+	clearedpreferences              bool
 	teams                           map[uuid.UUID]struct{}
 	removedteams                    map[uuid.UUID]struct{}
 	clearedteams                    bool
@@ -626,6 +628,45 @@ func (m *UserMutation) KnowledgeEntityIDs() (ids []uuid.UUID) {
 func (m *UserMutation) ResetKnowledgeEntity() {
 	m.knowledge_entity = nil
 	m.clearedknowledge_entity = false
+}
+
+// SetPreferencesID sets the "preferences" edge to the UserPreferences entity by id.
+func (m *UserMutation) SetPreferencesID(id uuid.UUID) {
+	m.preferences = &id
+}
+
+// ClearPreferences clears the "preferences" edge to the UserPreferences entity.
+func (m *UserMutation) ClearPreferences() {
+	m.clearedpreferences = true
+}
+
+// PreferencesCleared reports if the "preferences" edge to the UserPreferences entity was cleared.
+func (m *UserMutation) PreferencesCleared() bool {
+	return m.clearedpreferences
+}
+
+// PreferencesID returns the "preferences" edge ID in the mutation.
+func (m *UserMutation) PreferencesID() (id uuid.UUID, exists bool) {
+	if m.preferences != nil {
+		return *m.preferences, true
+	}
+	return
+}
+
+// PreferencesIDs returns the "preferences" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// PreferencesID instead. It exists only for internal usage by the builders.
+func (m *UserMutation) PreferencesIDs() (ids []uuid.UUID) {
+	if id := m.preferences; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetPreferences resets all changes to the "preferences" edge.
+func (m *UserMutation) ResetPreferences() {
+	m.preferences = nil
+	m.clearedpreferences = false
 }
 
 // AddTeamIDs adds the "teams" edge to the Team entity by ids.
@@ -1689,12 +1730,15 @@ func (m *UserMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *UserMutation) AddedEdges() []string {
-	edges := make([]string, 0, 16)
+	edges := make([]string, 0, 17)
 	if m.tenant != nil {
 		edges = append(edges, user.EdgeTenant)
 	}
 	if m.knowledge_entity != nil {
 		edges = append(edges, user.EdgeKnowledgeEntity)
+	}
+	if m.preferences != nil {
+		edges = append(edges, user.EdgePreferences)
 	}
 	if m.teams != nil {
 		edges = append(edges, user.EdgeTeams)
@@ -1751,6 +1795,10 @@ func (m *UserMutation) AddedIDs(name string) []ent.Value {
 		}
 	case user.EdgeKnowledgeEntity:
 		if id := m.knowledge_entity; id != nil {
+			return []ent.Value{*id}
+		}
+	case user.EdgePreferences:
+		if id := m.preferences; id != nil {
 			return []ent.Value{*id}
 		}
 	case user.EdgeTeams:
@@ -1843,7 +1891,7 @@ func (m *UserMutation) AddedIDs(name string) []ent.Value {
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *UserMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 16)
+	edges := make([]string, 0, 17)
 	if m.removedteams != nil {
 		edges = append(edges, user.EdgeTeams)
 	}
@@ -1983,12 +2031,15 @@ func (m *UserMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *UserMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 16)
+	edges := make([]string, 0, 17)
 	if m.clearedtenant {
 		edges = append(edges, user.EdgeTenant)
 	}
 	if m.clearedknowledge_entity {
 		edges = append(edges, user.EdgeKnowledgeEntity)
+	}
+	if m.clearedpreferences {
+		edges = append(edges, user.EdgePreferences)
 	}
 	if m.clearedteams {
 		edges = append(edges, user.EdgeTeams)
@@ -2043,6 +2094,8 @@ func (m *UserMutation) EdgeCleared(name string) bool {
 		return m.clearedtenant
 	case user.EdgeKnowledgeEntity:
 		return m.clearedknowledge_entity
+	case user.EdgePreferences:
+		return m.clearedpreferences
 	case user.EdgeTeams:
 		return m.clearedteams
 	case user.EdgeWatchedOncallRosters:
@@ -2085,6 +2138,9 @@ func (m *UserMutation) ClearEdge(name string) error {
 	case user.EdgeKnowledgeEntity:
 		m.ClearKnowledgeEntity()
 		return nil
+	case user.EdgePreferences:
+		m.ClearPreferences()
+		return nil
 	}
 	return fmt.Errorf("unknown User unique edge %s", name)
 }
@@ -2098,6 +2154,9 @@ func (m *UserMutation) ResetEdge(name string) error {
 		return nil
 	case user.EdgeKnowledgeEntity:
 		m.ResetKnowledgeEntity()
+		return nil
+	case user.EdgePreferences:
+		m.ResetPreferences()
 		return nil
 	case user.EdgeTeams:
 		m.ResetTeams()

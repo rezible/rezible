@@ -630,6 +630,35 @@ func HasKnowledgeEntityWith(preds ...predicate.KnowledgeEntity) predicate.User {
 	})
 }
 
+// HasPreferences applies the HasEdge predicate on the "preferences" edge.
+func HasPreferences() predicate.User {
+	return predicate.User(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, false, PreferencesTable, PreferencesColumn),
+		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.UserPreferences
+		step.Edge.Schema = schemaConfig.UserPreferences
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasPreferencesWith applies the HasEdge predicate on the "preferences" edge with a given conditions (other predicates).
+func HasPreferencesWith(preds ...predicate.UserPreferences) predicate.User {
+	return predicate.User(func(s *sql.Selector) {
+		step := newPreferencesStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.UserPreferences
+		step.Edge.Schema = schemaConfig.UserPreferences
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
 // HasTeams applies the HasEdge predicate on the "teams" edge.
 func HasTeams() predicate.User {
 	return predicate.User(func(s *sql.Selector) {

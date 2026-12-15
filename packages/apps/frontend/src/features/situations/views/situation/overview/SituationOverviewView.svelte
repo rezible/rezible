@@ -11,6 +11,7 @@
 	import WhyPanel from "./WhyPanel.svelte";
 	import ObservationsSection from "./ObservationsSection.svelte";
 	import ChangesSection from "./ChangesSection.svelte";
+	import ServicesSection from "./ServicesSection.svelte";
 	import CheckedSection from "./CheckedSection.svelte";
 	import UnseenSection from "./UnseenSection.svelte";
 	import BriefContext from "./BriefContext.svelte";
@@ -28,7 +29,7 @@
 {/snippet}
 
 {#if controller.situationUnavailable}
-	<PageCanvas width="reading">
+	<PageCanvas>
 		<Empty.Root>
 			<Empty.Header>
 				<Empty.Title>Situation unavailable</Empty.Title>
@@ -85,6 +86,10 @@
 				<UnderstandingPanel nextChecks={section.nextChecks} />
 			{:else if section.kind === "observations"}
 				<ObservationsSection />
+			{:else if section.kind === "services"}
+				{#if section.services.length > 0}
+					<ServicesSection services={section.services} />
+				{/if}
 			{:else if section.kind === "changes"}
 				<ChangesSection state={section.state} />
 			{:else if section.kind === "checked"}
@@ -103,7 +108,7 @@
 		<WhyPanel />
 	</PageCanvas>
 {:else if situationQuery.isError}
-	<PageCanvas width="reading">
+	<PageCanvas>
 		<div role="alert" class="flex flex-col items-start gap-3 text-sm">
 			<p>The situation could not be loaded.</p>
 			<Button variant="outline" size="sm" onclick={() => situationQuery.refetch()}>Retry</Button>

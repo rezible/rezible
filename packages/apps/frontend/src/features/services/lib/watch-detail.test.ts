@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { WatchAttributes, WatchDetail } from "$lib/api";
 import { confirmationOutcomeText, windowLabel } from "./watch-detail";
+import { formatTime } from "$lib/time";
 
 function attributes(
 	windowKind: WatchAttributes["windowKind"],
@@ -49,32 +50,28 @@ test("windowLabel names the phases the windows came from and what arrived later"
 });
 
 test("confirmationOutcomeText states the recorded notice decision and the watch's recovery", () => {
-	const clock = (value: string) => value.slice(11, 16);
 	const detail = (finding: WatchDetail["finding"], edit: Partial<WatchAttributes>) =>
 		({ attributes: attributes("start_and_finish", edit), finding }) as WatchDetail;
 	const allowed = { id: "f-1", confirmedAt: "2026-10-07T12:20:00Z", notice: "allowed" as const };
 
 	expect(
 		confirmationOutcomeText(
-			detail(allowed, { status: "regression", recoveryEndsAt: "2026-10-07T16:20:00Z" }),
-			clock
+			detail(allowed, { status: "regression", recoveryEndsAt: "2026-10-07T16:20:00Z" })
 		)
-	).toBe("a notice was allowed; watching for recovery until 16:20");
+	).toBe(`a notice was allowed; watching for recovery until ${formatTime("2026-10-07T16:20:00Z")}`);
 	expect(
 		confirmationOutcomeText(
-			detail(allowed, { status: "recovered", regressionFinishedAt: "2026-10-07T13:30:00Z" }),
-			clock
+			detail(allowed, { status: "recovered", regressionFinishedAt: "2026-10-07T13:30:00Z" })
 		)
-	).toBe("a notice was allowed; it recovered by 13:30");
+	).toBe(`a notice was allowed; it recovered by ${formatTime("2026-10-07T13:30:00Z")}`);
 	expect(
 		confirmationOutcomeText(
 			detail(
 				{ ...allowed, notice: "suppressed", suppressionReason: "definition_shadow" },
 				{ status: "recovery_unverified", regressionFinishedAt: "2026-10-07T16:20:00Z" }
-			),
-			clock
+			)
 		)
 	).toBe(
-		"the definition was in shadow mode, so no notice was sent; recovery unverified, not seen to recover by 16:20"
+		`the definition was in shadow mode, so no notice was sent; recovery unverified, not seen to recover by ${formatTime("2026-10-07T16:20:00Z")}`
 	);
 });

@@ -28,7 +28,7 @@ export function reviewPanelModel(
 		icon: RiDraftLine,
 		description: "Rezible review stage",
 	};
-	let explanation = "The retrospective starts when the incident is resolved.";
+	let explanation = "No retrospective for this incident.";
 	if (retrospective?.state === "draft") {
 		status = { ...status, label: "Draft", icon: RiEditLine };
 		if (owner) {
@@ -44,7 +44,7 @@ export function reviewPanelModel(
 		const closer = retrospective.closedBy?.attributes?.name ?? "a member";
 		let closedOn = "";
 		if (retrospective.closedAt) {
-			closedOn = ` on ${formatTime(retrospective.closedAt).absolute}`;
+			closedOn = ` on ${formatTime(retrospective.closedAt)}`;
 		}
 		status = { ...status, label: "Closed without review", icon: RiCheckboxCircleLine };
 		explanation = `Closed by ${closer}${closedOn} without review.`;
@@ -114,7 +114,7 @@ export function closedReviewLine(retrospective?: RetrospectiveAttributes) {
 		line = `Skipped by ${closer}`;
 	}
 	if (retrospective.closedAt) {
-		line += ` · ${formatTime(retrospective.closedAt).absolute}`;
+		line += ` · ${formatTime(retrospective.closedAt)}`;
 	}
 	if (retrospective.outcome === "skipped" && retrospective.skipReason) {
 		line += `: ${retrospective.skipReason}`;

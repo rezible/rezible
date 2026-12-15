@@ -1,7 +1,6 @@
 package v1
 
 import (
-	"cmp"
 	"context"
 	"net/http"
 	"time"
@@ -41,8 +40,8 @@ type (
 	}
 
 	OrganizationPreferences struct {
-		EnableIncidentManagement bool   `json:"enableIncidentManagement"`
-		Timezone                 string `json:"timezone"`
+		EnableIncidentManagement bool    `json:"enableIncidentManagement"`
+		Timezone                 *string `json:"timezone" nullable:"true" doc:"IANA timezone; null when not set"`
 	}
 
 	InvestigationBudget struct {
@@ -80,10 +79,13 @@ func OrganizationPreferencesFromEnt(prefs *ent.OrganizationPreferences) Organiza
 	if prefs == nil {
 		return OrganizationPreferences{}
 	}
-	return OrganizationPreferences{
+	converted := OrganizationPreferences{
 		EnableIncidentManagement: prefs.EnableIncidentManagement,
-		Timezone:                 cmp.Or(prefs.Timezone, "UTC"),
 	}
+	if prefs.Timezone != "" {
+		converted.Timezone = &prefs.Timezone
+	}
+	return converted
 }
 
 var organizationsTags = []string{"Organizations"}

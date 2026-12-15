@@ -1,15 +1,17 @@
 <script lang="ts">
 	import { ViewportPortal } from "@xyflow/svelte";
+	import { fitLabel } from "$features/system/lib/system-map/label-measure";
 	import {
 		REGION_LABEL_HEIGHT,
+		REGION_NAME_PADDING_X,
 		REGION_PADDING,
-		regionContentBox,
+		regionLabelFont,
 	} from "$features/system/lib/system-map/layout";
 	import { cn } from "$lib/utils";
 	import { REGION_LABEL_Z, type FlowNode, type RegionFlowNode } from "../projection";
 
-	type Props = { nodes: FlowNode[] };
-	const { nodes }: Props = $props();
+	type Props = { nodes: FlowNode[]; zoom: number };
+	const { nodes, zoom }: Props = $props();
 
 	/**
 	 * Landscape names, and the names of systems holding subsystems, sit top-left inside the outline, on the
@@ -27,17 +29,20 @@
 					region.data.region.children.some((child) => child.type === "region");
 				let area = box;
 				if (top) {
-					const content = regionContentBox(box);
-					area = { ...content, height: REGION_PADDING + REGION_LABEL_HEIGHT };
+					area = { ...box, height: REGION_PADDING + REGION_LABEL_HEIGHT };
 				}
-				return { id: region.id, label: region.data.label, level, top, area };
+				const font = regionLabelFont(level);
+				const maxWidth = area.width - (2 * REGION_NAME_PADDING_X) / zoom;
+				// Constant on screen, unless the region is too narrow on screen for the name to fit.
+				const fitted = fitLabel(region.data.label, { ...font, size: font.size / zoom }, maxWidth);
+				return { id: region.id, lines: fitted.lines, size: fitted.size, level, top, area };
 			})
 	);
 </script>
 
 <!-- Drawn over the regions at the landscape band, where a label band is too small to read on screen. -->
 <ViewportPortal target="front" class="pointer-events-none absolute inset-0" style="z-index: {REGION_LABEL_Z}">
-	{#each labels as { id, label, level, top, area } (id)}
+	{#each labels as { id, lines, size, level, top, area } (id)}
 		<div
 			class={cn(
 				"region-labels absolute flex",
@@ -49,10 +54,14 @@
 			style:height="{area.height}px"
 		>
 			<span
-				class="name text-foreground max-w-full truncate font-semibold uppercase"
+				class="name text-foreground flex max-w-full min-w-0 flex-col font-semibold uppercase"
 				class:landscape={level === "landscape"}
+				class:text-center={!top}
+				style:font-size="{size}px"
 			>
-				{label}
+				{#each lines as line, index (index)}
+					<span class="truncate">{line}</span>
+				{/each}
 			</span>
 		</div>
 	{/each}
@@ -60,13 +69,14 @@
 
 <style>
 	.region-labels {
+		/* The padding matches REGION_NAME_PADDING_X and REGION_NAME_PADDING_Y. */
 		padding: calc(4px / var(--map-zoom, 1)) calc(12px / var(--map-zoom, 1));
 	}
 
+	/* The line height matches REGION_NAME_LINE_HEIGHT; the size is set inline. */
 	.name {
 		line-height: 1.3;
 		letter-spacing: 0.06em;
-		font-size: calc(13px / var(--map-zoom, 1));
 	}
 
 	.name.landscape {

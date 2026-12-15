@@ -20,17 +20,6 @@ export const incidentFilterSchema = z.object({
 
 export type IncidentFilters = z.infer<typeof incidentFilterSchema>;
 
-const defaultIncidentFilters = incidentFilterSchema.parse({});
-
-/** How many filters differ from their defaults. */
-export function incidentActiveFilterCount(filters: IncidentFilters) {
-	return [
-		filters.search !== defaultIncidentFilters.search,
-		filters.status !== defaultIncidentFilters.status,
-		filters.severityId !== defaultIncidentFilters.severityId,
-	].filter(Boolean).length;
-}
-
 export const incidentQueryFilters = ({
 	search,
 	status,

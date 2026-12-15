@@ -9,6 +9,7 @@ import type {
 import type { StatusPresentation } from "$components/common/status-badge/status";
 import { learningHealth, learningKindLabel, learningScopeLabel } from "$features/learnings/lib/learning";
 import { markdownSummary } from "$components/rich-text-view/markdown-summary";
+import { formatTime, isValidTime } from "$lib/time";
 import { hypothesisStatus, invalidatedStatus, provisionalStatus } from "./status";
 
 export type CitationView = {
@@ -145,20 +146,11 @@ const PROVIDER_READ_LABELS: Record<string, string> = {
 	read_signal_metric: "Alert metric",
 };
 
-const PROVIDER_READ_RANGE_FORMAT = new Intl.DateTimeFormat(undefined, {
-	month: "short",
-	day: "numeric",
-	hour: "2-digit",
-	minute: "2-digit",
-});
-
 export function providerReadRangeLabel(start: string, end: string): string {
-	const startDate = new Date(start);
-	const endDate = new Date(end);
-	if (!Number.isFinite(startDate.getTime()) || !Number.isFinite(endDate.getTime())) {
+	if (!isValidTime(start) || !isValidTime(end)) {
 		return "Range unavailable";
 	}
-	return PROVIDER_READ_RANGE_FORMAT.formatRange(startDate, endDate);
+	return `${formatTime(start)} – ${formatTime(end)}`;
 }
 
 /** Numbers references 1-based in order of first appearance; a repeated reference keeps its first number. */

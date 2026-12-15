@@ -8,6 +8,7 @@
 	let {
 		ref = $bindable(null),
 		collapsed = false,
+		ontogglecollapsed,
 		class: className,
 		style,
 		children,
@@ -15,9 +16,11 @@
 	}: WithElementRef<HTMLAttributes<HTMLDivElement>> & {
 		/** Collapse the desktop sidebar to the icon rail. */
 		collapsed?: boolean;
+		/** Called when the trigger collapses or expands the desktop sidebar. */
+		ontogglecollapsed?: () => void;
 	} = $props();
 
-	setSidebar({ collapsed: () => collapsed });
+	setSidebar({ collapsed: () => collapsed, toggleCollapsed: () => ontogglecollapsed?.() });
 </script>
 
 <Tooltip.Provider delayDuration={0}>

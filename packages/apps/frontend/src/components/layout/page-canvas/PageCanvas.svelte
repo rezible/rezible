@@ -8,21 +8,19 @@
 		context?: Snippet;
 		/** Required when `context` is provided; used as the <aside> aria-label. */
 		contextLabel?: string;
-		/** "wide" = 1280px max; "reading" = 880px max, without a context column. */
-		width?: "wide" | "reading";
 		class?: string;
 	};
 
-	const { children, context, contextLabel, width = "wide", class: className }: Props = $props();
+	const { children, context, contextLabel, class: className }: Props = $props();
 
-	const hasContext = $derived(!!context && width === "wide");
+	const hasContext = $derived(!!context);
 </script>
 
+<!-- Every page except the system map shares this one centred content width. -->
 <div class={cn("@container/canvas min-w-0 flex-1", className)}>
 	<div
 		class={cn(
-			"mx-auto flex w-full flex-col gap-6 p-4 sm:p-6",
-			width === "reading" ? "max-w-[880px]" : "max-w-[1280px]",
+			"mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-6",
 			hasContext &&
 				"@min-[1000px]/canvas:grid @min-[1000px]/canvas:grid-cols-[minmax(0,1fr)_320px] @min-[1000px]/canvas:items-start"
 		)}

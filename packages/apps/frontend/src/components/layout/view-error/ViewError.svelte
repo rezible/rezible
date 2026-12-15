@@ -16,7 +16,7 @@
 	const { reset }: Props = $props();
 </script>
 
-<div class="mx-auto w-full max-w-[880px] p-4 sm:p-6">
+<div class="mx-auto w-full max-w-6xl p-4 sm:p-6">
 	<Alert.Root variant="destructive">
 		<Alert.Title class="text-sm font-semibold">This page failed to load</Alert.Title>
 		<Alert.Description>Something went wrong while showing this page.</Alert.Description>

@@ -16,6 +16,7 @@ export const eventTimeOptions = [
 ] as const;
 
 export const eventFilterSchema = z.object({
+	/** Selected kinds, comma-separated; empty lists every kind. */
 	kind: z.string().default("").catch(""),
 	time: z.enum(["any", "24h", "7d", "30d"]).default("any").catch("any"),
 });
@@ -25,7 +26,6 @@ export type EventFilters = z.infer<typeof eventFilterSchema>;
 export const eventQueryFilters = (filters: EventFilters, now: number) => {
 	const hours = eventTimeOptions.find((option) => option.value === filters.time)!.hours;
 	return {
-		kind: filters.kind.trim() || undefined,
 		from: hours ? new Date(now - hours * 3_600_000).toISOString() : undefined,
 		to: hours ? new Date(now).toISOString() : undefined,
 	};
@@ -36,12 +36,13 @@ export const filteredEventsOptions = (
 	filters: EventFilters,
 	query: Omit<NonNullable<ListEventsData["query"]>, "kind" | "from" | "to">
 ) => {
-	const queryKey = listEventsQueryKey({ query: { ...query, kind: filters.kind.trim() || undefined } });
+	const kind = filters.kind ? filters.kind.split(",") : undefined;
+	const queryKey = listEventsQueryKey({ query: { ...query, kind } });
 	return queryOptions<ListEventsResponse, ApiError>({
 		queryKey: [...queryKey, { time: filters.time }],
 		queryFn: async ({ signal }: { signal: AbortSignal }) => {
 			const { data } = await listEvents({
-				query: { ...query, ...eventQueryFilters(filters, Date.now()) },
+				query: { ...query, kind, ...eventQueryFilters(filters, Date.now()) },
 				signal,
 				throwOnError: true,
 			});

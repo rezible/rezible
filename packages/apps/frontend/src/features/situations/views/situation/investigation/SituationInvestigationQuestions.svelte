@@ -2,12 +2,12 @@
 	import * as Alert from "$components/ui/alert";
 	import { Button } from "$components/ui/button";
 	import * as Field from "$components/ui/field";
-	import * as Pagination from "$components/ui/pagination";
 	import { Spinner } from "$components/ui/spinner";
 	import { Textarea } from "$components/ui/textarea";
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
+	import PaginatedQueryListBox from "$components/layout/paginated-query-listbox/PaginatedQueryListBox.svelte";
 	import SituationInvestigationQuestionRow from "./SituationInvestigationQuestionRow.svelte";
-	import { useSituationInvestigationController, QUESTION_PAGE_SIZE } from "./controller.svelte";
+	import { useSituationInvestigationController } from "./controller.svelte";
 
 	const controller = useSituationInvestigationController();
 </script>
@@ -35,7 +35,7 @@
 						oninput={(event) => controller.updateQuestionDraft(event.currentTarget.value)}
 					/>
 					<Field.FieldDescription>
-						Ask about the investigation's current report.
+						Ask about this situation. Answers use the investigation so far.
 					</Field.FieldDescription>
 					{#if controller.questionValidationError}
 						<Field.FieldError>Enter a question before submitting.</Field.FieldError>
@@ -95,63 +95,16 @@
 			</div>
 		{/if}
 
-		{#if controller.answerRows.length}
-			<ol class="flex flex-col gap-3">
-				{#each controller.answerRows as row (row.input.id)}
-					<SituationInvestigationQuestionRow {row} />
-				{/each}
-			</ol>
-		{:else}
-			<p class="text-sm text-muted-foreground">No questions have been submitted.</p>
-		{/if}
-
-		<div
-			class="flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-sm text-muted-foreground"
-		>
-			<span>
-				{#if controller.questionTotal}
-					Page {controller.questionPage.paginator.page} of {controller.lastQuestionPage} · {controller.questionTotal}
-					questions
-				{:else}
-					Page 1 of 1 · 0 questions
-				{/if}
-			</span>
-			<Pagination.Root
-				class="w-auto"
-				count={controller.questionTotal}
-				perPage={QUESTION_PAGE_SIZE}
-				page={controller.questionPage.paginator.page}
-				onPageChange={(page) => controller.questionPage.paginator.setPage(page)}
-			>
-				{#snippet children({ pages, currentPage })}
-					<Pagination.Content>
-						<Pagination.Item>
-							<Pagination.PrevButton
-								disabled={controller.questionFetching || currentPage <= 1}
-							/>
-						</Pagination.Item>
-						{#each pages as page (page.key)}
-							<Pagination.Item>
-								{#if page.type === "ellipsis"}
-									<Pagination.Ellipsis />
-								{:else}
-									<Pagination.Link
-										{page}
-										disabled={controller.questionFetching}
-										isActive={page.value === currentPage}
-									/>
-								{/if}
-							</Pagination.Item>
-						{/each}
-						<Pagination.Item>
-							<Pagination.NextButton
-								disabled={controller.questionFetching ||
-									currentPage >= controller.lastQuestionPage}
-							/>
-						</Pagination.Item>
-					</Pagination.Content>
-				{/snippet}
-			</Pagination.Root>
-		</div>
+		<PaginatedQueryListBox {...controller.questionPage}>
+			{#if controller.answerRows.length}
+				<ol class="flex flex-col gap-3">
+					{#each controller.answerRows as row (row.input.id)}
+						<SituationInvestigationQuestionRow {row} />
+					{/each}
+				</ol>
+			{:else}
+				<p class="text-sm text-muted-foreground">No questions have been submitted.</p>
+			{/if}
+		</PaginatedQueryListBox>
 	{/if}
 </section>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatProseTimes } from "$lib/time";
 	import { Button } from "$components/ui/button";
 	import { Skeleton } from "$components/ui/skeleton";
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
@@ -36,7 +37,7 @@
 			</div>
 		{/if}
 		{#if report.attributes.text.trim()}
-			<RichTextView markdown={report.attributes.text} label="Investigation report" />
+			<RichTextView markdown={formatProseTimes(report.attributes.text)} label="Investigation report" />
 		{:else}
 			<p class="text-sm text-muted-foreground">Report text unavailable.</p>
 		{/if}

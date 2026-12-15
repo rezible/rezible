@@ -1,5 +1,4 @@
 <script lang="ts">
-	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
 	import { Button } from "$components/ui/button";
 	import ListRow from "$components/common/list-row/ListRow.svelte";
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
@@ -22,7 +21,7 @@
 
 {#snippet aside(row: HomeInboxRow)}
 	<Button variant="outline" size="sm" href={row.href}>{row.actionLabel}</Button>
-	<Timestamp value={row.occurredAt} />
+	<Timestamp value={row.occurredAt} style="compact" />
 {/snippet}
 
 <section aria-labelledby="home-needs-you" class="flex min-w-0 flex-col gap-3">
@@ -39,7 +38,7 @@
 			<span>Could not load items that need you.</span>
 		{/snippet}
 		{#snippet empty()}
-			<EmptyState message="Nothing needs your attention." />
+			<p class="text-sm text-muted-foreground">Nothing is waiting on you.</p>
 		{/snippet}
 		{#snippet view()}
 			<ul class="divide-y overflow-hidden rounded-lg border bg-card">

@@ -21,11 +21,13 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	ale "github.com/rezible/rezible/ent/alertepisode"
+	alf "github.com/rezible/rezible/ent/alertfeedback"
 	ali "github.com/rezible/rezible/ent/alertinstance"
 	"github.com/rezible/rezible/ent/environment"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	ksa "github.com/rezible/rezible/ent/knowledgesubjectalias"
 	obsrc "github.com/rezible/rezible/ent/observationsource"
+	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/rezible/rezible/pkg/projections"
 	"github.com/rezible/rezible/test"
@@ -680,4 +682,101 @@ func (s *AlertServiceSuite) TestGetAlertEpisode() {
 
 	_, missingErr := f.alerts.GetAlertEpisode(ctx, uuid.New())
 	s.True(ent.IsNotFound(missingErr))
+}
+
+func (s *AlertServiceSuite) TestGetAlertMetricsCountsInstancesFiredInTheWindow() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newAlertServiceFixture(ctx, tdb)
+	minute := func(m int) time.Time { return alertTestStart.Add(time.Duration(m) * time.Minute) }
+
+	definition := f.record(ctx, testAlert{at: 0, start: 0, key: "at-from"})
+	f.record(ctx, testAlert{at: 2, start: 2, key: "repeated"})
+	f.record(ctx, testAlert{at: 3, start: 2, key: "repeated"})
+	f.record(ctx, testAlert{at: 4, start: 2, key: "repeated", resolved: true})
+	f.record(ctx, testAlert{at: 10, start: 10, key: "at-to"})
+	f.record(ctx, testAlert{definition: "other-alert", title: "Other", at: 2, start: 2, key: "other"})
+
+	instanceID := func(key string) uuid.UUID {
+		queryInstance := tdb.Client(ctx).AlertInstance.Query().
+			Where(ali.InstanceKey(key))
+		id, queryErr := queryInstance.OnlyID(ctx)
+		s.Require().NoError(queryErr)
+		return id
+	}
+	addFeedback := func(key string, actionable bool, accurate alf.Accurate, docsAvailable, docsNeedUpdate bool) {
+		createFeedback := tdb.Client(ctx).AlertFeedback.Create().
+			SetAlertInstanceID(instanceID(key)).
+			SetActionable(actionable).
+			SetAccurate(accurate).
+			SetDocumentationAvailable(docsAvailable).
+			SetDocumentationNeedsUpdate(docsNeedUpdate)
+		s.Require().NoError(createFeedback.Exec(ctx))
+	}
+	addFeedback("at-from", true, alf.AccurateYes, true, false)
+	addFeedback("repeated", false, alf.AccurateUnknown, false, true)
+	addFeedback("repeated", true, alf.AccurateNo, true, true)
+	addFeedback("at-to", true, alf.AccurateYes, true, true)
+	addFeedback("other", true, alf.AccurateYes, true, true)
+
+	params := rez.GetAlertMetricsParams{AlertId: definition.ID, From: minute(0), To: minute(10)}
+	metrics, metricsErr := f.alerts.GetAlertMetrics(ctx, params)
+	s.Require().NoError(metricsErr)
+	s.Equal(&ent.AlertMetrics{
+		EventCount:              2,
+		FeedbackCount:           3,
+		FeedbackActionable:      2,
+		FeedbackAccurate:        1,
+		FeedbackAccurateUnknown: 1,
+		FeedbackDocsAvailable:   2,
+		FeedbackDocsNeedUpdate:  2,
+	}, metrics, "the instance fired at From counts, the one fired at To does not, and repeated notifications count once")
+
+	_, emptyWindowErr := f.alerts.GetAlertMetrics(ctx, rez.GetAlertMetricsParams{AlertId: definition.ID, From: minute(10), To: minute(10)})
+	s.Equal(errs.CodeInvalidInput, errs.CodeOf(emptyWindowErr))
+}
+
+func (s *AlertServiceSuite) TestListEventsOfAnAlert() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newAlertServiceFixture(ctx, tdb)
+
+	definition := f.record(ctx, testAlert{at: 0, key: "a", ref: "firing"})
+	f.record(ctx, testAlert{at: 5, key: "a", ref: "resolved", resolved: true})
+	f.record(ctx, testAlert{definition: "other-alert", title: "Other", at: 1, key: "b", ref: "other-alert"})
+	deployedAt := alertTestStart.Add(2 * time.Minute)
+	createDeployment := tdb.Client(ctx).NormalizedEvent.Create().
+		SetProvider("test").
+		SetProviderNamespace("alert-tests").
+		SetProviderResourceRef("checkout-api").
+		SetProviderEventSource("deployments").
+		SetProviderEventRef("not-an-alert").
+		SetKind("deployment").
+		SetOccurredAt(deployedAt).
+		SetLastOccurredAt(deployedAt).
+		SetReceivedAt(deployedAt).
+		SetAttributes([]byte("{}"))
+	s.Require().NoError(createDeployment.Exec(ctx))
+
+	events, eventsErr := NewEventsService(tdb, nil)
+	s.Require().NoError(eventsErr)
+	listRefs := func(params rez.ListEventsParams) ([]string, int) {
+		params.OrderAsc = true
+		result, listErr := events.ListEvents(ctx, params)
+		s.Require().NoError(listErr)
+		refs := make([]string, len(result.Data))
+		for i, event := range result.Data {
+			refs[i] = event.ProviderEventRef
+		}
+		return refs, result.Total
+	}
+
+	refs, total := listRefs(rez.ListEventsParams{AlertID: definition.ID})
+	s.Equal([]string{"firing", "resolved"}, refs, "firing and resolved notifications of the alert, and nothing else")
+	s.Equal(2, total)
+
+	refs, total = listRefs(rez.ListEventsParams{AlertID: definition.ID, ListParams: ent.ListParams{PageSize: 1}})
+	s.Equal([]string{"firing"}, refs)
+	s.Equal(2, total, "the total counts the alert's events across pages")
+
+	refs, _ = listRefs(rez.ListEventsParams{Kinds: []string{projections.KindAlertInstance, "deployment"}})
+	s.Equal([]string{"firing", "other-alert", "not-an-alert", "resolved"}, refs, "events of any listed kind")
 }

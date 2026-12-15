@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { Button } from "$components/ui/button";
-	import { Badge } from "$components/ui/badge";
 	import { Spinner } from "$components/ui/spinner";
 	import ErrorAlert from "$components/layout/error-alert/ErrorAlert.svelte";
 	import { DeploymentView } from "$features/system/components/deployment-view";
@@ -31,7 +30,7 @@
 	{#if view.loaded}
 		{#if view.graphQuery.status === "loading"}
 			<p role="status" aria-live="polite" class="text-muted-foreground shrink-0 px-3 py-2 text-sm">
-				Refreshing supplied records…
+				Refreshing entities…
 			</p>
 		{/if}
 
@@ -44,34 +43,20 @@
 			</div>
 		{/if}
 
-		<div
-			class="text-muted-foreground flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-xs"
-		>
-			<span>{view.graphQuery.entityCount} loaded entities</span>
-			<span>{view.graphQuery.relationshipCount} resolved relationships</span>
-			<span>{view.graphQuery.unresolvedRelationshipCount} unresolved relationships</span>
-			{#if view.graphQuery.status === "success"}
-				<Badge variant="outline">Loaded</Badge>
+		<p class="text-muted-foreground flex shrink-0 flex-wrap items-center gap-x-2 px-3 py-2 text-xs">
+			<span>{view.graphQuery.entityCount} entities shown</span>
+			{#if view.hasFilters}
+				<Button variant="link" size="inline" onclick={view.clearFilters}>Clear filters</Button>
 			{/if}
-		</div>
+		</p>
 		{#if view.graph.entities.length > 0 && !view.hasArchitecturalEntities}
 			<p
 				role="status"
 				class="bg-muted/30 border-border text-muted-foreground shrink-0 border-y px-3 py-2 text-sm"
 			>
 				No architectural entities are available for the canvas. Use the Inspector to browse the
-				supplied source records.
+				supplied entities.
 			</p>
-		{/if}
-
-		{#if view.graphQuery.partial && view.partialDescription}
-			<div
-				role="status"
-				class="bg-muted/30 border-border flex shrink-0 items-start gap-2 border-y px-3 py-2 text-sm"
-			>
-				<Badge variant="outline">Partial result</Badge>
-				<p class="text-muted-foreground min-w-0 flex-1">{view.partialDescription}</p>
-			</div>
 		{/if}
 
 		<div class="flex min-h-0 min-w-0 flex-1">
@@ -79,6 +64,9 @@
 			<div class="min-h-0 min-w-0 flex-1" class:hidden={view.mapView === "deployment"}>
 				<SystemMap
 					bind:this={view.mapHandle}
+					bind:detailMode={view.detailMode}
+					bind:relationshipMode={view.relationshipMode}
+					viewControls={false}
 					graph={view.graph}
 					selection={view.selection}
 					onSelectionChange={view.setSelection}
@@ -119,7 +107,7 @@
 		>
 			<div class="flex items-center gap-2">
 				<Spinner />
-				<span>Loading graph records…</span>
+				<span>Loading entities…</span>
 			</div>
 		</div>
 	{/if}

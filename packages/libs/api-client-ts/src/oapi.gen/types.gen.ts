@@ -3773,7 +3773,10 @@ export type OrganizationAttributes = {
 
 export type OrganizationPreferences = {
     enableIncidentManagement: boolean;
-    timezone: string;
+    /**
+     * IANA timezone; null when not set
+     */
+    timezone: string | null;
 };
 
 export type PaginatedResponseBodyAgentArtifact = {
@@ -4976,7 +4979,7 @@ export type SituationAttributes = {
      * Set when getting one situation
      */
     latestJudgment?: SituationJudgment;
-    linkedIncidentIds: Array<string>;
+    linkedIncidents: Array<SituationIncident>;
     /**
      * Set when the situation was merged
      */
@@ -5208,6 +5211,12 @@ export type SituationFacts = {
     relationships?: Array<SituationRelationshipFacts>;
 };
 
+export type SituationIncident = {
+    id: string;
+    reference: string;
+    resolved: boolean;
+};
+
 export type SituationIncidentFacts = {
     id: string;
     resolved_at?: string;
@@ -5415,7 +5424,7 @@ export type SituationSummaryAttributes = {
      * Why it was raised without an investigation; set only while it has none
      */
     investigationNotStartedReason?: 'automatic_limit' | 'budget';
-    linkedIncidentIds: Array<string>;
+    linkedIncidents: Array<SituationIncident>;
     /**
      * Set when the situation was merged
      */
@@ -6321,7 +6330,13 @@ export type UpdateTeamResponseBody = {
 
 export type UpdateUserSessionPreferencesAttributes = {
     name?: string;
+    theme?: 'system' | 'light' | 'dark';
+    timeFormat?: '12h' | '24h';
+    /**
+     * IANA timezone; an empty string clears it
+     */
     timezone?: string;
+    timezoneDisplay?: 'user' | 'organization';
 };
 
 export type UpdateUserSessionPreferencesRequestBody = {
@@ -6372,13 +6387,16 @@ export type UserSessionPreferences = {
      */
     defaultTeamId: string | null;
     profile: UserSessionPreferencesProfile;
-    reducedMotion: 'system' | 'reduce' | 'full';
     theme: 'system' | 'light' | 'dark';
     timeFormat: '12h' | '24h';
     /**
-     * IANA timezone; null follows the browser timezone.
+     * IANA timezone; null when not set
      */
     timezone: string | null;
+    /**
+     * Whose timezone times are shown in
+     */
+    timezoneDisplay: 'user' | 'organization';
 };
 
 export type UserSessionPreferencesProfile = {
@@ -7580,8 +7598,13 @@ export type GetAlertMetricsData = {
         id: string;
     };
     query: {
-        rosterId?: string;
+        /**
+         * Start of the window, inclusive
+         */
         from: string;
+        /**
+         * End of the window, exclusive
+         */
         to: string;
     };
     url: '/alerts/{id}/metrics';
@@ -9415,9 +9438,16 @@ export type ListEventsData = {
     query?: {
         page?: number;
         pageSize?: number;
-        kind?: string;
+        /**
+         * Lists only events of any of these kinds; absent lists every kind
+         */
+        kind?: Array<string>;
         situationId?: string;
         analysisId?: string;
+        /**
+         * Only notifications of this alert
+         */
+        alertId?: string;
         from?: string;
         to?: string;
         withProjection?: boolean;

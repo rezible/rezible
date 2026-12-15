@@ -146,7 +146,7 @@ func (s *SituationService) ListSituations(ctx context.Context, params rez.ListSi
 		WithEnvironment().
 		WithMergedInto().
 		WithIncidents(func(q *ent.IncidentQuery) {
-			q.Select(inc.FieldID)
+			q.Select(inc.FieldID, inc.FieldNumber, inc.FieldResponseState)
 		}).
 		WithActions(func(q *ent.SituationActionQuery) {
 			q.Where(sitact.ActionEQ(sitact.ActionRaised)).

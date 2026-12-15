@@ -140,6 +140,7 @@ type SchemaConfig struct {
 	UserTeams                                 string // User-teams->Team table.
 	UserWatchedOncallRosters                  string // User-watched_oncall_rosters->OncallRoster table.
 	UserAuthSession                           string // UserAuthSession table.
+	UserPreferences                           string // UserPreferences table.
 	VideoConference                           string // VideoConference table.
 	Watch                                     string // Watch table.
 	WatchCheckResult                          string // WatchCheckResult table.

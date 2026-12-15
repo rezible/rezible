@@ -1,6 +1,4 @@
 <script lang="ts">
-	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
-	import IntegrationsLink from "$components/common/integrations-link/IntegrationsLink.svelte";
 	import { Button } from "$components/ui/button";
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
 	import LoadingQueryWrapper from "$components/layout/loading-query-wrapper/LoadingQueryWrapper.svelte";
@@ -20,27 +18,20 @@
 {/snippet}
 
 <section aria-labelledby="home-situations" class="flex min-w-0 flex-col gap-3">
-	<SectionHeading id="home-situations" title="Open situations" count={total} actions={headingActions} />
+	<SectionHeading id="home-situations" title="Raised situations" count={total} actions={headingActions} />
 	<LoadingQueryWrapper
 		query={controller.situationsQuery}
 		feedback="quiet"
 		isEmpty={(items) => items.length === 0}
 	>
 		{#snippet loading()}
-			<ListSkeleton label="Loading open situations" />
+			<ListSkeleton label="Loading raised situations" />
 		{/snippet}
 		{#snippet error()}
-			<span>Could not load open situations.</span>
+			<span>Could not load raised situations.</span>
 		{/snippet}
 		{#snippet empty()}
-			<EmptyState
-				message="No open situations."
-				detail="Situations open from the alerts that connected alert sources send."
-			>
-				{#snippet actions()}
-					<IntegrationsLink />
-				{/snippet}
-			</EmptyState>
+			<p class="text-sm text-muted-foreground">No situations.</p>
 		{/snippet}
 		{#snippet view()}
 			<ul class="divide-y overflow-hidden rounded-lg border bg-card">

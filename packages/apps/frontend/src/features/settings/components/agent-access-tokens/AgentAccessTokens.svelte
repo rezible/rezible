@@ -5,6 +5,7 @@
 	import { Badge } from "$components/ui/badge";
 	import { Button } from "$components/ui/button";
 	import * as Card from "$components/ui/card";
+	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
 	import { Input } from "$components/ui/input";
 	import { Label } from "$components/ui/label";
 
@@ -17,7 +18,7 @@
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title>Agent access tokens</Card.Title>
+		<SectionHeading title="Agent access tokens" />
 		<Card.Description>
 			A token lets a coding agent read operational memory and situation summaries as you, over MCP. It
 			reads only, and reaches no other part of Rezible. Revoking a token stops it at once.
@@ -29,7 +30,7 @@
 		{/if}
 
 		<form
-			class="flex flex-wrap items-end gap-3"
+			class="flex max-w-xl flex-wrap items-end gap-3"
 			onsubmit={(event) => {
 				event.preventDefault();
 				ctrl.create();
@@ -94,7 +95,7 @@
 								{tokenStateLabels[state]}
 							</Badge>
 							<span class="text-xs text-muted-foreground">
-								Expires <Timestamp value={token.attributes.expiresAt} format="absolute" />
+								Expires <Timestamp value={token.attributes.expiresAt} />
 							</span>
 							<span class="text-xs text-muted-foreground">
 								{#if token.attributes.lastUsedAt}

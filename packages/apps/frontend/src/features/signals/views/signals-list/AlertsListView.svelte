@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { registerPageDescriptor } from "$lib/app-shell.svelte";
-	import { Button } from "$components/ui/button";
 	import SearchInput from "$components/forms/search-input/SearchInput.svelte";
 	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
 	import IntegrationsLink from "$components/common/integrations-link/IntegrationsLink.svelte";
 	import FilterPage from "$components/layout/filter-page/FilterPage.svelte";
+	import FilteredListEmpty from "$components/layout/filtered-list-empty/FilteredListEmpty.svelte";
 	import LoadingQueryWrapper from "$components/layout/loading-query-wrapper/LoadingQueryWrapper.svelte";
-	import FilterOptions from "$components/forms/filter-options/FilterOptions.svelte";
+	import FilterSelect from "$components/forms/filter-select/FilterSelect.svelte";
 	import ListSkeleton from "$components/layout/list-skeleton/ListSkeleton.svelte";
 	import PaginatedQueryListBox from "$components/layout/paginated-query-listbox/PaginatedQueryListBox.svelte";
-	import { initSignalsListViewController } from "./controller.svelte";
+	import { attentionFilterOptions, initSignalsListViewController } from "./controller.svelte";
 	import SignalRow from "./SignalRow.svelte";
 
 	const controller = initSignalsListViewController();
@@ -17,24 +17,21 @@
 </script>
 
 {#snippet filters()}
-	<SearchInput value={controller.filters.search} oninput={controller.setSearch} />
-	<FilterOptions
+	<SearchInput
+		value={controller.filters.values.search}
+		oninput={(search) => controller.filters.update({ search })}
+	/>
+	<FilterSelect
+		id="signal-attention-filter"
 		label="Attention"
-		options={controller.attentionOptions}
-		value={controller.filters.attention}
-		onchange={controller.setAttention}
+		options={attentionFilterOptions}
+		value={controller.filters.values.attention}
+		onchange={(attention) => controller.filters.update({ attention })}
 	/>
 {/snippet}
 
-<FilterPage
-	{filters}
-	title="Signals"
-	count={controller.total}
-	updating={controller.query.isFetching}
-	activeFilters={controller.activeFilterCount}
-	onclear={controller.resetFilters}
->
-	<PaginatedQueryListBox {...controller.paginatedAlertsQuery} showUpdating={false}>
+<FilterPage {filters} activeFilters={controller.filters.activeCount} onclear={controller.filters.clear}>
+	<PaginatedQueryListBox {...controller.paginatedAlertsQuery}>
 		<LoadingQueryWrapper
 			query={controller.query}
 			feedback="quiet"
@@ -44,15 +41,7 @@
 				<ListSkeleton label="Loading signals" />
 			{/snippet}
 			{#snippet empty()}
-				{#if controller.activeFilterCount > 0}
-					<EmptyState message="No signals match these filters.">
-						{#snippet actions()}
-							<Button variant="link" size="inline" onclick={controller.resetFilters}>
-								Clear filters
-							</Button>
-						{/snippet}
-					</EmptyState>
-				{:else}
+				<FilteredListEmpty filters={controller.filters} noun="signals">
 					<EmptyState
 						message="No signals yet."
 						detail="Signals are the alerts that connected alert sources send."
@@ -61,7 +50,7 @@
 							<IntegrationsLink />
 						{/snippet}
 					</EmptyState>
-				{/if}
+				</FilteredListEmpty>
 			{/snippet}
 			{#snippet view(definitions)}
 				<ul class="divide-y overflow-hidden rounded-lg border bg-card">

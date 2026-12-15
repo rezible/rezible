@@ -31,7 +31,7 @@
 			<div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
 				<Badge variant={statusBadgeVariants[proposal.status.tone]}>{proposal.status.label}</Badge>
 				<span>{proposal.origin}</span>
-				<span title={proposal.createdTitle}>· proposed {proposal.created}</span>
+				<span>· proposed {proposal.created}</span>
 			</div>
 		</Card.Header>
 
@@ -100,7 +100,7 @@
 						<span class="font-medium text-foreground">{proposal.evidence.integration}</span>
 						<span>named it</span>
 						<code class="text-foreground">{proposal.evidence.name}</code>
-						<span title={proposal.evidence.recordedTitle}>{proposal.evidence.recorded}</span>
+						<span>{proposal.evidence.recorded}</span>
 					</p>
 					<p>
 						{proposal.evidence.assertion} ·
@@ -114,7 +114,7 @@
 					{#each proposal.decisions as decision (decision.key)}
 						<li>
 							{decision.text}
-							<span title={decision.timeTitle}>· {decision.time}</span>
+							<span>· {decision.time}</span>
 						</li>
 					{/each}
 				</ul>

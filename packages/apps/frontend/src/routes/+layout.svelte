@@ -2,11 +2,11 @@
 	import "$src/app.css";
 	import type { LayoutProps } from "./$types";
 	import { QueryClientProvider } from "@tanstack/svelte-query";
-	import { AppShell } from "$features/app";
+	import { AppRoot } from "$features/app";
 
 	const { data, children }: LayoutProps = $props();
 </script>
 
 <QueryClientProvider client={data.queryClient}>
-	<AppShell>{@render children()}</AppShell>
+	<AppRoot>{@render children()}</AppRoot>
 </QueryClientProvider>

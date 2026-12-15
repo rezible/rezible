@@ -11,7 +11,6 @@ export type IncidentListRow = {
 	/** Undefined when the incident has no severity. */
 	severity: StatusPresentation | undefined;
 	openedAt: string;
-	updatedAt: string;
 	services: string[];
 	moreServices: number;
 };
@@ -34,7 +33,6 @@ export function incidentListRow(incident: Incident): IncidentListRow {
 		response: incidentResponseStatus(attributes.responseState),
 		severity,
 		openedAt: attributes.openedAt,
-		updatedAt: attributes.updatedAt,
 		services: names.slice(0, MAX_SERVICES),
 		moreServices: Math.max(0, names.length - MAX_SERVICES),
 	};

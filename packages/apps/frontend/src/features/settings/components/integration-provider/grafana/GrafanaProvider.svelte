@@ -5,6 +5,7 @@
 	import type { IntegrationInstallation } from "$lib/api";
 	import { Button } from "$components/ui/button";
 	import * as Card from "$components/ui/card";
+	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
 	import * as Empty from "$components/ui/empty";
 	import * as Field from "$components/ui/field";
 	import { Input } from "$components/ui/input";
@@ -87,7 +88,7 @@
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title>Grafana connection</Card.Title>
+		<SectionHeading title="Grafana connection" />
 		<Card.Description>
 			Rezible reads logs from Loki and metrics from Prometheus through Grafana's data source proxy, with
 			a service account token.

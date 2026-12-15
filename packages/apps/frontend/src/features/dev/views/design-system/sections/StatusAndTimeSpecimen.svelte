@@ -149,18 +149,14 @@
 				<thead class="text-left text-xs text-muted-foreground">
 					<tr>
 						<th class="py-1 pe-4 font-medium">Input</th>
-						<th class="py-1 pe-4 font-medium">Relative</th>
-						<th class="py-1 pe-4 font-medium">Clock</th>
-						<th class="py-1 font-medium">Absolute</th>
+						<th class="py-1 font-medium">Timestamp</th>
 					</tr>
 				</thead>
 				<tbody>
 					{#each times as time (time.label)}
 						<tr>
 							<td class="py-1 pe-4 text-muted-foreground">{time.label}</td>
-							<td class="py-1 pe-4"><Timestamp value={time.value} /></td>
-							<td class="py-1 pe-4"><Timestamp value={time.value} format="clock" /></td>
-							<td class="py-1"><Timestamp value={time.value} format="absolute" /></td>
+							<td class="py-1"><Timestamp value={time.value} /></td>
 						</tr>
 					{/each}
 				</tbody>

@@ -17,7 +17,6 @@ import (
 	im "github.com/rezible/rezible/ent/incidentmilestone"
 	"github.com/rezible/rezible/ent/incidentrole"
 	ira "github.com/rezible/rezible/ent/incidentroleassignment"
-	"github.com/rezible/rezible/ent/incidentseverity"
 	"github.com/rezible/rezible/ent/predicate"
 	"github.com/rezible/rezible/ent/retrospective"
 	"github.com/rezible/rezible/ent/sequencecounter"
@@ -115,8 +114,7 @@ func (s *IncidentDetailsService) ListIncidents(ctx context.Context, params rez.L
 	s.allQueryEdges(query)
 
 	query.Order(
-		incident.BySeverityField(incidentseverity.FieldRank, sql.OrderAsc()),
-		incident.ByUpdatedAt(sql.OrderDesc()),
+		incident.ByOpenedAt(sql.OrderDesc()),
 		incident.ByID(sql.OrderAsc()),
 	)
 

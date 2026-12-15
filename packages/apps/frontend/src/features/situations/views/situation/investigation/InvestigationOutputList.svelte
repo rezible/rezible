@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatProseTimes } from "$lib/time";
 	import { Button } from "$components/ui/button";
 	import StatusBadge from "$components/common/status-badge/StatusBadge.svelte";
 	import RichTextView from "$components/rich-text-view/RichTextView.svelte";
@@ -56,13 +57,15 @@
 						</div>
 						{#if expanded}
 							<RichTextView
-								markdown={row.markdown}
+								markdown={formatProseTimes(row.markdown)}
 								size="compact"
 								headingOffset={2}
 								label={`${row.title} details`}
 							/>
 						{:else if row.summary}
-							<p class="line-clamp-2 text-sm text-muted-foreground">{row.summary}</p>
+							<p class="line-clamp-2 text-sm text-muted-foreground">
+								{formatProseTimes(row.summary)}
+							</p>
 						{:else if hasDetails}
 							<p class="text-sm text-muted-foreground">Details available.</p>
 						{/if}

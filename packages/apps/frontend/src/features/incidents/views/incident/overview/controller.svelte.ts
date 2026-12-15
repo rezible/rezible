@@ -228,7 +228,7 @@ class IncidentOverviewController {
 			return {
 				kind: "ready",
 				status: retrospectiveStatus(undefined),
-				explanation: reviewPanelModel().explanation,
+				explanation: "No retrospective for this incident.",
 				reportHref: undefined,
 				primaryAction: false,
 			};

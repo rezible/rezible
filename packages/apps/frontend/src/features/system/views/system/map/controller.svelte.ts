@@ -7,9 +7,11 @@ import { z } from "zod";
 import type { SystemMapHandle } from "$features/system/components/system-map";
 import { knowledgeModelOptions } from "$features/system/lib/knowledge-model";
 import { getMapCategoryDisplay } from "$features/system/lib/system-map/category";
+import type { DetailMode } from "$features/system/lib/system-map/detail";
 import type { GraphSubset } from "$features/system/lib/system-map/graph";
 import { emptyMapModel, mapCategories, mapModel } from "$features/system/lib/system-map/model";
 import type { MapSelection } from "$features/system/lib/system-map/presentation";
+import type { RelationshipMode } from "$features/system/lib/system-map/rollup";
 import { reconcileSelection } from "$features/system/lib/system-map/selection";
 import { GraphQueryController, type PublishedGraph, type StandaloneGraphQuery } from "./loader.svelte";
 
@@ -45,13 +47,6 @@ const queryDescription = (query: StandaloneGraphQuery): string => {
 	return `${categories}; ${kinds}`;
 };
 
-const stopReasonDescription: Record<GraphSubset["enumeration"]["stopReason"], string> = {
-	exhausted: "The available pages were exhausted.",
-	"entity-limit": "The entity limit stopped this load; more records may be available.",
-	"relationship-limit": "The relationship limit stopped this load; more records may be available.",
-	"request-limit": "The request limit stopped this load; more records may be available.",
-};
-
 export class SystemMapViewController {
 	readonly graphQuery = new GraphQueryController(useQueryClient());
 	private modelQuery = createQuery(() => knowledgeModelOptions());
@@ -79,6 +74,8 @@ export class SystemMapViewController {
 	/** The placement target the deployment view opens at, from Explore deployment. */
 	deploymentFocusTargetId = $state<string>();
 	mapHandle = $state<SystemMapHandle>();
+	detailMode = $state<DetailMode>("auto");
+	relationshipMode = $state<RelationshipMode>("focused");
 
 	availableKinds = $derived.by(() => {
 		const kinds = new Set(this.filters.kinds);
@@ -92,20 +89,6 @@ export class SystemMapViewController {
 	);
 	priorQueryLabel = $derived(this.published ? queryDescription(this.published.query) : "previous filters");
 	requestedQueryLabel = $derived(queryDescription(this.requestedQuery));
-	partialDescription = $derived.by(() => {
-		const graph = this.published?.graph;
-		if (!graph || !this.graphQuery.partial) return undefined;
-
-		const details = [
-			graph.enumeration.stopReason !== "exhausted"
-				? stopReasonDescription[graph.enumeration.stopReason]
-				: undefined,
-			this.graphQuery.unresolvedRelationshipCount > 0
-				? `${this.graphQuery.unresolvedRelationshipCount} unresolved relationships point to entities outside this loaded subset.`
-				: undefined,
-		].filter((detail): detail is string => detail !== undefined);
-		return details.join(" ");
-	});
 
 	constructor() {
 		watch(

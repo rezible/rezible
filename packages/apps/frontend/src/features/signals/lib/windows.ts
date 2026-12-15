@@ -16,9 +16,9 @@ function windowEndLabel(reason: AlertInstanceAttributes["endReason"]) {
 
 /** When a firing window fired, and whether and how it ended. */
 export function windowDescription(window: AlertInstanceAttributes) {
-	const fired = `Fired ${formatTime(window.firedAt).absolute}`;
+	const fired = `Fired ${formatTime(window.firedAt)}`;
 	if (!window.endedAt) {
 		return `${fired} · Still firing`;
 	}
-	return `${fired} · ${windowEndLabel(window.endReason)} ${formatTime(window.endedAt).absolute}`;
+	return `${fired} · ${windowEndLabel(window.endReason)} ${formatTime(window.endedAt)}`;
 }

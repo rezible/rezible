@@ -802,8 +802,7 @@ func (s *SituationBriefServiceSuite) TestSituationBriefUnseen() {
 			rez.SituationBriefUnseenSourceUnavailable,
 			rez.SituationBriefUnseenSourceUnavailable,
 			rez.SituationBriefUnseenNotRead,
-			rez.SituationBriefUnseenNotRead,
-		}, kinds(brief))
+		}, kinds(brief), "without a metrics source, alerts without a query are not listed")
 		s.Contains(brief.Unseen[0].Text, "no logs integration installed", "logs say why")
 	})
 

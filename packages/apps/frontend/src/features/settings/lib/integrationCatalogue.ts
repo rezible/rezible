@@ -46,12 +46,12 @@ export const capabilityPills = (provider: CatalogueProviderInput): string[] => {
 	return Array.from(labels).slice(0, maxCapabilityPills);
 };
 
-// Describes what is connected, or undefined when nothing is.
+// Describes what is connected, or "Not connected" when nothing is.
 // Connections named after the app itself (such as "Grafana") say nothing new, so only
-// names that identify an account or workspace are shown.
-export const connectionStatus = (provider: CatalogueProviderInput): string | undefined => {
+// names that identify an account or workspace are shown, with "Connected" when none does.
+export const connectionStatus = (provider: CatalogueProviderInput): string => {
 	if (provider.installations.length === 0) {
-		return undefined;
+		return "Not connected";
 	}
 
 	const appNames = new Set([provider.displayName, ...provider.installable.map((intg) => intg.displayName)]);
@@ -108,10 +108,10 @@ export const lastDataLabel = (provider: CatalogueProviderInput): string | undefi
 	const lastSync = latestTime(provider.installations.map((intg) => intg.attributes.lastSyncedAt));
 
 	if (lastEvent && (!lastSync || Date.parse(lastEvent) >= Date.parse(lastSync))) {
-		return `Last data ${formatTime(lastEvent).relative}`;
+		return `Last data ${formatTime(lastEvent)}`;
 	}
 	if (lastSync) {
-		return `Synced ${formatTime(lastSync).relative}`;
+		return `Synced ${formatTime(lastSync)}`;
 	}
 	const installedNames = new Set(provider.installations.map((intg) => intg.attributes.name));
 	if (provider.installable.some((intg) => installedNames.has(intg.name) && intg.receivesEvents)) {

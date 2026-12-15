@@ -1,5 +1,15 @@
 import type { Box } from "./geometry";
-import type { StructureNode, StructureTree } from "./structure";
+import { entityLabel } from "./labels";
+import {
+	CARD_LABEL_FONT,
+	LANDSCAPE_LABEL_FONT,
+	labelWidth,
+	MAX_LABEL_BOX_WIDTH,
+	measureLabel,
+	SYSTEM_LABEL_FONT,
+	type LabelFont,
+} from "./label-measure";
+import type { RegionLevel, StructureNode, StructureTree } from "./structure";
 
 export const CARD_WIDTH = 200;
 export const CARD_HEIGHT = 144;
@@ -8,19 +18,40 @@ export const REGION_LABEL_HEIGHT = 40;
 export const SIBLING_GAP = 40;
 export const ROOT_GAP = 96;
 export const MIN_REGION_WIDTH = 160;
-/** A region's box is its padded content scaled by this, so the content's corners lie inside its outline. */
-export const REGION_SHAPE_SCALE = 1.25;
+/** A card's horizontal padding either side of its name. */
+export const CARD_LABEL_PADDING = 16;
 
-/** The padded content of a region (label band and children), centred in its inflated box. */
-export function regionContentBox(box: Box): Box {
-	const width = box.width / REGION_SHAPE_SCALE;
-	const height = box.height / REGION_SHAPE_SCALE;
-	return {
-		x: box.x + (box.width - width) / 2,
-		y: box.y + (box.height - height) / 2,
-		width,
-		height,
-	};
+/**
+ * Region names are drawn at a constant size on screen. Down to this zoom a region is wide and tall enough for
+ * its name at that size; further out the name shrinks to fit rather than truncate.
+ */
+export const REGION_NAME_MIN_ZOOM = 0.25;
+/** On-screen padding beside and above or below a region's name where it is drawn over the region. */
+export const REGION_NAME_PADDING_X = 12;
+export const REGION_NAME_PADDING_Y = 4;
+/** The name's line height, in em. */
+export const REGION_NAME_LINE_HEIGHT = 1.3;
+
+export function regionLabelFont(level: RegionLevel): LabelFont {
+	return level === "landscape" ? LANDSCAPE_LABEL_FONT : SYSTEM_LABEL_FONT;
+}
+
+/** At least `minWidth`, and wide enough for the label and its padding, up to `MAX_LABEL_BOX_WIDTH`. */
+function labelledWidth(minWidth: number, label: string, font: LabelFont, padding: number): number {
+	const fitted = Math.min(labelWidth(label, font) + 2 * padding, MAX_LABEL_BOX_WIDTH);
+	return Math.max(minWidth, Math.ceil(fitted));
+}
+
+/** The box a region's centred name needs at `REGION_NAME_MIN_ZOOM`, in map units. */
+function regionNameBox(label: string, level: RegionLevel): { width: number; height: number } {
+	const scale = 1 / REGION_NAME_MIN_ZOOM;
+	const font = regionLabelFont(level);
+	const sized = { ...font, size: font.size * scale };
+	const measured = measureLabel(label, sized, MAX_LABEL_BOX_WIDTH * scale);
+	const width = measured.width + 2 * REGION_NAME_PADDING_X * scale;
+	const height =
+		measured.lines.length * sized.size * REGION_NAME_LINE_HEIGHT + 2 * REGION_NAME_PADDING_Y * scale;
+	return { width: Math.ceil(width), height: Math.ceil(height) };
 }
 
 /** Absolute boxes for every region and card, and the extent of the whole map from the origin. */
@@ -69,21 +100,25 @@ function packRows(items: readonly Packed[], gap: number): Packed {
 }
 
 function packNode(node: StructureNode): Packed {
+	const label = entityLabel(node.entity);
 	if (node.type === "card") {
-		const box = { x: 0, y: 0, width: CARD_WIDTH, height: CARD_HEIGHT };
-		return { width: CARD_WIDTH, height: CARD_HEIGHT, boxes: new Map([[node.id, box]]) };
+		const width = labelledWidth(CARD_WIDTH, label, CARD_LABEL_FONT, CARD_LABEL_PADDING);
+		const box = { x: 0, y: 0, width, height: CARD_HEIGHT };
+		return { width, height: CARD_HEIGHT, boxes: new Map([[node.id, box]]) };
 	}
 
 	const content = packRows(node.children.map(packNode), SIBLING_GAP);
-	const paddedWidth = Math.max(MIN_REGION_WIDTH, content.width + 2 * REGION_PADDING);
-	const paddedHeight = content.height + 2 * REGION_PADDING + REGION_LABEL_HEIGHT;
-	const width = paddedWidth * REGION_SHAPE_SCALE;
-	const height = paddedHeight * REGION_SHAPE_SCALE;
-	const insetX = (width - paddedWidth) / 2;
-	const insetY = (height - paddedHeight) / 2;
+	const minWidth = labelledWidth(MIN_REGION_WIDTH, label, regionLabelFont(node.level), REGION_PADDING);
+	const name = regionNameBox(label, node.level);
+	const width = Math.max(minWidth, name.width, content.width + 2 * REGION_PADDING);
+	let height = content.height + 2 * REGION_PADDING + REGION_LABEL_HEIGHT;
+	// A region without children shows its name centred over the whole box, so the box holds the name.
+	if (node.children.length === 0) {
+		height = Math.max(height, name.height);
+	}
 
 	const boxes = new Map<string, Box>([[node.id, { x: 0, y: 0, width, height }]]);
-	placeInto(boxes, content, insetX + REGION_PADDING, insetY + REGION_PADDING + REGION_LABEL_HEIGHT);
+	placeInto(boxes, content, REGION_PADDING, REGION_PADDING + REGION_LABEL_HEIGHT);
 	return { width, height, boxes };
 }
 

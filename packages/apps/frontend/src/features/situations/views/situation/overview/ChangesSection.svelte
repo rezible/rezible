@@ -65,7 +65,7 @@
 			{#if deployment.afterOpened}
 				<Badge variant="secondary">After the situation opened</Badge>
 			{/if}
-			<Timestamp value={deployment.deployedAt} class="text-xs text-muted-foreground" />
+			<Timestamp value={deployment.deployedAt} style="compact" class="text-xs text-muted-foreground" />
 		</div>
 		{#if deployment.unlinkedReason}
 			<p class="text-xs text-muted-foreground">{deployment.unlinkedReason}</p>
@@ -120,7 +120,6 @@
 		<p class="text-sm text-muted-foreground">
 			No integration reports deployments, so changes cannot be listed.
 		</p>
-		{@render serviceNames("Services in this situation", state.services)}
 	{:else if state.kind === "nothing_found"}
 		<p class="text-sm text-muted-foreground">
 			No deployments of these services were reported from {state.window.label}.

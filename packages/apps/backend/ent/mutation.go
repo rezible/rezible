@@ -130,6 +130,7 @@ const (
 	TypeUnresolvedEnvironmentAlias      = "UnresolvedEnvironmentAlias"
 	TypeUser                            = "User"
 	TypeUserAuthSession                 = "UserAuthSession"
+	TypeUserPreferences                 = "UserPreferences"
 	TypeVideoConference                 = "VideoConference"
 	TypeWatch                           = "Watch"
 	TypeWatchCheckResult                = "WatchCheckResult"

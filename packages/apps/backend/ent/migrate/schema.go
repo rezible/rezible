@@ -6187,6 +6187,42 @@ var (
 			},
 		},
 	}
+	// UserPreferencesColumns holds the columns for the "user_preferences" table.
+	UserPreferencesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "timezone_display", Type: field.TypeEnum, Enums: []string{"user", "organization"}, Default: "user"},
+		{Name: "theme", Type: field.TypeEnum, Enums: []string{"system", "light", "dark"}, Default: "system"},
+		{Name: "time_format", Type: field.TypeEnum, Enums: []string{"12h", "24h"}, Default: "24h"},
+		{Name: "user_id", Type: field.TypeUUID, Unique: true},
+		{Name: "tenant_id", Type: field.TypeInt},
+	}
+	// UserPreferencesTable holds the schema information for the "user_preferences" table.
+	UserPreferencesTable = &schema.Table{
+		Name:       "user_preferences",
+		Columns:    UserPreferencesColumns,
+		PrimaryKey: []*schema.Column{UserPreferencesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "user_preferences_users_preferences",
+				Columns:    []*schema.Column{UserPreferencesColumns[4]},
+				RefColumns: []*schema.Column{UsersColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "user_preferences_tenants_tenant",
+				Columns:    []*schema.Column{UserPreferencesColumns[5]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "userpreferences_tenant_id",
+				Unique:  false,
+				Columns: []*schema.Column{UserPreferencesColumns[5]},
+			},
+		},
+	}
 	// VideoConferencesColumns holds the columns for the "video_conferences" table.
 	VideoConferencesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -6916,6 +6952,7 @@ var (
 		UnresolvedEnvironmentAliasTable,
 		UsersTable,
 		UserAuthSessionsTable,
+		UserPreferencesTable,
 		VideoConferencesTable,
 		WatchesTable,
 		WatchCheckResultsTable,
@@ -7392,6 +7429,8 @@ func init() {
 	UserAuthSessionsTable.ForeignKeys[0].RefTable = TenantsTable
 	UserAuthSessionsTable.ForeignKeys[1].RefTable = UsersTable
 	UserAuthSessionsTable.ForeignKeys[2].RefTable = OrganizationsTable
+	UserPreferencesTable.ForeignKeys[0].RefTable = UsersTable
+	UserPreferencesTable.ForeignKeys[1].RefTable = TenantsTable
 	VideoConferencesTable.ForeignKeys[0].RefTable = MeetingSessionsTable
 	VideoConferencesTable.ForeignKeys[1].RefTable = TenantsTable
 	VideoConferencesTable.ForeignKeys[2].RefTable = IncidentsTable

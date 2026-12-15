@@ -14,10 +14,12 @@ import (
 	"github.com/rezible/rezible/ent"
 	ald "github.com/rezible/rezible/ent/alertdefinition"
 	ale "github.com/rezible/rezible/ent/alertepisode"
+	alf "github.com/rezible/rezible/ent/alertfeedback"
 	ali "github.com/rezible/rezible/ent/alertinstance"
 	nev "github.com/rezible/rezible/ent/normalizedevent"
 	obsrc "github.com/rezible/rezible/ent/observationsource"
 	"github.com/rezible/rezible/ent/predicate"
+	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/knowledgegraph"
 	"github.com/rezible/rezible/pkg/projections"
 )
@@ -86,8 +88,55 @@ func (s *AlertService) GetAlertInstance(ctx context.Context, id uuid.UUID) (*ent
 		Only(ctx)
 }
 
+// GetAlertMetrics counts the alert's instances that fired in [From, To) and the feedback on them.
+// Interrupts and incidents have no source and are 0.
 func (s *AlertService) GetAlertMetrics(ctx context.Context, params rez.GetAlertMetricsParams) (*ent.AlertMetrics, error) {
-	return &ent.AlertMetrics{}, nil
+	if !params.From.Before(params.To) {
+		return nil, errs.New(errs.CodeInvalidInput, "The start of the window must be before its end.")
+	}
+	client := s.db.Client(ctx)
+	inWindow := []predicate.AlertInstance{
+		ali.HasEpisodeWith(ale.AlertDefinitionID(params.AlertId)),
+		ali.FiredAtGTE(params.From),
+		ali.FiredAtLT(params.To),
+	}
+
+	triggers, countErr := client.AlertInstance.Query().
+		Where(inWindow...).
+		Count(ctx)
+	if countErr != nil {
+		return nil, fmt.Errorf("count alert instances: %w", countErr)
+	}
+
+	queryFeedback := client.AlertFeedback.Query().
+		Where(alf.HasAlertInstanceWith(inWindow...))
+	feedback, feedbackErr := queryFeedback.All(ctx)
+	if feedbackErr != nil {
+		return nil, fmt.Errorf("query alert feedback: %w", feedbackErr)
+	}
+
+	metrics := &ent.AlertMetrics{
+		EventCount:    triggers,
+		FeedbackCount: len(feedback),
+	}
+	for _, fb := range feedback {
+		if fb.Actionable {
+			metrics.FeedbackActionable++
+		}
+		switch fb.Accurate {
+		case alf.AccurateYes:
+			metrics.FeedbackAccurate++
+		case alf.AccurateUnknown:
+			metrics.FeedbackAccurateUnknown++
+		}
+		if fb.DocumentationAvailable {
+			metrics.FeedbackDocsAvailable++
+		}
+		if fb.DocumentationNeedsUpdate {
+			metrics.FeedbackDocsNeedUpdate++
+		}
+	}
+	return metrics, nil
 }
 
 func (s *AlertService) SummarizeAlertServiceMatches(ctx context.Context, integrationID uuid.UUID) (*rez.AlertServiceMatchSummary, error) {

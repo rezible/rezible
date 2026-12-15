@@ -17,7 +17,11 @@ export default {
 		{ action: "press", key: "Escape" },
 		{ action: "waitFor", selector: '[role="menu"]', state: "absent" },
 		{ action: "navigate", path: "/incidents" },
-		{ action: "waitFor", selector: 'ul > li:first-child a[data-row-link][href^="/incidents/"]', state: "visible" },
+		{
+			action: "waitFor",
+			selector: 'ul > li:first-child a[data-row-link][href^="/incidents/"]',
+			state: "visible",
+		},
 		{ action: "click", selector: 'ul > li:first-child a[data-row-link][href^="/incidents/"]' },
 		{ action: "waitFor", selector: 'button[aria-label="More incident actions"]', state: "visible" },
 		{ action: "click", selector: 'button[aria-label="More incident actions"]' },
@@ -58,14 +62,14 @@ export default {
 		{ action: "navigate", path: "/events" },
 		{
 			action: "waitFor",
-			selector: '#scroll-body div:first-child > button[aria-expanded="false"]',
+			selector: '[data-slot="event-row"]:first-child button[aria-expanded="false"]',
 			state: "visible",
 		},
 		{ action: "screenshot", name: "06-events", caption: "Events list." },
-		{ action: "click", selector: '#scroll-body div:first-child > button[aria-expanded="false"]' },
+		{ action: "click", selector: '[data-slot="event-row"]:first-child button[aria-expanded="false"]' },
 		{
 			action: "waitFor",
-			selector: '#scroll-body div:first-child > button[aria-expanded="true"]',
+			selector: '[data-slot="event-row"] button[aria-expanded="true"]',
 			state: "visible",
 		},
 		{ action: "screenshot", name: "07-event-expanded", caption: "First event expanded in place." },
@@ -74,7 +78,11 @@ export default {
 		{ action: "waitFor", selector: "#home-situations", state: "visible" },
 		{ action: "screenshot", name: "08-home-1024", caption: "Home at 1024 wide." },
 		{ action: "navigate", path: "/signals" },
-		{ action: "waitFor", selector: 'ul > li:first-child a[data-row-link][href^="/signals/"]', state: "visible" },
+		{
+			action: "waitFor",
+			selector: 'ul > li:first-child a[data-row-link][href^="/signals/"]',
+			state: "visible",
+		},
 		{ action: "screenshot", name: "09-signals-1024", caption: "Signals list at 1024 wide." },
 	],
 } satisfies JourneyPlan;

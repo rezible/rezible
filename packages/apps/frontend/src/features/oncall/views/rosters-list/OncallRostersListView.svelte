@@ -18,8 +18,8 @@
 	<SearchInput value={controller.search} oninput={controller.setSearch} />
 {/snippet}
 
-<FilterPage {filters} title="Rosters" count={controller.total} updating={controller.query.isFetching}>
-	<PaginatedQueryListBox {...controller.paginatedRostersQuery} showUpdating={false}>
+<FilterPage {filters}>
+	<PaginatedQueryListBox {...controller.paginatedRostersQuery}>
 		<LoadingQueryWrapper
 			query={controller.query}
 			feedback="quiet"

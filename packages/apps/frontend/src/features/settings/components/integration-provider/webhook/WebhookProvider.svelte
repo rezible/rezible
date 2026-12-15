@@ -7,6 +7,7 @@
 	import InlineAlert from "$components/layout/error-alert/ErrorAlert.svelte";
 	import { Button } from "$components/ui/button";
 	import * as Card from "$components/ui/card";
+	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
 	import * as Empty from "$components/ui/empty";
 	import * as Field from "$components/ui/field";
 	import * as Select from "$components/ui/select";
@@ -125,7 +126,7 @@
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title>Webhooks</Card.Title>
+		<SectionHeading title="Webhooks" />
 		<Card.Description>
 			Each installation accepts one preset, a payload format Rezible defines, at its own webhook URL. A
 			different preset is a new installation.

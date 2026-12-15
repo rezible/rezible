@@ -202,12 +202,12 @@ export class IncidentAnalysisController {
 			return {
 				kind: "entry",
 				attrs,
-				occurredAtLabel: attrs.occurredAt ? formatTime(attrs.occurredAt).absolute : undefined,
+				occurredAtLabel: attrs.occurredAt ? formatTime(attrs.occurredAt) : undefined,
 			};
 		}
 		if (this.selectedMilestone) {
 			const attrs = this.selectedMilestone.attributes;
-			return { kind: "milestone", attrs, occurredAtLabel: formatTime(attrs.timestamp).absolute };
+			return { kind: "milestone", attrs, occurredAtLabel: formatTime(attrs.timestamp) };
 		}
 		if (this.selectedEntryId || this.selectedMilestoneId) return undefined;
 		if (this.selectedEntity) {

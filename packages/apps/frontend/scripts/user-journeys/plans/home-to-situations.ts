@@ -7,11 +7,15 @@ export default {
 	steps: [
 		{ action: "navigate", path: "/" },
 		{ action: "waitFor", selector: "#home-situations", state: "visible" },
-		{ action: "waitFor", selector: '[aria-label="Loading open situations"]', state: "absent" },
+		{ action: "waitFor", selector: '[aria-label="Loading raised situations"]', state: "absent" },
 		{ action: "screenshot", name: "01-home", caption: "Home page before navigating to Situations." },
 		{ action: "click", selector: 'a[href="/situations"][aria-label="Situations"]' },
 		{ action: "waitFor", selector: 'a[href="/situations"][aria-current="page"]', state: "visible" },
-		{ action: "waitFor", selector: 'label:has(> input[value="raised"]:checked)', state: "visible" },
+		{
+			action: "waitFor",
+			selector: '#situation-status-filter[aria-label="Status: Raised"]',
+			state: "visible",
+		},
 		{ action: "waitFor", selector: '[aria-label="Loading situations"]', state: "absent" },
 		{
 			action: "screenshot",

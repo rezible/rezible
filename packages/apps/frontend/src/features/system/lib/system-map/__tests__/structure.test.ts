@@ -1,12 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { regionOutline, type Box, type Point } from "../geometry";
-import {
-	layoutStructure,
-	regionContentBox,
-	REGION_LABEL_HEIGHT,
-	REGION_PADDING,
-	REGION_SHAPE_SCALE,
-} from "../layout";
+import type { Box } from "../geometry";
+import { MAX_LABEL_BOX_WIDTH } from "../label-measure";
+import { CARD_WIDTH, layoutStructure, REGION_LABEL_HEIGHT, REGION_PADDING } from "../layout";
 import {
 	buildStructureTree,
 	type StructureCard,
@@ -38,26 +33,12 @@ const cards = (nodes: readonly StructureNode[]): StructureCard[] =>
 const overlaps = (a: Box, b: Box) =>
 	a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-const corners = (box: Box): Point[] => [
-	{ x: box.x, y: box.y },
-	{ x: box.x + box.width, y: box.y },
-	{ x: box.x, y: box.y + box.height },
-	{ x: box.x + box.width, y: box.y + box.height },
-];
-
-/** Even-odd ray casting against the outline's polygon. */
-const insidePolygon = (polygon: readonly Point[], point: Point) => {
-	let inside = false;
-	for (let index = 0, previous = polygon.length - 1; index < polygon.length; previous = index++) {
-		const a = polygon[index];
-		const b = polygon[previous];
-		const crosses = a.y > point.y !== b.y > point.y;
-		if (crosses && point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x) {
-			inside = !inside;
-		}
-	}
-	return inside;
-};
+/** Whether the child lies within the parent's padding and below its label band. */
+const insideContent = (parent: Box, child: Box) =>
+	child.x >= parent.x + REGION_PADDING &&
+	child.y >= parent.y + REGION_PADDING + REGION_LABEL_HEIGHT &&
+	child.x + child.width <= parent.x + parent.width - REGION_PADDING &&
+	child.y + child.height <= parent.y + parent.height - REGION_PADDING;
 
 describe("system map structure", () => {
 	test("nests regions to any depth, from parentId, with parents outside the subset as roots", () => {
@@ -108,15 +89,12 @@ describe("system map layout", () => {
 		const tree = buildStructureTree(fullFixture);
 		const layout = layoutStructure(tree);
 		const fulfilment = regions(tree.roots).find((region) => region.id === "sys-fulfilment")!;
-		const parent = regionContentBox(layout.boxes.get(fulfilment.id)!);
+		const parent = layout.boxes.get(fulfilment.id)!;
 		const children = fulfilment.children.map((child) => layout.boxes.get(child.id)!);
 
 		expect(children).toHaveLength(12);
 		for (const child of children) {
-			expect(child.x).toBeGreaterThanOrEqual(parent.x + REGION_PADDING);
-			expect(child.y).toBeGreaterThanOrEqual(parent.y + REGION_PADDING + REGION_LABEL_HEIGHT);
-			expect(child.x + child.width).toBeLessThanOrEqual(parent.x + parent.width - REGION_PADDING);
-			expect(child.y + child.height).toBeLessThanOrEqual(parent.y + parent.height - REGION_PADDING);
+			expect(insideContent(parent, child)).toBe(true);
 		}
 		for (const [index, child] of children.entries()) {
 			for (const sibling of children.slice(index + 1)) {
@@ -125,45 +103,30 @@ describe("system map layout", () => {
 		}
 	});
 
-	test("keeps a region's padded content inside its drawn outline at every aspect ratio", () => {
-		const paddedSizes = [
-			[400, 400],
-			[1200, 400],
-			[400, 1200],
-			[3200, 400],
-			[12800, 800],
-		];
-		const ids = ["fn-commerce", "sys-commerce-core", "sys-payments", "sys-search"];
-
-		for (const [width, height] of paddedSizes) {
-			const box = {
-				x: 0,
-				y: 0,
-				width: width * REGION_SHAPE_SCALE,
-				height: height * REGION_SHAPE_SCALE,
-			};
-			for (const id of ids) {
-				const outline = regionOutline(box, id);
-				for (const corner of corners(regionContentBox(box))) {
-					expect(insidePolygon(outline, corner)).toBe(true);
-				}
-			}
-		}
-	});
-
-	test("keeps every child's corners inside its parent's drawn outline", () => {
+	test("keeps every child inside its parent's content area", () => {
 		const tree = buildStructureTree(largeFixture);
 		const layout = layoutStructure(tree);
 		const parents = regions(tree.roots);
 
 		expect(parents.length).toBeGreaterThan(10);
 		for (const parent of parents) {
-			const outline = regionOutline(layout.boxes.get(parent.id)!, parent.id);
+			const parentBox = layout.boxes.get(parent.id)!;
 			for (const child of parent.children) {
-				for (const corner of corners(layout.boxes.get(child.id)!)) {
-					expect(insidePolygon(outline, corner)).toBe(true);
-				}
+				expect(insideContent(parentBox, layout.boxes.get(child.id)!)).toBe(true);
 			}
 		}
+	});
+
+	test("widens a card to fit its name, up to the label width limit", () => {
+		const tree = buildStructureTree(fullFixture);
+		const card = cards(tree.roots)[0];
+		const named = (name: string) => ({ ...card, entity: { ...card.entity, name } });
+		const widthOf = (name: string) =>
+			layoutStructure({ ...tree, roots: [named(name)] }).boxes.get(card.id)!.width;
+
+		expect(widthOf("api")).toBe(CARD_WIDTH);
+		expect(widthOf("a".repeat(22))).toBeGreaterThan(CARD_WIDTH);
+		expect(widthOf("a".repeat(22))).toBeLessThan(MAX_LABEL_BOX_WIDTH);
+		expect(widthOf("a".repeat(80))).toBe(MAX_LABEL_BOX_WIDTH);
 	});
 });

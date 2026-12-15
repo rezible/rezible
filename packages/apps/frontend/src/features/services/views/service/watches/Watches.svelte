@@ -22,8 +22,7 @@
 	// A deployment is placed at its finish, or its start while the finish is unknown; a standalone watch at its start.
 	function deployedAt(watch: Watch): string {
 		const deployment = watch.attributes.deployment;
-		return formatTime(deployment?.finishedAt ?? deployment?.startedAt ?? watch.attributes.startsAt)
-			.absolute;
+		return formatTime(deployment?.finishedAt ?? deployment?.startedAt ?? watch.attributes.startsAt);
 	}
 </script>
 

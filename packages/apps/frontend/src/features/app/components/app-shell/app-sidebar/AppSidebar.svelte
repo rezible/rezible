@@ -4,9 +4,9 @@
 	import { cn } from "$lib/utils";
 	import NavMenuItem from "./NavMenuItem.svelte";
 	import NavUserMenu from "./NavUserMenu.svelte";
-	import RiArrowLeftLine from "remixicon-svelte/icons/arrow-left-line";
-	import Button from "$src/components/ui/button/button.svelte";
 	import { initAppSidebarController } from "./controller.svelte";
+	import RiArrowLeftLine from "remixicon-svelte/icons/arrow-left-line";
+	import RiSettings3Line from "remixicon-svelte/icons/settings-3-line";
 
 	let {
 		ref = $bindable(null),
@@ -17,6 +17,7 @@
 	const controller = initAppSidebarController();
 </script>
 
+<!-- The page header holds the collapse toggle, so the sidebar's items stay put when it collapses. -->
 <Sidebar.Root bind:ref {collapsible} class="border-sidebar-border" {...restProps}>
 	<Sidebar.Header
 		class={cn(controller.isDefault && "h-14 shrink-0 justify-center border-b border-sidebar-border p-0")}
@@ -38,12 +39,8 @@
 				{/if}
 			</a>
 		{:else}
-			<Sidebar.Menu>
-				<Sidebar.MenuItem>
-					<Button href="/" variant="ghost" size="lg">
-						<RiArrowLeftLine /> Back to app
-					</Button>
-				</Sidebar.MenuItem>
+			<Sidebar.Menu class={cn(!controller.expanded && "items-center")}>
+				<NavMenuItem item={{ label: "Back to app", href: "/", icon: RiArrowLeftLine }} />
 			</Sidebar.Menu>
 		{/if}
 
@@ -76,9 +73,12 @@
 		{/each}
 	</Sidebar.Content>
 
-	<Sidebar.Footer class={cn(!controller.expanded && "items-center pb-3")}>
-		{#if controller.showUserMenu}
-			<NavUserMenu />
+	<Sidebar.Footer class={cn(!controller.expanded && "items-center")}>
+		{#if controller.isDefault}
+			<Sidebar.Menu class={cn("gap-1", !controller.expanded && "items-center")}>
+				<NavMenuItem item={{ label: "Settings", href: "/settings", icon: RiSettings3Line }} />
+			</Sidebar.Menu>
 		{/if}
+		<NavUserMenu />
 	</Sidebar.Footer>
 </Sidebar.Root>

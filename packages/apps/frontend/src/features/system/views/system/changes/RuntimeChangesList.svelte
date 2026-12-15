@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { listRuntimeChangesOptions } from "$lib/api";
+	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
 	import { createPaginatedQuery } from "$lib/api/queryPaginator.svelte";
 	import { Badge } from "$components/ui/badge";
 	import PaginatedQueryListBox from "$components/layout/paginated-query-listbox/PaginatedQueryListBox.svelte";
 	import LoadingQueryWrapper from "$components/layout/loading-query-wrapper/LoadingQueryWrapper.svelte";
-	import { formatChangeTime, linkCountLabel, runtimeChangePlace, type ChangeSelection } from "./labels";
+	import { linkCountLabel, runtimeChangePlace, type ChangeSelection } from "./labels";
 
 	type Props = { onSelect: (selection: ChangeSelection) => void };
 	const { onSelect }: Props = $props();
@@ -37,7 +38,7 @@
 					</div>
 					<div class="flex flex-wrap gap-x-3 text-muted-foreground">
 						<span>{runtimeChangePlace(attrs)}</span>
-						<span>{formatChangeTime(attrs.occurredAt)}</span>
+						<Timestamp value={attrs.occurredAt} style="compact" />
 						{#if attrs.deployment?.versionLabel}
 							<span>{attrs.deployment.versionLabel}</span>
 						{:else if attrs.deployment?.revisionSha}

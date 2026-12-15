@@ -8,7 +8,23 @@ export type EventRowPresentation = {
 	identifier?: string;
 	kindLabel: string;
 	occurredAt: string;
+	/** Work on the event failed and will not be retried. */
+	failed: boolean;
 };
+
+/** Event kinds the backend projects, in the order the kind filter lists them. */
+export const eventKinds = [
+	"alert_instance",
+	"incident",
+	"deployment",
+	"code_change",
+	"code_forge",
+	"system_component",
+	"system_relationship",
+	"team",
+	"team_membership",
+	"user",
+] as const;
 
 const kindLabels: Record<string, string> = {
 	alert_instance: "Alert",
@@ -75,6 +91,7 @@ export function eventRowPresentation(event: Event): EventRowPresentation {
 		title: identifier,
 		kindLabel: eventKindLabel(attrs.kind),
 		occurredAt: attrs.occurredAt,
+		failed: Boolean(attrs.failure),
 	};
 	if (humanTitle) {
 		row.title = humanTitle;

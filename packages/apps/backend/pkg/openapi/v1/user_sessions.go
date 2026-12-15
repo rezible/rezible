@@ -11,6 +11,7 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/user"
+	"github.com/rezible/rezible/ent/userpreferences"
 	"github.com/rezible/rezible/pkg/learnings"
 	"github.com/rezible/rezible/pkg/openapi"
 )
@@ -52,12 +53,12 @@ type (
 	}
 
 	UserSessionPreferences struct {
-		Profile       UserSessionPreferencesProfile `json:"profile"`
-		Theme         string                        `json:"theme" enum:"system,light,dark"`
-		Timezone      *string                       `json:"timezone" doc:"IANA timezone; null follows the browser timezone."`
-		TimeFormat    string                        `json:"timeFormat" enum:"12h,24h"`
-		ReducedMotion string                        `json:"reducedMotion" enum:"system,reduce,full"`
-		DefaultTeamId *uuid.UUID                    `json:"defaultTeamId" nullable:"true" doc:"Current member team ID; null means no default team."`
+		Profile         UserSessionPreferencesProfile `json:"profile"`
+		Theme           string                        `json:"theme" enum:"system,light,dark"`
+		Timezone        *string                       `json:"timezone" nullable:"true" doc:"IANA timezone; null when not set"`
+		TimezoneDisplay string                        `json:"timezoneDisplay" enum:"user,organization" doc:"Whose timezone times are shown in"`
+		TimeFormat      string                        `json:"timeFormat" enum:"12h,24h"`
+		DefaultTeamId   *uuid.UUID                    `json:"defaultTeamId" nullable:"true" doc:"Current member team ID; null means no default team."`
 	}
 
 	UserSessionPreferencesProfile struct {
@@ -121,14 +122,28 @@ func (userRoleSchema) Schema(huma.Registry) *huma.Schema {
 	return makeEnumStringSchema(user.RoleValues)
 }
 
-func UserSessionPreferencesFromEnt(user *ent.User) UserSessionPreferences {
-	return UserSessionPreferences{
+// UserSessionPreferencesFromEnt builds the preferences; nil prefs means the user has saved none, so defaults apply.
+func UserSessionPreferencesFromEnt(user *ent.User, prefs *ent.UserPreferences) UserSessionPreferences {
+	if prefs == nil {
+		prefs = &ent.UserPreferences{
+			TimezoneDisplay: userpreferences.DefaultTimezoneDisplay,
+			Theme:           userpreferences.DefaultTheme,
+			TimeFormat:      userpreferences.DefaultTimeFormat,
+		}
+	}
+	attrs := UserSessionPreferences{
 		Profile: UserSessionPreferencesProfile{
 			Name:  user.Name,
 			Email: user.Email,
 		},
-		Timezone: &user.Timezone,
+		TimezoneDisplay: prefs.TimezoneDisplay.String(),
+		Theme:           prefs.Theme.String(),
+		TimeFormat:      prefs.TimeFormat.String(),
 	}
+	if user.Timezone != "" {
+		attrs.Timezone = &user.Timezone
+	}
+	return attrs
 }
 
 func InboxItemFromRez(item *rez.InboxItem) InboxItem {
@@ -251,8 +266,11 @@ var UpdateUserSessionPreferences = huma.Operation{
 }
 
 type UpdateUserSessionPreferencesAttributes struct {
-	Name     *string `json:"name,omitempty"`
-	Timezone *string `json:"timezone,omitempty"`
+	Name            *string `json:"name,omitempty"`
+	Timezone        *string `json:"timezone,omitempty" doc:"IANA timezone; an empty string clears it"`
+	TimezoneDisplay *string `json:"timezoneDisplay,omitempty" enum:"user,organization"`
+	Theme           *string `json:"theme,omitempty" enum:"system,light,dark"`
+	TimeFormat      *string `json:"timeFormat,omitempty" enum:"12h,24h"`
 }
 type UpdateUserSessionPreferencesRequest RequestWithBodyAttributes[UpdateUserSessionPreferencesAttributes]
 type UpdateUserSessionPreferencesResponse ItemResponse[UserSessionPreferences]

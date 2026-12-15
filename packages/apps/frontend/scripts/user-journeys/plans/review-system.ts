@@ -2,9 +2,7 @@ import type { JourneyPlan } from "../types";
 
 export default {
 	description: "Inspect system catalogue and zero-result filtering, then the saved-views placeholder.",
-	prerequisites: [
-		"Running dev stack with `just dev demo`. No valid forms are submitted.",
-	],
+	prerequisites: ["Running dev stack with `just dev demo`. No valid forms are submitted."],
 	viewport: {
 		width: 1440,
 		height: 900,
@@ -21,7 +19,7 @@ export default {
 		},
 		{
 			action: "waitFor",
-			selector: '[role="tabpanel"] > div > div:first-child > ul > li:first-child',
+			selector: 'section[aria-label="Catalogue entities"] ul.divide-y > li:first-child',
 			state: "visible",
 		},
 		{
@@ -36,7 +34,7 @@ export default {
 		},
 		{
 			action: "waitFor",
-			selector: '[role="tabpanel"] > div > div:first-child > ul',
+			selector: 'section[aria-label="Catalogue entities"] ul',
 			state: "absent",
 		},
 		{

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import RiSearchLine from "remixicon-svelte/icons/search-line";
 	import * as Collapsible from "$components/ui/collapsible";
 	import { Button } from "$components/ui/button";
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
@@ -14,11 +15,9 @@
 
 	const controller = useSituationOverviewController();
 	const observations = $derived(controller.observations);
-	const countLabel = $derived(controller.observationCount === 1 ? "observation" : "observations");
 </script>
 
 {#snippet headingActions()}
-	<span class="text-xs text-muted-foreground tabular-nums">{controller.observationCount} {countLabel}</span>
 	{#if observations.length > 1}
 		<Button variant="ghost" size="sm" onclick={controller.expandAll}>
 			<RiExpandUpDownLine data-icon="inline-start" />
@@ -35,7 +34,7 @@
 	<SectionHeading
 		id="observations-title"
 		title="Observations"
-		count={observations.length}
+		count={controller.observationCount}
 		actions={headingActions}
 	/>
 
@@ -54,7 +53,7 @@
 				</span>
 				<span class="shrink-0 text-xs text-muted-foreground tabular-nums">
 					{group.records.length}
-					{group.records.length === 1 ? "source" : "sources"}
+					{group.records.length === 1 ? "observation" : "observations"}
 				</span>
 				<RiArrowDownSLine
 					class="size-5 shrink-0 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none"
@@ -107,17 +106,18 @@
 									<span class="wrap-anywhere">{sourceMeta(record)}</span>
 									<span>
 										{record.timeLabel}
-										<Timestamp value={record.time.iso} />
+										<Timestamp value={record.at} style="compact" />
 									</span>
 								</div>
 								<Button
-									variant="ghost"
+									variant="outline"
 									size="sm"
 									class="col-start-2 justify-self-start sm:col-start-auto"
 									aria-label={`Inspect ${record.title}`}
 									onclick={(event) =>
 										controller.inspectSource(record, group.title, event.currentTarget)}
 								>
+									<RiSearchLine data-icon="inline-start" />
 									Inspect
 								</Button>
 							</li>

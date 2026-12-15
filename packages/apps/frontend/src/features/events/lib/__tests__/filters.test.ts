@@ -23,7 +23,7 @@ test("relative event windows advance on refresh without changing the cached work
 	);
 	client.setConfig({ baseUrl: "https://example.invalid/api/v1", fetch: fetchMock });
 	try {
-		const filters = { kind: "deployment", time: "24h" } as const;
+		const filters = { kind: "deployment,incident", time: "24h" } as const;
 		const options = filteredEventsOptions(filters, { page: 1, pageSize: 5 });
 		await queryClient.fetchQuery(options);
 		clock.mockReturnValue(now + 300_000);
@@ -31,7 +31,7 @@ test("relative event windows advance on refresh without changing the cached work
 		expect(requests).toHaveLength(2);
 		expect(queryClient.getQueryCache().getAll()).toHaveLength(1);
 		for (const [i, request] of requests.entries()) {
-			expect(request.searchParams.get("kind")).toBe("deployment");
+			expect(request.searchParams.get("kind")).toBe("deployment,incident");
 			expect(request.searchParams.get("to")).toBe(new Date(now + i * 300_000).toISOString());
 			expect(request.searchParams.get("from")).toBe(
 				new Date(now + i * 300_000 - 86_400_000).toISOString()

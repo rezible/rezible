@@ -113,6 +113,7 @@ import (
 	"github.com/rezible/rezible/ent/teammembership"
 	"github.com/rezible/rezible/ent/ticket"
 	"github.com/rezible/rezible/ent/user"
+	"github.com/rezible/rezible/ent/userpreferences"
 	"github.com/rezible/rezible/ent/videoconference"
 	"github.com/rezible/rezible/ent/watch"
 	"github.com/rezible/rezible/ent/watchcheckresult"
@@ -2645,6 +2646,11 @@ func (m *UserMutation) CheckTenantReferences(ctx context.Context) error {
 			return err
 		}
 	}
+	if ids := m.PreferencesIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, userpreferences.Label, len(ids), m.Client().UserPreferences.Query().Where(userpreferences.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
 	if ids := m.TeamsIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, team.Label, len(ids), m.Client().Team.Query().Where(team.IDIn(ids...))); err != nil {
 			return err
@@ -2728,6 +2734,17 @@ func (m *UserAuthSessionMutation) CheckTenantReferences(ctx context.Context) err
 	}
 	if ids := m.OrganizationIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, organization.Label, len(ids), m.Client().Organization.Query().Where(organization.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
+func (m *UserPreferencesMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.UserIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, user.Label, len(ids), m.Client().User.Query().Where(user.IDIn(ids...))); err != nil {
 			return err
 		}
 	}

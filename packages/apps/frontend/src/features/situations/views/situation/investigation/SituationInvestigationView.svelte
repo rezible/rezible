@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatProseTimes } from "$lib/time";
 	import * as Empty from "$components/ui/empty";
 	import { Button } from "$components/ui/button";
 	import { Skeleton } from "$components/ui/skeleton";
@@ -32,7 +33,7 @@
 {/snippet}
 
 {#if !controller.investigationId}
-	<PageCanvas width="reading">
+	<PageCanvas>
 		<Empty.Root>
 			<Empty.Header>
 				<Empty.Title>No investigation yet</Empty.Title>
@@ -56,7 +57,7 @@
 		</Empty.Root>
 	</PageCanvas>
 {:else if controller.investigationUnavailable}
-	<PageCanvas width="reading">
+	<PageCanvas>
 		<Empty.Root>
 			<Empty.Header>
 				<Empty.Title>Investigation unavailable</Empty.Title>
@@ -84,39 +85,47 @@
 		{#if controller.conclusion}
 			<section aria-labelledby="conclusion-title" class="flex flex-col gap-2">
 				<h2 id="conclusion-title" class="region-label">Conclusion</h2>
-				<p class="max-w-[65ch] text-lg leading-7 font-medium">{controller.conclusion}</p>
+				<p class="max-w-[65ch] text-lg leading-7 font-medium">
+					{formatProseTimes(controller.conclusion)}
+				</p>
 			</section>
 		{/if}
 
-		<section aria-labelledby="findings-title" class="flex flex-col gap-3">
-			<div class="flex flex-col gap-1">
-				<SectionHeading id="findings-title" title="Findings" count={controller.findings.length} />
-				<p class="text-sm text-muted-foreground">
-					Observations the investigation established, with the evidence they cite.
-				</p>
-			</div>
-			<InvestigationOutputList kind="findings" />
-		</section>
+		{#if controller.reportState.kind === "none"}
+			<p class="text-sm text-muted-foreground">
+				Findings, hypotheses and the report appear here as the investigation publishes them.
+			</p>
+		{:else}
+			<section aria-labelledby="findings-title" class="flex flex-col gap-3">
+				<div class="flex flex-col gap-1">
+					<SectionHeading id="findings-title" title="Findings" count={controller.findings.length} />
+					<p class="text-sm text-muted-foreground">
+						Observations the investigation established, with the evidence they cite.
+					</p>
+				</div>
+				<InvestigationOutputList kind="findings" />
+			</section>
 
-		<section aria-labelledby="hypotheses-title" class="flex flex-col gap-3">
-			<div class="flex flex-col gap-1">
-				<SectionHeading
-					id="hypotheses-title"
-					title="Hypotheses"
-					count={controller.hypotheses.length}
-				/>
-				<p class="text-sm text-muted-foreground">
-					Possible explanations and how well the evidence supports them.
-				</p>
-			</div>
-			<InvestigationOutputList kind="hypotheses" />
-		</section>
+			<section aria-labelledby="hypotheses-title" class="flex flex-col gap-3">
+				<div class="flex flex-col gap-1">
+					<SectionHeading
+						id="hypotheses-title"
+						title="Hypotheses"
+						count={controller.hypotheses.length}
+					/>
+					<p class="text-sm text-muted-foreground">
+						Possible explanations and how well the evidence supports them.
+					</p>
+				</div>
+				<InvestigationOutputList kind="hypotheses" />
+			</section>
 
-		<InvestigationReportSection />
+			<InvestigationReportSection />
+		{/if}
 		<SituationInvestigationQuestions />
 	</PageCanvas>
 {:else if controller.investigationQuery.isError}
-	<PageCanvas width="reading">
+	<PageCanvas>
 		<div role="alert" class="flex flex-col items-start gap-3 text-sm">
 			<p>Investigation details could not be loaded.</p>
 			<Button variant="outline" size="sm" onclick={() => controller.investigationQuery.refetch()}>

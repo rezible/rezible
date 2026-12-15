@@ -8,21 +8,19 @@ export type MetricRow = {
 
 const percentFormat = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 0 });
 
-/** A share of feedback responses; a dash when there was no feedback to compare against. */
 function feedbackShare(count: number, feedbacks: number) {
-	if (feedbacks <= 0) {
+	if (feedbacks === 0) {
 		return "—";
 	}
 	return percentFormat.format(count / feedbacks);
 }
 
+/** Interrupts have no source yet, so they are not shown. */
 export function signalMetricRows(metrics: AlertMetrics): MetricRow[] {
 	const notAccurate = metrics.feedbacks - metrics.accurate - metrics.accurateUnknown;
 
 	return [
 		{ key: "triggers", label: "Trigger events", value: String(metrics.triggers) },
-		{ key: "interrupts", label: "Interrupts", value: String(metrics.interrupts) },
-		{ key: "night-interrupts", label: "Night interrupts", value: String(metrics.nightInterrupts) },
 		{ key: "feedbacks", label: "Feedback given", value: String(metrics.feedbacks) },
 		{
 			key: "actionable",

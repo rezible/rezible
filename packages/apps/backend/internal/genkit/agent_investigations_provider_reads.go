@@ -442,7 +442,7 @@ func (i *investigationInvocation) prepareSignalMetricRead(ctx context.Context, i
 		return nil, fmt.Errorf("read alert observation metric: %w", metricErr)
 	}
 	if metric.Expression == "" {
-		refusal := rezai.Refusal("This alert's source states no expression for this episode, so its metric cannot be read.")
+		refusal := rezai.Refusal("This alert's notifications include no query Rezible can run.")
 		return nil, i.refuseSignalMetric(alertID, refusal)
 	}
 	start, end, limits, rangeErr := i.signalMetricRange(metric, input.Start, input.End)

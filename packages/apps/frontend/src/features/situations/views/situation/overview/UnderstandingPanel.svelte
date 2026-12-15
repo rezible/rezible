@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatProseTimes } from "$lib/time";
 	import { Button } from "$components/ui/button";
 	import { Skeleton } from "$components/ui/skeleton";
 	import { Spinner } from "$components/ui/spinner";
@@ -31,7 +32,7 @@
 
 {#snippet investigationActions(href: string)}
 	<div class="flex flex-wrap items-start gap-3">
-		<Button size="sm" {href}>
+		<Button size="sm" variant="outline" {href}>
 			View investigation
 			<RiArrowRightLine aria-hidden="true" />
 		</Button>
@@ -61,7 +62,7 @@
 	<p class="text-sm text-muted-foreground">
 		{line.message}
 		{#if line.at}
-			<Timestamp value={line.at} format="clock" />{line.messageEnd}
+			<Timestamp value={line.at} />{line.messageEnd}
 		{/if}
 	</p>
 {/snippet}
@@ -72,8 +73,10 @@
 		<ol class="flex list-decimal flex-col gap-2 pl-5 text-sm">
 			{#each nextChecks as nextCheck (nextCheck.key)}
 				<li>
-					<p class="font-medium wrap-anywhere">{nextCheck.check}</p>
-					<p class="text-muted-foreground wrap-anywhere">{nextCheck.reason}</p>
+					<p class="font-medium wrap-anywhere">{formatProseTimes(nextCheck.check)}</p>
+					<p class="text-muted-foreground wrap-anywhere">
+						{formatProseTimes(nextCheck.reason)}
+					</p>
 				</li>
 			{/each}
 		</ol>
@@ -127,7 +130,9 @@
 		/>
 		{#if report.kind === "published"}
 			{#if report.summary}
-				<p class="max-w-[65ch] text-lg leading-7 font-medium">{report.summary}</p>
+				<p class="max-w-[65ch] text-lg leading-7 font-medium">
+					{formatProseTimes(report.summary)}
+				</p>
 			{:else}
 				<p class="text-sm text-muted-foreground">This report has no summary. Read the full report.</p>
 			{/if}

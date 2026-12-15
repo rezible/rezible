@@ -16,7 +16,6 @@ export class OncallRostersListController {
 	});
 
 	query = $derived(this.paginatedRostersQuery.query);
-	total = $derived(this.query.data?.pagination.total);
 
 	setSearch = (value: string) => {
 		this.search = value;
