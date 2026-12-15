@@ -253,10 +253,17 @@ var (
 		},
 		Flags: []cli.Flag{
 			&cli.IntFlag{Name: "runs", Value: 3, Usage: "how many times to run the target"},
+			&cli.BoolFlag{Name: "verbose", Usage: "include application logs at the configured console level"},
 			&cli.StringFlag{Name: "out", Usage: "directory for the results (default .evals/<target>-<time>)"},
 		},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
-			return app.RunEval(ctx, cmd.StringArg("target"), cmd.Int("runs"), cmd.String("out"), cmd.Writer)
+			return app.RunEval(ctx, app.RunEvalOptions{
+				Target:  cmd.StringArg("target"),
+				Runs:    cmd.Int("runs"),
+				OutDir:  cmd.String("out"),
+				Verbose: cmd.Bool("verbose"),
+				Writer:  cmd.Writer,
+			})
 		},
 	}
 )

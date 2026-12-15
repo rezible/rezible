@@ -114,7 +114,7 @@ func (a *Application) Init(ctx context.Context, withTelemetry bool) (context.Con
 }
 
 func (a *Application) initTelemetry(ctx context.Context) error {
-	cfg, cfgErr := a.invoke[rez.Config]()
+	cfg, cfgErr := a.invoke[rez.TelemetryConfig]()
 	if cfgErr != nil {
 		return cfgErr
 	}

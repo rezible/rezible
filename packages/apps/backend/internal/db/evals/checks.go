@@ -487,6 +487,10 @@ func (c CheckSpec) Evaluate(checkID string, records Records) Check {
 		check.Passed = c.withinBounds(matching)
 		check.Expected = fmt.Sprintf("%s of the latest report's %s matching %s", c.boundsText(), c.Part, c.Pattern)
 		check.Observed = parts
+		if !check.Passed {
+			check.Summary = fmt.Sprintf("Expected %v. Matched %d of %d.", check.Expected, matching, len(parts))
+			return check
+		}
 	case CheckSituationCandidate:
 		check.Passed = investigation.Candidate
 		check.Expected = "the situation is a candidate"

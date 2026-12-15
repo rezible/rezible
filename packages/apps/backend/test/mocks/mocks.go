@@ -103,12 +103,12 @@ func (_c *MockMessageQueue_Publish_Call) RunAndReturn(run func(context1 context.
 	return _c
 }
 
-// PublishLive provides a mock function for the type MockMessageQueue
-func (_mock *MockMessageQueue) PublishLive(context1 context.Context, v any) error {
+// PublishEphemeral provides a mock function for the type MockMessageQueue
+func (_mock *MockMessageQueue) PublishEphemeral(context1 context.Context, v any) error {
 	ret := _mock.Called(context1, v)
 
 	if len(ret) == 0 {
-		panic("no return value specified for PublishLive")
+		panic("no return value specified for PublishEphemeral")
 	}
 
 	var r0 error
@@ -120,19 +120,19 @@ func (_mock *MockMessageQueue) PublishLive(context1 context.Context, v any) erro
 	return r0
 }
 
-// MockMessageQueue_PublishLive_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PublishLive'
-type MockMessageQueue_PublishLive_Call struct {
+// MockMessageQueue_PublishEphemeral_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PublishEphemeral'
+type MockMessageQueue_PublishEphemeral_Call struct {
 	*mock.Call
 }
 
-// PublishLive is a helper method to define mock.On call
+// PublishEphemeral is a helper method to define mock.On call
 //   - context1 context.Context
 //   - v any
-func (_e *MockMessageQueue_Expecter) PublishLive(context1 interface{}, v interface{}) *MockMessageQueue_PublishLive_Call {
-	return &MockMessageQueue_PublishLive_Call{Call: _e.mock.On("PublishLive", context1, v)}
+func (_e *MockMessageQueue_Expecter) PublishEphemeral(context1 interface{}, v interface{}) *MockMessageQueue_PublishEphemeral_Call {
+	return &MockMessageQueue_PublishEphemeral_Call{Call: _e.mock.On("PublishEphemeral", context1, v)}
 }
 
-func (_c *MockMessageQueue_PublishLive_Call) Run(run func(context1 context.Context, v any)) *MockMessageQueue_PublishLive_Call {
+func (_c *MockMessageQueue_PublishEphemeral_Call) Run(run func(context1 context.Context, v any)) *MockMessageQueue_PublishEphemeral_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -150,12 +150,12 @@ func (_c *MockMessageQueue_PublishLive_Call) Run(run func(context1 context.Conte
 	return _c
 }
 
-func (_c *MockMessageQueue_PublishLive_Call) Return(err error) *MockMessageQueue_PublishLive_Call {
+func (_c *MockMessageQueue_PublishEphemeral_Call) Return(err error) *MockMessageQueue_PublishEphemeral_Call {
 	_c.Call.Return(err)
 	return _c
 }
 
-func (_c *MockMessageQueue_PublishLive_Call) RunAndReturn(run func(context1 context.Context, v any) error) *MockMessageQueue_PublishLive_Call {
+func (_c *MockMessageQueue_PublishEphemeral_Call) RunAndReturn(run func(context1 context.Context, v any) error) *MockMessageQueue_PublishEphemeral_Call {
 	_c.Call.Return(run)
 	return _c
 }

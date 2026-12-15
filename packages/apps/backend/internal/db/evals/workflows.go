@@ -236,7 +236,10 @@ func compareJudgeDecision(output, reference rezai.SituationJudgeOutput) (bool, s
 func RunWorkflow(ctx context.Context, target WorkflowTarget, runs int) RunResult {
 	result := RunResult{Target: target.Target()}
 	for index := 1; index <= runs; index++ {
-		result.Repetitions = append(result.Repetitions, runWorkflowRepetition(ctx, target, index))
+		progressFrom(ctx).line("%s · run %d/%d", result.Target.Name, index, runs)
+		run := runWorkflowRepetition(ctx, target, index)
+		progressFrom(ctx).finish(run)
+		result.Repetitions = append(result.Repetitions, run)
 	}
 	return result
 }
@@ -258,6 +261,7 @@ func runWorkflowRepetition(ctx context.Context, target WorkflowTarget, index int
 		var usage UsageTotals
 		outputs := make(map[string]any)
 		for caseIndex, datasetCase := range target.Cases() {
+			progressFrom(ctx).line("  Case %d  %s", caseIndex+1, datasetCase.TestCaseID)
 			caseCtx, totals := rezai.WithTurnUsage(ctx)
 			check, output, runErr := target.RunCase(caseCtx, caseIndex)
 			caseUsage := totals()
@@ -273,6 +277,7 @@ func runWorkflowRepetition(ctx context.Context, target WorkflowTarget, index int
 			} else {
 				outputs[datasetCase.TestCaseID] = output
 			}
+			progressFrom(ctx).check(*check)
 			repetition.Checks = append(repetition.Checks, *check)
 		}
 		repetition.DurationMilliseconds = time.Since(started).Milliseconds()

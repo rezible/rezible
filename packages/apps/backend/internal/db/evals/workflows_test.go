@@ -235,8 +235,11 @@ func TestRunWorkflow(t *testing.T) {
 			return rezai.SituationJudgeOutput{Decision: "hold", Explanation: "Unsure."}, nil
 		})
 		target := judgeTarget(t, judge)
-		repetition := RunWorkflow(ctx, target, 1).Repetitions[0]
+		var progress strings.Builder
+		repetition := RunWorkflow(WithProgress(ctx, &progress), target, 1).Repetitions[0]
 
+		require.Contains(t, progress.String(), `decision: expected "raise", got "hold"`)
+		require.NotContains(t, progress.String(), "Unsure.", "the response stays in the result file")
 		require.Equal(t, RunStatusFailed, repetition.Status)
 		for index, datasetCase := range target.Cases() {
 			var reference rezai.SituationJudgeOutput

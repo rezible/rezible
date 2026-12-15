@@ -86,6 +86,7 @@ func (s *AgentEvalService) Run(ctx context.Context, name string, runs int) (*Run
 	}
 	result := &RunResult{Target: Target{Name: name, Kind: TargetKindAgent, Description: scenario.Description}}
 	for index := 1; index <= runs; index++ {
+		progressFrom(ctx).line("%s · run %d/%d", name, index, runs)
 		run := &agentRun{service: s, name: name, index: index, reportedTurns: mapset.NewSet[uuid.UUID]()}
 		result.Repetitions = append(result.Repetitions, run.execute(ctx))
 	}
@@ -133,6 +134,7 @@ func (r *agentRun) execute(ctx context.Context) Repetition {
 		return nil
 	}, attrs...)
 	r.repetition.Status = repetitionStatus(r.repetition)
+	progressFrom(ctx).finish(r.repetition)
 	return r.repetition
 }
 
@@ -159,11 +161,13 @@ func (r *agentRun) run(ctx context.Context) (context.Context, *RunError) {
 	setup := func(ctx context.Context) error {
 		return r.setup(ctx, scenario)
 	}
+	progressFrom(ctx).line("  Setup · initial turn")
 	if stepErr := r.step(ctx, "setup", setup); stepErr != nil {
 		return ctx, stepErr
 	}
 	checkIDs := scenario.PhaseCheckIDs()
 	for index, phase := range scenario.Phases {
+		progressFrom(ctx).phase(index+1, len(scenario.Phases), phase)
 		runPhase := func(ctx context.Context) error {
 			return r.runPhase(ctx, index, phase, checkIDs[index])
 		}
@@ -289,7 +293,9 @@ func (r *agentRun) runPhase(ctx context.Context, index int, phase ScenarioPhase,
 		return fmt.Errorf("load records: %w", recordsErr)
 	}
 	for checkIndex, check := range phase.Check {
-		r.repetition.Checks = append(r.repetition.Checks, check.Evaluate(checkIDs[checkIndex], records))
+		result := check.Evaluate(checkIDs[checkIndex], records)
+		progressFrom(ctx).check(result)
+		r.repetition.Checks = append(r.repetition.Checks, result)
 	}
 	return nil
 }
@@ -363,6 +369,8 @@ func (r *agentRun) recordTurns(ctx context.Context) error {
 		}
 		r.reportedTurns.Add(turn.ID)
 		r.lastSequence = max(r.lastSequence, turn.Sequence)
+		progressFrom(ctx).line("  Turn %d  input %s (cached %s)  output %s", turn.Sequence,
+			formatTokens(int64(turn.InputTokens)), formatTokens(int64(turn.CachedInputTokens)), formatTokens(int64(turn.OutputTokens)))
 		check := Check{
 			ID:       fmt.Sprintf("%s:%d", CheckTurnCompleted, turn.Sequence),
 			Passed:   turn.Status == at.StatusCompleted && turn.FinishReason == "stop",
@@ -370,6 +378,7 @@ func (r *agentRun) recordTurns(ctx context.Context) error {
 			Observed: fmt.Sprintf("%s, finishing with %q", turn.Status, turn.FinishReason),
 		}
 		check.Summary = fmt.Sprintf("Turn %d %s.", turn.Sequence, check.Observed)
+		progressFrom(ctx).check(check)
 		r.repetition.Checks = append(r.repetition.Checks, check)
 		if turn.Status != at.StatusCompleted && failure == nil {
 			message := "no error recorded"

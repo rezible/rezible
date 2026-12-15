@@ -11,9 +11,12 @@ import (
 
 type (
 	Transport interface {
-		Publisher() message.Publisher
+		// DurablePublisher delivers to persistent handlers and live subscribers.
+		DurablePublisher() message.Publisher
+		// EphemeralPublisher delivers only to current live subscribers.
+		EphemeralPublisher() message.Publisher
 		Subscriber(name string) (message.Subscriber, error)
-		AdhocSubscriber(handlerName string) (message.Subscriber, error)
+		LiveSubscriber(handlerName string) (message.Subscriber, error)
 		Close() error
 	}
 

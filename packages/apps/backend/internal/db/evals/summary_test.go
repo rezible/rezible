@@ -2,7 +2,9 @@ package evals
 
 import (
 	"bytes"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/require"
 )
@@ -107,4 +109,20 @@ func TestSummarize(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestConsoleLimitsFailureDetails(t *testing.T) {
+	detail := "invalid\nresponse\x1b" + strings.Repeat("界", 500) + "trailing detail"
+	run := Repetition{Index: 1, Status: RunStatusError, Error: &RunError{Step: "setup", Message: detail}}
+	var console bytes.Buffer
+	p := progressFrom(WithProgress(t.Context(), &console))
+	p.check(Check{ID: "output", Summary: detail})
+	p.finish(run)
+	summary := Summarize(RunResult{Repetitions: []Repetition{run}})
+	require.NoError(t, summary.Write(&console))
+	require.Equal(t, detail, summary.Repetitions[0].Error.Message)
+	require.True(t, utf8.Valid(console.Bytes()))
+	require.Equal(t, 3, strings.Count(console.String(), "invalid response"))
+	require.NotContains(t, console.String(), "\x1b")
+	require.NotContains(t, console.String(), "trailing detail")
 }

@@ -116,6 +116,14 @@ var demoProfile = do.Package(
 	}),
 )
 
+func consoleLogLevelOverride(level string) AppProfile {
+	return override(func(i do.Injector) (rez.TelemetryConfig, error) {
+		cfg, configErr := do.Invoke[rez.Config](i)
+		cfg.Telemetry.Logging.Console.Level = "warn"
+		return cfg.Telemetry, configErr
+	})
+}
+
 type systemClock struct{}
 
 func (systemClock) Now() time.Time {
@@ -123,7 +131,9 @@ func (systemClock) Now() time.Time {
 }
 
 var pkgClock = do.Package(
-	do.Lazy(func(do.Injector) (systemClock, error) { return systemClock{}, nil }),
+	do.Lazy(func(do.Injector) (systemClock, error) {
+		return systemClock{}, nil
+	}),
 	do.Bind[systemClock, rez.Clock](),
 )
 

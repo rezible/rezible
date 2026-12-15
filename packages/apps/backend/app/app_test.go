@@ -84,8 +84,8 @@ type poisonRecordingTransport struct {
 	poisoned []string
 }
 
-func (t *poisonRecordingTransport) Publisher() message.Publisher {
-	return poisonRecordingPublisher{Publisher: t.Transport.Publisher(), transport: t}
+func (t *poisonRecordingTransport) DurablePublisher() message.Publisher {
+	return poisonRecordingPublisher{Publisher: t.Transport.DurablePublisher(), transport: t}
 }
 
 func (t *poisonRecordingTransport) Poisoned() []string {

@@ -516,7 +516,7 @@ func (w *InvokeAgentTurnWorker) invokeTurn(ctx context.Context, claim agentTurnC
 				AgentTurnId:    claim.turn.ID,
 				Chunk:          chunk,
 			}
-			if msgErr := w.msgs.PublishLive(ctx, chunkEvent); msgErr != nil {
+			if msgErr := w.msgs.PublishEphemeral(ctx, chunkEvent); msgErr != nil {
 				slog.WarnContext(ctx, "failed to publish agent turn chunk", "error", msgErr)
 			}
 		},

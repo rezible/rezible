@@ -14,12 +14,6 @@ import (
 	"github.com/samber/do/v2"
 )
 
-type EvalTarget struct {
-	Name        string
-	Kind        string
-	Description string
-}
-
 // agentEvaluationProfile prepares the application for agent evaluation scenarios, on a test database: the
 // evaluation integration is available, setup events skip detection, and neither periodic jobs nor the model
 // judge run, since the scenario decides what the agent faces.
@@ -44,49 +38,45 @@ var agentEvaluationOverrides = do.Package(
 	}),
 )
 
-func ListEvalTargets() ([]EvalTarget, error) {
-	raw, targetsErr := evals.AllTargets()
-	if targetsErr != nil {
-		return nil, targetsErr
-	}
-	targets := make([]EvalTarget, len(raw))
-	for i, target := range raw {
-		targets[i] = EvalTarget{
-			Name:        target.Name,
-			Kind:        string(target.Kind),
-			Description: target.Description,
-		}
-	}
-	return targets, nil
+func ListEvalTargets() ([]evals.Target, error) {
+	return evals.AllTargets()
 }
 
-func RunEval(ctx context.Context, target string, runs int, outDir string, w io.Writer) error {
-	if runs < 1 {
-		runs = 1
+// RunEvalOptions selects a target and controls its repetitions, result files and console output.
+type RunEvalOptions struct {
+	Target  string
+	Runs    int
+	OutDir  string
+	Verbose bool
+	Writer  io.Writer
+}
+
+func RunEval(ctx context.Context, opts RunEvalOptions) error {
+	if opts.Writer == nil {
+		opts.Writer = io.Discard
 	}
-	if outDir == "" {
-		outDir = filepath.Join(".evals", target+"-"+time.Now().Format("20060102T150405"))
+	opts.Runs = max(1, opts.Runs)
+	if opts.OutDir == "" {
+		opts.OutDir = filepath.Join(".evals", opts.Target+"-"+time.Now().Format("20060102T150405"))
 	}
 
 	var profiles []Package
-	isScenario := evals.HasScenario(target)
-	if isScenario {
-		profiles = append(profiles, agentEvaluationProfile)
+	if !opts.Verbose {
+		profiles = append(profiles, consoleLogLevelOverride("warn"))
 	}
-	return runApplication(ctx, func(ctx context.Context, a *Application) error {
-		var (
-			result *evals.RunResult
-			runErr error
-		)
-		if isScenario {
-			result, runErr = runAgentScenario(ctx, a, target, runs)
-		} else {
-			result, runErr = runWorkflowDataset(ctx, a, target, runs)
-		}
+
+	var evalFn = runWorkflowDataset
+	if evals.HasScenario(opts.Target) {
+		profiles = append(profiles, agentEvaluationProfile)
+		evalFn = runAgentScenario
+	}
+
+	return runApplication(evals.WithProgress(ctx, opts.Writer), func(ctx context.Context, a *Application) error {
+		result, runErr := evalFn(ctx, a, opts)
 		if runErr != nil || result == nil {
 			return fmt.Errorf("run: %w", runErr)
 		}
-		summary, reportErr := evals.Report(*result, outDir, w)
+		summary, reportErr := evals.Report(*result, opts.OutDir, opts.Writer)
 		if reportErr != nil {
 			return reportErr
 		}
@@ -97,28 +87,28 @@ func RunEval(ctx context.Context, target string, runs int, outDir string, w io.W
 	}, profiles...)
 }
 
-func runAgentScenario(ctx context.Context, a *Application, target string, runs int) (*evals.RunResult, error) {
+func runAgentScenario(ctx context.Context, a *Application, opts RunEvalOptions) (*evals.RunResult, error) {
 	var result *evals.RunResult
 	runErr := a.runLifecycleFunc(ctx, func(ctx context.Context) error {
 		return a.With(func(agents *evals.AgentEvalService) error {
 			var evalErr error
-			result, evalErr = agents.Run(ctx, target, runs)
+			result, evalErr = agents.Run(ctx, opts.Target, opts.Runs)
 			return evalErr
 		})
 	})
 	return result, runErr
 }
 
-func runWorkflowDataset(ctx context.Context, a *Application, target string, runs int) (*evals.RunResult, error) {
+func runWorkflowDataset(ctx context.Context, a *Application, opts RunEvalOptions) (*evals.RunResult, error) {
 	var result *evals.RunResult
 	runErr := a.With(func(targets []evals.WorkflowTarget) error {
 		index := slices.IndexFunc(targets, func(t evals.WorkflowTarget) bool {
-			return t.Target().Name == target
+			return t.Target().Name == opts.Target
 		})
 		if index < 0 {
-			return fmt.Errorf("no evaluation target %q", target)
+			return fmt.Errorf("no evaluation target %q", opts.Target)
 		}
-		result = new(evals.RunWorkflow(ctx, targets[index], runs))
+		result = new(evals.RunWorkflow(ctx, targets[index], opts.Runs))
 		return nil
 	})
 	return result, runErr

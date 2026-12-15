@@ -89,6 +89,7 @@ func (s *MessageQueueSuite) TestPublishDeliveredOnlyOnCommit() {
 	ctx := execution.NewTenantContext(s.T().Context(), tenantID)
 	errRollback := errors.New("roll back")
 	rollbackErr := db.WithTx(ctx, func(txCtx context.Context, _ *ent.Client) error {
+		s.Require().Error(queue.PublishEphemeral(txCtx, outboxTestEvent{Name: "uncommitted"}))
 		s.Require().NoError(queue.Publish(txCtx, outboxTestEvent{Name: "rolled back"}))
 		return errRollback
 	})
@@ -200,4 +201,39 @@ func (s *MessageQueueSuite) runQueue(pool *postgres.ConnectionPool, handlers ...
 	})
 	<-ready
 	return queue
+}
+
+func (s *MessageQueueSuite) TestEphemeralDeliveryOnlyReachesCurrentLiveSubscribers() {
+	pool := s.SetupTestPool()
+	var persisted atomic.Int64
+	handler := messages.NewEventHandler("test.persistent", func(context.Context, *handledTestEvent) error {
+		persisted.Add(1)
+		return nil
+	})
+	queue := s.runQueue(pool, handler)
+	ctx := execution.NewTenantContext(s.T().Context(), s.createTenant(pool))
+	s.Require().NoError(queue.PublishEphemeral(ctx, handledTestEvent{Name: "before subscription"}))
+
+	// Subscribe synchronously so the first publication after subscription must be delivered.
+	sub, subErr := queue.transport.LiveSubscriber("test.live")
+	s.Require().NoError(subErr)
+	liveCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	event := handledTestEvent{Name: "during subscription"}
+	stream, streamErr := sub.Subscribe(liveCtx, queue.eventTopic(event.MessageName()))
+	s.Require().NoError(streamErr)
+	s.Require().NoError(queue.PublishEphemeral(ctx, event))
+	select {
+	case msg := <-stream:
+		msg.Ack()
+		var got handledTestEvent
+		s.Require().NoError(eventMarshaller.Unmarshal(msg, &got))
+		s.Equal(event, got)
+		s.Require().NoError(queue.restoreMessageContext(msg))
+		s.Equal(execution.GetContext(ctx), execution.GetContext(msg.Context()))
+	case <-time.After(5 * time.Second):
+		s.FailNow("ephemeral event did not reach the live subscriber")
+	}
+	// The persistent channel blocks publication until handlers finish.
+	s.Zero(persisted.Load())
 }

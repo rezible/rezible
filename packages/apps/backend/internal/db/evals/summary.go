@@ -179,7 +179,7 @@ func (s Summary) Write(w io.Writer) error {
 		fmt.Fprintf(table, "run %d\t%s\t%s\t%s\n",
 			repetition.Index, repetition.Status, formatMilliseconds(repetition.DurationMilliseconds), formatUsage(repetition.Usage))
 		if repetition.Error != nil {
-			fmt.Fprintf(table, "\terror at %s: %s\n", repetition.Error.Step, repetition.Error.Message)
+			fmt.Fprintf(table, "\terror at %s: %s\n", repetition.Error.Step, consoleDetail(repetition.Error.Message))
 		}
 	}
 	for _, turn := range s.Turns {

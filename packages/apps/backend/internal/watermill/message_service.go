@@ -41,25 +41,23 @@ type MessageQueue struct {
 	router            *message.Router
 	handlerMiddleware []message.HandlerMiddleware
 
-	bus       *cqrs.EventBus
-	liveBus   *cqrs.EventBus
-	processor *cqrs.EventProcessor
+	bus          *cqrs.EventBus
+	ephemeralBus *cqrs.EventBus
+	processor    *cqrs.EventProcessor
 }
 
 func NewMessageQueue(cfg rez.MessageQueueConfig, transport messages.Transport, outbox messages.Outbox) (*MessageQueue, error) {
-	// Watermill logs routine operation at Info; keep it at Debug, below its warnings and errors.
-	logger := slog.Default().With("component", "watermill")
 	ms := &MessageQueue{
 		cfg:       cfg,
 		transport: transport,
 		outbox:    outbox,
-		logger:    watermill.NewSlogLoggerWithLevelMapping(logger, map[slog.Level]slog.Level{slog.LevelInfo: slog.LevelDebug}),
+		logger:    watermill.NewSlogLogger(slog.Default().With("component", "watermill")),
 	}
 
 	rcfg := message.RouterConfig{
 		CloseTimeout: time.Second * 5,
 	}
-	router, routerErr := message.NewRouter(rcfg, ms.logger)
+	router, routerErr := message.NewRouter(rcfg, protocolLogger("router"))
 	if routerErr != nil {
 		return nil, fmt.Errorf("create router: %w", routerErr)
 	}
@@ -77,7 +75,7 @@ func NewMessageQueue(cfg rez.MessageQueueConfig, transport messages.Transport, o
 	}
 	ms.processor = proc
 
-	transportPub, transportPubErr := ms.makeCountedTransportPublisher()
+	transportPub, transportPubErr := ms.makeCountedTransportPublisher(transport.DurablePublisher())
 	if transportPubErr != nil {
 		return nil, fmt.Errorf("transport publisher: %w", transportPubErr)
 	}
@@ -92,11 +90,15 @@ func NewMessageQueue(cfg rez.MessageQueueConfig, transport messages.Transport, o
 	}
 	ms.bus = bus
 
-	liveBus, liveBusErr := ms.makeLiveEventBus(transportPub)
-	if liveBusErr != nil {
-		return nil, fmt.Errorf("live event bus: %w", liveBusErr)
+	ephemeralPub, publisherErr := ms.makeCountedTransportPublisher(transport.EphemeralPublisher())
+	if publisherErr != nil {
+		return nil, fmt.Errorf("ephemeral publisher: %w", publisherErr)
 	}
-	ms.liveBus = liveBus
+	ephemeralBus, ephemeralBusErr := ms.makeEphemeralEventBus(ephemeralPub)
+	if ephemeralBusErr != nil {
+		return nil, fmt.Errorf("ephemeral event bus: %w", ephemeralBusErr)
+	}
+	ms.ephemeralBus = ephemeralBus
 
 	backlog, backlogErr := ms.registerOutboxBacklogGauge()
 	if backlogErr != nil {
@@ -105,6 +107,14 @@ func NewMessageQueue(cfg rez.MessageQueueConfig, transport messages.Transport, o
 	ms.outboxBacklog = backlog
 
 	return ms, nil
+}
+
+// Keep router lifecycle messages at Info and protocol diagnostics such as acknowledgements at Trace.
+func protocolLogger(component string) watermill.LoggerAdapter {
+	return watermill.NewSlogLoggerWithLevelMapping(
+		slog.Default().With("component", "watermill", "subsystem", component),
+		map[slog.Level]slog.Level{slog.LevelDebug: watermill.LevelTrace},
+	)
 }
 
 func (ms *MessageQueue) Register(def messages.Definition) error {
@@ -118,7 +128,7 @@ func (ms *MessageQueue) Register(def messages.Definition) error {
 	return nil
 }
 
-func (ms *MessageQueue) Run(ctx context.Context, ready chan<- struct{}) (runErr error) {
+func (ms *MessageQueue) Run(ctx context.Context, ready chan<- struct{}) error {
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	go func() {
@@ -159,7 +169,7 @@ func (ms *MessageQueue) makeHandlerMiddleware() ([]message.HandlerMiddleware, er
 
 // makeForwarder adds a handler to the router that moves committed events from the outbox to the transport.
 func (ms *MessageQueue) makeForwarder(transportPub message.Publisher) error {
-	outboxSub, outboxSubErr := ms.outbox.Subscriber(ms.logger)
+	outboxSub, outboxSubErr := ms.outbox.Subscriber(protocolLogger("outbox"))
 	if outboxSubErr != nil {
 		return fmt.Errorf("outbox subscriber: %w", outboxSubErr)
 	}
@@ -190,7 +200,7 @@ func (ms *MessageQueue) awaitRouterRunning(next message.HandlerFunc) message.Han
 // is logged and counted. The message is then acked: otherwise the transport would redeliver it forever.
 func (ms *MessageQueue) makePoisonQueue() (message.HandlerMiddleware, error) {
 	topic := ms.cfg.Namespace + ":poison"
-	poison, poisonErr := middleware.PoisonQueue(ms.transport.Publisher(), topic)
+	poison, poisonErr := middleware.PoisonQueue(ms.transport.DurablePublisher(), topic)
 	if poisonErr != nil {
 		return nil, fmt.Errorf("poison queue middleware: %w", poisonErr)
 	}
@@ -226,11 +236,11 @@ func (ms *MessageQueue) Publish(ctx context.Context, ev any) error {
 	return ms.publish(ctx, ms.bus, ev)
 }
 
-func (ms *MessageQueue) PublishLive(ctx context.Context, ev any) error {
+func (ms *MessageQueue) PublishEphemeral(ctx context.Context, ev any) error {
 	if entTx := ent.TxFromContext(ctx); entTx != nil {
-		return fmt.Errorf("cannot use PublishLive inside a transaction")
+		return fmt.Errorf("cannot use PublishEphemeral inside a transaction")
 	}
-	return ms.publish(ctx, ms.liveBus, ev)
+	return ms.publish(ctx, ms.ephemeralBus, ev)
 }
 
 func (ms *MessageQueue) publish(ctx context.Context, bus *cqrs.EventBus, ev any) error {
@@ -267,14 +277,14 @@ func (ms *MessageQueue) subscribe(ctx context.Context, handler rez.MessageEventH
 	topic := ms.eventTopic(eventName)
 
 	subscriberName := handler.HandlerName() + "-" + uuid.NewString()
-	sub, subErr := ms.transport.AdhocSubscriber(subscriberName)
+	sub, subErr := ms.transport.LiveSubscriber(subscriberName)
 	if subErr != nil {
 		return fmt.Errorf("subscriber %q: %w", subscriberName, subErr)
 	}
 	defer func() {
 		if sub != nil {
 			if closeErr := sub.Close(); closeErr != nil {
-				slog.Warn("failed to close adhoc subscriber", "err", closeErr)
+				slog.Warn("failed to close live subscriber", "err", closeErr)
 			}
 		}
 	}()

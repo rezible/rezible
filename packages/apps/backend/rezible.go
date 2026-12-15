@@ -95,7 +95,8 @@ type (
 
 	MessageQueue interface {
 		Publish(context.Context, any) error
-		PublishLive(context.Context, any) error
+		// PublishEphemeral sends only to current live subscribers and cannot run inside a transaction.
+		PublishEphemeral(context.Context, any) error
 		Subscribe(context.Context, *MessageEventSubscriptionOpts, ...MessageEventHandler) error
 	}
 )

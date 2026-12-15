@@ -204,7 +204,14 @@ func TestCheckKinds(t *testing.T) {
 			var check CheckSpec
 			require.NoError(t, decodeStrict([]byte(tc.check), &check))
 			require.NoError(t, check.validate())
-			require.Equal(t, tc.passes, check.Evaluate("id", withReport).Passed, tc.check)
+			result := check.Evaluate("id", withReport)
+			require.Equal(t, tc.passes, result.Passed, tc.check)
+			if !result.Passed {
+				require.Contains(t, result.Summary, "Matched")
+				for _, part := range result.Observed.([]string) {
+					require.NotContains(t, result.Summary, part)
+				}
+			}
 		}
 		require.False(t, CheckSpec{Kind: CheckMentions, Part: "text", Pattern: ".", Min: count(1)}.Evaluate("id", Records{}).Passed, "no report mentions nothing")
 		require.Error(t, CheckSpec{Kind: CheckMentions, Part: "text", Pattern: "(", Min: count(1)}.validate())

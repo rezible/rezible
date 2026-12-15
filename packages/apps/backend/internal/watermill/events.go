@@ -3,9 +3,11 @@ package watermill
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"reflect"
 	"time"
 
+	"github.com/ThreeDotsLabs/watermill"
 	"github.com/ThreeDotsLabs/watermill/components/cqrs"
 	"github.com/ThreeDotsLabs/watermill/components/forwarder"
 	"github.com/ThreeDotsLabs/watermill/message"
@@ -30,7 +32,7 @@ var eventMarshaller = cqrs.JSONMarshaler{
 
 // makeOutboxEventBus publishes events to the outbox, in the caller's transaction when there is one.
 func (ms *MessageQueue) makeOutboxEventBus() (*cqrs.EventBus, error) {
-	outboxPub, outboxPubErr := ms.outbox.Publisher(ms.logger)
+	outboxPub, outboxPubErr := ms.outbox.Publisher(protocolLogger("outbox"))
 	if outboxPubErr != nil {
 		return nil, fmt.Errorf("outbox publisher: %w", outboxPubErr)
 	}
@@ -42,8 +44,8 @@ func (ms *MessageQueue) makeOutboxEventBus() (*cqrs.EventBus, error) {
 	return ms.makeEventBus(pub)
 }
 
-// makeLiveEventBus publishes events straight to the transport, skipping the outbox.
-func (ms *MessageQueue) makeLiveEventBus(transportPub message.Publisher) (*cqrs.EventBus, error) {
+// makeEphemeralEventBus publishes events straight to the transport, skipping the outbox.
+func (ms *MessageQueue) makeEphemeralEventBus(transportPub message.Publisher) (*cqrs.EventBus, error) {
 	pub, pubErr := decorateEventsPublisher(transportPub)
 	if pubErr != nil {
 		return nil, fmt.Errorf("decorate publisher: %w", pubErr)
@@ -83,7 +85,10 @@ func (ms *MessageQueue) makeRetryMiddleware() message.HandlerMiddleware {
 	retry := middleware.Retry{
 		MaxRetries:      2,
 		InitialInterval: time.Second,
-		Logger:          ms.logger,
+		// Retry logs only retry notifications. Exhausted attempts go to the poison handler.
+		Logger: watermill.NewSlogLoggerWithLevelMapping(slog.Default().With("component", "watermill"), map[slog.Level]slog.Level{
+			slog.LevelError: slog.LevelWarn,
+		}),
 	}
 	return retry.Middleware
 }

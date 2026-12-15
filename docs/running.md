@@ -183,6 +183,13 @@ at least 75 seconds.
   `TELEMETRY__TRACING__ENABLED` and `TELEMETRY__METRICS__ENABLED` are set. `TELEMETRY__OTLP_ENDPOINT` names the
   collector, such as `http://collector:4317`; without it, the standard `OTEL_EXPORTER_OTLP_*` variables apply.
   `TELEMETRY__SERVICE_NAME` names the service.
+- `TELEMETRY__LOGGING__CONSOLE__LEVEL` accepts `trace`, `debug`, `info` (default), `warn` and `error`.
+  Use `debug` to follow event handling and `trace` to inspect Watermill acknowledgements and empty channels.
+  The router logs each subscriber stopping at `info`. A persistent subscriber that discards an in-flight
+  message during shutdown produces a warning.
+- `rezible ai evals run` prints progress, warnings, errors and a final summary. Add `--verbose` to include
+  application logs at the configured console level. Each run writes detailed results under `.evals/` by
+  default. Those files can contain model outputs and tool arguments.
 - The documents-server logs plain text lines to stdout and exports no telemetry.
 
 ## Admin panel

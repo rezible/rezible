@@ -14,5 +14,9 @@ func Package(ctx context.Context) func(do.Injector) {
 				LoadEnvironment: true,
 			})
 		}),
+		do.Lazy(func(i do.Injector) (rez.TelemetryConfig, error) {
+			cfg, configErr := do.Invoke[rez.Config](i)
+			return cfg.Telemetry, configErr
+		}),
 	)
 }

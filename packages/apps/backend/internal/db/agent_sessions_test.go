@@ -1345,7 +1345,7 @@ func (s *AiAgentSessionServiceSuite) TestRetryResumesFromCommittedMessages() {
 	s.Equal(at.StatusQueued, queued.Status)
 
 	// River's retry continues from the committed messages instead of the input.
-	sessionFixture.msgs.EXPECT().PublishLive(mock.Anything, mock.Anything).
+	sessionFixture.msgs.EXPECT().PublishEphemeral(mock.Anything, mock.Anything).
 		Run(func(ctx context.Context, value any) {
 			event := value.(rezai.EventOnAgentTurnChunk)
 			turn, lookupErr := sessionFixture.tdb.Client(ctx).AgentTurn.Get(ctx, event.AgentTurnId)

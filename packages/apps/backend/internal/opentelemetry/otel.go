@@ -29,13 +29,13 @@ import (
 
 // NewOpenTelemetryService builds providers without touching process globals.
 // Call Init once from the process entrypoint to install them.
-func NewOpenTelemetryService(ctx context.Context, cfg rez.Config) (*Service, error) {
+func NewOpenTelemetryService(ctx context.Context, cfg rez.TelemetryConfig) (*Service, error) {
 	s := &Service{}
 
 	resOpts := []sdkresource.Option{
 		sdkresource.WithFromEnv(),
 		sdkresource.WithTelemetrySDK(),
-		sdkresource.WithAttributes(attribute.String("service.name", cfg.Telemetry.ServiceName)),
+		sdkresource.WithAttributes(attribute.String("service.name", cfg.ServiceName)),
 	}
 
 	res, resErr := sdkresource.New(ctx, resOpts...)
@@ -43,15 +43,15 @@ func NewOpenTelemetryService(ctx context.Context, cfg rez.Config) (*Service, err
 		return nil, fmt.Errorf("otel resource: %w", resErr)
 	}
 
-	if loggerErr := s.initLogger(cfg.Telemetry.Logging); loggerErr != nil {
+	if loggerErr := s.initLogger(cfg.Logging); loggerErr != nil {
 		return nil, fmt.Errorf("failed to initialize logger: %w", loggerErr)
 	}
 
-	if tracerErr := s.initTracerProvider(ctx, res, cfg.Telemetry.OtlpEndpoint, cfg.Telemetry.Tracing); tracerErr != nil {
+	if tracerErr := s.initTracerProvider(ctx, res, cfg.OtlpEndpoint, cfg.Tracing); tracerErr != nil {
 		return nil, fmt.Errorf("failed to initialize tracer: %w", tracerErr)
 	}
 
-	if metricsErr := s.initMetricsProvider(ctx, res, cfg.Telemetry.OtlpEndpoint, cfg.Telemetry.Metrics); metricsErr != nil {
+	if metricsErr := s.initMetricsProvider(ctx, res, cfg.OtlpEndpoint, cfg.Metrics); metricsErr != nil {
 		return nil, fmt.Errorf("failed to initialize metrics: %w", metricsErr)
 	}
 
@@ -92,6 +92,15 @@ func (s *Service) makeSlogConsoleHandler(w io.Writer, cfg rez.LoggingConfig) slo
 	}
 
 	switch strings.ToLower(strings.TrimSpace(cfg.Console.Level)) {
+	case "trace":
+		const levelTrace = slog.LevelDebug - 4
+		opts.Level = levelTrace
+		opts.ReplaceAttr = func(groups []string, attr slog.Attr) slog.Attr {
+			if len(groups) == 0 && attr.Key == slog.LevelKey && attr.Value.Any() == levelTrace {
+				return slog.String(slog.LevelKey, "TRACE")
+			}
+			return attr
+		}
 	case "debug":
 		opts.Level = slog.LevelDebug
 	case "info":
@@ -108,8 +117,9 @@ func (s *Service) makeSlogConsoleHandler(w io.Writer, cfg rez.LoggingConfig) slo
 		return slog.NewTextHandler(w, opts)
 	}
 	return tint.NewTextHandler(w, &tint.Options{
-		Level:      opts.Level,
-		TimeFormat: time.Kitchen,
+		Level:       opts.Level,
+		ReplaceAttr: opts.ReplaceAttr,
+		TimeFormat:  time.Kitchen,
 	})
 }
 

@@ -14,6 +14,7 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 
+	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/pkg/execution"
 )
 
@@ -73,4 +74,21 @@ func TestContextHandlerLeavesRecordsWithoutContextUnchanged(t *testing.T) {
 		"msg":       "started",
 		"component": "river",
 	}, decodeLogLine(t, buf))
+}
+
+func TestConsoleTraceIsOptIn(t *testing.T) {
+	for _, console := range []rez.LoggingConsoleConfig{{Json: true}, {Color: true}, {}} {
+		var buf bytes.Buffer
+		service := &Service{}
+		logTrace := func(level string) {
+			console.Level = level
+			handler := service.makeSlogConsoleHandler(&buf, rez.LoggingConfig{Console: console})
+			slog.New(handler).Log(t.Context(), slog.LevelDebug-4, "protocol diagnostic")
+		}
+		logTrace("debug")
+		require.Empty(t, buf.String())
+		logTrace("trace")
+		require.Contains(t, buf.String(), "TRACE")
+		require.Contains(t, buf.String(), "protocol diagnostic")
+	}
 }
