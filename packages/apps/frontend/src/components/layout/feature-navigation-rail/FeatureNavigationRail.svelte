@@ -14,6 +14,7 @@
 <script lang="ts" generics="Route extends RouteId">
 	import { page } from "$app/state";
 	import { useAppShell } from "$lib/app-shell.svelte";
+	import ViewError, { reportViewError } from "$components/layout/view-error/ViewError.svelte";
 	import type { ResolvedPathname } from "$app/types";
 	import type { Snippet } from "svelte";
 
@@ -84,7 +85,16 @@
 
 		<section class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
 			{#if ActiveComponent}
-				<ActiveComponent />
+				<!-- Keyed so a failed view is retried fresh when another entry is chosen. -->
+				{#key ActiveComponent}
+					<svelte:boundary onerror={reportViewError}>
+						<ActiveComponent />
+
+						{#snippet failed(_error: unknown, reset: () => void)}
+							<ViewError {reset} />
+						{/snippet}
+					</svelte:boundary>
+				{/key}
 			{/if}
 		</section>
 	</div>

@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { ModeWatcher } from "mode-watcher";
+	import { watch } from "runed";
+	import { page } from "$app/state";
 
 	import { initAppShell } from "$lib/app-shell.svelte";
 	import { createQuery } from "@tanstack/svelte-query";
@@ -14,6 +16,7 @@
 		initIncidentCreateDialogController,
 	} from "$features/incidents/components/create-incident-dialog";
 	import { Spinner } from "$components/ui/spinner";
+	import ViewError, { reportViewError } from "$components/layout/view-error/ViewError.svelte";
 	import AppSidebar from "./app-sidebar/AppSidebar.svelte";
 	import PageHeader from "./PageHeader.svelte";
 
@@ -49,6 +52,22 @@
 		return `Rezible - ${pageDescriptor.title}`;
 	});
 	const featureRailActive = $derived(shell.featureRail);
+
+	// A failed page stays failed until reset, so leaving it for another path renders the new page.
+	let resetFailedView: (() => void) | undefined;
+	const onViewError = (error: unknown, reset: () => void) => {
+		reportViewError(error);
+		resetFailedView = reset;
+	};
+	watch(
+		() => page.url.pathname,
+		() => {
+			const reset = resetFailedView;
+			resetFailedView = undefined;
+			reset?.();
+		},
+		{ lazy: true }
+	);
 </script>
 
 <svelte:head>
@@ -73,7 +92,13 @@
 			>
 				<!-- Formatted times are computed once per render, so a timezone change remounts the page. -->
 				{#key displayTimeZone}
-					{@render children()}
+					<svelte:boundary onerror={onViewError}>
+						{@render children()}
+
+						{#snippet failed(_error: unknown, reset: () => void)}
+							<ViewError {reset} />
+						{/snippet}
+					</svelte:boundary>
 				{/key}
 			</div>
 		</main>

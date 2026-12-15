@@ -34,23 +34,11 @@ export class SituationPickerController {
 	private getExcludedId: Getter<string | undefined>;
 	private getEnvironmentId: Getter<string | undefined>;
 	private scope = $state(raisedAndWatching);
+	private preview: ReturnType<typeof this.createPreview>;
 
-	private preview = createPaginatedQuery({
-		source: "local",
-		queryOptions: () =>
-			listSituationsOptions({
-				query: {
-					page: 1,
-					pageSize: PICKER_PAGE_SIZE,
-					stage: this.scope.stages,
-					muted: this.scope.muted,
-					search: situationSearchFilter(this.debouncedSearch.current),
-					environment: this.getEnvironmentId(),
-				},
-			}),
-	});
-
-	private query = $derived(this.preview.query);
+	private get query() {
+		return this.preview.query;
+	}
 
 	isLoading = $derived(this.query.isPending && !this.query.data);
 	isError = $derived(this.query.isError && !this.query.data);
@@ -65,6 +53,26 @@ export class SituationPickerController {
 		this.getExcludedId = getExcludedId;
 		this.scope = scope;
 		this.getEnvironmentId = getEnvironmentId;
+
+		// The query reads its options immediately, so it is created once the getters above are assigned.
+		this.preview = this.createPreview();
+	}
+
+	private createPreview() {
+		return createPaginatedQuery({
+			source: "local",
+			queryOptions: () =>
+				listSituationsOptions({
+					query: {
+						page: 1,
+						pageSize: PICKER_PAGE_SIZE,
+						stage: this.scope.stages,
+						muted: this.scope.muted,
+						search: situationSearchFilter(this.debouncedSearch.current),
+						environment: this.getEnvironmentId(),
+					},
+				}),
+		});
 	}
 
 	setSearch = (value: string) => {
