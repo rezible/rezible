@@ -3,7 +3,7 @@ import type { JourneyPlan } from "../types";
 export default {
 	description: "Switch to the dark theme (browser-local only) and revisit the main surfaces.",
 	prerequisites: [
-		"Running dev stack with auth skipped; setup-demo completed. Theme is stored in this journey's fresh browser storage; no settings are saved.",
+		"Running dev stack with `just dev demo`. Theme is stored in this journey's fresh browser storage; no settings are saved.",
 	],
 	viewport: {
 		width: 1440,

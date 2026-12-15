@@ -4,7 +4,7 @@ export default {
 	description:
 		"Inspect settings and integration coverage without changing preferences or installing anything.",
 	prerequisites: [
-		"Running dev stack with auth skipped; setup-demo completed. No valid forms are submitted.",
+		"Running dev stack with `just dev demo`. No valid forms are submitted.",
 	],
 	viewport: {
 		width: 1440,
@@ -80,7 +80,7 @@ export default {
 		{
 			action: "screenshot",
 			name: "05-incidents",
-			caption: "Incident management settings after setup-demo.",
+			caption: "Incident management settings in the demo organization.",
 		},
 		{
 			action: "navigate",

@@ -4,7 +4,7 @@ export default {
 	description:
 		"Follow a raised situation into investigation, then inspect signal definition and recent activity.",
 	prerequisites: [
-		"Running dev stack with auth skipped; setup-demo completed. No valid forms are submitted.",
+		"Running dev stack with `just dev demo`. No valid forms are submitted.",
 	],
 	viewport: {
 		width: 1440,

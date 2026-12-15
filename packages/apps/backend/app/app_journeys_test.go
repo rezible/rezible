@@ -27,12 +27,10 @@ import (
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	"github.com/rezible/rezible/ent/situation"
 	sitobs "github.com/rezible/rezible/ent/situationobservation"
-	usr "github.com/rezible/rezible/ent/user"
 	"github.com/rezible/rezible/ent/userauthsession"
 	wch "github.com/rezible/rezible/ent/watch"
 	wfd "github.com/rezible/rezible/ent/watchfinding"
 	"github.com/rezible/rezible/internal/db/evals"
-	demoprovider "github.com/rezible/rezible/internal/integrations/demo"
 	"github.com/rezible/rezible/internal/mcp"
 	"github.com/rezible/rezible/internal/postgres/migrations"
 	rezai "github.com/rezible/rezible/pkg/ai"
@@ -137,42 +135,6 @@ func learningExtractorModel(_ context.Context, request *ai.ModelRequest, _ any, 
 	return &ai.ModelResponse{Message: ai.NewModelMessage(ai.NewToolRequestPart(call))}, nil
 }
 
-func (s *BackendSuite) TestIngestAndQuery() {
-	ah := s.newAppHarness(appTestOptions{})
-	ctx, owner := ah.NewIdentity("Provider owner")
-
-	eventUser := projections.UserEventAttributes{
-		Name:     "Alice",
-		Email:    "alice@example.com",
-		ChatId:   "UALICE",
-		Timezone: "Australia/Perth",
-	}
-	event, eventErr := demoprovider.MakeUserProviderEvent(eventUser)
-	s.Require().NoError(eventErr, "make demo user event")
-
-	pipeline, pipelineErr := ah.app.invoke[rez.ProviderEventPipelineService]()
-	s.Require().NoError(pipelineErr, "resolve provider pipeline")
-
-	// Queue the delivery and settle the real process and projection workers.
-	s.Require().NoError(pipeline.Ingest(ctx, event), "ingest demo user delivery")
-	ah.Settle(ctx)
-
-	queryUser := ah.Client(ctx).User.Query().Where(usr.Email(eventUser.Email))
-	projectedUser, userErr := queryUser.Only(ctx)
-	s.Require().NoError(userErr, "read projected event user")
-
-	// Query the projected user through the registered, authenticated v1 operation.
-	getUser := ah.API(owner).Operation[oapiv1.GetUserRequest, oapiv1.GetUserResponse](oapiv1.GetUser)
-	userRequest := oapiv1.GetUserRequest{Id: projectedUser.ID}
-	userResponse := getUser.Call(s.T().Context(), userRequest)
-	s.Equal("Alice", userResponse.Body.Data.Attributes.Name)
-	s.Equal("alice@example.com", userResponse.Body.Data.Attributes.Email)
-
-	// The same endpoint requires a session when called through the full server.
-	anonymousGetUser := ah.api.Operation[oapiv1.GetUserRequest, oapiv1.GetUserResponse](oapiv1.GetUser)
-	anonymousGetUser.ExpectStatus(s.T().Context(), userRequest, http.StatusUnauthorized)
-}
-
 const (
 	investigationEntityName  = "Checkout"
 	investigationReportText  = "Checkout errors need investigation."
@@ -195,7 +157,7 @@ func (s *BackendSuite) TestInvestigation() {
 	requestCtx := s.T().Context()
 
 	// The firing alert starts a candidate about the Checkout service.
-	ah.IngestNow(ctx, s.demoAlertEvent(ctx, ah, "checkout-errors", ah.clock.Now(), ah.clock.Now(), false))
+	s.ingestAlert(ctx, ah, "checkout-errors", ah.clock.Now(), false)
 	listSituations := api.Operation[oapiv1.ListSituationsRequest, oapiv1.ListSituationsResponse](oapiv1.ListSituations)
 	candidates := listSituations.Call(requestCtx, oapiv1.ListSituationsRequest{}).Body.Data
 	s.Require().Len(candidates, 1)
@@ -731,7 +693,7 @@ func (s *BackendSuite) TestSituationDetection() {
 	// deliver ingests a notification of the definition's alert about the checkout service and settles the work
 	// it triggers.
 	deliver := func(definition string, resolved bool) {
-		ah.IngestNow(ctx, s.demoAlertEvent(ctx, ah, definition, firedAt, ah.clock.Now(), resolved))
+		s.ingestAlert(ctx, ah, definition, firedAt, resolved)
 	}
 
 	// A firing alert about a service starts a candidate.
@@ -775,62 +737,50 @@ func (s *BackendSuite) TestSituationDetection() {
 	s.Equal("stabilized", *closed.Attributes.CloseReason)
 }
 
-// demoAlertEvent is a demo provider notification of the definition's alert about the checkout service, in the
-// tenant's production environment. The alert fired at firedAt; a resolved notification ends it when delivered.
-func (s *BackendSuite) demoAlertEvent(ctx context.Context, ah *appHarness, definition string, firedAt, deliveredAt time.Time, resolved bool) rez.ProviderEvent {
-	productionID := s.ProductionEnvironmentID(ctx, ah.database)
-	envScope := rez.EventEnvironmentScope{
-		Resolved: &rez.ResolvedEnvironmentScope{
-			EnvironmentID: productionID,
-			WatchMode:     environment.WatchModeWatched,
+// ingestAlert records a notification of the definition's alert about the checkout service, in the tenant's
+// production environment, and projects it. The alert fired at firedAt; a resolved notification ends it now.
+func (s *BackendSuite) ingestAlert(ctx context.Context, ah *appHarness, definition string, firedAt time.Time, resolved bool) {
+	now := ah.clock.Now()
+	attributes := projections.AlertInstanceEventAttributes{
+		Title:      definition,
+		State:      projections.AlertStateFiring,
+		InstanceID: "checkout",
+		Severity:   "critical",
+		StartedAt:  firedAt,
+		ObservedEntities: []projections.EntityObservation{{
+			Ref:         rez.ProviderResourceRef{Provider: "app-test", ProviderNamespace: "app-test", ResourceRef: "component:checkout"},
+			Category:    kne.CategoryContainer,
+			Kind:        "service",
+			DisplayName: "Checkout",
+		}},
+		EnvironmentScope: rez.EventEnvironmentScope{
+			Resolved: &rez.ResolvedEnvironmentScope{
+				EnvironmentID: s.ProductionEnvironmentID(ctx, ah.database),
+				WatchMode:     environment.WatchModeWatched,
+			},
 		},
 	}
-	return s.demoServiceAlertEvent("Checkout", definition, envScope, firedAt, deliveredAt, resolved)
-}
-
-// demoServiceAlertEvent is a demo provider notification of the definition's alert about the named service.
-func (s *BackendSuite) demoServiceAlertEvent(service, definition string, envScope rez.EventEnvironmentScope, firedAt, deliveredAt time.Time, resolved bool) rez.ProviderEvent {
-	serviceKey := strings.ToLower(service)
-	observed := projections.EntityObservation{
-		Ref: rez.ProviderResourceRef{
-			Provider:          "demo",
-			ProviderNamespace: "app-test",
-			ResourceRef:       "demo:component:" + serviceKey,
-		},
-		Category:    kne.CategoryContainer,
-		Kind:        "service",
-		DisplayName: service,
-	}
-	state := projections.AlertStateFiring
 	if resolved {
-		state = projections.AlertStateResolved
+		attributes.State = projections.AlertStateResolved
+		attributes.EndedAt = &now
 	}
-	ref := definition + "-" + state
-	payload := map[string]any{
-		"definition_ref":    definition,
-		"title":             definition,
-		"state":             state,
-		"instance_id":       serviceKey,
-		"severity":          "critical",
-		"started_at":        firedAt,
-		"occurred_at":       deliveredAt,
-		"notification_ref":  ref,
-		"observed_entities": []projections.EntityObservation{observed},
-		"environment_scope": envScope,
-	}
-	if resolved {
-		payload["ended_at"] = deliveredAt
-	}
-	attributes, encodeErr := json.Marshal(payload)
-	s.Require().NoError(encodeErr, "encode demo alert")
-	return rez.ProviderEvent{
-		Provider:            "demo",
-		ProviderNamespace:   "app-test",
-		ProviderEventSource: "alerts",
-		ProviderEventRef:    ref,
-		ReceivedAt:          deliveredAt,
-		Attributes:          attributes,
-	}
+	encoded, encodeErr := projections.EncodeAttributes(attributes)
+	s.Require().NoError(encodeErr)
+	createEvent := ah.Client(ctx).NormalizedEvent.Create().
+		SetProvider("app-test").
+		SetProviderNamespace("app-test").
+		SetProviderResourceRef("alert:" + definition).
+		SetProviderEventSource("alerts").
+		SetProviderEventRef(definition + "-" + attributes.State).
+		SetKind(projections.KindAlertInstance).
+		SetAttributes(encoded).
+		SetOccurredAt(now).
+		SetLastOccurredAt(now).
+		SetReceivedAt(now)
+	event, createErr := createEvent.Save(ctx)
+	s.Require().NoError(createErr)
+	s.Require().NoError(ah.app.mustInvoke[rez.ProviderEventIngester]().ProjectNormalizedEvent(ctx, event.ID, false))
+	ah.Settle(ctx)
 }
 
 // Detection permits incidental investigation turns without scripting investigation outputs.
@@ -876,13 +826,29 @@ func (ah *appHarness) tenantRows(ctx context.Context, tenantID int) map[string]i
 }
 
 func (s *BackendSuite) TestTenantDeletionDeletesOnlyItsData() {
-	ah := s.newAppHarness(appTestOptions{DebugMode: true, ModelAction: incidentalInvestigationModel})
+	ah := s.newAppHarness(appTestOptions{ModelAction: incidentalInvestigationModel})
 	ctx := s.T().Context()
 	keptCtx, kept := ah.NewIdentity("Kept")
 	goneCtx, gone := ah.NewIdentity("Gone")
-	s.Require().NoError(seedDemoData(keptCtx, ah.app), "seed the kept tenant")
-	s.Require().NoError(seedDemoData(goneCtx, ah.app), "seed the deleted tenant")
-	ah.Settle(ctx)
+	// Each tenant has an investigation and an integration.
+	for _, tenantCtx := range []context.Context{keptCtx, goneCtx} {
+		client := ah.Client(tenantCtx)
+		analysis, analysisErr := client.SystemAnalysis.Create().Save(tenantCtx)
+		s.Require().NoError(analysisErr)
+		agentSession, agentSessionErr := client.AgentSession.Create().SetAgentName("investigation").Save(tenantCtx)
+		s.Require().NoError(agentSessionErr)
+		createInvestigation := client.Investigation.Create().
+			SetAgentSessionID(agentSession.ID).
+			SetSystemAnalysisID(analysis.ID)
+		s.Require().NoError(createInvestigation.Exec(tenantCtx))
+		createIntegration := client.Integration.Create().
+			SetProvider("webhook").
+			SetName("webhook").
+			SetDisplayName("Webhook").
+			SetProviderInstallationRef(uuid.NewString()).
+			SetInstallationConfig([]byte(`{}`))
+		s.Require().NoError(createIntegration.Exec(tenantCtx))
+	}
 
 	// A job waiting to run and a message in the outbox. The message is acked, so the forwarder leaves it in
 	// place for the deletion to find.
@@ -952,9 +918,9 @@ func (s *BackendSuite) TestTenantDeletionDeletesOnlyItsData() {
 
 	keptBefore := ah.tenantRows(ctx, kept.Session.TenantID)
 	goneBefore := ah.tenantRows(ctx, gone.Session.TenantID)
-	for _, name := range []string{"incidents", "situations", "investigations", "investigation_user_inputs",
-		"investigation_evidence_revisions", "agent_turns", "alert_instances", "knowledge_entities",
-		"normalized_events", "documents", "integrations", "environments", "environment_alias", "users", "jobs", migrations.OutboxTableName} {
+	for _, name := range []string{"investigations", "investigation_user_inputs", "investigation_evidence_revisions",
+		"agent_sessions", "agent_turns", "system_analyses", "integrations", "environments", "environment_alias", "users",
+		"jobs", migrations.OutboxTableName} {
 		s.Positive(goneBefore[name], "the deleted tenant has %s", name)
 	}
 

@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"log/slog"
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/internal/http"
+	demoprovider "github.com/rezible/rezible/internal/integrations/demo"
 	"github.com/rezible/rezible/internal/koanf"
 	"github.com/rezible/rezible/pkg/execution"
 	oapiv1 "github.com/rezible/rezible/pkg/openapi/v1"
@@ -21,24 +21,26 @@ func loadConfig(ctx context.Context) (rez.Config, error) {
 	return koanf.LoadConfig(cliContext(ctx), koanf.Options{LoadEnvironment: true})
 }
 
-func Serve(ctx context.Context) error {
-	cfg, cfgErr := loadConfig(ctx)
-	if cfgErr != nil {
-		return fmt.Errorf("load config: %w", cfgErr)
-	}
+// ServeOptions choose how Serve runs the server.
+type ServeOptions struct {
+	// Demo seeds the demo organization before serving, and signs every request without a session or bearer token
+	// in as its admin.
+	Demo bool
+}
+
+func Serve(ctx context.Context, opts ServeOptions) error {
 	var profiles []Package
-	if cfg.HttpServer.Auth.EnableDevSkipMode {
-		profiles = append(profiles, devAuthSkipProfile)
+	if opts.Demo {
+		profiles = append(profiles, demoProfile)
 	}
 	return runApplication(ctx, func(ctx context.Context, a *Application) error {
 		if prepareErr := a.prepare(); prepareErr != nil {
 			return prepareErr
 		}
-		if a.mustInvoke[rez.Config]().HttpServer.Auth.EnableDevSkipMode {
-			slog.WarnContext(ctx, "Auth dev skip mode is on: every API request runs as the development admin")
-		}
-		if _, seedErr := seedDevelopmentIdentity(ctx, a); seedErr != nil {
-			return fmt.Errorf("seed development identity: %w", seedErr)
+		if opts.Demo {
+			if seedErr := a.mustInvoke[*demoprovider.Seeder]().SeedDemoOrganization(ctx); seedErr != nil {
+				return fmt.Errorf("seed demo organization: %w", seedErr)
+			}
 		}
 		return a.With(func(server *http.Server) error {
 			return a.RunLifecycle(ctx, server)

@@ -30,6 +30,7 @@ just dev                 # complete application
 just dev backend
 just dev frontend        # includes backend
 just dev documents
+just dev demo            # complete application as the demo organization's admin
 ```
 
 Process Compose supervises these services. Paseo can supervise the same services
@@ -146,14 +147,19 @@ and restart application services to update their aliases.
 
 ## Demo data
 
-Run `just backend::run setup-demo` on a fresh workspace database to install the
-demo integration and seed sample data with no live external providers or model
-calls.
+`just dev demo` runs the application with the backend started as `serve --demo`
+(the backend's `dev` recipe appends `SERVE_FLAGS` to `serve`). It signs every request without a session in as the admin of the demo
+organization, which has a fixed ID, and registers the demo integration, which no
+other command does. Before serving, it creates the demo organization if needed
+and seeds it with sample data from the demo integration, with no live external
+providers or model calls. Completing the organization's setup is the last step of
+seeding: later starts leave a set-up organization as it is, and a seed that failed
+part way runs again. A seeding failure stops the backend from starting.
 
 The demo seeds the existing checkout incident, situation, and retrospective
 separately from one recent `Search API` production deployment story (`v2.4.1842`,
 attributed to demo PR `#1842` by exact merge SHA through the queued attribution
-job, which finishes during `setup-demo` or once the backend starts). Inspect the
+job, which finishes once the backend starts). Inspect the
 deployment story in two places:
 
 - **Search API service page** — open **System → Map**, select **Search API**, and

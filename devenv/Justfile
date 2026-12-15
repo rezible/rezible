@@ -12,6 +12,11 @@ term_interactive := if env("TERM", "dumb") != "dumb" { "1" } else { "0" }
       -f {{ quote(source_dir() / "process-compose.apps.yaml") }} \
       up {{ SERVICES }}
 
+[doc("Run application services with every request signed in as the seeded demo organization's admin")]
+[env("SERVE_FLAGS", "--demo")]
+@demo *SERVICES="backend frontend documents":
+    just --justfile {{ quote(justfile()) }} dev::start {{ SERVICES }}
+
 backend: (start "backend")
 frontend: (start "frontend")
 documents: (start "documents")

@@ -31,7 +31,6 @@ func makeApplicationCli() *cli.Command {
 			serveCommand,
 			printConfigCommand,
 			printSpecCommand,
-			setupDemoCommand,
 			migrationsCommands,
 			adminCommands,
 			aiCommands,
@@ -43,8 +42,12 @@ var (
 	serveCommand = &cli.Command{
 		Name:  "serve",
 		Usage: "Run rezible server",
+		Flags: []cli.Flag{&cli.BoolFlag{
+			Name:  "demo",
+			Usage: "seed the demo organization and sign every request without a session in as its admin",
+		}},
 		Action: func(ctx context.Context, cmd *cli.Command) error {
-			return app.Serve(ctx)
+			return app.Serve(ctx, app.ServeOptions{Demo: cmd.Bool("demo")})
 		},
 	}
 
@@ -70,14 +73,6 @@ var (
 		},
 	}
 )
-
-var setupDemoCommand = &cli.Command{
-	Name:  "setup-demo",
-	Usage: "Create a local incident workspace for the development user",
-	Action: func(ctx context.Context, cmd *cli.Command) error {
-		return app.SetupDemo(ctx)
-	},
-}
 
 var adminCommands = &cli.Command{
 	Name:  "admin",

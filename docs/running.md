@@ -54,8 +54,7 @@ Required:
 and private network addresses. It is for local development; never set it in a hosted deployment.
 
 `APP__ENABLE_UNFINISHED_FEATURES`, when `true`, serves the API operations of unfinished features, which
-otherwise answer 404. It is for local development: the backend refuses to start with it unless
-`APP__DEBUG_MODE` is also `true`.
+otherwise answer 404. It is for local development; never set it in a hosted deployment.
 
 Optional sections, each validated only when one of its variables is set: `AI__PROVIDERS__*` and
 `AI__MODELS__*` for investigations, and `TELEMETRY__*` (below). The GitHub and

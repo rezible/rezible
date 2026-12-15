@@ -53,8 +53,6 @@ func TestBackendSuite(t *testing.T) {
 
 type appTestOptions struct {
 	ModelAction ai.ModelActionFunc[any]
-	// DebugMode runs the application in debug mode, which makes the demo integration available.
-	DebugMode bool
 	// Evaluation prepares the application for agent evaluation scenarios, as the evals command does.
 	Evaluation bool
 	// Integrations are registered beside the application's own, for stubbed providers.
@@ -170,7 +168,6 @@ func (s *BackendSuite) newAppHarness(options appTestOptions) *appHarness {
 		override(func(do.Injector) (rez.Config, error) {
 			cfg := s.Config()
 			cfg.AI.Models.Default = applicationTestModel
-			cfg.App.DebugMode = options.DebugMode
 			return cfg, nil
 		}),
 		override(func(i do.Injector) (*genkit.AiRuntime, error) {

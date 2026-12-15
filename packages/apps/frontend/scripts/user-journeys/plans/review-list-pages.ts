@@ -3,7 +3,7 @@ import type { JourneyPlan } from "../types";
 export default {
 	description:
 		"Walk Home and the incidents, situations and signals lists: filter column, shared rows, pager placement, filtering, and the narrow-screen filter sheet.",
-	prerequisites: ["Running dev stack with auth skipped; setup-demo completed. No forms are submitted."],
+	prerequisites: ["Running dev stack with `just dev demo`. No forms are submitted."],
 	viewport: { width: 1440, height: 900 },
 	steps: [
 		{ action: "navigate", path: "/" },

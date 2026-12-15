@@ -101,13 +101,20 @@ var testDatabaseProfile = do.Package(
 // noPeriodicJobsProfile schedules no periodic jobs, so only the work a run causes happens.
 var noPeriodicJobsProfile = overrideValue[[]*jobs.PeriodicJob](nil)
 
-// devAuthSkipProfile wraps request security to fall back to the development admin session.
-var devAuthSkipProfile = override(func(i do.Injector) (oapiv1.SecurityProvider, error) {
-	return apiv1.NewDevelopmentSecurityProvider(
-		do.MustInvoke[*apiv1.SecurityProvider](i),
-		apiv1.DevelopmentAuthSession(),
-	)
-})
+// demoProfile signs every request without a session or bearer token in as the demo organization's admin, and
+// registers the demo integration that supplies the organization's data.
+var demoProfile = do.Package(
+	override(func(i do.Injector) (oapiv1.SecurityProvider, error) {
+		return demoprovider.NewSecurityProvider(
+			do.MustInvoke[*apiv1.SecurityProvider](i),
+			do.MustInvoke[rez.AuthSessionService](i),
+			do.MustInvoke[rez.AppAuthSessionCookie](i),
+		), nil
+	}),
+	override(func(i do.Injector) ([]rez.IntegrationDefinition, error) {
+		return append(integrationDefinitions(i), do.MustInvoke[*demoprovider.Integration](i)), nil
+	}),
+)
 
 type systemClock struct{}
 
@@ -145,7 +152,6 @@ var pkgIntegrations = do.Package(
 func integrationDefinitions(i do.Injector) []rez.IntegrationDefinition {
 	return []rez.IntegrationDefinition{
 		do.MustInvoke[*alertmanager.Integration](i),
-		do.MustInvoke[*demoprovider.Integration](i),
 		do.MustInvoke[*github.Integration](i),
 		do.MustInvoke[*grafana.Integration](i),
 		do.MustInvoke[*slackagent.Integration](i),

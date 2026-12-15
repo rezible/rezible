@@ -4,7 +4,7 @@ export default {
 	description:
 		"Inspect seeded incidents, analysis and report; capture declaration validation without creating a record.",
 	prerequisites: [
-		"Running dev stack with auth skipped; setup-demo completed. No valid forms are submitted.",
+		"Running dev stack with `just dev demo`. No valid forms are submitted.",
 	],
 	viewport: {
 		width: 1440,

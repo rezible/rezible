@@ -28,14 +28,12 @@ var capabilities = []string{
 }
 
 type Integration struct {
-	available      bool
 	webhookHandler http.Handler
 	environments   rez.EnvironmentResolver
 }
 
-func MakeIntegration(cfg rez.Config, provEvents rez.ProviderEventPipelineService, environments rez.EnvironmentResolver) (*Integration, error) {
+func MakeIntegration(provEvents rez.ProviderEventPipelineService, environments rez.EnvironmentResolver) (*Integration, error) {
 	i := &Integration{
-		available:      cfg.App.DebugMode,
 		webhookHandler: newWebhookHandler(provEvents),
 		environments:   environments,
 	}
@@ -68,7 +66,7 @@ func (i *Integration) MaxInstalls() *int {
 }
 
 func (i *Integration) IsAvailable() (bool, error) {
-	return i.available, nil
+	return true, nil
 }
 
 func (i *Integration) OAuthInstallRequired() bool {

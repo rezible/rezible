@@ -3,7 +3,7 @@ import type { JourneyPlan } from "../types";
 export default {
 	description: "Inspect system catalogue and zero-result filtering, then the saved-views placeholder.",
 	prerequisites: [
-		"Running dev stack with auth skipped; setup-demo completed. No valid forms are submitted.",
+		"Running dev stack with `just dev demo`. No valid forms are submitted.",
 	],
 	viewport: {
 		width: 1440,

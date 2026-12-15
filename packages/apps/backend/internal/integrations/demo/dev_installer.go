@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"time"
 
 	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/google/uuid"
@@ -22,14 +23,43 @@ import (
 	"github.com/rezible/rezible/ent/normalizedevent"
 	ol "github.com/rezible/rezible/ent/operationallearning"
 	ole "github.com/rezible/rezible/ent/operationallearningevidence"
+	"github.com/rezible/rezible/ent/organization"
 	"github.com/rezible/rezible/ent/predicate"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	"github.com/rezible/rezible/ent/situation"
 	"github.com/rezible/rezible/ent/situationobservation"
 	sae "github.com/rezible/rezible/ent/systemanalysisentity"
+	"github.com/rezible/rezible/ent/user"
 	wch "github.com/rezible/rezible/ent/watch"
+	"github.com/rezible/rezible/pkg/execution"
 	"github.com/rezible/rezible/pkg/projections"
 )
+
+// OrganizationID is the demo organization's ID.
+var OrganizationID = uuid.MustParse("00000000-0000-4000-8000-00000000de30")
+
+const (
+	organizationName           = "Demo Org"
+	organizationAuthProviderID = "demo-org"
+)
+
+// Identity is the demo organization's admin, as an identity provider would report them.
+func Identity() *rez.UserAuthProviderSession {
+	return &rez.UserAuthProviderSession{
+		User: ent.User{
+			Email:          "demo@dev.rezible.com",
+			Name:           "Demo User",
+			AuthProviderID: "demo-user",
+		},
+		Org: ent.Organization{
+			ID:             OrganizationID,
+			Name:           organizationName,
+			AuthProviderID: organizationAuthProviderID,
+		},
+		Role:      user.RoleAdmin,
+		ExpiresAt: time.Now().Add(time.Hour),
+	}
+}
 
 // ObservationProcessor places a recorded observation into situations, as the process-situation-observation
 // job does. Processing an observation again is safe.
@@ -38,6 +68,7 @@ type ObservationProcessor interface {
 }
 
 type Seeder struct {
+	sessions         rez.AuthSessionService
 	integrations     rez.IntegrationService
 	db               rez.Database
 	knowledge        rez.KnowledgeGraphQueryService
@@ -56,6 +87,7 @@ type Seeder struct {
 }
 
 func NewSeeder(
+	sessions rez.AuthSessionService,
 	integrations rez.IntegrationService,
 	db rez.Database,
 	knowledge rez.KnowledgeGraphQueryService,
@@ -73,6 +105,7 @@ func NewSeeder(
 	learnings rez.OperationalLearningService,
 ) *Seeder {
 	return &Seeder{
+		sessions:         sessions,
 		integrations:     integrations,
 		db:               db,
 		knowledge:        knowledge,
@@ -91,6 +124,59 @@ func NewSeeder(
 	}
 }
 
+// SeedDemoOrganization creates the demo organization and its admin, then seeds the demo data into it as that
+// admin. Completing the organization's setup is the last step, so a seed that failed part way runs again, and a
+// completed organization is left as it is.
+func (s *Seeder) SeedDemoOrganization(ctx context.Context) error {
+	sysCtx := execution.NewSystemContext(ctx)
+	org, getErr := s.orgs.Get(sysCtx, organization.ID(OrganizationID))
+	if getErr != nil && !ent.IsNotFound(getErr) {
+		return fmt.Errorf("get demo organization: %w", getErr)
+	}
+	if org != nil && org.Edges.Preferences != nil && !org.Edges.Preferences.InitialSetupAt.IsZero() {
+		return nil
+	}
+	if org == nil {
+		if createErr := s.createOrganization(sysCtx); createErr != nil {
+			return createErr
+		}
+	}
+
+	sess, sessErr := s.sessions.CreateFromUserAuthResponse(sysCtx, Identity())
+	if sessErr != nil {
+		return fmt.Errorf("create demo admin session: %w", sessErr)
+	}
+	userCtx := execution.NewUserContext(ctx, sess)
+	if seedErr := s.Seed(userCtx); seedErr != nil {
+		return fmt.Errorf("seed demo data: %w", seedErr)
+	}
+	setupParams := rez.CompleteOrgSetupParams{Name: organizationName}
+	if _, setupErr := s.orgs.CompleteOrgSetup(userCtx, OrganizationID, setupParams); setupErr != nil {
+		return fmt.Errorf("complete demo organization setup: %w", setupErr)
+	}
+	return nil
+}
+
+// createOrganization creates the demo organization in a tenant of its own, with its fixed ID.
+func (s *Seeder) createOrganization(ctx context.Context) error {
+	return s.db.WithTx(ctx, func(txCtx context.Context, tx *ent.Client) error {
+		tnt, tenantErr := tx.Tenant.Create().Save(txCtx)
+		if tenantErr != nil {
+			return fmt.Errorf("create demo tenant: %w", tenantErr)
+		}
+		setFn := func(m *ent.OrganizationMutation) {
+			m.SetID(OrganizationID)
+			m.SetAuthProviderID(organizationAuthProviderID)
+			m.SetName(organizationName)
+		}
+		if _, createErr := s.orgs.CreateOrganization(execution.NewTenantContext(txCtx, tnt.ID), setFn); createErr != nil {
+			return fmt.Errorf("create demo organization: %w", createErr)
+		}
+		return nil
+	})
+}
+
+// Seed installs the demo integration in the organization of the user in ctx and seeds the demo data into it.
 func (s *Seeder) Seed(ctx context.Context) error {
 	installation, installErr := s.integrations.InstallNew(ctx, ProviderName, []byte("{}"))
 	if installErr != nil {
@@ -456,7 +542,7 @@ const (
 
 // seedDeploymentStory configures Search API's shadow watch in Production, records and reads the completed
 // regression watch through the existing watch service entrypoints so the watch and provider read IDs
-// exist before setup-demo exits, and records a scoped learning citing that watch. Proposal attribution runs
+// exist once seeding returns, and records a scoped learning citing that watch. Proposal attribution runs
 // through the queued attribute-deployment-changes job.
 func (d *dataSeeder) seedDeploymentStory(ctx context.Context) error {
 	searchAPIID, searchErr := d.lookupEntityID(ctx, componentRef("search_api"))

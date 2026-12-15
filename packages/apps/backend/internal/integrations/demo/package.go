@@ -8,7 +8,6 @@ import (
 var Package = do.Package(
 	do.Lazy(func(i do.Injector) (*Integration, error) {
 		return MakeIntegration(
-			do.MustInvoke[rez.Config](i),
 			do.MustInvoke[rez.ProviderEventPipelineService](i),
 			do.MustInvoke[rez.EnvironmentResolver](i),
 		)
@@ -16,6 +15,7 @@ var Package = do.Package(
 
 	do.Lazy(func(i do.Injector) (*Seeder, error) {
 		return NewSeeder(
+			do.MustInvoke[rez.AuthSessionService](i),
 			do.MustInvoke[rez.IntegrationService](i),
 			do.MustInvoke[rez.Database](i),
 			do.MustInvoke[rez.KnowledgeGraphQueryService](i),

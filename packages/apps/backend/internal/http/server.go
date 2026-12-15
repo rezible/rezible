@@ -103,7 +103,7 @@ func (s *Server) makeServer(cfg rez.Config, r *chi.Mux) *http.Server {
 	handler.Use(s.makeTraceResponseHeaderMiddleware())
 	handler.Use(s.makeSetRootExecutionContextMiddleware())
 	httpCfg := cfg.HttpServer
-	handler.Use(s.makeRequestLoggerMiddleware(cfg.App.DebugMode, httpCfg.BasePath))
+	handler.Use(s.makeRequestLoggerMiddleware(!cfg.Telemetry.Logging.Console.Json, httpCfg.BasePath))
 	handler.Use(s.makeRecoverPanicsMiddleware())
 	handler.Mount(ensureSlashPrefix(httpCfg.BasePath), http.StripPrefix(httpCfg.BasePath, r))
 	return &http.Server{

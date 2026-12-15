@@ -10,11 +10,11 @@ format:
     go fmt ./...
 
 export HTTP__PORT := env("BACKEND_PORT", "")
-export HTTP__AUTH__ENABLE_DEV_SKIP_MODE := env("SKIP_AUTH", "")
 #export GENKIT_ENV := env("GENKIT_ENV", "dev")
 
+[doc("Run the backend, restarting on changes; SERVE_FLAGS adds flags to serve, such as --demo")]
 @dev:
-    go tool reflex --decoration=none -r '\.go' -s -- sh -c 'go run ./cmd/rezible serve'
+    go tool reflex --decoration=none -r '\.go' -s -- sh -c 'go run ./cmd/rezible serve ${SERVE_FLAGS:-}'
 
 
 @run *ARGS:

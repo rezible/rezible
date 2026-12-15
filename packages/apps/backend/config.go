@@ -13,7 +13,6 @@ import (
 func DefaultConfig() Config {
 	return Config{
 		App: AppConfig{
-			DebugMode:       false,
 			FrontendDomain:  "",
 			FrontendApiPath: "/api",
 			ApiDomain:       "",
@@ -97,7 +96,6 @@ func (cfg Config) Format() string {
 
 type (
 	AppConfig struct {
-		DebugMode       bool                  `cfg:"debug_mode"`
 		FrontendDomain  string                `cfg:"frontend_domain" validate:"required"`
 		FrontendApiPath string                `cfg:"frontend_api_path" default:"/api"`
 		ApiDomain       string                `cfg:"api_domain" validate:"required"`
@@ -216,9 +214,8 @@ type (
 	}
 
 	HttpAuthConfig struct {
-		SessionSecret     []byte             `cfg:"session_secret" validate:"required"`
-		EnableDevSkipMode bool               `cfg:"enable_dev_skip_mode"`
-		Oidc              HttpAuthOidcConfig `cfg:"oidc"`
+		SessionSecret []byte             `cfg:"session_secret" validate:"required"`
+		Oidc          HttpAuthOidcConfig `cfg:"oidc"`
 	}
 
 	HttpAuthOidcConfig struct {

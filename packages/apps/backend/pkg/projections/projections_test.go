@@ -56,14 +56,14 @@ func (s *ProjectionsSuite) TestDecodeWithRejectsMissingRequiredAttributes() {
 
 func (s *ProjectionsSuite) TestSortEntityObservations() {
 	searchRef := rez.ProviderResourceRef{
-		Provider:          "demo",
-		ProviderNamespace: "demo",
-		ResourceRef:       "demo:component:search_api",
+		Provider:          "example",
+		ProviderNamespace: "example",
+		ResourceRef:       "component:search_api",
 	}
 	elasticsearchRef := rez.ProviderResourceRef{
-		Provider:          "demo",
-		ProviderNamespace: "demo",
-		ResourceRef:       "demo:component:elasticsearch_catalog",
+		Provider:          "example",
+		ProviderNamespace: "example",
+		ResourceRef:       "component:elasticsearch_catalog",
 	}
 	refs := []EntityObservation{
 		{
@@ -82,9 +82,9 @@ func (s *ProjectionsSuite) TestSortEntityObservations() {
 
 	sortedRefs := SortEntityObservations(refs)
 
-	s.Equal("demo:component:elasticsearch_catalog", sortedRefs[0].Ref.ResourceRef)
-	s.Equal("demo:component:search_api", sortedRefs[1].Ref.ResourceRef)
-	s.Equal("demo:component:search_api", refs[0].Ref.ResourceRef)
+	s.Equal("component:elasticsearch_catalog", sortedRefs[0].Ref.ResourceRef)
+	s.Equal("component:search_api", sortedRefs[1].Ref.ResourceRef)
+	s.Equal("component:search_api", refs[0].Ref.ResourceRef)
 }
 
 func (s *ProjectionsSuite) TestUserEntityLinkingAttributesNormalizeEmail() {

@@ -13,7 +13,6 @@ import (
 	"github.com/google/uuid"
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
-	"github.com/rezible/rezible/ent/user"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/execution"
 	oapi "github.com/rezible/rezible/pkg/openapi/v1"
@@ -26,22 +25,6 @@ type SecurityProvider struct {
 
 func NewRequestSecurityProvider(sess rez.AuthSessionService, cookie rez.AppAuthSessionCookie) *SecurityProvider {
 	return &SecurityProvider{sessions: sess, cookie: cookie}
-}
-
-func DevelopmentAuthSession() *rez.UserAuthProviderSession {
-	return &rez.UserAuthProviderSession{
-		User: ent.User{
-			Email:          "test@dev.rezible.com",
-			Name:           "Dev User",
-			AuthProviderID: "dev-user",
-		},
-		Org: ent.Organization{
-			Name:           "Dev Org",
-			AuthProviderID: "dev-org",
-		},
-		Role:      user.RoleAdmin,
-		ExpiresAt: time.Now().Add(time.Hour),
-	}
 }
 
 // AuthenticateRequest authenticates with the bearer token when the request carries one, without reading the
@@ -96,7 +79,7 @@ func (v *SecurityProvider) makeTokenRequestContext(ctx context.Context, bearer s
 	return tokenCtx, nil
 }
 
-// A malformed bearer attempt must never fall back to a cookie or the development identity.
+// A malformed bearer attempt must never fall back to a cookie.
 func (v *SecurityProvider) bearerToken(r *http.Request) (string, bool) {
 	values := r.Header.Values("Authorization")
 	for _, value := range values {
@@ -189,33 +172,4 @@ func (v *SecurityProvider) scopesSatisfied(requiredScopes []string, authScopes [
 		}
 	}
 	return true
-}
-
-type DevelopmentSecurityProvider struct {
-	sp       *SecurityProvider
-	identity *rez.UserAuthProviderSession
-}
-
-func NewDevelopmentSecurityProvider(sp *SecurityProvider, identity *rez.UserAuthProviderSession) (*DevelopmentSecurityProvider, error) {
-	return &DevelopmentSecurityProvider{sp: sp, identity: identity}, nil
-}
-
-func (p *DevelopmentSecurityProvider) AuthenticateRequest(w http.ResponseWriter, r *http.Request) (context.Context, error) {
-	slog.Warn("Authenticating with development override")
-	if _, present := p.sp.bearerToken(r); present {
-		return p.sp.AuthenticateRequest(w, r)
-	}
-	sess, sessErr := p.sp.extractRequestSession(r)
-	if sessErr != nil && errors.Is(sessErr, errs.ErrAuthSessionMissing) {
-		sess, sessErr = p.sp.sessions.CreateFromUserAuthResponse(r.Context(), p.identity)
-		if sessErr != nil {
-			return nil, sessErr
-		}
-		p.sp.cookie.Set(w, sess)
-	}
-	return p.sp.makeVerifiedRequestContext(r.Context(), sess)
-}
-
-func (p *DevelopmentSecurityProvider) VerifyRequestSecurity(ctx context.Context, opts oapi.OperationSecurityOptions) error {
-	return p.sp.VerifyRequestSecurity(ctx, opts)
 }

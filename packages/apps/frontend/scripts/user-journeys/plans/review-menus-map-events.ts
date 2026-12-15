@@ -3,7 +3,7 @@ import type { JourneyPlan } from "../types";
 export default {
 	description:
 		"Open the account and object menus, the System Map and the events list, and capture below-the-fold content. Nothing is submitted.",
-	prerequisites: ["Running dev stack with auth skipped; setup-demo completed."],
+	prerequisites: ["Running dev stack with `just dev demo`."],
 	viewport: {
 		width: 1440,
 		height: 900,

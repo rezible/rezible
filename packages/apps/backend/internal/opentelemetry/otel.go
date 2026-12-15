@@ -43,17 +43,7 @@ func NewOpenTelemetryService(ctx context.Context, cfg rez.Config) (*Service, err
 		return nil, fmt.Errorf("otel resource: %w", resErr)
 	}
 
-	logCfg := cfg.Telemetry.Logging
-	if cfg.App.DebugMode {
-		logCfg.Console = rez.LoggingConsoleConfig{
-			Enabled: true,
-			Level:   "debug",
-			Json:    false,
-			Color:   true,
-		}
-	}
-
-	if loggerErr := s.initLogger(logCfg); loggerErr != nil {
+	if loggerErr := s.initLogger(cfg.Telemetry.Logging); loggerErr != nil {
 		return nil, fmt.Errorf("failed to initialize logger: %w", loggerErr)
 	}
 
