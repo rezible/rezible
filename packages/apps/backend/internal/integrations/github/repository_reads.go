@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/google/go-github/v84/github"
+	"github.com/google/go-github/v88/github"
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent/schema/schematypes"

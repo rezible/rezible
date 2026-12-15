@@ -7,7 +7,7 @@ import (
 	"net/http"
 
 	"github.com/bradleyfalzon/ghinstallation/v2"
-	"github.com/google/go-github/v84/github"
+	"github.com/google/go-github/v88/github"
 	rez "github.com/rezible/rezible"
 )
 
@@ -27,7 +27,10 @@ func newAppClient(cfg rez.IntegrationsConfigGithub, ii *InstalledIntegration) (*
 	if transportErr != nil {
 		return nil, fmt.Errorf("create github app transport: %w", transportErr)
 	}
-	client := github.NewClient(&http.Client{Transport: transport})
+	client, clientErr := github.NewClient(github.WithHTTPClient(&http.Client{Transport: transport}))
+	if clientErr != nil {
+		return nil, fmt.Errorf("create github client: %w", clientErr)
+	}
 
 	return &githubClient{ii: ii, client: client}, nil
 }

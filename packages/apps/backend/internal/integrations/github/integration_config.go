@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strconv"
 
-	gh "github.com/google/go-github/v84/github"
+	gh "github.com/google/go-github/v88/github"
 
 	rez "github.com/rezible/rezible"
 )

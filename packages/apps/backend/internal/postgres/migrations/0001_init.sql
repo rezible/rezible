@@ -1546,4 +1546,9 @@ ALTER TABLE river.river_queue
     ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
 
 
-INSERT INTO river.river_migration (line, version) VALUES ('main', 1), ('main', 2), ('main', 3), ('main', 4), ('main', 5), ('main', 6), ('main', 7);
+-- River 008_prevent_job_id_reuse.up.sql
+-- No-op. Postgres sequences already prevent automatically generated job IDs
+-- from being reused.
+SELECT 1;
+
+INSERT INTO river.river_migration (line, version) VALUES ('main', 1), ('main', 2), ('main', 3), ('main', 4), ('main', 5), ('main', 6), ('main', 7), ('main', 8);

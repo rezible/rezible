@@ -9,13 +9,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/google/go-github/v84/github"
+	"github.com/google/go-github/v88/github"
 	"github.com/google/uuid"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
@@ -92,10 +91,11 @@ func stubGitHub(t *testing.T, routes map[string]any) *httptest.Server {
 func stubbedIntegration(t *testing.T, server *httptest.Server, events rez.ProviderEventPipelineService, installations rez.IntegrationInstallationLookup) *Integration {
 	i := &Integration{events: events, installations: installations}
 	i.newClient = func(ii *InstalledIntegration) (*githubClient, error) {
-		client := github.NewClient(server.Client())
-		baseURL, parseErr := url.Parse(server.URL + "/")
-		require.NoError(t, parseErr)
-		client.BaseURL = baseURL
+		client, clientErr := github.NewClient(
+			github.WithHTTPClient(server.Client()),
+			github.WithURLs(github.Ptr(server.URL+"/"), nil),
+		)
+		require.NoError(t, clientErr)
 		return &githubClient{ii: ii, client: client}, nil
 	}
 	return i

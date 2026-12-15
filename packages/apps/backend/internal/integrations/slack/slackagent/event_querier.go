@@ -133,7 +133,6 @@ func (q *eventQuerier) pullUserObservedEvents(ctx context.Context, cursor string
 	}
 	pullUserEvents := func() ([]rez.ProviderEvent, error) {
 		slackUsers, getErr := q.client.GetUsersContext(ctx,
-			slack.GetUsersOptionPresence(false),
 			slack.GetUsersOptionTeamID(teamId))
 		if getErr != nil {
 			return nil, fmt.Errorf("slack get users err: %w", getErr)
@@ -184,7 +183,6 @@ func (q *eventQuerier) pullTeamObservedEvents(ctx context.Context, cursor string
 			teamID = q.ii.config.Team.Id
 		}
 		users, usersErr := q.client.GetUsersContext(ctx,
-			slack.GetUsersOptionPresence(false),
 			slack.GetUsersOptionTeamID(teamID))
 		if usersErr != nil {
 			yield(nil, fmt.Errorf("slack get users: %w", usersErr))

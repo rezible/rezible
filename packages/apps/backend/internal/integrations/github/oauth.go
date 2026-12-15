@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	gh "github.com/google/go-github/v84/github"
+	gh "github.com/google/go-github/v88/github"
 	rez "github.com/rezible/rezible"
 	"golang.org/x/oauth2"
 )
@@ -37,7 +37,10 @@ func (i *Integration) RetrieveInstallationTargetOptions(ctx context.Context, t *
 }
 
 func (i *Integration) listUserInstallations(ctx context.Context, accessToken string) ([]*gh.Installation, error) {
-	client := gh.NewClient(nil).WithAuthToken(accessToken)
+	client, clientErr := gh.NewClient(gh.WithAuthToken(accessToken))
+	if clientErr != nil {
+		return nil, fmt.Errorf("create github client: %w", clientErr)
+	}
 	var all []*gh.Installation
 	opts := &gh.ListOptions{PerPage: 100}
 	for page := 1; ; page++ {

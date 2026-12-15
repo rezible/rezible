@@ -3,7 +3,7 @@ package github
 import (
 	"testing"
 
-	"github.com/google/go-github/v84/github"
+	"github.com/google/go-github/v88/github"
 	rez "github.com/rezible/rezible"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
