@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
@@ -67,8 +68,12 @@ func (i *Integration) Provider() string {
 	return ProviderName
 }
 
+// staticCapabilities are reported by every installation: code changes arrive by webhook, independent of
+// repository access.
+var staticCapabilities = []string{"event_sync", integrations.CapabilityCodeChanges}
+
 func (i *Integration) Capabilities() []string {
-	return []string{"event_sync", "code_changes", "repositories"}
+	return append(slices.Clone(staticCapabilities), integrations.CapabilityRepositories)
 }
 
 func (i *Integration) MaxInstalls() *int {
@@ -147,5 +152,5 @@ func (ii *InstalledIntegration) Config() rez.IntegrationInstallationConfig {
 }
 
 func (ii *InstalledIntegration) Capabilities() []string {
-	return ii.integration.Capabilities()
+	return append(slices.Clone(staticCapabilities), integrations.ConfiguredCapabilities(ii)...)
 }

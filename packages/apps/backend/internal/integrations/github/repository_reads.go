@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -16,8 +17,27 @@ import (
 
 var _ integrations.RepositoryReader = (*InstalledIntegration)(nil)
 
-// ReadsRepository reports whether the repository alias is one of the installation account's repositories.
+// CheckRepositoriesAvailable checks that the installation names its account and GitHub installation, and that
+// the GitHub App's credentials are configured.
+func (ii *InstalledIntegration) CheckRepositoriesAvailable() error {
+	if configErr := ii.config.validate(); configErr != nil {
+		return configErr
+	}
+	app := ii.integration.cfg.App
+	if app.AppID == 0 || strings.TrimSpace(app.PrivateKeyPEM) == "" {
+		return errors.New("the GitHub App credentials are not configured")
+	}
+	return nil
+}
+
+// ReadsRepository reports whether the installation can read repositories, and the repository alias is one of
+// the installation account's repositories.
 func (ii *InstalledIntegration) ReadsRepository(repository rez.ProviderResourceRef) bool {
+	return ii.CheckRepositoriesAvailable() == nil && ii.ownsRepository(repository)
+}
+
+// ownsRepository reports whether the repository alias is one of the installation account's repositories.
+func (ii *InstalledIntegration) ownsRepository(repository rez.ProviderResourceRef) bool {
 	_, parseErr := strconv.ParseInt(repository.ResourceRef, 10, 64)
 	return repository.Provider == ProviderName &&
 		repository.ProviderNamespace == strconv.FormatInt(ii.config.AccountID, 10) &&
@@ -33,7 +53,10 @@ type repositoryReader struct {
 // newRepositoryReader reads the repository, marking a lookup GitHub refuses for a reason retrying does not change
 // with the sentinel.
 func (ii *InstalledIntegration) newRepositoryReader(ctx context.Context, repository rez.ProviderResourceRef, sentinel error) (*repositoryReader, error) {
-	if !ii.ReadsRepository(repository) {
+	if availableErr := ii.CheckRepositoriesAvailable(); availableErr != nil {
+		return nil, fmt.Errorf("%w: %w", sentinel, availableErr)
+	}
+	if !ii.ownsRepository(repository) {
 		return nil, fmt.Errorf("%w: the repository is not the installation's", errs.ErrInvalidInput)
 	}
 	repositoryID, _ := strconv.ParseInt(repository.ResourceRef, 10, 64)

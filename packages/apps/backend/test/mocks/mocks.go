@@ -8107,6 +8107,68 @@ func (_c *MockInstalledIntegrationGetter_ListAllInstalled_Call) RunAndReturn(run
 	return _c
 }
 
+// ResolveInstalled provides a mock function for the type MockInstalledIntegrationGetter
+func (_mock *MockInstalledIntegrationGetter) ResolveInstalled(ctx context.Context) ([]rez.InstallationResolution, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ResolveInstalled")
+	}
+
+	var r0 []rez.InstallationResolution
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]rez.InstallationResolution, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) []rez.InstallationResolution); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]rez.InstallationResolution)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockInstalledIntegrationGetter_ResolveInstalled_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ResolveInstalled'
+type MockInstalledIntegrationGetter_ResolveInstalled_Call struct {
+	*mock.Call
+}
+
+// ResolveInstalled is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockInstalledIntegrationGetter_Expecter) ResolveInstalled(ctx any) *MockInstalledIntegrationGetter_ResolveInstalled_Call {
+	return &MockInstalledIntegrationGetter_ResolveInstalled_Call{Call: _e.mock.On("ResolveInstalled", ctx)}
+}
+
+func (_c *MockInstalledIntegrationGetter_ResolveInstalled_Call) Run(run func(ctx context.Context)) *MockInstalledIntegrationGetter_ResolveInstalled_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockInstalledIntegrationGetter_ResolveInstalled_Call) Return(installationResolutions []rez.InstallationResolution, err error) *MockInstalledIntegrationGetter_ResolveInstalled_Call {
+	_c.Call.Return(installationResolutions, err)
+	return _c
+}
+
+func (_c *MockInstalledIntegrationGetter_ResolveInstalled_Call) RunAndReturn(run func(ctx context.Context) ([]rez.InstallationResolution, error)) *MockInstalledIntegrationGetter_ResolveInstalled_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // NewMockIntegrationService creates a new instance of MockIntegrationService. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
 // The first argument is typically a *testing.T value.
 func NewMockIntegrationService(t interface {
@@ -9186,6 +9248,68 @@ func (_c *MockIntegrationService_RequestIntegrationEventSync_Call) Return(err er
 }
 
 func (_c *MockIntegrationService_RequestIntegrationEventSync_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID, sources []string) error) *MockIntegrationService_RequestIntegrationEventSync_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ResolveInstalled provides a mock function for the type MockIntegrationService
+func (_mock *MockIntegrationService) ResolveInstalled(ctx context.Context) ([]rez.InstallationResolution, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ResolveInstalled")
+	}
+
+	var r0 []rez.InstallationResolution
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]rez.InstallationResolution, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) []rez.InstallationResolution); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]rez.InstallationResolution)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockIntegrationService_ResolveInstalled_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ResolveInstalled'
+type MockIntegrationService_ResolveInstalled_Call struct {
+	*mock.Call
+}
+
+// ResolveInstalled is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockIntegrationService_Expecter) ResolveInstalled(ctx any) *MockIntegrationService_ResolveInstalled_Call {
+	return &MockIntegrationService_ResolveInstalled_Call{Call: _e.mock.On("ResolveInstalled", ctx)}
+}
+
+func (_c *MockIntegrationService_ResolveInstalled_Call) Run(run func(ctx context.Context)) *MockIntegrationService_ResolveInstalled_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockIntegrationService_ResolveInstalled_Call) Return(installationResolutions []rez.InstallationResolution, err error) *MockIntegrationService_ResolveInstalled_Call {
+	_c.Call.Return(installationResolutions, err)
+	return _c
+}
+
+func (_c *MockIntegrationService_ResolveInstalled_Call) RunAndReturn(run func(ctx context.Context) ([]rez.InstallationResolution, error)) *MockIntegrationService_ResolveInstalled_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -253,6 +253,29 @@ func (s *IntegrationsService) ListAllInstalled(ctx context.Context) ([]rez.Insta
 	return cfgIs, nil
 }
 
+func (s *IntegrationsService) ResolveInstalled(ctx context.Context) ([]rez.InstallationResolution, error) {
+	intgs, listErr := s.db.Client(ctx).Integration.Query().
+		WithActivity().
+		Order(in.ByCreatedAt(), in.ByID()).
+		All(ctx)
+	if listErr != nil {
+		return nil, fmt.Errorf("query: %w", listErr)
+	}
+	resolved := make([]rez.InstallationResolution, 0, len(intgs))
+	for _, intg := range intgs {
+		def, ii, resolveErr := s.resolveInstallation(intg)
+		if errors.Is(resolveErr, integrations.ErrUnknownIntegration) {
+			// An integration that is no longer registered is treated as not installed.
+			continue
+		}
+		if resolveErr != nil {
+			slog.ErrorContext(ctx, "resolve installed integration", "integration_id", intg.ID, "integration", intg.Name, "error", resolveErr)
+		}
+		resolved = append(resolved, rez.InstallationResolution{ID: intg.ID, Definition: def, Installation: ii, Err: resolveErr})
+	}
+	return resolved, nil
+}
+
 func (s *IntegrationsService) GetAvailableAgentTools(ctx context.Context, params rez.GetAvailableAiAgentToolsParams) ([]ai.Tool, error) {
 	installed, listErr := s.ListAllInstalled(ctx)
 	if listErr != nil {
@@ -505,11 +528,24 @@ func (s *IntegrationsService) IssueWebhookToken(ctx context.Context, id uuid.UUI
 }
 
 func (s *IntegrationsService) AsInstalledIntegration(i *ent.Integration) (rez.InstalledIntegration, error) {
-	p, pErr := s.registry.Get(i.Name)
-	if pErr != nil {
-		return nil, fmt.Errorf("failed to get integration package: %w", pErr)
+	_, ii, resolveErr := s.resolveInstallation(i)
+	return ii, resolveErr
+}
+
+// resolveInstallation resolves a saved installation through its registered definition. It returns
+// integrations.ErrUnknownIntegration when the integration is not registered, and the definition beside any
+// other failure. A failed resolution's installation is always nil.
+func (s *IntegrationsService) resolveInstallation(intg *ent.Integration) (rez.IntegrationDefinition, rez.InstalledIntegration, error) {
+	def, defErr := s.registry.Get(intg.Name)
+	if defErr != nil {
+		return nil, nil, fmt.Errorf("failed to get integration package: %w", defErr)
 	}
-	return p.GetInstalledIntegration(i)
+	ii, resolveErr := def.GetInstalledIntegration(intg)
+	if resolveErr != nil {
+		// A definition may return a nil pointer of its own type, which is not a nil interface.
+		return def, nil, resolveErr
+	}
+	return def, ii, nil
 }
 
 func (s *IntegrationsService) LookupByProviderInstallationRef(ctx context.Context, name, resourceRef string) (*ent.Integration, error) {

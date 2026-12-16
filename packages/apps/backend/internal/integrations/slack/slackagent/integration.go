@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 
 	"github.com/slack-go/slack"
 	"golang.org/x/oauth2"
@@ -61,8 +62,11 @@ func (i *Integration) JobWorkers() []jobs.WorkerDefinition {
 	return i.appSvc.App().JobWorkers()
 }
 
+// capabilities are reported by every installation.
+var capabilities = []string{"chat_context"}
+
 func (i *Integration) Capabilities() []string {
-	return []string{"chat_context"}
+	return capabilities
 }
 
 func (i *Integration) MaxInstalls() *int {
@@ -150,7 +154,7 @@ func (ii *InstalledIntegration) Config() rez.IntegrationInstallationConfig {
 }
 
 func (ii *InstalledIntegration) Capabilities() []string {
-	return []string{"chat_context"}
+	return append(slices.Clone(capabilities), integrations.ConfiguredCapabilities(ii)...)
 }
 
 var _ integrations.ChatChannelQuerier = (*InstalledIntegration)(nil)

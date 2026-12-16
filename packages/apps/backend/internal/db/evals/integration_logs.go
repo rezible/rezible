@@ -2,6 +2,7 @@ package evals
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -92,8 +93,8 @@ func validateLogs(logs []ScenarioLog) error {
 	return nil
 }
 
-// installedLogs is an evaluation installation whose scenario has logs: it reads them as the organization's
-// log source.
+// installedLogs is an evaluation installation whose scenario has logs or metrics: it reads the scenario's logs,
+// when it has any, as the organization's log source.
 type installedLogs struct {
 	*installedIntegration
 	clock rez.Clock
@@ -102,11 +103,32 @@ type installedLogs struct {
 
 var _ integrations.LogQuerier = (*installedLogs)(nil)
 
+func (ii *installedLogs) Capabilities() []string {
+	return append(slices.Clone(staticCapabilities), integrations.ConfiguredCapabilities(ii)...)
+}
+
 func (ii *installedLogs) CheckLogsAvailable() error {
+	if len(ii.logs) == 0 {
+		return errors.New("the scenario has no logs")
+	}
 	return nil
 }
 
+// LogServiceName reads the service by the first of its aliases a log entry names; with none, by its display
+// name, which no entry names.
+func (ii *installedLogs) LogServiceName(service integrations.LogService) integrations.LogServiceName {
+	for _, alias := range service.Aliases {
+		if slices.ContainsFunc(ii.logs, func(entry ScenarioLog) bool { return entry.Service == alias }) {
+			return integrations.LogServiceName{Value: alias, FromAlias: true}
+		}
+	}
+	return integrations.LogServiceName{Value: service.DisplayName}
+}
+
 func (ii *installedLogs) SearchLogs(_ context.Context, params integrations.LogSearchParams) (*integrations.LogSearchResult, error) {
+	if availableErr := ii.CheckLogsAvailable(); availableErr != nil {
+		return nil, availableErr
+	}
 	service, lines := ii.matchingLines(params.Service, params.Start, params.End, params.Contains)
 	slices.SortStableFunc(lines, func(a, b integrations.LogLine) int {
 		return b.Time.Compare(a.Time)
@@ -120,6 +142,9 @@ func (ii *installedLogs) SearchLogs(_ context.Context, params integrations.LogSe
 }
 
 func (ii *installedLogs) CountLogs(_ context.Context, params integrations.LogCountParams) (*integrations.LogCountResult, error) {
+	if availableErr := ii.CheckLogsAvailable(); availableErr != nil {
+		return nil, availableErr
+	}
 	service, lines := ii.matchingLines(params.Service, params.Start, params.End, params.Contains)
 	step, stepLimit := integrations.ReadStep(params.Start, params.End, params.Step)
 	read := ii.readRecord(service, params.Contains, params.Start, params.End, step)
@@ -137,16 +162,8 @@ func (ii *installedLogs) CountLogs(_ context.Context, params integrations.LogCou
 }
 
 // matchingLines returns the value the service is read by, and its lines in [start, end) containing the text.
-// The service is read by the first of its aliases a log entry names; with none, by its display name, which no
-// entry names.
 func (ii *installedLogs) matchingLines(service integrations.LogService, start, end time.Time, contains string) (integrations.LogServiceName, []integrations.LogLine) {
-	name := integrations.LogServiceName{Value: service.DisplayName}
-	for _, alias := range service.Aliases {
-		if slices.ContainsFunc(ii.logs, func(entry ScenarioLog) bool { return entry.Service == alias }) {
-			name = integrations.LogServiceName{Value: alias, FromAlias: true}
-			break
-		}
-	}
+	name := ii.LogServiceName(service)
 	lines := make([]integrations.LogLine, 0)
 	if !name.FromAlias {
 		return name, lines

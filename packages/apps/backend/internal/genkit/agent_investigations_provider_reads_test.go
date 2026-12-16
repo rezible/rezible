@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"sync"
 	"time"
 
@@ -27,6 +28,7 @@ import (
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/projections"
+	"github.com/rezible/rezible/test/mocks"
 )
 
 // fakeInstallation is an installed integration with only capabilities.
@@ -38,6 +40,14 @@ type fakeInstallation struct {
 func newFakeInstallation(provider string, capabilities ...string) *fakeInstallation {
 	intg := &ent.Integration{ID: uuid.New(), Provider: provider, Name: provider}
 	return &fakeInstallation{intg: intg, capabilities: capabilities}
+}
+
+func resolutions(installed ...rez.InstalledIntegration) []rez.InstallationResolution {
+	resolved := make([]rez.InstallationResolution, len(installed))
+	for index, ii := range installed {
+		resolved[index] = rez.InstallationResolution{ID: ii.Integration().ID, Installation: ii}
+	}
+	return resolved
 }
 
 func (f *fakeInstallation) Integration() *ent.Integration             { return f.intg }
@@ -72,7 +82,7 @@ func (f *fakeLogReader) CheckLogsAvailable() error {
 	return nil
 }
 
-func (f *fakeLogReader) serviceName(service integrations.LogService) integrations.LogServiceName {
+func (f *fakeLogReader) LogServiceName(service integrations.LogService) integrations.LogServiceName {
 	if len(service.Aliases) > 0 {
 		return integrations.LogServiceName{Value: service.Aliases[0], FromAlias: true}
 	}
@@ -99,7 +109,7 @@ func (f *fakeLogReader) SearchLogs(_ context.Context, params integrations.LogSea
 	if f.readErr != nil {
 		return nil, f.readErr
 	}
-	service := f.serviceName(params.Service)
+	service := f.LogServiceName(params.Service)
 	lines := f.lines
 	if lines == nil {
 		lines = []integrations.LogLine{{Time: params.End, Line: "upstream timeout", Labels: map[string]string{"service": service.Value}}}
@@ -119,7 +129,7 @@ func (f *fakeLogReader) CountLogs(_ context.Context, params integrations.LogCoun
 	if f.readErr != nil {
 		return nil, f.readErr
 	}
-	service := f.serviceName(params.Service)
+	service := f.LogServiceName(params.Service)
 	record := f.record(service, params.Start, params.End)
 	record.Step = time.Minute
 	return &integrations.LogCountResult{Service: service, Points: f.points, Read: record}, nil
@@ -155,7 +165,7 @@ func (s *AiRuntimeSuite) newProviderReadFixture() *providerReadFixture {
 // expectService makes the service readable, with the given aliases from the log reader's installation.
 func (f *providerReadFixture) expectService(resourceRefs ...string) {
 	f.h.knowledge.EXPECT().GetEntity(mock.Anything, f.service.ID, rez.KnowledgeEntityExpand{}).Return(f.service, nil)
-	f.h.integrations.EXPECT().ListAllInstalled(mock.Anything).Return([]rez.InstalledIntegration{f.reader}, nil)
+	f.h.integrations.EXPECT().ResolveInstalled(mock.Anything).Return(resolutions(f.reader), nil)
 	aliases := &ent.ListResult[ent.KnowledgeSubjectAlias]{}
 	for _, ref := range resourceRefs {
 		aliases.Data = append(aliases.Data, &ent.KnowledgeSubjectAlias{ID: uuid.New(), ProviderResourceRef: ref})
@@ -266,13 +276,71 @@ func (s *AiRuntimeSuite) TestProviderReadsRefused() {
 		s.Run(name, func() {
 			f := s.newProviderReadFixture()
 			f.h.knowledge.EXPECT().GetEntity(mock.Anything, f.service.ID, rez.KnowledgeEntityExpand{}).Return(f.service, nil)
-			f.h.integrations.EXPECT().ListAllInstalled(mock.Anything).Return(tc.installed, nil)
+			f.h.integrations.EXPECT().ResolveInstalled(mock.Anything).Return(resolutions(tc.installed...), nil)
 			var result map[string]any
 			s.runInvestigationToolResult(ctx, f.h, rezai.SearchLogsTool.Name(), f.search(f.openedAt, f.openedAt.Add(time.Hour)), &result)
 			s.requireErrorResult(result, tc.contains)
 		})
 	}
 	// None of the refusals recorded a read: the provider read service mocks expect no calls.
+}
+
+func (s *AiRuntimeSuite) TestLogReadAliasLookup() {
+	ctx := s.T().Context()
+	onPage := func(page int) any {
+		return mock.MatchedBy(func(params rez.ListKnowledgeSubjectAliasesParams) bool { return params.Page == page })
+	}
+
+	s.Run("every page of aliases is loaded", func() {
+		f := s.newProviderReadFixture()
+		f.h.knowledge.EXPECT().GetEntity(mock.Anything, f.service.ID, rez.KnowledgeEntityExpand{}).Return(f.service, nil)
+		f.h.integrations.EXPECT().ResolveInstalled(mock.Anything).Return(resolutions(f.reader), nil)
+		total := logAliasPageSize + 1
+		first := &ent.ListResult[ent.KnowledgeSubjectAlias]{Total: total}
+		for range logAliasPageSize {
+			first.Data = append(first.Data, &ent.KnowledgeSubjectAlias{ProviderResourceRef: "first-page"})
+		}
+		second := &ent.ListResult[ent.KnowledgeSubjectAlias]{Total: total, Data: []*ent.KnowledgeSubjectAlias{{ProviderResourceRef: "second-page"}}}
+		f.h.knowledge.EXPECT().ListSubjectAliases(mock.Anything, onPage(1)).Return(first, nil).Once()
+		f.h.knowledge.EXPECT().ListSubjectAliases(mock.Anything, onPage(2)).Return(second, nil).Once()
+		f.expectRecorded(1)
+
+		var result rezai.SearchLogsToolResult
+		s.runInvestigationToolResult(ctx, f.h, rezai.SearchLogsTool.Name(), f.search(f.openedAt, f.openedAt.Add(time.Hour)), &result)
+		s.Require().Len(f.reader.searches, 1)
+		s.Contains(f.reader.searches[0].Service.Aliases, "second-page")
+	})
+
+	s.Run("aliases that change between pages are incomplete", func() {
+		f := s.newProviderReadFixture()
+		f.h.knowledge.EXPECT().GetEntity(mock.Anything, f.service.ID, rez.KnowledgeEntityExpand{}).Return(f.service, nil)
+		f.h.integrations.EXPECT().ResolveInstalled(mock.Anything).Return(resolutions(f.reader), nil)
+		first := &ent.ListResult[ent.KnowledgeSubjectAlias]{Total: logAliasPageSize + 1}
+		for range logAliasPageSize {
+			first.Data = append(first.Data, &ent.KnowledgeSubjectAlias{ProviderResourceRef: "first-page"})
+		}
+		// One alias of the first page was withdrawn, so the last alias moved onto the first page, unread.
+		second := &ent.ListResult[ent.KnowledgeSubjectAlias]{Total: logAliasPageSize}
+		f.h.knowledge.EXPECT().ListSubjectAliases(mock.Anything, onPage(1)).Return(first, nil).Once()
+		f.h.knowledge.EXPECT().ListSubjectAliases(mock.Anything, onPage(2)).Return(second, nil).Once()
+
+		var result map[string]any
+		s.runInvestigationToolResult(ctx, f.h, rezai.SearchLogsTool.Name(), f.search(f.openedAt, f.openedAt.Add(time.Hour)), &result)
+		s.requireErrorResult(result, "could not be loaded")
+		s.Zero(f.reader.reads(), "no log query is sent")
+	})
+
+	s.Run("a failed lookup refuses the read", func() {
+		f := s.newProviderReadFixture()
+		f.h.knowledge.EXPECT().GetEntity(mock.Anything, f.service.ID, rez.KnowledgeEntityExpand{}).Return(f.service, nil)
+		f.h.integrations.EXPECT().ResolveInstalled(mock.Anything).Return(resolutions(f.reader), nil)
+		f.h.knowledge.EXPECT().ListSubjectAliases(mock.Anything, mock.Anything).Return(nil, errors.New("connection reset"))
+
+		var result map[string]any
+		s.runInvestigationToolResult(ctx, f.h, rezai.SearchLogsTool.Name(), f.search(f.openedAt, f.openedAt.Add(time.Hour)), &result)
+		s.requireErrorResult(result, "could not be loaded")
+		s.Zero(f.reader.reads(), "no log query is sent")
+	})
 }
 
 func (s *AiRuntimeSuite) TestProviderReadsOfAnyService() {
@@ -312,7 +380,7 @@ func (s *AiRuntimeSuite) TestProviderReadsByServiceName() {
 	s.Run("one match is read", func() {
 		f := s.newProviderReadFixture()
 		expectNamed(f, f.service)
-		f.h.integrations.EXPECT().ListAllInstalled(mock.Anything).Return([]rez.InstalledIntegration{f.reader}, nil)
+		f.h.integrations.EXPECT().ResolveInstalled(mock.Anything).Return(resolutions(f.reader), nil)
 		f.h.knowledge.EXPECT().ListSubjectAliases(mock.Anything, mock.Anything).Return(&ent.ListResult[ent.KnowledgeSubjectAlias]{}, nil)
 		f.expectRecorded(1)
 		var result rezai.SearchLogsToolResult
@@ -481,17 +549,19 @@ func (s *AiRuntimeSuite) TestProviderReadsAreRecorded() {
 
 	s.Run("failed by the provider", func() {
 		f := s.newProviderReadFixture()
-		f.reader.readErr = errors.New("logs: 503 Service Unavailable")
+		const diagnostic = "provider-diagnostic-marker"
+		f.reader.readErr = errors.New("logs: " + diagnostic)
 		f.expectService()
 		readID, finished := f.expectRecorded(1)
 
 		var result map[string]any
 		s.runInvestigationToolResult(ctx, f.h, rezai.SearchLogsTool.Name(), f.search(f.openedAt, f.openedAt.Add(time.Hour)), &result)
 
-		s.requireErrorResult(result, "503 Service Unavailable")
+		s.requireErrorResult(result, "The provider read failed")
+		s.NotContains(result["error"], diagnostic, "the provider's error stays out of the refusal")
 		s.Require().Len(*finished, 1)
 		s.Equal(readID, (*finished)[0].ID)
-		s.Contains((*finished)[0].Error, "503 Service Unavailable")
+		s.Contains((*finished)[0].Error, diagnostic, "and is kept with the read")
 	})
 
 	s.Run("refused by a provider read limit", func() {
@@ -686,6 +756,8 @@ func (s *AiRuntimeSuite) TestListChanges() {
 		Relation:   rez.EnvironmentScopeDifferent,
 	}}
 	h.changePoints.EXPECT().ListServiceChanges(mock.Anything, params).Return(listed, nil)
+	reporter := newFakeInstallation("provider-b", integrations.CapabilityDeployments)
+	h.integrations.EXPECT().ResolveInstalled(mock.Anything).Return(resolutions(reporter), nil).Once()
 	input := rezai.ListChangesArgs{
 		Service:     serviceID.String(),
 		Start:       params.Start.Format(time.RFC3339),
@@ -702,7 +774,28 @@ func (s *AiRuntimeSuite) TestListChanges() {
 	for _, field := range []string{`environment_scope="Production · segment not stated" relation=may_overlap`, `environment_scope="Staging · EU / Cell 3" segment=` + stagingEUID.String() + ` relation=different`, "succeeded", "abc123", "v42", "https://ci.example.com/42", "acme/checkout", "compare_range", "merged_change_coverage=partial_truncated", "7", "Shrink the payments pool", "alice"} {
 		s.Contains(result.Text, field)
 	}
+	s.NotContains(result.Text, "note:", "reported deployments need no note")
 	// Not a provider read: the provider read service mock expects no calls.
+
+	s.Run("an incomplete deployment check is noted", func() {
+		definition := mocks.NewMockIntegrationDefinition(s.T())
+		definition.EXPECT().Capabilities().Return([]string{integrations.CapabilityDeployments})
+		failed := rez.InstallationResolution{ID: uuid.New(), Definition: definition, Err: errors.New("invalid installation config")}
+		h.integrations.EXPECT().ResolveInstalled(mock.Anything).Return([]rez.InstallationResolution{failed}, nil).Times(2)
+		var noted rezai.TextToolResult
+		s.runInvestigationToolResult(ctx, h, rezai.ListChangesTool.Name(), input, &noted)
+		s.Contains(noted.Text, "deployments may be missing")
+		s.Contains(noted.Text, "abc123", "the stored deployments are still listed")
+
+		long := *listed
+		long.Deployments = slices.Repeat(listed.Deployments, 200)
+		h.changePoints.EXPECT().ListServiceChanges(mock.Anything, mock.Anything).Unset()
+		h.changePoints.EXPECT().ListServiceChanges(mock.Anything, params).Return(&long, nil).Once()
+		var cut rezai.TextToolResult
+		s.runInvestigationToolResult(ctx, h, rezai.ListChangesTool.Name(), input, &cut)
+		s.Contains(cut.Text, analysisToolTruncationMarker, "the listing is cut")
+		s.Contains(cut.Text, "deployments may be missing", "and keeps its note")
+	})
 
 	s.Run("invalid service", func() {
 		h.changePoints.EXPECT().ListServiceChanges(mock.Anything, mock.Anything).Unset()
@@ -778,9 +871,10 @@ func (s *AiRuntimeSuite) TestListServices() {
 // query with its series, and records each query it is asked for.
 type fakeMetricReader struct {
 	*fakeInstallation
-	rules   []integrations.AlertingRule
-	series  []integrations.MetricSeries
-	readErr error
+	rules    []integrations.AlertingRule
+	rulesErr error
+	series   []integrations.MetricSeries
+	readErr  error
 
 	mu      sync.Mutex
 	queries []integrations.MetricRangeParams
@@ -799,6 +893,9 @@ func (f *fakeMetricReader) ListMetricNames(context.Context, integrations.MetricN
 }
 
 func (f *fakeMetricReader) ListAlertingRules(_ context.Context, alertName string) ([]integrations.AlertingRule, error) {
+	if f.rulesErr != nil {
+		return nil, f.rulesErr
+	}
 	var named []integrations.AlertingRule
 	for _, rule := range f.rules {
 		if rule.Name == alertName {
@@ -870,7 +967,7 @@ func (s *AiRuntimeSuite) newSignalMetricFixture() *signalMetricFixture {
 // expectAlert makes the alert's episode readable once, with the given installations.
 func (f *signalMetricFixture) expectAlert(installed ...rez.InstalledIntegration) {
 	f.h.situations.EXPECT().ReadObservationMetric(mock.Anything, rez.SituationObservationRef{AlertEpisodeID: f.episodeID}).Return(f.metric, nil).Once()
-	f.h.integrations.EXPECT().ListAllInstalled(mock.Anything).Return(installed, nil).Maybe()
+	f.h.integrations.EXPECT().ResolveInstalled(mock.Anything).Return(resolutions(installed...), nil).Maybe()
 }
 
 func (f *signalMetricFixture) args(start, end string) rezai.ReadSignalMetricArgs {
@@ -879,8 +976,8 @@ func (f *signalMetricFixture) args(start, end string) rezai.ReadSignalMetricArgs
 
 func (s *AiRuntimeSuite) TestSignalMetricRefusalsDoNotCount() {
 	ctx := s.T().Context()
-	// Which source runs the expression is integrations.LookupAlertingRuleSource's: see its tests. One of its
-	// refusals here shows a source refusal is kept for the turn like the others.
+	// Which source runs the expression is integrations.SelectAlertingRuleSource's: see its tests. Its refusals
+	// here show a source refusal is kept for the turn like the others.
 	for name, tc := range map[string]struct {
 		setup func(*signalMetricFixture) []rez.InstalledIntegration
 		text  string
@@ -899,6 +996,13 @@ func (s *AiRuntimeSuite) TestSignalMetricRefusalsDoNotCount() {
 			},
 			text: "No connected metrics source reports a rule with this alert's expression, so it is not run.",
 		},
+		"a rule lookup that failed": {
+			setup: func(f *signalMetricFixture) []rez.InstalledIntegration {
+				f.reader.rulesErr = errors.New("provider-diagnostic-marker")
+				return []rez.InstalledIntegration{f.reader}
+			},
+			text: "rules could not be read",
+		},
 		"nothing left after the cut": {
 			setup: func(f *signalMetricFixture) []rez.InstalledIntegration {
 				f.metric.StartedAt = f.openedAt.Add(-30 * time.Hour)
@@ -916,6 +1020,7 @@ func (s *AiRuntimeSuite) TestSignalMetricRefusalsDoNotCount() {
 				var result map[string]any
 				s.runInvestigationToolResult(ctx, f.h, rezai.ReadSignalMetricTool.Name(), f.args("", ""), &result)
 				s.requireErrorResult(result, tc.text)
+				s.NotContains(result["error"], "provider-diagnostic-marker", "a provider's error stays out of the refusal")
 			}
 			// The episode was read once: the second call was refused from the first's refusal. The provider read
 			// service mocks expect no calls, so neither counted.
@@ -1093,7 +1198,7 @@ func (s *AiRuntimeSuite) TestSignalMetricRanges() {
 			s.runInvestigationToolResult(ctx, f.h, rezai.ReadSignalMetricTool.Name(), args, &result)
 			s.requireErrorResult(result, tc.contains)
 			s.Empty(f.reader.queried())
-			f.h.integrations.AssertNotCalled(s.T(), "ListAllInstalled", mock.Anything)
+			f.h.integrations.AssertNotCalled(s.T(), "ResolveInstalled", mock.Anything)
 		})
 	}
 
@@ -1102,7 +1207,7 @@ func (s *AiRuntimeSuite) TestSignalMetricRanges() {
 		closedAt := f.openedAt.Add(30 * time.Minute)
 		f.metric.FinishedAt = &closedAt
 		f.h.situations.EXPECT().ReadObservationMetric(mock.Anything, rez.SituationObservationRef{AlertEpisodeID: f.episodeID}).Return(f.metric, nil).Times(2)
-		f.h.integrations.EXPECT().ListAllInstalled(mock.Anything).Return([]rez.InstalledIntegration{f.reader}, nil).Once()
+		f.h.integrations.EXPECT().ResolveInstalled(mock.Anything).Return(resolutions(f.reader), nil).Once()
 		f.h.providerReads.EXPECT().StartProviderRead(mock.Anything, mock.Anything).Return(&ent.ProviderRead{ID: uuid.New()}, 1, nil).Once()
 		f.h.providerReads.EXPECT().FinishProviderRead(mock.Anything, mock.Anything).Return(nil).Once()
 
@@ -1263,10 +1368,14 @@ func (s *AiRuntimeSuite) TestSignalMetricNotOfferedWithoutReadableAlerts() {
 
 func (s *AiRuntimeSuite) TestSignalMetricFailuresAreRecordedReads() {
 	ctx := s.T().Context()
-	for name, readErr := range map[string]error{
-		"a response over 5 MB": fmt.Errorf("query metric range: %w", integrations.ErrResponseTooLarge),
-		"a timeout":            errors.New("query metric range: grafana did not respond within 10s"),
+	for name, tc := range map[string]struct {
+		readErr error
+		refusal string
+	}{
+		"a response over 5 MB": {readErr: fmt.Errorf("query metric range: %w", integrations.ErrResponseTooLarge), refusal: "shorter range"},
+		"a timeout":            {readErr: errors.New("query metric range: provider-diagnostic-marker"), refusal: "read failed"},
 	} {
+		readErr := tc.readErr
 		s.Run(name, func() {
 			f := s.newSignalMetricFixture()
 			f.reader.readErr = readErr
@@ -1276,7 +1385,8 @@ func (s *AiRuntimeSuite) TestSignalMetricFailuresAreRecordedReads() {
 			for range 2 {
 				var result map[string]any
 				s.runInvestigationToolResult(ctx, f.h, rezai.ReadSignalMetricTool.Name(), f.args("", ""), &result)
-				s.requireErrorResult(result, readErr.Error())
+				s.requireErrorResult(result, tc.refusal)
+				s.NotContains(result["error"], "provider-diagnostic-marker")
 			}
 
 			s.Len(f.reader.queried(), 1, "a rejected alert is not read again in the turn")

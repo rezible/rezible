@@ -2,7 +2,6 @@ package integrations
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -245,156 +244,6 @@ func (s *DirectMessageSenders) Description() (description string, known bool) {
 	return "", len(s.Unresolved) == 0
 }
 
-// LogSource is an installation that reads logs.
-type LogSource struct {
-	Installation *ent.Integration
-	Querier      LogQuerier
-}
-
-// LookupLogSource returns the reader of a service's logs: of the installations that can read logs, the oldest
-// that states the service, or else the oldest. statesService says whether an installation states the service.
-// When logs cannot be read, it returns an *UnavailableError saying why, worked out without calling a provider.
-func LookupLogSource(ctx context.Context, getter rez.InstalledIntegrationGetter, statesService func(*ent.Integration) (bool, error)) (*LogSource, error) {
-	installed, listErr := getter.ListAllInstalled(ctx)
-	if listErr != nil {
-		return nil, fmt.Errorf("list installed integrations: %w", listErr)
-	}
-	sources, unavailable := logSources(installed)
-	if unavailable != nil {
-		return nil, unavailable
-	}
-	for _, source := range sources {
-		states, statesErr := statesService(source.Installation)
-		if statesErr != nil {
-			return nil, fmt.Errorf("check whether installation %s states the service: %w", source.Installation.ID, statesErr)
-		}
-		if states {
-			return source, nil
-		}
-	}
-	return sources[0], nil
-}
-
-// logSources returns the installations that can read logs, oldest first by created_at, then ID. When none
-// can, it says why: none is installed, or the oldest installation's own reason.
-func logSources(installed []rez.InstalledIntegration) ([]*LogSource, *UnavailableError) {
-	var candidates []*LogSource
-	for _, ii := range installed {
-		if querier, supported := ii.(LogQuerier); supported {
-			candidates = append(candidates, &LogSource{Installation: ii.Integration(), Querier: querier})
-		}
-	}
-	if len(candidates) == 0 {
-		return nil, &UnavailableError{Reason: "no logs integration installed"}
-	}
-	slices.SortFunc(candidates, func(a, b *LogSource) int {
-		return cmp.Or(a.Installation.CreatedAt.Compare(b.Installation.CreatedAt), strings.Compare(a.Installation.ID.String(), b.Installation.ID.String()))
-	})
-
-	var sources []*LogSource
-	var unavailable *UnavailableError
-	for _, candidate := range candidates {
-		if availableErr := candidate.Querier.CheckLogsAvailable(); availableErr != nil {
-			if unavailable == nil {
-				unavailable = &UnavailableError{Reason: availableErr.Error()}
-			}
-			continue
-		}
-		sources = append(sources, candidate)
-	}
-	if len(sources) == 0 {
-		return nil, unavailable
-	}
-	return sources, nil
-}
-
-// MetricSource is an installation that reads metrics.
-type MetricSource struct {
-	Installation *ent.Integration
-	Querier      MetricQuerier
-}
-
-var (
-	// ErrNoAlertingRule is no metrics source reporting the alerting rule.
-	ErrNoAlertingRule = errors.New("no metrics source reports the alerting rule")
-	// ErrSeveralAlertingRuleSources is more than one metrics source reporting the alerting rule.
-	ErrSeveralAlertingRuleSources = errors.New("several metrics sources report the alerting rule")
-)
-
-// LookupAlertingRuleSource returns the one metrics source reporting an alerting rule with the alert name and
-// exactly the expression. It returns ErrNoAlertingRule when no source reports one, and
-// ErrSeveralAlertingRuleSources when more than one does. When metrics cannot be read, it returns an
-// *UnavailableError saying why, worked out without calling a provider.
-func LookupAlertingRuleSource(ctx context.Context, getter rez.InstalledIntegrationGetter, alertName, expression string) (*MetricSource, error) {
-	installed, listErr := getter.ListAllInstalled(ctx)
-	if listErr != nil {
-		return nil, fmt.Errorf("list installed integrations: %w", listErr)
-	}
-	sources, unavailable := metricSources(installed)
-	if unavailable != nil {
-		return nil, unavailable
-	}
-	var matching []*MetricSource
-	for _, source := range sources {
-		rules, rulesErr := source.Querier.ListAlertingRules(ctx, alertName)
-		if rulesErr != nil {
-			return nil, fmt.Errorf("list alerting rules of installation %s: %w", source.Installation.ID, rulesErr)
-		}
-		if slices.ContainsFunc(rules, func(rule AlertingRule) bool { return rule.Name == alertName && rule.Query == expression }) {
-			matching = append(matching, source)
-		}
-	}
-	switch len(matching) {
-	case 0:
-		return nil, ErrNoAlertingRule
-	case 1:
-		return matching[0], nil
-	}
-	return nil, ErrSeveralAlertingRuleSources
-}
-
-// metricSources returns the installations that can read metrics, oldest first by created_at, then ID. When
-// none can, it says why: none is installed, or the oldest installation's own reason.
-func metricSources(installed []rez.InstalledIntegration) ([]*MetricSource, *UnavailableError) {
-	var candidates []*MetricSource
-	for _, ii := range installed {
-		if querier, supported := ii.(MetricQuerier); supported {
-			candidates = append(candidates, &MetricSource{Installation: ii.Integration(), Querier: querier})
-		}
-	}
-	if len(candidates) == 0 {
-		return nil, &UnavailableError{Reason: "no metrics source is connected"}
-	}
-	slices.SortFunc(candidates, func(a, b *MetricSource) int {
-		return cmp.Or(a.Installation.CreatedAt.Compare(b.Installation.CreatedAt), strings.Compare(a.Installation.ID.String(), b.Installation.ID.String()))
-	})
-
-	var sources []*MetricSource
-	var unavailable *UnavailableError
-	for _, candidate := range candidates {
-		if availableErr := candidate.Querier.CheckMetricsAvailable(); availableErr != nil {
-			if unavailable == nil {
-				unavailable = &UnavailableError{Reason: availableErr.Error()}
-			}
-			continue
-		}
-		sources = append(sources, candidate)
-	}
-	if len(sources) == 0 {
-		return nil, unavailable
-	}
-	return sources, nil
-}
-
-// UnavailableError says why a source cannot be read.
-type UnavailableError struct {
-	Reason string
-}
-
-func (e *UnavailableError) Error() string {
-	return e.Reason
-}
-
 const (
 	// CapabilityDeployments is what an installation that reports deployments, such as a webhook with the
 	// deployment preset, says it provides.
@@ -405,10 +254,66 @@ const (
 	// CapabilityEnvironments is what an installation whose events report the environment they happened in
 	// says it provides. Its reported values map to the organization's environments.
 	CapabilityEnvironments = "environments"
-	// CapabilityWatchMetrics is what an installation that reads watch metrics (WatchMetricReader)
-	// says it provides.
+	// CapabilityLogs is reported by an installation configured to read logs (LogQuerier).
+	CapabilityLogs = "logs"
+	// CapabilityMetrics is reported by an installation configured to read metrics (MetricQuerier).
+	CapabilityMetrics = "metrics"
+	// CapabilityWatchMetrics is reported by an installation configured to read watch metrics
+	// (WatchMetricReader).
 	CapabilityWatchMetrics = "watch_metrics"
+	// CapabilityRepositories is reported by an installation configured to read repositories
+	// (RepositoryReader).
+	CapabilityRepositories = "repositories"
 )
+
+// ConfiguredCapabilities returns the capabilities of the readers the installation implements and is configured
+// to use, in a fixed order. An installation's Capabilities returns its static capabilities followed by these.
+// Every check is local: none calls a provider.
+func ConfiguredCapabilities(ii rez.InstalledIntegration) []string {
+	var configured []string
+	if reader, supported := ii.(LogQuerier); supported && reader.CheckLogsAvailable() == nil {
+		configured = append(configured, CapabilityLogs)
+	}
+	if reader, supported := ii.(MetricQuerier); supported && reader.CheckMetricsAvailable() == nil {
+		configured = append(configured, CapabilityMetrics)
+	}
+	if reader, supported := ii.(WatchMetricReader); supported {
+		if datasource, datasourceErr := reader.WatchDatasource(); datasourceErr == nil && datasource != "" {
+			configured = append(configured, CapabilityWatchMetrics)
+		}
+	}
+	if reader, supported := ii.(RepositoryReader); supported && reader.CheckRepositoriesAvailable() == nil {
+		configured = append(configured, CapabilityRepositories)
+	}
+	return configured
+}
+
+// mightProvide reports whether a failed installation's definition lists the capability, so the installation
+// might have provided it.
+func mightProvide(resolution rez.InstallationResolution, capability string) bool {
+	return resolution.Err != nil && slices.Contains(resolution.Definition.Capabilities(), capability)
+}
+
+// capabilityNoun names a capability in a reason.
+func capabilityNoun(capability string) string {
+	return strings.ReplaceAll(capability, "_", " ")
+}
+
+// ReportedFeature says whether an installation reports the capability, such as deployments. One installation
+// that reports it settles that it is available, whatever else failed to load.
+func ReportedFeature(resolved []rez.InstallationResolution, capability string) rezai.SourceAvailability {
+	failed := false
+	for _, resolution := range resolved {
+		if resolution.Err == nil && slices.Contains(resolution.Installation.Capabilities(), capability) {
+			return rezai.AvailableSource()
+		}
+		failed = failed || mightProvide(resolution, capability)
+	}
+	if failed {
+		return rezai.UnknownSource(fmt.Sprintf("an installation that might report %s could not be loaded", capabilityNoun(capability)))
+	}
+	return rezai.UnavailableSource(fmt.Sprintf("no %s integration installed", capabilityNoun(capability)))
+}
 
 // Sources says which sources the organization's installations can read, and why not.
 type Sources struct {
@@ -419,36 +324,184 @@ type Sources struct {
 	CodeChanges rezai.SourceAvailability
 }
 
-// CheckSources says which sources can be read, and why not, without calling a provider. An installation that
-// cannot be loaded makes the sources unavailable rather than failing.
-func CheckSources(ctx context.Context, getter rez.InstalledIntegrationGetter) Sources {
-	installed, listErr := getter.ListAllInstalled(ctx)
-	if listErr != nil {
-		slog.ErrorContext(ctx, "list installed integrations for sources", "error", listErr)
-		unavailable := rezai.SourceAvailability{Reason: "installed integrations could not be loaded"}
-		return Sources{Logs: unavailable, Metrics: unavailable, Changes: unavailable, CodeChanges: unavailable}
+// checkSources says which sources the resolved installations can read, and why not.
+func checkSources(resolved []rez.InstallationResolution) Sources {
+	_, logs := LogSources(resolved)
+	_, metrics := MetricSources(resolved)
+	return Sources{
+		Logs:        logs,
+		Metrics:     metrics,
+		Changes:     ReportedFeature(resolved, CapabilityDeployments),
+		CodeChanges: ReportedFeature(resolved, CapabilityCodeChanges),
 	}
-	sources := Sources{
-		Logs:        rezai.SourceAvailability{Available: true},
-		Metrics:     rezai.SourceAvailability{Available: true},
-		Changes:     rezai.SourceAvailability{Reason: "no deployments integration installed"},
-		CodeChanges: rezai.SourceAvailability{Reason: "no code changes integration installed"},
+}
+
+// LoadSources resolves the installations and says which sources they can read. When the installations cannot
+// be loaded at all, every source is unknown.
+func LoadSources(ctx context.Context, getter rez.InstalledIntegrationGetter) Sources {
+	resolved, resolveErr := getter.ResolveInstalled(ctx)
+	if resolveErr != nil {
+		slog.ErrorContext(ctx, "resolve installed integrations for sources", "error", resolveErr)
+		unknown := rezai.UnknownSource("installed integrations could not be loaded")
+		return Sources{Logs: unknown, Metrics: unknown, Changes: unknown, CodeChanges: unknown}
 	}
-	if _, unavailable := logSources(installed); unavailable != nil {
-		sources.Logs = rezai.SourceAvailability{Reason: unavailable.Reason}
-	}
-	if _, unavailable := metricSources(installed); unavailable != nil {
-		sources.Metrics = rezai.SourceAvailability{Reason: unavailable.Reason}
-	}
-	for _, ii := range installed {
-		if slices.Contains(ii.Capabilities(), CapabilityDeployments) {
-			sources.Changes = rezai.SourceAvailability{Available: true}
+	return checkSources(resolved)
+}
+
+// configuredSources returns the installations configured to read a source, in resolution order, each made
+// into a source S from its reader T, and whether the source can be read. An installation that failed to load and
+// might read it leaves that unknown. With no reader, the oldest installation's own reason is kept, or else
+// noneInstalled.
+func configuredSources[T, S any](resolved []rez.InstallationResolution, capability string, check func(T) error, source func(*ent.Integration, T) S, noneInstalled string) ([]S, rezai.SourceAvailability) {
+	var sources []S
+	failed := false
+	reason := noneInstalled
+	unconfigured := false
+	for _, resolution := range resolved {
+		if resolution.Err != nil {
+			failed = failed || mightProvide(resolution, capability)
+			continue
 		}
-		if slices.Contains(ii.Capabilities(), CapabilityCodeChanges) {
-			sources.CodeChanges = rezai.SourceAvailability{Available: true}
+		reader, supported := resolution.Installation.(T)
+		if !supported {
+			continue
+		}
+		if checkErr := check(reader); checkErr != nil {
+			if !unconfigured {
+				reason, unconfigured = checkErr.Error(), true
+			}
+			continue
+		}
+		sources = append(sources, source(resolution.Installation.Integration(), reader))
+	}
+	switch {
+	case failed:
+		return sources, rezai.UnknownSource(fmt.Sprintf("an installation that might read %s could not be loaded", capabilityNoun(capability)))
+	case len(sources) > 0:
+		return sources, rezai.AvailableSource()
+	}
+	return nil, rezai.UnavailableSource(reason)
+}
+
+// LogSource is an installation configured to read logs.
+type LogSource struct {
+	Installation *ent.Integration
+	Querier      LogQuerier
+}
+
+// LogSources returns the installations configured to read logs, oldest first, and whether logs can be read.
+func LogSources(resolved []rez.InstallationResolution) ([]*LogSource, rezai.SourceAvailability) {
+	source := func(installation *ent.Integration, querier LogQuerier) *LogSource {
+		return &LogSource{Installation: installation, Querier: querier}
+	}
+	return configuredSources(resolved, CapabilityLogs, LogQuerier.CheckLogsAvailable, source, "no logs integration installed")
+}
+
+// MetricSource is an installation configured to read metrics.
+type MetricSource struct {
+	Installation *ent.Integration
+	Querier      MetricQuerier
+}
+
+// MetricSources returns the installations configured to read metrics, oldest first, and whether metrics can be
+// read.
+func MetricSources(resolved []rez.InstallationResolution) ([]*MetricSource, rezai.SourceAvailability) {
+	source := func(installation *ent.Integration, querier MetricQuerier) *MetricSource {
+		return &MetricSource{Installation: installation, Querier: querier}
+	}
+	return configuredSources(resolved, CapabilityMetrics, MetricQuerier.CheckMetricsAvailable, source, "no metrics source is connected")
+}
+
+var (
+	// ErrSeveralLogSources is more than one log source that could read the service.
+	ErrSeveralLogSources = errors.New("several log sources could read the service")
+	// ErrNoAlertingRule is no metrics source reporting the alerting rule.
+	ErrNoAlertingRule = errors.New("no metrics source reports the alerting rule")
+	// ErrSeveralAlertingRuleSources is more than one metrics source reporting the alerting rule.
+	ErrSeveralAlertingRuleSources = errors.New("several metrics sources report the alerting rule")
+	// ErrSelectionIncomplete is a source selection that a lookup that failed or was cut short could change.
+	ErrSelectionIncomplete = errors.New("a lookup that could change the source failed")
+)
+
+// LogCandidate is an installation configured to read logs, with the service's aliases from it.
+type LogCandidate struct {
+	Source  *LogSource
+	Aliases []string
+	// Incomplete is set when the aliases could not all be loaded.
+	Incomplete bool
+}
+
+// LogSelection is the source chosen to read a service's logs, and the service's identity for that source.
+type LogSelection struct {
+	Source  *LogSource
+	Service LogService
+}
+
+// SelectLogSource chooses the source of a service's logs from the configured log readers. The one candidate
+// with an alias its reader uses wins. With none, the display name is used only when there is one candidate.
+// Several matches, counting a usable alias among an incomplete candidate's loaded aliases, or several
+// candidates with no match, are ErrSeveralLogSources. Otherwise a candidate whose aliases could not all be
+// loaded is ErrSelectionIncomplete, since its missing aliases could change the choice.
+func SelectLogSource(candidates []LogCandidate, displayName string) (*LogSelection, error) {
+	if len(candidates) == 0 {
+		return nil, errors.New("no log source to select from")
+	}
+	var matches []*LogSelection
+	incomplete := false
+	for _, candidate := range candidates {
+		incomplete = incomplete || candidate.Incomplete
+		service := LogService{DisplayName: displayName, Aliases: candidate.Aliases}
+		if candidate.Source.Querier.LogServiceName(service).FromAlias {
+			matches = append(matches, &LogSelection{Source: candidate.Source, Service: service})
 		}
 	}
-	return sources
+	switch {
+	case len(matches) > 1:
+		return nil, ErrSeveralLogSources
+	case incomplete:
+		return nil, ErrSelectionIncomplete
+	case len(matches) == 1:
+		return matches[0], nil
+	case len(candidates) == 1:
+		service := LogService{DisplayName: displayName, Aliases: candidates[0].Aliases}
+		return &LogSelection{Source: candidates[0].Source, Service: service}, nil
+	}
+	return nil, ErrSeveralLogSources
+}
+
+// AlertingRuleCandidate is an installation configured to read metrics, with its rules for an alert name.
+type AlertingRuleCandidate struct {
+	Source *MetricSource
+	Rules  []AlertingRule
+	// LookupFailed is set when its rules could not be listed.
+	LookupFailed bool
+}
+
+// SelectAlertingRuleSource chooses the one metrics source reporting a rule with the alert name and exactly the
+// expression. Several matching rules on one source count once. It returns ErrNoAlertingRule when none reports
+// one, ErrSeveralAlertingRuleSources when more than one does, and ErrSelectionIncomplete when a failed lookup
+// could change the choice.
+func SelectAlertingRuleSource(candidates []AlertingRuleCandidate, alertName, expression string) (*MetricSource, error) {
+	var matches []*MetricSource
+	failed := false
+	for _, candidate := range candidates {
+		if candidate.LookupFailed {
+			failed = true
+			continue
+		}
+		if slices.ContainsFunc(candidate.Rules, func(rule AlertingRule) bool { return rule.Name == alertName && rule.Query == expression }) {
+			matches = append(matches, candidate.Source)
+		}
+	}
+	switch {
+	case len(matches) > 1:
+		return nil, ErrSeveralAlertingRuleSources
+	case failed:
+		return nil, ErrSelectionIncomplete
+	case len(matches) == 1:
+		return matches[0], nil
+	}
+	return nil, ErrNoAlertingRule
 }
 
 const webhookTokenBytes = 32

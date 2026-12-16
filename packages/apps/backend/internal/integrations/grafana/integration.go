@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 
 	rez "github.com/rezible/rezible"
@@ -19,7 +18,9 @@ const (
 	integrationName = "grafana"
 )
 
-var capabilities = []string{"logs", "metrics", integrations.CapabilityWatchMetrics}
+// capabilities are every capability an installation can report. Each is reported only while the installation
+// has the data source it needs.
+var capabilities = []string{integrations.CapabilityLogs, integrations.CapabilityMetrics, integrations.CapabilityWatchMetrics}
 
 type Integration struct {
 	clock      rez.Clock
@@ -119,13 +120,10 @@ func (ii *InstalledIntegration) Config() rez.IntegrationInstallationConfig {
 	return ii.config
 }
 
-// Capabilities omits watch metrics while no metrics data source is configured, so the installation is not
-// offered for watches it cannot read.
+// Capabilities are the reads its data sources are configured for: Loki for logs, Prometheus for metrics and
+// watch metrics.
 func (ii *InstalledIntegration) Capabilities() []string {
-	if ii.CheckMetricsAvailable() != nil {
-		return slices.DeleteFunc(slices.Clone(capabilities), func(c string) bool { return c == integrations.CapabilityWatchMetrics })
-	}
-	return capabilities
+	return integrations.ConfiguredCapabilities(ii)
 }
 
 // InstallationConfig is what an admin supplies when installing. The token is a secret: it is never returned by

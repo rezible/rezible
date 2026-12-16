@@ -225,7 +225,7 @@ func (s *SituationBriefService) GetSituationBrief(ctx context.Context, situation
 	if scopeErr := s.loadEnvironmentScopes(ctx, loaded); scopeErr != nil {
 		return nil, scopeErr
 	}
-	sources := integrations.CheckSources(ctx, s.integrations)
+	sources := integrations.LoadSources(ctx, s.integrations)
 
 	serviceIDs := make([]uuid.UUID, len(loaded.services))
 	for index, service := range loaded.services {
@@ -426,10 +426,16 @@ func (s *SituationBriefService) unseen(sources integrations.Sources, loaded *bri
 			Text: fmt.Sprintf("Deployments cannot be read: %s.", sources.Changes.Reason),
 		})
 	}
-	if !sources.CodeChanges.Available {
+	switch sources.CodeChanges.State {
+	case rezai.SourceUnavailable:
 		unseen = append(unseen, rez.SituationBriefUnseen{
 			Kind: rez.SituationBriefUnseenSourceUnavailable,
 			Text: "No code forge is connected, so merged changes are not linked.",
+		})
+	case rezai.SourceUnknown:
+		unseen = append(unseen, rez.SituationBriefUnseen{
+			Kind: rez.SituationBriefUnseenSourceUnavailable,
+			Text: fmt.Sprintf("Merged changes may not be linked: %s.", sources.CodeChanges.Reason),
 		})
 	}
 	if loaded.total > len(loaded.services) {

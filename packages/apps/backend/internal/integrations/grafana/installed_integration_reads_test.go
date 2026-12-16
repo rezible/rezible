@@ -528,9 +528,33 @@ func TestAlertingRulesAreListedByName(t *testing.T) {
 		noDataSource := fake.install(map[string]any{})
 		require.EqualError(t, noDataSource.CheckMetricsAvailable(), "no metrics data source configured")
 		require.NoError(t, installed.CheckMetricsAvailable())
-		require.NotContains(t, noDataSource.Capabilities(), integrations.CapabilityWatchMetrics, "it is not offered for watches")
-		require.Contains(t, installed.Capabilities(), integrations.CapabilityWatchMetrics)
 	})
+}
+
+func TestCapabilitiesFollowDataSources(t *testing.T) {
+	fake := newFakeGrafana(t)
+	cases := map[string]struct {
+		settings     map[string]any
+		capabilities []string
+	}{
+		"none":       {settings: map[string]any{}, capabilities: nil},
+		"loki":       {settings: map[string]any{"logs_data_source_uid": "loki"}, capabilities: []string{integrations.CapabilityLogs}},
+		"prometheus": {settings: map[string]any{"metrics_data_source_uid": "prometheus"}, capabilities: []string{integrations.CapabilityMetrics, integrations.CapabilityWatchMetrics}},
+		"both": {
+			settings:     map[string]any{"logs_data_source_uid": "loki", "metrics_data_source_uid": "prometheus"},
+			capabilities: []string{integrations.CapabilityLogs, integrations.CapabilityMetrics, integrations.CapabilityWatchMetrics},
+		},
+	}
+	search := integrations.LogSearchParams{Service: integrations.LogService{DisplayName: "checkout"}, Start: testRanAt.Add(-time.Hour), End: testRanAt}
+	for name, tc := range cases {
+		installed := fake.install(tc.settings)
+		require.Equal(t, tc.capabilities, installed.Capabilities(), name)
+		if !slices.Contains(tc.capabilities, integrations.CapabilityLogs) {
+			_, searchErr := installed.SearchLogs(t.Context(), search)
+			require.ErrorIs(t, searchErr, errNoLogsDataSource, "%s: an installation without logs cannot search them", name)
+		}
+	}
+	require.Empty(t, fake.requests, "reporting capabilities calls no provider")
 }
 
 func TestReadsAreMeasured(t *testing.T) {

@@ -68,8 +68,11 @@ func (i *Integration) JobWorkers() []jobs.WorkerDefinition {
 	return i.appSvc.App().JobWorkers()
 }
 
+// capabilities are reported by every installation.
+var capabilities = []string{incidentManagementCapability}
+
 func (i *Integration) Capabilities() []string {
-	return []string{incidentManagementCapability}
+	return capabilities
 }
 
 func (i *Integration) IsAvailable() (bool, error) {
@@ -179,7 +182,7 @@ func (ii *InstalledIntegration) Config() rez.IntegrationInstallationConfig {
 }
 
 func (ii *InstalledIntegration) Capabilities() []string {
-	return []string{incidentManagementCapability}
+	return append(slices.Clone(capabilities), integrations.ConfiguredCapabilities(ii)...)
 }
 
 var _ integrations.ChatChannelQuerier = (*InstalledIntegration)(nil)

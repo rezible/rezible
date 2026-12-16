@@ -2,6 +2,7 @@ package apiv1
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"testing"
@@ -93,4 +94,19 @@ func (s *IntegrationsHandlerSuite) TestCheckIntegrationHealth() {
 		s.Require().ErrorAs(checkErr, &statusErr)
 		s.Equal(http.StatusUnprocessableEntity, statusErr.GetStatus())
 	})
+}
+
+func (s *IntegrationsHandlerSuite) TestInstallationWithoutCapabilitiesEncodesAnEmptyList() {
+	ctx := s.T().Context()
+	id := uuid.New()
+	service := mocks.NewMockIntegrationService(s.T())
+	service.EXPECT().GetInstalledIntegration(ctx, id).Return(installedWithoutHealthCheck{}, nil)
+	handler := newIntegrationsHandler(service)
+
+	response, getErr := handler.GetIntegrationInstallation(ctx, &oapi.GetIntegrationInstallationRequest{Id: id})
+
+	s.Require().NoError(getErr)
+	encoded, encodeErr := json.Marshal(response.Body.Data.Attributes)
+	s.Require().NoError(encodeErr)
+	s.Contains(string(encoded), `"capabilities":[]`)
 }

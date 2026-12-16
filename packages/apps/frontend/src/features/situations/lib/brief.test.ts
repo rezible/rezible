@@ -136,7 +136,7 @@ test("changesState: no integration reports deployments", () => {
 
 	const state = changesState(loaded(value));
 
-	expect(state.kind).toBe("not_reported");
+	expect(state).toMatchObject({ kind: "not_reported", reason: "no deployments integration installed" });
 });
 
 test("changesState: nothing found says over which window", () => {

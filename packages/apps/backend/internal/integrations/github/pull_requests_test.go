@@ -95,6 +95,8 @@ func stubGitHub(t *testing.T, routes map[string]any) *httptest.Server {
 
 func stubbedIntegration(t *testing.T, server *httptest.Server, events rez.ProviderEventPipelineService, installations rez.IntegrationInstallationLookup) *Integration {
 	i := &Integration{events: events, installations: installations}
+	i.cfg.App.AppID = 1
+	i.cfg.App.PrivateKeyPEM = "stub"
 	i.newClient = func(ii *InstalledIntegration, authorize authorizeRequest) (*githubClient, error) {
 		httpClient := &http.Client{Transport: withAuthorization(server.Client().Transport, authorize)}
 		client, clientErr := github.NewClient(

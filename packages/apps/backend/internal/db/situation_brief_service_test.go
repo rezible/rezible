@@ -84,13 +84,21 @@ func (f *situationBriefServiceFixture) install(provider string, capabilities ...
 	f.installed = append(f.installed, &briefInstallation{intg: intg, capabilities: capabilities})
 }
 
+func resolutions(installed ...rez.InstalledIntegration) []rez.InstallationResolution {
+	resolved := make([]rez.InstallationResolution, len(installed))
+	for index, ii := range installed {
+		resolved[index] = rez.InstallationResolution{ID: ii.Integration().ID, Installation: ii}
+	}
+	return resolved
+}
+
 // installedIntegrations serves the installations in installed, read on each call so later installs are visible.
 func (s *dbTestSuite) installedIntegrations(installed *[]rez.InstalledIntegration) *mocks.MockIntegrationService {
 	service := mocks.NewMockIntegrationService(s.T())
 	service.EXPECT().
-		ListAllInstalled(mock.Anything).
-		RunAndReturn(func(context.Context) ([]rez.InstalledIntegration, error) {
-			return *installed, nil
+		ResolveInstalled(mock.Anything).
+		RunAndReturn(func(context.Context) ([]rez.InstallationResolution, error) {
+			return resolutions(*installed...), nil
 		}).
 		Maybe()
 	service.EXPECT().
@@ -136,6 +144,10 @@ func (b *briefLogReader) CountLogs(context.Context, integrations.LogCountParams)
 
 func (b *briefLogReader) CheckLogsAvailable() error {
 	return nil
+}
+
+func (b *briefLogReader) LogServiceName(service integrations.LogService) integrations.LogServiceName {
+	return integrations.LogServiceName{Value: service.DisplayName}
 }
 
 // briefMetricReader is an installation that can read metrics.

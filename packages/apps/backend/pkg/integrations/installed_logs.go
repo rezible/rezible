@@ -15,6 +15,9 @@ type LogQuerier interface {
 	CountLogs(ctx context.Context, params LogCountParams) (*LogCountResult, error)
 	// CheckLogsAvailable returns why the installation cannot read logs, or nil, without calling the provider.
 	CheckLogsAvailable() error
+	// LogServiceName chooses the value the service's logs are read by, without calling the provider. It is
+	// FromAlias only when one of the service's aliases is usable by the installation.
+	LogServiceName(service LogService) LogServiceName
 }
 
 // LogService identifies the service whose logs are read. The integration chooses the value to query by.

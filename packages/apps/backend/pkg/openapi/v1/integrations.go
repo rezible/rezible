@@ -175,9 +175,17 @@ func InstallableIntegrationFromPackage(p rez.IntegrationDefinition) InstallableI
 		Provider:       p.Provider(),
 		OAuthInstall:   p.OAuthInstallRequired(),
 		MaxInstalls:    p.MaxInstalls(),
-		Capabilities:   p.Capabilities(),
+		Capabilities:   capabilityList(p.Capabilities()),
 		Links:          links,
 	}
+}
+
+// capabilityList encodes no capabilities as an empty list rather than null.
+func capabilityList(capabilities []string) []string {
+	if capabilities == nil {
+		return []string{}
+	}
+	return capabilities
 }
 
 func IntegrationInstallationFromRez(ii rez.InstalledIntegration) IntegrationInstallation {
@@ -194,7 +202,7 @@ func IntegrationInstallationFromRez(ii rez.InstalledIntegration) IntegrationInst
 		DisplayName:             intg.DisplayName,
 		ProviderInstallationRef: intg.ProviderInstallationRef,
 		UserSettings:            userSettings,
-		Capabilities:            ii.Capabilities(),
+		Capabilities:            capabilityList(ii.Capabilities()),
 		// Ent scans a NULL hash into an empty slice, not a nil pointer.
 		WebhookUrlIssued: intg.WebhookTokenHash != nil && len(*intg.WebhookTokenHash) > 0,
 	}

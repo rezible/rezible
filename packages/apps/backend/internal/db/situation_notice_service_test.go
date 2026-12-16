@@ -66,7 +66,7 @@ func (s *SituationNoticeServiceSuite) newNoticeHarness(ctx context.Context, tdb 
 	briefs.EXPECT().ListBriefSegments(mock.Anything, mock.Anything).Return(nil, nil).Maybe()
 	installations := mocks.NewMockIntegrationService(s.T())
 	installations.EXPECT().ListInstallations(mock.Anything).Return([]*ent.Integration{installation}, nil).Maybe()
-	installations.EXPECT().ListAllInstalled(mock.Anything).Return(nil, nil).Maybe()
+	installations.EXPECT().ResolveInstalled(mock.Anything).Return(nil, nil).Maybe()
 	installations.EXPECT().
 		AsInstalledIntegration(mock.Anything).
 		RunAndReturn(func(*ent.Integration) (rez.InstalledIntegration, error) {
@@ -395,8 +395,8 @@ func (s *SituationNoticeServiceSuite) TestFailingDeploymentLookupOmitsDeployment
 		Return(nil, errors.New("changes lookup failed"))
 	installations := mocks.NewMockIntegrationService(s.T())
 	installations.EXPECT().
-		ListAllInstalled(mock.Anything).
-		Return([]rez.InstalledIntegration{&noticeSender{capabilities: []string{integrations.CapabilityDeployments}}}, nil)
+		ResolveInstalled(mock.Anything).
+		Return(resolutions(&noticeSender{installation: &ent.Integration{ID: uuid.New()}, capabilities: []string{integrations.CapabilityDeployments}}), nil)
 	notices := NewSituationNoticeService(tdb, frontend.NewLinks(s.Config().App), test.NewClock(noticeTestOpenedAt), nil, briefs, nil, nil, installations, &OrganizationService{db: tdb})
 
 	content, readErr := notices.readContent(ctx, situation.ID)

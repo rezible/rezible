@@ -339,6 +339,35 @@ func (s *IntegrationsServiceSuite) TestGetAvailableAgentToolsRejectsDuplicateToo
 	s.ErrorContains(toolsErr, "duplicate agent tool")
 }
 
+func (s *IntegrationsServiceSuite) TestResolveInstalledKeepsFailedInstallations() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newIntegrationsServiceFixture(ctx, tdb)
+	first, broken, removed := &testIntegration{name: "pkg-a"}, &testIntegration{name: "pkg-b"}, &testIntegration{name: "pkg-c"}
+	setup := f.newService(s.newRegistry(first, broken, removed))
+	firstInstalled := s.installTestIntegration(ctx, setup, first, "target-a")
+	brokenInstalled := s.installTestIntegration(ctx, setup, broken, "target-b")
+	s.installTestIntegration(ctx, setup, removed, "target-c")
+	corrupt := tdb.Client(ctx).Integration.UpdateOneID(brokenInstalled.Integration().ID).
+		SetInstallationConfig([]byte(`{"TestRef":"another-target"}`))
+	s.Require().NoError(corrupt.Exec(ctx))
+
+	svc, serviceErr := NewIntegrationsService(s.Config(), frontend.NewLinks(s.Config().App), tdb, mocks.NewMockJobService(s.T()), f.installations(), s.newRegistry(first, broken))
+	s.Require().NoError(serviceErr)
+	resolved, resolveErr := svc.ResolveInstalled(ctx)
+	s.Require().NoError(resolveErr)
+	s.Require().Len(resolved, 2, "an integration that is no longer registered is left out")
+	s.Equal(firstInstalled.Integration().ID, resolved[0].ID)
+	s.NoError(resolved[0].Err)
+	s.Equal(firstInstalled.Integration().ID, resolved[0].Installation.Integration().ID)
+	s.Equal(brokenInstalled.Integration().ID, resolved[1].ID)
+	s.Error(resolved[1].Err)
+	s.Nil(resolved[1].Installation)
+	s.Same(broken, resolved[1].Definition, "the definition is kept with the failure")
+
+	_, strictErr := svc.ListAllInstalled(ctx)
+	s.Error(strictErr, "the strict listing fails on the same installation")
+}
+
 type testIntegration struct {
 	name         string
 	unavailable  bool

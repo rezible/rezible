@@ -111,10 +111,7 @@
 		</Panel>
 	{:else if state.kind === "not_reported"}
 		<Panel>
-			<EmptyState
-				variant="line"
-				message="No integration reports deployments, so changes cannot be listed."
-			/>
+			<EmptyState variant="line" message={`Changes cannot be listed: ${state.reason}.`} />
 		</Panel>
 	{:else if state.kind === "nothing_found"}
 		<Panel>

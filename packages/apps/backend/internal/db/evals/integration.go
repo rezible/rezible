@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -15,9 +16,9 @@ import (
 // EvaluationProviderName names the evaluation integration and the provider of every event a scenario ingests.
 const EvaluationProviderName = "evaluation"
 
-// capabilities make changes available to the agent, so list_changes reads whatever deployments a scenario
+// staticCapabilities make changes available to the agent, so list_changes reads whatever deployments a scenario
 // ingests, and give the installation a default environment for its events.
-var capabilities = []string{integrations.CapabilityDeployments, integrations.CapabilityEnvironments}
+var staticCapabilities = []string{integrations.CapabilityDeployments, integrations.CapabilityEnvironments}
 
 // Integration is installed in each agent evaluation's tenant. Its event processor passes a scenario's events
 // into the pipeline, and an installation whose scenario has logs reads them.
@@ -47,8 +48,9 @@ func (i *Integration) Provider() string {
 	return EvaluationProviderName
 }
 
+// Capabilities include logs and metrics, which an installation reads when its scenario has them.
 func (i *Integration) Capabilities() []string {
-	return capabilities
+	return append(slices.Clone(staticCapabilities), integrations.CapabilityLogs, integrations.CapabilityMetrics)
 }
 
 func (i *Integration) MaxInstalls() *int {
@@ -91,8 +93,8 @@ func (i *Integration) ValidateUserSettings([]byte) error {
 	return nil
 }
 
-// GetInstalledIntegration returns an installation that reads logs only when its scenario has logs or metrics,
-// and metrics only when it has metrics, so a scenario without them has no such source.
+// GetInstalledIntegration returns an installation that reads logs only when its scenario has logs, and metrics
+// only when it has metrics, so a scenario without them has no such source.
 func (i *Integration) GetInstalledIntegration(intg *ent.Integration) (rez.InstalledIntegration, error) {
 	config, cfgErr := decodeIntegrationConfig(intg.InstallationConfig)
 	if cfgErr != nil {
@@ -126,7 +128,7 @@ func (ii *installedIntegration) Config() rez.IntegrationInstallationConfig {
 }
 
 func (ii *installedIntegration) Capabilities() []string {
-	return capabilities
+	return append(slices.Clone(staticCapabilities), integrations.ConfiguredCapabilities(ii)...)
 }
 
 type integrationConfig struct {

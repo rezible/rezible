@@ -881,7 +881,21 @@ type (
 	// Unlike IntegrationInstallationLookup, it depends on the integration registry.
 	InstalledIntegrationGetter interface {
 		GetInstalledIntegration(context.Context, uuid.UUID) (InstalledIntegration, error)
+		// ListAllInstalled resolves every installation, and fails when any one cannot be resolved.
 		ListAllInstalled(ctx context.Context) ([]InstalledIntegration, error)
+		// ResolveInstalled resolves each installation of a registered integration, oldest first by creation time
+		// and ID. An installation that cannot be resolved is kept with its error. It fails only when the
+		// installations cannot be loaded.
+		ResolveInstalled(ctx context.Context) ([]InstallationResolution, error)
+	}
+
+	// InstallationResolution is the result of resolving one saved installation: its definition, and either
+	// the installation or why it could not be resolved.
+	InstallationResolution struct {
+		ID           uuid.UUID
+		Definition   IntegrationDefinition
+		Installation InstalledIntegration
+		Err          error
 	}
 
 	IntegrationService interface {

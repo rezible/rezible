@@ -43,6 +43,9 @@ type RevisionComparison struct {
 // RepositoryReader compares a repository's revisions an installation reports, on demand and within fixed limits.
 // Results are returned to the caller and are never ingested as provider events.
 type RepositoryReader interface {
+	// CheckRepositoriesAvailable returns why the installation cannot read repositories, or nil, without calling
+	// the provider or exchanging credentials.
+	CheckRepositoriesAvailable() error
 	// ReadsRepository reports whether the installation can read the repository with the alias, without calling
 	// the provider.
 	ReadsRepository(repository rez.ProviderResourceRef) bool

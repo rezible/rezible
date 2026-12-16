@@ -3,6 +3,7 @@ package evals
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -69,13 +70,17 @@ func (s ScenarioMetricSeries) valueAt(at time.Time) (float64, bool) {
 }
 
 // installedMetrics is an evaluation installation whose scenario has metrics: it reads them, and the scenario's
-// logs, as the organization's sources.
+// logs when it has any, as the organization's sources.
 type installedMetrics struct {
 	*installedLogs
 	metrics ScenarioMetrics
 }
 
 var _ integrations.MetricQuerier = (*installedMetrics)(nil)
+
+func (ii *installedMetrics) Capabilities() []string {
+	return append(slices.Clone(staticCapabilities), integrations.ConfiguredCapabilities(ii)...)
+}
 
 func (ii *installedMetrics) CheckMetricsAvailable() error {
 	return nil

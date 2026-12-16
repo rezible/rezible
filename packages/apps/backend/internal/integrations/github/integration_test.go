@@ -1,12 +1,16 @@
 package github
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/google/go-github/v88/github"
-	rez "github.com/rezible/rezible"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	rez "github.com/rezible/rezible"
+	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/pkg/integrations"
 )
 
 func makeTestIntegration() *Integration {
@@ -70,4 +74,23 @@ func TestExtractIntegrationOptionsFromToken_MultipleInstallations(t *testing.T) 
 	require.Len(t, options, 2)
 	assert.Equal(t, "101", options[0].Config.InstallationTargetRef().ResourceRef)
 	assert.Equal(t, "102", options[1].Config.InstallationTargetRef().ResourceRef)
+}
+
+func TestRepositoryReadsNeedAppCredentials(t *testing.T) {
+	intg := makeTestIntegration()
+	config, encodeErr := json.Marshal(InstallationConfig{Org: "Acme", AccountID: 1001, InstallationID: 5})
+	require.NoError(t, encodeErr)
+	saved := &ent.Integration{Provider: ProviderName, Name: integrationName, ProviderInstallationRef: "1001", InstallationConfig: config}
+	repository := rez.ProviderResourceRef{Provider: ProviderName, ProviderNamespace: "1001", ResourceRef: "42"}
+
+	withoutKey, withoutKeyErr := intg.newInstalledIntegration(saved)
+	require.NoError(t, withoutKeyErr)
+	require.Equal(t, []string{"event_sync", integrations.CapabilityCodeChanges}, withoutKey.Capabilities(), "code changes are still reported")
+	require.False(t, withoutKey.ReadsRepository(repository))
+
+	intg.cfg.App.PrivateKeyPEM = "private-key"
+	withKey, withKeyErr := intg.newInstalledIntegration(saved)
+	require.NoError(t, withKeyErr)
+	require.Equal(t, []string{"event_sync", integrations.CapabilityCodeChanges, integrations.CapabilityRepositories}, withKey.Capabilities())
+	require.True(t, withKey.ReadsRepository(repository))
 }

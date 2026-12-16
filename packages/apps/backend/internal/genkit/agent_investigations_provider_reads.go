@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"math"
 	"regexp"
@@ -29,7 +30,7 @@ import (
 
 // introduceSources says which sources the agent can read, and why not, without calling a provider.
 func (i *investigationInvocation) introduceSources(ctx context.Context) *rezai.InvestigationSources {
-	sources := integrations.CheckSources(ctx, i.integrations)
+	sources := integrations.LoadSources(ctx, i.integrations)
 	return &rezai.InvestigationSources{Logs: sources.Logs, Metrics: sources.Metrics, Changes: sources.Changes}
 }
 
@@ -122,7 +123,15 @@ func (i *investigationInvocation) listChanges(ctx context.Context, input rezai.L
 	for _, limit := range changes.Limits {
 		lines = append(lines, "limit: "+limit)
 	}
-	return &rezai.TextToolResult{Text: limitedAnalysisResultText(strings.Join(lines, "\n"), "")}, nil
+	// The note is the suffix, so a cut listing keeps it.
+	var note string
+	switch deployments := integrations.LoadSources(ctx, i.integrations).Changes; deployments.State {
+	case rezai.SourceUnavailable:
+		note = fmt.Sprintf("\nnote: deployments are not reported (%s), so any listed were reported earlier", deployments.Reason)
+	case rezai.SourceUnknown:
+		note = fmt.Sprintf("\nnote: whether deployments are reported could not be checked (%s), so deployments may be missing", deployments.Reason)
+	}
+	return &rezai.TextToolResult{Text: limitedAnalysisResultText(strings.Join(lines, "\n"), note)}, nil
 }
 
 // parseEnvironmentScope reads list_changes' environment scope: an environment ref and segment refs, with ""
@@ -452,29 +461,52 @@ func (i *investigationInvocation) prepareSignalMetricRead(ctx context.Context, i
 	if rangeErr != nil {
 		return nil, rangeErr
 	}
-	source, lookupErr := integrations.LookupAlertingRuleSource(ctx, i.integrations, metric.SourceName, metric.Expression)
-	if lookupErr != nil {
-		return nil, i.refuseSignalMetric(alertID, signalMetricSourceRefusal(lookupErr))
+	source, sourceErr := i.lookupAlertingRuleSource(ctx, metric)
+	if sourceErr != nil {
+		if errors.Is(sourceErr, rezai.ErrToolRefused) {
+			return nil, i.refuseSignalMetric(alertID, sourceErr)
+		}
+		return nil, sourceErr
 	}
 	return &signalMetricRead{alertID: alertID, metric: metric, source: source, start: start, end: end, limits: limits}, nil
 }
 
+// lookupAlertingRuleSource returns the one configured metrics source reporting the alert's rule with its exact
+// expression, asking each for its rules with the alert's name. A refusal says why there is no such source.
+func (i *investigationInvocation) lookupAlertingRuleSource(ctx context.Context, metric *rez.ObservationMetric) (*integrations.MetricSource, error) {
+	resolved, resolveErr := i.integrations.ResolveInstalled(ctx)
+	if resolveErr != nil {
+		slog.ErrorContext(ctx, "resolve installed integrations for a metric read", "error", resolveErr)
+		return nil, rezai.Refusal("Metrics cannot be read: installed integrations could not be loaded.")
+	}
+	sources, availability := integrations.MetricSources(resolved)
+	if !availability.Available {
+		return nil, rezai.Refusal(fmt.Sprintf("Metrics cannot be read: %s.", availability.Reason))
+	}
+	candidates := make([]integrations.AlertingRuleCandidate, len(sources))
+	for index, source := range sources {
+		rules, rulesErr := source.Querier.ListAlertingRules(ctx, metric.SourceName)
+		if rulesErr != nil {
+			slog.ErrorContext(ctx, "list alerting rules of a metrics source", "integration_id", source.Installation.ID, "error", rulesErr)
+		}
+		candidates[index] = integrations.AlertingRuleCandidate{Source: source, Rules: rules, LookupFailed: rulesErr != nil}
+	}
+	source, selectErr := integrations.SelectAlertingRuleSource(candidates, metric.SourceName, metric.Expression)
+	switch {
+	case errors.Is(selectErr, integrations.ErrNoAlertingRule):
+		return nil, rezai.Refusal("No connected metrics source reports a rule with this alert's expression, so it is not run.")
+	case errors.Is(selectErr, integrations.ErrSeveralAlertingRuleSources):
+		return nil, rezai.Refusal("Several connected metrics sources report this rule, so Rezible cannot tell which the alert came from.")
+	case errors.Is(selectErr, integrations.ErrSelectionIncomplete):
+		return nil, rezai.Refusal("A connected metrics source's rules could not be read, so Rezible cannot tell which source the alert came from.")
+	case selectErr != nil:
+		return nil, fmt.Errorf("select alerting rule source: %w", selectErr)
+	}
+	return source, nil
+}
+
 // errSignalMetricEmptyRange refuses a read of an alert's metric whose range has no time left after the cut.
 var errSignalMetricEmptyRange = rezai.Refusal("The range has no time within this situation's read window.")
-
-// signalMetricSourceRefusal says why no source runs the alert's expression.
-func signalMetricSourceRefusal(lookupErr error) error {
-	var unavailable *integrations.UnavailableError
-	switch {
-	case errors.As(lookupErr, &unavailable):
-		return rezai.Refusal(fmt.Sprintf("Metrics cannot be read: %s.", unavailable.Reason))
-	case errors.Is(lookupErr, integrations.ErrNoAlertingRule):
-		return rezai.Refusal("No connected metrics source reports a rule with this alert's expression, so it is not run.")
-	case errors.Is(lookupErr, integrations.ErrSeveralAlertingRuleSources):
-		return rezai.Refusal("Several connected metrics sources report this rule, so Rezible cannot tell which the alert came from.")
-	}
-	return rezai.Refusal(fmt.Sprintf("The metrics sources' rules could not be read: %s.", lookupErr))
-}
 
 // signalMetricRange returns the range of an alert's metric read and the limits that cut it. A supplied endpoint
 // follows the provider read window and range rules; an omitted start is SignalMetricLeadIn before the episode
@@ -644,25 +676,40 @@ func (i *investigationInvocation) prepareLogRead(ctx context.Context, serviceVal
 	if windowErr := i.checkProviderReadWindow(start, end); windowErr != nil {
 		return nil, windowErr
 	}
-	statesService := func(installation *ent.Integration) (bool, error) {
-		aliases, aliasesErr := i.logSourceAliases(ctx, service.ID, installation)
-		return len(aliases) > 0, aliasesErr
+	selection, selectErr := i.selectLogSource(ctx, service)
+	if selectErr != nil {
+		return nil, selectErr
 	}
-	source, sourceErr := integrations.LookupLogSource(ctx, i.integrations, statesService)
-	if sourceErr != nil {
-		var unavailable *integrations.UnavailableError
-		if errors.As(sourceErr, &unavailable) {
-			return nil, rezai.Refusal(fmt.Sprintf("Logs cannot be read: %s.", unavailable.Reason))
-		}
-		return nil, fmt.Errorf("look up log source: %w", sourceErr)
-	}
+	return &logRead{service: service, source: selection.Source, identity: selection.Service, start: start, end: end}, nil
+}
 
-	aliases, aliasesErr := i.logSourceAliases(ctx, service.ID, source.Installation)
-	if aliasesErr != nil {
-		return nil, aliasesErr
+// selectLogSource chooses the configured log source that reads the service, by the service's aliases from each.
+// A refusal says why none can be chosen.
+func (i *investigationInvocation) selectLogSource(ctx context.Context, service *ent.KnowledgeEntity) (*integrations.LogSelection, error) {
+	resolved, resolveErr := i.integrations.ResolveInstalled(ctx)
+	if resolveErr != nil {
+		slog.ErrorContext(ctx, "resolve installed integrations for a log read", "error", resolveErr)
+		return nil, rezai.Refusal("Logs cannot be read: installed integrations could not be loaded.")
 	}
-	identity := integrations.LogService{DisplayName: service.State.DisplayName, Aliases: aliases}
-	return &logRead{service: service, source: source, identity: identity, start: start, end: end}, nil
+	sources, availability := integrations.LogSources(resolved)
+	if !availability.Available {
+		return nil, rezai.Refusal(fmt.Sprintf("Logs cannot be read: %s.", availability.Reason))
+	}
+	candidates := make([]integrations.LogCandidate, len(sources))
+	for index, source := range sources {
+		aliases, complete := i.logSourceAliases(ctx, service.ID, source.Installation)
+		candidates[index] = integrations.LogCandidate{Source: source, Aliases: aliases, Incomplete: !complete}
+	}
+	selection, selectErr := integrations.SelectLogSource(candidates, service.State.DisplayName)
+	switch {
+	case errors.Is(selectErr, integrations.ErrSeveralLogSources):
+		return nil, rezai.Refusal("Several connected log sources could hold this service's logs, so Rezible cannot tell which to read.")
+	case errors.Is(selectErr, integrations.ErrSelectionIncomplete):
+		return nil, rezai.Refusal("The service's names in a connected log source could not be loaded, so Rezible cannot tell which source to read.")
+	case selectErr != nil:
+		return nil, fmt.Errorf("select log source: %w", selectErr)
+	}
+	return selection, nil
 }
 
 // resolveService returns the service a tool names by ref or by name. A value that parses as a UUID is a ref;
@@ -710,29 +757,51 @@ func (i *investigationInvocation) resolveService(ctx context.Context, value stri
 	return nil, fmt.Errorf("%w: Several services' names contain %q; call again with one of their refs:\n%s", errs.ErrInvalidInput, name, strings.Join(lines, "\n"))
 }
 
+// Paging of a service's aliases from a log source: past logAliasMaxPages, the aliases are incomplete.
+const (
+	logAliasPageSize = 100
+	logAliasMaxPages = 10
+)
+
 // logSourceAliases returns the resource refs of the service's aliases from a log installation: the service
 // names it states, for the integration to choose the value its logs are read by. Aliases the source has stopped
-// confirming past their expiry, or withdrawn, are left out.
-func (i *investigationInvocation) logSourceAliases(ctx context.Context, serviceID uuid.UUID, installation *ent.Integration) ([]string, error) {
-	params := rez.ListKnowledgeSubjectAliasesParams{
-		ListParams: ent.ListParams{PageSize: 50},
-		Predicates: []predicate.KnowledgeSubjectAlias{
-			ksa.EntityID(serviceID),
-			ksa.Provider(installation.Provider),
-			ksa.ProviderNamespace(installation.ID.String()),
-			ksa.WithdrawnAtIsNil(),
-			ksa.Or(ksa.ExpiresAtIsNil(), ksa.ExpiresAtGTE(i.clock.Now())),
-		},
+// confirming past their expiry, or withdrawn, are left out. complete is false when they could not all be loaded.
+func (i *investigationInvocation) logSourceAliases(ctx context.Context, serviceID uuid.UUID, installation *ent.Integration) (refs []string, complete bool) {
+	predicates := []predicate.KnowledgeSubjectAlias{
+		ksa.EntityID(serviceID),
+		ksa.Provider(installation.Provider),
+		ksa.ProviderNamespace(installation.ID.String()),
+		ksa.WithdrawnAtIsNil(),
+		ksa.Or(ksa.ExpiresAtIsNil(), ksa.ExpiresAtGTE(i.clock.Now())),
 	}
-	aliases, listErr := i.knowledge.ListSubjectAliases(ctx, params)
-	if listErr != nil {
-		return nil, fmt.Errorf("list service aliases from the log source: %w", listErr)
+	total := -1
+	for page := 1; page <= logAliasMaxPages; page++ {
+		params := rez.ListKnowledgeSubjectAliasesParams{
+			ListParams: ent.ListParams{Page: page, PageSize: logAliasPageSize, OrderAsc: true},
+			Predicates: predicates,
+		}
+		aliases, listErr := i.knowledge.ListSubjectAliases(ctx, params)
+		if listErr != nil {
+			slog.ErrorContext(ctx, "list service aliases from a log source", "integration_id", installation.ID, "error", listErr)
+			return refs, false
+		}
+		// Pages are read by offset, so aliases that change between pages can be skipped: a changed total or a
+		// short page leaves the aliases incomplete.
+		if total >= 0 && aliases.Total != total {
+			return refs, false
+		}
+		total = aliases.Total
+		for _, alias := range aliases.Data {
+			refs = append(refs, alias.ProviderResourceRef)
+		}
+		if len(refs) >= total {
+			return refs, true
+		}
+		if len(aliases.Data) < logAliasPageSize {
+			return refs, false
+		}
 	}
-	refs := make([]string, len(aliases.Data))
-	for index, alias := range aliases.Data {
-		refs[index] = alias.ProviderResourceRef
-	}
-	return refs, nil
+	return refs, false
 }
 
 // checkProviderReadWindow refuses a range outside the window: from ProviderReadLeadIn before the situation
@@ -813,7 +882,16 @@ func (i *investigationInvocation) failProviderRead(ctx context.Context, run *pro
 	if finishErr := i.providerReads.FinishProviderRead(ctx, params); finishErr != nil {
 		return fmt.Errorf("record provider read failure: %w", finishErr)
 	}
-	return rezai.Refusal(fmt.Sprintf("The provider read failed: %s.", readErr))
+	return providerReadRefusal(readErr)
+}
+
+// providerReadRefusal says a provider read failed without its error, which can hold the provider's response or
+// the query's URL. The error is kept with the recorded read.
+func providerReadRefusal(readErr error) error {
+	if errors.Is(readErr, integrations.ErrResponseTooLarge) {
+		return rezai.Refusal(fmt.Sprintf("The provider read failed: %s. Read a shorter range.", integrations.ErrResponseTooLarge))
+	}
+	return rezai.Refusal("The provider read failed.")
 }
 
 func (i *investigationInvocation) providerReadRecord(read integrations.ReadRecord) rezai.ProviderReadRecord {

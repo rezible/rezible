@@ -23,13 +23,13 @@ const (
 	ProviderName    = "demo"
 )
 
-var capabilities = []string{
+// staticCapabilities are reported by every installation.
+var staticCapabilities = []string{
 	"demo_data",
 	"event_sync",
 	integrations.CapabilityCodeChanges,
 	integrations.CapabilityDeployments,
 	integrations.CapabilityEnvironments,
-	integrations.CapabilityWatchMetrics,
 }
 
 type Integration struct {
@@ -62,8 +62,9 @@ func (i *Integration) Provider() string {
 	return ProviderName
 }
 
+// Capabilities include watch metrics, which the demo's scripted series provide.
 func (i *Integration) Capabilities() []string {
-	return capabilities
+	return append(slices.Clone(staticCapabilities), integrations.CapabilityWatchMetrics)
 }
 
 func (i *Integration) MaxInstalls() *int {
@@ -128,7 +129,7 @@ func (ii *InstalledIntegration) Config() rez.IntegrationInstallationConfig {
 }
 
 func (ii *InstalledIntegration) Capabilities() []string {
-	return capabilities
+	return append(slices.Clone(staticCapabilities), integrations.ConfiguredCapabilities(ii)...)
 }
 
 type InstallationConfig struct{}

@@ -69,8 +69,10 @@ type (
 	}
 
 	SourceAvailability struct {
-		Available bool `json:"available"`
-		// Reason says why the source cannot be read.
+		// Available is whether the state is SourceAvailable.
+		Available bool        `json:"available"`
+		State     SourceState `json:"state"`
+		// Reason says why the source is unavailable, or why its availability is unknown.
 		Reason string `json:"reason,omitempty"`
 	}
 
@@ -188,6 +190,28 @@ type (
 
 	InvestigationAgentDefinition = AgentDefinition[InvestigationAgentSessionInput]
 )
+
+// SourceState is whether a source can be read.
+type SourceState string
+
+const (
+	SourceAvailable   SourceState = "available"
+	SourceUnavailable SourceState = "unavailable"
+	// SourceUnknown is a source an installation that failed to load might provide.
+	SourceUnknown SourceState = "unknown"
+)
+
+func AvailableSource() SourceAvailability {
+	return SourceAvailability{Available: true, State: SourceAvailable}
+}
+
+func UnavailableSource(reason string) SourceAvailability {
+	return SourceAvailability{State: SourceUnavailable, Reason: reason}
+}
+
+func UnknownSource(reason string) SourceAvailability {
+	return SourceAvailability{State: SourceUnknown, Reason: reason}
+}
 
 func (i InvestigationAgentSessionInput) Validate() error {
 	if strings.TrimSpace(i.Query) == "" {

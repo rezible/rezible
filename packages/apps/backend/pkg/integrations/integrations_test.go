@@ -3,9 +3,8 @@ package integrations
 import (
 	"context"
 	"errors"
-	"slices"
+	"strings"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/mock"
@@ -13,6 +12,7 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	rezai "github.com/rezible/rezible/pkg/ai"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/test"
 	"github.com/rezible/rezible/test/mocks"
@@ -39,88 +39,185 @@ func (s *IntegrationsSuite) TestAs() {
 
 func (s *IntegrationsSuite) TestLookupInstallationAs() {
 	chat := &fakeChatInstallation{}
-	found := fakeInstallationGetter{installed: chat}
+	found := mocks.NewMockInstalledIntegrationGetter(s.T())
+	found.EXPECT().GetInstalledIntegration(mock.Anything, mock.Anything).Return(chat, nil)
 	querier, foundErr := LookupInstallationAs[ChatChannelQuerier](s.T().Context(), found, uuid.New())
 	s.Require().NoError(foundErr)
 	s.Same(chat, querier)
 
-	missing := fakeInstallationGetter{installedErr: errs.ErrNotFound}
+	missing := mocks.NewMockInstalledIntegrationGetter(s.T())
+	missing.EXPECT().GetInstalledIntegration(mock.Anything, mock.Anything).Return(nil, errs.ErrNotFound)
 	_, missingErr := LookupInstallationAs[ChatChannelQuerier](s.T().Context(), missing, uuid.New())
 	s.ErrorIs(missingErr, errs.ErrNotFound)
 }
 
-func (s *IntegrationsSuite) TestLookupLogSourceChoosesOneInstallation() {
-	createdAt := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
-	oldest := newFakeLogReader(createdAt, "00000000-0000-0000-0000-000000000002", nil)
-	tied := newFakeLogReader(createdAt, "00000000-0000-0000-0000-000000000003", nil)
-	newer := newFakeLogReader(createdAt.Add(time.Hour), "00000000-0000-0000-0000-000000000001", nil)
-	unavailable := newFakeLogReader(createdAt.Add(-time.Hour), "00000000-0000-0000-0000-000000000000", errors.New("no data source"))
-	getter := fakeInstallationGetter{all: []rez.InstalledIntegration{newer, tied, unavailable, oldest, &fakeInstallation{}}}
-	statedBy := func(stating ...*fakeLogReader) func(*ent.Integration) (bool, error) {
-		return func(installation *ent.Integration) (bool, error) {
-			return slices.ContainsFunc(stating, func(reader *fakeLogReader) bool { return reader.intg == installation }), nil
+func (s *IntegrationsSuite) TestConfiguredCapabilities() {
+	notConfigured := errors.New("no data source")
+	s.Equal([]string{CapabilityLogs}, ConfiguredCapabilities(newFakeLogReader(nil)))
+	s.Empty(ConfiguredCapabilities(newFakeLogReader(notConfigured)))
+	s.Equal([]string{CapabilityMetrics}, ConfiguredCapabilities(newFakeMetricReader(nil)))
+	s.Equal([]string{CapabilityRepositories}, ConfiguredCapabilities(&fakeRepositoryReader{}))
+	s.Empty(ConfiguredCapabilities(&fakeRepositoryReader{unavailable: notConfigured}))
+	s.Equal([]string{CapabilityWatchMetrics}, ConfiguredCapabilities(&fakeWatchReader{datasource: "metrics:1"}))
+	s.Empty(ConfiguredCapabilities(&fakeWatchReader{}), "a watch reader without a data source")
+	s.Empty(ConfiguredCapabilities(&fakeInstallation{}))
+}
+
+// loaded is the resolution of an installation that loaded.
+func loaded(ii rez.InstalledIntegration) rez.InstallationResolution {
+	return rez.InstallationResolution{ID: ii.Integration().ID, Installation: ii}
+}
+
+// failed is the resolution of an installation that failed to load, of a definition with the capabilities.
+func (s *IntegrationsSuite) failed(capabilities ...string) rez.InstallationResolution {
+	definition := mocks.NewMockIntegrationDefinition(s.T())
+	definition.EXPECT().Capabilities().Return(capabilities).Maybe()
+	return rez.InstallationResolution{ID: uuid.New(), Definition: definition, Err: errors.New("invalid installation config")}
+}
+
+func (s *IntegrationsSuite) TestSourceAvailability() {
+	reporter := &fakeInstallation{capabilities: []string{CapabilityDeployments}}
+	reader := newFakeLogReader(nil)
+	unconfigured := newFakeLogReader(errors.New("no logs data source configured"))
+	cases := map[string]struct {
+		resolved    []rez.InstallationResolution
+		deployments rezai.SourceState
+		logs        rezai.SourceState
+		logsReason  string
+	}{
+		"nothing installed": {
+			deployments: rezai.SourceUnavailable, logs: rezai.SourceUnavailable, logsReason: "no logs integration installed",
+		},
+		"a reporter and a reader settle it despite an unrelated failure": {
+			resolved:    []rez.InstallationResolution{loaded(reporter), loaded(reader), s.failed("chat_context")},
+			deployments: rezai.SourceAvailable, logs: rezai.SourceAvailable,
+		},
+		"a reporter settles presence despite a failed possible reporter": {
+			resolved:    []rez.InstallationResolution{s.failed(CapabilityDeployments), loaded(reporter)},
+			deployments: rezai.SourceAvailable, logs: rezai.SourceUnavailable, logsReason: "no logs integration installed",
+		},
+		"a failed possible reader or reporter leaves it unknown": {
+			resolved:    []rez.InstallationResolution{loaded(reader), s.failed(CapabilityDeployments, CapabilityLogs)},
+			deployments: rezai.SourceUnknown, logs: rezai.SourceUnknown,
+		},
+		"an unconfigured reader gives its own reason": {
+			resolved:    []rez.InstallationResolution{loaded(unconfigured), loaded(&fakeInstallation{})},
+			deployments: rezai.SourceUnavailable, logs: rezai.SourceUnavailable, logsReason: "no logs data source configured",
+		},
+	}
+	for name, tc := range cases {
+		deployments := ReportedFeature(tc.resolved, CapabilityDeployments)
+		s.Equal(tc.deployments, deployments.State, name)
+		s.Equal(tc.deployments == rezai.SourceAvailable, deployments.Available, name)
+
+		sources, logs := LogSources(tc.resolved)
+		s.Equal(tc.logs, logs.State, name)
+		if tc.logsReason != "" {
+			s.Equal(tc.logsReason, logs.Reason, name)
+		}
+		if tc.logs == rezai.SourceAvailable {
+			s.Require().Len(sources, 1, name)
+			s.Same(reader, sources[0].Querier, name)
 		}
 	}
-
-	s.Run("the oldest installation that states the service", func() {
-		source, lookupErr := LookupLogSource(s.T().Context(), getter, statedBy(newer, tied))
-		s.Require().NoError(lookupErr)
-		s.Same(tied.intg, source.Installation)
-	})
-
-	s.Run("else the oldest that can read logs, ties ordered by ID", func() {
-		source, lookupErr := LookupLogSource(s.T().Context(), getter, statedBy())
-		s.Require().NoError(lookupErr)
-		s.Same(oldest.intg, source.Installation)
-	})
 }
 
-func (s *IntegrationsSuite) TestLookupAlertingRuleSourceRequiresOneMatchingRule() {
-	const expression = "errors > 0.05"
-	matching := newFakeMetricReader(nil, AlertingRule{Name: "HighErrors", Query: expression})
-	alsoMatching := newFakeMetricReader(nil, AlertingRule{Name: "HighErrors", Query: expression})
-	otherExpression := newFakeMetricReader(nil, AlertingRule{Name: "HighErrors", Query: "errors > 0.1"})
-	otherName := newFakeMetricReader(nil, AlertingRule{Name: "LowErrors", Query: expression})
-	unavailable := newFakeMetricReader(errors.New("no metrics data source configured"), AlertingRule{Name: "HighErrors", Query: expression})
-	lookup := func(installed ...rez.InstalledIntegration) (*MetricSource, error) {
-		getter := fakeInstallationGetter{all: installed}
-		return LookupAlertingRuleSource(s.T().Context(), getter, "HighErrors", expression)
+func (s *IntegrationsSuite) TestSelectLogSource() {
+	const displayName = "Checkout"
+	first, second, third := newFakeLogReader(nil), newFakeLogReader(nil), newFakeLogReader(nil)
+	candidate := func(reader *fakeLogReader, aliases ...string) LogCandidate {
+		return LogCandidate{Source: &LogSource{Installation: reader.intg, Querier: reader}, Aliases: aliases}
 	}
+	incomplete := LogCandidate{Source: &LogSource{Installation: third.intg, Querier: third}, Incomplete: true}
+	incompleteMatch := incomplete
+	incompleteMatch.Aliases = []string{"service=checkout"}
 
-	source, lookupErr := lookup(otherExpression, matching, otherName, unavailable, &fakeInstallation{})
-	s.Require().NoError(lookupErr)
-	s.Same(matching.intg, source.Installation)
-
-	_, mismatchErr := lookup(otherExpression, otherName)
-	s.ErrorIs(mismatchErr, ErrNoAlertingRule)
-	_, severalErr := lookup(matching, alsoMatching)
-	s.ErrorIs(severalErr, ErrSeveralAlertingRuleSources)
-
-	var reason *UnavailableError
-	_, noneErr := lookup(&fakeInstallation{})
-	s.Require().ErrorAs(noneErr, &reason)
-	s.Equal("no metrics source is connected", reason.Reason)
-	_, unavailableErr := lookup(unavailable)
-	s.Require().ErrorAs(unavailableErr, &reason)
-	s.Equal("no metrics data source configured", reason.Reason)
-	s.Zero(unavailable.listed, "an unavailable source is not asked for rules")
+	cases := map[string]struct {
+		candidates []LogCandidate
+		selected   *fakeLogReader
+		service    LogServiceName
+		wantErr    error
+	}{
+		"a usable alias wins over display name candidates": {
+			candidates: []LogCandidate{candidate(first, "stale=checkout"), candidate(second, "service=checkout-api")},
+			selected:   second, service: LogServiceName{Value: "checkout-api", FromAlias: true},
+		},
+		"a single candidate falls back to the display name": {
+			candidates: []LogCandidate{candidate(first, "stale=checkout")},
+			selected:   first, service: LogServiceName{Value: displayName},
+		},
+		"several fallback candidates are ambiguous": {
+			candidates: []LogCandidate{candidate(first), candidate(second)},
+			wantErr:    ErrSeveralLogSources,
+		},
+		"several alias matches are ambiguous": {
+			candidates: []LogCandidate{candidate(first, "service=checkout"), candidate(second, "service=checkout")},
+			wantErr:    ErrSeveralLogSources,
+		},
+		"an incomplete lookup blocks a sole match": {
+			candidates: []LogCandidate{candidate(first, "service=checkout"), incomplete},
+			wantErr:    ErrSelectionIncomplete,
+		},
+		"an incomplete lookup blocks a display name fallback": {
+			candidates: []LogCandidate{incomplete},
+			wantErr:    ErrSelectionIncomplete,
+		},
+		"two matches are ambiguous whatever an incomplete lookup holds": {
+			candidates: []LogCandidate{candidate(first, "service=checkout"), candidate(second, "service=checkout"), incomplete},
+			wantErr:    ErrSeveralLogSources,
+		},
+		"a match among an incomplete lookup's loaded aliases makes a second match": {
+			candidates: []LogCandidate{candidate(first, "service=checkout"), incompleteMatch},
+			wantErr:    ErrSeveralLogSources,
+		},
+		"an incomplete lookup's own match is not selected": {
+			candidates: []LogCandidate{incompleteMatch},
+			wantErr:    ErrSelectionIncomplete,
+		},
+	}
+	for name, tc := range cases {
+		selection, selectErr := SelectLogSource(tc.candidates, displayName)
+		if tc.wantErr != nil {
+			s.ErrorIs(selectErr, tc.wantErr, name)
+			continue
+		}
+		s.Require().NoError(selectErr, name)
+		s.Same(tc.selected, selection.Source.Querier, name)
+		s.Equal(tc.service, selection.Source.Querier.LogServiceName(selection.Service), name)
+	}
 }
 
-type fakeInstallationGetter struct {
-	installed    rez.InstalledIntegration
-	all          []rez.InstalledIntegration
-	installedErr error
+func (s *IntegrationsSuite) TestSelectAlertingRuleSource() {
+	const name, expression = "HighErrors", "errors > 0.05"
+	rule := AlertingRule{Name: name, Query: expression}
+	candidate := func(rules ...AlertingRule) AlertingRuleCandidate {
+		return AlertingRuleCandidate{Source: &MetricSource{Querier: newFakeMetricReader(nil)}, Rules: rules}
+	}
+	lookupFailed := AlertingRuleCandidate{Source: &MetricSource{Querier: newFakeMetricReader(nil)}, LookupFailed: true}
+	matching := candidate(rule, rule)
+
+	selected, selectErr := SelectAlertingRuleSource([]AlertingRuleCandidate{candidate(AlertingRule{Name: name, Query: "errors > 0.1"}), matching}, name, expression)
+	s.Require().NoError(selectErr, "several matching rules on one source count once")
+	s.Same(matching.Source, selected)
+
+	cases := map[string]struct {
+		candidates []AlertingRuleCandidate
+		wantErr    error
+	}{
+		"no source reports the rule":       {candidates: []AlertingRuleCandidate{candidate(AlertingRule{Name: "LowErrors", Query: expression})}, wantErr: ErrNoAlertingRule},
+		"competing sources":                {candidates: []AlertingRuleCandidate{matching, candidate(rule)}, wantErr: ErrSeveralAlertingRuleSources},
+		"a failed lookup could compete":    {candidates: []AlertingRuleCandidate{matching, lookupFailed}, wantErr: ErrSelectionIncomplete},
+		"a failed lookup could be a match": {candidates: []AlertingRuleCandidate{lookupFailed}, wantErr: ErrSelectionIncomplete},
+	}
+	for caseName, tc := range cases {
+		_, caseErr := SelectAlertingRuleSource(tc.candidates, name, expression)
+		s.ErrorIs(caseErr, tc.wantErr, caseName)
+	}
 }
 
-func (g fakeInstallationGetter) GetInstalledIntegration(context.Context, uuid.UUID) (rez.InstalledIntegration, error) {
-	return g.installed, g.installedErr
+type fakeInstallation struct {
+	capabilities []string
 }
-
-func (g fakeInstallationGetter) ListAllInstalled(context.Context) ([]rez.InstalledIntegration, error) {
-	return g.all, nil
-}
-
-type fakeInstallation struct{}
 
 func (ii *fakeInstallation) Integration() *ent.Integration {
 	return &ent.Integration{Name: "fake"}
@@ -131,7 +228,7 @@ func (ii *fakeInstallation) Config() rez.IntegrationInstallationConfig {
 }
 
 func (ii *fakeInstallation) Capabilities() []string {
-	return nil
+	return ii.capabilities
 }
 
 type fakeChatInstallation struct {
@@ -142,16 +239,25 @@ func (ii *fakeChatInstallation) ListChatChannels(context.Context, ListChatChanne
 	return &ChatChannelPage{}, nil
 }
 
-// fakeLogReader is an installation that reads logs, unless unavailable says why it cannot.
+// fakeLogReader is an installation that reads logs, unless unavailable says why it cannot. It reads a service by
+// its first alias of the form service=<value>.
 type fakeLogReader struct {
 	fakeInstallation
 	intg        *ent.Integration
 	unavailable error
 }
 
-func newFakeLogReader(createdAt time.Time, id string, unavailable error) *fakeLogReader {
-	intg := &ent.Integration{ID: uuid.MustParse(id), Name: "fake", CreatedAt: createdAt}
-	return &fakeLogReader{intg: intg, unavailable: unavailable}
+func newFakeLogReader(unavailable error) *fakeLogReader {
+	return &fakeLogReader{intg: &ent.Integration{ID: uuid.New(), Name: "fake"}, unavailable: unavailable}
+}
+
+func (r *fakeLogReader) LogServiceName(service LogService) LogServiceName {
+	for _, alias := range service.Aliases {
+		if value, found := strings.CutPrefix(alias, "service="); found {
+			return LogServiceName{Value: value, FromAlias: true}
+		}
+	}
+	return LogServiceName{Value: service.DisplayName}
 }
 
 func (r *fakeLogReader) Integration() *ent.Integration {
@@ -201,18 +307,15 @@ func (s *IntegrationsSuite) TestDirectMessageSendersDescription() {
 	}
 }
 
-// fakeMetricReader is an installation that reports alerting rules, unless unavailable says why it cannot read
-// metrics.
+// fakeMetricReader is an installation that reads metrics, unless unavailable says why it cannot.
 type fakeMetricReader struct {
 	fakeInstallation
 	intg        *ent.Integration
 	unavailable error
-	rules       []AlertingRule
-	listed      int
 }
 
-func newFakeMetricReader(unavailable error, rules ...AlertingRule) *fakeMetricReader {
-	return &fakeMetricReader{intg: &ent.Integration{ID: uuid.New(), Name: "fake"}, unavailable: unavailable, rules: rules}
+func newFakeMetricReader(unavailable error) *fakeMetricReader {
+	return &fakeMetricReader{intg: &ent.Integration{ID: uuid.New(), Name: "fake"}, unavailable: unavailable}
 }
 
 func (r *fakeMetricReader) Integration() *ent.Integration {
@@ -227,13 +330,48 @@ func (r *fakeMetricReader) QueryMetricRange(context.Context, MetricRangeParams) 
 	return &MetricRangeResult{}, nil
 }
 
-func (r *fakeMetricReader) ListAlertingRules(_ context.Context, alertName string) ([]AlertingRule, error) {
-	r.listed++
-	return slices.DeleteFunc(slices.Clone(r.rules), func(rule AlertingRule) bool { return rule.Name != alertName }), nil
+func (r *fakeMetricReader) ListAlertingRules(context.Context, string) ([]AlertingRule, error) {
+	return nil, nil
 }
 
 func (r *fakeMetricReader) CheckMetricsAvailable() error {
 	return r.unavailable
+}
+
+// fakeWatchReader is an installation that reads watch metrics from its data source, when it has one.
+type fakeWatchReader struct {
+	fakeInstallation
+	datasource string
+}
+
+func (r *fakeWatchReader) WatchDatasource() (string, error) {
+	return r.datasource, nil
+}
+
+func (r *fakeWatchReader) VerifyWatchMetric(context.Context, WatchMetricVerifyParams) (*WatchMetricVerification, error) {
+	return &WatchMetricVerification{}, nil
+}
+
+func (r *fakeWatchReader) ReadWatchBuckets(context.Context, WatchBucketReadParams) (*WatchBucketReadResult, error) {
+	return &WatchBucketReadResult{}, nil
+}
+
+// fakeRepositoryReader is an installation that reads repositories, unless unavailable says why it cannot.
+type fakeRepositoryReader struct {
+	fakeInstallation
+	unavailable error
+}
+
+func (r *fakeRepositoryReader) CheckRepositoriesAvailable() error {
+	return r.unavailable
+}
+
+func (r *fakeRepositoryReader) ReadsRepository(rez.ProviderResourceRef) bool {
+	return r.unavailable == nil
+}
+
+func (r *fakeRepositoryReader) CompareRevisions(context.Context, CompareRevisionsParams) (*RevisionComparison, error) {
+	return &RevisionComparison{}, nil
 }
 
 func (s *IntegrationsSuite) TestResolveGrant() {

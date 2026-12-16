@@ -32,6 +32,13 @@ func TestInstalledMetrics(t *testing.T) {
 	querier, isQuerier := installed.(integrations.MetricQuerier)
 	require.True(t, isQuerier)
 	require.NoError(t, querier.CheckMetricsAvailable())
+	require.Equal(t, []string{integrations.CapabilityDeployments, integrations.CapabilityEnvironments, integrations.CapabilityMetrics}, installed.Capabilities(),
+		"a scenario with metrics and no logs has no log source")
+	if logs, readsLogs := installed.(integrations.LogQuerier); readsLogs {
+		searchParams := integrations.LogSearchParams{Service: integrations.LogService{DisplayName: "checkout-api"}, Start: *logsAt(-time.Minute), End: *logsAt(0)}
+		_, searchErr := logs.SearchLogs(t.Context(), searchParams)
+		require.Error(t, searchErr, "its logs cannot be searched")
+	}
 
 	rules, rulesErr := querier.ListAlertingRules(t.Context(), "CheckoutHighErrorRate")
 	require.NoError(t, rulesErr)

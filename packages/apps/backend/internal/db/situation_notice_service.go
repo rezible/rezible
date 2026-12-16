@@ -383,7 +383,11 @@ func (s *SituationNoticeService) readContent(ctx context.Context, situationID uu
 		content.WatchFindings = append(content.WatchFindings, watched)
 	}
 
-	if integrations.CheckSources(ctx, s.integrations).Changes.Available {
+	resolved, resolveErr := s.integrations.ResolveInstalled(ctx)
+	if resolveErr != nil {
+		slog.ErrorContext(ctx, "resolve installed integrations for a situation notice", "error", resolveErr, "situation_id", situation.ID)
+	}
+	if resolveErr == nil && integrations.ReportedFeature(resolved, integrations.CapabilityDeployments).Available {
 		deployment, deploymentErr := s.briefs.LatestDeploymentBefore(ctx, situation.ID)
 		if deploymentErr != nil {
 			slog.ErrorContext(ctx, "look up the latest deployment for a situation notice",

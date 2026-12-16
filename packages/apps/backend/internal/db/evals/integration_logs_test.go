@@ -84,6 +84,7 @@ func TestInstalledLogs(t *testing.T) {
 	querier, isQuerier := installed.(integrations.LogQuerier)
 	require.True(t, isQuerier)
 	require.NoError(t, querier.CheckLogsAvailable())
+	require.Contains(t, installed.Capabilities(), integrations.CapabilityLogs, "the capability is derived from the outermost installation")
 	checkout := integrations.LogService{DisplayName: "checkout-api", Aliases: []string{"other", "service:checkout-api"}}
 
 	t.Run("search filters by alias, range and text, newest first", func(t *testing.T) {

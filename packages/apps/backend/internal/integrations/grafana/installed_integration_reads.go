@@ -47,6 +47,10 @@ func (ii *InstalledIntegration) CheckLogsAvailable() error {
 	return dsErr
 }
 
+func (ii *InstalledIntegration) LogServiceName(service integrations.LogService) integrations.LogServiceName {
+	return ii.settings.logServiceName(service)
+}
+
 func (ii *InstalledIntegration) metricsDataSource() (dataSource, error) {
 	if ii.settings.MetricsDataSourceUID == "" {
 		return dataSource{}, errNoMetricsDataSource
@@ -68,7 +72,7 @@ func (ii *InstalledIntegration) SearchLogs(ctx context.Context, params integrati
 		return nil, dsErr
 	}
 	limit := params.EffectiveLimit()
-	service := ii.settings.logServiceName(params.Service)
+	service := ii.LogServiceName(params.Service)
 	query := ii.settings.logSelector(service.Value, params.Contains)
 	values := url.Values{
 		"query":     {query},
@@ -150,7 +154,7 @@ func (ii *InstalledIntegration) CountLogs(ctx context.Context, params integratio
 		return nil, dsErr
 	}
 	step, stepLimit := integrations.ReadStep(params.Start, params.End, params.Step)
-	service := ii.settings.logServiceName(params.Service)
+	service := ii.LogServiceName(params.Service)
 	selector := ii.settings.logSelector(service.Value, params.Contains)
 	query := fmt.Sprintf("sum(count_over_time(%s [%s]))", selector, formatDuration(step))
 	values := url.Values{

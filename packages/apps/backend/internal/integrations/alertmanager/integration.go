@@ -3,6 +3,7 @@ package alertmanager
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -103,7 +104,7 @@ func (ii *InstalledIntegration) Config() rez.IntegrationInstallationConfig {
 }
 
 func (ii *InstalledIntegration) Capabilities() []string {
-	return capabilities
+	return append(slices.Clone(capabilities), integrations.ConfiguredCapabilities(ii)...)
 }
 
 // InstallationConfig is empty. Alertmanager has no provider-side identity, so each installation gets a random

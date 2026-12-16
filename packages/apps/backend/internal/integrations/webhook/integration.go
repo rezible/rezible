@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -115,7 +116,7 @@ func (ii *InstalledIntegration) Config() rez.IntegrationInstallationConfig {
 }
 
 func (ii *InstalledIntegration) Capabilities() []string {
-	return capabilities
+	return append(slices.Clone(capabilities), integrations.ConfiguredCapabilities(ii)...)
 }
 
 // Metadata tells the settings page which preset the installation accepts.

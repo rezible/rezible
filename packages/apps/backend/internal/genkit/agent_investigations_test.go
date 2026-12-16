@@ -94,7 +94,7 @@ func (s *AiRuntimeSuite) newInvestigationHarness() *investigationHarness {
 // expectProviderReadContext makes the turn's used provider reads and the organization's installations.
 func (h *investigationHarness) expectProviderReadContext(used int, installed ...rez.InstalledIntegration) {
 	h.providerReads.EXPECT().CountTurnProviderReads(mock.Anything, h.invocation.turnID).Return(used, nil)
-	h.integrations.EXPECT().ListAllInstalled(mock.Anything).Return(installed, nil)
+	h.integrations.EXPECT().ResolveInstalled(mock.Anything).Return(resolutions(installed...), nil)
 }
 
 // expectSituation makes the investigation's situation the given one, or none when nil.
@@ -355,9 +355,9 @@ func (s *AiRuntimeSuite) TestInvestigationIntroduction() {
 	s.Nil(introduction.ProviderReadWindow.End, "an open situation's window has no end")
 	s.Equal(rezai.ProviderReadBudget{Limit: rezai.MaxProviderReadsPerTurn, Used: 3}, introduction.ProviderReadBudget)
 	s.Equal(rezai.InvestigationSources{
-		Logs:    rezai.SourceAvailability{Available: true},
-		Metrics: rezai.SourceAvailability{Reason: "no metrics source is connected"},
-		Changes: rezai.SourceAvailability{Available: true},
+		Logs:    rezai.AvailableSource(),
+		Metrics: rezai.UnavailableSource("no metrics source is connected"),
+		Changes: rezai.AvailableSource(),
 	}, introduction.Sources, "code changes are not one of the agent's sources")
 }
 
@@ -752,13 +752,14 @@ func (s *AiRuntimeSuite) TestInvestigationIntroductionWithUnloadableInstallation
 	h.expectSituation(nil)
 	h.expectOutputs(nil, 0, 0)
 	h.providerReads.EXPECT().CountTurnProviderReads(mock.Anything, h.invocation.turnID).Return(0, nil)
-	h.integrations.EXPECT().ListAllInstalled(mock.Anything).Return(nil, errors.New("decode installation config"))
+	h.integrations.EXPECT().ResolveInstalled(mock.Anything).Return(nil, errors.New("connection reset"))
 
 	introduction := s.introduction(ctx, h)
 
-	s.False(introduction.Sources.Logs.Available, "the turn starts, with the sources unavailable")
+	s.Equal(rezai.SourceUnknown, introduction.Sources.Logs.State, "the turn starts, with the sources unknown")
+	s.False(introduction.Sources.Logs.Available)
 	s.NotEmpty(introduction.Sources.Logs.Reason)
-	s.False(introduction.Sources.Changes.Available)
+	s.Equal(rezai.SourceUnknown, introduction.Sources.Changes.State)
 	s.NotEmpty(introduction.Sources.Changes.Reason)
 }
 
