@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { onDestroy, tick } from "svelte";
-	import { watch } from "runed";
+	import { onDestroy } from "svelte";
 	import RiArrowRightUpLine from "remixicon-svelte/icons/arrow-right-up-line";
 	import { Button } from "$components/ui/button";
 	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
@@ -16,8 +15,7 @@
 
 	const HIGHLIGHT_MS = 1600;
 
-	const { graph, selection, onSelectionChange, focusTargetId, onShowInStructure }: DeploymentViewProps =
-		$props();
+	const { graph, selection, onSelectionChange, onShowInStructure }: DeploymentViewProps = $props();
 
 	const groups = $derived(deploymentGroups(graph));
 	const isEmpty = $derived(groups.sections.length === 0 && groups.placementUnknown.length === 0);
@@ -27,16 +25,11 @@
 	let highlightedSectionId = $state<string>();
 	let highlightTimer: ReturnType<typeof setTimeout> | undefined;
 
-	watch(
-		() => focusTargetId,
-		(targetId) => {
-			if (targetId) {
-				void tick().then(() => focusSection(targetId));
-			}
-		}
-	);
-
 	onDestroy(() => clearTimeout(highlightTimer));
+
+	export function focus(targetId: string) {
+		focusSection(targetId);
+	}
 
 	/** Scrolls to a target's section and highlights it briefly. */
 	function focusSection(targetId: string) {

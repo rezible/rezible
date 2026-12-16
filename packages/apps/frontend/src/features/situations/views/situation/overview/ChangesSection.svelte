@@ -100,7 +100,7 @@
 	{:else if state.kind === "error"}
 		<div role="alert" class="flex flex-wrap items-center gap-3 text-sm">
 			<span>Changes are unavailable.</span>
-			<Button variant="outline" size="sm" onclick={controller.retryBrief}>Retry</Button>
+			<Button variant="outline" size="sm" onclick={controller.run.retryBrief}>Retry</Button>
 		</div>
 	{:else if state.kind === "no_services"}
 		<Panel>
@@ -162,10 +162,10 @@
 		</RowList>
 		<p class="text-xs text-muted-foreground">Deployments from {state.window.label}.</p>
 	{/if}
-	{#if controller.briefRefreshFailed}
+	{#if controller.run.briefRefreshFailed}
 		<div role="status" class="flex items-center gap-3 text-xs text-muted-foreground">
 			<span>Refresh failed. Showing previously loaded changes.</span>
-			<Button variant="ghost" size="sm" onclick={controller.retryBrief}>Retry</Button>
+			<Button variant="ghost" size="sm" onclick={controller.run.retryBrief}>Retry</Button>
 		</div>
 	{/if}
 </section>

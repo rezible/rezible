@@ -1,10 +1,11 @@
 import { Context, watch } from "runed";
 import { useSearchParams } from "runed/kit";
-import { onDestroy, tick } from "svelte";
+import { onDestroy } from "svelte";
 import { MediaQuery } from "svelte/reactivity";
-import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+import { createQuery, keepPreviousData, useQueryClient } from "@tanstack/svelte-query";
 import { z } from "zod";
 
+import type { DeploymentViewHandle } from "$features/system/components/deployment-view";
 import type { SystemMapHandle } from "$features/system/components/system-map";
 import { knowledgeModelOptions } from "$features/system/lib/knowledge-model";
 import { getMapCategoryDisplay } from "$features/system/lib/system-map/category";
@@ -14,13 +15,20 @@ import { emptyMapModel, mapCategories, mapModel } from "$features/system/lib/sys
 import type { MapSelection } from "$features/system/lib/system-map/presentation";
 import type { RelationshipMode } from "$features/system/lib/system-map/rollup";
 import { reconcileSelection } from "$features/system/lib/system-map/selection";
-import { GraphQueryController, type PublishedGraph, type StandaloneGraphQuery } from "./loader.svelte";
+import {
+	entityCategoriesOf,
+	entityCategorySchema,
+	graphQueryKey,
+	normalizeGraphQuery,
+	type GraphQuery,
+} from "$features/system/lib/system-map/query";
+import { loadGraph, type PublishedGraph } from "./loader";
 
 /** Wide enough for the map and the inspector side by side. */
 const INSPECTOR_OPEN_QUERY = "(min-width: 1280px)";
 
 const filterSchema = z.object({
-	categories: z.array(z.string()).default([]).catch([]),
+	categories: z.array(entityCategorySchema).default([]).catch([]),
 	kinds: z.array(z.string()).default([]).catch([]),
 	/** Structure is the default and leaves the URL; the back button returns to it from deployment. */
 	view: z.enum(["structure", "deployment"]).default("structure").catch("structure"),
@@ -36,14 +44,7 @@ const emptyGraph: GraphSubset = {
 	enumeration: { scope: "query", stopReason: "exhausted" },
 };
 
-const normalizeQuery = (query: StandaloneGraphQuery): StandaloneGraphQuery => ({
-	categories: [...new Set(query.categories)].sort(),
-	kinds: [...new Set(query.kinds)].sort(),
-});
-
-const queryKey = (query: StandaloneGraphQuery) => JSON.stringify([query.categories, query.kinds]);
-
-const queryDescription = (query: StandaloneGraphQuery): string => {
+const queryDescription = (query: GraphQuery): string => {
 	const categories = query.categories.length
 		? query.categories.map((category) => getMapCategoryDisplay(category).categoryLabel).join(", ")
 		: "structure and deployment categories";
@@ -52,18 +53,59 @@ const queryDescription = (query: StandaloneGraphQuery): string => {
 };
 
 export class SystemMapViewController {
-	readonly graphQuery = new GraphQueryController(useQueryClient());
+	private queryClient = useQueryClient();
 	private modelQuery = createQuery(() => knowledgeModelOptions());
 	private params = useSearchParams(filterSchema, { noScroll: true });
 
 	filters = $derived(filterSchema.parse(this.params));
 	requestedQuery = $derived.by(() =>
-		normalizeQuery({ categories: this.filters.categories, kinds: this.filters.kinds })
+		normalizeGraphQuery({ categories: this.filters.categories, kinds: this.filters.kinds })
 	);
-	private requestedQueryKey = $derived(queryKey(this.requestedQuery));
-	published = $derived(this.graphQuery.published);
+	private requestedQueryKey = $derived(graphQueryKey(this.requestedQuery));
+
+	/**
+	 * Loads the requested filters' graph on entry, on filter changes and on refresh. A load replaced by a
+	 * newer one is cancelled and neither publishes nor reports an error.
+	 */
+	graphQuery = createQuery(() => {
+		const query = this.requestedQuery;
+		return {
+			queryKey: ["system-map-graph", query.categories, query.kinds],
+			queryFn: async ({ signal }: { signal: AbortSignal }) => ({
+				data: await loadGraph(this.queryClient, query, signal),
+			}),
+			// Every entry and filter change loads afresh: no cached graph for a key outlives its observer.
+			staleTime: 0,
+			gcTime: 0,
+			// Keeps the previous filters' graph as the result while the requested one loads.
+			placeholderData: keepPreviousData,
+			retry: false,
+			refetchInterval: false as const,
+			refetchOnWindowFocus: false,
+			refetchOnReconnect: false,
+		};
+	});
+	loading = $derived(this.graphQuery.isFetching);
+	/** The requested filters' load failure. A failure of a superseded load is never reported. */
+	loadError = $derived(this.graphQuery.isError ? this.graphQuery.error : undefined);
+
+	/**
+	 * The requested filters' graph once a load of it has completed. Placeholder data from other filters and
+	 * data shown while a load is running never publish.
+	 */
+	private completedResult = $derived.by(() => {
+		const query = this.graphQuery;
+		if (!query.isSuccess || query.isPlaceholderData || query.isFetching) {
+			return undefined;
+		}
+		return query.data.data;
+	});
+
+	/** The last graph loaded, kept through later loads and failures, including those for other filters. */
+	published = $state.raw<PublishedGraph>();
 	graph = $derived(this.published?.graph ?? emptyGraph);
-	loaded = $derived(this.graphQuery.loaded);
+	loaded = $derived(this.published !== undefined);
+	entityCount = $derived(this.graph.entities.length);
 	hasArchitecturalEntities = $derived.by(() => {
 		const categories = new Set(mapCategories(this.graph.model));
 		return this.graph.entities.some((entity) => categories.has(entity.category));
@@ -76,9 +118,10 @@ export class SystemMapViewController {
 	// The inspector starts closed where it would leave the map too narrow to read.
 	inspectorOpen = $state(new MediaQuery(INSPECTOR_OPEN_QUERY).current);
 	mapView = $derived(this.filters.view);
-	/** The placement target the deployment view opens at, from Explore deployment. */
-	deploymentFocusTargetId = $state<string>();
 	mapHandle = $state<SystemMapHandle>();
+	deploymentHandle = $state<DeploymentViewHandle>();
+	/** The placement target Explore deployment asked the deployment view to open at, until it is shown. */
+	private pendingDeploymentFocus = $state<string>();
 	detailMode = $state<DetailMode>("auto");
 	relationshipMode = $state<RelationshipMode>("focused");
 
@@ -90,34 +133,46 @@ export class SystemMapViewController {
 
 	hasFilters = $derived(this.filters.categories.length > 0 || this.filters.kinds.length > 0);
 	showingPriorQuery = $derived(
-		this.published !== undefined && queryKey(this.published.query) !== this.requestedQueryKey
+		this.published !== undefined && graphQueryKey(this.published.query) !== this.requestedQueryKey
 	);
 	priorQueryLabel = $derived(this.published ? queryDescription(this.published.query) : "previous filters");
 	requestedQueryLabel = $derived(queryDescription(this.requestedQuery));
 
 	constructor() {
 		watch(
-			() => this.requestedQueryKey,
-			() => {
-				void this.graphQuery.load(this.requestedQuery);
-			}
+			() => this.completedResult,
+			(result) => this.acceptPublication(result)
 		);
 		watch(
-			() => this.graphQuery.published,
-			(published) => this.acceptPublication(published)
+			() => this.mapView,
+			(view) => this.discardCommandsForOtherViews(view),
+			{ lazy: true }
+		);
+		watch(
+			() => [this.deploymentHandle, this.pendingDeploymentFocus] as const,
+			([handle, targetId]) => {
+				if (handle && targetId && this.mapView === "deployment") {
+					this.pendingDeploymentFocus = undefined;
+					handle.focus(targetId);
+				}
+			}
 		);
 
 		onDestroy(() => this.dispose());
 	}
 
 	isCategorySelected(category: string): boolean {
-		return this.filters.categories.includes(category);
+		return this.filters.categories.some((selected) => selected === category);
 	}
 
 	categoryChanged = (category: string, checked: boolean) => {
+		const [entityCategory] = entityCategoriesOf([category]);
+		if (!entityCategory) {
+			return;
+		}
 		const categories = new Set(this.filters.categories);
-		if (checked) categories.add(category);
-		else categories.delete(category);
+		if (checked) categories.add(entityCategory);
+		else categories.delete(entityCategory);
 		this.params.update({ categories: [...categories].sort() });
 	};
 
@@ -133,7 +188,7 @@ export class SystemMapViewController {
 	};
 
 	clearFilters = () => this.params.update({ categories: [], kinds: [] });
-	refresh = () => void this.graphQuery.load(this.requestedQuery);
+	refresh = () => void this.graphQuery.refetch();
 	toggleInspector = () => (this.inspectorOpen = !this.inspectorOpen);
 
 	setSelection = (selection: MapSelection | undefined) => {
@@ -144,33 +199,45 @@ export class SystemMapViewController {
 	};
 
 	setMapView = (view: MapViewKind) => {
-		this.deploymentFocusTargetId = undefined;
+		this.discardCommandsForOtherViews(view);
 		this.params.update({ view });
 	};
 
+	/** Opens the deployment view, which scrolls to the target once it is shown. */
 	exploreDeployment = (targetId: string) => {
-		this.deploymentFocusTargetId = targetId;
+		this.mapHandle?.cancelReveal();
+		this.pendingDeploymentFocus = targetId;
 		this.params.update({ view: "deployment" });
 	};
 
-	/** Shows the structure map, then moves its viewport to the entity once the map is visible again. */
-	showInStructure = async (entityId: string) => {
-		this.setMapView("structure");
-		// The hidden map has no size until the frame after it is shown measures it.
-		await tick();
-		await new Promise((resolve) => requestAnimationFrame(resolve));
-		await new Promise((resolve) => requestAnimationFrame(resolve));
+	/** Shows the structure map, whose viewport moves to the entity once the map is visible and measured. */
+	showInStructure = (entityId: string) => {
+		this.pendingDeploymentFocus = undefined;
+		this.params.update({ view: "structure" });
 		this.mapHandle?.reveal({ kind: "entity", entityId });
 	};
 
-	private acceptPublication(published: PublishedGraph | undefined): void {
-		if (!published) return;
+	/** A command is for one view; leaving that view, or switching to the other, drops it. */
+	private discardCommandsForOtherViews(view: MapViewKind) {
+		if (view !== "deployment") {
+			this.pendingDeploymentFocus = undefined;
+		}
+		if (view !== "structure") {
+			this.mapHandle?.cancelReveal();
+		}
+	}
 
-		this.selection = reconcileSelection(published.graph, this.selection);
+	/** Publishes a newly loaded graph and reconciles the selection against it. */
+	private acceptPublication(result: PublishedGraph | undefined): void {
+		if (!result || result === this.published) {
+			return;
+		}
+
+		this.published = result;
+		this.selection = reconcileSelection(result.graph, this.selection);
 	}
 
 	dispose(): void {
-		this.graphQuery.dispose();
 		this.params.cleanup();
 	}
 }

@@ -10,20 +10,22 @@
 	import type { SituationConclusion } from "$features/situations/lib/model";
 	import { situationHref } from "$features/situations/lib/routes";
 	import { longRunningStatus, situationStatus, situationRowTime } from "$features/situations/lib/status";
+	import { timeDisplay } from "$lib/time-display.svelte";
 
 	type Props = {
 		situation: SituationSummary;
-		/** Render time, used only to decide the long-running marker. */
+		/** Render time, used only to decide the long-running marker; the display clock when omitted. */
 		now?: number;
 		/** Latest investigation conclusion; shown in place of the summary when published. */
 		conclusion?: SituationConclusion;
 	};
 
-	let { situation, now = Date.now(), conclusion }: Props = $props();
+	let { situation, now, conclusion }: Props = $props();
 
 	const attributes = $derived(situation.attributes);
 	const status = $derived(situationStatus(attributes));
-	const longRunning = $derived(longRunningStatus(attributes, now));
+	const renderTime = $derived(now ?? timeDisplay.now);
+	const longRunning = $derived(longRunningStatus(attributes, renderTime));
 	const observationCount = $derived(attributes.observationCount);
 	const linkedIncidents = $derived(
 		attributes.linkedIncidents.map((incident) => ({

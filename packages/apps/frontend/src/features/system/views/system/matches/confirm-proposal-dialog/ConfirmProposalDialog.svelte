@@ -4,42 +4,25 @@
 	import * as AlertDialog from "$components/ui/alert-dialog";
 	import { Button } from "$components/ui/button";
 	import { Spinner } from "$components/ui/spinner";
-	import type {
-		ConfirmQuestion,
-		ImpliedProposalView,
-		MergeImpactView,
-	} from "$features/system/lib/catalogue/proposals";
-	import { watch } from "runed";
 	import { useMatchesController } from "../controller.svelte";
 
 	const controller = useMatchesController();
 
-	// Keep the last question while the dialog animates closed; a newly selected proposal replaces it.
-	let question = $state.raw<ConfirmQuestion>();
-	let implies = $state.raw<ImpliedProposalView[]>([]);
-	let impact = $state.raw<MergeImpactView>();
-	watch(
-		() => [controller.confirmCandidateId, controller.confirmCandidateQuestion] as const,
-		([candidateId, candidateQuestion]) => {
-			if (!candidateId) {
-				return;
-			}
-			question = candidateQuestion;
-			implies = controller.confirmCandidateImplies;
-			impact = controller.confirmCandidateImpact;
-		}
-	);
+	const question = $derived(controller.confirmCandidateQuestion);
+	const implies = $derived(controller.confirmCandidateImplies);
+	const impact = $derived(controller.confirmCandidateImpact);
 </script>
 
 <AlertDialog.Root
 	bind:open={
-		() => !!controller.confirmCandidateId,
+		() => controller.confirmOpen,
 		(open) => {
 			if (!open) {
 				controller.cancelConfirm();
 			}
 		}
 	}
+	onOpenChangeComplete={controller.confirmDialogSettled}
 >
 	<AlertDialog.Content>
 		{#if question}

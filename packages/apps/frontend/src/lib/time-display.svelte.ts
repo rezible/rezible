@@ -1,3 +1,5 @@
+import { createSubscriber } from "svelte/reactivity";
+
 export type TimeDisplaySettings = {
 	/** IANA timezone used for every formatted time. */
 	timeZone: string;
@@ -8,6 +10,9 @@ export type TimeDisplaySettings = {
 export function browserTimeZone() {
 	return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
+
+/** How often time-dependent displays, such as relative times and long-running markers, are re-read. */
+const CLOCK_INTERVAL_MS = 30_000;
 
 const timeZoneValidity = new Map<string, boolean>();
 
@@ -35,6 +40,12 @@ function isValidTimeZone(timeZone: string) {
 class TimeDisplay {
 	private getSettings?: () => TimeDisplaySettings;
 
+	// One interval serves every reader, and runs only while a template or effect reads the clock.
+	private subscribeToClock = createSubscriber((update) => {
+		const interval = setInterval(update, CLOCK_INTERVAL_MS);
+		return () => clearInterval(interval);
+	});
+
 	connect(getSettings: () => TimeDisplaySettings) {
 		this.getSettings = getSettings;
 	}
@@ -50,6 +61,15 @@ class TimeDisplay {
 			return { ...settings, timeZone: browserTimeZone() };
 		}
 		return settings;
+	}
+
+	/**
+	 * The current time for display. Reading it in a template or `$derived` re-reads it on each tick of a shared
+	 * clock. Not for deadlines that must act on time; those need their own timer.
+	 */
+	get now(): number {
+		this.subscribeToClock();
+		return Date.now();
 	}
 }
 

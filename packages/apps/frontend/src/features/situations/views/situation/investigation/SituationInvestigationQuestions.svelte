@@ -30,7 +30,7 @@
 						id="investigation-follow-up-question"
 						bind:value={controller.questionDraft}
 						rows={4}
-						disabled={controller.questionSubmitting || !!controller.budgetMessage}
+						disabled={controller.questionSubmitting || !!controller.run.budgetMessage}
 						aria-invalid={controller.questionValidationError}
 						oninput={(event) => controller.updateQuestionDraft(event.currentTarget.value)}
 					/>
@@ -43,7 +43,7 @@
 				</Field.Field>
 			</Field.FieldGroup>
 
-			<Button type="submit" disabled={controller.questionSubmitting || !!controller.budgetMessage}>
+			<Button type="submit" disabled={controller.questionSubmitting || !!controller.run.budgetMessage}>
 				{#if controller.questionSubmitting}
 					<Spinner data-icon="inline-start" /> Submitting
 				{:else}

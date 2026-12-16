@@ -7,7 +7,6 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
-	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/incident"
 	ic "github.com/rezible/rezible/ent/incidentchange"
@@ -34,11 +33,11 @@ type IncidentsHandler interface {
 	ListIncidentUpdates(context.Context, *ListIncidentUpdatesRequest) (*ListIncidentUpdatesResponse, error)
 	CreateIncidentUpdate(context.Context, *CreateIncidentUpdateRequest) (*CreateIncidentUpdateResponse, error)
 
-	// What helps resolve an incident: its live brief, the actions recorded on it and its linked situations, and its
-	// links to the changes that may have caused or fixed it.
-	GetIncidentBrief(context.Context, *GetIncidentBriefRequest) (*GetIncidentBriefResponse, error)
+	// What responders did about an incident: the actions recorded on it and its linked situations, and its links to
+	// the changes that may have caused or fixed it.
 	ListIncidentActions(context.Context, *ListIncidentActionsRequest) (*ListIncidentActionsResponse, error)
 	RecordIncidentAction(context.Context, *RecordIncidentActionRequest) (*RecordIncidentActionResponse, error)
+	ListIncidentChanges(context.Context, *ListIncidentChangesRequest) (*ListIncidentChangesResponse, error)
 	SetIncidentChange(context.Context, *SetIncidentChangeRequest) (*SetIncidentChangeResponse, error)
 	RemoveIncidentChange(context.Context, *RemoveIncidentChangeRequest) (*RemoveIncidentChangeResponse, error)
 }
@@ -63,9 +62,9 @@ func (o operations) RegisterIncidents(api huma.API) {
 	huma.Register(api, ListIncidentUpdates, o.ListIncidentUpdates)
 	huma.Register(api, CreateIncidentUpdate, o.CreateIncidentUpdate)
 
-	huma.Register(api, GetIncidentBrief, o.GetIncidentBrief)
 	huma.Register(api, ListIncidentActions, o.ListIncidentActions)
 	huma.Register(api, RecordIncidentAction, o.RecordIncidentAction)
+	huma.Register(api, ListIncidentChanges, o.ListIncidentChanges)
 	huma.Register(api, SetIncidentChange, o.SetIncidentChange)
 	huma.Register(api, RemoveIncidentChange, o.RemoveIncidentChange)
 }
@@ -159,13 +158,16 @@ type (
 	}
 
 	IncidentSituation struct {
-		Id       uuid.UUID  `json:"id"`
-		Title    string     `json:"title"`
-		Summary  string     `json:"summary"`
-		Stage    string     `json:"stage" enum:"candidate,raised,closed"`
-		ClosedAt *time.Time `json:"closedAt,omitempty"`
+		Id        uuid.UUID  `json:"id"`
+		Reference string     `json:"reference"`
+		Title     string     `json:"title"`
+		Summary   string     `json:"summary"`
+		Stage     string     `json:"stage" enum:"candidate,raised,closed"`
+		ClosedAt  *time.Time `json:"closedAt,omitempty"`
 		// CreatedForIncident is set on the situation created when the incident was declared without one.
 		CreatedForIncident bool `json:"createdForIncident"`
+		// InvestigationId is set once the situation's investigation has started.
+		InvestigationId *uuid.UUID `json:"investigationId,omitempty"`
 	}
 
 	IncidentImpact struct {
@@ -246,13 +248,15 @@ func IncidentFromEnt(inc *ent.Incident) Incident {
 		attr.Situations = make([]IncidentSituation, len(sits))
 		for i, s := range sits {
 			attr.Situations[i] = IncidentSituation{
-				Id:       s.ID,
-				Title:    s.Title,
-				Summary:  s.Summary,
-				Stage:    situationStage(s),
-				ClosedAt: s.ClosedAt,
+				Id:        s.ID,
+				Reference: s.Reference(),
+				Title:     s.Title,
+				Summary:   s.Summary,
+				Stage:     situationStage(s),
+				ClosedAt:  s.ClosedAt,
 
 				CreatedForIncident: s.DeclaredIncidentID != nil && *s.DeclaredIncidentID == inc.ID,
+				InvestigationId:    s.InvestigationID,
 			}
 		}
 	}
@@ -603,22 +607,6 @@ type CreateIncidentUpdateRequest struct {
 type CreateIncidentUpdateResponse ItemResponse[IncidentUpdate]
 
 type (
-	// IncidentBrief is the incident's live resolution brief, composed from stored state.
-	IncidentBrief struct {
-		Situations   []IncidentBriefSituation `json:"situations" doc:"Summaries of its linked situations, newest first"`
-		Actions      []SituationAction        `json:"actions" doc:"Its actions and its linked situations', each once, oldest first"`
-		Changes      []IncidentChange         `json:"changes"`
-		Learnings    []LearningRef            `json:"learnings" doc:"Learnings its situations are evidence for, then precedents recalled for their services, each once"`
-		LearningsCut bool                     `json:"learningsCut" doc:"Set when more learnings apply than are listed"`
-		NextChecks   []string                 `json:"nextChecks" doc:"What to check next, most useful first"`
-	}
-
-	IncidentBriefSituation struct {
-		Summary  SituationDigest    `json:"summary"`
-		Outcomes []SituationOutcome `json:"outcomes"`
-		Watches  []WatchOutcome     `json:"watches" doc:"The watches whose findings the situation observes, newest first, with their verified outcomes"`
-	}
-
 	IncidentChange struct {
 		Id         uuid.UUID                `json:"id"`
 		Attributes IncidentChangeAttributes `json:"attributes"`
@@ -657,45 +645,7 @@ func IncidentChangeFromEnt(change *ent.IncidentChange) IncidentChange {
 	return IncidentChange{Id: change.ID, Attributes: attrs}
 }
 
-func IncidentBriefFromRez(brief *rez.IncidentBrief) IncidentBrief {
-	converted := IncidentBrief{
-		Situations:   make([]IncidentBriefSituation, len(brief.Situations)),
-		Actions:      ConvertSlice(brief.Actions, SituationActionFromEnt),
-		Changes:      ConvertSlice(brief.Changes, IncidentChangeFromEnt),
-		Learnings:    make([]LearningRef, len(brief.Learnings)),
-		LearningsCut: brief.LearningsCut,
-		NextChecks:   brief.NextChecks,
-	}
-	for index, learning := range brief.Learnings {
-		converted.Learnings[index] = LearningRef{Id: learning.ID, Kind: learning.Kind.String(), Body: learning.Body}
-	}
-	if converted.NextChecks == nil {
-		converted.NextChecks = []string{}
-	}
-	for index, situation := range brief.Situations {
-		converted.Situations[index] = IncidentBriefSituation{
-			Summary:  SituationDigestFromRez(situation.Summary),
-			Outcomes: ConvertSlice(situation.Outcomes.Verifications, SituationOutcomeFromEnt),
-			Watches:  ConvertSlice(situation.Watches, watchOutcome),
-		}
-	}
-	return converted
-}
-
 var incidentResolutionTags = []string{"Incidents"}
-
-var GetIncidentBrief = openapi.Operation{
-	OperationID: "get-incident-brief",
-	Method:      http.MethodGet,
-	Path:        "/incidents/{id}/brief",
-	Summary:     "Get Incident Brief",
-	Description: "Composes the incident's live resolution brief from stored state: its linked situations' summaries and outcomes, its actions, its change links and the checks to make next. It reads no provider and calls no model.",
-	Tags:        incidentResolutionTags,
-	Errors:      ErrorCodes(),
-}
-
-type GetIncidentBriefRequest IdRequest
-type GetIncidentBriefResponse ItemResponse[IncidentBrief]
 
 var ListIncidentActions = openapi.Operation{
 	OperationID: "list-incident-actions",
@@ -722,6 +672,19 @@ var RecordIncidentAction = openapi.Operation{
 
 type RecordIncidentActionRequest IdRequestWithBody[RecordSituationActionAttributes]
 type RecordIncidentActionResponse ItemResponse[SituationAction]
+
+var ListIncidentChanges = openapi.Operation{
+	OperationID: "list-incident-changes",
+	Method:      http.MethodGet,
+	Path:        "/incidents/{id}/changes",
+	Summary:     "List Incident Changes",
+	Description: "Lists the runtime changes and proposed changes linked to the incident, oldest first, with their roles.",
+	Tags:        incidentResolutionTags,
+	Errors:      ErrorCodes(),
+}
+
+type ListIncidentChangesRequest IdRequest
+type ListIncidentChangesResponse CollectionResponse[IncidentChange]
 
 var SetIncidentChange = openapi.Operation{
 	OperationID: "set-incident-change",

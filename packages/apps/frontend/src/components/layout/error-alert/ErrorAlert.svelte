@@ -8,20 +8,12 @@
 
 	type Props = {
 		error: ApiError | undefined;
-		onDismiss?: () => void;
 		onRetry?: () => void;
 		retryLabel?: string;
 		actions?: Snippet;
 		dismissable?: boolean;
 	};
-	let {
-		error = $bindable(),
-		onDismiss,
-		onRetry,
-		retryLabel = "Retry",
-		actions,
-		dismissable = true,
-	}: Props = $props();
+	let { error = $bindable(), onRetry, retryLabel = "Retry", actions, dismissable = true }: Props = $props();
 
 	const display = $derived(error ? errorDisplay(error) : undefined);
 </script>
@@ -43,14 +35,6 @@
 				{/if}
 				{@render actions?.()}
 			</div>
-		{/if}
-
-		{#if onDismiss}
-			<Alert.Action>
-				<Button size="icon-sm" variant="ghost" aria-label="Dismiss error" onclick={onDismiss}>
-					<RiCloseLine />
-				</Button>
-			</Alert.Action>
 		{/if}
 
 		{#if dismissable}

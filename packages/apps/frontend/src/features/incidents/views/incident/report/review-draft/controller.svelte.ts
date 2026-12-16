@@ -7,10 +7,12 @@ import {
 	getRetrospectiveDraftQueryKey,
 	type ApiError,
 } from "$lib/api";
-import { SITUATION_POLL_INTERVAL_MS } from "$features/situations/lib/model";
 import { draftBlockHtml, draftRows, type DraftBlockRow } from "$features/incidents/lib/draft";
 
 import { useIncidentView } from "../../controller.svelte";
+
+// How often an open review rereads its draft, so evidence that lands while it is written appears.
+const DRAFT_REFRESH_INTERVAL_MS = 30_000;
 import { useIncidentReportController } from "../controller.svelte";
 
 /** The review draft Rezible assembled from the incident's evidence, beside the report. */
@@ -25,7 +27,7 @@ export class ReviewDraftController {
 		...getRetrospectiveDraftOptions({ path: { id: this.retrospectiveId } }),
 		enabled: !!this.retrospectiveId,
 		// The draft is composed from the evidence on each read; polling shows evidence that lands until the review closes.
-		refetchInterval: this.view.reviewClosed ? false : SITUATION_POLL_INTERVAL_MS,
+		refetchInterval: this.view.reviewClosed ? false : DRAFT_REFRESH_INTERVAL_MS,
 		refetchIntervalInBackground: false,
 	}));
 	private draft = $derived(this.draftQuery.data?.data.attributes);

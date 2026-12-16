@@ -2,7 +2,6 @@
 	import RiAddLine from "remixicon-svelte/icons/add-line";
 	import RiCloseLine from "remixicon-svelte/icons/close-line";
 	import RiPencilLine from "remixicon-svelte/icons/pencil-line";
-	import { watch } from "runed";
 
 	import InlineAlert from "$components/layout/error-alert/ErrorAlert.svelte";
 	import LoadingQueryWrapper from "$components/layout/loading-query-wrapper/LoadingQueryWrapper.svelte";
@@ -26,17 +25,6 @@
 	import PageCanvas from "$components/layout/page-canvas/PageCanvas.svelte";
 
 	const controller = initEnvironmentsSettingsController();
-
-	// Keep the name while the dialog animates closed.
-	let archivedName = $state("");
-	watch(
-		() => controller.archiveCandidate,
-		(candidate) => {
-			if (candidate) {
-				archivedName = candidate.attributes.displayName;
-			}
-		}
-	);
 
 	registerPageDescriptor(() => ({
 		title: "Environments",
@@ -269,17 +257,18 @@
 {#snippet archiveDialog()}
 	<AlertDialog.Root
 		bind:open={
-			() => !!controller.archiveCandidate,
+			() => controller.archiveOpen,
 			(open) => {
 				if (!open) {
 					controller.cancelArchive();
 				}
 			}
 		}
+		onOpenChangeComplete={controller.archiveDialogSettled}
 	>
 		<AlertDialog.Content>
 			<AlertDialog.Header>
-				<AlertDialog.Title>Archive {archivedName}?</AlertDialog.Title>
+				<AlertDialog.Title>Archive {controller.archiveCandidateName}?</AlertDialog.Title>
 				<AlertDialog.Description>
 					Events that report this environment will stop resolving to it and appear as unresolved
 					values. Its aliases are removed, so their values can name another environment. Archiving

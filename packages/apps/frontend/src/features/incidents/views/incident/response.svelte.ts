@@ -19,10 +19,10 @@ import {
 	deleteIncidentRoleAssignmentMutation,
 	errorDisplay,
 	getIncidentMetadataOptions,
-	getIncidentBriefQueryKey,
 	getIncidentQueryKey,
 	getSituationQueryKey,
 	linkIncidentSituationMutation,
+	listIncidentActionsQueryKey,
 	listIncidentsQueryKey,
 	unlinkIncidentSituationMutation,
 	updateIncidentMilestoneMutation,
@@ -409,26 +409,19 @@ export class IncidentResponseController {
 		await this.refreshIncident();
 	}
 
-	/** Refetches the incident and its brief, whose next checks follow its state, milestones and links. */
 	private async refreshIncident() {
-		const refetches = [
-			this.queryClient.invalidateQueries({
-				queryKey: getIncidentQueryKey({ path: { id: this.view.ref } }),
-			}),
-		];
-		if (this.view.incidentId) {
-			refetches.push(
-				this.queryClient.invalidateQueries({
-					queryKey: getIncidentBriefQueryKey({ path: { id: this.view.incidentId } }),
-				})
-			);
-		}
-		await Promise.all(refetches);
+		await this.queryClient.invalidateQueries({
+			queryKey: getIncidentQueryKey({ path: { id: this.view.ref } }),
+		});
 	}
 
+	/** Refetches the incident, its situations and its actions, which include its linked situations'. */
 	private async refreshSituation() {
 		await Promise.all([
 			this.refreshIncident(),
+			this.queryClient.invalidateQueries({
+				queryKey: listIncidentActionsQueryKey({ path: { id: this.view.incidentId } }),
+			}),
 			// The ID-less key matches every cached situation: a situation's own page caches it under its URL
 			// value, which this page does not know.
 			this.queryClient.invalidateQueries({

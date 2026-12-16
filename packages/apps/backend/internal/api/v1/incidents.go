@@ -17,11 +17,10 @@ type incidentsHandler struct {
 	*baseHandler
 	incidents  rez.IncidentDetailsService
 	management rez.IncidentManagementService
-	briefs     rez.IncidentBriefService
 }
 
-func newIncidentsHandler(base *baseHandler, incidents rez.IncidentDetailsService, management rez.IncidentManagementService, briefs rez.IncidentBriefService) *incidentsHandler {
-	return &incidentsHandler{baseHandler: base, incidents: incidents, management: management, briefs: briefs}
+func newIncidentsHandler(base *baseHandler, incidents rez.IncidentDetailsService, management rez.IncidentManagementService) *incidentsHandler {
+	return &incidentsHandler{baseHandler: base, incidents: incidents, management: management}
 }
 
 func incidentIdPredicate(id oapi.FlexibleId) (predicate.Incident, error) {
@@ -217,16 +216,6 @@ func (*incidentsHandler) CreateIncidentUpdate(ctx context.Context, _ *oapi.Creat
 	return nil, oapi.Error(ctx, "incident updates are not implemented", errs.ErrNotImplemented)
 }
 
-func (h *incidentsHandler) GetIncidentBrief(ctx context.Context, request *oapi.GetIncidentBriefRequest) (*oapi.GetIncidentBriefResponse, error) {
-	brief, briefErr := h.briefs.GetIncidentBrief(ctx, request.Id)
-	if briefErr != nil {
-		return nil, oapi.Error(ctx, "get incident brief", briefErr)
-	}
-	var response oapi.GetIncidentBriefResponse
-	response.Body.Data = oapi.IncidentBriefFromRez(brief)
-	return &response, nil
-}
-
 func (h *incidentsHandler) ListIncidentActions(ctx context.Context, request *oapi.ListIncidentActionsRequest) (*oapi.ListIncidentActionsResponse, error) {
 	actions, listErr := h.incidents.ListIncidentActions(ctx, request.Id)
 	if listErr != nil {
@@ -254,6 +243,16 @@ func (h *incidentsHandler) RecordIncidentAction(ctx context.Context, request *oa
 	}
 	var response oapi.RecordIncidentActionResponse
 	response.Body.Data = oapi.SituationActionFromEnt(recorded)
+	return &response, nil
+}
+
+func (h *incidentsHandler) ListIncidentChanges(ctx context.Context, request *oapi.ListIncidentChangesRequest) (*oapi.ListIncidentChangesResponse, error) {
+	changes, listErr := h.incidents.ListIncidentChanges(ctx, request.Id)
+	if listErr != nil {
+		return nil, oapi.Error(ctx, "list incident changes", listErr)
+	}
+	var response oapi.ListIncidentChangesResponse
+	response.Body.Data = oapi.ConvertSlice(changes, oapi.IncidentChangeFromEnt)
 	return &response, nil
 }
 

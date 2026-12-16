@@ -25,7 +25,7 @@
 			<Card.Title class="type-section">{view.titleText}</Card.Title>
 			<Card.Description>{view.descriptionText}</Card.Description>
 			<Card.Action>
-				<img src="/images/logo.svg" alt="logo" class="size-10 fill-neutral" />
+				<img src="/images/logo.svg" alt="logo" class="size-10" />
 			</Card.Action>
 		</Card.Header>
 
@@ -44,7 +44,6 @@
 				{/if}
 
 				<Button
-					color="primary"
 					onclick={() => {
 						view.doLogin();
 					}}

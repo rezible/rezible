@@ -8,6 +8,7 @@
 	import StatusBadge from "$components/common/status-badge/StatusBadge.svelte";
 	import Timeline from "$components/common/timeline/Timeline.svelte";
 	import { incidentResponseStatus, incidentSeverityStatus } from "$features/incidents/lib/status";
+	import { entityHref } from "$features/system/lib/routes";
 	import BriefServiceName from "./BriefServiceName.svelte";
 	import { useSituationOverviewController } from "./controller.svelte";
 	import WhyPanel from "./WhyPanel.svelte";
@@ -22,10 +23,7 @@
 			<Fact label="Services">
 				<div class="flex flex-col items-end gap-1">
 					{#each controller.services as service (service.id)}
-						<BriefServiceName
-							{service}
-							href={resolve("/system/services/[id]", { id: service.id })}
-						/>
+						<BriefServiceName {service} href={entityHref(service.id)} />
 					{/each}
 				</div>
 			</Fact>
@@ -38,9 +36,9 @@
 <WhyPanel />
 
 <ContextGroup id="linked-incidents-title" title="Linked incidents">
-	{#if controller.linkedIncidents.length}
+	{#if controller.situation.linkedIncidents.length}
 		<ul class="flex flex-col gap-1">
-			{#each controller.linkedIncidents as incident (incident.id)}
+			{#each controller.situation.linkedIncidents as incident (incident.id)}
 				{#snippet meta()}
 					<StatusBadge
 						status={incidentResponseStatus(incident.attributes.responseState)}
@@ -50,7 +48,7 @@
 						status={incidentSeverityStatus(incident.attributes.severity)}
 						variant="inline"
 					/>
-					{#if incident.id === controller.declaredIncidentId}
+					{#if incident.id === controller.situation.declaredIncidentId}
 						<span>Created for this incident</span>
 					{/if}
 				{/snippet}
@@ -66,7 +64,7 @@
 				</li>
 			{/each}
 		</ul>
-	{:else if controller.linkedIncidentsLoading}
+	{:else if controller.situation.linkedIncidentsLoading}
 		<Skeleton class="h-4 w-2/3" />
 	{:else}
 		<p class="text-sm text-muted-foreground">Not linked to an incident.</p>

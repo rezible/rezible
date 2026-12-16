@@ -40,7 +40,10 @@ export class EnvironmentSegmentsController {
 	aliasInput = $state("");
 	aliasInputValue = $derived(normalizeReportedValue(this.aliasInput));
 
+	archiveOpen = $state(false);
+	// The segment the archive dialog names, kept until the dialog has animated closed.
 	archiveCandidate = $state<EnvironmentSegment>();
+	archiveCandidateName = $derived(this.archiveCandidate?.attributes.displayName ?? "");
 	archiveError = $state<ApiError>();
 
 	constructor(environmentId: () => string, segments: () => EnvironmentSegment[]) {
@@ -84,7 +87,7 @@ export class EnvironmentSegmentsController {
 	private archiveMut = createMutation(() => ({
 		...archiveEnvironmentSegmentMutation(),
 		onSuccess: async () => {
-			this.archiveCandidate = undefined;
+			this.archiveOpen = false;
 			await this.onSaved();
 		},
 		onError: (err: ApiError) => {
@@ -219,17 +222,25 @@ export class EnvironmentSegmentsController {
 	requestArchive = (segment: EnvironmentSegment) => {
 		this.archiveError = undefined;
 		this.archiveCandidate = segment;
+		this.archiveOpen = true;
 	};
 
 	cancelArchive = () => {
 		if (this.archiving) {
 			return;
 		}
-		this.archiveCandidate = undefined;
+		this.archiveOpen = false;
+	};
+
+	// A dialog reopened for another segment before the close finished keeps its new segment.
+	archiveDialogSettled = (open: boolean) => {
+		if (!open && !this.archiveOpen) {
+			this.archiveCandidate = undefined;
+		}
 	};
 
 	confirmArchive = () => {
-		if (this.saving || !this.archiveCandidate) {
+		if (this.saving || !this.archiveOpen || !this.archiveCandidate) {
 			return;
 		}
 		this.archiveMut.mutate({ path: { id: this.archiveCandidate.id } });

@@ -30,7 +30,7 @@ const (
 
 // IncidentBriefService composes an incident's live resolution brief from what is stored: the summaries of its
 // linked situations, which their briefs already hold, their watches, precedents recalled for their
-// services, its actions and its change links. The incident page and its chat details message show it.
+// services, its actions and its change links. Its chat details message and its retrospective draft read it.
 type IncidentBriefService struct {
 	incidents rez.IncidentDetailsService
 	briefs    rez.SituationBriefService

@@ -39,17 +39,6 @@ export type PageBreadcrumb = {
 	path: ResolvedPathname;
 };
 
-export type PageRelatedLink = {
-	/** Stable key for keyed each blocks, e.g. the object ID. */
-	key: string;
-	/** Singular object kind, sentence case: "Incident", "Situation". */
-	kind: string;
-	icon: Component;
-	label: string;
-	path: ResolvedPathname;
-	status?: StatusPresentation;
-};
-
 export type PageDescriptor = {
 	title: string;
 	/** The page object's reference, such as INC-12. Shown before the title. */
@@ -57,8 +46,6 @@ export type PageDescriptor = {
 	/** The page object's primary status. Rendered once, in the header. */
 	status?: StatusPresentation;
 	parents?: readonly PageBreadcrumb[];
-	/** Objects this page's object is linked to (situation ↔ incident). */
-	related?: readonly PageRelatedLink[];
 	/**
 	 * When true, the view renders its own <h1> in content via `PageHeading`, and the header
 	 * ends at the reference or last parent unless `showBreadcrumbTitle` is set.

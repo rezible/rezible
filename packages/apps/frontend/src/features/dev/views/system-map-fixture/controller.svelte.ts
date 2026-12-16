@@ -1,7 +1,7 @@
 import { createQuery } from "@tanstack/svelte-query";
-import { Context } from "runed";
-import { tick } from "svelte";
+import { Context, watch } from "runed";
 
+import type { DeploymentViewHandle } from "$features/system/components/deployment-view";
 import type { SystemMapHandle } from "$features/system/components/system-map";
 import { knowledgeModelOptions } from "$features/system/lib/knowledge-model";
 import type { GraphSubset } from "$features/system/lib/system-map/graph";
@@ -14,8 +14,9 @@ export class SystemMapFixtureController {
 	scenario = $state<FixtureScenarioId>("terrain");
 	selection = $state.raw<MapSelection>();
 	mapView = $state<"structure" | "deployment">("structure");
-	deploymentFocusTargetId = $state<string>();
 	mapHandle = $state<SystemMapHandle>();
+	deploymentHandle = $state<DeploymentViewHandle>();
+	private pendingDeploymentFocus = $state<string>();
 
 	private modelQuery = createQuery(() => knowledgeModelOptions());
 	/** The fixtures use the model the backend serves, so they follow the same rules as the real map. */
@@ -40,6 +41,18 @@ export class SystemMapFixtureController {
 		this.graph.enumeration.stopReason !== "exhausted" || this.unresolvedRelationshipCount > 0
 	);
 
+	constructor() {
+		watch(
+			() => [this.deploymentHandle, this.pendingDeploymentFocus] as const,
+			([handle, targetId]) => {
+				if (handle && targetId && this.mapView === "deployment") {
+					this.pendingDeploymentFocus = undefined;
+					handle.focus(targetId);
+				}
+			}
+		);
+	}
+
 	setScenario = (value?: string) => {
 		if (!value || !(value in systemMapFixtureScenarios) || value === this.scenario) return;
 		this.scenario = value as FixtureScenarioId;
@@ -52,21 +65,21 @@ export class SystemMapFixtureController {
 
 	setMapView = (value?: string) => {
 		if (value !== "structure" && value !== "deployment") return;
-		this.deploymentFocusTargetId = undefined;
+		this.pendingDeploymentFocus = undefined;
+		if (value === "deployment") {
+			this.mapHandle?.cancelReveal();
+		}
 		this.mapView = value;
 	};
 
 	exploreDeployment = (targetId: string) => {
-		this.deploymentFocusTargetId = targetId;
+		this.mapHandle?.cancelReveal();
+		this.pendingDeploymentFocus = targetId;
 		this.mapView = "deployment";
 	};
 
-	showInStructure = async (entityId: string) => {
+	showInStructure = (entityId: string) => {
 		this.setMapView("structure");
-		// The hidden map has no size until the frame after it is shown measures it.
-		await tick();
-		await new Promise((resolve) => requestAnimationFrame(resolve));
-		await new Promise((resolve) => requestAnimationFrame(resolve));
 		this.mapHandle?.reveal({ kind: "entity", entityId });
 	};
 }

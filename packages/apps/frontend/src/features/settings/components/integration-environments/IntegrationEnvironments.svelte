@@ -2,6 +2,7 @@
 	import type { IntegrationInstallation, UnresolvedEnvironmentAlias } from "$lib/api";
 	import { resolve } from "$app/paths";
 	import InlineAlert from "$components/layout/error-alert/ErrorAlert.svelte";
+	import LoadingQueryWrapper from "$components/layout/loading-query-wrapper/LoadingQueryWrapper.svelte";
 	import { Button } from "$components/ui/button";
 	import * as Field from "$components/ui/field";
 	import { Input } from "$components/ui/input";
@@ -39,18 +40,30 @@
 		<InlineAlert bind:error={ctrl.error} />
 	{/if}
 
-	{#if ctrl.settingsQuery.isPending || ctrl.environmentsQuery.isPending}
-		<Skeleton class="h-32 w-full" />
-	{:else if ctrl.settingsQuery.error}
-		<InlineAlert error={ctrl.settingsQuery.error} dismissable={false} />
-	{:else if ctrl.environmentsQuery.error}
-		<InlineAlert error={ctrl.environmentsQuery.error} dismissable={false} />
-	{:else}
-		<fieldset disabled={ctrl.saving} class="flex min-w-0 flex-col gap-4">
-			{@render defaultForm()}
-			{@render unresolvedList()}
-		</fieldset>
-	{/if}
+	<LoadingQueryWrapper query={ctrl.environmentsQuery} feedback="quiet">
+		{#snippet loading()}
+			<Skeleton class="h-32 w-full" />
+		{/snippet}
+		{#snippet error()}
+			<span>Environments could not be loaded.</span>
+		{/snippet}
+		{#snippet view()}
+			<LoadingQueryWrapper query={ctrl.settingsQuery} feedback="quiet">
+				{#snippet loading()}
+					<Skeleton class="h-32 w-full" />
+				{/snippet}
+				{#snippet error()}
+					<span>Environment settings could not be loaded.</span>
+				{/snippet}
+				{#snippet view()}
+					<fieldset disabled={ctrl.saving} class="flex min-w-0 flex-col gap-4">
+						{@render defaultForm()}
+						{@render unresolvedList()}
+					</fieldset>
+				{/snippet}
+			</LoadingQueryWrapper>
+		{/snippet}
+	</LoadingQueryWrapper>
 </section>
 
 {#snippet environmentOptions()}

@@ -18,7 +18,7 @@ import {
 	outcomePanel,
 	type RecoveryVerdict,
 } from "$features/situations/lib/outcomes";
-import { SITUATION_POLL_INTERVAL_MS } from "$features/situations/lib/model";
+import { situationPolling } from "$features/situations/lib/queries";
 import { useSituationController } from "../controller.svelte";
 
 const localNow = () => toCalendarDateTime(now(getLocalTimeZone())).toString().slice(0, 16);
@@ -52,16 +52,14 @@ export class SituationOutcomesController {
 		...listSituationActionsOptions({ path: { id: this.situationId } }),
 		enabled: !!this.situationId,
 		// Captures and verifications land asynchronously, on the page's cadence.
-		refetchInterval: SITUATION_POLL_INTERVAL_MS,
-		refetchIntervalInBackground: false,
+		...situationPolling,
 	}));
 
 	outcomesQuery = createQuery(() => ({
 		...listSituationOutcomesOptions({ path: { id: this.situationId } }),
 		enabled: !!this.situationId,
 		// Captures and verifications land asynchronously, on the page's cadence.
-		refetchInterval: SITUATION_POLL_INTERVAL_MS,
-		refetchIntervalInBackground: false,
+		...situationPolling,
 	}));
 
 	private actions = $derived(this.actionsQuery.data?.data ?? []);
@@ -70,8 +68,16 @@ export class SituationOutcomesController {
 	canRecord = $derived(this.getCanRecord());
 	actionRows = $derived(actionRows(this.actions, this.canRecord));
 	panel = $derived(this.getPanel());
-	loading = $derived(this.actionsQuery.isPending || this.outcomesQuery.isPending);
-	loadFailed = $derived(this.actionsQuery.isError || this.outcomesQuery.isError);
+	// Each list needs both queries, so a missing one blocks the section; a failed refresh keeps both shown.
+	loading = $derived(
+		(this.actionsQuery.isPending && !this.actionsQuery.data) ||
+			(this.outcomesQuery.isPending && !this.outcomesQuery.data)
+	);
+	loadFailed = $derived(
+		(this.actionsQuery.isError && !this.actionsQuery.data) ||
+			(this.outcomesQuery.isError && !this.outcomesQuery.data)
+	);
+	refreshFailed = $derived(!this.loadFailed && (this.actionsQuery.isError || this.outcomesQuery.isError));
 
 	actionDraft = $state<ActionDraft | undefined>();
 	actionError = $state<ApiError | undefined>();

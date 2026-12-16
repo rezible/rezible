@@ -18,10 +18,8 @@ export class UserSettingsController {
 	private session = useUserSessionState();
 	private queryClient = useQueryClient();
 
-	private preferencesQuery = createQuery(() => getUserSessionPreferencesOptions());
+	preferencesQuery = createQuery(() => getUserSessionPreferencesOptions());
 	preferences = $derived(this.preferencesQuery.data?.data);
-	loading = $derived(this.preferencesQuery.isPending);
-	error = $derived(this.preferencesQuery.error as ApiError | null);
 	saveError = $state<ApiError>();
 
 	name = $state("");

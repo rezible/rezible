@@ -69,11 +69,24 @@
 		controller.setFitZoom(landscape.zoom);
 	}
 
+	function measured() {
+		return store.width > 0 && store.height > 0 && store.viewportInitialized;
+	}
+
+	/** Fits, then reports the viewport ready unless it was hidden while fitting. */
+	async function settle(bounds: Box | undefined) {
+		await syncFloor(bounds);
+		controller.setViewportReady(measured());
+	}
+
+	// A hidden map measures zero, and is not ready until it is shown, measured and fitted again.
 	watch(
 		() => [controller.bounds, store.width, store.height, store.viewportInitialized] as const,
-		([bounds, width, height, initialized]) => {
-			if (width > 0 && height > 0 && initialized) {
-				void syncFloor(bounds);
+		([bounds]) => {
+			if (measured()) {
+				void settle(bounds);
+			} else {
+				controller.setViewportReady(false);
 			}
 		}
 	);

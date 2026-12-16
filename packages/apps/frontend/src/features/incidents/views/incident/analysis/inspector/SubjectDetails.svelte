@@ -16,7 +16,7 @@
 
 <p class="text-xs text-muted-foreground">{details.context}</p>
 
-{#if details.description}systemAnalysis
+{#if details.description}
 	<p class="whitespace-pre-wrap">{details.description}</p>
 {/if}
 
@@ -47,12 +47,21 @@
 	<h4 class="font-medium">Analysis entries</h4>
 	{#if entriesQuery.isPending}
 		<p role="status">Loading entries…</p>
-	{:else}
-		{#if entriesQuery.error}
-			<p role="alert">Entries could not be refreshed.</p>
+	{:else if entriesQuery.isError && !entriesQuery.data}
+		<div role="alert" class="flex flex-wrap items-center gap-3">
+			<span>Entries could not be loaded.</span>
 			<Button variant="outline" size="sm" onclick={controller.systemAnalysis.refreshEntries}>
-				Retry entries
+				Retry
 			</Button>
+		</div>
+	{:else}
+		{#if entriesQuery.isError}
+			<div role="status" class="flex items-center gap-3 text-xs text-muted-foreground">
+				<span>Refresh failed. Showing previously loaded entries.</span>
+				<Button variant="ghost" size="sm" onclick={controller.systemAnalysis.refreshEntries}>
+					Retry
+				</Button>
+			</div>
 		{/if}
 		{#each controller.attachedEntries as entry (entry.id)}
 			<a
@@ -63,9 +72,7 @@
 				{entry.attributes.title}
 			</a>
 		{:else}
-			{#if !entriesQuery.error}
-				<p class="text-muted-foreground">No entries attached.</p>
-			{/if}
+			<p class="text-muted-foreground">No entries attached.</p>
 		{/each}
 	{/if}
 </section>

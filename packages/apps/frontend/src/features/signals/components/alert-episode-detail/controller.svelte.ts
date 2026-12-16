@@ -1,5 +1,5 @@
 import { createQuery } from "@tanstack/svelte-query";
-import { watch, type Getter } from "runed";
+import type { Getter } from "runed";
 import { getAlertEpisodeOptions } from "$lib/api";
 import { windowDescription } from "$features/signals/lib/windows";
 
@@ -7,7 +7,9 @@ import { windowDescription } from "$features/signals/lib/windows";
 const EPISODE_POLL_INTERVAL_MS = 30_000;
 
 export class AlertEpisodeDetailController {
-	episodeId = $state<string>(null!);
+	// Queries read their options while the class initialises, before the constructor assigns the getter.
+	private episodeIdFn = $state.raw<Getter<string>>(() => "");
+	episodeId = $derived.by(() => this.episodeIdFn());
 
 	episodeQuery = createQuery(() => ({
 		...getAlertEpisodeOptions({ path: { id: this.episodeId } }),
@@ -26,10 +28,7 @@ export class AlertEpisodeDetailController {
 	);
 
 	constructor(episodeIdFn: Getter<string>) {
-		this.episodeId = episodeIdFn();
-		watch(episodeIdFn, (id) => {
-			this.episodeId = id;
-		});
+		this.episodeIdFn = episodeIdFn;
 	}
 
 	retry = () => {

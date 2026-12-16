@@ -1,6 +1,4 @@
 <script lang="ts">
-	import { watch } from "runed";
-
 	import InlineAlert from "$components/layout/error-alert/ErrorAlert.svelte";
 	import * as AlertDialog from "$components/ui/alert-dialog";
 	import { Button } from "$components/ui/button";
@@ -9,32 +7,22 @@
 	import { useIntegrationProviderController } from "../integration-provider/controller.svelte";
 
 	const ctrl = useIntegrationProviderController();
-
-	// Keep the last name while the dialog animates closed.
-	let connectionName = $state("");
-	watch(
-		() => ctrl.removalCandidate,
-		(candidate) => {
-			if (candidate) {
-				connectionName = candidate.attributes.displayName;
-			}
-		}
-	);
 </script>
 
 <AlertDialog.Root
 	bind:open={
-		() => !!ctrl.removalCandidate,
+		() => ctrl.removalOpen,
 		(open) => {
 			if (!open) {
 				ctrl.cancelRemoval();
 			}
 		}
 	}
+	onOpenChangeComplete={ctrl.removalDialogSettled}
 >
 	<AlertDialog.Content>
 		<AlertDialog.Header>
-			<AlertDialog.Title>Disconnect {connectionName}?</AlertDialog.Title>
+			<AlertDialog.Title>Disconnect {ctrl.removalCandidateName}?</AlertDialog.Title>
 			<AlertDialog.Description>
 				Rezible will stop using this connection and delete its saved settings. Apps installed on the
 				provider's side, such as in Slack or GitHub, stay installed until you uninstall them there.

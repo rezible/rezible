@@ -29,9 +29,8 @@
 
 	type Props = {
 		section: RetrospectiveReportSection;
-		focusEditor: () => void;
 	};
-	let { section, focusEditor = $bindable() }: Props = $props();
+	let { section }: Props = $props();
 
 	const session = useUserSessionState();
 	const collab = useIncidentCollaboration();
@@ -108,7 +107,6 @@
 		if (!editor || editor.isFocused) return;
 		editor.chain().focus("end").run();
 	};
-	focusEditor = onEditorContainerFocused;
 </script>
 
 <SectionHeading id="{section.field}-title" title={section.title}>

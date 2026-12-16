@@ -44,7 +44,12 @@
 			</div>
 			<Skeleton class="h-48 w-full" />
 		{:else if ctrl.error}
-			<InlineAlert error={ctrl.error} dismissable={false} />
+			<div role="alert" class="space-y-2">
+				<InlineAlert error={ctrl.error} dismissable={false} />
+				<Button variant="outline" size="sm" onclick={() => ctrl.integrations.refresh()}>
+					Try again
+				</Button>
+			</div>
 		{:else if !ctrl.provider || !ctrl.ProviderComponent}
 			<InlineAlert
 				error={{

@@ -30,17 +30,11 @@ export class LoginViewController {
 
 	loginError = $state<ErrorDisplay>();
 	constructor() {
-		const params = page.url.searchParams;
+		this.loginError = transformLoginErrorCode(page.url.searchParams.get("error"));
 
-		this.loginError = transformLoginErrorCode(params.get("error"));
-
-		if (!this.loginError && params.has("flow", "true")) {
-			this.doLogin();
-		} else {
-			goto(window.location.pathname, { replaceState: true, noScroll: true }).then(() => {
-				this.loaded = true;
-			});
-		}
+		goto(window.location.pathname, { replaceState: true, noScroll: true }).then(() => {
+			this.loaded = true;
+		});
 	}
 
 	async doLogin() {

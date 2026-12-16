@@ -50,8 +50,6 @@ export class SettingsViewController {
 
 	integrations = initIntegrationsController();
 
-	showInitialSetup = $derived(!this.session.isSetup);
-	provider = $derived(page.params.provider);
 	isOrganizationRoute = $derived(isOrgPath(page.url.pathname));
 	showAccessDenied = $derived(this.session.ready && this.isOrganizationRoute && !this.session.isAdmin);
 
@@ -72,4 +70,3 @@ export class SettingsViewController {
 
 const ctx = new Context<SettingsViewController>("SettingsViewController");
 export const initSettingsViewController = () => ctx.set(new SettingsViewController());
-export const useSettingsViewController = () => ctx.get();

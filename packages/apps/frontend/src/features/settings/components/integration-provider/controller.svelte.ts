@@ -1,6 +1,6 @@
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
-import { Context, watch, type Getter } from "runed";
+import { Context, type Getter } from "runed";
 import type { Component } from "svelte";
 import { toast } from "svelte-sonner";
 
@@ -31,7 +31,8 @@ export class IntegrationProviderController {
 		this.onOAuthComplete(name, result);
 	});
 
-	private providerName = $state("");
+	private providerNameFn: Getter<string>;
+	private providerName = $derived.by(() => this.providerNameFn());
 
 	provider = $derived(this.integrations.getProvider(this.providerName));
 	ProviderComponent = $derived(providerComponents[this.providerName]);
@@ -44,9 +45,7 @@ export class IntegrationProviderController {
 	);
 
 	constructor(providerNameFn: Getter<string>) {
-		watch(providerNameFn, (name) => {
-			this.providerName = name;
-		});
+		this.providerNameFn = providerNameFn;
 	}
 
 	// The connection whose settings are open when a page lists several connections, kept in the URL.
@@ -148,30 +147,45 @@ export class IntegrationProviderController {
 	}
 
 	// Disconnecting deletes the Rezible connection only; the provider's app stays installed.
+	removalOpen = $state(false);
+	// The connection the removal dialog names, kept until the dialog has animated closed.
 	removalCandidate = $state.raw<IntegrationInstallation>();
+	removalCandidateName = $derived(this.removalCandidate?.attributes.displayName ?? "");
 	removing = $state(false);
 	removeError = $state.raw<ApiError>();
 
 	requestRemoval = (installation: IntegrationInstallation) => {
 		this.removalCandidate = installation;
 		this.removeError = undefined;
+		this.removalOpen = true;
 	};
 
 	cancelRemoval = () => {
-		if (this.removing) return;
-		this.removalCandidate = undefined;
-		this.removeError = undefined;
+		if (this.removing) {
+			return;
+		}
+		this.removalOpen = false;
+	};
+
+	// A dialog reopened for another connection before the close finished keeps its new connection.
+	removalDialogSettled = (open: boolean) => {
+		if (!open && !this.removalOpen) {
+			this.removalCandidate = undefined;
+			this.removeError = undefined;
+		}
 	};
 
 	confirmRemoval = async () => {
 		const installation = this.removalCandidate;
-		if (!installation || this.removing) return;
+		if (!installation || !this.removalOpen || this.removing) {
+			return;
+		}
 
 		this.removing = true;
 		this.removeError = undefined;
 		try {
 			await this.integrations.remove(installation.id);
-			this.removalCandidate = undefined;
+			this.removalOpen = false;
 			toast.success(`Disconnected ${installation.attributes.displayName}.`);
 		} catch (e) {
 			this.removeError = e as ApiError;

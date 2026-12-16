@@ -5,7 +5,6 @@
 	import * as Breadcrumb from "$components/ui/breadcrumb";
 	import { Separator } from "$components/ui/separator";
 	import StatusBadge from "$components/common/status-badge/StatusBadge.svelte";
-	import RelatedObjectLinks from "./RelatedObjectLinks.svelte";
 
 	type Props = {
 		descriptor: PageDescriptor;
@@ -15,8 +14,6 @@
 	const shell = useAppShell();
 
 	const parents = $derived(descriptor.parents ?? []);
-	const related = $derived(descriptor.related ?? []);
-	const showActionSeparator = $derived(related.length > 0 && !!descriptor.pageActions);
 	const showCurrentTitle = $derived(!descriptor.contentHeading || !!descriptor.showBreadcrumbTitle);
 	const showCurrentItem = $derived(showCurrentTitle || !!descriptor.reference);
 	const currentCrumbClass =
@@ -105,12 +102,6 @@
 		{/if}
 	</div>
 	<div class="flex shrink-0 items-center gap-2">
-		{#if related.length}
-			<RelatedObjectLinks links={related} />
-		{/if}
-		{#if showActionSeparator}
-			<Separator orientation="vertical" class="mx-1 h-5! max-sm:hidden" />
-		{/if}
 		{@render descriptor.pageActions?.()}
 	</div>
 </header>

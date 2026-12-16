@@ -14,7 +14,7 @@ import {
 	parseAbsoluteToLocal,
 	type ZonedDateTime,
 } from "@internationalized/date";
-import { useSystemAnalysisController } from "$components/system-analysis";
+import { useSystemAnalysisController } from "$features/system";
 import { useIncidentView } from "$features/incidents/views/incident";
 
 export class IncidentEventDialogController {

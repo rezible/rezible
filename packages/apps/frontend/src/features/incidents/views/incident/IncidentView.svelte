@@ -36,8 +36,7 @@
 		reference: view.reference,
 		status: view.incident ? incidentResponseStatus(view.incident.attributes.responseState) : undefined,
 		parents: [{ label: "Incidents", path: resolve("/incidents") }],
-		related: view.relatedLinks,
-		contentHeading: Boolean(view.incident) && view.activeView === undefined,
+		contentHeading: Boolean(view.incident) && view.shownView === undefined,
 		pageActions: actions,
 	}));
 </script>
@@ -50,28 +49,33 @@
 
 {#if view.incident}
 	<IncidentResponseDialogs />
-	<FeatureNavigationRail
-		route="/incidents/[ref]/[[view=incidentView]]"
-		label="Incident"
-		entries={[
-			{
-				label: "Overview",
-				icon: RiDashboardLine,
-				component: IncidentOverview,
-				params: { ref },
-			},
-			{
-				label: "Analysis",
-				icon: RiBarChartLine,
-				component: IncidentAnalysis,
-				params: { ref, view: "analysis" },
-			},
-			{
-				label: "Report",
-				icon: RiArticleLine,
-				component: IncidentReport,
-				params: { ref, view: "report" },
-			},
-		]}
-	/>
+	<!-- Without a retrospective there is no analysis or report, so the overview stands alone. -->
+	{#if view.hasRetrospective}
+		<FeatureNavigationRail
+			route="/incidents/[ref]/[[view=incidentView]]"
+			label="Incident"
+			entries={[
+				{
+					label: "Overview",
+					icon: RiDashboardLine,
+					component: IncidentOverview,
+					params: { ref },
+				},
+				{
+					label: "Analysis",
+					icon: RiBarChartLine,
+					component: IncidentAnalysis,
+					params: { ref, view: "analysis" },
+				},
+				{
+					label: "Report",
+					icon: RiArticleLine,
+					component: IncidentReport,
+					params: { ref, view: "report" },
+				},
+			]}
+		/>
+	{:else}
+		<IncidentOverview />
+	{/if}
 {/if}

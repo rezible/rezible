@@ -11,7 +11,7 @@
 	import { useSituationInvestigationController } from "./controller.svelte";
 
 	const controller = useSituationInvestigationController();
-	const report = $derived(controller.reportState);
+	const report = $derived(controller.run.reportState);
 </script>
 
 {#snippet headingActions()}
@@ -33,7 +33,7 @@
 		{#if report.refreshFailed}
 			<div role="status" class="flex items-center gap-3 text-xs text-muted-foreground">
 				<span>Refresh failed. Showing the previously loaded report.</span>
-				<Button variant="ghost" size="sm" onclick={controller.retryReport}>Retry</Button>
+				<Button variant="ghost" size="sm" onclick={controller.run.retryReport}>Retry</Button>
 			</div>
 		{/if}
 		{#if report.attributes.text.trim()}
@@ -56,7 +56,7 @@
 	{:else if report.kind === "error"}
 		<div role="alert" class="flex flex-wrap items-center gap-3 text-sm">
 			<span>The latest report could not be loaded.</span>
-			<Button variant="outline" size="sm" onclick={controller.retryReport}>Retry</Button>
+			<Button variant="outline" size="sm" onclick={controller.run.retryReport}>Retry</Button>
 		</div>
 	{:else}
 		<p class="text-sm text-muted-foreground">No report has been published yet.</p>

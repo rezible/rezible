@@ -2,37 +2,35 @@
 	import * as Alert from "$components/ui/alert";
 	import { Button } from "$components/ui/button";
 	import { Spinner } from "$components/ui/spinner";
-	import { useSituationController } from "./controller.svelte";
+	import { useInvestigationRunController } from "./investigation-run.svelte";
 
-	const controller = useSituationController();
-	const retrying = $derived(controller.retryMutation.isPending || controller.retryReconciling);
-	const visible = $derived(
-		controller.retryAvailable || !!controller.retryMessage || !!controller.retryError
-	);
+	const run = useInvestigationRunController();
+	const retrying = $derived(run.retryMutation.isPending || run.retryReconciling);
+	const visible = $derived(run.retryAvailable || !!run.retryMessage || !!run.retryError);
 </script>
 
 {#if visible}
 	<div class="flex flex-col items-start gap-2">
-		{#if controller.retryAvailable && controller.retryNeedsRefresh}
+		{#if run.retryAvailable && run.retryNeedsRefresh}
 			<Button
 				variant="outline"
 				size="sm"
-				disabled={controller.retryReconciling}
-				onclick={controller.refreshRetryStatus}
+				disabled={run.retryReconciling}
+				onclick={run.refreshRetryStatus}
 			>
-				{#if controller.retryReconciling}
+				{#if run.retryReconciling}
 					<Spinner data-icon="inline-start" />
 					Refreshing status
 				{:else}
 					Refresh status
 				{/if}
 			</Button>
-		{:else if controller.retryAvailable}
+		{:else if run.retryAvailable}
 			<Button
 				variant="outline"
 				size="sm"
-				disabled={controller.retryDisabled}
-				onclick={controller.retryLatestFailedTurn}
+				disabled={run.retryDisabled}
+				onclick={run.retryLatestFailedTurn}
 			>
 				{#if retrying}
 					<Spinner data-icon="inline-start" />
@@ -42,13 +40,13 @@
 				{/if}
 			</Button>
 		{/if}
-		{#if controller.retryMessage}
-			<p class="text-sm text-muted-foreground">{controller.retryMessage}</p>
+		{#if run.retryMessage}
+			<p class="text-sm text-muted-foreground">{run.retryMessage}</p>
 		{/if}
-		{#if controller.retryError}
+		{#if run.retryError}
 			<Alert.Root variant="destructive">
 				<Alert.Title>Retry status needs attention</Alert.Title>
-				<Alert.Description>{controller.retryError}</Alert.Description>
+				<Alert.Description>{run.retryError}</Alert.Description>
 			</Alert.Root>
 		{/if}
 	</div>

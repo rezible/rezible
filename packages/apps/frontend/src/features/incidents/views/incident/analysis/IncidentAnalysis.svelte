@@ -1,12 +1,11 @@
 <script lang="ts">
 	import ClosedReviewBanner from "../review/ClosedReviewBanner.svelte";
-	import RetrospectiveEmptyState from "../retrospective-empty-state/RetrospectiveEmptyState.svelte";
 	import { Button } from "$components/ui/button";
 	import * as Tooltip from "$components/ui/tooltip";
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
-	import ErrorAlert from "$components/layout/error-alert/ErrorAlert.svelte";
+	import LoadingQueryWrapper from "$components/layout/loading-query-wrapper/LoadingQueryWrapper.svelte";
 	import { initIncidentAnalysisController } from "./controller.svelte";
-	import { SystemAnalysis } from "$components/system-analysis";
+	import { SystemAnalysis } from "$features/system";
 	import { MapModeSelects } from "$features/system/components/system-map";
 	import { useIncidentView } from "$features/incidents/views/incident/controller.svelte";
 	import IncidentTimeline from "./incident-timeline/IncidentTimeline.svelte";
@@ -14,29 +13,31 @@
 	import AnalysisInspector from "./inspector/AnalysisInspector.svelte";
 
 	const viewController = useIncidentView();
-	const incAttrs = $derived(viewController.incident?.attributes);
 	const controller = initIncidentAnalysisController();
 	const retroQuery = $derived(viewController.retrospectiveQuery);
 </script>
 
 <div class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
 	<ClosedReviewBanner content="analysis" />
-	{#if incAttrs?.retrospective?.id && viewController.retrospectiveQuery.isPending}
-		<p role="status" class="p-6 text-sm text-muted-foreground">Loading analysis...</p>
-	{:else if retroQuery.error && !viewController.retrospective}
-		<div role="alert" class="p-4">
-			<ErrorAlert error={retroQuery.error} />
-			<Button variant="outline" onclick={() => retroQuery.refetch()}>Retry analysis</Button>
-		</div>
-	{:else if !viewController.incidentRetrospectiveId}
-		<RetrospectiveEmptyState />
-	{:else if !controller.systemAnalysis.analysisId}
+	<div class="shrink-0 px-(--page-inset) text-sm has-[*]:py-3">
+		<LoadingQueryWrapper query={retroQuery} feedback="quiet" feedbackOnly>
+			{#snippet loading()}
+				<p role="status" class="text-muted-foreground">Loading analysis...</p>
+			{/snippet}
+			{#snippet error()}
+				<span>The analysis could not be loaded.</span>
+			{/snippet}
+		</LoadingQueryWrapper>
+	</div>
+	{#if viewController.retrospective}
+		{@render analysis()}
+	{/if}
+</div>
+
+{#snippet analysis()}
+	{#if !controller.systemAnalysis.analysisId}
 		<p class="p-6 text-sm text-muted-foreground">No analysis is associated with this incident.</p>
 	{:else}
-		{#if retroQuery.error}
-			<ErrorAlert error={retroQuery.error} />
-			<Button variant="outline" onclick={() => retroQuery.refetch()}>Retry analysis</Button>
-		{/if}
 		<SectionHeading id="analysis-title" title="Analysis" class="shrink-0 border-b px-(--page-inset) py-2">
 			{#snippet actions()}
 				<MapModeSelects
@@ -88,6 +89,6 @@
 			<IncidentTimeline />
 		</div>
 	{/if}
-</div>
+{/snippet}
 
 <EventDialog />

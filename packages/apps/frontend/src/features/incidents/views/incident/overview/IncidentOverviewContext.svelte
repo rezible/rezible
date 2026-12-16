@@ -1,26 +1,30 @@
 <script lang="ts">
+	import RiAddLine from "remixicon-svelte/icons/add-line";
 	import RiCloseLine from "remixicon-svelte/icons/close-line";
-	import RiPencilLine from "remixicon-svelte/icons/pencil-line";
+	import RiSearchEyeLine from "remixicon-svelte/icons/search-eye-line";
 	import { resolve } from "$app/paths";
 	import * as Avatar from "$components/ui/avatar";
 	import { Badge } from "$components/ui/badge";
 	import { Button } from "$components/ui/button";
+	import * as Popover from "$components/ui/popover";
 	import { Skeleton } from "$components/ui/skeleton";
 	import * as Tooltip from "$components/ui/tooltip";
 	import ContextGroup from "$components/common/context-group/ContextGroup.svelte";
 	import ContextLink from "$components/common/context-link/ContextLink.svelte";
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
 	import Fact from "$components/common/fact-list/Fact.svelte";
 	import FactList from "$components/common/fact-list/FactList.svelte";
 	import EntityAvatar from "$components/common/entity-avatar/EntityAvatar.svelte";
 	import MemberPicker from "$components/common/member-picker/MemberPicker.svelte";
 	import StatusBadge from "$components/common/status-badge/StatusBadge.svelte";
 	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
+	import LoadingQueryWrapper from "$components/layout/loading-query-wrapper/LoadingQueryWrapper.svelte";
+	import SituationCombobox from "$features/situations/components/situation-combobox/SituationCombobox.svelte";
 	import { useIncidentResponse } from "../response.svelte";
-	import { useIncidentOverviewController } from "./controller.svelte";
+	import { useIncidentOverviewController, type LinkedSituationView } from "./controller.svelte";
 
 	const overview = useIncidentOverviewController();
 	const response = useIncidentResponse();
-	const review = $derived(overview.review);
 </script>
 
 <ContextGroup id="incident-details-title" title="Details">
@@ -30,16 +34,20 @@
 				<Fact label={fact.label}>
 					<StatusBadge status={fact.status} />
 				</Fact>
-			{:else if fact.kind === "time" && fact.value}
-				<Fact label={fact.label}>
-					<Timestamp value={fact.value} style="short" />
-				</Fact>
-			{:else if fact.kind === "time"}
-				<Fact label={fact.label} fallback={fact.fallback} />
 			{:else}
 				<Fact label={fact.label} value={fact.text} />
 			{/if}
 		{/each}
+		{#if overview.openedAt}
+			<Fact label="Opened">
+				<Timestamp value={overview.openedAt} style="short" />
+			</Fact>
+		{/if}
+		{#if overview.resolvedAt}
+			<Fact label="Resolved">
+				<Timestamp value={overview.resolvedAt} style="short" />
+			</Fact>
+		{/if}
 	</FactList>
 	{#if overview.tags.length}
 		<ul class="flex flex-wrap gap-1.5" aria-label="Tags">
@@ -50,34 +58,9 @@
 	{/if}
 </ContextGroup>
 
-<ContextGroup id="review-title" title="Retrospective">
-	{#if review.kind === "loading"}
-		<Skeleton class="h-5 w-24" />
-		<Skeleton class="h-4 w-full" />
-	{:else if review.kind === "error"}
-		<div role="alert" class="flex flex-wrap items-center gap-3 text-sm">
-			<span>Review status could not be loaded.</span>
-			<Button variant="outline" size="sm" onclick={review.retry}>Retry</Button>
-		</div>
-	{:else}
-		<div class="flex items-center justify-between gap-3">
-			<StatusBadge status={review.status} />
-			{#if review.reportHref}
-				<Button
-					size="sm"
-					variant={review.primaryAction ? "default" : "outline"}
-					href={review.reportHref}
-				>
-					Open report
-				</Button>
-			{/if}
-		</div>
-		<p class="text-sm text-muted-foreground">{review.explanation}</p>
-		{#if review.ownerName}
-			<p class="text-xs text-muted-foreground">Owner: {review.ownerName}</p>
-		{/if}
-	{/if}
-</ContextGroup>
+{#snippet configureRoles()}
+	<a class="text-xs underline underline-offset-4" href={resolve("/settings/incidents")}>Add in settings</a>
+{/snippet}
 
 <ContextGroup id="roles-title" title="Roles">
 	{#if response.hasRoles}
@@ -142,15 +125,11 @@
 			</div>
 		{/each}
 	{:else}
-		<p class="text-sm text-muted-foreground">
-			No roles configured
-			{#if response.canConfigureRoles}
-				·
-				<a class="underline underline-offset-4" href={resolve("/settings/incidents")}>
-					Add them in settings
-				</a>
-			{/if}
-		</p>
+		<EmptyState
+			variant="line"
+			message="No roles configured"
+			actions={response.canConfigureRoles ? configureRoles : undefined}
+		/>
 	{/if}
 </ContextGroup>
 
@@ -164,67 +143,119 @@
 	</ContextGroup>
 {/if}
 
-{#if overview.ticket}
-	<ContextGroup id="links-title" title="Links">
-		<ContextLink href={overview.ticket.url} title={overview.ticket.label} external />
+{#snippet linkSituationAction()}
+	<SituationCombobox linkedIds={response.linkedSituationIds} onSelect={response.linkSituation}>
+		{#snippet trigger(props)}
+			<Button {...props} variant="link" size="inline" class="text-xs">
+				<RiAddLine />
+				Link
+			</Button>
+		{/snippet}
+	</SituationCombobox>
+{/snippet}
+
+{#snippet unlinkSituation(situation: LinkedSituationView)}
+	<Popover.Root>
+		<Popover.Trigger>
+			{#snippet child({ props })}
+				<Button {...props} variant="ghost" size="icon-sm" aria-label="Unlink {situation.title}">
+					<RiCloseLine />
+				</Button>
+			{/snippet}
+		</Popover.Trigger>
+		<Popover.Content class="flex w-64 flex-col gap-3" align="end">
+			<p class="text-sm">Unlink this situation? It will be re-evaluated and may close.</p>
+			<Button
+				size="sm"
+				variant="outline"
+				class="self-end"
+				onclick={() => response.unlinkSituation(situation.id)}
+			>
+				Unlink
+			</Button>
+		</Popover.Content>
+	</Popover.Root>
+{/snippet}
+
+<ContextGroup id="situations-title" title="Situations" actions={linkSituationAction}>
+	{#if overview.situations.length}
+		<ul class="flex flex-col gap-1">
+			{#each overview.situations as situation (situation.id)}
+				<li>
+					<ContextLink
+						href={situation.href}
+						reference={situation.reference}
+						title={situation.title}
+					/>
+					<div class="flex items-center gap-1">
+						<div
+							class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
+						>
+							<StatusBadge status={situation.status} variant="inline" />
+							{#if situation.createdForIncident}
+								<span>Created for this incident</span>
+							{/if}
+						</div>
+						{#if situation.investigationHref}
+							<Button
+								variant="ghost"
+								size="icon-sm"
+								href={situation.investigationHref}
+								aria-label="Open the investigation of {situation.title}"
+								title="Open investigation"
+							>
+								<RiSearchEyeLine />
+							</Button>
+						{/if}
+						{@render unlinkSituation(situation)}
+					</div>
+				</li>
+			{/each}
+		</ul>
+	{:else}
+		<EmptyState variant="line" message="No situations are linked." />
+	{/if}
+</ContextGroup>
+
+{#if overview.review}
+	<ContextGroup id="review-title" title="Retrospective">
+		{#if overview.review.kind === "pending"}
+			<p class="text-sm text-muted-foreground">Starts when the incident is resolved.</p>
+		{:else}
+			{@const review = overview.review}
+			<LoadingQueryWrapper query={overview.retrospectiveQuery} feedback="quiet">
+				{#snippet loading()}
+					<Skeleton class="h-5 w-24" />
+					<Skeleton class="h-4 w-full" />
+				{/snippet}
+				{#snippet error()}
+					<span>Review status could not be loaded.</span>
+				{/snippet}
+				{#snippet view()}
+					<div class="flex items-center justify-between gap-3">
+						<StatusBadge status={review.status} />
+						<Button
+							size="sm"
+							variant={review.primaryAction ? "default" : "outline"}
+							href={review.reportHref}
+						>
+							Open report
+						</Button>
+					</div>
+					<p class="text-sm text-muted-foreground">{review.explanation}</p>
+					{#if review.ownerName}
+						<p class="text-xs text-muted-foreground">Owner: {review.ownerName}</p>
+					{/if}
+				{/snippet}
+			</LoadingQueryWrapper>
+		{/if}
 	</ContextGroup>
 {/if}
 
-{#snippet recordMilestone()}
-	{#if response.canManage}
-		<Button variant="link" size="inline" class="text-xs" onclick={response.openRecordMilestone}>
-			Record milestone
-		</Button>
-	{/if}
-{/snippet}
-
-<ContextGroup id="milestones-title" title="Timeline" actions={recordMilestone}>
-	{#if overview.milestones.length}
-		<ol aria-label="Incident milestones" class="flex flex-col">
-			{#each overview.milestones as entry (entry.id)}
-				<li
-					class="group relative grid grid-cols-[12px_minmax(0,1fr)_auto] gap-x-3 pb-5 before:absolute before:top-4 before:bottom-0 before:left-[5.5px] before:w-px before:bg-border last:pb-0 last:before:hidden"
-				>
-					<span
-						class="mt-1.5 size-2 justify-self-center rounded-full {entry.marker}"
-						aria-hidden="true"
-					></span>
-					<div class="flex min-w-0 flex-col gap-0.5">
-						<span class="flex flex-wrap items-baseline gap-x-2 text-sm font-medium">
-							{entry.label}
-							{#if entry.caption}
-								<span class="text-xs font-normal text-muted-foreground">{entry.caption}</span>
-							{/if}
-						</span>
-						<Timestamp
-							value={entry.at}
-							style="short"
-							class="self-start text-xs text-muted-foreground"
-						/>
-						{#if entry.description}
-							<p class="text-sm whitespace-pre-wrap text-muted-foreground">
-								{entry.description}
-							</p>
-						{/if}
-						{#if entry.meta}
-							<span class="text-xs text-muted-foreground">{entry.meta}</span>
-						{/if}
-					</div>
-					{#if response.canManage}
-						<Button
-							variant="ghost"
-							size="icon-sm"
-							class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-							aria-label="Edit {entry.label} milestone"
-							onclick={() => response.openEditMilestone(entry.milestone)}
-						>
-							<RiPencilLine />
-						</Button>
-					{/if}
-				</li>
-			{/each}
-		</ol>
-	{:else}
-		<p class="text-sm text-muted-foreground">No milestones recorded.</p>
-	{/if}
-</ContextGroup>
+{#if overview.links.length}
+	<ContextGroup id="links-title" title="Links">
+		{#each overview.links as link (link.key)}
+			<ContextLink href={link.url} title={link.label} external />
+		{/each}
+	</ContextGroup>
+{/if}

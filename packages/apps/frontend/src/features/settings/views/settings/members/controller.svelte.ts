@@ -1,4 +1,4 @@
-import { listUsersOptions, type ApiError } from "$lib/api";
+import { listUsersOptions } from "$lib/api";
 import { createPaginatedQuery } from "$lib/api/queryPaginator.svelte";
 import { useUserSessionState } from "$lib/user-session.svelte";
 import { Context, Debounced } from "runed";
@@ -24,8 +24,6 @@ export class MembersSettingsController {
 
 	private usersQuery = $derived(this.paginatedUsersQuery.query);
 	users = $derived(this.usersQuery.data?.data ?? []);
-	loading = $derived(this.usersQuery.isPending);
-	error = $derived(this.usersQuery.error as ApiError | null);
 
 	setSearch = (value: string) => {
 		this.search = value;

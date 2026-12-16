@@ -31,6 +31,8 @@ export class IncidentReportController {
 	documentAccess = $derived(this.viewController.documentAccess);
 	canView = $derived(this.documentAccess?.canView ?? false);
 	canEdit = $derived(this.documentAccess?.canEdit ?? false);
+	/** The review, draft, follow-up and section links accompany a report the person can open. */
+	showsDetails = $derived(Boolean(this.retrospective) && this.canView);
 
 	editMode = $state(false);
 	toggleEdit = () => {

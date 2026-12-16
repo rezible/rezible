@@ -9,6 +9,8 @@
 
 	import FeatureNavigationRail from "$components/layout/feature-navigation-rail/FeatureNavigationRail.svelte";
 	import { initSituationController } from "./controller.svelte";
+	import { initSituationLifecycleController } from "./lifecycle.svelte";
+	import { initInvestigationRunController } from "./investigation-run.svelte";
 	import SituationOverviewView from "./overview/SituationOverviewView.svelte";
 	import SituationInvestigationView from "./investigation/SituationInvestigationView.svelte";
 	import SituationPageActions from "./SituationPageActions.svelte";
@@ -18,21 +20,22 @@
 	const { ref }: Props = $props();
 
 	const controller = initSituationController(() => ref);
+	const lifecycle = initSituationLifecycleController();
+	const run = initInvestigationRunController();
 
 	registerPageDescriptor(() => ({
 		title: controller.situation?.attributes.title || "Situation",
 		reference: controller.reference,
 		status: controller.situation ? situationStatus(controller.situation.attributes) : undefined,
 		parents: [{ label: "Situations", path: resolve("/situations") }],
-		related: controller.relatedLinks,
-		contentHeading: controller.showsContentHeading,
+		contentHeading: run.showsContentHeading,
 		showBreadcrumbTitle: controller.isInvestigationView,
 		pageActions: actions,
 	}));
 </script>
 
 {#snippet actions()}
-	<SituationPageActions {controller} />
+	<SituationPageActions situation={controller} {lifecycle} {run} />
 {/snippet}
 
 <FeatureNavigationRail
@@ -67,4 +70,4 @@
 	{/snippet}
 </FeatureNavigationRail>
 
-<SituationActionDialogs {controller} />
+<SituationActionDialogs situation={controller} {lifecycle} />

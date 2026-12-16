@@ -4,6 +4,7 @@
 
 	import InlineAlert from "$components/layout/error-alert/ErrorAlert.svelte";
 	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
+	import { Button } from "$components/ui/button";
 	import { Skeleton } from "$components/ui/skeleton";
 
 	import { useIntegrationsController } from "$features/settings/lib/integrationsController.svelte";
@@ -33,7 +34,10 @@
 				{/each}
 			</div>
 		{:else if controller.error}
-			<InlineAlert error={controller.error} dismissable={false} />
+			<div role="alert" class="space-y-2">
+				<InlineAlert error={controller.error} dismissable={false} />
+				<Button variant="outline" size="sm" onclick={() => controller.refresh()}>Try again</Button>
+			</div>
 		{:else if !hasProviders}
 			<EmptyState
 				variant="panel"

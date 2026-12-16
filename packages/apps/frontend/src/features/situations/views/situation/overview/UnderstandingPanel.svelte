@@ -60,8 +60,11 @@
 {/snippet}
 
 {#snippet startButton(budgetUsed: boolean)}
-	<Button disabled={controller.actionPending || budgetUsed} onclick={controller.startInvestigation}>
-		{#if controller.startPending}
+	<Button
+		disabled={controller.lifecycle.actionPending || budgetUsed}
+		onclick={controller.lifecycle.startInvestigation}
+	>
+		{#if controller.lifecycle.startPending}
 			<Spinner data-icon="inline-start" />
 			Starting…
 		{:else}
@@ -140,9 +143,9 @@
 				statuses: publishedStatuses,
 			})}
 			{#if understanding.refreshFailed}
-				{@render refreshFailedLine(controller.retryInvestigation)}
+				{@render refreshFailedLine(controller.run.retryInvestigation)}
 			{:else if report.refreshFailed}
-				{@render refreshFailedLine(controller.retryReport)}
+				{@render refreshFailedLine(controller.run.retryReport)}
 			{/if}
 			<InvestigationRetry />
 		</div>
@@ -167,7 +170,7 @@
 		{:else if understanding.kind === "unavailable"}
 			<p class="text-sm text-muted-foreground">The investigation is unavailable.</p>
 		{:else if understanding.kind === "error"}
-			{@render retryLine("The investigation could not be loaded.", controller.retryInvestigation)}
+			{@render retryLine("The investigation could not be loaded.", controller.run.retryInvestigation)}
 		{:else}
 			{@const report = understanding.report}
 			<InvestigationRunNotice
@@ -180,7 +183,7 @@
 				<p class="text-sm text-muted-foreground">The latest report is unavailable.</p>
 				{@render investigationActions(understanding.href)}
 			{:else if report.kind === "error"}
-				{@render retryLine("The latest report could not be loaded.", controller.retryReport)}
+				{@render retryLine("The latest report could not be loaded.", controller.run.retryReport)}
 			{:else if report.kind !== "published"}
 				{@render lineText(understanding.noReportLine)}
 				{@render investigationActions(understanding.href)}

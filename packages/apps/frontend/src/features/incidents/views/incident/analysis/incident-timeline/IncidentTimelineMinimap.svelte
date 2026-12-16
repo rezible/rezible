@@ -1,27 +1,8 @@
 <script lang="ts">
-	import { SvelteMap } from "svelte/reactivity";
 	import { ElementSize } from "runed";
-	import { isEventItem, isMilestoneItem, useIncidentTimelineController } from "./controller.svelte";
+	import { useIncidentTimelineController } from "./controller.svelte";
 
 	const controller = useIncidentTimelineController();
-
-	let eventItems = new SvelteMap<string, number>();
-	controller.items.on("*", (ev, p) => {
-		p.items.forEach((id) => {
-			const sId = id.toString();
-			if (ev === "remove") {
-				eventItems.delete(sId);
-				return;
-			}
-			const item = controller.items.get(id);
-			if (!item) return;
-
-			if (isEventItem(item)) {
-				eventItems.set(sId, new Date(item.start).valueOf());
-			} else if (isMilestoneItem(item)) {
-			}
-		});
-	});
 
 	const viewBounds = $derived(controller.viewBounds);
 	const viewBoundsLength = $derived(viewBounds.end - viewBounds.start || 1);
@@ -73,7 +54,7 @@
 			style="stroke: transparent; stroke-width: 2;"
 		></rect>
 
-		{#each eventItems.entries() as [id, start] (id)}
+		{#each controller.eventItemStarts as { id, start } (id)}
 			{@const xPos = Math.min(
 				maxEventXPos,
 				Math.round(((start - viewBounds.start) / viewBoundsLength) * containerWidth)

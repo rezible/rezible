@@ -5,7 +5,7 @@
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
 	import StatusBadge from "$components/common/status-badge/StatusBadge.svelte";
 	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
-	import { sourceIcon, sourceMeta } from "$features/situations/lib/model";
+	import { sourceIcon } from "$features/situations/lib/model";
 	import { observationLinkHref } from "$features/situations/lib/routes";
 	import RiArrowDownSLine from "remixicon-svelte/icons/arrow-down-s-line";
 	import RiContractUpDownLine from "remixicon-svelte/icons/contract-up-down-line";
@@ -103,7 +103,7 @@
 								<div
 									class="col-start-2 flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground sm:col-start-auto"
 								>
-									<span class="wrap-anywhere">{sourceMeta(record)}</span>
+									<span class="wrap-anywhere">{record.type}</span>
 									<span>
 										{record.timeLabel}
 										<Timestamp value={record.at} style="compact" />

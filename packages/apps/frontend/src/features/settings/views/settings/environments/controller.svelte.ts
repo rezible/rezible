@@ -100,15 +100,17 @@ export class EnvironmentsSettingsController {
 		onError: this.onError,
 	}));
 
-	// The environment whose archiving waits for confirmation.
+	archiveOpen = $state(false);
+	// The environment whose archiving waits for confirmation, kept until the dialog has animated closed.
 	archiveCandidate = $state<Environment>();
+	archiveCandidateName = $derived(this.archiveCandidate?.attributes.displayName ?? "");
 	archiveError = $state<ApiError>();
 
 	private archiveMut = createMutation(() => ({
 		...archiveEnvironmentMutation(),
 		onSuccess: async () => {
 			this.editingId = undefined;
-			this.archiveCandidate = undefined;
+			this.archiveOpen = false;
 			await this.onSaved();
 		},
 		onError: (err: ApiError) => {
@@ -272,17 +274,25 @@ export class EnvironmentsSettingsController {
 	requestArchive = (environment: Environment) => {
 		this.archiveError = undefined;
 		this.archiveCandidate = environment;
+		this.archiveOpen = true;
 	};
 
 	cancelArchive = () => {
 		if (this.archiving) {
 			return;
 		}
-		this.archiveCandidate = undefined;
+		this.archiveOpen = false;
+	};
+
+	// A dialog reopened for another environment before the close finished keeps its new environment.
+	archiveDialogSettled = (open: boolean) => {
+		if (!open && !this.archiveOpen) {
+			this.archiveCandidate = undefined;
+		}
 	};
 
 	confirmArchive = () => {
-		if (this.saving || !this.canEdit || !this.archiveCandidate) {
+		if (this.saving || !this.canEdit || !this.archiveOpen || !this.archiveCandidate) {
 			return;
 		}
 		this.archiveMut.mutate({ path: { id: this.archiveCandidate.id } });

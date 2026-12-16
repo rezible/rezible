@@ -48,6 +48,9 @@ export class SystemMapController {
 	private autoBand: DetailBand = "landscape";
 	private projection?: MapProjection;
 	private viewportApi?: MapViewportApi;
+	/** Whether the viewport is visible, measured and has had any initial fit. */
+	private viewportReady = false;
+	private pendingReveal?: MapSelection;
 	private hoveredEdgeId?: string;
 	private mounted = false;
 	private options: Options;
@@ -104,6 +107,10 @@ export class SystemMapController {
 		} else {
 			this.bounds = undefined;
 		}
+
+		if (this.pendingReveal && this.targetNodeIds(this.pendingReveal).length === 0) {
+			this.pendingReveal = undefined;
+		}
 	}
 
 	private syncMapState() {
@@ -148,6 +155,15 @@ export class SystemMapController {
 
 	setViewportApi = (api: MapViewportApi | undefined) => {
 		this.viewportApi = api;
+		if (!api) {
+			this.viewportReady = false;
+		}
+	};
+
+	/** Reported by the viewport as it is shown, hidden, measured and fitted; runs a pending reveal once ready. */
+	setViewportReady = (ready: boolean) => {
+		this.viewportReady = ready;
+		this.runPendingReveal();
 	};
 
 	fit = () => {
@@ -185,6 +201,25 @@ export class SystemMapController {
 	};
 
 	reveal = (selection: MapSelection) => {
+		this.pendingReveal = selection;
+		this.runPendingReveal();
+	};
+
+	cancelReveal = () => {
+		this.pendingReveal = undefined;
+	};
+
+	private runPendingReveal() {
+		const selection = this.pendingReveal;
+		if (!selection || !this.viewportReady || !this.viewportApi) {
+			return;
+		}
+
+		this.pendingReveal = undefined;
+		this.moveTo(selection);
+	}
+
+	private moveTo(selection: MapSelection) {
 		const ids = this.targetNodeIds(selection);
 		if (ids.length === 0) {
 			return;
@@ -199,7 +234,7 @@ export class SystemMapController {
 			return;
 		}
 		this.viewportApi?.fit(ids);
-	};
+	}
 
 	/** Whether the host offers a deployment view to explore a placement target in. */
 	get canExploreDeployment(): boolean {

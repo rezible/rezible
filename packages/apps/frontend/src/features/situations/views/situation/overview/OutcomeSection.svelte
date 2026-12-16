@@ -19,13 +19,13 @@
 	import { Textarea } from "$components/ui/textarea";
 	import { ACTION_KIND_OPTIONS, STATED_VERDICT_OPTIONS } from "$features/situations/lib/outcomes";
 
-	import { useSituationController } from "../controller.svelte";
+	import { useSituationLifecycleController } from "../lifecycle.svelte";
 	import type { SituationOutcomesController } from "./situationOutcomes.svelte";
 
 	type Props = { outcomes: SituationOutcomesController };
 	const { outcomes }: Props = $props();
 
-	const situation = useSituationController();
+	const lifecycle = useSituationLifecycleController();
 
 	const panel = $derived(outcomes.panel);
 	const actionDraft = $derived(outcomes.actionDraft);
@@ -38,7 +38,7 @@
 	{/if}
 	{#if panel.canState}
 		<Button
-			variant={situation.stateOutcomePrimary ? "default" : "outline"}
+			variant={lifecycle.stateOutcomePrimary ? "default" : "outline"}
 			size="sm"
 			onclick={outcomes.openOutcomeDialog}
 		>
@@ -132,6 +132,12 @@
 			<Button variant="outline" size="sm" onclick={outcomes.retry}>Retry</Button>
 		</div>
 	{:else}
+		{#if outcomes.refreshFailed}
+			<div role="status" class="flex items-center gap-3 text-xs text-muted-foreground">
+				<span>Refresh failed. Showing previously loaded actions and recovery.</span>
+				<Button variant="ghost" size="sm" onclick={outcomes.retry}>Retry</Button>
+			</div>
+		{/if}
 		{@render recovery()}
 		{@render actionList()}
 	{/if}

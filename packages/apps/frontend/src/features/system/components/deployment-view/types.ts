@@ -5,7 +5,10 @@ export type DeploymentViewProps = {
 	graph: GraphSubset;
 	selection?: MapSelection;
 	onSelectionChange: (selection: MapSelection | undefined, trigger?: HTMLElement) => void;
-	/** A placement target to scroll to and highlight. */
-	focusTargetId?: string;
 	onShowInStructure: (entityId: string) => void;
+};
+
+export type DeploymentViewHandle = {
+	/** Scrolls to a placement target's section and highlights it briefly. */
+	focus(targetId: string): void;
 };

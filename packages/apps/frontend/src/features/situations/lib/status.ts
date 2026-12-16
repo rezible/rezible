@@ -483,3 +483,39 @@ export const invalidatedStatus: StatusPresentation = {
 	icon: RiCloseCircleLine,
 	description: "A later finding invalidates this one.",
 };
+
+/** Run action messages: starting an update for pending evidence and retrying a failed turn. */
+export const RETRY_REQUESTED_MESSAGE = "Retry requested.";
+export const RETRY_STATUS_REFRESH_FAILED_MESSAGE = "Investigation status could not be refreshed. Try again.";
+
+export function updateFailedMessage(detail?: string) {
+	return detail ?? "The update could not be started.";
+}
+
+/** Why a retry request failed, while the investigation's state refreshes. */
+export function retryFailedMessage(conflict: boolean, detail?: string) {
+	if (conflict) {
+		return "Execution changed while retrying. Current investigation state is being refreshed.";
+	}
+	const message = detail ?? "The retry request could not be confirmed.";
+	return `${message} Current state is being refreshed before another retry is offered.`;
+}
+
+/** The state could not be refreshed after a retry request, whether or not it was accepted. */
+export function retryUnconfirmedMessage(accepted: boolean) {
+	if (accepted) {
+		return "Retry was accepted, but the current state could not be confirmed. Refresh status to continue.";
+	}
+	return "Current investigation state could not be refreshed. Refresh status before retrying again.";
+}
+
+/** The message once the state refreshed after a retry request; none when the retry was accepted. */
+export function retryRefreshedMessage(accepted: boolean, conflict: boolean) {
+	if (accepted) {
+		return "";
+	}
+	if (conflict) {
+		return "Execution changed while retrying. Current investigation state has been refreshed.";
+	}
+	return "Retry response was uncertain. Current investigation state has been refreshed.";
+}

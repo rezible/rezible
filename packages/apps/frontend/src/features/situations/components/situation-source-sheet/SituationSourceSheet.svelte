@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { resolve } from "$app/paths";
 	import * as Sheet from "$components/ui/sheet";
 	import { Button } from "$components/ui/button";
 	import { Spinner } from "$components/ui/spinner";
+	import LoadingQueryWrapper from "$components/layout/loading-query-wrapper/LoadingQueryWrapper.svelte";
 	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
 	import AlertEpisodeDetail from "$features/signals/components/alert-episode-detail/AlertEpisodeDetail.svelte";
 	import { initSituationSourceSheetController } from "./controller.svelte";
+	import type { KnowledgeGraphEvidenceAttributes } from "$lib/api";
 	import type { SourceTarget } from "$features/situations/lib/model";
 	import { observationLinkHref } from "$features/situations/lib/routes";
 
@@ -19,7 +20,6 @@
 	const controller = initSituationSourceSheetController(() => target);
 
 	const directRecord = $derived(controller.directRecord);
-	const evidence = $derived(controller.evidence);
 	const evidenceAttributes = $derived(controller.evidenceAttributes);
 
 	function closeWhenDismissed(open: boolean) {
@@ -28,6 +28,39 @@
 		}
 	}
 </script>
+
+{#snippet evidenceDetails(attributes: KnowledgeGraphEvidenceAttributes)}
+	<dl class="flex flex-col gap-4">
+		<div>
+			<dt class="text-muted-foreground">Assertion</dt>
+			<dd class="whitespace-pre-wrap wrap-anywhere">
+				{attributes.assertion || "Assertion unavailable."}
+			</dd>
+		</div>
+		<div>
+			<dt class="text-muted-foreground">Kind</dt>
+			<dd>{controller.evidenceKindLabel}</dd>
+		</div>
+		<div>
+			<dt class="text-muted-foreground">Effective time</dt>
+			<dd><Timestamp value={attributes.effectiveAt} /></dd>
+		</div>
+		{#if attributes.subjectState.displayName}
+			<div>
+				<dt class="text-muted-foreground">Subject</dt>
+				<dd class="wrap-anywhere">{attributes.subjectState.displayName}</dd>
+			</div>
+		{/if}
+		{#if attributes.subjectState.description}
+			<div>
+				<dt class="text-muted-foreground">Subject description</dt>
+				<dd class="whitespace-pre-wrap wrap-anywhere">
+					{attributes.subjectState.description}
+				</dd>
+			</div>
+		{/if}
+	</dl>
+{/snippet}
 
 <Sheet.Root open={target !== undefined} onOpenChange={closeWhenDismissed}>
 	<Sheet.Content class="overflow-y-auto sm:max-w-lg">
@@ -67,18 +100,6 @@
 				{/if}
 			</dl>
 			<Sheet.Footer>
-				{#each directRecord.links as link (link.label)}
-					<Button variant="outline" href={link.href} target="_blank" rel="noopener noreferrer">
-						{link.label}
-					</Button>
-				{:else}
-					<p class="text-xs text-muted-foreground">Original-source URL unavailable.</p>
-				{/each}
-				{#if directRecord.eventId}
-					<Button variant="outline" href={resolve("/events/[id]", { id: directRecord.eventId })}>
-						Open event
-					</Button>
-				{/if}
 				{#if directRecord.detailLink}
 					<Button variant="outline" href={observationLinkHref(directRecord.detailLink.target)}>
 						{directRecord.detailLink.label}
@@ -86,66 +107,27 @@
 				{/if}
 			</Sheet.Footer>
 		{:else if target?.kind === "knowledgeEvidence"}
-			{#if controller.evidenceQuery.isPending && !evidence}
-				<div role="status" class="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
-					<Spinner /> Loading cited evidence
-				</div>
-			{:else if controller.evidenceUnavailable || (!evidence && controller.evidenceQuery.isError)}
-				<div role="alert" class="flex flex-col gap-3 px-4 py-6 text-sm">
-					<p>Evidence is unavailable.</p>
-					{#if !controller.evidenceUnavailable}
-						<Button
-							variant="outline"
-							size="sm"
-							onclick={() => controller.evidenceQuery.refetch()}
-						>
-							Retry
-						</Button>
-					{/if}
-				</div>
-			{:else if evidenceAttributes}
-				{#if controller.evidenceQuery.isError}
-					<div
-						role="status"
-						class="flex items-center justify-between gap-3 px-4 text-xs text-muted-foreground"
-					>
-						<span>Refresh failed. Showing previously loaded evidence.</span>
-						<Button variant="ghost" size="sm" onclick={() => controller.evidenceQuery.refetch()}>
-							Retry
-						</Button>
-					</div>
+			<div class="flex flex-col gap-4 px-4 pb-4 text-sm">
+				{#if controller.evidenceUnavailable}
+					<p role="alert">Evidence is unavailable.</p>
+				{:else}
+					<LoadingQueryWrapper query={controller.evidenceQuery} feedback="quiet">
+						{#snippet loading()}
+							<div role="status" class="flex items-center gap-2 py-2 text-muted-foreground">
+								<Spinner /> Loading cited evidence
+							</div>
+						{/snippet}
+						{#snippet error()}
+							<span>Evidence is unavailable.</span>
+						{/snippet}
+						{#snippet view()}
+							{#if evidenceAttributes}
+								{@render evidenceDetails(evidenceAttributes)}
+							{/if}
+						{/snippet}
+					</LoadingQueryWrapper>
 				{/if}
-				<dl class="flex flex-col gap-4 px-4 pb-4 text-sm">
-					<div>
-						<dt class="text-muted-foreground">Assertion</dt>
-						<dd class="whitespace-pre-wrap wrap-anywhere">
-							{evidenceAttributes.assertion || "Assertion unavailable."}
-						</dd>
-					</div>
-					<div>
-						<dt class="text-muted-foreground">Kind</dt>
-						<dd>{controller.evidenceKindLabel}</dd>
-					</div>
-					<div>
-						<dt class="text-muted-foreground">Effective time</dt>
-						<dd><Timestamp value={evidenceAttributes.effectiveAt} /></dd>
-					</div>
-					{#if evidenceAttributes.subjectState.displayName}
-						<div>
-							<dt class="text-muted-foreground">Subject</dt>
-							<dd class="wrap-anywhere">{evidenceAttributes.subjectState.displayName}</dd>
-						</div>
-					{/if}
-					{#if evidenceAttributes.subjectState.description}
-						<div>
-							<dt class="text-muted-foreground">Subject description</dt>
-							<dd class="whitespace-pre-wrap wrap-anywhere">
-								{evidenceAttributes.subjectState.description}
-							</dd>
-						</div>
-					{/if}
-				</dl>
-			{/if}
+			</div>
 		{/if}
 
 		<Sheet.Footer>

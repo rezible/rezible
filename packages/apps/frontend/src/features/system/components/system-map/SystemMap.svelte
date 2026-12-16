@@ -75,6 +75,10 @@
 	export function reveal(target: MapSelection) {
 		controller.reveal(target);
 	}
+
+	export function cancelReveal() {
+		controller.cancelReveal();
+	}
 </script>
 
 <SvelteFlowProvider>

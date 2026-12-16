@@ -11,7 +11,7 @@ import { Context } from "runed";
 import { page } from "$app/state";
 import { goto } from "$app/navigation";
 import { formatTime } from "$lib/time";
-import { initSystemAnalysisController, type GraphInteraction } from "$components/system-analysis";
+import { initSystemAnalysisController, type GraphInteraction } from "$features/system";
 import type { MapHighlights, MapSelection } from "$features/system/lib/system-map/presentation";
 import { useIncidentView } from "../controller.svelte";
 import { initEventDialog } from "./incident-timeline/event-dialog/controller.svelte";

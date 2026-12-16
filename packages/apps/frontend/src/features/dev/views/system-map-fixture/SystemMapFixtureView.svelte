@@ -32,10 +32,10 @@
 		{#if view.mapView === "deployment"}
 			<div class="min-h-0 min-w-0 flex-1">
 				<DeploymentView
+					bind:this={view.deploymentHandle}
 					graph={view.graph}
 					selection={view.selection}
 					onSelectionChange={view.setSelection}
-					focusTargetId={view.deploymentFocusTargetId}
 					onShowInStructure={view.showInStructure}
 				/>
 			</div>

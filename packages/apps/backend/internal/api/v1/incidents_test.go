@@ -63,7 +63,7 @@ func (s *IncidentsHandlerSuite) TestGetIncidentByReference() {
 	s.Require().NoError(detailsErr)
 
 	api := newUserAPI(s.T(), identity.Session)
-	huma.Register(api, oapi.GetIncident, newIncidentsHandler(nil, details, nil, nil).GetIncident)
+	huma.Register(api, oapi.GetIncident, newIncidentsHandler(nil, details, nil).GetIncident)
 
 	for _, key := range []string{"INC-2", "inc-2", "2", second.ID.String()} {
 		response := api.Get("/incidents/" + key)
@@ -114,7 +114,7 @@ func (s *IncidentsHandlerSuite) TestReferencesToAnotherTenantAreNotFound() {
 	otherUserID := otherIdentity.Session.UserID
 
 	api := newUserAPI(s.T(), identity.Session)
-	incidents := newIncidentsHandler(nil, details, management, nil)
+	incidents := newIncidentsHandler(nil, details, management)
 	huma.Register(api, oapi.GetIncident, incidents.GetIncident)
 	huma.Register(api, oapi.UpdateIncident, incidents.UpdateIncident)
 	huma.Register(api, oapi.CreateIncidentRoleAssignment, incidents.CreateIncidentRoleAssignment)
@@ -188,7 +188,7 @@ func (s *IncidentsHandlerSuite) TestOnlyAnAdminArchivesAResolvedIncidentWhileInc
 	provider := NewRequestSecurityProvider(sessions, oapi.NewAppAuthSessionCookie("/api"))
 	handler := archiveIncidentHandler{
 		securedHandler: securedHandler{provider: provider},
-		incidents:      newIncidentsHandler(nil, details, nil, nil),
+		incidents:      newIncidentsHandler(nil, details, nil),
 	}
 	api := oapi.MakeApi(handler, false)
 	archive := func(as *ent.UserAuthSession) int {

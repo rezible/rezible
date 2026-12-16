@@ -6,18 +6,24 @@
 	import RiMoreLine from "remixicon-svelte/icons/more-line";
 	import { declareIncidentHref } from "$features/situations/lib/routes";
 	import type { SituationController } from "./controller.svelte";
+	import type { SituationLifecycleController } from "./lifecycle.svelte";
+	import type { InvestigationRunController } from "./investigation-run.svelte";
 
-	type Props = { controller: SituationController };
-	const { controller }: Props = $props();
+	type Props = {
+		situation: SituationController;
+		lifecycle: SituationLifecycleController;
+		run: InvestigationRunController;
+	};
+	const { situation, lifecycle, run }: Props = $props();
 
-	const actions = $derived(controller.actions);
-	const pending = $derived(controller.actionPending);
+	const actions = $derived(lifecycle.actions);
+	const pending = $derived(lifecycle.actionPending);
 	const hasMoreActions = $derived(actions.mute || actions.merge || actions.keepOpen || actions.close);
 </script>
 
 {#if actions.raise}
-	<Button size="sm" disabled={pending} onclick={controller.raise}>
-		{#if controller.raiseMutation.isPending}
+	<Button size="sm" disabled={pending} onclick={lifecycle.raise}>
+		{#if lifecycle.raiseMutation.isPending}
 			<Spinner data-icon="inline-start" />
 		{/if}
 		Raise
@@ -27,31 +33,31 @@
 	<Button
 		size="sm"
 		variant={actions.raise ? "outline" : "default"}
-		disabled={pending || !!controller.budgetMessage}
-		onclick={controller.startInvestigation}
+		disabled={pending || !!run.budgetMessage}
+		onclick={lifecycle.startInvestigation}
 	>
-		{#if controller.startInvestigationMutation.isPending}
+		{#if lifecycle.startInvestigationMutation.isPending}
 			<Spinner data-icon="inline-start" />
 		{/if}
 		Start investigation
 	</Button>
 {/if}
 {#if actions.unmute}
-	<Button size="sm" variant="outline" disabled={pending} onclick={controller.unmute}>Unmute</Button>
+	<Button size="sm" variant="outline" disabled={pending} onclick={lifecycle.unmute}>Unmute</Button>
 {/if}
-{#if actions.release && controller.holdUntil}
+{#if actions.release && situation.holdUntil}
 	<span class="text-xs text-muted-foreground">
 		Held until
-		<Timestamp value={controller.holdUntil} />
+		<Timestamp value={situation.holdUntil} />
 	</span>
-	<Button size="sm" variant="outline" disabled={pending} onclick={controller.release}>Release</Button>
+	<Button size="sm" variant="outline" disabled={pending} onclick={lifecycle.release}>Release</Button>
 {/if}
 
-{#if controller.canDeclareIncident}
+{#if situation.canDeclareIncident}
 	<Button
 		size="sm"
-		variant={controller.declareIncidentPrimary ? "default" : "outline"}
-		href={declareIncidentHref(controller.linkRef)}
+		variant={lifecycle.declareIncidentPrimary ? "default" : "outline"}
+		href={declareIncidentHref(situation.linkRef)}
 	>
 		Declare incident
 	</Button>
@@ -69,22 +75,22 @@
 		<DropdownMenu.Content align="end" class="w-48">
 			<DropdownMenu.Group>
 				{#if actions.mute}
-					<DropdownMenu.Item disabled={pending} onSelect={controller.openMuteDialog}>
+					<DropdownMenu.Item disabled={pending} onSelect={lifecycle.openMuteDialog}>
 						Mute…
 					</DropdownMenu.Item>
 				{/if}
 				{#if actions.merge}
-					<DropdownMenu.Item disabled={pending} onSelect={controller.openMergeDialog}>
+					<DropdownMenu.Item disabled={pending} onSelect={lifecycle.openMergeDialog}>
 						Merge into…
 					</DropdownMenu.Item>
 				{/if}
 				{#if actions.keepOpen}
-					<DropdownMenu.Item disabled={pending} onSelect={controller.keepOpen}>
+					<DropdownMenu.Item disabled={pending} onSelect={lifecycle.keepOpen}>
 						Keep open
 					</DropdownMenu.Item>
 				{/if}
 				{#if actions.close}
-					<DropdownMenu.Item disabled={pending} onSelect={controller.openCloseDialog}>
+					<DropdownMenu.Item disabled={pending} onSelect={lifecycle.openCloseDialog}>
 						Close
 					</DropdownMenu.Item>
 				{/if}

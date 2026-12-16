@@ -33,7 +33,7 @@
 	{:else if state.kind === "error"}
 		<div role="alert" class="flex flex-wrap items-center gap-3 text-sm">
 			<span>What Rezible cannot see is unavailable.</span>
-			<Button variant="outline" size="sm" onclick={controller.retryBrief}>Retry</Button>
+			<Button variant="outline" size="sm" onclick={controller.run.retryBrief}>Retry</Button>
 		</div>
 	{:else}
 		<RowList label="What Rezible cannot see">

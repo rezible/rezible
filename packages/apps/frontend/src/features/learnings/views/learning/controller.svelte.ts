@@ -8,6 +8,7 @@ import {
 	LearningActionsController,
 	provideLearningActions,
 } from "$features/learnings/components/operational-learnings";
+import { entityHref } from "$features/system/lib/routes";
 import { contradictionSourceView, learningEvidenceViews } from "$features/learnings/lib/evidence";
 import {
 	learningHealth,
@@ -76,12 +77,12 @@ export class LearningViewController extends LearningActionsController {
 		return this.attributes?.status === "active";
 	}
 
-	/** What the learning is about. An entity opens its service page; a relationship has no page. */
+	/** What the learning is about. An entity opens its detail page; a relationship has no page. */
 	get subjects(): LearningSubjectView[] {
 		return (this.attributes?.subjects ?? []).map((subject, index) => {
 			let href: string | undefined;
 			if (subject.knowledgeEntityId) {
-				href = resolve("/system/services/[id]", { id: subject.knowledgeEntityId });
+				href = entityHref(subject.knowledgeEntityId);
 			}
 			const key = subject.knowledgeEntityId ?? subject.knowledgeRelationshipId ?? `${index}`;
 			return { key, label: subject.label, href };

@@ -19,7 +19,9 @@ const situationDetailQueriesKey = [{ _id: "getSituation" }];
 export class AlertViewController {
 	private queryClient = useQueryClient();
 
-	alertId = $state<string>(null!);
+	// Queries read their options while the class initialises, before the constructor assigns the getter.
+	private idFn = $state.raw<Getter<string>>(() => "");
+	alertId = $derived.by(() => this.idFn());
 
 	/** Undefined on the overview; the child view's route segment otherwise. */
 	activeView = $derived(page.params.view);
@@ -65,10 +67,7 @@ export class AlertViewController {
 	labelsChanged = $derived(this.parsedLabels.join("\n") !== this.identityGroupLabels.join("\n"));
 
 	constructor(idFn: Getter<string>) {
-		this.alertId = idFn();
-		watch(idFn, (id) => {
-			this.alertId = id;
-		});
+		this.idFn = idFn;
 		watch(
 			() => this.identityGroupLabels.join(", "),
 			(labels) => {

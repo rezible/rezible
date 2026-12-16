@@ -74,7 +74,14 @@ export class IntegrationsController {
 	});
 
 	loading = $derived(this.installableQuery.isPending || this.installedQuery.isPending);
-	error = $derived((this.installableQuery.error ?? this.installedQuery.error) as ApiError | null);
+	/** A load failure with no cached catalogue to show. Refresh failures keep the cached catalogue. */
+	error = $derived.by(() => {
+		if (!this.installableQuery.data && this.installableQuery.error)
+			return this.installableQuery.error as ApiError;
+		if (!this.installedQuery.data && this.installedQuery.error)
+			return this.installedQuery.error as ApiError;
+		return null;
+	});
 	installTargetsError = $derived(this.installTargetsQuery.error as ApiError | null);
 
 	constructor() {

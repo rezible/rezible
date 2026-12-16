@@ -19,7 +19,7 @@
 		LearningForm,
 		LearningReview,
 	} from "$features/learnings/components/operational-learnings";
-	import { WatchDetail } from "$features/services/components/watch-detail";
+	import { WatchDetail } from "$features/system/components/watch-detail";
 	import type { LearningSourceView } from "$features/learnings/lib/evidence";
 	import type { OperationalLearning } from "$lib/api";
 	import { registerPageDescriptor } from "$lib/app-shell.svelte";

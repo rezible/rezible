@@ -744,6 +744,14 @@ export type CollectionResponseBodyEnvironment = {
     data: Array<Environment>;
 };
 
+export type CollectionResponseBodyIncidentChange = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: Array<IncidentChange>;
+};
+
 export type CollectionResponseBodyIncidentDebriefQuestion = {
     /**
      * A URL to the JSON Schema for this object.
@@ -2334,14 +2342,6 @@ export type GetEventResponseBody = {
     data: Event;
 };
 
-export type GetIncidentBriefResponseBody = {
-    /**
-     * A URL to the JSON Schema for this object.
-     */
-    readonly $schema?: string;
-    data: IncidentBrief;
-};
-
 export type GetIncidentDebriefQuestionResponseBody = {
     /**
      * A URL to the JSON Schema for this object.
@@ -2842,39 +2842,6 @@ export type IncidentAttributes = {
     updatedAt: string;
 };
 
-export type IncidentBrief = {
-    /**
-     * Its actions and its linked situations', each once, oldest first
-     */
-    actions: Array<SituationAction>;
-    changes: Array<IncidentChange>;
-    /**
-     * Learnings its situations are evidence for, then precedents recalled for their services, each once
-     */
-    learnings: Array<LearningRef>;
-    /**
-     * Set when more learnings apply than are listed
-     */
-    learningsCut: boolean;
-    /**
-     * What to check next, most useful first
-     */
-    nextChecks: Array<string>;
-    /**
-     * Summaries of its linked situations, newest first
-     */
-    situations: Array<IncidentBriefSituation>;
-};
-
-export type IncidentBriefSituation = {
-    outcomes: Array<SituationOutcome>;
-    summary: SituationDigest;
-    /**
-     * The watches whose findings the situation observes, newest first, with their verified outcomes
-     */
-    watches: Array<WatchOutcome>;
-};
-
 export type IncidentChange = {
     attributes: IncidentChangeAttributes;
     id: string;
@@ -3033,6 +3000,8 @@ export type IncidentSituation = {
     closedAt?: string;
     createdForIncident: boolean;
     id: string;
+    investigationId?: string;
+    reference: string;
     stage: 'candidate' | 'raised' | 'closed';
     summary: string;
     title: string;
@@ -3666,12 +3635,6 @@ export type KnowledgeProposalValueEntity = {
     aliases: Array<KnowledgeGraphEntityAlias>;
     displayName: string;
     id: string;
-};
-
-export type LearningRef = {
-    body: string;
-    id: string;
-    kind: string;
 };
 
 export type LinkIncidentSituationRequestAttributes = {
@@ -5473,78 +5436,6 @@ export type SituationBriefUnseen = {
     text: string;
 };
 
-export type SituationDigest = {
-    /**
-     * The situation's actions, those of situations merged into it included, each once, oldest first
-     */
-    actions: Array<SituationAction>;
-    /**
-     * The situation's brief, with the same runtime changes in the same order as its page
-     */
-    brief: SituationBrief;
-    closedAt?: string;
-    findings: Array<SituationDigestFinding>;
-    /**
-     * Active learnings whose evidence is the situation
-     */
-    learnings: Array<LearningRef>;
-    /**
-     * Merged proposals linked to the brief's deployments, with the files their latest revision changed
-     */
-    proposals: Array<SituationDigestProposal>;
-    /**
-     * The investigation's latest completed report
-     */
-    report?: SituationDigestReport;
-    situation: SituationDigestHeader;
-    summary: string;
-};
-
-export type SituationDigestFinding = {
-    body: string;
-    id: string;
-    /**
-     * The evidence, provider reads and learnings the finding cites
-     */
-    references: Array<InvestigationReference>;
-    title: string;
-};
-
-export type SituationDigestHeader = {
-    environment: SituationEnvironment;
-    id: string;
-    openedAt: string;
-    reference: string;
-    segments: Array<SituationSegment>;
-    stage: string;
-    title: string;
-};
-
-export type SituationDigestProposal = {
-    baseSha: string;
-    changedFiles: Array<string>;
-    /**
-     * Set when the provider reported more changed files than are listed
-     */
-    filesCut: boolean;
-    headSha: string;
-    id: string;
-    number: number;
-    recordedAt: string;
-    title: string;
-    totalFiles: number;
-    url?: string;
-};
-
-export type SituationDigestReport = {
-    id: string;
-    /**
-     * The evidence, provider reads and learnings the report cites
-     */
-    references: Array<InvestigationReference>;
-    text: string;
-};
-
 export type SituationEntityFacts = {
     category: string;
     display_name?: string;
@@ -7056,27 +6947,6 @@ export type WatchFinding = {
      */
     notice: 'allowed' | 'suppressed';
     suppressionReason?: 'standalone_watch' | 'shadow_watch' | 'definition_disabled' | 'definition_shadow';
-};
-
-export type WatchOutcome = {
-    changePointId: string;
-    environment: SituationEnvironment;
-    id: string;
-    mode: string;
-    /**
-     * The verified outcome; absent until one is verified
-     */
-    outcome?: WatchOutcomeVerdict;
-    /**
-     * The watch's current assessment, including a confirmed regression's recovery
-     */
-    status: string;
-};
-
-export type WatchOutcomeVerdict = {
-    evaluatedAt: string;
-    recoveryVerdict: string;
-    summary: string;
 };
 
 export type WatchOverlap = {
@@ -11860,16 +11730,16 @@ export type RecordIncidentActionResponses = {
 
 export type RecordIncidentActionResponse = RecordIncidentActionResponses[keyof RecordIncidentActionResponses];
 
-export type GetIncidentBriefData = {
+export type ListIncidentChangesData = {
     body?: never;
     path: {
         id: string;
     };
     query?: never;
-    url: '/incidents/{id}/brief';
+    url: '/incidents/{id}/changes';
 };
 
-export type GetIncidentBriefErrors = {
+export type ListIncidentChangesErrors = {
     /**
      * Bad Request
      */
@@ -11896,16 +11766,16 @@ export type GetIncidentBriefErrors = {
     500: ErrorModel;
 };
 
-export type GetIncidentBriefError = GetIncidentBriefErrors[keyof GetIncidentBriefErrors];
+export type ListIncidentChangesError = ListIncidentChangesErrors[keyof ListIncidentChangesErrors];
 
-export type GetIncidentBriefResponses = {
+export type ListIncidentChangesResponses = {
     /**
      * OK
      */
-    200: GetIncidentBriefResponseBody;
+    200: CollectionResponseBodyIncidentChange;
 };
 
-export type GetIncidentBriefResponse = GetIncidentBriefResponses[keyof GetIncidentBriefResponses];
+export type ListIncidentChangesResponse = ListIncidentChangesResponses[keyof ListIncidentChangesResponses];
 
 export type SetIncidentChangeData = {
     body: SetIncidentChangeRequestBody;

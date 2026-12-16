@@ -1,5 +1,6 @@
 import { resolve } from "$app/paths";
 import type { SituationObservationLink } from "$lib/api";
+import { entityHref } from "$features/system/lib/routes";
 import type { SituationViewParam } from "../../../params/situationView";
 
 /** Links to a situation by its reference, or by its UUID, which its page replaces with the reference. */
@@ -22,6 +23,6 @@ export function observationLinkHref(link: SituationObservationLink) {
 		case "alert_definition":
 			return resolve("/signals/[id]/[[view=signalView]]", { id: link.id });
 		case "service":
-			return resolve("/system/services/[id]", { id: link.id });
+			return entityHref(link.id);
 	}
 }

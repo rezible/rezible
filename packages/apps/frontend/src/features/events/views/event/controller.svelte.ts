@@ -1,7 +1,7 @@
 import { getEventOptions } from "$lib/api";
 import { createQuery } from "@tanstack/svelte-query";
 import RiErrorWarningLine from "remixicon-svelte/icons/error-warning-line";
-import { Context, watch, type Getter } from "runed";
+import { Context, type Getter } from "runed";
 import type { StatusPresentation } from "$components/common/status-badge/status";
 import { eventAttributeEntries, eventRowPresentation } from "$features/events/lib/presentation";
 
@@ -13,13 +13,12 @@ const failedStatus: StatusPresentation = {
 };
 
 export class EventViewController {
-	eventId = $state<string>(null!);
+	// Queries read their options while the class initialises, before the constructor assigns the getter.
+	private idFn = $state.raw<Getter<string>>(() => "");
+	eventId = $derived.by(() => this.idFn());
 
 	constructor(idFn: Getter<string>) {
-		this.eventId = idFn();
-		watch(idFn, (id) => {
-			this.eventId = id;
-		});
+		this.idFn = idFn;
 	}
 
 	eventQuery = createQuery(() =>

@@ -6,7 +6,6 @@
 	import { initIncidentTimeline } from "./controller.svelte";
 
 	import { fromAbsolute } from "@internationalized/date";
-	import type { TimelineItem } from "vis-timeline";
 
 	import IncidentTimelineMinimap from "./IncidentTimelineMinimap.svelte";
 	import IncidentTimelineContextMenu from "./IncidentTimelineContextMenu.svelte";
@@ -24,35 +23,12 @@
 		}
 	);
 
-	const onContextMenu = (e: MouseEvent | PointerEvent) => {
+	const onContextMenu = (e: MouseEvent & { currentTarget: HTMLElement }) => {
 		e.preventDefault();
 
 		const clickPos = { x: e.x, y: e.y };
-
-		let item: TimelineItem | undefined = undefined;
-		let wasTimeline = true;
-		if (e.target && "parentNode" in e.target) {
-			const ref = e.target as HTMLElement | null;
-			wasTimeline = !!ref?.classList.value.includes("vis-");
-
-			let el = ref;
-			while (!!el && el !== containerRef) {
-				if ("vis-item" in el) {
-					item = el["vis-item"] as TimelineItem;
-					controller.timeline?.setSelection(item.id);
-					// TODO
-				}
-				el = el.parentElement;
-			}
-		}
-
-		const containerRect = containerRef.getBoundingClientRect();
-
-		const pct = (e.x - containerRect.x) / containerRect.width;
-
-		const timeRange = wasTimeline && controller.timeline ? controller.viewWindow : controller.viewBounds;
-		const timestampMs = timeRange.start + (timeRange.end - timeRange.start) * pct;
-
+		const containerRect = e.currentTarget.getBoundingClientRect();
+		const { item, timestampMs } = controller.contextMenuTarget(e, e.currentTarget);
 		const timestamp = fromAbsolute(timestampMs, controller.view.timezone);
 
 		analysis.setContextMenu({

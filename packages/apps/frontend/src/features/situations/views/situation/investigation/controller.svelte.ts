@@ -23,6 +23,7 @@ import {
 import { createPaginatedQuery } from "$lib/api/queryPaginator.svelte";
 import { Context, watch } from "runed";
 import { SITUATION_POLL_INTERVAL_MS, isDefinitiveUnavailableError } from "$features/situations/lib/model";
+import { retryUnlessUnavailable } from "$features/situations/lib/queries";
 import {
 	buildCitationIndex,
 	buildFindingViews,
@@ -37,6 +38,8 @@ import {
 
 import { CANDIDATE_NOT_INVESTIGATED_MESSAGE } from "$features/situations/lib/status";
 import { useSituationController } from "../controller.svelte";
+import { useSituationLifecycleController } from "../lifecycle.svelte";
+import { useInvestigationRunController } from "../investigation-run.svelte";
 import { SourceInspection } from "$features/situations/lib/sourceInspection.svelte";
 
 export const OUTPUT_PAGE_SIZE = 50;
@@ -69,7 +72,9 @@ type OutputList = {
 };
 
 export class SituationInvestigationController {
-	private pageController = useSituationController();
+	situation = useSituationController();
+	lifecycle = useSituationLifecycleController();
+	run = useInvestigationRunController();
 	private queryClient = useQueryClient();
 
 	inspection = new SourceInspection();
@@ -90,20 +95,20 @@ export class SituationInvestigationController {
 	>({
 		queryOptions: (pagination) => ({
 			...listInvestigationUserInputsOptions({
-				path: idPath(this.investigationId),
+				path: idPath(this.run.investigationId),
 				query: pagination,
 			}),
-			enabled: !!this.investigationId,
+			enabled: !!this.run.investigationId,
 			refetchInterval: (query) => {
-				if (isDefinitiveUnavailableError(query.state.error) || this.investigationUnavailable) {
+				if (isDefinitiveUnavailableError(query.state.error) || this.run.investigationUnavailable) {
 					return false;
 				}
 				return SITUATION_POLL_INTERVAL_MS;
 			},
 			refetchIntervalInBackground: false,
-			retry: (failureCount, error) => !isDefinitiveUnavailableError(error) && failureCount < 2,
+			retry: retryUnlessUnavailable,
 		}),
-		resetWhen: () => this.investigationId,
+		resetWhen: () => this.run.investigationId,
 		keepPreviousQueryData: false,
 	});
 	questionQuery = $derived(this.questionPage.query);
@@ -112,14 +117,14 @@ export class SituationInvestigationController {
 		source: "local",
 		queryOptions: () => ({
 			...listInvestigationFindingsOptions({
-				path: idPath(this.investigationId),
+				path: idPath(this.run.investigationId),
 				query: { page: 1, pageSize: OUTPUT_PAGE_SIZE },
 			}),
-			enabled: !!this.investigationId,
+			enabled: !!this.run.investigationId,
 			refetchInterval: (query: { state: { error: ApiError | null } }) =>
 				this.outputRefetchInterval(query.state.error),
 			refetchIntervalInBackground: false,
-			retry: (failureCount, error) => !isDefinitiveUnavailableError(error) && failureCount < 2,
+			retry: retryUnlessUnavailable,
 		}),
 	});
 	findingsQuery = $derived(this.findingsPage.query);
@@ -128,14 +133,14 @@ export class SituationInvestigationController {
 		source: "local",
 		queryOptions: () => ({
 			...listInvestigationHypothesesOptions({
-				path: idPath(this.investigationId),
+				path: idPath(this.run.investigationId),
 				query: { page: 1, pageSize: OUTPUT_PAGE_SIZE },
 			}),
-			enabled: !!this.investigationId,
+			enabled: !!this.run.investigationId,
 			refetchInterval: (query: { state: { error: ApiError | null } }) =>
 				this.outputRefetchInterval(query.state.error),
 			refetchIntervalInBackground: false,
-			retry: (failureCount, error) => !isDefinitiveUnavailableError(error) && failureCount < 2,
+			retry: retryUnlessUnavailable,
 		}),
 	});
 	hypothesesQuery = $derived(this.hypothesesPage.query);
@@ -143,7 +148,7 @@ export class SituationInvestigationController {
 	private findingItems = $derived(this.findingsQuery.data?.data ?? []);
 	private hypothesisItems = $derived(this.hypothesesQuery.data?.data ?? []);
 	private citationIndex = $derived(
-		buildCitationIndex(this.reportAttributes, this.findingItems, this.hypothesisItems)
+		buildCitationIndex(this.run.reportAttributes, this.findingItems, this.hypothesisItems)
 	);
 
 	findings = $derived(buildFindingViews(this.findingItems, this.citationIndex));
@@ -152,12 +157,14 @@ export class SituationInvestigationController {
 	hypothesisRows = $derived(this.hypotheses.map(hypothesisRow));
 	private findingsTotal = $derived(this.findingsQuery.data?.pagination.total ?? 0);
 	private hypothesesTotal = $derived(this.hypothesesQuery.data?.pagination.total ?? 0);
-	reportCitations = $derived(citationViews(this.reportAttributes?.references ?? [], this.citationIndex));
+	reportCitations = $derived(
+		citationViews(this.run.reportAttributes?.references ?? [], this.citationIndex)
+	);
 	citedEvidenceCount = $derived(this.citationIndex.size);
 	conclusion = $derived(this.getConclusion());
 	expandedOutputIds = new SvelteSet<string>();
 	questionInputsUnavailable = $derived(
-		isDefinitiveUnavailableError(this.questionQuery.error) || this.investigationUnavailable
+		isDefinitiveUnavailableError(this.questionQuery.error) || this.run.investigationUnavailable
 	);
 	questionInputs = $derived(this.questionInputsUnavailable ? [] : (this.questionQuery.data?.data ?? []));
 	questionSuccessMessage = $derived(this.getQuestionSuccessMessage());
@@ -168,17 +175,21 @@ export class SituationInvestigationController {
 		queries: this.expandedAnswerInputs.map((input) => {
 			const versionId = input.attributes.answerVersionId ?? "";
 			return {
-				...getInvestigationFindingOptions({ path: { id: this.investigationId ?? "", versionId } }),
-				enabled: !!this.investigationId && !!versionId,
+				...getInvestigationFindingOptions({
+					path: { id: this.run.investigationId ?? "", versionId },
+				}),
+				enabled: !!this.run.investigationId && !!versionId,
 				refetchInterval: (query: { state: { error: ApiError | null } }) => {
-					if (isDefinitiveUnavailableError(query.state.error) || this.investigationUnavailable) {
+					if (
+						isDefinitiveUnavailableError(query.state.error) ||
+						this.run.investigationUnavailable
+					) {
 						return false;
 					}
 					return SITUATION_POLL_INTERVAL_MS;
 				},
 				refetchIntervalInBackground: false,
-				retry: (failureCount: number, error: ApiError) =>
-					!isDefinitiveUnavailableError(error) && failureCount < 2,
+				retry: retryUnlessUnavailable,
 			};
 		}),
 	}));
@@ -187,72 +198,18 @@ export class SituationInvestigationController {
 
 	questionSubmitting = $derived(this.questionSubmitMutation.isPending);
 
-	get investigationId() {
-		return this.pageController.investigationId;
-	}
-
-	get investigationQuery() {
-		return this.pageController.investigationQuery;
-	}
-
-	get investigationAttributes() {
-		return this.pageController.investigationAttributes;
-	}
-
 	/** Set once the conversation's history was removed, with its original question; it cannot continue. */
 	get transcriptPruned() {
-		return !!this.investigationAttributes?.transcriptPrunedAt;
-	}
-
-	get investigationUnavailable() {
-		return this.pageController.investigationUnavailable;
-	}
-
-	get run() {
-		return this.pageController.runStatus;
-	}
-
-	get startPending() {
-		return this.pageController.startInvestigationMutation.isPending;
-	}
-
-	get actionPending() {
-		return this.pageController.actionPending;
-	}
-
-	get investigationOffer() {
-		return this.pageController.investigationOffer;
+		return !!this.run.investigationAttributes?.transcriptPrunedAt;
 	}
 
 	/** What the empty state says without an investigation; an open candidate can start one without raising. */
 	get emptyDescription() {
-		const page = this.pageController;
-		if (page.stage === "candidate" && page.investigationOffer === "start") {
+		if (this.situation.stage === "candidate" && this.run.investigationOffer === "start") {
 			return CANDIDATE_NOT_INVESTIGATED_MESSAGE;
 		}
 		return "Start an investigation to gather evidence, findings and hypotheses for this situation.";
 	}
-
-	/** Set while the investigation budget is used: starting and asking are disabled, and this says why. */
-	get budgetMessage() {
-		return this.pageController.budgetMessage;
-	}
-
-	get reportAttributes() {
-		return this.pageController.reportAttributes;
-	}
-
-	get reportState() {
-		return this.pageController.reportState;
-	}
-
-	retryReport = () => {
-		this.pageController.retryReport();
-	};
-
-	startInvestigation = () => {
-		this.pageController.startInvestigation();
-	};
 
 	toggleOutput = (id: string) => {
 		if (this.expandedOutputIds.has(id)) {
@@ -288,7 +245,7 @@ export class SituationInvestigationController {
 
 	constructor() {
 		watch(
-			() => this.investigationId,
+			() => this.run.investigationId,
 			() => this.resetInteractionState(),
 			{ lazy: true }
 		);
@@ -322,7 +279,7 @@ export class SituationInvestigationController {
 			return;
 		}
 
-		if (!this.investigationId) {
+		if (!this.run.investigationId) {
 			return;
 		}
 
@@ -336,7 +293,7 @@ export class SituationInvestigationController {
 		let submitted: InvestigationUserInput;
 		try {
 			const response = await this.questionSubmitMutation.mutateAsync({
-				path: { id: this.investigationId },
+				path: { id: this.run.investigationId },
 				body: { text, submissionKey: this.submissionAttempt.key },
 			});
 			submitted = response.data;
@@ -367,11 +324,11 @@ export class SituationInvestigationController {
 	};
 
 	private async refreshVisibleInvestigationData() {
-		if (!this.investigationId) {
+		if (!this.run.investigationId) {
 			return this.questionQuery.refetch();
 		}
 
-		const path = idPath(this.investigationId);
+		const path = idPath(this.run.investigationId);
 		const invalidations = [
 			this.queryClient.invalidateQueries({
 				queryKey: getInvestigationOptions({ path }).queryKey,
@@ -391,7 +348,7 @@ export class SituationInvestigationController {
 				invalidations.push(
 					this.queryClient.invalidateQueries({
 						queryKey: getInvestigationFindingOptions({
-							path: { id: this.investigationId, versionId },
+							path: { id: this.run.investigationId, versionId },
 						}).queryKey,
 					})
 				);
@@ -422,7 +379,7 @@ export class SituationInvestigationController {
 	}
 
 	private getConclusion() {
-		const report = this.pageController.reportState;
+		const report = this.run.reportState;
 		if (report.kind === "published") {
 			return report.summary;
 		}
@@ -430,7 +387,7 @@ export class SituationInvestigationController {
 	}
 
 	private outputRefetchInterval(error: ApiError | null) {
-		if (isDefinitiveUnavailableError(error) || this.investigationUnavailable) {
+		if (isDefinitiveUnavailableError(error) || this.run.investigationUnavailable) {
 			return false;
 		}
 		return SITUATION_POLL_INTERVAL_MS;

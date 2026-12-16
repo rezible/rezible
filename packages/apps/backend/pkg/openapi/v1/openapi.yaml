@@ -1582,6 +1582,23 @@ components:
       required:
         - data
       type: object
+    CollectionResponseBodyIncidentChange:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/CollectionResponseBodyIncidentChange.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          items:
+            $ref: "#/components/schemas/IncidentChange"
+          type: array
+      required:
+        - data
+      type: object
     CollectionResponseBodyIncidentDebriefQuestion:
       additionalProperties: false
       properties:
@@ -4721,21 +4738,6 @@ components:
       required:
         - data
       type: object
-    GetIncidentBriefResponseBody:
-      additionalProperties: false
-      properties:
-        $schema:
-          description: A URL to the JSON Schema for this object.
-          examples:
-            - /v1/schemas/GetIncidentBriefResponseBody.json
-          format: uri
-          readOnly: true
-          type: string
-        data:
-          $ref: "#/components/schemas/IncidentBrief"
-      required:
-        - data
-      type: object
     GetIncidentDebriefQuestionResponseBody:
       additionalProperties: false
       properties:
@@ -5718,63 +5720,6 @@ components:
         - impacts
         - tasks
       type: object
-    IncidentBrief:
-      additionalProperties: false
-      properties:
-        actions:
-          description: Its actions and its linked situations', each once, oldest first
-          items:
-            $ref: "#/components/schemas/SituationAction"
-          type: array
-        changes:
-          items:
-            $ref: "#/components/schemas/IncidentChange"
-          type: array
-        learnings:
-          description: Learnings its situations are evidence for, then precedents recalled for their services, each once
-          items:
-            $ref: "#/components/schemas/LearningRef"
-          type: array
-        learningsCut:
-          description: Set when more learnings apply than are listed
-          type: boolean
-        nextChecks:
-          description: What to check next, most useful first
-          items:
-            type: string
-          type: array
-        situations:
-          description: Summaries of its linked situations, newest first
-          items:
-            $ref: "#/components/schemas/IncidentBriefSituation"
-          type: array
-      required:
-        - situations
-        - actions
-        - changes
-        - learnings
-        - learningsCut
-        - nextChecks
-      type: object
-    IncidentBriefSituation:
-      additionalProperties: false
-      properties:
-        outcomes:
-          items:
-            $ref: "#/components/schemas/SituationOutcome"
-          type: array
-        summary:
-          $ref: "#/components/schemas/SituationDigest"
-        watches:
-          description: The watches whose findings the situation observes, newest first, with their verified outcomes
-          items:
-            $ref: "#/components/schemas/WatchOutcome"
-          type: array
-      required:
-        - summary
-        - outcomes
-        - watches
-      type: object
     IncidentChange:
       additionalProperties: false
       properties:
@@ -6185,6 +6130,10 @@ components:
           type: boolean
         id:
           type: string
+        investigationId:
+          type: string
+        reference:
+          type: string
         stage:
           enum:
             - candidate
@@ -6197,6 +6146,7 @@ components:
           type: string
       required:
         - id
+        - reference
         - title
         - summary
         - stage
@@ -7858,20 +7808,6 @@ components:
         - id
         - displayName
         - aliases
-      type: object
-    LearningRef:
-      additionalProperties: false
-      properties:
-        body:
-          type: string
-        id:
-          type: string
-        kind:
-          type: string
-      required:
-        - id
-        - kind
-        - body
       type: object
     LinkIncidentSituationRequestAttributes:
       additionalProperties: false
@@ -11840,156 +11776,6 @@ components:
         - kind
         - text
       type: object
-    SituationDigest:
-      additionalProperties: false
-      properties:
-        actions:
-          description: The situation's actions, those of situations merged into it included, each once, oldest first
-          items:
-            $ref: "#/components/schemas/SituationAction"
-          type: array
-        brief:
-          $ref: "#/components/schemas/SituationBrief"
-          description: The situation's brief, with the same runtime changes in the same order as its page
-        closedAt:
-          format: date-time
-          type: string
-        findings:
-          items:
-            $ref: "#/components/schemas/SituationDigestFinding"
-          type: array
-        learnings:
-          description: Active learnings whose evidence is the situation
-          items:
-            $ref: "#/components/schemas/LearningRef"
-          type: array
-        proposals:
-          description: Merged proposals linked to the brief's deployments, with the files their latest revision changed
-          items:
-            $ref: "#/components/schemas/SituationDigestProposal"
-          type: array
-        report:
-          $ref: "#/components/schemas/SituationDigestReport"
-          description: The investigation's latest completed report
-        situation:
-          $ref: "#/components/schemas/SituationDigestHeader"
-        summary:
-          type: string
-      required:
-        - situation
-        - summary
-        - brief
-        - findings
-        - actions
-        - proposals
-        - learnings
-      type: object
-    SituationDigestFinding:
-      additionalProperties: false
-      properties:
-        body:
-          type: string
-        id:
-          type: string
-        references:
-          description: The evidence, provider reads and learnings the finding cites
-          items:
-            $ref: "#/components/schemas/InvestigationReference"
-          type: array
-        title:
-          type: string
-      required:
-        - id
-        - title
-        - body
-        - references
-      type: object
-    SituationDigestHeader:
-      additionalProperties: false
-      properties:
-        environment:
-          $ref: "#/components/schemas/SituationEnvironment"
-        id:
-          type: string
-        openedAt:
-          format: date-time
-          type: string
-        reference:
-          type: string
-        segments:
-          items:
-            $ref: "#/components/schemas/SituationSegment"
-          type: array
-        stage:
-          type: string
-        title:
-          type: string
-      required:
-        - id
-        - reference
-        - title
-        - stage
-        - openedAt
-        - environment
-        - segments
-      type: object
-    SituationDigestProposal:
-      additionalProperties: false
-      properties:
-        baseSha:
-          type: string
-        changedFiles:
-          items:
-            type: string
-          type: array
-        filesCut:
-          description: Set when the provider reported more changed files than are listed
-          type: boolean
-        headSha:
-          type: string
-        id:
-          type: string
-        number:
-          format: int64
-          type: integer
-        recordedAt:
-          format: date-time
-          type: string
-        title:
-          type: string
-        totalFiles:
-          format: int64
-          type: integer
-        url:
-          type: string
-      required:
-        - id
-        - number
-        - title
-        - baseSha
-        - headSha
-        - changedFiles
-        - filesCut
-        - totalFiles
-        - recordedAt
-      type: object
-    SituationDigestReport:
-      additionalProperties: false
-      properties:
-        id:
-          type: string
-        references:
-          description: The evidence, provider reads and learnings the report cites
-          items:
-            $ref: "#/components/schemas/InvestigationReference"
-          type: array
-        text:
-          type: string
-      required:
-        - id
-        - text
-        - references
-      type: object
     SituationEntityFacts:
       additionalProperties: false
       properties:
@@ -15089,45 +14875,6 @@ components:
         - id
         - confirmedAt
         - notice
-      type: object
-    WatchOutcome:
-      additionalProperties: false
-      properties:
-        changePointId:
-          type: string
-        environment:
-          $ref: "#/components/schemas/SituationEnvironment"
-        id:
-          type: string
-        mode:
-          type: string
-        outcome:
-          $ref: "#/components/schemas/WatchOutcomeVerdict"
-          description: The verified outcome; absent until one is verified
-        status:
-          description: The watch's current assessment, including a confirmed regression's recovery
-          type: string
-      required:
-        - id
-        - changePointId
-        - mode
-        - status
-        - environment
-      type: object
-    WatchOutcomeVerdict:
-      additionalProperties: false
-      properties:
-        evaluatedAt:
-          format: date-time
-          type: string
-        recoveryVerdict:
-          type: string
-        summary:
-          type: string
-      required:
-        - recoveryVerdict
-        - summary
-        - evaluatedAt
       type: object
     WatchOverlap:
       additionalProperties: false
@@ -21303,10 +21050,10 @@ paths:
       summary: Record Incident Action
       tags:
         - Incidents
-  /incidents/{id}/brief:
+  /incidents/{id}/changes:
     get:
-      description: "Composes the incident's live resolution brief from stored state: its linked situations' summaries and outcomes, its actions, its change links and the checks to make next. It reads no provider and calls no model."
-      operationId: get-incident-brief
+      description: Lists the runtime changes and proposed changes linked to the incident, oldest first, with their roles.
+      operationId: list-incident-changes
       parameters:
         - in: path
           name: id
@@ -21318,7 +21065,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/GetIncidentBriefResponseBody"
+                $ref: "#/components/schemas/CollectionResponseBodyIncidentChange"
           description: OK
         "400":
           content:
@@ -21356,10 +21103,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorModel"
           description: Internal Server Error
-      summary: Get Incident Brief
+      summary: List Incident Changes
       tags:
         - Incidents
-  /incidents/{id}/changes:
     post:
       description: Links a runtime change or a proposed change to the incident as a candidate, contributing cause or fix, or changes the role of its link. A fix linked to a runtime change is applied, and is remedial evidence for that change's action.
       operationId: set-incident-change

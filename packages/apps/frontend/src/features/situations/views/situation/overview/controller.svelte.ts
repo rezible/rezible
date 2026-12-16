@@ -3,6 +3,8 @@ import type { StatusPresentation } from "$components/common/status-badge/status"
 import { isValidTime } from "$lib/time";
 import type { TimelineEntry } from "$components/common/timeline/Timeline.svelte";
 import { useSituationController } from "../controller.svelte";
+import { useSituationLifecycleController } from "../lifecycle.svelte";
+import { useInvestigationRunController, type InvestigationOffer } from "../investigation-run.svelte";
 import { observationGroups, type ReportState, type SourceRecord } from "$features/situations/lib/model";
 import {
 	closeReasonLabel,
@@ -17,7 +19,6 @@ import {
 import { SourceInspection } from "$features/situations/lib/sourceInspection.svelte";
 import { whyPanelState } from "$features/situations/lib/why";
 import { briefSections, environmentLabel, type BriefServiceView } from "$features/situations/lib/brief";
-import type { InvestigationOffer } from "../controller.svelte";
 import { SituationNoticesController } from "./situationNotices.svelte";
 import { SituationOutcomesController } from "./situationOutcomes.svelte";
 
@@ -51,26 +52,25 @@ export type UnderstandingState =
 export type HeaderFact = { key: string; label: string; at: string; detail?: string };
 
 export class SituationOverviewController {
-	private pageController = useSituationController();
+	situation = useSituationController();
+	lifecycle = useSituationLifecycleController();
+	run = useInvestigationRunController();
 
 	inspection = new SourceInspection();
-	notices = new SituationNoticesController(
-		() => this.pageController.situation,
-		(situation) => this.pageController.applySituation(situation)
-	);
+	notices = new SituationNoticesController(() => this.situation.situation, this.situation.applySituation);
 	outcomes = new SituationOutcomesController();
 
-	situationAttributes = $derived(this.pageController.situation?.attributes);
-	situationId = $derived(this.pageController.situation?.id);
+	situationAttributes = $derived(this.situation.situation?.attributes);
+	situationId = $derived(this.situation.situationId);
 	reference = $derived(this.situationAttributes?.reference);
 	status = $derived(this.situationAttributes ? situationStatus(this.situationAttributes) : undefined);
 	headerFacts = $derived(this.getHeaderFacts());
-	environment = $derived(environmentLabel(this.pageController.briefLoad));
+	environment = $derived(environmentLabel(this.run.briefLoad));
 	why = $derived(this.situationAttributes ? whyPanelState(this.situationAttributes) : undefined);
 
 	understanding = $derived(this.getUnderstanding());
 
-	sections = $derived(briefSections(this.pageController.briefLoad, this.pageController.reportAttributes));
+	sections = $derived(briefSections(this.run.briefLoad, this.run.reportAttributes));
 	services = $derived(this.findServices());
 
 	observations = $derived(
@@ -87,70 +87,13 @@ export class SituationOverviewController {
 
 	constructor() {
 		watch(
-			() => this.pageController.investigationId,
+			() => this.run.investigationId,
 			() => {
 				this.inspection.reset();
 			},
 			{ lazy: true }
 		);
 	}
-
-	get situationQuery() {
-		return this.pageController.situationQuery;
-	}
-
-	get situationUnavailable() {
-		return this.pageController.situationUnavailable;
-	}
-
-	get longRunning() {
-		return this.pageController.longRunning;
-	}
-
-	get startPending() {
-		return this.pageController.startInvestigationMutation.isPending;
-	}
-
-	get actionPending() {
-		return this.pageController.actionPending;
-	}
-
-	get linkedIncidents() {
-		return this.pageController.linkedIncidents;
-	}
-
-	/** The incident the situation was reported for, when it was declared without one. */
-	get declaredIncidentId() {
-		return this.pageController.situation?.attributes.declaredIncidentId;
-	}
-
-	get linkedIncidentsLoading() {
-		return this.pageController.linkedIncidentsLoading;
-	}
-
-	get briefRefreshFailed() {
-		return this.pageController.briefLoad.kind === "loaded" && this.pageController.briefQuery.isError;
-	}
-
-	startInvestigation = () => {
-		this.pageController.startInvestigation();
-	};
-
-	unmute = () => {
-		this.pageController.unmute();
-	};
-
-	retryInvestigation = () => {
-		this.pageController.retryInvestigation();
-	};
-
-	retryReport = () => {
-		this.pageController.retryReport();
-	};
-
-	retryBrief = () => {
-		this.pageController.retryBrief();
-	};
 
 	/** Opens the evidence that reported a deployment with no link of its own. */
 	openDeploymentEvidence = (evidenceId: string, trigger: HTMLElement) => {
@@ -215,8 +158,8 @@ export class SituationOverviewController {
 				detail: muteReasonLabel(attributes.muteReason),
 			});
 		}
-		if (this.pageController.holdUntil) {
-			facts.push({ key: "held", label: "Held until", at: this.pageController.holdUntil });
+		if (this.situation.holdUntil) {
+			facts.push({ key: "held", label: "Held until", at: this.situation.holdUntil });
 		}
 		if (attributes.closedAt) {
 			facts.push({
@@ -230,51 +173,51 @@ export class SituationOverviewController {
 	}
 
 	private getUnderstanding(): UnderstandingState {
-		const page = this.pageController;
+		const run = this.run;
 
 		if (!this.situationAttributes) {
 			return { kind: "loading" };
 		}
-		if (page.investigationOffer) {
+		if (run.investigationOffer) {
 			let budgetMessage: string | undefined;
-			if (page.investigationOffer !== "none") {
-				budgetMessage = page.budgetMessage;
+			if (run.investigationOffer !== "none") {
+				budgetMessage = run.budgetMessage;
 			}
 			return {
 				kind: "none",
-				offer: page.investigationOffer,
+				offer: run.investigationOffer,
 				line: investigationLine(this.situationAttributes, undefined),
 				budgetMessage,
 			};
 		}
-		if (page.investigationUnavailable) {
+		if (run.investigationUnavailable) {
 			return { kind: "unavailable" };
 		}
-		if (!page.investigationAttributes) {
-			if (page.investigationQuery.isError) {
+		if (!run.investigationAttributes) {
+			if (run.investigationQuery.isError) {
 				return { kind: "error" };
 			}
 			return { kind: "loading" };
 		}
 
-		const showRunHeadline = page.reportState.kind !== "none";
+		const showRunHeadline = run.reportState.kind !== "none";
 		return {
 			kind: "investigation",
-			run: page.runStatus,
-			showRunStatus: !page.updateNotice || !showRunHeadline,
+			run: run.runStatus,
+			showRunStatus: !run.updateNotice || !showRunHeadline,
 			showRunHeadline,
-			noReportLine: investigationLine(this.situationAttributes, page.investigationAttributes),
-			pendingFollowUp: page.investigationAttributes.hasPendingWork,
-			report: page.reportState,
-			refreshFailed: page.investigationQuery.isError,
-			href: page.investigationHref,
+			noReportLine: investigationLine(this.situationAttributes, run.investigationAttributes),
+			pendingFollowUp: run.investigationAttributes.hasPendingWork,
+			report: run.reportState,
+			refreshFailed: run.investigationQuery.isError,
+			href: this.situation.investigationHref,
 		};
 	}
 
 	private getTimeline() {
 		const attributes = this.situationAttributes;
-		const investigation = this.pageController.investigationAttributes;
-		const report = this.pageController.reportAttributes;
+		const investigation = this.run.investigationAttributes;
+		const report = this.run.reportAttributes;
 		const candidates: TimelineEntry[] = [];
 
 		if (attributes) {

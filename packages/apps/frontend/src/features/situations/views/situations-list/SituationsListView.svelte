@@ -52,7 +52,7 @@
 			{#snippet view(situations)}
 				<RowList>
 					{#each situations as situation (situation.id)}
-						<Row {situation} now={controller.now} />
+						<Row {situation} />
 					{/each}
 				</RowList>
 			{/snippet}

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { resolve } from "$app/paths";
 	import * as Alert from "$components/ui/alert";
 	import { Badge } from "$components/ui/badge";
 	import { Button } from "$components/ui/button";
@@ -7,6 +6,7 @@
 	import { OperationalLearnings } from "$features/learnings/components/operational-learnings";
 	import type { LearningSubject } from "$features/learnings/lib/form";
 	import type { MapSelection } from "$features/system/lib/system-map/presentation";
+	import { entityHref } from "$features/system/lib/routes";
 	import { buildInspectionItems, resolveInspection, type MapInspectorItem } from "./inspection";
 	import {
 		buildInspectionViewData,
@@ -24,13 +24,13 @@
 	const items = $derived(buildInspectionItems(graph));
 	const relationshipCount = $derived(graph.relationships.length + graph.unresolvedRelationships.length);
 	const countsText = $derived(loadedCountsText(graph.entities.length, relationshipCount));
-	// A service links to its page, where its watch definitions are set up.
-	const servicePath = $derived.by(() => {
+	// Every entity links to its detail page; a relationship has none.
+	const entityPath = $derived.by(() => {
 		const entity = inspectionView?.entity;
-		if (!entity || entity.kind !== "service") {
+		if (!entity) {
 			return undefined;
 		}
-		return resolve("/system/services/[id]", { id: entity.id });
+		return entityHref(entity.id);
 	});
 	// Learnings are written about the selected entity or relationship.
 	const learningSubject = $derived.by((): LearningSubject | undefined => {
@@ -153,9 +153,9 @@
 							<dd>Stale: no source observes it any more</dd>
 						{/if}
 					</dl>
-					{#if servicePath}
-						<a class="text-xs underline-offset-4 hover:underline" href={servicePath}>
-							Watch definitions
+					{#if entityPath}
+						<a class="text-xs underline-offset-4 hover:underline" href={entityPath}>
+							View details
 						</a>
 					{/if}
 					{#if inspectionView.structureFacts.length > 0}

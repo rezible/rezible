@@ -23,13 +23,13 @@ export default {
 		{
 			action: "waitFor",
 			selector:
-				'section[aria-labelledby="brief-scope-title"] dd > div > div:first-child a[href^="/system/services/"]',
+				'section[aria-labelledby="brief-scope-title"] dd > div > div:first-child a[href^="/system/entities/"]',
 			state: "visible",
 		},
 		{
 			action: "click",
 			selector:
-				'section[aria-labelledby="brief-scope-title"] dd > div > div:first-child a[href^="/system/services/"]',
+				'section[aria-labelledby="brief-scope-title"] dd > div > div:first-child a[href^="/system/entities/"]',
 		},
 		{ action: "waitFor", selector: "#scroll-body h1", state: "visible" },
 		{

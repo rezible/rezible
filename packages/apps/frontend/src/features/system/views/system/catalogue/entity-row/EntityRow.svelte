@@ -2,6 +2,7 @@
 	import { Badge } from "$components/ui/badge";
 	import type { EntityRowView } from "$features/system/lib/catalogue/proposals";
 	import { proposedMatchPath } from "$features/system/lib/catalogue/links";
+	import { entityHref } from "$features/system/lib/routes";
 	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
 
 	type Props = { entity: EntityRowView };
@@ -14,7 +15,12 @@
 
 <li class="flex min-h-[60px] flex-col gap-1 px-4 py-3">
 	<div class="flex min-w-0 items-center gap-2">
-		<span class="type-title min-w-0 truncate">{entity.displayName}</span>
+		<a
+			href={entityHref(entity.id)}
+			class="type-title min-w-0 truncate rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+		>
+			{entity.displayName}
+		</a>
 		<Badge variant="neutral" class="shrink-0">{entity.kind}</Badge>
 		{#if possibleMatchPath}
 			<a

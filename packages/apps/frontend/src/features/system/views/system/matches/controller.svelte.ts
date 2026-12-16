@@ -74,7 +74,9 @@ export class MatchesController {
 			.map((proposal) => proposalView(proposal))
 	);
 
-	// Confirming reads the proposal again, for what the merge would settle, before asking.
+	// Confirming reads the proposal again, for what the merge would settle, before asking. The dialog keeps
+	// naming its proposal until it has animated closed.
+	confirmOpen = $state(false);
 	confirmCandidateId = $state<string>();
 	confirmError = $state.raw<ApiError>();
 
@@ -120,19 +122,27 @@ export class MatchesController {
 	requestConfirm = (proposalId: string) => {
 		this.confirmCandidateId = proposalId;
 		this.confirmError = undefined;
+		this.confirmOpen = true;
 	};
 
 	cancelConfirm = () => {
 		if (this.confirming) {
 			return;
 		}
-		this.confirmCandidateId = undefined;
-		this.confirmError = undefined;
+		this.confirmOpen = false;
+	};
+
+	// A dialog reopened for another proposal before the close finished keeps its new proposal.
+	confirmDialogSettled = (open: boolean) => {
+		if (!open && !this.confirmOpen) {
+			this.confirmCandidateId = undefined;
+			this.confirmError = undefined;
+		}
 	};
 
 	confirm = async () => {
 		const proposal = this.confirmCandidate;
-		if (!proposal || this.confirming) {
+		if (!proposal || !this.confirmOpen || this.confirming) {
 			return;
 		}
 
@@ -150,7 +160,7 @@ export class MatchesController {
 			return;
 		}
 
-		this.confirmCandidateId = undefined;
+		this.confirmOpen = false;
 		toast.success(confirmedMessage(proposal));
 		await this.refreshAfterDecision(proposal.id);
 	};

@@ -6,10 +6,11 @@
 	import { Button } from "$components/ui/button";
 	import { Spinner } from "$components/ui/spinner";
 	import SituationPicker from "$features/situations/components/situation-picker/SituationPicker.svelte";
-	import type { MuteReason, SituationController } from "./controller.svelte";
+	import type { SituationController } from "./controller.svelte";
+	import type { MuteReason, SituationLifecycleController } from "./lifecycle.svelte";
 
-	type Props = { controller: SituationController };
-	const { controller }: Props = $props();
+	type Props = { situation: SituationController; lifecycle: SituationLifecycleController };
+	const { situation, lifecycle }: Props = $props();
 
 	const muteReasons: { value: MuteReason; label: string; description: string }[] = [
 		{
@@ -24,12 +25,12 @@
 		},
 	];
 
-	const mutePending = $derived(controller.muteMutation.isPending);
-	const mergePending = $derived(controller.mergeMutation.isPending);
-	const closePending = $derived(controller.closeMutation.isPending);
+	const mutePending = $derived(lifecycle.muteMutation.isPending);
+	const mergePending = $derived(lifecycle.mergeMutation.isPending);
+	const closePending = $derived(lifecycle.closeMutation.isPending);
 </script>
 
-<Dialog.Root bind:open={controller.muteDialogOpen}>
+<Dialog.Root bind:open={lifecycle.muteDialogOpen}>
 	<Dialog.Content class="sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>Mute situation</Dialog.Title>
@@ -41,7 +42,7 @@
 
 		<Field.Set>
 			<Field.Legend variant="label">Reason</Field.Legend>
-			<RadioGroup.Root value={controller.muteReason} onValueChange={controller.setMuteReason}>
+			<RadioGroup.Root value={lifecycle.muteReason} onValueChange={lifecycle.setMuteReason}>
 				{#each muteReasons as reason (reason.value)}
 					<Field.Field orientation="horizontal">
 						<RadioGroup.Item value={reason.value} id={`mute-reason-${reason.value}`} />
@@ -60,7 +61,7 @@
 					<Button {...props} variant="outline" disabled={mutePending}>Cancel</Button>
 				{/snippet}
 			</Dialog.Close>
-			<Button disabled={mutePending} onclick={controller.submitMute}>
+			<Button disabled={mutePending} onclick={lifecycle.submitMute}>
 				{#if mutePending}
 					<Spinner data-icon="inline-start" />
 				{/if}
@@ -70,7 +71,7 @@
 	</Dialog.Content>
 </Dialog.Root>
 
-<Dialog.Root bind:open={controller.mergeDialogOpen}>
+<Dialog.Root bind:open={lifecycle.mergeDialogOpen}>
 	<Dialog.Content class="sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>Merge into another situation</Dialog.Title>
@@ -82,10 +83,10 @@
 
 		<SituationPicker
 			label="Merge into"
-			excludeId={controller.situationId}
-			environmentId={controller.situationEnvironmentId}
-			value={controller.mergeTargetId}
-			onchange={controller.setMergeTarget}
+			excludeId={situation.situationId}
+			environmentId={situation.situationEnvironmentId}
+			value={lifecycle.mergeTargetId}
+			onchange={lifecycle.setMergeTarget}
 		/>
 
 		<Dialog.Footer>
@@ -94,7 +95,7 @@
 					<Button {...props} variant="outline" disabled={mergePending}>Cancel</Button>
 				{/snippet}
 			</Dialog.Close>
-			<Button disabled={!controller.mergeTargetId || mergePending} onclick={controller.submitMerge}>
+			<Button disabled={!lifecycle.mergeTargetId || mergePending} onclick={lifecycle.submitMerge}>
 				{#if mergePending}
 					<Spinner data-icon="inline-start" />
 				{/if}
@@ -104,7 +105,7 @@
 	</Dialog.Content>
 </Dialog.Root>
 
-<AlertDialog.Root bind:open={controller.closeDialogOpen}>
+<AlertDialog.Root bind:open={lifecycle.closeDialogOpen}>
 	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Title>Close situation?</AlertDialog.Title>
@@ -116,7 +117,7 @@
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel disabled={closePending}>Cancel</AlertDialog.Cancel>
-			<Button disabled={closePending} onclick={controller.confirmClose}>
+			<Button disabled={closePending} onclick={lifecycle.confirmClose}>
 				{#if closePending}
 					<Spinner data-icon="inline-start" />
 				{/if}

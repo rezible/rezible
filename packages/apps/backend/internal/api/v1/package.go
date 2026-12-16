@@ -60,7 +60,6 @@ var Package = do.Package(
 			do.MustInvoke[rez.KnowledgeProposalService](i),
 			do.MustInvoke[rez.SituationService](i),
 			do.MustInvoke[rez.SituationBriefService](i),
-			do.MustInvoke[rez.IncidentBriefService](i),
 			do.MustInvoke[rez.SituationNoticeService](i),
 			do.MustInvoke[rez.InboxService](i),
 			do.MustInvoke[rez.OperationalLearningService](i),

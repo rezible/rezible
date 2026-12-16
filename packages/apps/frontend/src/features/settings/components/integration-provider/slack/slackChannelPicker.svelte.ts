@@ -1,17 +1,17 @@
 import { createInfiniteQuery } from "@tanstack/svelte-query";
-import { watch, type Getter } from "runed";
+import type { Getter } from "runed";
 
 import { type ChatChannel, type ApiError, listIntegrationChatChannels } from "$lib/api";
 
 // Loads public Slack channels page by page through the installation, only while the picker is open.
 export class SlackChannelPickerController {
 	open = $state(false);
-	private installationId = $state("");
+	// Queries read their options while the class initialises, before the constructor assigns the getter.
+	private installationIdFn = $state.raw<Getter<string>>(() => "");
+	private installationId = $derived.by(() => this.installationIdFn());
 
-	constructor(installationId: Getter<string>) {
-		watch(installationId, (id) => {
-			this.installationId = id;
-		});
+	constructor(installationIdFn: Getter<string>) {
+		this.installationIdFn = installationIdFn;
 	}
 
 	channelsQuery = createInfiniteQuery(() => {

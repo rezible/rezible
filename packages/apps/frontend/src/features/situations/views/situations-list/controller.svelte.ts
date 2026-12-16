@@ -17,12 +17,6 @@ class SituationsListController {
 	});
 
 	query = $derived(this.paginatedSituationsQuery.query);
-
-	/** Render time for the long-running marker, refreshed with each fetch. */
-	now = $derived.by(() => {
-		void this.query.dataUpdatedAt;
-		return Date.now();
-	});
 }
 
 const ctx = new Context<SituationsListController>("SituationsListController");

@@ -2,6 +2,7 @@ import { createQuery } from "@tanstack/svelte-query";
 import { getKnowledgeGraphEvidenceOptions } from "$lib/api";
 import { Context, type Getter } from "runed";
 import { isDefinitiveUnavailableError, type SourceTarget } from "$features/situations/lib/model";
+import { retryUnlessUnavailable } from "$features/situations/lib/queries";
 
 export class SituationSourceSheetController {
 	private getTarget = $state<Getter<SourceTarget | undefined>>(() => undefined);
@@ -12,7 +13,7 @@ export class SituationSourceSheetController {
 	evidenceQuery = createQuery(() => ({
 		...getKnowledgeGraphEvidenceOptions({ path: { id: this.evidenceId ?? "" } }),
 		enabled: !!this.evidenceId,
-		retry: (failureCount, error) => !isDefinitiveUnavailableError(error) && failureCount < 2,
+		retry: retryUnlessUnavailable,
 	}));
 
 	evidence = $derived(

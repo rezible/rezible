@@ -6,7 +6,7 @@
 	import { useSituationInvestigationController } from "./controller.svelte";
 
 	const controller = useSituationInvestigationController();
-	const attributes = $derived(controller.investigationAttributes);
+	const attributes = $derived(controller.run.investigationAttributes);
 	const question = $derived(attributes?.query.trim() ?? "");
 </script>
 
@@ -28,7 +28,7 @@
 	<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
 		<dt class="text-muted-foreground">Status</dt>
 		<dd class="flex flex-col items-start gap-2">
-			<StatusBadge status={controller.run} variant="inline" />
+			<StatusBadge status={controller.run.runStatus} variant="inline" />
 			<InvestigationRetry />
 		</dd>
 		<dt class="text-muted-foreground">Started</dt>

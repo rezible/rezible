@@ -5,7 +5,7 @@ import {
 	type IntegrationOAuthInstallResult,
 } from "$lib/api";
 import { createMutation } from "@tanstack/svelte-query";
-import { Context, watch, type Getter } from "runed";
+import { Context, type Getter } from "runed";
 import { onMount } from "svelte";
 
 import { postIntegrationOAuthCompleteMessage } from "$features/settings/lib/integrationsOAuthController.svelte";
@@ -18,14 +18,11 @@ const missingParamsError: ApiError = {
 
 export class ConnectIntegrationController {
 	private completeMut = createMutation(() => completeIntegrationOauthFlowMutation({}));
-	private currentName = $state.raw("");
-
-	name = $derived(this.currentName);
+	private nameFn: Getter<string>;
+	name = $derived.by(() => this.nameFn());
 
 	constructor(nameFn: Getter<string>) {
-		watch(nameFn, (name) => {
-			this.currentName = name;
-		});
+		this.nameFn = nameFn;
 		onMount(() => {
 			this.complete();
 		});

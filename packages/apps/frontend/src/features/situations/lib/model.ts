@@ -10,21 +10,17 @@ import { attentionStatus } from "$features/signals/lib/attention";
 import { markdownSummary } from "$components/rich-text-view/markdown-summary";
 import type { Component } from "svelte";
 import RiAlarmWarningLine from "remixicon-svelte/icons/alarm-warning-line";
-import RiPulseLine from "remixicon-svelte/icons/pulse-line";
 import RiUserVoiceLine from "remixicon-svelte/icons/user-voice-line";
 
 export type SourceRecord = {
 	key: string;
 	id: string;
-	type: "Event" | "Alert episode" | "Watch finding" | "Person's report";
+	type: "Alert episode" | "Watch finding" | "Person's report";
 	title: string;
-	source: string;
 	at: string;
 	timeLabel: string;
 	content: string;
 	fields: { label: string; value: string }[];
-	links: { label: string; href: string }[];
-	eventId?: string;
 	/** The page describing the observation's kind-specific detail; `observationLinkHref` resolves it. */
 	detailLink?: { label: string; target: SituationObservationLink };
 	/** Set for an alert episode, whose detail lists its firing windows. */
@@ -65,12 +61,10 @@ function observationSourceRecord(observation: SituationObservation): SourceRecor
 		id: observation.refId,
 		type,
 		title: observation.title,
-		source: type,
 		at: observation.startedAt,
 		timeLabel: "Started",
 		content: observation.summary,
 		fields: [],
-		links: [],
 	};
 	const attention = observation.source?.attention;
 	if (attention && attention.level !== "default") {
@@ -89,18 +83,7 @@ function observationSourceRecord(observation: SituationObservation): SourceRecor
 	return record;
 }
 
-/** "Alert episode" or "Event · datadog"; never repeats the type. */
-export function sourceMeta(record: SourceRecord): string {
-	if (record.source && record.source !== record.type) {
-		return `${record.type} · ${record.source}`;
-	}
-	return record.type;
-}
-
 export function sourceIcon(record: SourceRecord): Component {
-	if (record.type === "Event") {
-		return RiPulseLine;
-	}
 	if (record.type === "Person's report") {
 		return RiUserVoiceLine;
 	}

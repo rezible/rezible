@@ -25,7 +25,7 @@ import IncidentTimelineMilestoneItemContent, {
 } from "./IncidentTimelineMilestoneItemContent.svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { systemAnalysisEntryToTimelineEntry, type TimelineAnalysisEntry } from "./entry-model";
-import { useSystemAnalysisController } from "$src/components/system-analysis";
+import { useSystemAnalysisController } from "$features/system";
 
 const IncidentGroup = "incident";
 const EventsGroup = "events";
@@ -85,7 +85,7 @@ const createTimelineEventItem = (e: TimelineAnalysisEntry, ref: HTMLElement): Ti
 	};
 };
 
-export const isEventItem = (item: TimelineItem) => {
+const isEventItem = (item: TimelineItem) => {
 	return item.group === EventsGroup;
 };
 
@@ -157,7 +157,7 @@ const createIncidentWindowTimelineItems = (r: TimelineRange, closed: boolean) =>
 	return closed ? [windowBg, windowStartPoint, windowEndPoint] : [windowStartPoint];
 };
 
-export const isMilestoneItem = (item: TimelineItem) => {
+const isMilestoneItem = (item: TimelineItem) => {
 	return item.group === MilestonesGroup;
 };
 
@@ -387,6 +387,10 @@ export class IncidentTimelineController {
 	viewBounds = $state.raw<TimelineRange>({ start: 0, end: 0 });
 
 	selectedItems = new SvelteSet<string>();
+	/** Start times of the event items, kept in step with the item data set. */
+	eventItemStarts = $state.raw<{ id: string; start: number }[]>([]);
+
+	private timelineContainer?: HTMLElement;
 
 	constructor() {
 		this.items.clear();
@@ -397,6 +401,7 @@ export class IncidentTimelineController {
 		);
 
 		this.items.on("*", () => {
+			this.syncEventItemStarts();
 			this.onItemsUpdate();
 		});
 
@@ -419,6 +424,7 @@ export class IncidentTimelineController {
 		}
 
 		if (this.incident) this.setIncidentWindow(this.incident);
+		this.timelineContainer = ref;
 		this.timeline = this.createTimeline(ref, this.items as DataItemCollectionType);
 
 		this.timeline.on("select", (e) => {
@@ -463,6 +469,30 @@ export class IncidentTimelineController {
 		];
 
 		return new Timeline(ref, items, timelineGroups, timelineOpts);
+	}
+
+	/**
+	 * Resolves the item and time under a context-menu event and selects that item. An event outside the
+	 * timeline, on the minimap, maps its horizontal position onto the view bounds.
+	 */
+	contextMenuTarget(event: MouseEvent, container: HTMLElement) {
+		const timeline = this.timeline;
+		if (timeline && event.target instanceof Node && this.timelineContainer?.contains(event.target)) {
+			const props = timeline.getEventProperties(event);
+			const item = props.item == null ? undefined : (this.items.get(props.item) ?? undefined);
+			if (item) timeline.setSelection(item.id);
+			return { item, timestampMs: props.time.valueOf() };
+		}
+		const rect = container.getBoundingClientRect();
+		const position = (event.x - rect.x) / rect.width;
+		const bounds = this.viewBounds;
+		return { item: undefined, timestampMs: bounds.start + (bounds.end - bounds.start) * position };
+	}
+
+	private syncEventItemStarts() {
+		this.eventItemStarts = this.items
+			.get({ filter: isEventItem })
+			.map((item) => ({ id: item.id.toString(), start: new Date(item.start).valueOf() }));
 	}
 
 	onItemsUpdate() {

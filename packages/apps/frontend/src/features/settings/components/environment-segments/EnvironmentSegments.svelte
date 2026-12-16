@@ -1,7 +1,6 @@
 <script lang="ts">
 	import RiAddLine from "remixicon-svelte/icons/add-line";
 	import RiCloseLine from "remixicon-svelte/icons/close-line";
-	import { watch } from "runed";
 
 	import InlineAlert from "$components/layout/error-alert/ErrorAlert.svelte";
 	import * as AlertDialog from "$components/ui/alert-dialog";
@@ -25,17 +24,6 @@
 		() => environment.attributes.segments
 	);
 	const idPrefix = $derived(`environment-segments-${environment.id}`);
-
-	// Keep the name while the dialog animates closed.
-	let archivedName = $state("");
-	watch(
-		() => ctrl.archiveCandidate,
-		(candidate) => {
-			if (candidate) {
-				archivedName = candidate.attributes.displayName;
-			}
-		}
-	);
 </script>
 
 <div class="grid gap-2">
@@ -180,17 +168,18 @@
 {#snippet archiveDialog()}
 	<AlertDialog.Root
 		bind:open={
-			() => !!ctrl.archiveCandidate,
+			() => ctrl.archiveOpen,
 			(open) => {
 				if (!open) {
 					ctrl.cancelArchive();
 				}
 			}
 		}
+		onOpenChangeComplete={ctrl.archiveDialogSettled}
 	>
 		<AlertDialog.Content>
 			<AlertDialog.Header>
-				<AlertDialog.Title>Archive {archivedName}?</AlertDialog.Title>
+				<AlertDialog.Title>Archive {ctrl.archiveCandidateName}?</AlertDialog.Title>
 				<AlertDialog.Description>
 					The segments beneath it are archived too, and their aliases are removed. Archiving cannot
 					be undone, and history is kept.
