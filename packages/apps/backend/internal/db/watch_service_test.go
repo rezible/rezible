@@ -93,7 +93,7 @@ func (s *dbTestSuite) newWatchServiceFixture(ctx context.Context, tdb rez.Databa
 			return nil
 		}).
 		Maybe()
-	f.watchService = NewWatchService(f.tdb, f.clock, jobService, f.service, f.installed)
+	f.watchService = NewWatchService(f.tdb, f.clock, jobService, f.service, f.installations)
 	return f
 }
 
@@ -568,7 +568,7 @@ func (s *WatchServiceSuite) TestADefinitionChangedAfterAMatchCreatesNoWatchFromI
 		_, moveErr := f.service.UpdateAutoWatchDefinition(ctx, config.ID, params)
 		s.Require().NoError(moveErr)
 	}
-	racing := NewWatchService(f.tdb, f.clock, f.watchService.jobs, &matchThen{AutoWatchDefinitionService: f.service, then: moveToStaging}, f.installed)
+	racing := NewWatchService(f.tdb, f.clock, f.watchService.jobs, &matchThen{AutoWatchDefinitionService: f.service, then: moveToStaging}, f.installations)
 	deployment := testDeployment{id: "d-2", service: "checkout", environment: "production", status: projections.DeploymentStatusStarted, at: s.changesAt(5)}
 	point := f.changes.deploy(ctx, deployment)
 
@@ -1020,7 +1020,7 @@ func (s *WatchServiceSuite) TestFirstConfirmationRecordsTheNoticeDecision() {
 		f.regressionRates(nil)
 		watch := f.onlyWatch(ctx, f.phase(ctx, "d-1", projections.DeploymentStatusSucceeded, s.changesAt(10)))
 
-		environments := NewEnvironmentService(f.tdb, f.clock, f.installed)
+		environments := NewEnvironmentService(f.tdb, f.clock, f.installations)
 		s.Require().NoError(environments.ArchiveEnvironment(ctx, f.production))
 		watch = f.readAt(ctx, watch, s.changesAt(100))
 

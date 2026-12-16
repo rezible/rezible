@@ -120,7 +120,6 @@ func (w *entityHealthWakeUps) all() []jobs.RunEntityHealthCheck {
 
 // newEntityHealthFixture reads metrics through a watch reader installed in the fixture's own installations.
 func (s *dbTestSuite) newEntityHealthFixture(ctx context.Context, tdb rez.Database) (*entityHealthFixture, *watchReader) {
-	installed := &briefInstallations{}
 	createIntegration := tdb.Client(ctx).Integration.Create().
 		SetProvider("metrics").
 		SetName("metrics").
@@ -131,8 +130,8 @@ func (s *dbTestSuite) newEntityHealthFixture(ctx context.Context, tdb rez.Databa
 	s.Require().NoError(createErr)
 	installation := &briefInstallation{intg: intg, capabilities: []string{integrations.CapabilityWatchMetrics}}
 	reader := &watchReader{briefInstallation: installation, datasource: "prometheus:metrics"}
-	installed.installed = append(installed.installed, reader)
-	f := s.newEntityHealthFixtureWith(ctx, tdb, installed, intg.ID, reader.datasource)
+	installed := []rez.InstalledIntegration{reader}
+	f := s.newEntityHealthFixtureWith(ctx, tdb, s.installedIntegrations(&installed), intg.ID, reader.datasource)
 	return f, reader
 }
 

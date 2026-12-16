@@ -40,23 +40,11 @@ var (
 	headSha = strings.Repeat("b", 40)
 )
 
-// stubInstallations finds one installation of account 1001.
-type stubInstallations struct {
-	intg *ent.Integration
-}
-
-func (l stubInstallations) LookupInstallation(context.Context, rez.LookupInstallationParams) (*ent.Integration, error) {
-	return l.intg, nil
-}
-
-func (l stubInstallations) ListInstallations(context.Context) ([]*ent.Integration, error) {
-	return []*ent.Integration{l.intg}, nil
-}
-
-func newStubInstallations(t *testing.T) stubInstallations {
+// newStubInstallations returns installations that find one installation of account 1001, and that installation.
+func newStubInstallations(t *testing.T) (*mocks.MockIntegrationService, *ent.Integration) {
 	config, encodeErr := json.Marshal(InstallationConfig{Org: "Acme", AccountID: 1001, InstallationID: 5})
 	require.NoError(t, encodeErr)
-	saved := &ent.Integration{
+	intg := &ent.Integration{
 		ID:                      uuid.New(),
 		AuthorizationID:         uuid.New(),
 		TenantID:                1,
@@ -65,7 +53,10 @@ func newStubInstallations(t *testing.T) stubInstallations {
 		ProviderInstallationRef: "1001",
 		InstallationConfig:      config,
 	}
-	return stubInstallations{intg: saved}
+	installations := mocks.NewMockIntegrationService(t)
+	installations.EXPECT().LookupInstallation(mock.Anything, mock.Anything).Return(intg, nil).Maybe()
+	installations.EXPECT().ListInstallations(mock.Anything).Return([]*ent.Integration{intg}, nil).Maybe()
+	return installations, intg
 }
 
 // stubStatus is a route's failure status.
@@ -121,19 +112,28 @@ var stubRepository = map[string]any{
 	"html_url": "https://github.com/Acme/Checkout", "owner": map[string]any{"login": "Acme"},
 }
 
-func TestPullRequestWebhookSchedulesReconcile(t *testing.T) {
-	installations := newStubInstallations(t)
-	jobs := mocks.NewMockJobService(t)
+// PullRequestsSuite runs pull request work against stubbed installations and a fake GitHub.
+type PullRequestsSuite struct {
+	test.Suite
+}
+
+func TestPullRequestsSuite(t *testing.T) {
+	suite.Run(t, &PullRequestsSuite{Suite: test.NewSuite()})
+}
+
+func (s *PullRequestsSuite) TestPullRequestWebhookSchedulesReconcile() {
+	installations, intg := newStubInstallations(s.T())
+	jobs := mocks.NewMockJobService(s.T())
 	var scheduled []reconcilePullRequestArgs
 	jobs.EXPECT().
 		Insert(mock.Anything, mock.Anything, mock.Anything).
 		RunAndReturn(func(ctx context.Context, args river.JobArgs, opts *river.InsertOpts) (*rivertype.JobInsertResult, error) {
 			tenantID, hasTenant := execution.GetContext(ctx).TenantID()
-			require.True(t, hasTenant)
-			require.Equal(t, installations.intg.TenantID, tenantID)
+			s.Require().True(hasTenant)
+			s.Require().Equal(intg.TenantID, tenantID)
 			reconcile := args.(reconcilePullRequestArgs)
-			require.Equal(t, reconcile.DeliveredAt.Add(pullRequestDebounce), opts.ScheduledAt, "a debounce after its delivery")
-			require.True(t, opts.UniqueOpts.ByArgs)
+			s.Require().Equal(reconcile.DeliveredAt.Add(pullRequestDebounce), opts.ScheduledAt, "a debounce after its delivery")
+			s.Require().True(opts.UniqueOpts.ByArgs)
 			scheduled = append(scheduled, reconcile)
 			return &rivertype.JobInsertResult{}, nil
 		})
@@ -144,21 +144,21 @@ func TestPullRequestWebhookSchedulesReconcile(t *testing.T) {
 	}
 
 	for _, action := range reconciledPullRequestActions {
-		require.Equal(t, http.StatusOK, deliver(action, 5), action)
+		s.Require().Equal(http.StatusOK, deliver(action, 5), action)
 	}
-	require.Equal(t, http.StatusOK, deliver("labeled", 5))
-	require.Equal(t, http.StatusNotFound, deliver("opened", 6), "another GitHub installation of the organization")
+	s.Require().Equal(http.StatusOK, deliver("labeled", 5))
+	s.Require().Equal(http.StatusNotFound, deliver("opened", 6), "another GitHub installation of the organization")
 
-	require.Len(t, scheduled, len(reconciledPullRequestActions), "a label changes nothing a proposal records")
+	s.Require().Len(scheduled, len(reconciledPullRequestActions), "a label changes nothing a proposal records")
 	for _, args := range scheduled {
 		expected := reconcilePullRequestArgs{
-			Grant:                integrations.GrantRefOf(installations.intg),
+			Grant:                integrations.GrantRefOf(intg),
 			GithubInstallationID: 5,
 			RepositoryID:         42,
 			Number:               7,
 			DeliveredAt:          args.DeliveredAt,
 		}
-		require.Equal(t, expected, args)
+		s.Require().Equal(expected, args)
 	}
 }
 
@@ -204,11 +204,6 @@ func (r *recordedEvents) pipeline(t *testing.T) *mocks.MockProviderEventPipeline
 	return events
 }
 
-// reconcileJob is the reconcile job of pull request 7 of repository 42, inserted as the ID.
-func reconcileJob(installations stubInstallations, id int64) *river.Job[reconcilePullRequestArgs] {
-	return reconcileJobOf(installations.intg, id)
-}
-
 // reconcileJobOf is the reconcile job of pull request 7 of repository 42, queued under the installation's current
 // authorization by GitHub installation 5.
 func reconcileJobOf(intg *ent.Integration, id int64) *river.Job[reconcilePullRequestArgs] {
@@ -232,36 +227,36 @@ func normalize(t *testing.T, ingested rez.ProviderEvent) (*ent.NormalizedEvent, 
 	return normalized[0], decoded.Attributes.Proposal
 }
 
-func TestReconcilePullRequestIngestsCurrentState(t *testing.T) {
-	server := stubGitHub(t, map[string]any{
+func (s *PullRequestsSuite) TestReconcilePullRequestIngestsCurrentState() {
+	server := stubGitHub(s.T(), map[string]any{
 		"/repositories/42":             stubRepository,
 		"/repos/Acme/Checkout/pulls/7": stubPullRequest("Raise checkout timeout", mainSha, headSha),
 		"/repos/Acme/Checkout/compare/" + mainSha + "..." + headSha: map[string]any{
 			"files": []map[string]any{{"filename": "api/timeout.go", "status": "modified", "patch": "@@ -1 +1 @@ secret diff"}},
 		},
 	})
-	installations := newStubInstallations(t)
+	installations, intg := newStubInstallations(s.T())
 	recorded := &recordedEvents{}
-	i := stubbedIntegration(t, server, recorded.pipeline(t), installations)
+	i := stubbedIntegration(s.T(), server, recorded.pipeline(s.T()), installations)
 
-	require.NoError(t, i.reconcilePullRequest(t.Context(), reconcileJob(installations, 1)))
+	s.Require().NoError(i.reconcilePullRequest(s.T().Context(), reconcileJobOf(intg, 1)))
 
-	require.Len(t, recorded.events, 1)
+	s.Require().Len(recorded.events, 1)
 	ingested := recorded.events[0]
-	require.Equal(t, "1001", ingested.ProviderNamespace)
-	require.Equal(t, sourcePullRequestState, ingested.ProviderEventSource)
-	require.Equal(t, &installations.intg.ID, ingested.IntegrationID)
-	require.NotContains(t, string(ingested.Attributes), "secret diff", "file patches are not kept")
-	_, proposal := normalize(t, ingested)
-	require.Equal(t, [2]string{mainSha, headSha}, [2]string{proposal.BaseSha, proposal.HeadSha}, "the fetched state, not a webhook's")
-	require.Equal(t, "api/timeout.go", proposal.ChangedFiles.Files[0].Path)
+	s.Require().Equal("1001", ingested.ProviderNamespace)
+	s.Require().Equal(sourcePullRequestState, ingested.ProviderEventSource)
+	s.Require().Equal(&intg.ID, ingested.IntegrationID)
+	s.Require().NotContains(string(ingested.Attributes), "secret diff", "file patches are not kept")
+	_, proposal := normalize(s.T(), ingested)
+	s.Require().Equal([2]string{mainSha, headSha}, [2]string{proposal.BaseSha, proposal.HeadSha}, "the fetched state, not a webhook's")
+	s.Require().Equal("api/timeout.go", proposal.ChangedFiles.Files[0].Path)
 }
 
-func TestReconcilePullRequestFilesBelongToTheReadRevisions(t *testing.T) {
+func (s *PullRequestsSuite) TestReconcilePullRequestFilesBelongToTheReadRevisions() {
 	var mu sync.Mutex
 	firstHead, pushedHead := headSha, strings.Repeat("c", 40)
 	head := firstHead
-	server := stubGitHub(t, map[string]any{
+	server := stubGitHub(s.T(), map[string]any{
 		"/repositories/42": stubRepository,
 		"/repos/Acme/Checkout/pulls/7": func() any {
 			mu.Lock()
@@ -274,19 +269,19 @@ func TestReconcilePullRequestFilesBelongToTheReadRevisions(t *testing.T) {
 		"/repos/Acme/Checkout/compare/" + mainSha + "..." + firstHead:  map[string]any{"files": []map[string]any{{"filename": "first.go", "status": "added"}}},
 		"/repos/Acme/Checkout/compare/" + mainSha + "..." + pushedHead: map[string]any{"files": []map[string]any{{"filename": "pushed.go", "status": "added"}}},
 	})
-	installations := newStubInstallations(t)
+	installations, intg := newStubInstallations(s.T())
 	recorded := &recordedEvents{}
-	i := stubbedIntegration(t, server, recorded.pipeline(t), installations)
+	i := stubbedIntegration(s.T(), server, recorded.pipeline(s.T()), installations)
 
-	require.NoError(t, i.reconcilePullRequest(t.Context(), reconcileJob(installations, 1)))
+	s.Require().NoError(i.reconcilePullRequest(s.T().Context(), reconcileJobOf(intg, 1)))
 
-	require.Len(t, recorded.events, 1)
-	_, proposal := normalize(t, recorded.events[0])
-	require.Equal(t, firstHead, proposal.HeadSha)
-	require.Equal(t, "first.go", proposal.ChangedFiles.Files[0].Path, "the files of the pair read, not of the head pushed since")
+	s.Require().Len(recorded.events, 1)
+	_, proposal := normalize(s.T(), recorded.events[0])
+	s.Require().Equal(firstHead, proposal.HeadSha)
+	s.Require().Equal("first.go", proposal.ChangedFiles.Files[0].Path, "the files of the pair read, not of the head pushed since")
 }
 
-func TestCompareRevisions(t *testing.T) {
+func (s *PullRequestsSuite) TestCompareRevisions() {
 	commits := func(count int) []map[string]any {
 		listed := make([]map[string]any, count)
 		for index := range listed {
@@ -294,40 +289,40 @@ func TestCompareRevisions(t *testing.T) {
 		}
 		return listed
 	}
-	server := stubGitHub(t, map[string]any{
+	server := stubGitHub(s.T(), map[string]any{
 		"/repositories/42":                         stubRepository,
 		"/repos/Acme/Checkout/compare/base...head": map[string]any{"status": "ahead", "total_commits": 2, "commits": commits(2)},
 		"/repos/Acme/Checkout/compare/base...far":  map[string]any{"status": "ahead", "total_commits": 300, "commits": commits(250)},
 		"/repos/Acme/Checkout/compare/head...base": map[string]any{"status": "behind", "total_commits": 0, "commits": commits(0)},
 		"/repos/Acme/Checkout/compare/base...busy": stubStatus(http.StatusBadGateway),
 	})
-	installations := newStubInstallations(t)
-	ii, iiErr := stubbedIntegration(t, server, nil, installations).newInstalledIntegration(installations.intg)
-	require.NoError(t, iiErr)
+	installations, intg := newStubInstallations(s.T())
+	ii, iiErr := stubbedIntegration(s.T(), server, nil, installations).newInstalledIntegration(intg)
+	s.Require().NoError(iiErr)
 	repository := rez.ProviderResourceRef{Provider: ProviderName, ProviderNamespace: "1001", ResourceRef: "42"}
 
-	require.True(t, ii.ReadsRepository(repository))
-	require.False(t, ii.ReadsRepository(rez.ProviderResourceRef{Provider: ProviderName, ProviderNamespace: "2002", ResourceRef: "42"}), "another account's repository")
+	s.Require().True(ii.ReadsRepository(repository))
+	s.Require().False(ii.ReadsRepository(rez.ProviderResourceRef{Provider: ProviderName, ProviderNamespace: "2002", ResourceRef: "42"}), "another account's repository")
 
 	compare := func(base, head string) *integrations.RevisionComparison {
-		comparison, compareErr := ii.CompareRevisions(t.Context(), integrations.CompareRevisionsParams{Repository: repository, Base: base, Head: head})
-		require.NoError(t, compareErr)
+		comparison, compareErr := ii.CompareRevisions(s.T().Context(), integrations.CompareRevisionsParams{Repository: repository, Base: base, Head: head})
+		s.Require().NoError(compareErr)
 		return comparison
 	}
 	ahead := compare("base", "head")
-	require.Equal(t, integrations.RevisionsAhead, ahead.Status)
-	require.Equal(t, []string{fmt.Sprintf("c%039d", 0), fmt.Sprintf("c%039d", 1)}, ahead.CommitShas, "lower-cased")
-	require.False(t, ahead.Truncated)
-	require.True(t, compare("base", "far").Truncated)
-	require.Equal(t, integrations.RevisionsBehind, compare("head", "base").Status)
+	s.Require().Equal(integrations.RevisionsAhead, ahead.Status)
+	s.Require().Equal([]string{fmt.Sprintf("c%039d", 0), fmt.Sprintf("c%039d", 1)}, ahead.CommitShas, "lower-cased")
+	s.Require().False(ahead.Truncated)
+	s.Require().True(compare("base", "far").Truncated)
+	s.Require().Equal(integrations.RevisionsBehind, compare("head", "base").Status)
 
 	failure := func(base, head string) error {
-		_, compareErr := ii.CompareRevisions(t.Context(), integrations.CompareRevisionsParams{Repository: repository, Base: base, Head: head})
-		require.Error(t, compareErr)
+		_, compareErr := ii.CompareRevisions(s.T().Context(), integrations.CompareRevisionsParams{Repository: repository, Base: base, Head: head})
+		s.Require().Error(compareErr)
 		return compareErr
 	}
-	require.ErrorIs(t, failure("base", "unknown"), integrations.ErrRevisionsUnavailable, "GitHub knows no such revision")
-	require.NotErrorIs(t, failure("base", "busy"), integrations.ErrRevisionsUnavailable, "a server error is retried")
+	s.Require().ErrorIs(failure("base", "unknown"), integrations.ErrRevisionsUnavailable, "GitHub knows no such revision")
+	s.Require().NotErrorIs(failure("base", "busy"), integrations.ErrRevisionsUnavailable, "a server error is retried")
 }
 
 // AuthorizationSuite runs pull request work against saved installations.

@@ -534,7 +534,7 @@ func (f *knowledgeGraphQueryServiceFixture) ingestStructure(ctx context.Context,
 	event, createErr := createEvent.Save(ctx)
 	f.s.Require().NoError(createErr)
 
-	ingestion, ingestionErr := NewKnowledgeGraphIngestionService(f.tdb, discardedObservationNotices{}, f.s.mergingChangePoints(f.tdb))
+	ingestion, ingestionErr := NewKnowledgeGraphIngestionService(f.tdb, f.s.discardedObservationNotices(), f.s.mergingChangePoints(f.tdb))
 	f.s.Require().NoError(ingestionErr)
 	f.s.Require().NoError(ingestion.IngestEvidence(ctx, event, evidence...))
 }
@@ -719,7 +719,7 @@ type knowledgeGraphFixture struct {
 }
 
 func (s *dbTestSuite) newKnowledgeGraphFixture(ctx context.Context, tdb rez.Database) *knowledgeGraphFixture {
-	ingestion, ingestionErr := NewKnowledgeGraphIngestionService(tdb, discardedObservationNotices{}, s.mergingChangePoints(tdb))
+	ingestion, ingestionErr := NewKnowledgeGraphIngestionService(tdb, s.discardedObservationNotices(), s.mergingChangePoints(tdb))
 	s.Require().NoError(ingestionErr)
 	return &knowledgeGraphFixture{require: s.Require(), db: tdb, ingestion: ingestion}
 }

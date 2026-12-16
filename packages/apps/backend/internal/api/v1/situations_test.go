@@ -11,16 +11,17 @@ import (
 	"github.com/danielgtaylor/huma/v2/humatest"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/mock"
-	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/internal/db"
+	rezai "github.com/rezible/rezible/pkg/ai"
 	"github.com/rezible/rezible/pkg/errs"
 	oapi "github.com/rezible/rezible/pkg/openapi/v1"
 	"github.com/rezible/rezible/test"
 	"github.com/rezible/rezible/test/mocks"
+	aimocks "github.com/rezible/rezible/test/mocks/pkg/ai"
 )
 
 type SituationsHandlerSuite struct {
@@ -44,7 +45,7 @@ func (s *SituationsHandlerSuite) TestGetSituationByReference() {
 			SetOpenedAt(time.Now())
 		createSituation.ExecX(ctx)
 	}
-	situations, situationsErr := db.NewSituationService(rez.SituationsConfig{}, tdb, test.NewClock(time.Now()), nil, nil, nil, nil, nil, nil, noJudge{t: s.T()}, nil)
+	situations, situationsErr := db.NewSituationService(rez.SituationsConfig{}, tdb, test.NewClock(time.Now()), nil, nil, nil, nil, nil, nil, aimocks.NewMockAiWorkflow[rezai.SituationJudgeInput, rezai.SituationJudgeOutput](s.T()), nil)
 	s.Require().NoError(situationsErr)
 
 	api := newUserAPI(s.T(), identity.Session)
@@ -60,7 +61,7 @@ func (s *SituationsHandlerSuite) TestGetSituationByReference() {
 	}
 }
 
-func TestRaiseSituationErrorMapping(t *testing.T) {
+func (s *SituationsHandlerSuite) TestRaiseSituationErrorMapping() {
 	for _, tc := range []struct {
 		name       string
 		serviceErr error
@@ -70,23 +71,23 @@ func TestRaiseSituationErrorMapping(t *testing.T) {
 		{"absent", errs.ErrNotFound, http.StatusNotFound},
 		{"invalid", errs.ErrInvalidInput, http.StatusBadRequest},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			ctx := t.Context()
+		s.Run(tc.name, func() {
+			ctx := s.T().Context()
 			id := uuid.New()
-			service := mocks.NewMockSituationService(t)
+			service := mocks.NewMockSituationService(s.T())
 			service.EXPECT().RaiseSituation(ctx, id, rez.RaiseSituationParams{StartInvestigation: true}).
 				Return(nil, fmt.Errorf("raise: %w", tc.serviceErr))
 			handler := newSituationsHandler(nil, service, nil, nil, nil)
 			response, raiseErr := handler.RaiseSituation(ctx, &oapi.RaiseSituationRequest{Id: id})
-			require.Nil(t, response)
+			s.Nil(response)
 			var statusErr huma.StatusError
-			require.ErrorAs(t, raiseErr, &statusErr)
-			require.Equal(t, tc.status, statusErr.GetStatus())
+			s.Require().ErrorAs(raiseErr, &statusErr)
+			s.Equal(tc.status, statusErr.GetStatus())
 		})
 	}
 }
 
-func TestListSituationsMutedQuery(t *testing.T) {
+func (s *SituationsHandlerSuite) TestListSituationsMutedQuery() {
 	for _, tc := range []struct {
 		name  string
 		query string
@@ -96,27 +97,27 @@ func TestListSituationsMutedQuery(t *testing.T) {
 		{"false", "?muted=false", new(false)},
 		{"true", "?muted=true", new(true)},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			service := mocks.NewMockSituationService(t)
+		s.Run(tc.name, func() {
+			service := mocks.NewMockSituationService(s.T())
 			service.EXPECT().ListSituations(mock.Anything, mock.Anything).
 				RunAndReturn(func(_ context.Context, params rez.ListSituationsParams) (*ent.ListResult[rez.ListedSituation], error) {
-					require.Equal(t, tc.muted, params.Muted)
+					s.Equal(tc.muted, params.Muted)
 					return &ent.ListResult[rez.ListedSituation]{}, nil
 				})
-			_, api := humatest.New(t)
+			_, api := humatest.New(s.T())
 			huma.Register(api, oapi.ListSituations, newSituationsHandler(nil, service, nil, nil, nil).ListSituations)
 
 			response := api.Get("/situations" + tc.query)
-			require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+			s.Equal(http.StatusOK, response.Code, response.Body.String())
 		})
 	}
 
-	t.Run("invalid", func(t *testing.T) {
-		service := mocks.NewMockSituationService(t)
-		_, api := humatest.New(t)
+	s.Run("invalid", func() {
+		service := mocks.NewMockSituationService(s.T())
+		_, api := humatest.New(s.T())
 		huma.Register(api, oapi.ListSituations, newSituationsHandler(nil, service, nil, nil, nil).ListSituations)
 
 		response := api.Get("/situations?muted=sometimes")
-		require.Equal(t, http.StatusUnprocessableEntity, response.Code, response.Body.String())
+		s.Equal(http.StatusUnprocessableEntity, response.Code, response.Body.String())
 	})
 }

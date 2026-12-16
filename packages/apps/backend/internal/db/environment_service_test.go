@@ -31,23 +31,19 @@ func TestEnvironmentServiceSuite(t *testing.T) {
 type environmentServiceFixture struct {
 	s         *EnvironmentServiceSuite
 	tdb       rez.Database
-	installed *briefInstallations
+	installed []rez.InstalledIntegration
 	service   *EnvironmentService
 }
 
 func (s *EnvironmentServiceSuite) newEnvironmentServiceFixture(ctx context.Context, tdb rez.Database) *environmentServiceFixture {
-	installed := &briefInstallations{}
-	return &environmentServiceFixture{
-		s:         s,
-		tdb:       tdb,
-		installed: installed,
-		service:   NewEnvironmentService(tdb, test.NewClock(time.Now()), installed),
-	}
+	f := &environmentServiceFixture{s: s, tdb: tdb}
+	f.service = NewEnvironmentService(tdb, test.NewClock(time.Now()), s.installedIntegrations(&f.installed))
+	return f
 }
 
 func (s *EnvironmentServiceSuite) TestCreateOrganizationSeedsWatchedProductionSynchronously() {
 	ctx, tdb := s.SetupTestDatabase(test.WithoutSeedOrganization())
-	service := NewEnvironmentService(tdb, test.NewClock(time.Now()), &briefInstallations{})
+	service := NewEnvironmentService(tdb, test.NewClock(time.Now()), s.installedIntegrations(new([]rez.InstalledIntegration)))
 	seeder := NewEnvironmentOrganizationSeeder(tdb)
 	orgs, orgsErr := NewOrganizationService(tdb, []OrganizationSeeder{seeder})
 	s.Require().NoError(orgsErr)
@@ -88,7 +84,7 @@ func (f *environmentServiceFixture) install(ctx context.Context, capabilities ..
 		SetInstallationConfig([]byte(`{}`))
 	intg, createErr := createIntegration.Save(ctx)
 	f.s.Require().NoError(createErr)
-	f.installed.installed = append(f.installed.installed, &briefInstallation{intg: intg, capabilities: capabilities})
+	f.installed = append(f.installed, &briefInstallation{intg: intg, capabilities: capabilities})
 	return intg.ID
 }
 
@@ -309,7 +305,7 @@ func (s *EnvironmentServiceSuite) TestArchivingTheEnvironmentDisablesItsWatches(
 	f.deploy(ctx, "d-1", "checkout", nil)
 	watch := f.define(ctx, f.serviceID(ctx, "checkout"))
 	us := f.segment(ctx, nil, "US")
-	environments := NewEnvironmentService(f.tdb, test.NewClock(time.Now()), &briefInstallations{})
+	environments := NewEnvironmentService(f.tdb, test.NewClock(time.Now()), s.installedIntegrations(new([]rez.InstalledIntegration)))
 
 	s.Require().NoError(environments.ArchiveEnvironmentSegment(ctx, us))
 	s.Nil(f.get(ctx, watch.ID).DisabledAt, "archiving a segment leaves the environment's watch running")
@@ -328,7 +324,7 @@ func (s *EnvironmentServiceSuite) TestArchivingTheEnvironmentDisablesItsWatches(
 func (s *EnvironmentServiceSuite) TestShuttingDownAnEnvironmentDisablesItsHealthProfiles() {
 	ctx, tdb := s.SetupTestDatabase()
 	health, _ := s.newEntityHealthFixture(ctx, tdb)
-	environments := NewEnvironmentService(tdb, health.clock, &briefInstallations{})
+	environments := NewEnvironmentService(tdb, health.clock, s.installedIntegrations(new([]rez.InstalledIntegration)))
 	check := health.mustSave(0, true, health.check("Checkout", "checkout")).Edges.Checks[0]
 	health.claim(ctx, check.ID)
 
@@ -361,7 +357,7 @@ func (s *EnvironmentServiceSuite) TestShuttingDownAnEnvironmentDisablesItsHealth
 func (s *EnvironmentServiceSuite) TestArchivingASegmentInvalidatesItsHealthChecks() {
 	ctx, tdb := s.SetupTestDatabase()
 	health, _ := s.newEntityHealthFixture(ctx, tdb)
-	environments := NewEnvironmentService(tdb, health.clock, &briefInstallations{})
+	environments := NewEnvironmentService(tdb, health.clock, s.installedIntegrations(new([]rez.InstalledIntegration)))
 	segmentID := s.CreateEnvironmentSegment(ctx, tdb, health.production, nil, "eu")
 	segmented := health.check("Checkout in eu", "checkout")
 	segmented.SegmentID = &segmentID

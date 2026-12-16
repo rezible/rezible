@@ -40,6 +40,7 @@ import (
 	"github.com/rezible/rezible/pkg/situations"
 	"github.com/rezible/rezible/test"
 	"github.com/rezible/rezible/test/mocks"
+	aimocks "github.com/rezible/rezible/test/mocks/pkg/ai"
 )
 
 type SituationServiceSuite struct {
@@ -146,7 +147,9 @@ func (s *dbTestSuite) newSituationServiceFixture(ctx context.Context, tdb rez.Da
 	s.Require().NoError(agentServiceErr)
 	investigations := NewInvestigationService(tdb, agentService, jobService, messageQueue, analysisService)
 	f.agents = agentService
-	situationService, situationServiceErr := NewSituationService(rez.SituationsConfig{}, tdb, f.clock, jobService, messageQueue, investigations, agentService, analysisService, knowledgeQuery, offJudge{t: s.T()}, []rez.SituationObservationSource{NewAlertEpisodeObservationSource(tdb, f.clock), NewWatchFindingObservationSource(tdb), NewHumanReportObservationSource(tdb)})
+	// The model judge is off, so its workflow never runs.
+	offJudge := aimocks.NewMockAiWorkflow[rezai.SituationJudgeInput, rezai.SituationJudgeOutput](s.T())
+	situationService, situationServiceErr := NewSituationService(rez.SituationsConfig{}, tdb, f.clock, jobService, messageQueue, investigations, agentService, analysisService, knowledgeQuery, offJudge, []rez.SituationObservationSource{NewAlertEpisodeObservationSource(tdb, f.clock), NewWatchFindingObservationSource(tdb), NewHumanReportObservationSource(tdb)})
 	s.Require().NoError(situationServiceErr)
 	f.alerts = alerts
 	f.situations = situationService
@@ -1318,7 +1321,7 @@ func (s *SituationServiceSuite) TestInvestigationAnalysisDeduplicatesSubjects() 
 func (s *SituationServiceSuite) TestSystemHazardRetirementAndRiskAssessmentRevisions() {
 	ctx, tdb := s.SetupTestDatabase()
 
-	knowledge, knowledgeServiceErr := NewKnowledgeGraphIngestionService(tdb, discardedObservationNotices{}, s.mergingChangePoints(tdb))
+	knowledge, knowledgeServiceErr := NewKnowledgeGraphIngestionService(tdb, s.discardedObservationNotices(), s.mergingChangePoints(tdb))
 	s.Require().NoError(knowledgeServiceErr)
 
 	hazards, hazardServiceErr := NewSystemHazardService(tdb, knowledge)

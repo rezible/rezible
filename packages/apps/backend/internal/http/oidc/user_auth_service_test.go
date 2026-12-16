@@ -1,7 +1,6 @@
 package oidc
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,37 +9,40 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/suite"
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	oapi "github.com/rezible/rezible/pkg/openapi/v1"
+	"github.com/rezible/rezible/test"
+	"github.com/rezible/rezible/test/mocks"
 )
 
-// deletedSessions records the sessions DeleteSession is asked to delete, none of which exist.
-type deletedSessions struct {
-	rez.AuthSessionService
-	deleted []uuid.UUID
+type UserAuthSuite struct {
+	test.Suite
 }
 
-func (s *deletedSessions) DeleteSession(_ context.Context, id uuid.UUID) error {
-	s.deleted = append(s.deleted, id)
-	return &ent.NotFoundError{}
+func TestUserAuthSuite(t *testing.T) {
+	suite.Run(t, &UserAuthSuite{Suite: test.NewSuite()})
 }
 
-func TestLogoutDeletesSession(t *testing.T) {
+func (s *UserAuthSuite) TestLogoutDeletesSession() {
 	sessionID := uuid.New()
 	for _, tc := range []struct {
 		name    string
 		cookie  string
-		deleted []uuid.UUID
+		deletes *uuid.UUID
 	}{
-		{"session cookie", sessionID.String(), []uuid.UUID{sessionID}},
+		{"session cookie", sessionID.String(), &sessionID},
 		{"malformed cookie", "not-a-session", nil},
 		{"no cookie", "", nil},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			sessions := &deletedSessions{}
+		s.Run(tc.name, func() {
+			sessions := mocks.NewMockAuthSessionService(s.T())
+			if tc.deletes != nil {
+				sessions.EXPECT().DeleteSession(mock.Anything, *tc.deletes).Return(&ent.NotFoundError{}).Once()
+			}
 			provider := &UserAuthProvider{
 				sess:   sessions,
 				cookie: oapi.NewAppAuthSessionCookie("/api"),
@@ -54,19 +56,18 @@ func TestLogoutDeletesSession(t *testing.T) {
 
 			provider.MakeAuthHandler().ServeHTTP(recorder, request)
 
-			require.Equal(t, tc.deleted, sessions.deleted)
-			require.Equal(t, http.StatusFound, recorder.Code)
-			require.Equal(t, "/login", recorder.Header().Get("Location"))
+			s.Require().Equal(http.StatusFound, recorder.Code)
+			s.Require().Equal("/login", recorder.Header().Get("Location"))
 			cookies := recorder.Result().Cookies()
-			require.Len(t, cookies, 1)
-			require.Equal(t, oapi.AppAuthSessionCookieName, cookies[0].Name)
-			require.Negative(t, cookies[0].MaxAge)
+			s.Require().Len(cookies, 1)
+			s.Require().Equal(oapi.AppAuthSessionCookieName, cookies[0].Name)
+			s.Negative(cookies[0].MaxAge)
 		})
 	}
 }
 
-func newTestLoginProvider(t *testing.T) (*UserAuthProvider, string) {
-	t.Helper()
+func (s *UserAuthSuite) newTestLoginProvider() (*UserAuthProvider, string) {
+	s.T().Helper()
 	var issuer string
 	oidcServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/.well-known/openid-configuration" {
@@ -74,14 +75,14 @@ func newTestLoginProvider(t *testing.T) (*UserAuthProvider, string) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		require.NoError(t, json.NewEncoder(w).Encode(map[string]any{
+		s.NoError(json.NewEncoder(w).Encode(map[string]any{
 			"issuer":                 issuer,
 			"authorization_endpoint": issuer + "/authorize",
 			"token_endpoint":         issuer + "/token",
 			"jwks_uri":               issuer + "/jwks",
 		}))
 	}))
-	t.Cleanup(oidcServer.Close)
+	s.T().Cleanup(oidcServer.Close)
 	issuer = oidcServer.URL
 
 	cfg := rez.DefaultConfig()
@@ -93,12 +94,12 @@ func newTestLoginProvider(t *testing.T) (*UserAuthProvider, string) {
 	cfg.HttpServer.Auth.Oidc.ClientSecret = "rezible-secret"
 
 	provider, providerErr := NewUserAuthProvider(cfg, nil, oapi.NewAppAuthSessionCookie("/api"))
-	require.NoError(t, providerErr)
+	s.Require().NoError(providerErr)
 	return provider, issuer
 }
 
-func TestLoginPreservesSafeReturnToAcrossRetries(t *testing.T) {
-	provider, issuer := newTestLoginProvider(t)
+func (s *UserAuthSuite) TestLoginPreservesSafeReturnToAcrossRetries() {
+	provider, issuer := s.newTestLoginProvider()
 	handler := provider.MakeAuthHandler()
 	destination := "/system/changes?proposal=11111111-1111-1111-1111-111111111111"
 
@@ -107,9 +108,9 @@ func TestLoginPreservesSafeReturnToAcrossRetries(t *testing.T) {
 		recorder := httptest.NewRecorder()
 		handler.ServeHTTP(recorder, request)
 
-		require.Equal(t, http.StatusFound, recorder.Code, "attempt %d", attempt)
+		s.Require().Equal(http.StatusFound, recorder.Code, "attempt %d", attempt)
 		location := recorder.Header().Get("Location")
-		require.True(t, strings.HasPrefix(location, issuer+"/authorize?"), "attempt %d redirects to provider, got %q", attempt, location)
+		s.Require().True(strings.HasPrefix(location, issuer+"/authorize?"), "attempt %d redirects to provider, got %q", attempt, location)
 
 		var flowCookie *http.Cookie
 		for _, cookie := range recorder.Result().Cookies() {
@@ -117,16 +118,16 @@ func TestLoginPreservesSafeReturnToAcrossRetries(t *testing.T) {
 				flowCookie = cookie
 			}
 		}
-		require.NotNil(t, flowCookie, "attempt %d sets auth flow cookie", attempt)
+		s.Require().NotNil(flowCookie, "attempt %d sets auth flow cookie", attempt)
 
 		var state AuthFlowState
-		require.NoError(t, provider.oidc.codec.decode(flowCookie.Value, &state))
-		require.Equal(t, destination, state.ReturnTo, "attempt %d preserves the proposal query parameter", attempt)
+		s.Require().NoError(provider.oidc.codec.decode(flowCookie.Value, &state))
+		s.Require().Equal(destination, state.ReturnTo, "attempt %d preserves the proposal query parameter", attempt)
 	}
 }
 
-func TestLoginRejectsUnsafeReturnToAtHttpBoundary(t *testing.T) {
-	provider, _ := newTestLoginProvider(t)
+func (s *UserAuthSuite) TestLoginRejectsUnsafeReturnToAtHttpBoundary() {
+	provider, _ := s.newTestLoginProvider()
 	handler := provider.MakeAuthHandler()
 
 	unsafeDestinations := []string{
@@ -158,15 +159,15 @@ func TestLoginRejectsUnsafeReturnToAtHttpBoundary(t *testing.T) {
 	}
 
 	for _, destination := range unsafeDestinations {
-		t.Run(destination, func(t *testing.T) {
+		s.Run(destination, func() {
 			request := httptest.NewRequest(http.MethodGet, "/login?return_to="+url.QueryEscape(destination), nil)
 			recorder := httptest.NewRecorder()
 			handler.ServeHTTP(recorder, request)
 
-			require.Equal(t, http.StatusFound, recorder.Code)
-			require.Equal(t, "/login?error=create_redirect", recorder.Header().Get("Location"))
+			s.Require().Equal(http.StatusFound, recorder.Code)
+			s.Require().Equal("/login?error=create_redirect", recorder.Header().Get("Location"))
 			for _, cookie := range recorder.Result().Cookies() {
-				require.NotEqual(t, authFlowCookieName, cookie.Name, "unsafe return_to must not start an auth flow")
+				s.NotEqual(authFlowCookieName, cookie.Name, "unsafe return_to must not start an auth flow")
 			}
 		})
 	}

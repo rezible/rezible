@@ -18,6 +18,7 @@ import (
 	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/projections"
 	"github.com/rezible/rezible/test"
+	"github.com/rezible/rezible/test/mocks"
 )
 
 type AutoWatchDefinitionServiceSuite struct {
@@ -84,7 +85,7 @@ func (f *autoWatchDefinitionServiceFixture) installWatchReader(ctx context.Conte
 	f.s.Require().NoError(createErr)
 	installation := &briefInstallation{intg: intg, capabilities: []string{integrations.CapabilityWatchMetrics}}
 	reader := &watchReader{briefInstallation: installation, datasource: "prometheus:metrics"}
-	f.installed.installed = append(f.installed.installed, reader)
+	f.installed = append(f.installed, reader)
 	return reader
 }
 
@@ -111,18 +112,19 @@ func (s *dbTestSuite) watchCheck(integrationID uuid.UUID, requestMetric string) 
 
 // autoWatchDefinitionServiceFixture records deployments and creates watches on them, for the suites that test watches.
 type autoWatchDefinitionServiceFixture struct {
-	s          *dbTestSuite
-	tdb        rez.Database
-	installed  *briefInstallations
-	reader     *watchReader
-	service    *AutoWatchDefinitionService
-	deploys    *ServiceChangesSuite
-	changes    *serviceChangesFixture
-	production uuid.UUID
+	s         *dbTestSuite
+	tdb       rez.Database
+	installed []rez.InstalledIntegration
+	// installations serves installed.
+	installations *mocks.MockIntegrationService
+	reader        *watchReader
+	service       *AutoWatchDefinitionService
+	deploys       *ServiceChangesSuite
+	changes       *serviceChangesFixture
+	production    uuid.UUID
 }
 
 func (s *dbTestSuite) newAutoWatchDefinitionServiceFixture(ctx context.Context, tdb rez.Database) *autoWatchDefinitionServiceFixture {
-	installed := &briefInstallations{}
 	// Deployments are recorded through the service changes suite's fixture, which projects them as the webhook
 	// integration reports them.
 	deploys := &ServiceChangesSuite{dbTestSuite: dbTestSuite{Suite: test.NewSuite()}}
@@ -130,12 +132,12 @@ func (s *dbTestSuite) newAutoWatchDefinitionServiceFixture(ctx context.Context, 
 	f := &autoWatchDefinitionServiceFixture{
 		s:          s,
 		tdb:        tdb,
-		installed:  installed,
-		service:    NewAutoWatchDefinitionService(tdb, test.NewClock(changesTestStart), installed),
 		deploys:    deploys,
 		changes:    deploys.newServiceChangesFixture(ctx, tdb),
 		production: s.ProductionEnvironmentID(ctx, tdb),
 	}
+	f.installations = s.installedIntegrations(&f.installed)
+	f.service = NewAutoWatchDefinitionService(tdb, test.NewClock(changesTestStart), f.installations)
 	f.reader = f.installWatchReader(ctx)
 	return f
 }
@@ -286,7 +288,7 @@ func (s *AutoWatchDefinitionServiceSuite) TestReadsNeedAVerificationOfTheCurrent
 	s.Require().NoError(editErr)
 	s.Equal(rez.WatchReadNotVerified, f.eligibility(ctx, deployment, config.ID))
 
-	f.installed.installed = nil
+	f.installed = nil
 	s.Equal(rez.WatchReadIntegrationRemoved, f.eligibility(ctx, deployment, config.ID),
 		"a definition whose installation was removed says so")
 }

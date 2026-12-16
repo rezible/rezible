@@ -40,6 +40,7 @@ import (
 	"github.com/rezible/rezible/pkg/projections"
 	"github.com/rezible/rezible/test"
 	"github.com/rezible/rezible/test/mocks"
+	aimocks "github.com/rezible/rezible/test/mocks/pkg/ai"
 )
 
 type SituationBriefServiceSuite struct {
@@ -62,9 +63,12 @@ type situationBriefServiceFixture struct {
 	alerts     *AlertService
 	situations *SituationService
 	proposals  *KnowledgeProposalService
-	installed  *briefInstallations
-	lookups    *countingChanges
-	briefs     *SituationBriefService
+	// installed are the organization's installations, each with only its capabilities.
+	installed []rez.InstalledIntegration
+	// lookups are the changes lookups made, in order. A lookup of failingLookup fails.
+	lookups       []rez.ListServiceChangesParams
+	failingLookup uuid.UUID
+	briefs        *SituationBriefService
 	// deployments reports deployments and merges through the changes tests' helpers.
 	deployments  *ServiceChangesSuite
 	changesSetup *serviceChangesFixture
@@ -74,27 +78,33 @@ type situationBriefServiceFixture struct {
 	alertExpression string
 }
 
-// briefInstallations is the organization's installations, each with only its capabilities.
-type briefInstallations struct {
-	installed []rez.InstalledIntegration
-}
-
-func (b *briefInstallations) GetInstalledIntegration(_ context.Context, id uuid.UUID) (rez.InstalledIntegration, error) {
-	for _, ii := range b.installed {
-		if ii.Integration().ID == id {
-			return ii, nil
-		}
-	}
-	return nil, fmt.Errorf("%w: integration installation %s", errs.ErrNotFound, id)
-}
-
-func (b *briefInstallations) ListAllInstalled(context.Context) ([]rez.InstalledIntegration, error) {
-	return b.installed, nil
-}
-
-func (b *briefInstallations) install(provider string, capabilities ...string) {
+// install adds an installation of provider with only the given capabilities.
+func (f *situationBriefServiceFixture) install(provider string, capabilities ...string) {
 	intg := &ent.Integration{ID: uuid.New(), Provider: provider, Name: provider}
-	b.installed = append(b.installed, &briefInstallation{intg: intg, capabilities: capabilities})
+	f.installed = append(f.installed, &briefInstallation{intg: intg, capabilities: capabilities})
+}
+
+// installedIntegrations serves the installations in installed, read on each call so later installs are visible.
+func (s *dbTestSuite) installedIntegrations(installed *[]rez.InstalledIntegration) *mocks.MockIntegrationService {
+	service := mocks.NewMockIntegrationService(s.T())
+	service.EXPECT().
+		ListAllInstalled(mock.Anything).
+		RunAndReturn(func(context.Context) ([]rez.InstalledIntegration, error) {
+			return *installed, nil
+		}).
+		Maybe()
+	service.EXPECT().
+		GetInstalledIntegration(mock.Anything, mock.Anything).
+		RunAndReturn(func(_ context.Context, id uuid.UUID) (rez.InstalledIntegration, error) {
+			for _, ii := range *installed {
+				if ii.Integration().ID == id {
+					return ii, nil
+				}
+			}
+			return nil, fmt.Errorf("%w: integration installation %s", errs.ErrNotFound, id)
+		}).
+		Maybe()
+	return service
 }
 
 type briefInstallation struct {
@@ -154,32 +164,30 @@ func (b *briefMetricReader) CheckMetricsAvailable() error {
 	return nil
 }
 
-// countingChanges records each changes lookup before running it. A lookup of the failing service fails.
-type countingChanges struct {
-	rez.ChangePointService
-	lookups []rez.ListServiceChangesParams
-	failing uuid.UUID
-}
-
-func (c *countingChanges) ListServiceChanges(ctx context.Context, params rez.ListServiceChangesParams) (*rez.ServiceChanges, error) {
-	c.lookups = append(c.lookups, params)
-	if params.ServiceEntityID == c.failing {
-		return nil, errors.New("lookup failed")
-	}
-	return c.ChangePointService.ListServiceChanges(ctx, params)
-}
-
 func (s *SituationBriefServiceSuite) newSituationBriefServiceFixture(ctx context.Context, tdb rez.Database) *situationBriefServiceFixture {
 	f := &situationBriefServiceFixture{
 		s:           s,
 		tdb:         tdb,
 		clock:       test.NewClock(briefOpenedAt.Add(2 * time.Hour)),
-		installed:   &briefInstallations{},
 		deployments: &ServiceChangesSuite{},
 	}
 	f.deployments.SetT(s.T())
 	f.changesSetup = f.deployments.newServiceChangesFixture(ctx, tdb)
-	f.lookups = &countingChanges{ChangePointService: f.changesSetup.changes}
+	changes := mocks.NewMockChangePointService(s.T())
+	changes.EXPECT().
+		ListServiceChanges(mock.Anything, mock.Anything).
+		RunAndReturn(func(ctx context.Context, params rez.ListServiceChangesParams) (*rez.ServiceChanges, error) {
+			f.lookups = append(f.lookups, params)
+			if params.ServiceEntityID == f.failingLookup {
+				return nil, errors.New("lookup failed")
+			}
+			return f.changesSetup.changes.ListServiceChanges(ctx, params)
+		}).
+		Maybe()
+	changes.EXPECT().
+		ListChangePoints(mock.Anything, mock.Anything).
+		RunAndReturn(f.changesSetup.changes.ListChangePoints).
+		Maybe()
 
 	jobService := mocks.NewMockJobService(s.T())
 	jobService.EXPECT().
@@ -202,14 +210,16 @@ func (s *SituationBriefServiceSuite) newSituationBriefServiceFixture(ctx context
 		Return(nil).
 		Maybe()
 	investigations := NewInvestigationService(tdb, agentSessions, jobService, messageQueue, analyses)
-	situations, situationsErr := NewSituationService(rez.SituationsConfig{}, tdb, f.clock, jobService, messageQueue, investigations, agentSessions, analyses, knowledgeQuery, offJudge{t: s.T()}, []rez.SituationObservationSource{NewAlertEpisodeObservationSource(tdb, f.clock)})
+	// The model judge is off, so its workflow never runs.
+	offJudge := aimocks.NewMockAiWorkflow[rezai.SituationJudgeInput, rezai.SituationJudgeOutput](s.T())
+	situations, situationsErr := NewSituationService(rez.SituationsConfig{}, tdb, f.clock, jobService, messageQueue, investigations, agentSessions, analyses, knowledgeQuery, offJudge, []rez.SituationObservationSource{NewAlertEpisodeObservationSource(tdb, f.clock)})
 	s.Require().NoError(situationsErr)
 	knowledgeAliases, aliasesErr := NewKnowledgeEntityAliasService(tdb, nil)
 	s.Require().NoError(aliasesErr)
 	proposals, proposalsErr := NewKnowledgeProposalService(tdb, knowledge, knowledgeAliases, nil)
 	s.Require().NoError(proposalsErr)
 
-	briefs, briefsErr := NewSituationBriefService(tdb, f.clock, f.lookups, proposals, f.installed, situations, nil, nil, knowledgeQuery)
+	briefs, briefsErr := NewSituationBriefService(tdb, f.clock, changes, proposals, s.installedIntegrations(&f.installed), situations, nil, nil, knowledgeQuery)
 	s.Require().NoError(briefsErr)
 
 	f.knowledge = knowledge
@@ -385,7 +395,7 @@ func (s *SituationBriefServiceSuite) TestSituationBriefChanges() {
 	s.Run("deployments before and after opening", func() {
 		ctx, tdb := s.SetupTestDatabase()
 		f := s.newSituationBriefServiceFixture(ctx, tdb)
-		f.installed.install("provider-b", "deployments")
+		f.install("provider-b", "deployments")
 		situation := f.openSituation(ctx, s.serviceRef("checkout-api"))
 
 		f.changesSetup.merge(ctx, testMerge{number: 7, mergedAt: s.changesAt(-40)})
@@ -411,7 +421,7 @@ func (s *SituationBriefServiceSuite) TestSituationBriefChanges() {
 	s.Run("a service with no deployments was looked up and has none", func() {
 		ctx, tdb := s.SetupTestDatabase()
 		f := s.newSituationBriefServiceFixture(ctx, tdb)
-		f.installed.install("provider-b", "deployments")
+		f.install("provider-b", "deployments")
 		situation := f.openSituation(ctx, s.serviceRef("checkout-api"))
 
 		brief := f.brief(ctx, situation)
@@ -427,7 +437,7 @@ func (s *SituationBriefServiceSuite) TestSituationBriefChanges() {
 	s.Run("many deployments after opening do not push out the one before", func() {
 		ctx, tdb := s.SetupTestDatabase()
 		f := s.newSituationBriefServiceFixture(ctx, tdb)
-		f.installed.install("provider-b", "deployments")
+		f.install("provider-b", "deployments")
 		situation := f.openSituation(ctx, s.serviceRef("checkout-api"))
 
 		before := f.deploy(ctx, s.checkoutDeployment("before", s.changesAt(-30)))
@@ -445,7 +455,7 @@ func (s *SituationBriefServiceSuite) TestSituationBriefChanges() {
 	s.Run("a closed situation's window ends when it closed", func() {
 		ctx, tdb := s.SetupTestDatabase()
 		f := s.newSituationBriefServiceFixture(ctx, tdb)
-		f.installed.install("provider-b", "deployments")
+		f.install("provider-b", "deployments")
 		situation := f.openSituation(ctx, s.serviceRef("checkout-api"))
 		f.closeAt(ctx, situation, s.changesAt(60))
 		f.clock.Set(s.changesAt(180))
@@ -462,7 +472,7 @@ func (s *SituationBriefServiceSuite) TestSituationBriefChanges() {
 	s.Run("deployments whose merged changes cannot be linked say why", func() {
 		ctx, tdb := s.SetupTestDatabase()
 		f := s.newSituationBriefServiceFixture(ctx, tdb)
-		f.installed.install("provider-b", "deployments")
+		f.install("provider-b", "deployments")
 		situation := f.openSituation(ctx, s.serviceRef("checkout-api"))
 
 		withoutRepositoryDeployment := s.checkoutDeployment("without-repository", s.changesAt(-20))
@@ -483,7 +493,7 @@ func (s *SituationBriefServiceSuite) TestSituationBriefChanges() {
 	s.Run("a service whose changes cannot be loaded says so, and the others are kept", func() {
 		ctx, tdb := s.SetupTestDatabase()
 		f := s.newSituationBriefServiceFixture(ctx, tdb)
-		f.installed.install("provider-b", "deployments")
+		f.install("provider-b", "deployments")
 		situation := f.openSituation(ctx, s.serviceRef("checkout-api"), s.serviceRef("payments-api"))
 		deployed := f.deploy(ctx, s.checkoutDeployment("before", s.changesAt(-30)))
 		services, servicesErr := f.briefs.ListBriefServices(ctx, situation.ID)
@@ -491,7 +501,7 @@ func (s *SituationBriefServiceSuite) TestSituationBriefChanges() {
 		s.Require().Len(services, 2)
 		checkout, payments := services[0], services[1]
 		s.Require().Equal("payments-api", payments.State.DisplayName)
-		f.lookups.failing = payments.ID
+		f.failingLookup = payments.ID
 
 		brief := f.brief(ctx, situation)
 
@@ -509,14 +519,14 @@ func (s *SituationBriefServiceSuite) TestSituationBriefChanges() {
 	s.Run("a container that is not a service is left out", func() {
 		ctx, tdb := s.SetupTestDatabase()
 		f := s.newSituationBriefServiceFixture(ctx, tdb)
-		f.installed.install("provider-b", "deployments")
+		f.install("provider-b", "deployments")
 		situation := f.openSituation(ctx, s.serviceRef("checkout-api"), s.containerRef("host", "node-1"))
 
 		brief := f.brief(ctx, situation)
 
 		s.Require().Len(brief.Services, 1)
 		s.Equal("checkout-api", brief.Services[0].Entity.State.DisplayName)
-		s.Len(f.lookups.lookups, 2, "only the service is looked up")
+		s.Len(f.lookups, 2, "only the service is looked up")
 	})
 
 	s.Run("without a deployments integration nothing is looked up", func() {
@@ -529,13 +539,13 @@ func (s *SituationBriefServiceSuite) TestSituationBriefChanges() {
 		s.False(brief.Changes.Available)
 		s.NotEmpty(brief.Changes.UnavailableReason)
 		s.Empty(brief.Changes.Services)
-		s.Empty(f.lookups.lookups)
+		s.Empty(f.lookups)
 	})
 
 	s.Run("a deployment at the opening is listed once, before it", func() {
 		ctx, tdb := s.SetupTestDatabase()
 		f := s.newSituationBriefServiceFixture(ctx, tdb)
-		f.installed.install("provider-b", "deployments")
+		f.install("provider-b", "deployments")
 		situation := f.openSituation(ctx, s.serviceRef("checkout-api"))
 
 		atOpening := f.deploy(ctx, s.checkoutDeployment("at-opening", briefOpenedAt))
@@ -549,21 +559,21 @@ func (s *SituationBriefServiceSuite) TestSituationBriefChanges() {
 	s.Run("a situation closed when it opened runs only the first lookup", func() {
 		ctx, tdb := s.SetupTestDatabase()
 		f := s.newSituationBriefServiceFixture(ctx, tdb)
-		f.installed.install("provider-b", "deployments")
+		f.install("provider-b", "deployments")
 		situation := f.openSituation(ctx, s.serviceRef("checkout-api"))
 		f.closeAt(ctx, situation, briefOpenedAt)
 
 		f.brief(ctx, situation)
 
-		s.Require().Len(f.lookups.lookups, 1)
-		s.True(briefOpenedAt.Equal(f.lookups.lookups[0].End))
+		s.Require().Len(f.lookups, 1)
+		s.True(briefOpenedAt.Equal(f.lookups[0].End))
 	})
 }
 
 func (s *SituationBriefServiceSuite) TestSituationBriefRanksDeploymentsByPlace() {
 	ctx, tdb := s.SetupTestDatabase()
 	f := s.newSituationBriefServiceFixture(ctx, tdb)
-	f.installed.install("provider-b", "deployments")
+	f.install("provider-b", "deployments")
 	production := s.ProductionEnvironmentID(ctx, tdb)
 	eu := s.CreateEnvironmentSegment(ctx, tdb, production, nil, "EU")
 	euCell := s.CreateEnvironmentSegment(ctx, tdb, production, &eu, "Cell 3")
@@ -605,7 +615,7 @@ func (s *SituationBriefServiceSuite) TestSituationBriefRanksDeploymentsByPlace()
 func (s *SituationBriefServiceSuite) TestSituationBriefWithoutServices() {
 	ctx, tdb := s.SetupTestDatabase()
 	f := s.newSituationBriefServiceFixture(ctx, tdb)
-	f.installed.install("provider-b", "deployments")
+	f.install("provider-b", "deployments")
 	situation := f.openSituation(ctx)
 
 	brief := f.brief(ctx, situation)
@@ -613,7 +623,7 @@ func (s *SituationBriefServiceSuite) TestSituationBriefWithoutServices() {
 	s.Empty(brief.Services)
 	s.True(brief.Changes.Available)
 	s.Empty(brief.Changes.Services)
-	s.Empty(f.lookups.lookups)
+	s.Empty(f.lookups)
 }
 
 func (s *SituationBriefServiceSuite) TestSituationBriefEnvironment() {
@@ -809,8 +819,8 @@ func (s *SituationBriefServiceSuite) TestSituationBriefUnseen() {
 	s.Run("no code changes integration", func() {
 		ctx, tdb := s.SetupTestDatabase()
 		f := s.newSituationBriefServiceFixture(ctx, tdb)
-		f.installed.install("provider-b", "deployments")
-		f.installed.installed = append(f.installed.installed, s.newBriefLogReader(), s.newBriefMetricReader())
+		f.install("provider-b", "deployments")
+		f.installed = append(f.installed, s.newBriefLogReader(), s.newBriefMetricReader())
 		f.alertExpression = "errors > 0.05"
 		situation := f.openSituation(ctx, s.serviceRef("checkout-api"))
 
@@ -850,8 +860,8 @@ func (s *SituationBriefServiceSuite) TestSituationBriefUnseen() {
 		s.Run(tc.name, func() {
 			ctx, tdb := s.SetupTestDatabase()
 			f := s.newSituationBriefServiceFixture(ctx, tdb)
-			f.installed.install("provider-b", "deployments")
-			f.installed.installed = append(f.installed.installed, s.newBriefLogReader(), s.newBriefMetricReader())
+			f.install("provider-b", "deployments")
+			f.installed = append(f.installed, s.newBriefLogReader(), s.newBriefMetricReader())
 			f.alertExpression = tc.observed
 			situation := f.openSituation(ctx, s.serviceRef("checkout-api"))
 			f.restateAlert(ctx, tc.restatedAs, briefOpenedAt.Add(30*time.Minute))
@@ -865,8 +875,8 @@ func (s *SituationBriefServiceSuite) TestSituationBriefUnseen() {
 		_, tdb := s.SetupTestDatabase()
 		ctx, _ := s.NewIdentity(tdb, "responder")
 		f := s.newSituationBriefServiceFixture(ctx, tdb)
-		f.installed.install("provider-b", "deployments", "code_changes")
-		f.installed.installed = append(f.installed.installed, s.newBriefLogReader(), s.newBriefMetricReader())
+		f.install("provider-b", "deployments", "code_changes")
+		f.installed = append(f.installed, s.newBriefLogReader(), s.newBriefMetricReader())
 		target := f.openSituation(ctx, s.serviceRef("checkout-api"))
 		source := f.openSituation(ctx, s.serviceRef("checkout-api"))
 		merge := rez.MergeSituationsParams{SourceID: source.ID, TargetID: target.ID, Explanation: "same outage"}
@@ -884,8 +894,8 @@ func (s *SituationBriefServiceSuite) TestSituationBriefUnseen() {
 	s.Run("eleven services", func() {
 		ctx, tdb := s.SetupTestDatabase()
 		f := s.newSituationBriefServiceFixture(ctx, tdb)
-		f.installed.install("provider-b", "deployments", "code_changes")
-		f.installed.installed = append(f.installed.installed, s.newBriefLogReader(), s.newBriefMetricReader())
+		f.install("provider-b", "deployments", "code_changes")
+		f.installed = append(f.installed, s.newBriefLogReader(), s.newBriefMetricReader())
 		f.alertExpression = "errors > 0.05"
 		var services []rez.KnowledgeEntityRef
 		for index := range 11 {

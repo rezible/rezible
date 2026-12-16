@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/mock"
 
 	"github.com/rezible/rezible/ent"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
@@ -17,39 +17,38 @@ import (
 	rezai "github.com/rezible/rezible/pkg/ai"
 	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/rezible/rezible/pkg/situations"
+	aimocks "github.com/rezible/rezible/test/mocks/pkg/ai"
 )
 
-// stubJudge answers as the model judge would, checking that no transaction is held while it runs.
-type stubJudge struct {
-	s       *SituationServiceSuite
-	answer  rezai.SituationJudgeOutput
-	fail    error
-	inputs  []rezai.SituationJudgeInput
+// judgeScript is what the model judge answers, and the inputs it was asked.
+type judgeScript struct {
+	answer rezai.SituationJudgeOutput
+	fail   error
+	inputs []rezai.SituationJudgeInput
+	// running, when set, runs during each call, as the model call it stands for.
 	running func()
 }
 
-func (j *stubJudge) Run(ctx context.Context, input rezai.SituationJudgeInput) (rezai.SituationJudgeOutput, error) {
-	j.s.Nil(ent.TxFromContext(ctx), "no transaction is held while the model runs")
-	j.inputs = append(j.inputs, input)
-	if j.running != nil {
-		j.running()
-	}
-	return j.answer, j.fail
-}
-
-// offJudge is the judge workflow of a service whose model judge is off, so it never runs.
-type offJudge struct {
-	t *testing.T
-}
-
-func (j offJudge) Run(context.Context, rezai.SituationJudgeInput) (rezai.SituationJudgeOutput, error) {
-	j.t.Error("the model judge is off but ran")
-	return rezai.SituationJudgeOutput{}, nil
+// modelJudge answers from script as the model judge would, checking that no transaction is held while it runs.
+func (s *SituationServiceSuite) modelJudge(script *judgeScript) *aimocks.MockAiWorkflow[rezai.SituationJudgeInput, rezai.SituationJudgeOutput] {
+	judge := aimocks.NewMockAiWorkflow[rezai.SituationJudgeInput, rezai.SituationJudgeOutput](s.T())
+	judge.EXPECT().
+		Run(mock.Anything, mock.Anything).
+		RunAndReturn(func(ctx context.Context, input rezai.SituationJudgeInput) (rezai.SituationJudgeOutput, error) {
+			s.Nil(ent.TxFromContext(ctx), "no transaction is held while the model runs")
+			script.inputs = append(script.inputs, input)
+			if script.running != nil {
+				script.running()
+			}
+			return script.answer, script.fail
+		}).
+		Maybe()
+	return judge
 }
 
 // persistentCandidate is a candidate whose one alert, about a checkout service, has been active long enough
 // to persist, so its outcome needs a decision. The collection window has passed.
-func (f *situationServiceFixture) persistentCandidate(ctx context.Context, judge *stubJudge) *ent.Situation {
+func (f *situationServiceFixture) persistentCandidate(ctx context.Context, judge rezai.JudgeSituationCandidateWorkflow) *ent.Situation {
 	f.situations.cfg.ModelJudge = true
 	f.situations.judge = judge
 	episode := f.alertEpisode(ctx, "checkout-errors", 0, f.entityRef(kne.CategoryContainer, "checkout"))
@@ -69,8 +68,8 @@ func (f *situationServiceFixture) countJudgments(ctx context.Context, situationI
 func (s *SituationServiceSuite) TestModelJudgeDecidesOnceForUnchangedFacts() {
 	ctx, tdb := s.SetupTestDatabase()
 	f := s.newSituationServiceFixture(ctx, tdb)
-	judge := &stubJudge{s: s, answer: rezai.SituationJudgeOutput{Decision: "hold", Reasons: []schematypes.SituationRaiseReason{}, Explanation: "Only one alert."}}
-	candidate := f.persistentCandidate(ctx, judge)
+	judge := &judgeScript{answer: rezai.SituationJudgeOutput{Decision: "hold", Reasons: []schematypes.SituationRaiseReason{}, Explanation: "Only one alert."}}
+	candidate := f.persistentCandidate(ctx, s.modelJudge(judge))
 
 	held, _ := f.evaluate(ctx, candidate.ID)
 	f.evaluate(ctx, candidate.ID)
@@ -89,8 +88,8 @@ func (s *SituationServiceSuite) TestConcurrentEvaluationsCallJudgeTwiceButRecord
 	f := s.newSituationServiceFixture(ctx, tdb)
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	judge := &stubJudge{s: s, answer: rezai.SituationJudgeOutput{Decision: "hold", Explanation: "Only one alert."}}
-	candidate := f.persistentCandidate(ctx, judge)
+	judge := &judgeScript{answer: rezai.SituationJudgeOutput{Decision: "hold", Explanation: "Only one alert."}}
+	candidate := f.persistentCandidate(ctx, s.modelJudge(judge))
 	entered := make(chan struct{})
 	release := make(chan struct{})
 	judge.running = func() {
@@ -141,7 +140,7 @@ func (s *SituationServiceSuite) TestModelJudgeRaises() {
 		Reasons:     []schematypes.SituationRaiseReason{schematypes.SituationRaiseReasonPersistence},
 		Explanation: "Checkout has failed for half an hour.",
 	}
-	candidate := f.persistentCandidate(ctx, &stubJudge{s: s, answer: answer})
+	candidate := f.persistentCandidate(ctx, s.modelJudge(&judgeScript{answer: answer}))
 
 	raised, _ := f.evaluate(ctx, candidate.ID)
 	s.NotNil(raised.RaisedAt)
@@ -151,7 +150,7 @@ func (s *SituationServiceSuite) TestModelJudgeRaises() {
 }
 
 func (s *SituationServiceSuite) TestModelJudgeRejectsMalformedAndInvalidAnswers() {
-	answers := map[string]*stubJudge{
+	answers := map[string]*judgeScript{
 		"malformed": {fail: fmt.Errorf("%w: reasons is not an array", rezai.ErrWorkflowInvalidOutput)},
 		"no model":  {fail: rezai.ErrNoModel},
 		"invalid": {answer: rezai.SituationJudgeOutput{
@@ -164,8 +163,7 @@ func (s *SituationServiceSuite) TestModelJudgeRejectsMalformedAndInvalidAnswers(
 		s.Run(name, func() {
 			ctx, tdb := s.SetupTestDatabase()
 			f := s.newSituationServiceFixture(ctx, tdb)
-			judge.s = s
-			candidate := f.persistentCandidate(ctx, judge)
+			candidate := f.persistentCandidate(ctx, s.modelJudge(judge))
 
 			rejected, _ := f.evaluate(ctx, candidate.ID)
 			s.Nil(rejected.RaisedAt)
@@ -178,8 +176,8 @@ func (s *SituationServiceSuite) TestModelJudgeRejectsMalformedAndInvalidAnswers(
 func (s *SituationServiceSuite) TestModelJudgeRetriesWhenUnavailable() {
 	ctx, tdb := s.SetupTestDatabase()
 	f := s.newSituationServiceFixture(ctx, tdb)
-	judge := &stubJudge{s: s, fail: errors.New("model overloaded")}
-	candidate := f.persistentCandidate(ctx, judge)
+	judge := &judgeScript{fail: errors.New("model overloaded")}
+	candidate := f.persistentCandidate(ctx, s.modelJudge(judge))
 
 	unavailable, deadline := f.evaluate(ctx, candidate.ID)
 	s.Nil(unavailable.RaisedAt)
@@ -202,12 +200,12 @@ func (s *SituationServiceSuite) TestModelJudgeRetriesWhenUnavailable() {
 func (s *SituationServiceSuite) TestModelJudgeAnswerIsDiscardedWhenFactsChange() {
 	ctx, tdb := s.SetupTestDatabase()
 	f := s.newSituationServiceFixture(ctx, tdb)
-	judge := &stubJudge{s: s, answer: rezai.SituationJudgeOutput{
+	judge := &judgeScript{answer: rezai.SituationJudgeOutput{
 		Decision:    "raise",
 		Reasons:     []schematypes.SituationRaiseReason{schematypes.SituationRaiseReasonPersistence},
 		Explanation: "Checkout has failed for half an hour.",
 	}}
-	candidate := f.persistentCandidate(ctx, judge)
+	candidate := f.persistentCandidate(ctx, s.modelJudge(judge))
 	judge.running = func() {
 		f.resolve(ctx, "checkout-errors", 0, 31)
 	}
@@ -221,8 +219,8 @@ func (s *SituationServiceSuite) TestModelJudgeAnswerIsDiscardedWhenFactsChange()
 func (s *SituationServiceSuite) TestModelJudgeIsLimitedPerHour() {
 	ctx, tdb := s.SetupTestDatabase()
 	f := s.newSituationServiceFixture(ctx, tdb)
-	judge := &stubJudge{s: s, fail: errors.New("model overloaded")}
-	candidate := f.persistentCandidate(ctx, judge)
+	judge := &judgeScript{fail: errors.New("model overloaded")}
+	candidate := f.persistentCandidate(ctx, s.modelJudge(judge))
 	other := f.create(ctx, map[string][]uuid.UUID{"Payments": {f.alertEpisode(ctx, "payment-errors", 0)}})
 	start := f.clock.Now()
 	earlierCalls := tdb.Client(ctx).SituationJudgment.MapCreateBulk(make([]struct{}, situations.JudgeCallLimit-1), func(c *ent.SituationJudgmentCreate, _ int) {
@@ -256,7 +254,7 @@ func (s *SituationServiceSuite) TestModelJudgeIsLimitedPerHour() {
 	s.Len(judge.inputs, 1)
 
 	otherCtx, _ := s.SetupTestDatabase()
-	otherCandidate := f.persistentCandidate(otherCtx, judge)
+	otherCandidate := f.persistentCandidate(otherCtx, s.modelJudge(judge))
 	otherJudged, _ := f.evaluate(otherCtx, otherCandidate.ID)
 	s.Len(judge.inputs, 2, "another organization's limit is its own")
 	s.NotEqual(situations.JudgeLimited, otherJudged.Edges.Judgments[0].Judge)

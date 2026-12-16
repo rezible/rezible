@@ -617,7 +617,7 @@ func (s *EntityHealthServiceSuite) TestChangesDuringAReadDiscardItsResult() {
 		}},
 		{"the environment becoming passive", func(ctx context.Context, f *entityHealthFixture, _ *ent.EntityHealthCheck) {
 			passive := environment.WatchModePassive
-			environments := NewEnvironmentService(f.tdb, f.clock, &briefInstallations{})
+			environments := NewEnvironmentService(f.tdb, f.clock, f.s.installedIntegrations(new([]rez.InstalledIntegration)))
 			_, updateErr := environments.UpdateEnvironment(ctx, f.production, rez.UpdateEnvironmentParams{WatchMode: &passive})
 			f.s.Require().NoError(updateErr)
 		}},

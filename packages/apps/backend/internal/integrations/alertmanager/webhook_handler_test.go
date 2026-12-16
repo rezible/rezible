@@ -33,25 +33,30 @@ func TestWebhookHandlerSuite(t *testing.T) {
 	suite.Run(t, &WebhookHandlerSuite{Suite: test.NewSuite()})
 }
 
-// testEnvironmentResolver resolves `production` to a watched environment and any other value to none, as an
-// installation with no default or aliases would.
-type testEnvironmentResolver struct{}
-
-func (testEnvironmentResolver) ResolveEnvironmentScopes(ctx context.Context, _ uuid.UUID, reported []rez.ReportedEnvironmentScope) ([]rez.EventEnvironmentScope, error) {
-	if _, hasTenant := execution.GetContext(ctx).TenantID(); !hasTenant {
-		return nil, fmt.Errorf("environment scopes are resolved in the installation's tenant")
-	}
-	envScopes := make([]rez.EventEnvironmentScope, len(reported))
-	for i, reportedScope := range reported {
-		envScopes[i] = rez.EventEnvironmentScope{Reported: reportedScope}
-		if reportedScope.Environment == "production" {
-			envScopes[i].Resolved = &rez.ResolvedEnvironmentScope{
-				EnvironmentID: testEnvironmentID,
-				WatchMode:     environment.WatchModeWatched,
+// environmentResolver resolves `production` to a watched environment and any other value to none, as an
+// installation with no default or aliases would. Scopes are resolved only in the installation's tenant.
+func (s *WebhookHandlerSuite) environmentResolver() *mocks.MockEnvironmentResolver {
+	resolver := mocks.NewMockEnvironmentResolver(s.T())
+	resolver.EXPECT().
+		ResolveEnvironmentScopes(mock.Anything, mock.Anything, mock.Anything).
+		RunAndReturn(func(ctx context.Context, _ uuid.UUID, reported []rez.ReportedEnvironmentScope) ([]rez.EventEnvironmentScope, error) {
+			if _, hasTenant := execution.GetContext(ctx).TenantID(); !hasTenant {
+				return nil, fmt.Errorf("environment scopes are resolved in the installation's tenant")
 			}
-		}
-	}
-	return envScopes, nil
+			envScopes := make([]rez.EventEnvironmentScope, len(reported))
+			for i, reportedScope := range reported {
+				envScopes[i] = rez.EventEnvironmentScope{Reported: reportedScope}
+				if reportedScope.Environment == "production" {
+					envScopes[i].Resolved = &rez.ResolvedEnvironmentScope{
+						EnvironmentID: testEnvironmentID,
+						WatchMode:     environment.WatchModeWatched,
+					}
+				}
+			}
+			return envScopes, nil
+		}).
+		Maybe()
+	return resolver
 }
 
 type webhookHarness struct {
@@ -68,7 +73,7 @@ func (s *WebhookHandlerSuite) newHarness(tdb rez.Database) *webhookHarness {
 	events := mocks.NewMockProviderEventPipelineService(s.T())
 	installations, installationsErr := db.NewIntegrationInstallationsService(tdb)
 	s.Require().NoError(installationsErr)
-	handler := newWebhookHandler(test.NewClock(testReceivedAt), events, installations, testEnvironmentResolver{})
+	handler := newWebhookHandler(test.NewClock(testReceivedAt), events, installations, s.environmentResolver())
 	return &webhookHarness{handler: handler, events: events, logs: logs}
 }
 

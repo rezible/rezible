@@ -20,6 +20,7 @@ import (
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/execution"
 	"github.com/rezible/rezible/test/mocks"
+	aimocks "github.com/rezible/rezible/test/mocks/pkg/ai"
 )
 
 func (s *AppSuite) TestUserHomeView() {
@@ -127,15 +128,6 @@ func (f *fakeSlackAPI) form(method string) url.Values {
 	return f.forms[method]
 }
 
-// stubThreadClassifier decides whether a thread message wants a reply.
-type stubThreadClassifier struct {
-	shouldReply bool
-}
-
-func (c stubThreadClassifier) Run(context.Context, rezai.ClassifyAgentThreadResponseInput) (rezai.ClassifyAgentThreadResponseOutput, error) {
-	return rezai.ClassifyAgentThreadResponseOutput{ShouldReply: c.shouldReply}, nil
-}
-
 func (s *AppSuite) TestThreadReplyOverBudgetIsAnsweredWithTheBudget() {
 	for name, shouldReply := range map[string]bool{"a reply that would start agent work": true, "a reply that would not": false} {
 		s.Run(name, func() {
@@ -165,9 +157,12 @@ func (s *AppSuite) TestThreadReplyOverBudgetIsAnsweredWithTheBudget() {
 					Return(nil, errs.ErrAgentTokenBudgetUsed).
 					Once()
 			}
+			classifier := aimocks.NewMockAiWorkflow[rezai.ClassifyAgentThreadResponseInput, rezai.ClassifyAgentThreadResponseOutput](s.T())
+			classifier.EXPECT().Run(mock.Anything, mock.Anything).
+				Return(rezai.ClassifyAgentThreadResponseOutput{ShouldReply: shouldReply}, nil)
 			var cfg rez.Config
 			cfg.Integrations.Slack.ApiUrl = slackAPI.url
-			app := &App{cfg: cfg, agents: agents, responseClassifier: stubThreadClassifier{shouldReply: shouldReply}}
+			app := &App{cfg: cfg, agents: agents, responseClassifier: classifier}
 			args := HandleBoundAgentThreadMessagedArgs{BindingId: binding.ID, MessageTs: "1700000000.000002"}
 
 			jobErr := app.handleBoundAgentThreadMessagedJob(execution.NewTenantContext(s.T().Context(), 7), args)

@@ -1,36 +1,11 @@
+all: true
+recursive: false
+dir: '.{{ trimPrefix "github.com/rezible/rezible" .SrcPackagePath }}'
+pkgname: mocks
 filename: mocks.go
 template: testify
 template-data:
   unroll-variadic: true
-# all: true
 packages:
-  github.com/rezible/rezible:
-    config:
-      dir: .
-      pkgname: mocks
-    interfaces:
-      MessageQueue: {}
-      JobService: {}
-      ProviderEventPipelineService: {}
-      OrganizationService: {}
-      UserService: {}
-      AlertService: {}
-      AiAgentSessionService: {}
-      AiAgentCatalogue: {}
-      IntegrationService: {}
-      IntegrationInstallationRemover: {}
-      IncidentDetailsService: {}
-      IncidentManagementService: {}
-      KnowledgeGraphQueryService: {}
-      KnowledgeEntityAliasService: {}
-      SystemAnalysisService: {}
-      SituationService: {}
-      OutcomeVerificationService: {}
-      InvestigationOutputService: {}
-      ChangePointService: {}
-      ChangeProposalService: {}
-      ProviderReadService: {}
-      KnowledgeProposalService: {}
-      OperationalLearningService: {}
-      SituationBriefService: {}
-      EntityHealthService: {}
+  github.com/rezible/rezible: {}
+  github.com/rezible/rezible/pkg/ai: {}

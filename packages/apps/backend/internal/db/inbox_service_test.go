@@ -96,7 +96,7 @@ func (f *inboxServiceFixture) requestReview(ctx context.Context, inc *ent.Incide
 
 // proposeMatch observes two services with similar names, which Rezible proposes may be one service.
 func (f *inboxServiceFixture) proposeMatch(ctx context.Context, nameA, nameB string) *ent.KnowledgeProposal {
-	ingestion, ingestionErr := NewKnowledgeGraphIngestionService(f.tdb, discardedObservationNotices{}, f.s.mergingChangePoints(f.tdb))
+	ingestion, ingestionErr := NewKnowledgeGraphIngestionService(f.tdb, f.s.discardedObservationNotices(), f.s.mergingChangePoints(f.tdb))
 	f.s.Require().NoError(ingestionErr)
 	for i, name := range []string{nameA, nameB} {
 		now := time.Now().UTC()

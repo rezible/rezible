@@ -10,15 +10,8 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/pkg/integrations"
+	"github.com/rezible/rezible/test"
 )
-
-type fixedClock struct {
-	now time.Time
-}
-
-func (c fixedClock) Now() time.Time {
-	return c.now
-}
 
 var logsReferenceTime = time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC)
 
@@ -71,7 +64,7 @@ func newLogsInstallation(t *testing.T, logs []ScenarioLog) (rez.InstalledIntegra
 	t.Helper()
 	config, encodeErr := json.Marshal(integrationConfig{InstallationRef: "logs", Logs: logs})
 	require.NoError(t, encodeErr)
-	return NewIntegration(fixedClock{now: logsReferenceTime}, true).GetInstalledIntegration(evaluationInstallation("logs", config))
+	return NewIntegration(test.NewClock(logsReferenceTime), true).GetInstalledIntegration(evaluationInstallation("logs", config))
 }
 
 // evaluationInstallation is a saved evaluation installation of the target with the config.

@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
@@ -34,6 +35,7 @@ import (
 	v1 "github.com/rezible/rezible/pkg/openapi/v1"
 	"github.com/rezible/rezible/pkg/projections"
 	"github.com/rezible/rezible/test"
+	"github.com/rezible/rezible/test/mocks"
 )
 
 type KnowledgeGraphIngestionServiceSuite struct {
@@ -46,23 +48,27 @@ func TestKnowledgeGraphIngestionServiceSuite(t *testing.T) {
 
 // knowledgeGraphIngestionServiceFixture holds the database the KnowledgeGraphIngestionServiceSuite tests use.
 type knowledgeGraphIngestionServiceFixture struct {
-	s   *KnowledgeGraphIngestionServiceSuite
-	tdb rez.Database
+	s       *KnowledgeGraphIngestionServiceSuite
+	tdb     rez.Database
+	notices *mocks.MockSituationObservationService
 }
 
 func (s *KnowledgeGraphIngestionServiceSuite) newKnowledgeGraphIngestionServiceFixture(ctx context.Context, tdb rez.Database) *knowledgeGraphIngestionServiceFixture {
-	return &knowledgeGraphIngestionServiceFixture{s: s, tdb: tdb}
+	return &knowledgeGraphIngestionServiceFixture{s: s, tdb: tdb, notices: s.discardedObservationNotices()}
 }
 
 // discardedObservationNotices drops the notifications of an ingestion service whose test has no situations.
-type discardedObservationNotices struct{}
-
-func (discardedObservationNotices) NotifyObservationChanged(context.Context, rez.SituationObservationRef) error {
-	return nil
-}
-
-func (discardedObservationNotices) NotifyStructureChanged(context.Context) error {
-	return nil
+func (s *dbTestSuite) discardedObservationNotices() *mocks.MockSituationObservationService {
+	notices := mocks.NewMockSituationObservationService(s.T())
+	notices.EXPECT().
+		NotifyObservationChanged(mock.Anything, mock.Anything).
+		Return(nil).
+		Maybe()
+	notices.EXPECT().
+		NotifyStructureChanged(mock.Anything).
+		Return(nil).
+		Maybe()
+	return notices
 }
 
 // mergingChangePoints is the change point service of an ingestion service whose test records no deployment
@@ -72,7 +78,7 @@ func (s *dbTestSuite) mergingChangePoints(tdb rez.Database) *ChangePointService 
 }
 
 func (f *knowledgeGraphIngestionServiceFixture) makeService() *KnowledgeGraphIngestionService {
-	service, serviceErr := NewKnowledgeGraphIngestionService(f.tdb, discardedObservationNotices{}, f.s.mergingChangePoints(f.tdb))
+	service, serviceErr := NewKnowledgeGraphIngestionService(f.tdb, f.notices, f.s.mergingChangePoints(f.tdb))
 	f.s.Require().NoError(serviceErr)
 	return service
 }

@@ -23,6 +23,7 @@ import (
 	oapi "github.com/rezible/rezible/pkg/openapi/v1"
 	"github.com/rezible/rezible/test"
 	"github.com/rezible/rezible/test/mocks"
+	aimocks "github.com/rezible/rezible/test/mocks/pkg/ai"
 )
 
 type IncidentsHandlerSuite struct {
@@ -31,14 +32,6 @@ type IncidentsHandlerSuite struct {
 
 func TestIncidentsHandlerSuite(t *testing.T) {
 	suite.Run(t, &IncidentsHandlerSuite{Suite: test.NewSuite()})
-}
-
-// noJudge fails the test if a situation is judged.
-type noJudge struct{ t *testing.T }
-
-func (j noJudge) Run(context.Context, rezai.SituationJudgeInput) (rezai.SituationJudgeOutput, error) {
-	j.t.Error("unexpected situation judgment")
-	return rezai.SituationJudgeOutput{}, nil
 }
 
 func (s *IncidentsHandlerSuite) createResolvedIncident(ctx context.Context, client *ent.Client) *ent.Incident {
@@ -87,7 +80,7 @@ func (s *IncidentsHandlerSuite) TestReferencesToAnotherTenantAreNotFound() {
 	msgs := mocks.NewMockMessageQueue(s.T())
 	orgs, orgsErr := db.NewOrganizationService(tdb, nil)
 	s.Require().NoError(orgsErr)
-	situations, situationsErr := db.NewSituationService(rez.SituationsConfig{}, tdb, test.NewClock(time.Now()), jobService, msgs, nil, nil, nil, nil, noJudge{t: s.T()}, nil)
+	situations, situationsErr := db.NewSituationService(rez.SituationsConfig{}, tdb, test.NewClock(time.Now()), jobService, msgs, nil, nil, nil, nil, aimocks.NewMockAiWorkflow[rezai.SituationJudgeInput, rezai.SituationJudgeOutput](s.T()), nil)
 	s.Require().NoError(situationsErr)
 	retros, retrosErr := db.NewRetrospectiveService(tdb, jobService)
 	s.Require().NoError(retrosErr)
@@ -184,7 +177,9 @@ func (s *IncidentsHandlerSuite) TestOnlyAnAdminArchivesAResolvedIncidentWhileInc
 		return &roleSession
 	}
 	admin, member := session(userauthsession.RoleAdmin), session(userauthsession.RoleMember)
-	sessions := storedSessions{sessions: map[uuid.UUID]*ent.UserAuthSession{admin.ID: admin, member.ID: member}}
+	sessions := mocks.NewMockAuthSessionService(s.T())
+	sessions.EXPECT().LookupSession(mock.Anything, admin.ID).Return(admin, nil)
+	sessions.EXPECT().LookupSession(mock.Anything, member.ID).Return(member, nil)
 	provider := NewRequestSecurityProvider(sessions, oapi.NewAppAuthSessionCookie("/api"))
 	handler := archiveIncidentHandler{
 		securedHandler: securedHandler{provider: provider},

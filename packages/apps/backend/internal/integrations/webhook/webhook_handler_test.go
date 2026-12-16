@@ -46,7 +46,7 @@ func (s *WebhookHandlerSuite) newHarness(tdb rez.Database) *webhookHarness {
 	events := mocks.NewMockProviderEventPipelineService(s.T())
 	installations, installationsErr := db.NewIntegrationInstallationsService(tdb)
 	s.Require().NoError(installationsErr)
-	handler := newWebhookHandler(test.NewClock(testReceivedAt), events, installations, testEnvironmentResolver{})
+	handler := newWebhookHandler(test.NewClock(testReceivedAt), events, installations, newEnvironmentResolver(s.T()))
 	return &webhookHarness{handler: handler, events: events, logs: logs}
 }
 

@@ -65,7 +65,7 @@ type serviceChangesFixture struct {
 
 func (s *ServiceChangesSuite) newServiceChangesFixture(ctx context.Context, tdb rez.Database) *serviceChangesFixture {
 	f := &serviceChangesFixture{s: s, tdb: tdb}
-	knowledge, knowledgeErr := NewKnowledgeGraphIngestionService(tdb, discardedObservationNotices{}, s.mergingChangePoints(tdb))
+	knowledge, knowledgeErr := NewKnowledgeGraphIngestionService(tdb, s.discardedObservationNotices(), s.mergingChangePoints(tdb))
 	s.Require().NoError(knowledgeErr)
 
 	knowledgeQuery, knowledgeQueryErr := NewKnowledgeGraphQueryService(tdb)
@@ -103,25 +103,23 @@ func (s *ServiceChangesSuite) newServiceChangesFixture(ctx context.Context, tdb 
 	s.Require().NoError(projectionErr)
 
 	f.projection, f.changes, f.proposals = projection, changePoints, proposals
-	f.attribution = NewDeploymentAttributionService(tdb, msgs, stubComparers{f}, changePoints)
+	// The installations are one comparing every repository, when the fixture has a comparer.
+	installations := mocks.NewMockIntegrationService(s.T())
+	installations.EXPECT().
+		ListAllInstalled(mock.Anything).
+		RunAndReturn(func(context.Context) ([]rez.InstalledIntegration, error) {
+			if f.comparer == nil {
+				return nil, nil
+			}
+			return []rez.InstalledIntegration{f.comparer}, nil
+		}).
+		Maybe()
+	installations.EXPECT().
+		GetInstalledIntegration(mock.Anything, mock.Anything).
+		Return(nil, errs.ErrNotFound).
+		Maybe()
+	f.attribution = NewDeploymentAttributionService(tdb, msgs, installations, changePoints)
 	return f
-}
-
-// stubComparers is the installations of a fixture: one comparing every repository, when the fixture has a
-// comparer.
-type stubComparers struct {
-	f *serviceChangesFixture
-}
-
-func (g stubComparers) GetInstalledIntegration(context.Context, uuid.UUID) (rez.InstalledIntegration, error) {
-	return nil, errs.ErrNotFound
-}
-
-func (g stubComparers) ListAllInstalled(context.Context) ([]rez.InstalledIntegration, error) {
-	if g.f.comparer == nil {
-		return nil, nil
-	}
-	return []rez.InstalledIntegration{g.f.comparer}, nil
 }
 
 // stubRevisionComparer is an installation reading every repository, which lists the commits between two

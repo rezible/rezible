@@ -54,7 +54,7 @@ func (s *EnvironmentResolutionServiceSuite) TestReportedEnvironmentScopesResolve
 	ctx, tdb := s.SetupTestDatabase()
 	f := s.newEnvironmentResolutionServiceFixture(ctx, tdb)
 	integrationID := f.install(ctx)
-	installed := &briefInstallations{installed: []rez.InstalledIntegration{&briefInstallation{intg: &ent.Integration{ID: integrationID}, capabilities: []string{integrations.CapabilityEnvironments}}}}
+	installed := s.installedIntegrations(&[]rez.InstalledIntegration{&briefInstallation{intg: &ent.Integration{ID: integrationID}, capabilities: []string{integrations.CapabilityEnvironments}}})
 	environments := NewEnvironmentService(tdb, test.NewClock(time.Now()), installed)
 	productionID := s.ProductionEnvironmentID(ctx, tdb)
 	_, aliasErr := environments.AddEnvironmentAlias(ctx, productionID, "prod")
@@ -120,7 +120,7 @@ func (s *EnvironmentResolutionServiceSuite) TestSegmentsResolveWithinTheResolved
 	ctx, tdb := s.SetupTestDatabase()
 	f := s.newEnvironmentResolutionServiceFixture(ctx, tdb)
 	integrationID := f.install(ctx)
-	installed := &briefInstallations{installed: []rez.InstalledIntegration{&briefInstallation{intg: &ent.Integration{ID: integrationID}, capabilities: []string{integrations.CapabilityEnvironments}}}}
+	installed := s.installedIntegrations(&[]rez.InstalledIntegration{&briefInstallation{intg: &ent.Integration{ID: integrationID}, capabilities: []string{integrations.CapabilityEnvironments}}})
 	environments := NewEnvironmentService(tdb, test.NewClock(time.Now()), installed)
 	productionID := s.ProductionEnvironmentID(ctx, tdb)
 	_, aliasErr := environments.AddEnvironmentAlias(ctx, productionID, "prod-us")

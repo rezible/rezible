@@ -8,27 +8,36 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/mock"
-	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 
+	"github.com/rezible/rezible/test"
 	"github.com/rezible/rezible/test/mocks"
 )
 
-func TestOversizedDeliveryIsRejectedBeforeReadingInFull(t *testing.T) {
+type WebhookHandlerSuite struct {
+	test.Suite
+}
+
+func TestWebhookHandlerSuite(t *testing.T) {
+	suite.Run(t, &WebhookHandlerSuite{Suite: test.NewSuite()})
+}
+
+func (s *WebhookHandlerSuite) TestOversizedDeliveryIsRejectedBeforeReadingInFull() {
 	body := strings.NewReader(strings.Repeat(" ", 2*maxDeliveryBytes))
 	request := httptest.NewRequest(http.MethodPost, "/", body)
 	recorder := httptest.NewRecorder()
 
 	newWebhookHandler("secret", nil, nil, nil, nil).ServeHTTP(recorder, request)
 
-	require.Equal(t, http.StatusRequestEntityTooLarge, recorder.Code)
-	require.Positive(t, body.Len(), "the handler read the whole body")
+	s.Require().Equal(http.StatusRequestEntityTooLarge, recorder.Code)
+	s.Require().Positive(body.Len(), "the handler read the whole body")
 }
 
-func TestUninstallDeletesTheInstallationItEnds(t *testing.T) {
-	installations := newStubInstallations(t)
-	remover := mocks.NewMockIntegrationInstallationRemover(t)
+func (s *WebhookHandlerSuite) TestUninstallDeletesTheInstallationItEnds() {
+	installations, intg := newStubInstallations(s.T())
+	remover := mocks.NewMockIntegrationInstallationRemover(s.T())
 	remover.EXPECT().
-		DeleteInstallation(mock.Anything, installations.intg.ID, &installations.intg.AuthorizationID).
+		DeleteInstallation(mock.Anything, intg.ID, &intg.AuthorizationID).
 		Return(nil).
 		Times(2)
 	handler := newWebhookHandler("secret", nil, installations, remover, nil)
@@ -37,8 +46,8 @@ func TestUninstallDeletesTheInstallationItEnds(t *testing.T) {
 		return deliverWebhook(handler, sourceInstallationEvent, body)
 	}
 
-	require.Equal(t, http.StatusOK, deliver("deleted", 5))
-	require.Equal(t, http.StatusOK, deliver("suspend", 5))
-	require.Equal(t, http.StatusOK, deliver("deleted", 6), "an earlier GitHub installation of the organization ends nothing")
-	require.Equal(t, http.StatusOK, deliver("unsuspend", 5))
+	s.Require().Equal(http.StatusOK, deliver("deleted", 5))
+	s.Require().Equal(http.StatusOK, deliver("suspend", 5))
+	s.Require().Equal(http.StatusOK, deliver("deleted", 6), "an earlier GitHub installation of the organization ends nothing")
+	s.Require().Equal(http.StatusOK, deliver("unsuspend", 5))
 }

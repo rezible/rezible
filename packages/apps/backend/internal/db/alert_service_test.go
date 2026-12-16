@@ -57,7 +57,7 @@ type alertServiceFixture struct {
 }
 
 func (s *AlertServiceSuite) newAlertServiceFixture(ctx context.Context, tdb rez.Database) *alertServiceFixture {
-	knowledge, knowledgeErr := NewKnowledgeGraphIngestionService(tdb, discardedObservationNotices{}, s.mergingChangePoints(tdb))
+	knowledge, knowledgeErr := NewKnowledgeGraphIngestionService(tdb, s.discardedObservationNotices(), s.mergingChangePoints(tdb))
 	s.Require().NoError(knowledgeErr)
 	f := &alertServiceFixture{s: s, tdb: tdb, clock: test.NewClock(alertTestStart), knowledge: knowledge}
 	jobService := mocks.NewMockJobService(s.T())

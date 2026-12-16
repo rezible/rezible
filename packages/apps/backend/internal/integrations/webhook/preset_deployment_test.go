@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
 	rez "github.com/rezible/rezible"
@@ -19,6 +20,7 @@ import (
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	"github.com/rezible/rezible/pkg/projections"
 	"github.com/rezible/rezible/test"
+	"github.com/rezible/rezible/test/mocks"
 )
 
 var (
@@ -78,42 +80,47 @@ var (
 	testSegmentID            = uuid.MustParse("8e3b2a4c-5d6f-4a7b-8c1d-2e3f4a5b6c7d")
 )
 
-// testEnvironmentResolver resolves environment scopes as an installation with no default would: `staging` to a
-// passive environment, `unknown` to nothing, and any other value with a letter or digit to a watched
-// environment. A segment value `eu-west` resolves to a segment of the environment.
-type testEnvironmentResolver struct{}
-
-func (testEnvironmentResolver) ResolveEnvironmentScopes(_ context.Context, _ uuid.UUID, reported []rez.ReportedEnvironmentScope) ([]rez.EventEnvironmentScope, error) {
-	envScopes := make([]rez.EventEnvironmentScope, len(reported))
-	for i, reportedScope := range reported {
-		envScope := rez.EventEnvironmentScope{Reported: reportedScope}
-		var segmentID *uuid.UUID
-		if slices.ContainsFunc(reportedScope.Segments, func(value string) bool { return projections.NormalizeString(value) == "eu-west" }) {
-			segmentID = &testSegmentID
-		}
-		value := projections.NormalizeString(reportedScope.Environment)
-		switch {
-		case value == "" || value == "unknown":
-		case value == "staging":
-			envScope.Resolved = &rez.ResolvedEnvironmentScope{
-				EnvironmentID:        testPassiveEnvironmentID,
-				EnvironmentSegmentID: segmentID,
-				WatchMode:            environment.WatchModePassive,
+// newEnvironmentResolver resolves environment scopes as an installation with no default would: `staging` to a
+// passive environment, empty or `unknown` to nothing, and any other value to a watched environment. A segment
+// value `eu-west` resolves to a segment of the environment.
+func newEnvironmentResolver(t *testing.T) *mocks.MockEnvironmentResolver {
+	resolver := mocks.NewMockEnvironmentResolver(t)
+	resolver.EXPECT().
+		ResolveEnvironmentScopes(mock.Anything, mock.Anything, mock.Anything).
+		RunAndReturn(func(_ context.Context, _ uuid.UUID, reported []rez.ReportedEnvironmentScope) ([]rez.EventEnvironmentScope, error) {
+			envScopes := make([]rez.EventEnvironmentScope, len(reported))
+			for i, reportedScope := range reported {
+				envScope := rez.EventEnvironmentScope{Reported: reportedScope}
+				var segmentID *uuid.UUID
+				if slices.ContainsFunc(reportedScope.Segments, func(value string) bool { return projections.NormalizeString(value) == "eu-west" }) {
+					segmentID = &testSegmentID
+				}
+				value := projections.NormalizeString(reportedScope.Environment)
+				switch {
+				case value == "" || value == "unknown":
+				case value == "staging":
+					envScope.Resolved = &rez.ResolvedEnvironmentScope{
+						EnvironmentID:        testPassiveEnvironmentID,
+						EnvironmentSegmentID: segmentID,
+						WatchMode:            environment.WatchModePassive,
+					}
+				default:
+					envScope.Resolved = &rez.ResolvedEnvironmentScope{
+						EnvironmentID:        testWatchedEnvironmentID,
+						EnvironmentSegmentID: segmentID,
+						WatchMode:            environment.WatchModeWatched,
+					}
+				}
+				envScopes[i] = envScope
 			}
-		default:
-			envScope.Resolved = &rez.ResolvedEnvironmentScope{
-				EnvironmentID:        testWatchedEnvironmentID,
-				EnvironmentSegmentID: segmentID,
-				WatchMode:            environment.WatchModeWatched,
-			}
-		}
-		envScopes[i] = envScope
-	}
-	return envScopes, nil
+			return envScopes, nil
+		}).
+		Maybe()
+	return resolver
 }
 
 func (s *DeploymentPresetSuite) mapDelivery(body []byte) (*rez.ProviderEvent, error) {
-	return deploymentPreset{}.MapDelivery(s.T().Context(), testEnvironmentResolver{}, testInstallationID, body, testReceivedAt)
+	return deploymentPreset{}.MapDelivery(s.T().Context(), newEnvironmentResolver(s.T()), testInstallationID, body, testReceivedAt)
 }
 
 // mapAndProcess maps a report and normalizes its provider event through the event processor.
