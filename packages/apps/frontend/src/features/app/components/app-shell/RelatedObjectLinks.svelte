@@ -1,8 +1,9 @@
 <script lang="ts">
 	import type { PageRelatedLink } from "$lib/app-shell.svelte";
-	import { Button } from "$components/ui/button";
+	import { Button, buttonVariants } from "$components/ui/button";
 	import * as Popover from "$components/ui/popover";
 	import StatusBadge from "$components/common/status-badge/StatusBadge.svelte";
+	import { cn } from "$lib/utils";
 
 	type Props = { links: readonly PageRelatedLink[] };
 	const { links }: Props = $props();
@@ -30,7 +31,7 @@
 		{@const link = links[0]}
 		<a
 			href={link.path}
-			class="inline-flex h-8 max-w-96 items-center gap-2 rounded-md border border-border bg-card px-2.5 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+			class={cn(buttonVariants({ variant: "outline", size: "sm" }), "max-w-96 font-normal")}
 		>
 			{@render linkContent(link)}
 		</a>

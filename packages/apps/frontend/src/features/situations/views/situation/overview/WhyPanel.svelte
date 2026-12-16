@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { formatProseTimes } from "$lib/time";
 	import { Badge } from "$components/ui/badge";
+	import ContextGroup from "$components/common/context-group/ContextGroup.svelte";
+	import Fact from "$components/common/fact-list/Fact.svelte";
+	import FactList from "$components/common/fact-list/FactList.svelte";
 	import StatusBadge from "$components/common/status-badge/StatusBadge.svelte";
 	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
 	import type { WhyAssessment, WhyClosure, WhyRaise } from "$features/situations/lib/why";
@@ -20,40 +23,36 @@
 </script>
 
 {#snippet raiseFact(raise: WhyRaise)}
-	<div class="flex flex-col gap-1 sm:contents">
-		<dt class="text-muted-foreground">Raised</dt>
-		<dd class="flex min-w-0 flex-col gap-0.5">
+	<Fact label="Raised" layout="stacked">
+		<span class="flex flex-col gap-0.5">
 			<span>
 				{raiseActor[raise.by]} ·
-				<Timestamp value={raise.at} />
+				<Timestamp value={raise.at} style="short" />
 			</span>
 			{#if raise.reason}
 				<span class="text-xs text-muted-foreground wrap-anywhere">Reason: {raise.reason}</span>
 			{:else if raise.by !== "rezible"}
 				<span class="text-xs text-muted-foreground">No reason was recorded.</span>
 			{/if}
-		</dd>
-	</div>
+		</span>
+	</Fact>
 {/snippet}
 
 {#snippet closureFact(closure: WhyClosure)}
-	<div class="flex flex-col gap-1 sm:contents">
-		<dt class="text-muted-foreground">Closed</dt>
-		<dd>
-			<Timestamp value={closure.at} />
-			{#if closure.reasonLabel}
-				· {closure.reasonLabel}
-			{/if}
-		</dd>
-	</div>
+	<Fact label="Closed" layout="stacked">
+		<Timestamp value={closure.at} style="short" />
+		{#if closure.reasonLabel}
+			· {closure.reasonLabel}
+		{/if}
+	</Fact>
 {/snippet}
 
 {#snippet assessment(assessment: WhyAssessment, note?: string)}
-	<div class="flex flex-col gap-3 border-t pt-4">
+	<div class="flex flex-col gap-3 border-t border-dashed pt-3">
 		<div class="flex flex-wrap items-center justify-between gap-2">
 			<h3 class="text-sm font-medium">
 				{assessment.title} recorded
-				<Timestamp value={assessment.judgedAt} />
+				<Timestamp value={assessment.judgedAt} style="short" />
 			</h3>
 			<StatusBadge status={assessment.verdict} />
 		</div>
@@ -64,7 +63,7 @@
 			<p class="text-sm">{assessment.notice}</p>
 		{/if}
 
-		<ul aria-label="Reasons as recorded" class="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+		<ul aria-label="Reasons as recorded" class="flex flex-col gap-2.5">
 			{#each assessment.reasons as reason (reason.key)}
 				<li class="flex min-w-0 items-start gap-2">
 					{#if reason.met}
@@ -124,25 +123,19 @@
 {/snippet}
 
 {#if why}
-	<section aria-labelledby="why-title" class="flex flex-col gap-4 rounded-lg border bg-card p-5">
-		<h2 id="why-title" class="region-label">{why.heading}</h2>
-
-		<dl class="grid grid-cols-1 gap-x-4 gap-y-3 text-sm sm:grid-cols-[9rem_minmax(0,1fr)]">
+	<ContextGroup id="why-title" title={why.heading}>
+		<FactList>
 			{#if why.kind === "muted"}
-				<div class="flex flex-col gap-1 sm:contents">
-					<dt class="text-muted-foreground">Muted</dt>
-					<dd>
-						<Timestamp value={why.mutedAt} />
-						{#if why.reasonLabel}
-							· {why.reasonLabel}
-						{/if}
-					</dd>
-				</div>
+				<Fact label="Muted" layout="stacked">
+					<Timestamp value={why.mutedAt} style="short" />
+					{#if why.reasonLabel}
+						· {why.reasonLabel}
+					{/if}
+				</Fact>
 				{#if why.lastAssessedAt}
-					<div class="flex flex-col gap-1 sm:contents">
-						<dt class="text-muted-foreground">Last assessed</dt>
-						<dd><Timestamp value={why.lastAssessedAt} /></dd>
-					</div>
+					<Fact label="Last assessed" layout="stacked">
+						<Timestamp value={why.lastAssessedAt} style="short" />
+					</Fact>
 				{/if}
 			{:else if why.kind === "raised"}
 				{@render raiseFact(why.raise)}
@@ -154,7 +147,7 @@
 					{@render closureFact(why.closure)}
 				{/if}
 			{/if}
-		</dl>
+		</FactList>
 
 		{#if why.kind === "pending"}
 			<p class="text-sm text-muted-foreground">
@@ -176,5 +169,5 @@
 		{:else}
 			{@render assessment(why.assessment)}
 		{/if}
-	</section>
+	</ContextGroup>
 {/if}

@@ -37,7 +37,7 @@
 		status: view.incident ? incidentResponseStatus(view.incident.attributes.responseState) : undefined,
 		parents: [{ label: "Incidents", path: resolve("/incidents") }],
 		related: view.relatedLinks,
-		contentHeading: view.activeView === undefined,
+		contentHeading: Boolean(view.incident) && view.activeView === undefined,
 		pageActions: actions,
 	}));
 </script>

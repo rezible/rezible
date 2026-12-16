@@ -1,5 +1,10 @@
 <script lang="ts">
 	import ErrorAlert from "$components/layout/error-alert/ErrorAlert.svelte";
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
+	import ListRow from "$components/common/list-row/ListRow.svelte";
+	import ListRowFact from "$components/common/list-row-fact/ListRowFact.svelte";
+	import Panel from "$components/common/panel/Panel.svelte";
+	import RowList from "$components/common/row-list/RowList.svelte";
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
 	import StatusBadge from "$components/common/status-badge/StatusBadge.svelte";
 	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
@@ -44,9 +49,9 @@
 
 {#snippet recovery()}
 	{#if panel.rows.length > 0}
-		<ul aria-label="Recovery" class="flex flex-col gap-3">
+		<RowList label="Recovery">
 			{#each panel.rows as row (row.id)}
-				<li class="flex flex-col gap-1">
+				<li class="flex min-h-[60px] flex-col justify-center gap-1 px-4 py-3">
 					<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
 						<StatusBadge status={row.recovery} />
 						<span class="text-sm">{row.sourceLine}</span>
@@ -61,56 +66,55 @@
 							{:else}
 								<span>Stated</span>
 							{/if}
-							<Timestamp value={row.evaluatedAt} />
+							<Timestamp value={row.evaluatedAt} style="short" />
 						</p>
 					{/if}
 				</li>
 			{/each}
-		</ul>
+		</RowList>
 	{:else if panel.pendingLine}
-		<p class="text-sm text-muted-foreground">{panel.pendingLine}</p>
+		<Panel>
+			<EmptyState variant="line" message={panel.pendingLine} />
+		</Panel>
 	{/if}
 {/snippet}
 
 {#snippet actionList()}
 	{#if outcomes.actionRows.length > 0}
-		<ul aria-label="Actions" class="flex flex-col gap-3">
+		<RowList label="Actions">
 			{#each outcomes.actionRows as action (action.id)}
-				<li class="flex flex-col gap-1">
-					<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-						<span class="text-sm font-medium wrap-anywhere">{action.title}</span>
-						{#if action.canMarkRemedial}
-							<Button
-								variant="link"
-								size="inline"
-								class="text-xs"
-								disabled={outcomes.markPending}
-								onclick={() => outcomes.markRemedial(action.id)}
-							>
-								Mark as a fix
-							</Button>
-						{/if}
-					</div>
-					<p class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-						<span>{action.kind}</span>
-						<span aria-hidden="true">·</span>
-						<span>{action.source}</span>
-						<span aria-hidden="true">·</span>
-						<Timestamp value={action.occurredAt} />
-						{#if action.remedial}
-							<span aria-hidden="true">·</span>
-							<span>{action.remedial}</span>
-						{/if}
-						{#each action.subjects as subject (subject)}
-							<span aria-hidden="true">·</span>
-							<span>{subject}</span>
-						{/each}
-					</p>
-				</li>
+				{#snippet facts()}
+					<ListRowFact>{action.kind}</ListRowFact>
+					<ListRowFact>{action.source}</ListRowFact>
+					<ListRowFact>
+						<Timestamp value={action.occurredAt} style="short" />
+					</ListRowFact>
+					{#if action.remedial}
+						<ListRowFact>{action.remedial}</ListRowFact>
+					{/if}
+					{#each action.subjects as subject (subject)}
+						<ListRowFact>{subject}</ListRowFact>
+					{/each}
+				{/snippet}
+				{#snippet aside()}
+					{#if action.canMarkRemedial}
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={outcomes.markPending}
+							onclick={() => outcomes.markRemedial(action.id)}
+						>
+							Mark as a fix
+						</Button>
+					{/if}
+				{/snippet}
+				<ListRow title={action.title} {facts} aside={action.canMarkRemedial ? aside : undefined} />
 			{/each}
-		</ul>
+		</RowList>
 	{:else}
-		<p class="text-sm text-muted-foreground">No actions have been recorded.</p>
+		<Panel>
+			<EmptyState variant="line" message="No actions have been recorded." />
+		</Panel>
 	{/if}
 {/snippet}
 

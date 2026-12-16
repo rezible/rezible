@@ -1,21 +1,49 @@
 <script lang="ts">
 	import RiCheckLine from "remixicon-svelte/icons/check-line";
 	import RiLoader4Line from "remixicon-svelte/icons/loader-4-line";
+	import FilterMultiSelect from "$components/forms/filter-multi-select/FilterMultiSelect.svelte";
+	import OptionSelect, { type SelectOption } from "$components/forms/option-select/OptionSelect.svelte";
 	import * as Card from "$components/ui/card";
 	import { Button } from "$components/ui/button";
 	import { Checkbox } from "$components/ui/checkbox";
 	import * as Field from "$components/ui/field";
 	import { Input } from "$components/ui/input";
+	import { NativeSelect, NativeSelectOption } from "$components/ui/native-select";
 	import * as RadioGroup from "$components/ui/radio-group";
-	import * as Select from "$components/ui/select";
 	import { Switch } from "$components/ui/switch";
 	import * as Tabs from "$components/ui/tabs";
 	import { Textarea } from "$components/ui/textarea";
 	import { Toggle } from "$components/ui/toggle";
+	import { cn } from "$lib/utils";
 
 	let checked = $state(true);
 	let switched = $state(true);
-	let selectedEvidence = $state("metrics");
+
+	const filterStatusOptions: readonly SelectOption<string>[] = [
+		{ value: "", label: "All statuses" },
+		{ value: "raised", label: "Raised" },
+		{ value: "watching", label: "Watching" },
+		{ value: "resolved", label: "Resolved" },
+		{ value: "archived", label: "Archived (read-only)", disabled: true },
+	];
+	let filterStatus = $state("");
+
+	const severityOptions = [
+		{ value: "sev1", label: "SEV-1 · Critical", color: "#a53724" },
+		{ value: "sev2", label: "SEV-2 · High", color: "#80520a" },
+		{ value: "sev3", label: "SEV-3 · Moderate", color: "#315d70" },
+		{ value: "sev4", label: "SEV-4 · Low", color: "#626a70", disabled: true },
+	] as const;
+	let selectedSeverity = $state("");
+
+	let nativeEnv = $state("");
+
+	const kindOptions: readonly SelectOption<string>[] = [
+		{ value: "deployment", label: "Deployment" },
+		{ value: "alert", label: "Alert" },
+		{ value: "config", label: "Configuration" },
+	];
+	let selectedKinds = $state<string[]>(["deployment"]);
 </script>
 
 <section class="flex flex-col gap-6">
@@ -100,32 +128,77 @@
 		</Card.Root>
 
 		<Card.Root>
-			<Card.Header><Card.Title>Select and command</Card.Title></Card.Header>
+			<Card.Header>
+				<Card.Title>Choices and filters</Card.Title>
+				<Card.Description>
+					Custom single choice (meaningful empty and placeholder), native select, and multi-select
+					filter.
+				</Card.Description>
+			</Card.Header>
 			<Card.Content class="flex flex-col gap-4">
+				<OptionSelect
+					id="controls-option-status"
+					label="Status (meaningful empty option)"
+					options={filterStatusOptions}
+					bind:value={filterStatus}
+				/>
+
 				<Field.Field>
-					<Field.FieldLabel>Evidence source</Field.FieldLabel>
-					<Select.Root
-						type="single"
-						value={selectedEvidence}
-						onValueChange={(value) => (selectedEvidence = value)}
+					<Field.FieldLabel for="controls-option-severity">
+						Severity (placeholder & swatches)
+					</Field.FieldLabel>
+					<OptionSelect
+						id="controls-option-severity"
+						options={severityOptions}
+						placeholder="Choose severity…"
+						bind:value={selectedSeverity}
 					>
-						<Select.Trigger class="w-full">
-							{selectedEvidence === "logs"
-								? "Logs"
-								: selectedEvidence === "tickets"
-									? "Support tickets"
-									: "Metrics"}
-						</Select.Trigger>
-						<Select.Content>
-							<Select.Group>
-								<Select.Label>Sources</Select.Label>
-								<Select.Item value="metrics">Metrics</Select.Item>
-								<Select.Item value="logs">Logs</Select.Item>
-								<Select.Item value="tickets">Support tickets</Select.Item>
-							</Select.Group>
-						</Select.Content>
-					</Select.Root>
+						{#snippet item(option)}
+							{@const match = severityOptions.find((o) => o.value === option.value)}
+							<span class="flex items-center gap-2">
+								{#if match}
+									<span
+										class="size-2.5 shrink-0 rounded-full"
+										style={`background-color: ${match.color}`}
+										aria-hidden="true"
+									></span>
+								{/if}
+								<span>{option.label}</span>
+							</span>
+						{/snippet}
+					</OptionSelect>
 				</Field.Field>
+
+				<Field.Field>
+					<Field.FieldLabel for="controls-native-env">Environment (native select)</Field.FieldLabel>
+					<NativeSelect
+						id="controls-native-env"
+						class={cn("w-full", nativeEnv === "" && "[&_select]:text-muted-foreground")}
+						bind:value={nativeEnv}
+					>
+						<NativeSelectOption value="">Choose an environment…</NativeSelectOption>
+						<NativeSelectOption value="prod-eu" class="text-foreground">
+							production-eu-west-1
+						</NativeSelectOption>
+						<NativeSelectOption value="prod-us" class="text-foreground">
+							production-us-east-1
+						</NativeSelectOption>
+						<NativeSelectOption value="legacy" disabled>
+							legacy-eu-central (read-only)
+						</NativeSelectOption>
+					</NativeSelect>
+				</Field.Field>
+
+				<FilterMultiSelect
+					id="controls-multi-kind"
+					label="Event kind (multiple filter)"
+					noun="kinds"
+					options={kindOptions}
+					value={selectedKinds}
+					onchange={(next) => {
+						selectedKinds = next;
+					}}
+				/>
 			</Card.Content>
 		</Card.Root>
 	</div>

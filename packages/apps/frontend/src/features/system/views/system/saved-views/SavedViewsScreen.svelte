@@ -1,9 +1,10 @@
 <script lang="ts">
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
 	import PageCanvas from "$components/layout/page-canvas/PageCanvas.svelte";
 </script>
 
 <PageCanvas>
 	<section aria-label="Saved views">
-		<p class="text-sm text-muted-foreground">Saved views are not available yet.</p>
+		<EmptyState variant="panel" message="Saved views are not available yet." />
 	</section>
 </PageCanvas>

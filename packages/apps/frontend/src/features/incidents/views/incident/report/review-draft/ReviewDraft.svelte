@@ -11,7 +11,7 @@
 
 <section class="flex flex-col gap-3" aria-label="Draft">
 	<div class="flex items-center justify-between gap-2">
-		<h2 class="font-semibold">Draft</h2>
+		<h2 class="region-label">Draft</h2>
 		{#if draft.frozen}
 			<Badge variant="outline">Review closed</Badge>
 		{/if}
@@ -26,9 +26,9 @@
 			{#if draft.rows.length === 0}
 				<p class="text-sm text-muted-foreground">There is no recorded evidence to draft from yet.</p>
 			{:else}
-				<ul class="flex flex-col gap-3">
+				<ul class="flex flex-col divide-y">
 					{#each draft.rows as row (row.key)}
-						<li class="flex flex-col gap-1 rounded-md border border-border p-3 text-sm">
+						<li class="flex flex-col gap-1 py-3 text-sm first:pt-0 last:pb-0">
 							<div class="flex items-start justify-between gap-2">
 								<span class="min-w-0 font-medium">{row.title}</span>
 								<span class="shrink-0 text-xs text-muted-foreground">{row.sectionTitle}</span>

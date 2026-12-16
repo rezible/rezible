@@ -32,7 +32,7 @@ export function budgetUsageMessage(budget: InvestigationBudget) {
 	const total = tokenFormat.format(budget.budgetTokens);
 	const percent = Math.round((budget.usedTokens / budget.budgetTokens) * 100);
 	return (
-		`Investigation budget: ${used} of ${total} tokens used in ${budgetMonth(budget)} (${percent}%). ` +
+		`${used} of ${total} tokens used in ${budgetMonth(budget)} (${percent}%). ` +
 		`Resets on ${budgetReset(budget)}. Investigations, questions and chat with the Rezible agent use it. ` +
 		"When the budget is used up, situations are still raised and notified, but investigations do not run."
 	);

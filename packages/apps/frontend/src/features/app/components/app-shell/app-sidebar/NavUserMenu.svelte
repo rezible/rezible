@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { useUserSessionState } from "$src/lib/user-session.svelte";
 	import * as Sidebar from "$components/ui/sidebar";
-	import { cn } from "$lib/utils";
 	import * as Avatar from "$components/ui/avatar";
 	import UserAvatar from "$components/common/entity-avatar/EntityAvatar.svelte";
 	import * as DropdownMenu from "$components/ui/dropdown-menu";
@@ -41,8 +40,9 @@
 	</DropdownMenu.Item>
 {/snippet}
 
-<!-- In the icon rail the avatar centres on the same axis as the nav icons. -->
-<Sidebar.Menu class={cn(!controller.expanded && "items-center")}>
+<!-- The avatar keeps the logo's 14px left offset in both widths, so it lines up with the logo and does not move when
+	the sidebar collapses. -->
+<Sidebar.Menu>
 	<Sidebar.MenuItem>
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
@@ -50,10 +50,7 @@
 					<Sidebar.MenuButton
 						size="default"
 						aria-label={menuLabel}
-						class={cn(
-							"data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground",
-							!controller.expanded && "justify-center p-1.5!"
-						)}
+						class="h-10 p-[5px]! group-data-[collapsible=icon]:p-[5px]! data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
 						{...props}
 					>
 						<Avatar.Root class="size-7 shrink-0 [&_svg]:size-7!" loadingStatus="loaded">

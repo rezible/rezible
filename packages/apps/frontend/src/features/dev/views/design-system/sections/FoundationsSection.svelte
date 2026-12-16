@@ -44,14 +44,14 @@
 		<Card.Root>
 			<Card.Header><Card.Title>Typography and report measure</Card.Title></Card.Header>
 			<Card.Content class="flex flex-col gap-3">
-				<p class="text-[28px] font-semibold leading-9">Page headline</p>
-				<p class="text-lg font-semibold leading-[26px]">Section heading</p>
-				<p class="text-[15px] font-medium leading-[22px]">Evidence title</p>
+				<p class="type-headline">Page headline</p>
+				<p class="type-section">Section heading</p>
+				<p class="type-title">Evidence title</p>
 				<p class="text-sm leading-[22px]">Body and table text carries operational detail.</p>
 				<p class="text-xs leading-[18px] text-muted-foreground">Secondary metadata</p>
 				<code class="w-fit rounded-md bg-muted px-2 py-1 font-mono text-xs">EVT-7F3A91</code>
 				<p class="tabular-nums text-sm">14:16:03 UTC · 2m 34s · 1,248 events</p>
-				<p class="max-w-[70ch] text-[15px] leading-6">
+				<p class="type-lead max-w-[70ch]">
 					Report prose stays within a readable 65–75 character measure for sustained analysis and
 					review.
 				</p>

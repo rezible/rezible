@@ -14,7 +14,7 @@
 
 <Toaster />
 
-<div class="min-h-0 min-w-0 flex-1 overflow-y-auto [overflow-wrap:anywhere]">
+<div class="min-w-0 flex-1 [overflow-wrap:anywhere]">
 	{#if controller.showAccessDenied}
 		<SettingsAccessDenied />
 	{:else}

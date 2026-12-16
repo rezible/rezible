@@ -10,9 +10,9 @@
 		MergeImpactView,
 	} from "$features/system/lib/catalogue/proposals";
 	import { watch } from "runed";
-	import { useCatalogueController } from "../controller.svelte";
+	import { useMatchesController } from "../controller.svelte";
 
-	const controller = useCatalogueController();
+	const controller = useMatchesController();
 
 	// Keep the last question while the dialog animates closed; a newly selected proposal replaces it.
 	let question = $state.raw<ConfirmQuestion>();

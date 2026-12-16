@@ -32,7 +32,7 @@ export function learningEvidenceViews(evidence: OperationalLearningEvidence[]): 
 				});
 				break;
 			case "watch":
-				view.label = "Watch";
+				view.label = "Deployment watch";
 				view.watchId = item.referenceId;
 				break;
 			case "provider_read":

@@ -2,6 +2,8 @@
 	import RiArrowDownSLine from "remixicon-svelte/icons/arrow-down-s-line";
 	import RiArrowRightSLine from "remixicon-svelte/icons/arrow-right-s-line";
 
+	import Panel from "$components/common/panel/Panel.svelte";
+	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
 	import StatusBadge from "$components/common/status-badge/StatusBadge.svelte";
 	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
 	import LoadingQueryWrapper from "$components/layout/loading-query-wrapper/LoadingQueryWrapper.svelte";
@@ -21,7 +23,7 @@
 	<li class="flex flex-col">
 		<button
 			type="button"
-			class="flex min-h-11 w-full flex-wrap items-center gap-x-3 gap-y-1 py-2 text-left text-xs hover:bg-muted/50"
+			class="flex min-h-11 w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-left text-xs hover:bg-muted/50"
 			aria-expanded={open}
 			onclick={() => ctrl.toggleAssessment(assessment.id)}
 		>
@@ -30,7 +32,7 @@
 			{:else}
 				<RiArrowRightSLine class="size-4 shrink-0" />
 			{/if}
-			<Timestamp value={assessment.attributes.evidenceAt} class="font-medium" />
+			<Timestamp value={assessment.attributes.evidenceAt} style="short" class="font-medium" />
 			<span class="font-medium">{attributes.checkName || "Removed check"}</span>
 			<StatusBadge status={recordedVerdictStatus(attributes.recordedVerdict)} />
 			{#if attributes.reasons.length > 0}
@@ -41,33 +43,27 @@
 			</span>
 		</button>
 		{#if open}
-			<div class="pb-3 pl-6">
+			<div class="pr-4 pb-3 pl-10">
 				<AssessmentDetail assessmentId={assessment.id} />
 			</div>
 		{/if}
 	</li>
 {/snippet}
 
-<section class="flex flex-col gap-2" aria-labelledby="health-history-heading">
-	<div class="flex flex-col">
-		<h4 id="health-history-heading" class="text-[15px] leading-[22px] font-semibold">History</h4>
-		<p class="text-xs text-muted-foreground">
-			Recorded assessments, newest first. Each verdict is what was recorded at measurement time, with
-			the rule then in force; it is not current health.
-		</p>
-	</div>
-	<LoadingQueryWrapper query={ctrl.historyQuery}>
-		{#snippet view(assessments)}
-			{#if assessments.length === 0}
-				<p class="text-xs text-muted-foreground">
-					No assessment has been recorded in this environment.
-				</p>
-			{:else}
-				<ul class="flex flex-col divide-y">
-					{#each assessments as assessment (assessment.id)}
-						{@render assessmentRow(assessment)}
-					{/each}
-				</ul>
+<!-- Shown once something has been recorded; until then the section has nothing to say. -->
+<LoadingQueryWrapper query={ctrl.historyQuery} feedback="quiet">
+	{#snippet loading()}{/snippet}
+	{#snippet view(assessments)}
+		{#if assessments.length > 0}
+			<section class="flex flex-col gap-3" aria-labelledby="health-history-heading">
+				<SectionHeading id="health-history-heading" level={3} title="History" />
+				<Panel padding="none" class="overflow-hidden">
+					<ul class="flex flex-col divide-y">
+						{#each assessments as assessment (assessment.id)}
+							{@render assessmentRow(assessment)}
+						{/each}
+					</ul>
+				</Panel>
 				{#if ctrl.historyLastPage > 1}
 					<div class="flex items-center justify-end gap-2 text-xs text-muted-foreground">
 						<span>Page {ctrl.historyPageNumber} of {ctrl.historyLastPage}</span>
@@ -89,7 +85,7 @@
 						</Button>
 					</div>
 				{/if}
-			{/if}
-		{/snippet}
-	</LoadingQueryWrapper>
-</section>
+			</section>
+		{/if}
+	{/snippet}
+</LoadingQueryWrapper>

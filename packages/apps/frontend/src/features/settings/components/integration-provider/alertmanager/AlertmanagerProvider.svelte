@@ -1,5 +1,4 @@
 <script lang="ts">
-	import RiAlarmWarningLine from "remixicon-svelte/icons/alarm-warning-line";
 	import RiAddLine from "remixicon-svelte/icons/add-line";
 	import RiFileCopyLine from "remixicon-svelte/icons/file-copy-line";
 
@@ -8,8 +7,8 @@
 	import InlineAlert from "$components/layout/error-alert/ErrorAlert.svelte";
 	import { Button } from "$components/ui/button";
 	import * as Card from "$components/ui/card";
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
-	import * as Empty from "$components/ui/empty";
 	import { Spinner } from "$components/ui/spinner";
 
 	import { IntegrationSettingsForms } from "$features/settings/lib/integrationSettingsForms.svelte";
@@ -91,6 +90,10 @@
 	</div>
 {/snippet}
 
+{#snippet connectAction()}
+	{@render installButton("Connect Alertmanager")}
+{/snippet}
+
 <Card.Root>
 	<Card.Header>
 		<SectionHeading title="Alertmanager receivers" />
@@ -105,24 +108,12 @@
 	<Card.Content class="flex flex-col gap-4">
 		<IntegrationConnections name={alertmanagerIntegrationName} settings={connectionBody}>
 			{#snippet empty()}
-				<Empty.Root class="border">
-					<Empty.Header>
-						<Empty.Media variant="icon">
-							<RiAlarmWarningLine />
-						</Empty.Media>
-						<Empty.Title>Alertmanager is not connected</Empty.Title>
-						{#if !canInstall}
-							<Empty.Description>
-								Alertmanager is not available in this deployment.
-							</Empty.Description>
-						{/if}
-					</Empty.Header>
-					{#if canInstall}
-						<Empty.Content>
-							{@render installButton("Connect Alertmanager")}
-						</Empty.Content>
-					{/if}
-				</Empty.Root>
+				<EmptyState
+					variant="line"
+					message="Alertmanager is not connected"
+					detail={!canInstall ? "Alertmanager is not available in this deployment." : undefined}
+					actions={canInstall ? connectAction : undefined}
+				/>
 			{/snippet}
 		</IntegrationConnections>
 

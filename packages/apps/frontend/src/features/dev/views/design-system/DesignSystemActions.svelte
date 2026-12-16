@@ -15,9 +15,9 @@
 	<span class="hidden text-xs text-muted-foreground sm:inline">Effective: {effectiveMode}</span>
 	<Tabs.Root value={themeMode} onValueChange={chooseTheme}>
 		<Tabs.List aria-label="Colour theme">
-			<Tabs.Trigger value="light">Light</Tabs.Trigger>
-			<Tabs.Trigger value="dark">Dark</Tabs.Trigger>
-			<Tabs.Trigger value="system">System</Tabs.Trigger>
+			<Tabs.Trigger id="design-system-theme-light" value="light">Light</Tabs.Trigger>
+			<Tabs.Trigger id="design-system-theme-dark" value="dark">Dark</Tabs.Trigger>
+			<Tabs.Trigger id="design-system-theme-system" value="system">System</Tabs.Trigger>
 		</Tabs.List>
 	</Tabs.Root>
 </div>

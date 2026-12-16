@@ -34,7 +34,7 @@
 </script>
 
 <div class="flex min-w-0 flex-col gap-1.5">
-	<label for={id} class="region-label">{label}</label>
+	<label for={id} class="text-sm font-medium text-foreground">{label}</label>
 	<Popover.Root>
 		<Popover.Trigger>
 			{#snippet child({ props })}
@@ -42,7 +42,7 @@
 					{...props}
 					{id}
 					variant="outline"
-					class="w-full justify-between gap-1.5 bg-card pr-2 pl-3 font-normal"
+					class="w-full justify-between gap-1.5 bg-card pr-2 pl-2.5 font-normal"
 					aria-label={`${label}: ${summary}`}
 				>
 					<span class="truncate">{summary}</span>

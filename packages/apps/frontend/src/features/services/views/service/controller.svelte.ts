@@ -27,6 +27,13 @@ import {
 } from "$features/services/lib/watches";
 import { useUserSessionState } from "$lib/user-session.svelte";
 
+export type ServiceSourceView = {
+	id: string;
+	integration: string;
+	name?: string;
+	lastObservedAt?: string;
+};
+
 // The capability of installations that can read watch metrics.
 const watchMetricsCapability = "watch_metrics";
 
@@ -45,7 +52,34 @@ export class ServiceViewController {
 	}
 
 	private entityQuery = createQuery(() => getKnowledgeGraphEntityOptions({ path: { id: this.serviceId } }));
-	serviceName = $derived(this.entityQuery.data?.data.attributes.displayName ?? "Service");
+	private entity = $derived(this.entityQuery.data?.data.attributes);
+	serviceName = $derived(this.entity?.displayName ?? "Service");
+	loaded = $derived(this.entity !== undefined);
+	description = $derived(this.entity?.state.description ?? "");
+	kind = $derived(this.entity?.kind ?? "");
+	lastObservedAt = $derived(this.entity?.lastObservedAt);
+	recordedAt = $derived(this.entity?.createdAt);
+	parentName = $derived.by(() => {
+		const parentId = this.entity?.parentId;
+		if (!parentId) {
+			return undefined;
+		}
+		const parent = this.entity?.ancestors?.find((ancestor) => ancestor.id === parentId);
+		return parent?.displayName;
+	});
+	/** The integrations that report the service, under the name each knows it by. */
+	sources = $derived.by(() => {
+		const sources: ServiceSourceView[] = [];
+		for (const alias of this.entity?.aliases ?? []) {
+			sources.push({
+				id: alias.id,
+				integration: alias.integrationDisplayName ?? alias.provider ?? "Unknown source",
+				name: alias.name,
+				lastObservedAt: alias.attributes.lastObservedAt,
+			});
+		}
+		return sources;
+	});
 
 	// The definitions scoped to the service.
 	definitionsQuery = createQuery(() =>

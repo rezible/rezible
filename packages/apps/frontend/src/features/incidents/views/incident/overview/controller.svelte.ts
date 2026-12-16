@@ -15,7 +15,12 @@ import { situationStageStatus } from "$features/situations/lib/status";
 import { createInvestigationConclusions } from "$features/situations/lib/conclusions.svelte";
 import { incidentServiceImpacts } from "$features/incidents/lib/impacts";
 import { investigationHref } from "$features/situations/lib/routes";
-import { incidentSeverityStatus, milestoneLabels, retrospectiveStatus } from "$features/incidents/lib/status";
+import {
+	incidentResponseStatus,
+	incidentSeverityStatus,
+	milestoneLabels,
+	retrospectiveStatus,
+} from "$features/incidents/lib/status";
 import { failedMitigationIds, orderedMilestones } from "$features/incidents/lib/response";
 import { useIncidentView } from "../controller.svelte";
 
@@ -78,6 +83,10 @@ class IncidentOverviewController {
 
 	title = $derived(this.attributes?.title ?? "Incident");
 	summary = $derived(this.attributes?.summary.trim() ?? "");
+	reference = $derived(this.attributes?.reference);
+	status = $derived(this.attributes ? incidentResponseStatus(this.attributes.responseState) : undefined);
+	openedAt = $derived(this.validTime(this.attributes?.openedAt));
+	resolvedAt = $derived(this.validTime(this.attributes?.resolvedAt));
 
 	facts = $derived(this.attributes ? this.buildFacts(this.attributes) : []);
 	services = $derived(this.attributes ? incidentServiceImpacts(this.attributes) : []);
@@ -96,6 +105,8 @@ class IncidentOverviewController {
 
 	milestones = $derived(this.buildMilestones());
 	situationLinks = $derived(this.buildSituationLinks());
+	/** The first linked situation with a published conclusion, shown as the incident's current understanding. */
+	currentUnderstanding = $derived(this.situationLinks.find((situation) => situation.conclusion));
 	declaredBy = $derived(this.attributes?.declaredBy?.attributes?.name);
 	review = $derived(this.buildReview());
 	teams = $derived(

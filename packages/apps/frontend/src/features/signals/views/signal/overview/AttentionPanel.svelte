@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as Field from "$components/ui/field";
+	import ContextGroup from "$components/common/context-group/ContextGroup.svelte";
 	import * as RadioGroup from "$components/ui/radio-group";
 	import { Spinner } from "$components/ui/spinner";
 	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
@@ -11,14 +12,13 @@
 	const setAt = $derived(view.attention?.setAt);
 </script>
 
-<section aria-labelledby="attention-title" class="flex flex-col gap-3">
-	<div class="flex items-center gap-2">
-		<h2 id="attention-title" class="region-label">Signal attention</h2>
-		{#if pending}
-			<Spinner aria-label="Saving" />
-		{/if}
-	</div>
+{#snippet saving()}
+	{#if pending}
+		<Spinner aria-label="Saving" />
+	{/if}
+{/snippet}
 
+<ContextGroup title="Attention" actions={saving}>
 	<Field.Set>
 		<Field.Legend class="sr-only">How this definition's alerts may raise situations</Field.Legend>
 		<RadioGroup.Root
@@ -46,4 +46,4 @@
 		{/if}
 		Rezible reassesses affected situations after a change.
 	</p>
-</section>
+</ContextGroup>

@@ -136,9 +136,7 @@ describe("GitHub Actions step", () => {
 });
 
 describe("WebhookProvider.svelte source wiring", () => {
-	test("the install form asks for the preset with a select, and is rendered", () => {
-		expect(component).toContain('<Select.Root type="single" bind:value={webhook.preset}>');
-		expect(component).toContain("{#each webhook.presets as preset (preset.value)}");
+	test("the install form is rendered", () => {
 		expect(component).toContain('{@render installForm("Install webhook")}');
 	});
 

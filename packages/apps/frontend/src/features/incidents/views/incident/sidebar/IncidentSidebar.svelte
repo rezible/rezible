@@ -13,7 +13,7 @@
 
 	<Header>
 		{#snippet title()}
-			<span class="flex text-lg gap-1 items-center">
+			<span class="type-section flex gap-1 items-center">
 				Collaboration
 				<RiCircleFill class="size-4" aria-hidden="true" />
 			</span>

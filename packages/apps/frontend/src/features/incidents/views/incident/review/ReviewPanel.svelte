@@ -16,7 +16,7 @@
 
 <section class="flex flex-col gap-4" aria-label="Review">
 	<div class="flex items-center justify-between gap-2">
-		<h2 class="font-semibold">Review</h2>
+		<h2 class="region-label">Review</h2>
 		<StatusBadge status={model.status} />
 	</div>
 	<p class="text-sm text-muted-foreground">{model.explanation}</p>

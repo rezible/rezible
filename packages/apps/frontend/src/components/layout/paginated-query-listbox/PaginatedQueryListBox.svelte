@@ -2,8 +2,8 @@
 	import RiArrowLeftSLine from "remixicon-svelte/icons/arrow-left-s-line";
 	import RiArrowRightSLine from "remixicon-svelte/icons/arrow-right-s-line";
 	import { pageSizeOptions, QueryPaginator, type PaginatedQuery } from "$lib/api/queryPaginator.svelte";
+	import OptionSelect from "$components/forms/option-select/OptionSelect.svelte";
 	import * as Pagination from "$components/ui/pagination";
-	import * as Select from "$components/ui/select";
 	import { cn } from "$lib/utils";
 	import type { Snippet } from "svelte";
 
@@ -29,6 +29,11 @@
 	// The footer shows the range and page controls even for a single page.
 	const showFooter = $derived(total > 0 || fetching);
 
+	const pageSizeSelectOptions = pageSizeOptions.map((opt) => ({
+		value: opt.toString(),
+		label: `${opt} per page`,
+	}));
+
 	const onPageSizeSelected = (opt: string) => {
 		if (opt) paginator.setPageSize(Number(opt));
 	};
@@ -38,14 +43,16 @@
 	};
 </script>
 
-<div class={cn("flex min-w-0 flex-col", dense && "max-h-full min-h-0 max-w-xl")}>
-	<div class={cn("flex flex-col gap-1", dense && "min-h-0 flex-1 overflow-auto pr-1 pb-1")}>
+<!-- The pager follows the last row. In a bounded column the list card (RowList) shrinks and scrolls its rows; a dense
+	box of plain items scrolls itself. -->
+<div class={cn("flex min-h-0 min-w-0 flex-col", dense && "max-h-full max-w-xl")}>
+	<div class={cn("flex min-h-0 flex-col gap-1", dense && "overflow-y-auto pr-1 pb-1 *:shrink-0")}>
 		{@render children()}
 	</div>
 
 	{#if showFooter}
 		<div
-			class="sticky bottom-0 z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 bg-background py-3 text-sm text-muted-foreground"
+			class="flex shrink-0 flex-wrap items-center justify-between gap-2 pt-3 text-sm text-muted-foreground"
 		>
 			<div class="flex items-center gap-2">
 				{#if total > 0}
@@ -58,23 +65,15 @@
 
 			<div class="flex items-center gap-3">
 				{#if showPageSize}
-					<Select.Root
-						type="single"
+					<OptionSelect
+						size="sm"
+						aria-label="Rows per page"
+						options={pageSizeSelectOptions}
 						value={pageSize.toString()}
-						onValueChange={onPageSizeSelected}
+						onchange={onPageSizeSelected}
 						disabled={fetching}
-					>
-						<Select.Trigger size="sm" aria-label="Rows per page">
-							<span class="tabular-nums">{pageSize} per page</span>
-						</Select.Trigger>
-						<Select.Content>
-							{#each pageSizeOptions as opt (opt)}
-								<Select.Item value={opt.toString()} label={`${opt} per page`}>
-									{opt} per page
-								</Select.Item>
-							{/each}
-						</Select.Content>
-					</Select.Root>
+						triggerClass="w-auto tabular-nums"
+					/>
 				{/if}
 
 				{#if total > 0}

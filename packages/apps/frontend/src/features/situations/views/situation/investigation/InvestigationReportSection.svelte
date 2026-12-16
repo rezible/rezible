@@ -18,7 +18,7 @@
 	{#if report.kind === "published"}
 		<span class="text-xs text-muted-foreground">
 			Published
-			<Timestamp value={report.attributes.createdAt} />
+			<Timestamp value={report.attributes.createdAt} style="short" />
 		</span>
 		{#if report.provisional}
 			<StatusBadge status={provisionalStatus} variant="inline" />
@@ -41,14 +41,11 @@
 		{:else}
 			<p class="text-sm text-muted-foreground">Report text unavailable.</p>
 		{/if}
-		<div class="flex flex-col gap-2">
-			<h3 class="region-label">Evidence cited</h3>
-			{#if controller.reportCitations.length}
-				<CitationChips citations={controller.reportCitations} />
-			{:else}
-				<p class="text-sm text-muted-foreground">No evidence cited.</p>
-			{/if}
-		</div>
+		{#if controller.reportCitations.length}
+			<CitationChips citations={controller.reportCitations} />
+		{:else}
+			<p class="text-xs text-muted-foreground">No evidence cited.</p>
+		{/if}
 	{:else if report.kind === "unavailable"}
 		<p class="text-sm text-muted-foreground">The latest report is unavailable.</p>
 	{:else if report.kind === "loading"}

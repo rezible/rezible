@@ -80,32 +80,20 @@
 		margin-top: 0.75em;
 	}
 
-	.rich-text :global([data-level="1"]) {
-		font-size: 20px;
-		line-height: 28px;
-		font-weight: 600;
-		margin-top: 1.5em;
-	}
-
-	.rich-text :global([data-level="2"]) {
-		font-size: 18px;
-		line-height: 26px;
-		font-weight: 600;
-		margin-top: 1.5em;
-	}
-
-	.rich-text :global([data-level="3"]) {
+	/* Rich text sits inside a page section, so its headings stay below the section heading: the top two levels match
+	   `type-title` and deeper ones are body-sized. */
+	.rich-text :global(:is([data-level="1"], [data-level="2"])) {
 		font-size: 15px;
 		line-height: 22px;
 		font-weight: 600;
-		margin-top: 1.25em;
+		margin-top: 1.5em;
 	}
 
-	.rich-text :global(:is([data-level="4"], [data-level="5"], [data-level="6"])) {
+	.rich-text :global(:is([data-level="3"], [data-level="4"], [data-level="5"], [data-level="6"])) {
 		font-size: 14px;
 		line-height: 22px;
 		font-weight: 600;
-		margin-top: 1em;
+		margin-top: 1.25em;
 	}
 
 	.rich-text :global(.ProseMirror > :first-child) {

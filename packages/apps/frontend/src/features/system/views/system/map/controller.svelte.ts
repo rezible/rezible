@@ -1,6 +1,7 @@
 import { Context, watch } from "runed";
 import { useSearchParams } from "runed/kit";
 import { onDestroy, tick } from "svelte";
+import { MediaQuery } from "svelte/reactivity";
 import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 import { z } from "zod";
 
@@ -14,6 +15,9 @@ import type { MapSelection } from "$features/system/lib/system-map/presentation"
 import type { RelationshipMode } from "$features/system/lib/system-map/rollup";
 import { reconcileSelection } from "$features/system/lib/system-map/selection";
 import { GraphQueryController, type PublishedGraph, type StandaloneGraphQuery } from "./loader.svelte";
+
+/** Wide enough for the map and the inspector side by side. */
+const INSPECTOR_OPEN_QUERY = "(min-width: 1280px)";
 
 const filterSchema = z.object({
 	categories: z.array(z.string()).default([]).catch([]),
@@ -69,7 +73,8 @@ export class SystemMapViewController {
 		this.modelQuery.data ? [...mapModel(this.modelQuery.data.data).categories.keys()] : []
 	);
 	selection = $state<MapSelection>();
-	inspectorOpen = $state(true);
+	// The inspector starts closed where it would leave the map too narrow to read.
+	inspectorOpen = $state(new MediaQuery(INSPECTOR_OPEN_QUERY).current);
 	mapView = $derived(this.filters.view);
 	/** The placement target the deployment view opens at, from Explore deployment. */
 	deploymentFocusTargetId = $state<string>();
@@ -130,7 +135,13 @@ export class SystemMapViewController {
 	clearFilters = () => this.params.update({ categories: [], kinds: [] });
 	refresh = () => void this.graphQuery.load(this.requestedQuery);
 	toggleInspector = () => (this.inspectorOpen = !this.inspectorOpen);
-	setSelection = (selection: MapSelection | undefined) => (this.selection = selection);
+
+	setSelection = (selection: MapSelection | undefined) => {
+		this.selection = selection;
+		if (selection) {
+			this.inspectorOpen = true;
+		}
+	};
 
 	setMapView = (view: MapViewKind) => {
 		this.deploymentFocusTargetId = undefined;

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
+	import RiFilter3Line from "remixicon-svelte/icons/filter-3-line";
 	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
 	import { Button } from "$components/ui/button";
 
@@ -10,15 +11,22 @@
 		noun: string;
 		/** Shown when the list is empty without any filter applied. */
 		children: Snippet;
+		class?: string;
 	};
 
-	const { filters, noun, children }: Props = $props();
+	const { filters, noun, children, class: className }: Props = $props();
 </script>
 
 {#if filters.committedActive}
-	<EmptyState message="No {noun} match these filters.">
+	<EmptyState
+		variant="panel"
+		icon={RiFilter3Line}
+		message="No {noun} match these filters."
+		detail="Try adjusting or clearing your active filters."
+		class={className}
+	>
 		{#snippet actions()}
-			<Button variant="link" size="inline" onclick={filters.clear}>Clear filters</Button>
+			<Button variant="outline" size="sm" onclick={filters.clear}>Clear filters</Button>
 		{/snippet}
 	</EmptyState>
 {:else}

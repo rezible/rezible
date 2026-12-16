@@ -18,7 +18,9 @@
 	}
 </script>
 
-<header class="border-border flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
+<header
+	class="border-border flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-(--page-inset) py-2"
+>
 	<div class="flex min-w-0 flex-wrap items-center gap-2">
 		<Tabs.Root value={view.mapView} onValueChange={mapViewChanged}>
 			<Tabs.List aria-label="Map view">
@@ -90,7 +92,7 @@
 		{/if}
 	</div>
 
-	<div class="flex shrink-0 flex-wrap items-center gap-2">
+	<div class="flex min-w-0 flex-wrap items-center gap-2">
 		<MapModeSelects bind:detailMode={view.detailMode} bind:relationshipMode={view.relationshipMode} />
 		<Button variant="outline" size="sm" disabled={!map} onclick={() => map?.fit()}>Fit</Button>
 		<Button variant="outline" size="sm" disabled={!map} onclick={() => map?.recenter()}>Recenter</Button>

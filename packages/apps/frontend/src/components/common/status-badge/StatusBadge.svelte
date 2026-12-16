@@ -31,7 +31,9 @@
 
 {#snippet badge(props: Record<string, unknown> = {})}
 	<span {...props} data-slot="status-badge" class={classes} aria-label={accessibleLabel}>
-		<status.icon aria-hidden="true" />
+		{#if status.icon}
+			<status.icon aria-hidden="true" />
+		{/if}
 		{status.label}
 	</span>
 {/snippet}

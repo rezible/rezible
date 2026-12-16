@@ -1,4 +1,7 @@
 <script lang="ts">
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
+	import Panel from "$components/common/panel/Panel.svelte";
+	import RowList from "$components/common/row-list/RowList.svelte";
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
 	import type { CheckedState } from "$features/situations/lib/brief";
 	import ProviderReadCitation from "../investigation/ProviderReadCitation.svelte";
@@ -11,16 +14,20 @@
 	<SectionHeading id="checked-title" title="What Rezible checked" />
 
 	{#if state.kind === "no_report"}
-		<p class="text-sm text-muted-foreground">No report has been published, so no reads are cited yet.</p>
+		<Panel>
+			<EmptyState variant="line" message="No report has been published, so no reads are cited yet." />
+		</Panel>
 	{:else if state.kind === "none_cited"}
-		<p class="text-sm text-muted-foreground">The latest report cites no provider reads.</p>
+		<Panel>
+			<EmptyState variant="line" message="The latest report cites no provider reads." />
+		</Panel>
 	{:else}
-		<ul class="flex flex-col gap-3">
+		<RowList label="Provider reads">
 			{#each state.reads as checked (checked.id)}
-				<li>
+				<li class="px-4 py-3">
 					<ProviderReadCitation number={checked.number} read={checked.read} />
 				</li>
 			{/each}
-		</ul>
+		</RowList>
 	{/if}
 </section>

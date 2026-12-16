@@ -79,6 +79,9 @@
 							graph={controller.graph}
 							selection={controller.selection}
 							highlights={controller.highlights}
+							bind:detailMode={controller.detailMode}
+							bind:relationshipMode={controller.relationshipMode}
+							viewControls={false}
 							onSelectionChange={controller.onSelected}
 						/>
 					{/key}

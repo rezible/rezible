@@ -30,10 +30,18 @@
 	{/if}
 {/snippet}
 
-{#snippet aside()}
-	{#if row.severity}
-		<StatusBadge status={row.severity} />
-	{/if}
+<!-- Severity leads the row in a fixed column, so titles align whether or not an incident has one. -->
+{#snippet severity()}
+	<div class="w-20">
+		{#if row.severity}
+			<StatusBadge status={row.severity} class="h-6 px-2.5 text-sm [&>svg]:size-3.5!" />
+		{:else}
+			<span class="text-sm text-muted-foreground">
+				<span aria-hidden="true">—</span>
+				<span class="sr-only">No severity</span>
+			</span>
+		{/if}
+	</div>
 {/snippet}
 
 <ListRow
@@ -42,6 +50,6 @@
 	summary={row.summary}
 	status={row.response}
 	reference={row.reference}
+	lead={severity}
 	{facts}
-	aside={row.severity ? aside : undefined}
 />

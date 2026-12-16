@@ -1,4 +1,5 @@
 <script lang="ts">
+	import RowList from "$components/common/row-list/RowList.svelte";
 	import { resolve } from "$app/paths";
 	import type { Event } from "$lib/api";
 	import { registerPageDescriptor } from "$lib/app-shell.svelte";
@@ -65,18 +66,18 @@
 			{/snippet}
 			{#snippet empty()}
 				<FilteredListEmpty filters={controller.filters} noun="events">
-					<EmptyState message="No events yet." />
+					<EmptyState variant="panel" message="No events yet." />
 				</FilteredListEmpty>
 			{/snippet}
 			{#snippet view(events)}
-				<ul class="divide-y rounded-lg border bg-card">
+				<RowList>
 					{#each events as event (event.id)}
 						{#snippet details()}
 							{@render eventDetails(event)}
 						{/snippet}
 						<EventRow row={eventRowPresentation(event)} {details} />
 					{/each}
-				</ul>
+				</RowList>
 			{/snippet}
 		</LoadingQueryWrapper>
 	</PaginatedQueryListBox>

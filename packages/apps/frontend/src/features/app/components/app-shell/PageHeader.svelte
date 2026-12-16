@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { afterNavigate } from "$app/navigation";
-	import type { PageDescriptor } from "$lib/app-shell.svelte";
+	import { useAppShell, type PageDescriptor } from "$lib/app-shell.svelte";
 	import * as Sidebar from "$components/ui/sidebar";
 	import * as Tooltip from "$components/ui/tooltip";
 	import * as Breadcrumb from "$components/ui/breadcrumb";
@@ -13,25 +12,27 @@
 	};
 	const { descriptor }: Props = $props();
 
-	let currentCrumb = $state<HTMLElement>();
+	const shell = useAppShell();
 
 	const parents = $derived(descriptor.parents ?? []);
 	const related = $derived(descriptor.related ?? []);
 	const showActionSeparator = $derived(related.length > 0 && !!descriptor.pageActions);
+	const showCurrentTitle = $derived(!descriptor.contentHeading || !!descriptor.showBreadcrumbTitle);
+	const showCurrentItem = $derived(showCurrentTitle || !!descriptor.reference);
 	const currentCrumbClass =
 		"min-w-0 max-w-[56ch] truncate text-sm font-medium text-foreground outline-none";
 
-	// Move focus to the current page crumb on meaningful route changes, leaving
-	// in-page navigation and the initial page load undisturbed.
-	afterNavigate(({ from, to }) => {
-		if (!from || from.url.pathname === to?.url.pathname) {
-			return;
-		}
-		currentCrumb?.focus();
-	});
+	const trackHeaderHeading = (node: HTMLElement) => {
+		shell.setHeaderHeading(node);
+		return {
+			destroy() {
+				shell.beforeHeaderHeadingUnmount(node);
+			},
+		};
+	};
 </script>
 
-<header class="bg-card flex h-14 shrink-0 items-center gap-3 border-b px-4 sm:px-6">
+<header class="flex h-14 shrink-0 items-center gap-3 border-b bg-card px-(--page-inset)">
 	<div class="flex min-w-0 flex-1 items-center gap-2">
 		<Tooltip.Root>
 			<Tooltip.Trigger>
@@ -52,44 +53,51 @@
 					<Breadcrumb.Item class={isLastParent ? undefined : "max-sm:hidden"}>
 						<Breadcrumb.Link
 							href={parent.path}
-							class="text-xs whitespace-nowrap text-muted-foreground hover:text-foreground"
+							class="text-sm whitespace-nowrap text-muted-foreground hover:text-foreground"
 						>
 							{parent.label}
 						</Breadcrumb.Link>
 					</Breadcrumb.Item>
-					<Breadcrumb.Separator
-						class={isLastParent
-							? "text-muted-foreground/60"
-							: "text-muted-foreground/60 max-sm:hidden"}
-					/>
+					{#if !isLastParent || showCurrentItem}
+						<Breadcrumb.Separator
+							class={isLastParent
+								? "text-muted-foreground/60"
+								: "text-muted-foreground/60 max-sm:hidden"}
+						/>
+					{/if}
 				{/each}
-				<Breadcrumb.Item class="min-w-0">
-					{#if descriptor.reference}
-						<span class="shrink-0 text-sm whitespace-nowrap text-muted-foreground">
-							{descriptor.reference}
-						</span>
-					{/if}
-					{#if descriptor.contentHeading}
-						<span
-							bind:this={currentCrumb}
-							tabindex="-1"
-							aria-current="page"
-							title={descriptor.title}
-							class={currentCrumbClass}
-						>
-							{descriptor.title}
-						</span>
-					{:else}
-						<h1
-							bind:this={currentCrumb}
-							tabindex="-1"
-							title={descriptor.title}
-							class={currentCrumbClass}
-						>
-							{descriptor.title}
-						</h1>
-					{/if}
-				</Breadcrumb.Item>
+				{#if showCurrentItem}
+					<Breadcrumb.Item class="min-w-0">
+						{#if descriptor.reference && showCurrentTitle}
+							<span class="shrink-0 text-sm whitespace-nowrap text-muted-foreground">
+								{descriptor.reference}
+							</span>
+						{:else if descriptor.reference}
+							<span
+								aria-current="page"
+								class="shrink-0 text-sm font-medium whitespace-nowrap text-foreground"
+							>
+								{descriptor.reference}
+							</span>
+						{/if}
+						{#if showCurrentTitle}
+							{#if descriptor.contentHeading}
+								<span aria-current="page" title={descriptor.title} class={currentCrumbClass}>
+									{descriptor.title}
+								</span>
+							{:else}
+								<h1
+									use:trackHeaderHeading
+									tabindex="-1"
+									title={descriptor.title}
+									class={currentCrumbClass}
+								>
+									{descriptor.title}
+								</h1>
+							{/if}
+						{/if}
+					</Breadcrumb.Item>
+				{/if}
 			</Breadcrumb.List>
 		</Breadcrumb.Root>
 		{#if descriptor.status}

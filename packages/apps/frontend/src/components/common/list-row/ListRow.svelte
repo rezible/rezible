@@ -1,75 +1,111 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
+	import RiArrowRightSLine from "remixicon-svelte/icons/arrow-right-s-line";
 	import type { StatusPresentation } from "$components/common/status-badge/status";
 	import StatusBadge from "$components/common/status-badge/StatusBadge.svelte";
-	import ListRowFact from "$components/common/list-row-fact/ListRowFact.svelte";
 
 	type Props = {
 		title: string;
 		/** The whole row links here. */
 		href?: string;
-		/** One muted line under the title. Replaced by `body` when given. */
+		/** Visible action label sharing the row's single destination link (suppresses the trailing chevron). */
+		actionLabel?: string;
+		/** Optional muted summary under the title. Replaced by `body` when given. */
 		summary?: string;
 		body?: Snippet;
-		/** Leads the facts line, as an icon and toned label. */
+		/** Leads the metadata line, as an icon and toned label. */
 		status?: StatusPresentation;
-		/** Human reference such as INC-3; follows the status. */
+		/** Optional human reference such as INC-3, shown muted before the title. */
 		reference?: string;
-		/** Further facts after the reference: times, counts, owners. Wrap each fact in `ListRowFact`. */
+		/** Optional leading column, top-aligned with the title, for the record's most important attribute. */
+		lead?: Snippet;
+		/** Further facts after the status. Wrap each fact in `ListRowFact`. */
 		facts?: Snippet;
-		/** Right column: at most one pill or action, then a time. */
+		/** Optional right-hand slot (e.g. action label or secondary cue). */
 		aside?: Snippet;
+		/** Reserve the trailing chevron column when this row is non-navigable so trailing items stay aligned. */
+		reserveChevron?: boolean;
 	};
 
-	const { title, href, summary, body, status, reference, facts, aside }: Props = $props();
+	const {
+		title,
+		href,
+		actionLabel,
+		summary,
+		body,
+		status,
+		reference,
+		lead,
+		facts,
+		aside,
+		reserveChevron = false,
+	}: Props = $props();
+
+	const showChevron = $derived(Boolean(href) && !actionLabel);
 </script>
+
+{#snippet titleText()}
+	{#if reference}
+		<span class="mr-1.5 font-normal text-muted-foreground">{reference}</span>
+	{/if}
+	{title}
+{/snippet}
 
 <!-- The title link stretches over the row; controls inside the row are lifted above it. -->
 <li
-	class="relative grid min-h-[60px] grid-cols-1 gap-x-6 gap-y-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] transition-colors duration-150 has-[a[data-row-link]:hover]:bg-muted/50 has-[a[data-row-link]:focus-visible]:outline-2 has-[a[data-row-link]:focus-visible]:-outline-offset-2 has-[a[data-row-link]:focus-visible]:outline-ring [&_:is(button,[data-slot=button],[data-slot=status-badge][tabindex])]:relative"
+	class="relative flex min-h-[60px] items-center gap-3 px-4 py-3 transition-colors duration-150 has-[a[data-row-link]:hover]:bg-muted/50 has-[a[data-row-link]:focus-visible]:outline-2 has-[a[data-row-link]:focus-visible]:-outline-offset-2 has-[a[data-row-link]:focus-visible]:outline-ring [&_:is(button,[data-slot=button],[data-slot=status-badge][tabindex])]:relative"
 >
-	<div class="flex min-w-0 flex-col gap-1">
+	{#if lead}
+		<div class="flex shrink-0 self-start">
+			{@render lead()}
+		</div>
+	{/if}
+
+	<div class="flex min-w-0 flex-1 flex-col gap-1">
 		{#if href}
-			<a
-				data-row-link
-				{href}
-				class="truncate text-[15px] leading-[22px] font-medium outline-none after:absolute after:inset-0"
-			>
-				{title}
+			<a data-row-link {href} class="type-title line-clamp-2 outline-none after:absolute after:inset-0">
+				{#if actionLabel}
+					<span class="sr-only">{actionLabel}:</span>
+				{/if}
+				{@render titleText()}
 			</a>
 		{:else}
-			<p class="truncate text-[15px] leading-[22px] font-medium">{title}</p>
+			<p class="type-title line-clamp-2">{@render titleText()}</p>
 		{/if}
 
 		{#if body}
 			{@render body()}
 		{:else if summary}
-			<p class="line-clamp-1 text-sm text-muted-foreground">{summary}</p>
+			<p class="line-clamp-2 text-xs leading-relaxed text-muted-foreground">{summary}</p>
 		{/if}
 
-		{#if status || reference || facts}
+		{#if status || facts}
 			<div
-				class="row-facts flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground"
+				class="row-facts flex min-h-5 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground"
 			>
 				{#if status}
 					<StatusBadge {status} variant="inline" />
-				{/if}
-				{#if reference}
-					<ListRowFact>
-						<span class="tabular-nums">{reference}</span>
-					</ListRowFact>
 				{/if}
 				{@render facts?.()}
 			</div>
 		{/if}
 	</div>
 
-	{#if aside}
-		<div
-			class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground sm:flex-col sm:flex-nowrap sm:items-end"
-		>
-			{@render aside()}
+	{#if aside || actionLabel}
+		<div class="flex shrink-0 flex-col items-end justify-center gap-1 text-xs text-muted-foreground">
+			{#if actionLabel}
+				<span aria-hidden="true" class="text-xs font-medium text-primary">
+					{actionLabel}
+				</span>
+			{/if}
+			{@render aside?.()}
 		</div>
+	{/if}
+
+	{#if showChevron}
+		<RiArrowRightSLine class="size-4 shrink-0 text-muted-foreground/60" aria-hidden="true" />
+	{:else if reserveChevron}
+		<span class="size-4 shrink-0" aria-hidden="true"></span>
 	{/if}
 </li>
 

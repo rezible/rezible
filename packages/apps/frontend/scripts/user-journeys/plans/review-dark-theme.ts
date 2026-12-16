@@ -33,7 +33,7 @@ export default {
 			state: "visible",
 		},
 		{ action: "screenshot", name: "03-incidents", caption: "Incidents list in the dark theme." },
-		{ action: "navigate", path: "/situations" },
+		{ action: "navigate", path: "/situations", query: { status: "all" } },
 		{ action: "waitFor", selector: 'a[data-row-link][href^="/situations/"]', state: "visible" },
 		{ action: "screenshot", name: "04-situations", caption: "Situations list in the dark theme." },
 		{ action: "click", selector: 'a[data-row-link][href^="/situations/"]' },

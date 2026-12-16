@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as Tooltip from "$components/ui/tooltip";
 	import type { BriefServiceView } from "$features/situations/lib/brief";
-	import { catalogueProposalPath } from "$features/system/lib/catalogue/links";
+	import { proposedMatchPath } from "$features/system/lib/catalogue/links";
 
 	type Props = {
 		service: BriefServiceView;
@@ -13,7 +13,10 @@
 
 <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
 	{#if href}
-		<a {href} class="text-sm font-medium text-primary underline-offset-2 wrap-anywhere hover:underline">
+		<a
+			{href}
+			class="rounded-sm text-sm font-medium text-foreground underline-offset-4 wrap-anywhere hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+		>
 			{service.name}
 		</a>
 	{:else}
@@ -25,7 +28,7 @@
 				{#snippet child({ props })}
 					<a
 						{...props}
-						href={catalogueProposalPath(match.proposalId)}
+						href={proposedMatchPath(match.proposalId)}
 						class="text-xs text-muted-foreground underline decoration-dotted underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 					>
 						{match.label}

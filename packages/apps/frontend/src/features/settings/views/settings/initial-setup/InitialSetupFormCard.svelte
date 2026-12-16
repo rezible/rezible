@@ -15,7 +15,7 @@
 
 <Card.Root class="w-full max-w-lg">
 	<Card.Header>
-		<h1 tabindex="-1" class="text-xl font-semibold outline-none">Set up your organization</h1>
+		<h1 tabindex="-1" class="type-section outline-none">Set up your organization</h1>
 		<Card.Description>Name your organization and choose its default timezone.</Card.Description>
 	</Card.Header>
 

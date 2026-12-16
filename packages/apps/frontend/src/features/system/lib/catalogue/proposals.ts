@@ -9,6 +9,7 @@ import type {
 	KnowledgeProposalValue,
 } from "$lib/api";
 import { formatTime } from "$lib/time";
+import { entityKindLabel } from "$features/system/lib/system-map/labels";
 
 export type ProposalAction = "confirm" | "reject";
 
@@ -304,7 +305,7 @@ export function entityRowView(
 	return {
 		id: entity.id,
 		category: attributes.category,
-		kind: attributes.kind,
+		kind: entityKindLabel(attributes.kind),
 		displayName,
 		values,
 		aliases: aliasViews(attributes.aliases),

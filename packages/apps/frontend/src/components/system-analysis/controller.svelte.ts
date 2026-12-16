@@ -12,7 +12,9 @@ import { formatTime } from "$lib/time";
 import { knowledgeModelOptions } from "$features/system/lib/knowledge-model";
 import { mapModel } from "$features/system/lib/system-map/model";
 import { reconcileSelection } from "$features/system/lib/system-map/selection";
+import type { DetailMode } from "$features/system/lib/system-map/detail";
 import type { MapHighlights, MapSelection } from "$features/system/lib/system-map/presentation";
+import type { RelationshipMode } from "$features/system/lib/system-map/rollup";
 import { buildAnalysisGraph, flattenPages, mapEntryAttachments, type AnalysisGraph } from "./lib";
 
 export type GraphInteraction = {
@@ -41,6 +43,8 @@ export class SystemAnalysisController {
 	private localSelection = $state<MapSelection>();
 	selection = $derived(this.interaction ? this.interaction.selection : this.localSelection);
 	highlights = $derived(this.interaction?.highlights);
+	detailMode = $state<DetailMode>("auto");
+	relationshipMode = $state<RelationshipMode>("focused");
 
 	publishedAnalysis = $state.raw<PublishedSystemAnalysis>();
 	graph = $derived(this.publishedAnalysis?.graph);

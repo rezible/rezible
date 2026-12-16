@@ -1,6 +1,9 @@
 <script lang="ts">
+	import RiMoreLine from "remixicon-svelte/icons/more-line";
+
 	import { Badge } from "$components/ui/badge";
 	import { Button } from "$components/ui/button";
+	import * as DropdownMenu from "$components/ui/dropdown-menu";
 	import { Spinner } from "$components/ui/spinner";
 	import {
 		formatErrorRate,
@@ -60,11 +63,11 @@
 	});
 </script>
 
-<div class="flex flex-col gap-3 py-3">
-	<div class="flex flex-wrap items-start justify-between gap-2">
+<div class="flex flex-col gap-2 py-3">
+	<div class="flex items-start justify-between gap-3">
 		<div class="flex min-w-0 flex-col gap-1">
-			<div class="flex flex-wrap items-center gap-2">
-				<span class="font-medium">{attributes.title}</span>
+			<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+				<h3 class="text-sm font-medium">{attributes.title}</h3>
 				<span class="text-sm text-muted-foreground">
 					{ctrl.environmentName(attributes.scope.environmentId)}
 				</span>
@@ -72,53 +75,47 @@
 				<Badge variant="outline">{noticesEnabled ? "Notices enabled" : "Shadow"}</Badge>
 			</div>
 			{#if attributes.reasoning}
-				<p class="text-sm">{attributes.reasoning}</p>
+				<p class="text-sm text-muted-foreground">{attributes.reasoning}</p>
 			{/if}
 			<p class="text-xs text-muted-foreground">{status.description}</p>
-			<p class="text-xs text-muted-foreground">
-				{#if noticesEnabled}
-					A confirmed regression on a new deployment opens a situation.
-				{:else}
-					No notices. Enable them after reviewing finished watches below.
-				{/if}
-			</p>
 		</div>
 		{#if canChange}
-			<div class="flex gap-2">
-				<Button
-					variant="outline"
-					size="sm"
-					disabled={verifying}
-					onclick={() => ctrl.verify(definition)}
-				>
-					{#if verifying}
-						<Spinner />
-					{/if}
-					Verify again
-				</Button>
+			<div class="flex shrink-0 items-center gap-2">
 				<Button variant="outline" size="sm" onclick={() => ctrl.openEdit(definition)}>Edit</Button>
-				<Button
-					variant="outline"
-					size="sm"
-					disabled={settingMode}
-					onclick={() => ctrl.setMode(definition, noticesEnabled ? "shadow" : "notices_enabled")}
-				>
-					{#if settingMode}
-						<Spinner />
-					{/if}
-					{noticesEnabled ? "Return to shadow" : "Enable notices"}
-				</Button>
-				<Button
-					variant="outline"
-					size="sm"
-					disabled={settingEnabled}
-					onclick={() => ctrl.setEnabled(definition, false)}
-				>
-					{#if settingEnabled}
-						<Spinner />
-					{/if}
-					Disable
-				</Button>
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger>
+						{#snippet child({ props })}
+							<Button
+								{...props}
+								size="icon-sm"
+								variant="outline"
+								aria-label={`More actions for ${attributes.title}`}
+								disabled={verifying || settingMode || settingEnabled}
+							>
+								{#if verifying || settingMode || settingEnabled}
+									<Spinner />
+								{:else}
+									<RiMoreLine />
+								{/if}
+							</Button>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content align="end" class="w-48">
+						<DropdownMenu.Item onSelect={() => ctrl.verify(definition)}>
+							Verify again
+						</DropdownMenu.Item>
+						<DropdownMenu.Item
+							onSelect={() =>
+								ctrl.setMode(definition, noticesEnabled ? "shadow" : "notices_enabled")}
+						>
+							{noticesEnabled ? "Return to shadow" : "Enable notices"}
+						</DropdownMenu.Item>
+						<DropdownMenu.Separator />
+						<DropdownMenu.Item onSelect={() => ctrl.setEnabled(definition, false)}>
+							Disable
+						</DropdownMenu.Item>
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
 			</div>
 		{:else if canEnable}
 			<Button

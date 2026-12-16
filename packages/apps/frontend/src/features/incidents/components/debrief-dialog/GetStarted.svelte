@@ -39,14 +39,14 @@
 
 	<p>We'll work through this together in a blameless environment focused on improvement.</p>
 
-	<h2 class="text-xl font-semibold mt-6 mb-3">What We'll Cover</h2>
+	<h2 class="type-section mt-6 mb-3">What We'll Cover</h2>
 	<ul class="list-disc pl-6 mb-4">
 		<li>What happened and when</li>
 		<li>Understand contributing factors</li>
 		<li>Identify what worked well and what didn't</li>
 	</ul>
 
-	<h2 class="text-xl font-semibold mt-6 mb-3">Why This Matters</h2>
+	<h2 class="type-section mt-6 mb-3">Why This Matters</h2>
 	<ul class="list-disc pl-6 mb-4">
 		<li>Strengthen our systems through honest analysis</li>
 		<li>Share knowledge across teams</li>

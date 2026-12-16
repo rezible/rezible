@@ -4,6 +4,11 @@ import { page } from "$app/state";
 import type { ResolvedPathname } from "$app/types";
 import type { StatusPresentation } from "$components/common/status-badge/status";
 import { reportViewError } from "$components/layout/view-error/ViewError.svelte";
+import {
+	createBrowserFocusHost,
+	NavigationFocusCoordinator,
+	type FocusableElement,
+} from "$lib/navigation-focus";
 import { useUserPreferences } from "$lib/user-preferences.svelte";
 import { useUserSessionState } from "$lib/user-session.svelte";
 
@@ -55,10 +60,16 @@ export type PageDescriptor = {
 	/** Objects this page's object is linked to (situation ↔ incident). */
 	related?: readonly PageRelatedLink[];
 	/**
-	 * When true, the view renders its own <h1> in content and the header's current
-	 * breadcrumb is a non-heading element. Default false (header crumb is the <h1>).
+	 * When true, the view renders its own <h1> in content via `PageHeading`, and the header
+	 * ends at the reference or last parent unless `showBreadcrumbTitle` is set.
+	 * Default false (header crumb is the <h1>).
 	 */
 	contentHeading?: boolean;
+	/**
+	 * When `contentHeading` is true, keeps the descriptor title visible as a non-heading span
+	 * in the breadcrumb trail (for example, the situation title above Investigation).
+	 */
+	showBreadcrumbTitle?: boolean;
 	pageActions?: Snippet;
 };
 
@@ -66,8 +77,13 @@ export class AppShellController {
 	private session = useUserSessionState();
 	private preferences = useUserPreferences();
 	private resetFailedView?: () => void;
+	private focusCoordinator: NavigationFocusCoordinator;
 
 	constructor() {
+		this.focusCoordinator = new NavigationFocusCoordinator(
+			createBrowserFocusHost((target) => this.focusCoordinator.isAllowedFocusTarget(target))
+		);
+
 		watch(
 			() => page.url.pathname,
 			() => {
@@ -152,11 +168,36 @@ export class AppShellController {
 			}
 		});
 	}
+
+	setFrameFallback(element: FocusableElement | null) {
+		this.focusCoordinator.setFrameFallback(element);
+	}
+
+	setHeaderHeading(element: FocusableElement | null) {
+		this.focusCoordinator.setHeaderHeading(element);
+	}
+
+	beforeHeaderHeadingUnmount(element: FocusableElement) {
+		this.focusCoordinator.beforeHeaderHeadingUnmount(element);
+	}
+
+	registerContentHeading(element: FocusableElement, pathname: string) {
+		this.focusCoordinator.registerContentHeading(element, pathname);
+	}
+
+	unregisterContentHeading(element: FocusableElement) {
+		this.focusCoordinator.unregisterContentHeading(element);
+	}
+
+	onNavigate(fromPathname: string | undefined, toPathname: string | undefined) {
+		this.focusCoordinator.onNavigate(fromPathname, toPathname);
+	}
 }
 
 const ctx = new Context<AppShellController>("AppShellController");
 export const initAppShell = () => ctx.set(new AppShellController());
 export const useAppShell = () => ctx.get();
+export const useOptionalAppShell = () => (ctx.exists() ? ctx.get() : undefined);
 
 export const registerPageDescriptor = (getDescriptor: Getter<PageDescriptor>) => {
 	useAppShell().registerPageDescriptor(getDescriptor);

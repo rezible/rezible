@@ -2,9 +2,12 @@
 	import { Badge } from "$components/ui/badge";
 	import { Button } from "$components/ui/button";
 	import { Skeleton } from "$components/ui/skeleton";
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
+	import Panel from "$components/common/panel/Panel.svelte";
+	import RowList from "$components/common/row-list/RowList.svelte";
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
 	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
-	import type { BriefServiceView, ChangesState, DeploymentView } from "$features/situations/lib/brief";
+	import type { ChangesState, DeploymentView } from "$features/situations/lib/brief";
 	import BriefServiceName from "./BriefServiceName.svelte";
 	import { useSituationOverviewController } from "./controller.svelte";
 
@@ -13,19 +16,6 @@
 
 	const controller = useSituationOverviewController();
 </script>
-
-{#snippet serviceNames(label: string, services: BriefServiceView[])}
-	<div class="flex flex-col gap-1">
-		<h3 class="text-xs text-muted-foreground">{label}</h3>
-		<ul class="flex flex-col gap-1">
-			{#each services as service (service.id)}
-				<li>
-					<BriefServiceName {service} />
-				</li>
-			{/each}
-		</ul>
-	</div>
-{/snippet}
 
 {#snippet deploymentLink(deployment: DeploymentView)}
 	{#if deployment.link?.kind === "url"}
@@ -113,23 +103,31 @@
 			<Button variant="outline" size="sm" onclick={controller.retryBrief}>Retry</Button>
 		</div>
 	{:else if state.kind === "no_services"}
-		<p class="text-sm text-muted-foreground">
-			This situation has no services, so there are no deployments to list.
-		</p>
+		<Panel>
+			<EmptyState
+				variant="line"
+				message="This situation has no services, so there are no deployments to list."
+			/>
+		</Panel>
 	{:else if state.kind === "not_reported"}
-		<p class="text-sm text-muted-foreground">
-			No integration reports deployments, so changes cannot be listed.
-		</p>
+		<Panel>
+			<EmptyState
+				variant="line"
+				message="No integration reports deployments, so changes cannot be listed."
+			/>
+		</Panel>
 	{:else if state.kind === "nothing_found"}
-		<p class="text-sm text-muted-foreground">
-			No deployments of these services were reported from {state.window.label}.
-		</p>
-		{@render serviceNames("Services checked", state.services)}
+		<Panel>
+			<EmptyState
+				variant="line"
+				message={`No deployments of these services were reported from ${state.window.label}.`}
+				detail={`Services checked: ${state.services.map((service) => service.name).join(", ")}`}
+			/>
+		</Panel>
 	{:else}
-		<p class="text-xs text-muted-foreground">Deployments from {state.window.label}.</p>
-		<ul class="flex flex-col gap-4">
+		<RowList label="Deployments by service">
 			{#each state.services as service (service.id)}
-				<li class="flex flex-col gap-2">
+				<li class="flex min-h-[60px] flex-col justify-center gap-2 px-4 py-3">
 					<BriefServiceName {service} />
 					{#if service.unavailableReason}
 						<p class="text-xs text-muted-foreground">{service.unavailableReason}</p>
@@ -147,7 +145,7 @@
 						{/if}
 						{#if service.otherEnvironments.length > 0}
 							<div class="flex flex-col gap-2">
-								<h4 class="text-xs text-muted-foreground">In other environments</h4>
+								<h3 class="text-xs text-muted-foreground">In other environments</h3>
 								<ul class="flex flex-col gap-3">
 									{#each service.otherEnvironments as deployment (deployment.id)}
 										{@render deploymentItem(deployment)}
@@ -156,12 +154,13 @@
 							</div>
 						{/if}
 					{/if}
-					{#each service.limits as limit}
+					{#each service.limits as limit (limit)}
 						<p class="text-xs text-muted-foreground">{limit}</p>
 					{/each}
 				</li>
 			{/each}
-		</ul>
+		</RowList>
+		<p class="text-xs text-muted-foreground">Deployments from {state.window.label}.</p>
 	{/if}
 	{#if controller.briefRefreshFailed}
 		<div role="status" class="flex items-center gap-3 text-xs text-muted-foreground">

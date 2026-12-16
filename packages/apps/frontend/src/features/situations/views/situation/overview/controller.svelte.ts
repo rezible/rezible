@@ -11,11 +11,12 @@ import {
 	type InvestigationLine,
 	muteReasonLabel,
 	RAISED_LABEL,
+	situationStatus,
 	WATCHING_SINCE_LABEL,
 } from "$features/situations/lib/status";
 import { SourceInspection } from "$features/situations/lib/sourceInspection.svelte";
 import { whyPanelState } from "$features/situations/lib/why";
-import { briefSections, environmentLabel } from "$features/situations/lib/brief";
+import { briefSections, environmentLabel, type BriefServiceView } from "$features/situations/lib/brief";
 import type { InvestigationOffer } from "../controller.svelte";
 import { SituationNoticesController } from "./situationNotices.svelte";
 import { SituationOutcomesController } from "./situationOutcomes.svelte";
@@ -61,6 +62,8 @@ export class SituationOverviewController {
 
 	situationAttributes = $derived(this.pageController.situation?.attributes);
 	situationId = $derived(this.pageController.situation?.id);
+	reference = $derived(this.situationAttributes?.reference);
+	status = $derived(this.situationAttributes ? situationStatus(this.situationAttributes) : undefined);
 	headerFacts = $derived(this.getHeaderFacts());
 	environment = $derived(environmentLabel(this.pageController.briefLoad));
 	why = $derived(this.situationAttributes ? whyPanelState(this.situationAttributes) : undefined);
@@ -68,6 +71,7 @@ export class SituationOverviewController {
 	understanding = $derived(this.getUnderstanding());
 
 	sections = $derived(briefSections(this.pageController.briefLoad, this.pageController.reportAttributes));
+	services = $derived(this.findServices());
 
 	observations = $derived(
 		observationGroups(
@@ -179,6 +183,15 @@ export class SituationOverviewController {
 			choices[group.id] = open;
 		}
 		this.groupChoices = choices;
+	}
+
+	private findServices(): BriefServiceView[] {
+		for (const section of this.sections) {
+			if (section.kind === "services") {
+				return section.services;
+			}
+		}
+		return [];
 	}
 
 	private getHeaderFacts() {

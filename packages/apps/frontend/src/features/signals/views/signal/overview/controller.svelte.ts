@@ -1,7 +1,9 @@
 import { Context } from "runed";
+import { resolve } from "$app/paths";
 import { createQuery, queryOptions } from "@tanstack/svelte-query";
 import { getAlertMetrics, type ApiError, type GetAlertMetricsResponse } from "$lib/api";
-import { signalMetricRows } from "$features/signals/lib/metrics";
+import { attentionStatus } from "$features/signals/lib/attention";
+import { signalActivitySummary } from "$features/signals/lib/metrics";
 import { useAlertViewController } from "../controller.svelte";
 
 const METRICS_PERIOD_HOURS = 168;
@@ -34,15 +36,21 @@ export class AlertOverviewController {
 	expression = $derived(this.definition?.expression ?? "");
 	rosterName = $derived(this.definition?.roster?.attributes?.name);
 	rosterId = $derived(this.definition?.roster?.id);
+	status = $derived(attentionStatus(this.definition?.attention));
+	groupLabels = $derived(this.definition?.identityGroupLabels.join(", ") ?? "");
+	expressionOrigin = $derived(this.definition?.expressionOrigin ?? "");
+	activityHref = $derived(
+		resolve("/signals/[id]/[[view=signalView]]", { id: this.view.alertId, view: "events" })
+	);
 
 	metricsQuery = createQuery(() => alertMetricsOptions(this.view.alertId));
 
-	metricRows = $derived.by(() => {
+	activity = $derived.by(() => {
 		const metrics = this.metricsQuery.data?.data;
 		if (!metrics) {
-			return [];
+			return undefined;
 		}
-		return signalMetricRows(metrics);
+		return signalActivitySummary(metrics);
 	});
 }
 

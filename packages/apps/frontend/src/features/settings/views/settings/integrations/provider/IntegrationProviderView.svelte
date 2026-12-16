@@ -11,6 +11,7 @@
 	import { initIntegrationDataSyncController } from "$features/settings/components/integration-datasync-dialog/controller.svelte";
 	import IntegrationRemoveDialog from "$features/settings/components/integration-remove-dialog/IntegrationRemoveDialog.svelte";
 	import PageCanvas from "$components/layout/page-canvas/PageCanvas.svelte";
+	import PageHeading from "$components/layout/page-heading/PageHeading.svelte";
 
 	type Props = {
 		name: string;
@@ -57,15 +58,13 @@
 			</Button>
 		{:else}
 			{@const provider = ctrl.provider}
-			<header class="flex items-start gap-4">
-				<div class="grid size-12 shrink-0 place-items-center rounded-md border bg-muted">
-					<provider.icon class="size-6" />
-				</div>
-				<div class="flex min-w-0 flex-col gap-1">
-					<h1 class="text-lg font-semibold">{provider.displayName}</h1>
-					<p class="text-sm text-muted-foreground">{provider.description}</p>
-				</div>
-			</header>
+			<PageHeading title={provider.displayName} description={provider.description}>
+				{#snippet media()}
+					<div class="grid size-12 shrink-0 place-items-center rounded-md border bg-muted">
+						<provider.icon class="size-6" />
+					</div>
+				{/snippet}
+			</PageHeading>
 
 			<ctrl.ProviderComponent />
 		{/if}

@@ -3,6 +3,7 @@
 	import * as RadioGroup from "$components/ui/radio-group";
 	import { Skeleton } from "$components/ui/skeleton";
 	import { Button } from "$components/ui/button";
+	import Panel from "$components/common/panel/Panel.svelte";
 	import StatusBadge from "$components/common/status-badge/StatusBadge.svelte";
 	import { SituationPickerController } from "./controller.svelte";
 
@@ -36,7 +37,7 @@
 		oninput={(event) => controller.setSearch(event.currentTarget.value)}
 	/>
 
-	<div class="overflow-hidden rounded-lg border bg-card">
+	<Panel padding="none" class="overflow-hidden">
 		<div class="max-h-64 overflow-y-auto">
 			{#if controller.isError}
 				<div role="alert" class="flex flex-wrap items-center gap-3 p-3 text-sm">
@@ -69,5 +70,5 @@
 				<p class="p-3 text-sm text-muted-foreground">No other raised or watching situations.</p>
 			{/if}
 		</div>
-	</div>
+	</Panel>
 </div>

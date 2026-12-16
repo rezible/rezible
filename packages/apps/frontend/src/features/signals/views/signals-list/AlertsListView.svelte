@@ -1,4 +1,5 @@
 <script lang="ts">
+	import RowList from "$components/common/row-list/RowList.svelte";
 	import { registerPageDescriptor } from "$lib/app-shell.svelte";
 	import SearchInput from "$components/forms/search-input/SearchInput.svelte";
 	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
@@ -43,6 +44,7 @@
 			{#snippet empty()}
 				<FilteredListEmpty filters={controller.filters} noun="signals">
 					<EmptyState
+						variant="panel"
 						message="No signals yet."
 						detail="Signals are the alerts that connected alert sources send."
 					>
@@ -53,11 +55,11 @@
 				</FilteredListEmpty>
 			{/snippet}
 			{#snippet view(definitions)}
-				<ul class="divide-y overflow-hidden rounded-lg border bg-card">
+				<RowList>
 					{#each definitions as definition (definition.id)}
 						<SignalRow {definition} />
 					{/each}
-				</ul>
+				</RowList>
 			{/snippet}
 		</LoadingQueryWrapper>
 	</PaginatedQueryListBox>

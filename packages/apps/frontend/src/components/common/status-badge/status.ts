@@ -7,8 +7,8 @@ export type StatusPresentation = {
 	/** Human label, sentence case, no raw enum values. */
 	label: string;
 	tone: StatusTone;
-	/** Remix icon component; always rendered alongside the label. */
-	icon: Component;
+	/** Optional Remix icon component rendered alongside the label. */
+	icon?: Component;
 	/** Optional extra context, shown as a tooltip and appended to the accessible name. */
 	description?: string;
 };

@@ -33,7 +33,7 @@ export default {
 		{ action: "navigate", path: "/system/catalogue" },
 		{
 			action: "waitFor",
-			selector: 'section[aria-label="Catalogue entities"] ul.divide-y > li:first-child',
+			selector: 'section[aria-label="Results"] [data-slot="row-list"] > li:first-child',
 			state: "visible",
 		},
 		{ action: "screenshot", name: "03-catalogue", caption: "System catalogue at 1024 wide." },

@@ -7,6 +7,8 @@ const screenTitle = (view: SystemViewParam): string => {
 	switch (view) {
 		case "catalogue":
 			return "Catalogue";
+		case "matches":
+			return "Proposed matches";
 		case "changes":
 			return "Changes";
 		case "saved-views":

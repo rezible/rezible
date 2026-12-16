@@ -3,7 +3,8 @@
 	import { watch } from "runed";
 	import RiArrowRightUpLine from "remixicon-svelte/icons/arrow-right-up-line";
 	import { Button } from "$components/ui/button";
-	import * as Empty from "$components/ui/empty";
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
+	import Panel from "$components/common/panel/Panel.svelte";
 	import { categoryIcon } from "$features/system/lib/system-map/category-icon";
 	import {
 		deploymentGroups,
@@ -115,7 +116,7 @@
 	<div class="flex flex-col gap-6 p-6">
 		<header class="flex flex-wrap items-start justify-between gap-3">
 			<div>
-				<h2 class="text-2xl leading-9 font-semibold">Deployment</h2>
+				<h2 class="type-section">Deployment</h2>
 				<p class="text-muted-foreground text-sm">
 					The infrastructure tree, with what runs on each node
 				</p>
@@ -131,23 +132,21 @@
 		</header>
 
 		{#if isEmpty}
-			<Empty.Root>
-				<Empty.Header>
-					<Empty.Description>No placement is known for the loaded entities.</Empty.Description>
-				</Empty.Header>
-			</Empty.Root>
+			<EmptyState variant="panel" message="No placement is known for the loaded entities." />
 		{:else}
-			<div class="flex max-w-4xl flex-col gap-3">
+			<div class="deployment-list flex max-w-4xl flex-col gap-3">
 				{#each groups.sections as section (section.entity.id)}
 					{@const targetSelected = section.entity.id === selectedEntityId}
-					<section
+					<Panel
+						as="section"
+						padding="none"
 						class={cn(
-							"deployment-section bg-card border-border overflow-hidden rounded-md border",
+							"deployment-section overflow-hidden",
 							highlightedSectionId === section.entity.id && "highlighted"
 						)}
 						data-section-id={section.entity.id}
 						aria-label={section.label}
-						style:margin-left="{section.depth * 1.5}rem"
+						style={`margin-left: ${section.depth * 1.5}rem`}
 					>
 						<button
 							type="button"
@@ -158,7 +157,7 @@
 							aria-pressed={targetSelected}
 							onclick={(event) => selectEntity(section.entity.id, event)}
 						>
-							{@render entityText(section, "text-[15px] leading-[22px] font-semibold")}
+							{@render entityText(section, "type-title font-semibold")}
 							<span class="text-muted-foreground ml-auto shrink-0 text-xs tabular-nums">
 								{section.countLine}
 							</span>
@@ -168,21 +167,23 @@
 								{@render row(entry, entry.alsoOn)}
 							{/each}
 						</ul>
-					</section>
+					</Panel>
 				{/each}
 
 				{#if groups.placementUnknown.length > 0}
-					<section
-						class="deployment-section bg-card border-border overflow-hidden rounded-md border"
+					<Panel
+						as="section"
+						padding="none"
+						class="deployment-section overflow-hidden"
 						aria-label="Placement unknown"
 					>
-						<h3 class="p-3 text-[15px] leading-[22px] font-semibold">Placement unknown</h3>
+						<h3 class="p-3 type-title font-semibold">Placement unknown</h3>
 						<ul>
 							{#each groups.placementUnknown as entry (entry.entity.id)}
 								{@render row(entry, [])}
 							{/each}
 						</ul>
-					</section>
+					</Panel>
 				{/if}
 			</div>
 		{/if}
@@ -190,19 +191,19 @@
 </div>
 
 <style>
-	.deployment-section {
+	.deployment-list :global(.deployment-section) {
 		transition:
 			border-color 160ms ease,
 			box-shadow 160ms ease;
 	}
 
 	/* Briefly marks the section an Explore deployment or "Also on" link moved to. */
-	.deployment-section.highlighted {
+	.deployment-list :global(.deployment-section.highlighted) {
 		border-color: var(--primary);
 		box-shadow: 0 0 0 1px var(--primary);
 	}
 
-	.deployment-section :global(.tier-icon) {
+	.deployment-list :global(.deployment-section .tier-icon) {
 		color: var(--chart-2);
 	}
 
@@ -225,7 +226,7 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.deployment-section {
+		.deployment-list :global(.deployment-section) {
 			transition: none;
 		}
 	}

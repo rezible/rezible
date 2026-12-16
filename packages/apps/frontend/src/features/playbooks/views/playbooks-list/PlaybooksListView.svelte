@@ -1,4 +1,5 @@
 <script lang="ts">
+	import RowList from "$components/common/row-list/RowList.svelte";
 	import { resolve } from "$app/paths";
 	import { registerPageDescriptor } from "$lib/app-shell.svelte";
 	import ListRow from "$components/common/list-row/ListRow.svelte";
@@ -32,14 +33,14 @@
 				<p class="rounded-lg border bg-card p-6 text-sm text-muted-foreground">No playbooks found.</p>
 			{/snippet}
 			{#snippet view(playbooks)}
-				<ul class="divide-y overflow-hidden rounded-lg border bg-card">
+				<RowList>
 					{#each playbooks as playbook (playbook.id)}
 						<ListRow
 							title={playbook.attributes.title}
 							href={resolve("/(hidden)/playbooks/[id]", { id: playbook.id })}
 						/>
 					{/each}
-				</ul>
+				</RowList>
 			{/snippet}
 		</LoadingQueryWrapper>
 	</PaginatedQueryListBox>

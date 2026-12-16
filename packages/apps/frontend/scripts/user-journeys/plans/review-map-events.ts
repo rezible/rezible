@@ -9,7 +9,7 @@ export default {
 		height: 900,
 	},
 	steps: [
-		{ action: "navigate", path: "/situations" },
+		{ action: "navigate", path: "/situations", query: { status: "all" } },
 		{ action: "waitFor", selector: 'a[href^="/situations/"]', state: "visible" },
 		{ action: "click", selector: 'a[href^="/situations/"]' },
 		{ action: "waitFor", selector: "#checked-title", state: "visible" },

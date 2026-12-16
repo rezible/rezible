@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { listRuntimeChangesOptions } from "$lib/api";
+	import Panel from "$components/common/panel/Panel.svelte";
 	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
 	import { createPaginatedQuery } from "$lib/api/queryPaginator.svelte";
 	import { Badge } from "$components/ui/badge";
@@ -23,7 +24,7 @@
 		{#if query.data}
 			{#each query.data.data as change (change.id)}
 				{@const attrs = change.attributes}
-				<div class="flex flex-col gap-1 rounded-lg border bg-card px-4 py-3 text-sm">
+				<Panel padding="none" class="flex flex-col gap-1 px-4 py-3 text-sm">
 					<div class="flex flex-wrap items-center gap-2">
 						<Badge variant="secondary" class="capitalize">{attrs.kind}</Badge>
 						{#if attrs.deployment}
@@ -59,7 +60,7 @@
 							</a>
 						{/if}
 					</div>
-				</div>
+				</Panel>
 			{:else}
 				<p class="p-6 text-sm text-muted-foreground">No runtime changes recorded.</p>
 			{/each}

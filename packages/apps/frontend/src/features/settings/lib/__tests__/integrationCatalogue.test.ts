@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { InstallableIntegration, IntegrationInstallation } from "$lib/api";
-import { formatTime } from "$lib/time";
+import { formatShortDateTime } from "$lib/time";
 
 import {
 	capabilityPills,
@@ -108,10 +108,10 @@ describe("lastDataLabel", () => {
 		const fiveMinutesAgo = minutesAgo(5);
 		const thirtyMinutesAgo = minutesAgo(30);
 		expect(lastDataLabel(github([active(fiveMinutesAgo, thirtyMinutesAgo)]))).toBe(
-			`Last data ${formatTime(fiveMinutesAgo)}`
+			`Last data ${formatShortDateTime(fiveMinutesAgo)}`
 		);
 		expect(lastDataLabel(github([active(minutesAgo(90), thirtyMinutesAgo)]))).toBe(
-			`Synced ${formatTime(thirtyMinutesAgo)}`
+			`Synced ${formatShortDateTime(thirtyMinutesAgo)}`
 		);
 	});
 

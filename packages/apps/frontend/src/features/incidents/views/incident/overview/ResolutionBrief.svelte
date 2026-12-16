@@ -3,6 +3,11 @@
 	import RiCloseLine from "remixicon-svelte/icons/close-line";
 
 	import ErrorAlert from "$components/layout/error-alert/ErrorAlert.svelte";
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
+	import ListRow from "$components/common/list-row/ListRow.svelte";
+	import ListRowFact from "$components/common/list-row-fact/ListRowFact.svelte";
+	import Panel from "$components/common/panel/Panel.svelte";
+	import RowList from "$components/common/row-list/RowList.svelte";
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
 	import StatusBadge from "$components/common/status-badge/StatusBadge.svelte";
 	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
@@ -75,9 +80,9 @@
 		{:else if brief.openWatchFailed}
 			<p role="alert" class="text-sm text-muted-foreground">The watch could not be loaded.</p>
 		{:else if brief.openWatch}
-			<div class="rounded-lg border bg-card p-3">
+			<Panel padding="none" class="p-3">
 				<WatchDetail detail={brief.openWatch} />
-			</div>
+			</Panel>
 		{/if}
 	{/if}
 {/snippet}
@@ -100,13 +105,18 @@
 	<section aria-labelledby="next-checks-title" class="flex flex-col gap-3">
 		<SectionHeading id="next-checks-title" title="Next checks" count={brief.nextChecks.length} />
 		{#if brief.nextChecks.length}
-			<ol class="flex list-decimal flex-col gap-1 pl-5 text-sm">
+			<RowList ordered label="Next checks">
 				{#each brief.nextChecks as check, index (index)}
-					<li>{formatProseTimes(check)}</li>
+					<li class="flex min-h-[52px] items-baseline gap-3 px-4 py-3 text-sm">
+						<span class="w-4 shrink-0 text-muted-foreground tabular-nums">{index + 1}</span>
+						<span class="min-w-0 wrap-anywhere">{formatProseTimes(check)}</span>
+					</li>
 				{/each}
-			</ol>
+			</RowList>
 		{:else}
-			<p class="text-sm text-muted-foreground">Nothing left to check.</p>
+			<Panel>
+				<EmptyState variant="line" message="Nothing left to check." />
+			</Panel>
 		{/if}
 	</section>
 
@@ -118,13 +128,13 @@
 			actions={changeActions}
 		/>
 		{#if brief.changes.length}
-			<ul class="divide-y rounded-lg border bg-card">
+			<RowList label="Linked changes">
 				{#each brief.changes as change (change.id)}
-					<li class="flex min-h-12 flex-wrap items-center gap-2 px-4 py-2">
-						<div class="flex min-w-0 flex-1 flex-col">
+					<li class="flex min-h-[60px] flex-wrap items-center gap-3 px-4 py-3">
+						<div class="flex min-w-0 flex-1 flex-col gap-1">
 							{#if change.href}
 								<a
-									class="truncate text-sm font-medium hover:underline"
+									class="type-title wrap-anywhere hover:underline"
 									href={change.href}
 									target="_blank"
 									rel="noreferrer"
@@ -132,12 +142,13 @@
 									{change.label}
 								</a>
 							{:else}
-								<span class="truncate text-sm font-medium">{change.label}</span>
+								<span class="type-title wrap-anywhere">{change.label}</span>
 							{/if}
 							<span class="text-xs text-muted-foreground">{change.roleLabel}</span>
 						</div>
 						<NativeSelect.Root
 							aria-label="Role of {change.label}"
+							size="sm"
 							value={change.role}
 							disabled={brief.changePending}
 							onchange={(event) =>
@@ -158,33 +169,33 @@
 						</Button>
 					</li>
 				{/each}
-			</ul>
+			</RowList>
 		{:else}
-			<p class="text-sm text-muted-foreground">No changes are linked to this incident.</p>
+			<Panel>
+				<EmptyState variant="line" message="No changes are linked to this incident." />
+			</Panel>
 		{/if}
 		{#if brief.deploymentCandidates.length}
-			<div class="flex flex-col gap-2">
-				<span class="text-xs text-muted-foreground">Deployments around a linked situation</span>
-				<ul class="flex flex-col gap-1">
-					{#each brief.deploymentCandidates as candidate (candidate.changePointId)}
-						<li class="flex flex-wrap items-center gap-2 text-sm">
-							<span class="min-w-0 truncate">{candidate.label}</span>
+			<RowList label="Deployments around a linked situation">
+				{#each brief.deploymentCandidates as candidate (candidate.changePointId)}
+					<li class="flex min-h-[60px] flex-wrap items-center gap-3 px-4 py-3">
+						<div class="flex min-w-0 flex-1 flex-col gap-1">
+							<span class="type-title wrap-anywhere">{candidate.label}</span>
 							<span class="text-xs text-muted-foreground">
-								· {candidate.timing} · {candidate.situationTitle}
+								{candidate.situationTitle} · deployed {candidate.timing}
 							</span>
-							<Button
-								variant="link"
-								size="inline"
-								class="text-xs"
-								disabled={brief.changePending}
-								onclick={() => brief.linkDeployment(candidate.changePointId)}
-							>
-								Link as candidate
-							</Button>
-						</li>
-					{/each}
-				</ul>
-			</div>
+						</div>
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={brief.changePending}
+							onclick={() => brief.linkDeployment(candidate.changePointId)}
+						>
+							Link as candidate
+						</Button>
+					</li>
+				{/each}
+			</RowList>
 		{/if}
 	</section>
 
@@ -195,12 +206,12 @@
 				title="Shipped pull requests"
 				count={brief.pullRequests.length}
 			/>
-			<ul class="flex flex-col gap-2">
+			<RowList label="Shipped pull requests">
 				{#each brief.pullRequests as pullRequest (pullRequest.id)}
-					<li class="flex flex-col gap-0.5 text-sm">
+					<li class="flex min-h-[60px] flex-col justify-center gap-1 px-4 py-3">
 						{#if pullRequest.href}
 							<a
-								class="font-medium wrap-anywhere hover:underline"
+								class="type-title wrap-anywhere hover:underline"
 								href={pullRequest.href}
 								target="_blank"
 								rel="noreferrer"
@@ -208,7 +219,7 @@
 								{pullRequest.label}
 							</a>
 						{:else}
-							<span class="font-medium wrap-anywhere">{pullRequest.label}</span>
+							<span class="type-title wrap-anywhere">{pullRequest.label}</span>
 						{/if}
 						{#if pullRequest.files.length}
 							<span class="font-mono text-xs text-muted-foreground wrap-anywhere">
@@ -220,52 +231,50 @@
 						{/if}
 					</li>
 				{/each}
-			</ul>
+			</RowList>
 		</section>
 	{/if}
 
 	{#if brief.recovery.length || brief.watches.length}
 		<section aria-labelledby="recovery-title" class="flex flex-col gap-3">
 			<SectionHeading id="recovery-title" title="Recovery" />
-			<ul class="flex flex-col gap-3">
+			<RowList label="Recovery">
 				{#each brief.watches as watch (watch.id)}
-					<li class="flex flex-col gap-1">
-						<div class="flex flex-wrap items-center gap-2 text-sm">
-							<span class="font-medium">Watch · {watch.status}</span>
-							<span class="text-muted-foreground">· {watch.situationTitle}</span>
-						</div>
+					<li class="flex min-h-[60px] flex-col justify-center gap-1 px-4 py-3">
+						<span class="type-title">Watch · {watch.status}</span>
+						<span class="text-xs text-muted-foreground">{watch.situationTitle}</span>
 						{@render watchToggle(watch.id)}
 					</li>
 				{/each}
 				{#each brief.recovery as row (row.id)}
-					<li class="flex flex-col gap-1">
+					<li class="flex min-h-[60px] flex-col justify-center gap-1 px-4 py-3">
 						<div class="flex flex-wrap items-center gap-2">
 							<StatusBadge status={row.status} />
 						</div>
-						<p class="text-xs text-muted-foreground">{row.source} · {row.situationTitle}</p>
 						{#if row.summary}
-							<p class="text-sm text-muted-foreground wrap-anywhere">{row.summary}</p>
+							<p class="text-sm wrap-anywhere">{row.summary}</p>
 						{/if}
+						<p class="text-xs text-muted-foreground">{row.source} · {row.situationTitle}</p>
 						{#if row.watchId}
 							{@render watchToggle(row.watchId)}
 						{/if}
 					</li>
 				{/each}
-			</ul>
+			</RowList>
 		</section>
 	{/if}
 
 	{#if brief.learnings.length}
 		<section aria-labelledby="learnings-title" class="flex flex-col gap-3">
 			<SectionHeading id="learnings-title" title="Learnings" count={brief.learnings.length} />
+			<RowList label="Learnings">
+				{#each brief.learnings as learning (learning.id)}
+					<li class="px-4 py-3 text-sm wrap-anywhere">{learning.body}</li>
+				{/each}
+			</RowList>
 			{#if brief.learningsCut}
 				<p class="text-xs text-muted-foreground">More learnings apply than are listed.</p>
 			{/if}
-			<ul class="flex flex-col gap-2 text-sm">
-				{#each brief.learnings as learning (learning.id)}
-					<li class="max-w-[72ch] wrap-anywhere">{learning.body}</li>
-				{/each}
-			</ul>
 		</section>
 	{/if}
 
@@ -277,26 +286,25 @@
 			actions={actionActions}
 		/>
 		{#if brief.actions.length}
-			<ul aria-label="Actions" class="flex flex-col gap-3">
+			<RowList label="Actions">
 				{#each brief.actions as action (action.id)}
-					<li class="flex flex-col gap-1">
-						<span class="text-sm font-medium wrap-anywhere">{action.title}</span>
-						<p class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-							<span>{action.kind}</span>
-							<span aria-hidden="true">·</span>
-							<span>{action.source}</span>
-							<span aria-hidden="true">·</span>
-							<Timestamp value={action.occurredAt} />
-							{#if action.remedial}
-								<span aria-hidden="true">·</span>
-								<span>{action.remedial}</span>
-							{/if}
-						</p>
-					</li>
+					{#snippet facts()}
+						<ListRowFact>{action.kind}</ListRowFact>
+						<ListRowFact>{action.source}</ListRowFact>
+						<ListRowFact>
+							<Timestamp value={action.occurredAt} style="short" />
+						</ListRowFact>
+						{#if action.remedial}
+							<ListRowFact>{action.remedial}</ListRowFact>
+						{/if}
+					{/snippet}
+					<ListRow title={action.title} {facts} />
 				{/each}
-			</ul>
+			</RowList>
 		{:else}
-			<p class="text-sm text-muted-foreground">No actions have been recorded.</p>
+			<Panel>
+				<EmptyState variant="line" message="No actions have been recorded." />
+			</Panel>
 		{/if}
 	</section>
 {/if}

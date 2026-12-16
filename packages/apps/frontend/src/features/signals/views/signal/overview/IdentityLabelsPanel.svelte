@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as Field from "$components/ui/field";
+	import ContextGroup from "$components/common/context-group/ContextGroup.svelte";
 	import { Badge } from "$components/ui/badge";
 	import { Button } from "$components/ui/button";
 	import { Input } from "$components/ui/input";
@@ -11,9 +12,7 @@
 	const labels = $derived(view.identityGroupLabels);
 </script>
 
-<section aria-labelledby="identity-labels-title" class="flex flex-col gap-3">
-	<h2 id="identity-labels-title" class="region-label">Identity group labels</h2>
-
+<ContextGroup title="Grouping">
 	{#if labels.length}
 		<ul class="flex flex-wrap gap-1.5" aria-label="Current identity group labels">
 			{#each labels as label (label)}
@@ -46,4 +45,4 @@
 			<Button size="sm" variant="outline" disabled={pending} onclick={view.clearLabels}>Clear</Button>
 		{/if}
 	</div>
-</section>
+</ContextGroup>

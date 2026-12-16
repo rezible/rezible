@@ -1,10 +1,5 @@
 <script lang="ts">
-	import * as Empty from "$components/ui/empty";
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
 </script>
 
-<Empty.Root>
-	<Empty.Header>
-		<Empty.Title>No retrospective</Empty.Title>
-		<Empty.Description>No retrospective for this incident.</Empty.Description>
-	</Empty.Header>
-</Empty.Root>
+<EmptyState variant="panel" message="No retrospective" detail="No retrospective for this incident." />

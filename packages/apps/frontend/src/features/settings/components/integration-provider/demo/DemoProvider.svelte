@@ -1,5 +1,4 @@
 <script lang="ts">
-	import RiFlaskLine from "remixicon-svelte/icons/flask-line";
 	import RiLinkUnlink from "remixicon-svelte/icons/link-unlink";
 	import RiRefreshLine from "remixicon-svelte/icons/refresh-line";
 
@@ -7,8 +6,8 @@
 	import { Badge } from "$components/ui/badge";
 	import { Button } from "$components/ui/button";
 	import * as Card from "$components/ui/card";
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
-	import * as Empty from "$components/ui/empty";
 	import { Spinner } from "$components/ui/spinner";
 
 	import IntegrationEnvironments from "../../integration-environments/IntegrationEnvironments.svelte";
@@ -34,6 +33,15 @@
 		ctrl.install(integrationName, {});
 	};
 </script>
+
+{#snippet installAction()}
+	<Button disabled={pending} onclick={install}>
+		{#if pending}
+			<Spinner />
+		{/if}
+		Install demo data
+	</Button>
+{/snippet}
 
 <Card.Root>
 	<Card.Header>
@@ -66,27 +74,12 @@
 				<IntegrationEnvironments {installation} />
 			{/if}
 		{:else}
-			<Empty.Root class="border">
-				<Empty.Header>
-					<Empty.Media variant="icon">
-						<RiFlaskLine />
-					</Empty.Media>
-					<Empty.Title>Demo data is not installed</Empty.Title>
-					{#if !canInstall}
-						<Empty.Description>Demo data is not available in this deployment.</Empty.Description>
-					{/if}
-				</Empty.Header>
-				{#if canInstall}
-					<Empty.Content>
-						<Button disabled={pending} onclick={install}>
-							{#if pending}
-								<Spinner />
-							{/if}
-							Install demo data
-						</Button>
-					</Empty.Content>
-				{/if}
-			</Empty.Root>
+			<EmptyState
+				variant="line"
+				message="Demo data is not installed"
+				detail={!canInstall ? "Demo data is not available in this deployment." : undefined}
+				actions={canInstall ? installAction : undefined}
+			/>
 		{/if}
 
 		{#if installError}

@@ -72,8 +72,10 @@ test("formatCompactTime treats invalid times as unavailable", () => {
 
 test("formatProseTimes writes each valid timestamp in the display timezone and leaves other text", () => {
 	expect(
-		formatProseTimes("Opened 2026-12-15T07:30:00Z, not at 07:30Z or 2026-13-45T07:30:00Z.", {
-			timeZone: "Asia/Tokyo",
-		})
-	).toBe("Opened 15 Dec 2026, 16:30 GMT+9, not at 07:30Z or 2026-13-45T07:30:00Z.");
+		formatProseTimes(
+			"Opened 2026-12-15T07:30:00Z, not at 07:30Z or 2026-13-45T07:30:00Z.",
+			{ timeZone: "Asia/Tokyo" },
+			now
+		)
+	).toBe("Opened 15 Dec, 16:30, not at 07:30Z or 2026-13-45T07:30:00Z.");
 });

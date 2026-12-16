@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Button } from "$components/ui/button";
+	import RowList from "$components/common/row-list/RowList.svelte";
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
 	import LoadingQueryWrapper from "$components/layout/loading-query-wrapper/LoadingQueryWrapper.svelte";
 	import ListSkeleton from "$components/layout/list-skeleton/ListSkeleton.svelte";
@@ -34,11 +35,11 @@
 			<p class="text-sm text-muted-foreground">No active incidents.</p>
 		{/snippet}
 		{#snippet view()}
-			<ul class="divide-y overflow-hidden rounded-lg border bg-card">
+			<RowList label="Active incidents">
 				{#each incidents as incident (incident.id)}
 					<IncidentRow {incident} />
 				{/each}
-			</ul>
+			</RowList>
 		{/snippet}
 	</LoadingQueryWrapper>
 </section>

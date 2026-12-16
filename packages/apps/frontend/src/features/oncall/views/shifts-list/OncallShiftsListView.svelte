@@ -1,4 +1,5 @@
 <script lang="ts">
+	import RowList from "$components/common/row-list/RowList.svelte";
 	import { resolve } from "$app/paths";
 	import { registerPageDescriptor } from "$lib/app-shell.svelte";
 	import ListRow from "$components/common/list-row/ListRow.svelte";
@@ -30,7 +31,7 @@
 				<p class="rounded-lg border bg-card p-6 text-sm text-muted-foreground">No shifts found.</p>
 			{/snippet}
 			{#snippet view(shifts)}
-				<ul class="divide-y overflow-hidden rounded-lg border bg-card">
+				<RowList>
 					{#each shifts as shift (shift.id)}
 						{#snippet window()}
 							<ListRowFact>
@@ -47,7 +48,7 @@
 							facts={window}
 						/>
 					{/each}
-				</ul>
+				</RowList>
 			{/snippet}
 		</LoadingQueryWrapper>
 	</PaginatedQueryListBox>

@@ -22,7 +22,7 @@
 <div class="grid h-full w-full place-items-center">
 	<Card.Root class="min-w-84">
 		<Card.Header class="gap-0">
-			<Card.Title class="text-lg">{view.titleText}</Card.Title>
+			<Card.Title class="type-section">{view.titleText}</Card.Title>
 			<Card.Description>{view.descriptionText}</Card.Description>
 			<Card.Action>
 				<img src="/images/logo.svg" alt="logo" class="size-10 fill-neutral" />

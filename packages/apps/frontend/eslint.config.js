@@ -92,4 +92,35 @@ export default [
 			...tsRules,
 		},
 	},
+	{
+		// Visible feature and route code uses EmptyState rather than $components/ui/empty directly.
+		files: ["src/features/**/*.{svelte,ts}", "src/routes/**/*.{svelte,ts}"],
+		ignores: [
+			"src/features/dev/**",
+			"src/routes/dev/**",
+			"src/routes/(hidden)/**",
+			"src/features/{meetings,oncall,playbooks,tasks,teams,users}/**",
+		],
+		rules: {
+			"no-restricted-imports": [
+				"error",
+				{
+					paths: [
+						{
+							name: "$components/ui/empty",
+							message:
+								"Use EmptyState ($components/common/empty-state/EmptyState.svelte) instead of importing $components/ui/empty directly.",
+						},
+					],
+					patterns: [
+						{
+							group: ["$components/ui/empty/*", "$src/components/ui/empty*"],
+							message:
+								"Use EmptyState ($components/common/empty-state/EmptyState.svelte) instead of importing $components/ui/empty directly.",
+						},
+					],
+				},
+			],
+		},
+	},
 ];

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { MediaQuery } from "svelte/reactivity";
+	import Panel from "$components/common/panel/Panel.svelte";
 	import { Button } from "$components/ui/button";
 	import * as Sheet from "$components/ui/sheet";
 	import { MapInspector } from "$features/system/components/map-inspector";
@@ -45,9 +46,11 @@
 
 {#if desktop.current}
 	{#if controller.inspectorOpen}
-		<aside
+		<Panel
+			as="aside"
+			padding="none"
 			aria-label="Analysis inspector"
-			class="flex min-h-0 w-80 shrink-0 flex-col overflow-hidden rounded-md border border-border bg-card"
+			class="flex min-h-0 w-80 shrink-0 flex-col overflow-hidden"
 		>
 			<div class="flex items-center justify-between gap-2 border-b p-3">
 				<h2 class="text-sm font-semibold">Analysis inventory</h2>
@@ -69,7 +72,7 @@
 					{@render selectedDetails()}
 				</div>
 			</div>
-		</aside>
+		</Panel>
 	{/if}
 {:else}
 	<Sheet.Root open={controller.inspectorOpen} onOpenChange={controller.setInspectorOpen}>

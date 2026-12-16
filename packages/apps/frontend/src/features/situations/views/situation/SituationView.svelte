@@ -25,7 +25,8 @@
 		status: controller.situation ? situationStatus(controller.situation.attributes) : undefined,
 		parents: [{ label: "Situations", path: resolve("/situations") }],
 		related: controller.relatedLinks,
-		contentHeading: true,
+		contentHeading: controller.showsContentHeading,
+		showBreadcrumbTitle: controller.isInvestigationView,
 		pageActions: actions,
 	}));
 </script>

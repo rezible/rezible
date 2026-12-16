@@ -14,7 +14,7 @@
 </script>
 
 <section class="flex flex-col gap-3" aria-label="Follow-up tasks">
-	<h2 class="font-semibold">Follow-up tasks</h2>
+	<h2 class="region-label">Follow-up tasks</h2>
 	<InlineAlert error={tasks.error} dismissable={false} />
 	<LoadingQueryWrapper query={tasks.tasksQuery}>
 		{#snippet view()}

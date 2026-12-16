@@ -12,7 +12,7 @@
 	import { mode } from "mode-watcher";
 	import type { RelationshipMode } from "$features/system/lib/system-map/rollup";
 	import type { DetailMode } from "$features/system/lib/system-map/detail";
-	import * as Empty from "$components/ui/empty";
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
 
 	import type { MapHighlights, MapSelection } from "$features/system/lib/system-map/presentation";
 	import type { GraphSubset } from "$features/system/lib/system-map/graph";
@@ -110,8 +110,8 @@
 				</Panel>
 			{/if}
 			<Panel
-				position="bottom-center"
-				class="bg-card border-border text-muted-foreground flex items-center gap-4 rounded-md border px-3 py-2 text-xs"
+				position="bottom-right"
+				class="bg-card border-border text-muted-foreground flex max-w-[calc(100%-5rem)] flex-wrap items-center gap-x-4 gap-y-1 rounded-md border px-3 py-2 text-xs"
 			>
 				<span class="flex items-center gap-1.5">
 					<span class="swatch landscape" aria-hidden="true"></span>
@@ -125,7 +125,7 @@
 					<span class="swatch runtime" aria-hidden="true"></span>
 					Runtime
 				</span>
-				<span class="border-border border-l pl-4">Implementation grouped</span>
+				<span>Implementation grouped</span>
 			</Panel>
 			<SystemMapViewport {controller} />
 			{#if controller.band === "landscape"}
@@ -134,15 +134,13 @@
 			<Controls showFitView={false} showLock={false} />
 		</SvelteFlow>
 		{#if !controller.nodes.length}
-			<div class="pointer-events-none absolute inset-0 flex items-center justify-center">
-				<Empty.Root>
-					<Empty.Header>
-						<Empty.Title>No architectural entities</Empty.Title>
-						<Empty.Description>
-							Adjust the filters or supply graph data to view the map.
-						</Empty.Description>
-					</Empty.Header>
-				</Empty.Root>
+			<div class="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
+				<EmptyState
+					variant="panel"
+					message="No architectural entities"
+					detail="Adjust the filters or supply graph data to view the map."
+					class="max-w-md"
+				/>
 			</div>
 		{/if}
 	</div>

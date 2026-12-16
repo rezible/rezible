@@ -11,6 +11,7 @@
 
 	import FieldEditorWrapper from "./field-editor/FieldEditorWrapper.svelte";
 	import LoadingIndicator from "$src/components/layout/loading-indicator/LoadingIndicator.svelte";
+	import Panel from "$components/common/panel/Panel.svelte";
 	import { Button } from "$components/ui/button";
 	import LoadingQueryWrapper from "$components/layout/loading-query-wrapper/LoadingQueryWrapper.svelte";
 	import { initIncidentReportController } from "./controller.svelte";
@@ -61,7 +62,7 @@
 						{@render errorWithRetry("Report access refresh failed.", docSessionQuery.refetch)}
 					{/if}
 					<div class="grid min-h-0 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-						<div class="min-w-0 rounded-lg border border-border bg-card p-6">
+						<Panel padding="none" class="min-w-0 p-6">
 							<div class="flex w-full flex-col gap-4">
 								{#if !incident.retrospective}
 									<p
@@ -99,15 +100,15 @@
 									</div>
 								{/if}
 							</div>
-						</div>
+						</Panel>
 
-						<aside class="flex flex-col gap-6 rounded-lg border border-border bg-card p-5">
+						<Panel as="aside" class="flex flex-col gap-5 divide-y [&>*:not(:last-child)]:pb-5">
 							<ReviewPanel />
 							<ReviewDraft />
 							<FollowUpTasks />
-							<div class="flex flex-col gap-4">
-								<h2 class="font-semibold">In this report</h2>
-								<nav class="flex flex-col gap-3">
+							<div class="flex flex-col gap-3">
+								<h2 class="region-label">In this report</h2>
+								<nav class="flex flex-col gap-2">
 									{#each report.sections as section (section.field)}
 										<a
 											href={`#${section.field}`}
@@ -118,7 +119,7 @@
 									{/each}
 								</nav>
 							</div>
-						</aside>
+						</Panel>
 					</div>
 				{/if}
 			</div>

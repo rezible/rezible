@@ -233,6 +233,19 @@ export class SituationController {
 	investigationUnavailable = $derived(isDefinitiveUnavailableError(this.investigationQuery.error));
 	investigationAttributes = $derived(this.investigation?.attributes);
 
+	isInvestigationView = $derived(page.params.view === "investigation");
+
+	/** True only when the active sub-view mounts a `PageHeading` as the page `<h1>`. */
+	showsContentHeading = $derived.by(() => {
+		if (this.isInvestigationView) {
+			if (!this.investigationId || this.investigationUnavailable) {
+				return false;
+			}
+			return Boolean(this.investigationAttributes) || !this.investigationQuery.isError;
+		}
+		return !this.situationUnavailable && Boolean(this.situation?.attributes);
+	});
+
 	reportQuery = createQuery(() => ({
 		...getInvestigationReportOptions({ path: idPath(this.investigationId) }),
 		enabled: !!this.investigationId,

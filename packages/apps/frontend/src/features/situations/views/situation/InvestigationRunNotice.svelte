@@ -2,6 +2,7 @@
 	import * as Alert from "$components/ui/alert";
 	import { Button } from "$components/ui/button";
 	import { Spinner } from "$components/ui/spinner";
+	import Panel from "$components/common/panel/Panel.svelte";
 	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
 	import { cn } from "$lib/utils";
 	import { statusToneTextClass } from "$components/common/status-badge/status";
@@ -33,7 +34,7 @@
 </script>
 
 {#if notice && visible}
-	<div role="status" class={cn("flex items-start gap-3 rounded-lg border bg-card p-4", className)}>
+	<Panel role="status" class={cn("flex items-start gap-3", className)}>
 		{#if headline}
 			<notice.status.icon
 				class={cn("mt-0.5 size-5 shrink-0", statusToneTextClass[notice.status.tone])}
@@ -45,7 +46,7 @@
 				<p>
 					{notice.message}
 					{#if notice.at}
-						<Timestamp value={notice.at} />{notice.messageEnd}
+						<Timestamp value={notice.at} style="short" />{notice.messageEnd}
 					{/if}
 				</p>
 			{/if}
@@ -82,5 +83,5 @@
 				</div>
 			{/if}
 		</div>
-	</div>
+	</Panel>
 {/if}

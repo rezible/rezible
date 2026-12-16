@@ -318,8 +318,8 @@ export function checkedState(report: InvestigationReportAttributes | undefined):
 }
 
 /**
- * "Environment Production", the situation's environment, followed by the segments its observations stated:
- * "Environment Production · EU, US / Cell 3". Undefined while the brief is not loaded.
+ * "Production", the situation's environment, followed by the segments its observations stated:
+ * "Production · EU, US / Cell 3". Undefined while the brief is not loaded.
  */
 export function environmentLabel(load: BriefLoad): string | undefined {
 	if (load.kind !== "loaded") {
@@ -329,9 +329,9 @@ export function environmentLabel(load: BriefLoad): string | undefined {
 	const environmentName = load.brief.environment.displayName;
 	const segments = load.brief.segments;
 	if (segments.length === 0) {
-		return `Environment ${environmentName}`;
+		return environmentName;
 	}
-	return `Environment ${environmentName} · ${segments.map(segmentPathLabel).join(", ")}`;
+	return `${environmentName} · ${segments.map(segmentPathLabel).join(", ")}`;
 }
 
 export function unseenState(load: BriefLoad): UnseenState {

@@ -42,9 +42,9 @@
 	}
 </script>
 
-<article class="flex flex-col gap-3 py-4" aria-label={check.name}>
+<article class="flex flex-col gap-2 py-3" aria-label={check.name}>
 	<header class="flex flex-wrap items-center gap-x-3 gap-y-1">
-		<h4 class="text-[15px] leading-[22px] font-semibold">{check.name}</h4>
+		<h3 class="text-sm font-medium">{check.name}</h3>
 		<StatusBadge status={currentVerdictStatus(status.verdict)} />
 		<span class="text-xs text-muted-foreground">
 			{status.covered ? "Covered" : "Not covered"}
@@ -56,7 +56,7 @@
 	{/if}
 
 	{#if status.reasons.length > 0}
-		<ul class="flex flex-col text-sm">
+		<ul class="flex flex-col text-sm text-muted-foreground">
 			{#each status.reasons as reason (reason)}
 				<li>{healthReasonText(reason)}</li>
 			{/each}
@@ -69,7 +69,7 @@
 			{ctrl.environmentName} · {ctrl.segmentName(check.segmentId)}
 			{#if check.attribution}
 				<span class="text-muted-foreground">
-					· confirmed <Timestamp value={check.attribution.confirmedAt} />
+					· confirmed <Timestamp value={check.attribution.confirmedAt} style="short" />
 				</span>
 			{/if}
 		</dd>
@@ -90,7 +90,7 @@
 		<dt class="text-muted-foreground">Next sample</dt>
 		<dd>
 			{#if check.nextSampleAt}
-				Expected after <Timestamp value={check.nextSampleAt} />
+				Expected after <Timestamp value={check.nextSampleAt} style="short" />
 			{:else}
 				None scheduled; the check is not polling
 			{/if}
@@ -101,12 +101,12 @@
 		<section class="flex flex-col gap-2 rounded-md border p-3" aria-label="Latest recorded assessment">
 			<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
 				<StatusBadge status={recordedVerdictStatus(latest.recordedVerdict)} />
-				<span>Evidence at <Timestamp value={latest.evidenceAt} /></span>
+				<span>Evidence at <Timestamp value={latest.evidenceAt} style="short" /></span>
 				<span class="text-muted-foreground">
 					{#if latestStanding === "expired"}
-						Expired <Timestamp value={latest.validUntil} />
+						Expired <Timestamp value={latest.validUntil} style="short" />
 					{:else if latestStanding === "counts"}
-						Counts until <Timestamp value={latest.validUntil} />
+						Counts until <Timestamp value={latest.validUntil} style="short" />
 					{:else}
 						Not counted toward coverage
 					{/if}

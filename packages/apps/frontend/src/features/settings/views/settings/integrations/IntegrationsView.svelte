@@ -3,7 +3,7 @@
 	import { registerPageDescriptor } from "$lib/app-shell.svelte";
 
 	import InlineAlert from "$components/layout/error-alert/ErrorAlert.svelte";
-	import * as Empty from "$components/ui/empty";
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
 	import { Skeleton } from "$components/ui/skeleton";
 
 	import { useIntegrationsController } from "$features/settings/lib/integrationsController.svelte";
@@ -35,14 +35,11 @@
 		{:else if controller.error}
 			<InlineAlert error={controller.error} dismissable={false} />
 		{:else if !hasProviders}
-			<Empty.Root class="border">
-				<Empty.Header>
-					<Empty.Title>No integrations available</Empty.Title>
-					<Empty.Description>
-						This deployment does not have any integrations enabled.
-					</Empty.Description>
-				</Empty.Header>
-			</Empty.Root>
+			<EmptyState
+				variant="panel"
+				message="No integrations available"
+				detail="This deployment does not have any integrations enabled."
+			/>
 		{:else}
 			<!-- Fill the width with as many columns as fit; when only one fits, center it at a readable width. -->
 			<div

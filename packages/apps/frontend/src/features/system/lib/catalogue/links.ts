@@ -1,8 +1,8 @@
 import { resolve } from "$app/paths";
 
-/** The catalogue showing one proposal at the top, in any status. */
-export function catalogueProposalPath(proposalId: string): string {
-	const cataloguePath = resolve("/system/[[view=systemView]]", { view: "catalogue" });
+/** The proposed matches, led by one proposal in any status. */
+export function proposedMatchPath(proposalId: string): string {
+	const matchesPath = resolve("/system/[[view=systemView]]", { view: "matches" });
 	const query = new URLSearchParams({ proposal: proposalId });
-	return `${cataloguePath}?${query.toString()}`;
+	return `${matchesPath}?${query.toString()}`;
 }

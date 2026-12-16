@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Event } from "$lib/api";
-import { eventRowPresentation } from "../presentation";
+import { eventAttributeEntries, eventRowPresentation } from "../presentation";
 
 function event(kind: string, attributes: unknown): Event {
 	return {
@@ -29,4 +29,23 @@ test("an event without a name falls back to its identifier as the title", () => 
 
 	expect(row.title).toBe("demo:alert:latency");
 	expect(row.identifier).toBeUndefined();
+});
+
+test("an event's attributes list text as it is and other values as JSON", () => {
+	const entries = eventAttributeEntries(
+		event("deployment", { status: "started", replicas: 3, labels: { a: "b" } })
+	);
+
+	expect(entries).toEqual([
+		{ key: "status", value: "started" },
+		{ key: "replicas", value: "3" },
+		{ key: "labels", value: '{"a":"b"}' },
+	]);
+});
+
+test("an event whose attributes cannot be read lists none", () => {
+	const unreadable = event("deployment", {});
+	unreadable.attributes.attributes = "not base64 json";
+
+	expect(eventAttributeEntries(unreadable)).toEqual([]);
 });

@@ -17,10 +17,12 @@
 		entries: TimelineEntry[];
 		/** Accessible name for the list. */
 		label: string;
+		/** Timestamp format for entries. Defaults to "full". */
+		timestampStyle?: "full" | "compact" | "relative" | "clock" | "short";
 		class?: string;
 	};
 
-	const { entries, label, class: className }: Props = $props();
+	const { entries, label, timestampStyle = "full", class: className }: Props = $props();
 </script>
 
 <ol aria-label={label} class={cn("flex flex-col", className)}>
@@ -34,7 +36,11 @@
 			></span>
 			<div class="flex min-w-0 flex-col gap-0.5">
 				<span class="text-sm font-medium">{entry.label}</span>
-				<Timestamp value={entry.at} class="self-start text-xs text-muted-foreground" />
+				<Timestamp
+					value={entry.at}
+					style={timestampStyle}
+					class="self-start text-xs text-muted-foreground"
+				/>
 				{#if entry.description}
 					<p class="text-sm whitespace-pre-wrap text-muted-foreground">{entry.description}</p>
 				{/if}

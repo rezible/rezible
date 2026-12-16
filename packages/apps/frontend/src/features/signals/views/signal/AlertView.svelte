@@ -19,7 +19,7 @@
 	registerPageDescriptor(() => ({
 		title: view.alertTitle || "Signal",
 		parents: [{ label: "Signals", path: resolve("/signals") }],
-		contentHeading: view.activeView === undefined,
+		contentHeading: Boolean(view.alert) && view.activeView === undefined,
 	}));
 </script>
 

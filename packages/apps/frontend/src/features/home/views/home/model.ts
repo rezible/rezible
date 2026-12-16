@@ -1,7 +1,7 @@
 import { resolve } from "$app/paths";
 import type { InboxItem, InboxLearningConflict } from "$lib/api";
 import type { StatusPresentation } from "$components/common/status-badge/status";
-import { catalogueProposalPath } from "$features/system/lib/catalogue/links";
+import { proposedMatchPath } from "$features/system/lib/catalogue/links";
 
 import RiAlarmWarningLine from "remixicon-svelte/icons/alarm-warning-line";
 import RiFileTextLine from "remixicon-svelte/icons/file-text-line";
@@ -83,7 +83,7 @@ function inboxContent(item: InboxItem): InboxContent | undefined {
 		return {
 			title: `${match.valueA} and ${match.valueB}`,
 			reason: `May be the same ${match.kind}`,
-			href: catalogueProposalPath(item.id),
+			href: proposedMatchPath(item.id),
 			actionLabel: "Decide",
 		};
 	}

@@ -1,16 +1,15 @@
 <script lang="ts">
 	import RiAddLine from "remixicon-svelte/icons/add-line";
 	import RiFileCopyLine from "remixicon-svelte/icons/file-copy-line";
-	import RiWebhookLine from "remixicon-svelte/icons/webhook-line";
 
 	import type { IntegrationInstallation } from "$lib/api";
 	import InlineAlert from "$components/layout/error-alert/ErrorAlert.svelte";
 	import { Button } from "$components/ui/button";
 	import * as Card from "$components/ui/card";
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
+	import OptionSelect from "$components/forms/option-select/OptionSelect.svelte";
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
-	import * as Empty from "$components/ui/empty";
 	import * as Field from "$components/ui/field";
-	import * as Select from "$components/ui/select";
 	import { Spinner } from "$components/ui/spinner";
 
 	import IntegrationConnections from "../../integration-connections/IntegrationConnections.svelte";
@@ -50,16 +49,7 @@
 	<div class="flex flex-wrap items-end gap-2">
 		<Field.Field class="w-56">
 			<Field.Label for={presetSelectId}>Preset</Field.Label>
-			<Select.Root type="single" bind:value={webhook.preset}>
-				<Select.Trigger id={presetSelectId} class="w-full">
-					{webhook.presetLabel}
-				</Select.Trigger>
-				<Select.Content>
-					{#each webhook.presets as preset (preset.value)}
-						<Select.Item value={preset.value}>{preset.label}</Select.Item>
-					{/each}
-				</Select.Content>
-			</Select.Root>
+			<OptionSelect id={presetSelectId} options={webhook.presets} bind:value={webhook.preset} />
 		</Field.Field>
 		<Button
 			class="w-fit"
@@ -124,6 +114,10 @@
 	</div>
 {/snippet}
 
+{#snippet firstInstallForm()}
+	{@render installForm("Install webhook")}
+{/snippet}
+
 <Card.Root>
 	<Card.Header>
 		<SectionHeading title="Webhooks" />
@@ -137,24 +131,12 @@
 		<div class="flex flex-col gap-4">
 			<IntegrationConnections name={webhookIntegrationName} settings={connectionBody}>
 				{#snippet empty()}
-					<Empty.Root class="border">
-						<Empty.Header>
-							<Empty.Media variant="icon">
-								<RiWebhookLine />
-							</Empty.Media>
-							<Empty.Title>No webhooks are installed</Empty.Title>
-							{#if !canInstall}
-								<Empty.Description>
-									Webhooks are not available in this deployment.
-								</Empty.Description>
-							{/if}
-						</Empty.Header>
-						{#if canInstall}
-							<Empty.Content>
-								{@render installForm("Install webhook")}
-							</Empty.Content>
-						{/if}
-					</Empty.Root>
+					<EmptyState
+						variant="line"
+						message="No webhooks are installed"
+						detail={!canInstall ? "Webhooks are not available in this deployment." : undefined}
+						actions={canInstall ? firstInstallForm : undefined}
+					/>
 				{/snippet}
 			</IntegrationConnections>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import RowList from "$components/common/row-list/RowList.svelte";
 	import { registerPageDescriptor } from "$lib/app-shell.svelte";
 	import { initIncidentsListViewController } from "./controller.svelte";
 	import Filters from "$features/incidents/components/incident-filters/IncidentFilters.svelte";
@@ -42,6 +43,7 @@
 				<FilteredListEmpty filters={controller.filters} noun="incidents">
 					{#if controller.canDeclare}
 						<EmptyState
+							variant="panel"
 							message="No incidents yet."
 							detail="Declare one from this page, or connect a chat integration to declare them from chat."
 						>
@@ -50,16 +52,16 @@
 							{/snippet}
 						</EmptyState>
 					{:else}
-						<EmptyState message="No incidents have been recorded yet." />
+						<EmptyState variant="panel" message="No incidents have been recorded yet." />
 					{/if}
 				</FilteredListEmpty>
 			{/snippet}
 			{#snippet view(incidents)}
-				<ul class="divide-y overflow-hidden rounded-lg border bg-card">
+				<RowList>
 					{#each incidents as incident (incident.id)}
 						<Row {incident} />
 					{/each}
-				</ul>
+				</RowList>
 			{/snippet}
 		</LoadingQueryWrapper>
 	</PaginatedQueryListBox>

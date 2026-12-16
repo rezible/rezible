@@ -17,6 +17,8 @@ type topologyComponentObservedPayload struct {
 	DisplayName string         `json:"display_name"`
 	Description string         `json:"description,omitempty"`
 	Properties  map[string]any `json:"properties,omitempty"`
+	// LinkingAttributes identify the component across providers, such as a service's name.
+	LinkingAttributes projections.LinkingAttributes `json:"linking_attributes,omitempty"`
 }
 
 func (p topologyComponentObservedPayload) resourceRef() string {
@@ -25,11 +27,12 @@ func (p topologyComponentObservedPayload) resourceRef() string {
 
 func (p topologyComponentObservedPayload) getAttributes() projections.SystemComponentEventAttributes {
 	return projections.SystemComponentEventAttributes{
-		Category:    p.Category,
-		Kind:        p.Kind,
-		DisplayName: p.DisplayName,
-		Description: p.Description,
-		Properties:  p.Properties,
+		Category:          p.Category,
+		Kind:              p.Kind,
+		DisplayName:       p.DisplayName,
+		Description:       p.Description,
+		Properties:        p.Properties,
+		LinkingAttributes: p.LinkingAttributes,
 	}
 }
 
@@ -55,6 +58,12 @@ func makeDemoTopologyComponents() []topologyComponentObservedPayload {
 	component := func(id string, category kne.Category, kind string, displayName string, description string, properties map[string]any) topologyComponentObservedPayload {
 		return componentAtRef(componentRef(id), category, kind, displayName, description, properties)
 	}
+	// A service name lets other observations of the service resolve to it, and lets a similar name be proposed
+	// as the same service.
+	withServiceName := func(c topologyComponentObservedPayload, serviceName string) topologyComponentObservedPayload {
+		c.LinkingAttributes = projections.LinkingAttributes{projections.LinkingAttributeServiceName: serviceName}
+		return c
+	}
 
 	return []topologyComponentObservedPayload{
 		component("commerce_function", kne.CategorySystemFunction, "capability", "Online Commerce", "Customer-facing commerce capabilities from discovery through payment.", map[string]any{"business_domain": "commerce", "tags": []string{"landscape", "customer-facing"}}),
@@ -67,7 +76,10 @@ func makeDemoTopologyComponents() []topologyComponentObservedPayload {
 		component("public_api_gateway", kne.CategoryContainer, "gateway", "Public API Gateway", "Ingress gateway for public REST and partner API traffic.", map[string]any{"tier": "edge", "criticality": "high", "lifecycle": "production", "runtime": "envoy", "region": "us-east-1", "tags": []string{"api", "ingress"}, "business_domain": "platform"}),
 		component("auth_service", kne.CategoryContainer, "service", "Auth Listener", "Authentication, sessions, and customer identity service.", map[string]any{"tier": "core", "criticality": "high", "lifecycle": "production", "runtime": "go", "region": "us-east-1", "tags": []string{"identity", "sessions"}, "business_domain": "identity"}),
 		component("catalog_service", kne.CategoryContainer, "service", "Catalog Listener", "Product catalog read and write API.", map[string]any{"tier": "core", "criticality": "high", "lifecycle": "production", "runtime": "go", "region": "us-east-1", "tags": []string{"products"}, "business_domain": "catalog"}),
-		component("search_api", kne.CategoryContainer, "service", "Search API", "Product search query API used by storefront and checkout enrichment.", map[string]any{"tier": "core", "criticality": "high", "lifecycle": "production", "runtime": "go", "region": "us-east-1", "tags": []string{"search", "customer-facing"}, "business_domain": "catalog"}),
+		withServiceName(component("search_api", kne.CategoryContainer, "service", "Search API", "Product search query API used by storefront and checkout enrichment.", map[string]any{"tier": "core", "criticality": "high", "lifecycle": "production", "runtime": "go", "region": "us-east-1", "tags": []string{"search", "customer-facing"}, "business_domain": "catalog"}), "search-api"),
+		// The search service as the metrics pipeline names it. Its name differs from Search API's only by a generic
+		// term, so the catalogue proposes the two as one service and the match stays pending for review.
+		withServiceName(component("search_metrics_service", kne.CategoryContainer, "service", "search", "Search service as named by the metrics pipeline.", map[string]any{"tags": []string{"metrics"}}), "search"),
 		component("checkout_service", kne.CategoryContainer, "service", "Checkout Listener", "Cart checkout orchestration and payment initiation.", map[string]any{"tier": "core", "criticality": "critical", "lifecycle": "production", "runtime": "go", "region": "us-east-1", "tags": []string{"checkout", "revenue"}, "business_domain": "checkout"}),
 		component("orders_service", kne.CategoryContainer, "service", "Orders Listener", "Order lifecycle and order history service.", map[string]any{"tier": "core", "criticality": "high", "lifecycle": "production", "runtime": "go", "region": "us-east-1", "tags": []string{"orders"}, "business_domain": "orders"}),
 		component("payments_service", kne.CategoryContainer, "service", "Payments Listener", "Payment capture, refunds, and ledger Integration.", map[string]any{"tier": "core", "criticality": "critical", "lifecycle": "production", "runtime": "go", "region": "us-east-1", "tags": []string{"payments", "pci"}, "business_domain": "payments"}),

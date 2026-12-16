@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { formatProseTimes } from "$lib/time";
 	import { Button } from "$components/ui/button";
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
+	import Panel from "$components/common/panel/Panel.svelte";
+	import RowList from "$components/common/row-list/RowList.svelte";
 	import StatusBadge from "$components/common/status-badge/StatusBadge.svelte";
 	import RichTextView from "$components/rich-text-view/RichTextView.svelte";
 	import LoadingQueryWrapper from "$components/layout/loading-query-wrapper/LoadingQueryWrapper.svelte";
@@ -24,16 +27,16 @@
 		<span>Could not load {list.name}.</span>
 	{/snippet}
 	{#snippet empty()}
-		<p class="text-sm text-muted-foreground">No {list.name} have been published yet.</p>
+		<Panel>
+			<EmptyState message={`No ${list.name} have been published yet.`} />
+		</Panel>
 	{/snippet}
 	{#snippet view()}
-		<ol aria-label={list.label} class="divide-y rounded-lg border bg-card">
+		<RowList ordered label={list.label}>
 			{#each list.rows as row (row.id)}
 				{@const expanded = controller.expandedOutputIds.has(row.id)}
 				{@const hasDetails = row.markdown.trim().length > 0}
-				<li
-					class="grid min-h-[60px] grid-cols-[28px_minmax(0,1fr)] gap-x-3 gap-y-1 px-4 py-3 sm:grid-cols-[28px_minmax(0,1fr)_auto]"
-				>
+				<li class="grid min-h-[60px] grid-cols-[28px_minmax(0,1fr)] gap-x-3 px-4 py-3">
 					<span
 						aria-hidden="true"
 						class="grid size-7 place-items-center rounded-full bg-muted text-xs font-semibold tabular-nums"
@@ -44,7 +47,7 @@
 						<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
 							<p
 								class={cn(
-									"text-[15px] leading-[22px] font-medium wrap-anywhere",
+									"text-sm font-medium wrap-anywhere",
 									row.muted &&
 										"text-muted-foreground line-through decoration-muted-foreground/60"
 								)}
@@ -83,16 +86,11 @@
 						{#if row.relations.length}
 							<p class="text-xs text-muted-foreground">{row.relations.join(" · ")}</p>
 						{/if}
-						<div class="sm:hidden">
-							<CitationChips citations={row.citations} />
-						</div>
-					</div>
-					<div class="max-sm:hidden">
 						<CitationChips citations={row.citations} />
 					</div>
 				</li>
 			{/each}
-		</ol>
+		</RowList>
 		{#if list.total > OUTPUT_PAGE_SIZE}
 			<p class="text-xs text-muted-foreground">Showing the first {OUTPUT_PAGE_SIZE} of {list.total}.</p>
 		{/if}

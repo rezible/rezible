@@ -1,4 +1,5 @@
 <script lang="ts">
+	import RowList from "$components/common/row-list/RowList.svelte";
 	import { resolve } from "$app/paths";
 	import { registerPageDescriptor } from "$lib/app-shell.svelte";
 	import ListRow from "$components/common/list-row/ListRow.svelte";
@@ -34,7 +35,7 @@
 			<p class="rounded-lg border bg-card p-6 text-sm text-muted-foreground">No upcoming meetings.</p>
 		{/snippet}
 		{#snippet view(sessions)}
-			<ul class="divide-y overflow-hidden rounded-lg border bg-card">
+			<RowList>
 				{#each sessions as session (session.id)}
 					{#snippet startsAt()}
 						<Timestamp value={session.attributes.startsAt} />
@@ -45,7 +46,7 @@
 						aside={startsAt}
 					/>
 				{/each}
-			</ul>
+			</RowList>
 		{/snippet}
 	</LoadingQueryWrapper>
 </FilterPage>

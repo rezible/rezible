@@ -3,11 +3,11 @@
 
 	import { resolve } from "$app/paths";
 	import type { IncidentField, IncidentMetadata } from "$lib/api";
+	import OptionSelect, { type SelectOption } from "$components/forms/option-select/OptionSelect.svelte";
 	import { Checkbox } from "$components/ui/checkbox";
 	import * as Collapsible from "$components/ui/collapsible";
 	import { Input } from "$components/ui/input";
 	import { Label } from "$components/ui/label";
-	import * as Select from "$components/ui/select";
 	import { Textarea } from "$components/ui/textarea";
 
 	import type { IncidentDetailsFormState } from "./form";
@@ -22,7 +22,6 @@
 	};
 	const { form, metadata, titleError, isAdmin, idPrefix }: Props = $props();
 
-	// An empty value shows as a muted placeholder in the select trigger.
 	const unsetLabel = "Not set";
 
 	const severities = $derived(
@@ -35,10 +34,33 @@
 	const fields = $derived(metadata?.fields ?? []);
 	const hasMoreDetails = $derived(tags.length > 0 || fields.length > 0);
 
-	const severityLabel = $derived(
-		severities.find((severity) => severity.id === form.severityId)?.attributes.name ?? unsetLabel
+	const severityColors = $derived(
+		new Map(severities.map((severity) => [severity.id, severity.attributes.color]))
 	);
-	const typeLabel = $derived(types.find((type) => type.id === form.typeId)?.attributes.name ?? unsetLabel);
+
+	const severityOptions = $derived<SelectOption<string>[]>([
+		{ value: "", label: unsetLabel },
+		...severities.map((severity) => ({
+			value: severity.id,
+			label: severity.attributes.name,
+		})),
+	]);
+
+	const typeOptions = $derived<SelectOption<string>[]>([
+		{ value: "", label: unsetLabel },
+		...types.map((type) => ({
+			value: type.id,
+			label: type.attributes.name,
+		})),
+	]);
+
+	const fieldOptions = (field: IncidentField): SelectOption<string>[] => [
+		{ value: "", label: unsetLabel },
+		...field.attributes.options.map((option) => ({
+			value: option.id,
+			label: option.attributes.value,
+		})),
+	];
 
 	const toggleTag = (tagId: string) => {
 		if (form.tagIds.includes(tagId)) {
@@ -56,12 +78,6 @@
 			delete selections[fieldId];
 		}
 		form.fieldSelections = selections;
-	};
-
-	const fieldSelectionLabel = (field: IncidentField) => {
-		const selectedId = form.fieldSelections[field.id];
-		const option = field.attributes.options.find((candidate) => candidate.id === selectedId);
-		return option?.attributes.value ?? unsetLabel;
 	};
 </script>
 
@@ -105,22 +121,18 @@
 		<div class="flex flex-col gap-2">
 			<Label for="{idPrefix}-severity">Severity</Label>
 			{#if severities.length}
-				<Select.Root type="single" bind:value={form.severityId}>
-					<Select.Trigger id="{idPrefix}-severity" class="w-full">{severityLabel}</Select.Trigger>
-					<Select.Content>
-						<Select.Item value="" label={unsetLabel}>{unsetLabel}</Select.Item>
-						{#each severities as severity (severity.id)}
-							<Select.Item value={severity.id} label={severity.attributes.name}>
-								<span
-									class="size-2 shrink-0 rounded-full bg-muted-foreground"
-									style:background-color={severity.attributes.color || undefined}
-									aria-hidden="true"
-								></span>
-								{severity.attributes.name}
-							</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
+				<OptionSelect id="{idPrefix}-severity" options={severityOptions} bind:value={form.severityId}>
+					{#snippet item(option)}
+						{#if option.value !== ""}
+							<span
+								class="size-2 shrink-0 rounded-full bg-muted-foreground"
+								style:background-color={severityColors.get(option.value) || undefined}
+								aria-hidden="true"
+							></span>
+						{/if}
+						<span class="truncate">{option.label}</span>
+					{/snippet}
+				</OptionSelect>
 			{:else}
 				{@render notConfigured("severities")}
 			{/if}
@@ -129,17 +141,7 @@
 		<div class="flex flex-col gap-2">
 			<Label for="{idPrefix}-type">Type</Label>
 			{#if types.length}
-				<Select.Root type="single" bind:value={form.typeId}>
-					<Select.Trigger id="{idPrefix}-type" class="w-full">{typeLabel}</Select.Trigger>
-					<Select.Content>
-						<Select.Item value="" label={unsetLabel}>{unsetLabel}</Select.Item>
-						{#each types as type (type.id)}
-							<Select.Item value={type.id} label={type.attributes.name}>
-								{type.attributes.name}
-							</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
+				<OptionSelect id="{idPrefix}-type" options={typeOptions} bind:value={form.typeId} />
 			{:else}
 				{@render notConfigured("types")}
 			{/if}
@@ -175,25 +177,12 @@
 						{#each fields as field (field.id)}
 							<div class="flex flex-col gap-2">
 								<Label for="{idPrefix}-field-{field.id}">{field.attributes.name}</Label>
-								<Select.Root
-									type="single"
-									bind:value={
-										() => form.fieldSelections[field.id] ?? "",
-										(value) => setFieldSelection(field.id, value)
-									}
-								>
-									<Select.Trigger id="{idPrefix}-field-{field.id}" class="w-full">
-										{fieldSelectionLabel(field)}
-									</Select.Trigger>
-									<Select.Content>
-										<Select.Item value="" label={unsetLabel}>{unsetLabel}</Select.Item>
-										{#each field.attributes.options as option (option.id)}
-											<Select.Item value={option.id} label={option.attributes.value}>
-												{option.attributes.value}
-											</Select.Item>
-										{/each}
-									</Select.Content>
-								</Select.Root>
+								<OptionSelect
+									id="{idPrefix}-field-{field.id}"
+									options={fieldOptions(field)}
+									value={form.fieldSelections[field.id] ?? ""}
+									onchange={(value) => setFieldSelection(field.id, value)}
+								/>
 							</div>
 						{/each}
 					</div>

@@ -28,7 +28,7 @@
 				<provider.icon class="size-6" />
 			</div>
 			<div class="flex min-w-0 flex-col gap-2">
-				<h3 class="text-base leading-tight font-medium">{provider.displayName}</h3>
+				<h3 class="type-title font-semibold">{provider.displayName}</h3>
 				{#if provider.capabilityPills.length > 0}
 					<div class="flex flex-wrap gap-1">
 						{#each provider.capabilityPills as pill (pill)}

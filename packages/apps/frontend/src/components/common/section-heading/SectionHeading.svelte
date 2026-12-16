@@ -16,9 +16,7 @@
 
 	const { id, title, count, level = 2, actions, class: className }: Props = $props();
 
-	const headingClass = $derived(
-		level === 2 ? "text-lg leading-[26px] font-semibold" : "text-[15px] leading-[22px] font-semibold"
-	);
+	const headingClass = $derived(level === 2 ? "type-section" : "type-title font-semibold");
 </script>
 
 <header class={cn("flex min-h-8 flex-wrap items-center justify-between gap-x-3 gap-y-1", className)}>
@@ -29,7 +27,7 @@
 		{/if}
 	</svelte:element>
 	{#if actions}
-		<div class="flex shrink-0 items-center gap-2">
+		<div class="flex min-w-0 flex-wrap items-center gap-2">
 			{@render actions()}
 		</div>
 	{/if}

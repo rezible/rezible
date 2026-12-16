@@ -2,10 +2,8 @@ import type { JourneyPlan } from "../types";
 
 export default {
 	description:
-		"Follow a raised situation into investigation, then inspect signal definition and recent activity.",
-	prerequisites: [
-		"Running dev stack with `just dev demo`. No valid forms are submitted.",
-	],
+		"Follow the seeded situation into investigation, then inspect signal definition and recent activity.",
+	prerequisites: ["Running dev stack with `just dev demo`. No valid forms are submitted."],
 	viewport: {
 		width: 1440,
 		height: 900,
@@ -14,6 +12,8 @@ export default {
 		{
 			action: "navigate",
 			path: "/situations",
+			// The seeded situation closes itself once its alert stabilizes, so the list shows every status.
+			query: { status: "all" },
 		},
 		{
 			action: "waitFor",
@@ -23,7 +23,7 @@ export default {
 		{
 			action: "screenshot",
 			name: "01-situations",
-			caption: "Raised situations after demo seeding.",
+			caption: "Situations of every status after demo seeding.",
 		},
 		{
 			action: "click",

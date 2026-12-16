@@ -1,12 +1,11 @@
 <script lang="ts">
 	import RiKey2Line from "remixicon-svelte/icons/key-2-line";
-	import RiLineChartLine from "remixicon-svelte/icons/line-chart-line";
 
 	import type { IntegrationInstallation } from "$lib/api";
 	import { Button } from "$components/ui/button";
 	import * as Card from "$components/ui/card";
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
-	import * as Empty from "$components/ui/empty";
 	import * as Field from "$components/ui/field";
 	import { Input } from "$components/ui/input";
 
@@ -105,15 +104,11 @@
 				{#if canInstall}
 					<GrafanaInstallForm onDone={health.clear} />
 				{:else}
-					<Empty.Root class="border">
-						<Empty.Header>
-							<Empty.Media variant="icon">
-								<RiLineChartLine />
-							</Empty.Media>
-							<Empty.Title>Grafana is not available</Empty.Title>
-							<Empty.Description>It is not enabled in this deployment.</Empty.Description>
-						</Empty.Header>
-					</Empty.Root>
+					<EmptyState
+						variant="line"
+						message="Grafana is not available"
+						detail="It is not enabled in this deployment."
+					/>
 				{/if}
 			{/snippet}
 		</IntegrationConnections>

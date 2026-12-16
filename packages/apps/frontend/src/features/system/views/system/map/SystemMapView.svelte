@@ -18,7 +18,7 @@
 		<div
 			role="status"
 			aria-live="polite"
-			class="bg-muted/50 border-border shrink-0 border-b px-3 py-2 text-sm"
+			class="bg-muted/50 border-border shrink-0 border-b px-(--page-inset) py-2 text-sm"
 		>
 			Showing previous results for <strong>{view.priorQueryLabel}</strong>
 			. Requested filters:
@@ -29,13 +29,17 @@
 
 	{#if view.loaded}
 		{#if view.graphQuery.status === "loading"}
-			<p role="status" aria-live="polite" class="text-muted-foreground shrink-0 px-3 py-2 text-sm">
+			<p
+				role="status"
+				aria-live="polite"
+				class="text-muted-foreground shrink-0 px-(--page-inset) py-2 text-sm"
+			>
 				Refreshing entities…
 			</p>
 		{/if}
 
 		{#if view.graphQuery.error}
-			<div class="flex shrink-0 items-start gap-2 px-3 pt-2">
+			<div class="flex shrink-0 items-start gap-2 px-(--page-inset) pt-2">
 				<div class="min-w-0 flex-1">
 					<ErrorAlert error={view.graphQuery.error} dismissable={false} />
 				</div>
@@ -43,7 +47,9 @@
 			</div>
 		{/if}
 
-		<p class="text-muted-foreground flex shrink-0 flex-wrap items-center gap-x-2 px-3 py-2 text-xs">
+		<p
+			class="text-muted-foreground flex shrink-0 flex-wrap items-center gap-x-2 px-(--page-inset) py-2 text-xs"
+		>
 			<span>{view.graphQuery.entityCount} entities shown</span>
 			{#if view.hasFilters}
 				<Button variant="link" size="inline" onclick={view.clearFilters}>Clear filters</Button>
@@ -52,7 +58,7 @@
 		{#if view.graph.entities.length > 0 && !view.hasArchitecturalEntities}
 			<p
 				role="status"
-				class="bg-muted/30 border-border text-muted-foreground shrink-0 border-y px-3 py-2 text-sm"
+				class="bg-muted/30 border-border text-muted-foreground shrink-0 border-y px-(--page-inset) py-2 text-sm"
 			>
 				No architectural entities are available for the canvas. Use the Inspector to browse the
 				supplied entities.

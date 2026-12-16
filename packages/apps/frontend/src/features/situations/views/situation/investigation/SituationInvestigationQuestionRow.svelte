@@ -80,7 +80,7 @@
 							<Badge variant="outline">Provisional</Badge>
 						{/if}
 					</div>
-					<h3 class="text-base font-semibold">{answer.title || "Finding"}</h3>
+					<h3 class="type-title font-semibold">{answer.title || "Finding"}</h3>
 					<p class="whitespace-pre-wrap text-sm leading-relaxed wrap-anywhere">
 						{answer.body || "Answer text unavailable."}
 					</p>

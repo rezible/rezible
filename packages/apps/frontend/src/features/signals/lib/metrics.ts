@@ -39,3 +39,26 @@ export function signalMetricRows(metrics: AlertMetrics): MetricRow[] {
 		},
 	];
 }
+
+export type SignalActivitySummary = {
+	statement: string;
+	/** The feedback shares, read alongside the statement. */
+	details: MetricRow[];
+};
+
+function countLabel(count: number, singular: string, plural: string) {
+	if (count === 1) {
+		return `1 ${singular}`;
+	}
+	return `${count} ${plural}`;
+}
+
+/** One line for the period's trigger and feedback counts, with the remaining rows as details. */
+export function signalActivitySummary(metrics: AlertMetrics): SignalActivitySummary {
+	const triggers = countLabel(metrics.triggers, "trigger event", "trigger events");
+	const details = signalMetricRows(metrics).filter(
+		(row) => row.key !== "triggers" && row.key !== "feedbacks"
+	);
+
+	return { statement: `${triggers}, ${metrics.feedbacks} with feedback`, details };
+}

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { EventProjection } from "$lib/api";
 	import { formatTime } from "$lib/time";
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
 	import ProjectedEntity from "./ProjectedEntity.svelte";
 
 	type Props = {
@@ -24,15 +25,11 @@
 				{#each attrs.entities as entity (`${projection.id}-${entity.entityKind}-${entity.entityId}`)}
 					<ProjectedEntity {entity} />
 				{:else}
-					<div class="rounded-md border border-dashed p-2 text-xs text-muted-foreground">
-						No projected entities
-					</div>
+					<EmptyState variant="line" message="No projected entities" />
 				{/each}
 			</div>
 		</div>
 	{:else}
-		<div class="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-			No projection recorded for this event
-		</div>
+		<EmptyState variant="line" message="No projection recorded for this event" />
 	{/if}
 </div>

@@ -75,7 +75,7 @@
 <div class="flex flex-col gap-1 bg-card">
 	{#snippet systemContextEditor(node: SystemAnalysisNode)}
 		{@const attrs = node.attributes.knowledgeEntity.attributes}
-		<span class="text-lg">{attrs.state.displayName ?? "Unknown entity"}</span>
+		<span class="type-title">{attrs.state.displayName ?? "Unknown entity"}</span>
 
 		<span>relationship select</span>
 	{/snippet}

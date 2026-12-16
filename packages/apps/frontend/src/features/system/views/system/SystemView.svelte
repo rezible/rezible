@@ -4,11 +4,13 @@
 	import type { SystemViewParam } from "$params/systemView";
 	import RiBookmarkLine from "remixicon-svelte/icons/bookmark-line";
 	import RiGitCommitLine from "remixicon-svelte/icons/git-commit-line";
+	import RiGitMergeLine from "remixicon-svelte/icons/git-merge-line";
 	import RiListUnordered from "remixicon-svelte/icons/list-unordered";
 	import RiMapLine from "remixicon-svelte/icons/map-line";
 	import SystemMapView from "./map";
 	import CatalogueScreen from "./catalogue/CatalogueScreen.svelte";
 	import ChangesScreen from "./changes/ChangesScreen.svelte";
+	import MatchesScreen from "./matches/MatchesScreen.svelte";
 	import SavedViewsScreen from "./saved-views/SavedViewsScreen.svelte";
 	import { initSystemViewController } from "./controller.svelte";
 
@@ -30,12 +32,25 @@
 			component: CatalogueScreen,
 			icon: RiListUnordered,
 		},
-		{ label: "Changes", params: { view: "changes" }, component: ChangesScreen, icon: RiGitCommitLine },
+		{
+			label: "Proposed matches",
+			params: { view: "matches" },
+			component: MatchesScreen,
+			icon: RiGitMergeLine,
+		},
+		{
+			label: "Changes",
+			params: { view: "changes" },
+			component: ChangesScreen,
+			icon: RiGitCommitLine,
+			hidden: true,
+		},
 		{
 			label: "Saved views",
 			params: { view: "saved-views" },
 			component: SavedViewsScreen,
 			icon: RiBookmarkLine,
+			hidden: true,
 		},
 	]}
 />

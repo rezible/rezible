@@ -1,23 +1,23 @@
 <script lang="ts">
-	import * as Empty from "$components/ui/empty";
 	import { Button } from "$components/ui/button";
 	import { Skeleton } from "$components/ui/skeleton";
 	import PageCanvas from "$components/layout/page-canvas/PageCanvas.svelte";
-	import StatusBadge from "$components/common/status-badge/StatusBadge.svelte";
+	import PageHeading from "$components/layout/page-heading/PageHeading.svelte";
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
+	import ListRowFact from "$components/common/list-row-fact/ListRowFact.svelte";
 	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
 	import SituationSourceSheet from "$features/situations/components/situation-source-sheet/SituationSourceSheet.svelte";
+	import { OperationalLearnings } from "$features/learnings/components/operational-learnings";
 	import { initSituationOverviewController } from "./controller.svelte";
 	import UnderstandingPanel from "./UnderstandingPanel.svelte";
-	import WhyPanel from "./WhyPanel.svelte";
+	import NextChecksSection from "./NextChecksSection.svelte";
 	import ObservationsSection from "./ObservationsSection.svelte";
 	import ChangesSection from "./ChangesSection.svelte";
-	import ServicesSection from "./ServicesSection.svelte";
 	import CheckedSection from "./CheckedSection.svelte";
 	import UnseenSection from "./UnseenSection.svelte";
 	import BriefContext from "./BriefContext.svelte";
 	import SituationNotices from "./SituationNotices.svelte";
 	import OutcomeSection from "./OutcomeSection.svelte";
-	import { OperationalLearnings } from "$features/learnings/components/operational-learnings";
 
 	const controller = initSituationOverviewController();
 	const attributes = $derived(controller.situationAttributes);
@@ -28,73 +28,64 @@
 	<BriefContext />
 {/snippet}
 
+{#snippet headingFacts()}
+	{#if controller.reference}
+		<ListRowFact>
+			<span>{controller.reference}</span>
+		</ListRowFact>
+	{/if}
+	{#each controller.headerFacts as fact (fact.key)}
+		<ListRowFact>
+			<span>
+				{fact.label}
+				<Timestamp value={fact.at} style="short" />
+				{#if fact.detail}
+					· {fact.detail}
+				{/if}
+			</span>
+		</ListRowFact>
+	{/each}
+	{#if controller.longRunning}
+		<ListRowFact>
+			<span>{controller.longRunning.label}</span>
+		</ListRowFact>
+	{/if}
+{/snippet}
+
 {#if controller.situationUnavailable}
 	<PageCanvas>
-		<Empty.Root>
-			<Empty.Header>
-				<Empty.Title>Situation unavailable</Empty.Title>
-				<Empty.Description>It may have been removed or you may not have access.</Empty.Description>
-			</Empty.Header>
-		</Empty.Root>
+		<EmptyState
+			variant="panel"
+			message="Situation unavailable"
+			detail="It may have been removed or you may not have access."
+		/>
 	</PageCanvas>
 {:else if attributes}
 	<PageCanvas {context} contextLabel="Situation context">
-		<section aria-labelledby="situation-title" class="flex flex-col gap-3">
-			<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-				<h1
-					id="situation-title"
-					class="text-[28px] leading-9 font-semibold tracking-tight wrap-anywhere"
-				>
-					{attributes.title}
-				</h1>
-				{#if controller.longRunning}
-					<StatusBadge status={controller.longRunning} />
-				{/if}
-			</div>
-			{#if attributes.summary}
-				<p
-					class="max-w-[72ch] text-[15px] leading-6 whitespace-pre-wrap text-muted-foreground wrap-anywhere"
-				>
-					{attributes.summary}
-				</p>
-			{/if}
-			<ul class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
-				{#each controller.headerFacts as fact, index (fact.key)}
-					<li class="flex items-center gap-x-1.5">
-						{#if index > 0}
-							<span aria-hidden="true">·</span>
-						{/if}
-						<span>{fact.label}</span>
-						<Timestamp value={fact.at} />
-						{#if fact.detail}
-							<span>· {fact.detail}</span>
-						{/if}
-					</li>
-				{/each}
-				{#if controller.environment}
-					<li class="flex items-center gap-x-1.5">
-						<span aria-hidden="true">·</span>
-						<span class="wrap-anywhere">{controller.environment}</span>
-					</li>
-				{/if}
-			</ul>
+		<div class="flex flex-col gap-3">
+			<PageHeading
+				id="situation-title"
+				title={attributes.title}
+				status={controller.status}
+				description={attributes.summary || undefined}
+				facts={headingFacts}
+			/>
 			<SituationNotices notices={controller.notices} />
-		</section>
+		</div>
 
 		{#each controller.sections as section (section.kind)}
 			{#if section.kind === "interpretation"}
-				<UnderstandingPanel nextChecks={section.nextChecks} />
+				<UnderstandingPanel />
+				{#if section.nextChecks.length > 0}
+					<NextChecksSection nextChecks={section.nextChecks} />
+				{/if}
 			{:else if section.kind === "observations"}
 				<ObservationsSection />
-			{:else if section.kind === "services"}
-				{#if section.services.length > 0}
-					<ServicesSection services={section.services} />
-				{/if}
 			{:else if section.kind === "changes"}
 				<ChangesSection state={section.state} />
 			{:else if section.kind === "checked"}
 				<CheckedSection state={section.state} />
-			{:else}
+			{:else if section.kind === "unseen"}
 				<UnseenSection state={section.state} />
 			{/if}
 		{/each}
@@ -102,10 +93,12 @@
 		{#if controller.situationId}
 			<!-- A learnings panel is created for one subject, so another situation gets its own. -->
 			{#key controller.situationId}
-				<OperationalLearnings subject={{ kind: "situation", id: controller.situationId }} />
+				<OperationalLearnings
+					subject={{ kind: "situation", id: controller.situationId }}
+					layout="section"
+				/>
 			{/key}
 		{/if}
-		<WhyPanel />
 	</PageCanvas>
 {:else if situationQuery.isError}
 	<PageCanvas>

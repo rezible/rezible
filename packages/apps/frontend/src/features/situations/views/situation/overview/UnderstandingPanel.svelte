@@ -3,24 +3,43 @@
 	import { Button } from "$components/ui/button";
 	import { Skeleton } from "$components/ui/skeleton";
 	import { Spinner } from "$components/ui/spinner";
+	import Panel from "$components/common/panel/Panel.svelte";
 	import StatusBadge from "$components/common/status-badge/StatusBadge.svelte";
+	import type { StatusPresentation } from "$components/common/status-badge/status";
 	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
 	import {
 		followUpPendingStatus,
 		provisionalStatus,
 		type InvestigationLine,
 	} from "$features/situations/lib/status";
-	import type { NextCheckView } from "$features/situations/lib/brief";
 	import RiArrowRightLine from "remixicon-svelte/icons/arrow-right-line";
+	import RiArrowRightSLine from "remixicon-svelte/icons/arrow-right-s-line";
 	import InvestigationRetry from "../InvestigationRetry.svelte";
 	import InvestigationRunNotice from "../InvestigationRunNotice.svelte";
 	import { useSituationOverviewController } from "./controller.svelte";
 
-	type Props = { nextChecks: NextCheckView[] };
-	const { nextChecks }: Props = $props();
-
 	const controller = useSituationOverviewController();
 	const understanding = $derived(controller.understanding);
+
+	type PublishedMeta = { publishedAt: string; references: number; statuses: StatusPresentation[] };
+
+	/** Run, provisional and follow-up states shown after the published report's metadata. */
+	const publishedStatuses = $derived.by(() => {
+		const statuses: StatusPresentation[] = [];
+		if (understanding.kind !== "investigation") {
+			return statuses;
+		}
+		if (understanding.showRunStatus) {
+			statuses.push(understanding.run);
+		}
+		if (understanding.report.kind === "published" && understanding.report.provisional) {
+			statuses.push(provisionalStatus);
+		}
+		if (understanding.pendingFollowUp) {
+			statuses.push(followUpPendingStatus);
+		}
+		return statuses;
+	});
 </script>
 
 {#snippet skeletonLines()}
@@ -67,22 +86,6 @@
 	</p>
 {/snippet}
 
-{#snippet nextChecksList()}
-	<div class="flex flex-col gap-2">
-		<h3 class="text-sm font-semibold">Next checks</h3>
-		<ol class="flex list-decimal flex-col gap-2 pl-5 text-sm">
-			{#each nextChecks as nextCheck (nextCheck.key)}
-				<li>
-					<p class="font-medium wrap-anywhere">{formatProseTimes(nextCheck.check)}</p>
-					<p class="text-muted-foreground wrap-anywhere">
-						{formatProseTimes(nextCheck.reason)}
-					</p>
-				</li>
-			{/each}
-		</ol>
-	</div>
-{/snippet}
-
 {#snippet refreshFailedLine(retry: () => void)}
 	<div role="status" class="flex items-center gap-3 text-xs text-muted-foreground">
 		<span>Refresh failed. Showing previously loaded details.</span>
@@ -90,91 +93,98 @@
 	</div>
 {/snippet}
 
-<section aria-labelledby="understanding-title" class="flex flex-col gap-4 rounded-lg border bg-card p-5">
-	<div class="flex flex-wrap items-center justify-between gap-3">
-		<h2 id="understanding-title" class="region-label">Rezible's interpretation</h2>
-		{#if understanding.kind === "investigation"}
-			<div class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-				{#if understanding.showRunStatus}
-					<StatusBadge status={understanding.run} variant="inline" />
-				{/if}
-				{#if understanding.report.kind === "published"}
-					<span>
-						Published
-						<Timestamp value={understanding.report.attributes.createdAt} />
-					</span>
-				{/if}
-			</div>
+{#snippet publishedMeta(meta: PublishedMeta)}
+	<p class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+		<span>Published <Timestamp value={meta.publishedAt} style="short" /></span>
+		{#if meta.references > 0}
+			<span aria-hidden="true">·</span>
+			<span class="tabular-nums">
+				{meta.references}
+				{meta.references === 1 ? "evidence reference" : "evidence references"}
+			</span>
 		{/if}
-	</div>
+		{#each meta.statuses as status (status.label)}
+			<span aria-hidden="true">·</span>
+			<StatusBadge {status} variant="inline" />
+		{/each}
+	</p>
+{/snippet}
 
-	{#if understanding.kind === "loading"}
-		{@render skeletonLines()}
-	{:else if understanding.kind === "none"}
-		{@render lineText(understanding.line)}
-		{#if understanding.offer === "start"}
-			<div>{@render startButton(!!understanding.budgetMessage)}</div>
-		{/if}
-		{#if understanding.budgetMessage}
-			<p class="text-sm text-muted-foreground">{understanding.budgetMessage}</p>
-		{/if}
-	{:else if understanding.kind === "unavailable"}
-		<p class="text-sm text-muted-foreground">The investigation is unavailable.</p>
-	{:else if understanding.kind === "error"}
-		{@render retryLine("The investigation could not be loaded.", controller.retryInvestigation)}
-	{:else}
-		{@const report = understanding.report}
-		<InvestigationRunNotice
-			class="border-0 bg-transparent p-0"
-			headline={understanding.showRunHeadline}
-		/>
-		{#if report.kind === "published"}
-			{#if report.summary}
-				<p class="max-w-[65ch] text-lg leading-7 font-medium">
+{#if understanding.kind === "investigation" && understanding.report.kind === "published"}
+	{@const report = understanding.report}
+	<Panel
+		as="section"
+		aria-labelledby="understanding-title"
+		class="group relative flex items-center gap-4 transition-colors duration-150 has-[a[data-report-link]:hover]:bg-muted/50 has-[a[data-report-link]:focus-visible]:outline-2 has-[a[data-report-link]:focus-visible]:outline-offset-2 has-[a[data-report-link]:focus-visible]:outline-ring [&_button]:relative"
+	>
+		<div class="flex min-w-0 flex-1 flex-col gap-2">
+			<h2 id="understanding-title" class="region-label">Interpretation report</h2>
+			<InvestigationRunNotice
+				class="border-0 bg-transparent p-0"
+				headline={understanding.showRunHeadline}
+			/>
+			<a
+				data-report-link
+				href={understanding.href}
+				class="type-lead max-w-[65ch] text-foreground outline-none after:absolute after:inset-0"
+			>
+				{#if report.summary}
 					{formatProseTimes(report.summary)}
-				</p>
-			{:else}
-				<p class="text-sm text-muted-foreground">This report has no summary. Read the full report.</p>
-			{/if}
+				{:else}
+					This report has no summary. Read the full report.
+				{/if}
+			</a>
+			{@render publishedMeta({
+				publishedAt: report.attributes.createdAt,
+				references: report.attributes.references.length,
+				statuses: publishedStatuses,
+			})}
 			{#if understanding.refreshFailed}
 				{@render refreshFailedLine(controller.retryInvestigation)}
 			{:else if report.refreshFailed}
 				{@render refreshFailedLine(controller.retryReport)}
 			{/if}
-			{#if nextChecks.length > 0}
-				{@render nextChecksList()}
-			{/if}
-			<div class="flex flex-wrap items-center gap-x-6 gap-y-2 border-t pt-4 text-sm">
-				<Button variant="link" size="inline" href={understanding.href}>
-					Read report
-					<RiArrowRightLine aria-hidden="true" />
-				</Button>
-				{#if report.attributes.references.length > 0}
-					<span class="text-muted-foreground tabular-nums">
-						{report.attributes.references.length}
-						{report.attributes.references.length === 1
-							? "evidence reference"
-							: "evidence references"}
-					</span>
-				{/if}
-				{#if report.provisional}
-					<StatusBadge status={provisionalStatus} variant="inline" />
-				{/if}
-				{#if understanding.pendingFollowUp}
-					<StatusBadge status={followUpPendingStatus} variant="inline" />
-				{/if}
-				<InvestigationRetry />
-			</div>
-		{:else if report.kind === "loading"}
+			<InvestigationRetry />
+		</div>
+		<RiArrowRightSLine
+			class="size-4 shrink-0 text-muted-foreground/60 transition-colors group-hover:text-foreground"
+			aria-hidden="true"
+		/>
+	</Panel>
+{:else}
+	<Panel as="section" aria-labelledby="understanding-title" class="flex flex-col gap-3">
+		<h2 id="understanding-title" class="region-label">Interpretation report</h2>
+		{#if understanding.kind === "loading"}
 			{@render skeletonLines()}
-		{:else if report.kind === "unavailable"}
-			<p class="text-sm text-muted-foreground">The latest report is unavailable.</p>
-			{@render investigationActions(understanding.href)}
-		{:else if report.kind === "error"}
-			{@render retryLine("The latest report could not be loaded.", controller.retryReport)}
+		{:else if understanding.kind === "none"}
+			{@render lineText(understanding.line)}
+			{#if understanding.offer === "start"}
+				<div>{@render startButton(!!understanding.budgetMessage)}</div>
+			{/if}
+			{#if understanding.budgetMessage}
+				<p class="text-sm text-muted-foreground">{understanding.budgetMessage}</p>
+			{/if}
+		{:else if understanding.kind === "unavailable"}
+			<p class="text-sm text-muted-foreground">The investigation is unavailable.</p>
+		{:else if understanding.kind === "error"}
+			{@render retryLine("The investigation could not be loaded.", controller.retryInvestigation)}
 		{:else}
-			{@render lineText(understanding.noReportLine)}
-			{@render investigationActions(understanding.href)}
+			{@const report = understanding.report}
+			<InvestigationRunNotice
+				class="border-0 bg-transparent p-0"
+				headline={understanding.showRunHeadline}
+			/>
+			{#if report.kind === "loading"}
+				{@render skeletonLines()}
+			{:else if report.kind === "unavailable"}
+				<p class="text-sm text-muted-foreground">The latest report is unavailable.</p>
+				{@render investigationActions(understanding.href)}
+			{:else if report.kind === "error"}
+				{@render retryLine("The latest report could not be loaded.", controller.retryReport)}
+			{:else if report.kind !== "published"}
+				{@render lineText(understanding.noReportLine)}
+				{@render investigationActions(understanding.href)}
+			{/if}
 		{/if}
-	{/if}
-</section>
+	</Panel>
+{/if}

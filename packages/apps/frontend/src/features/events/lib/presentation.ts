@@ -99,3 +99,27 @@ export function eventRowPresentation(event: Event): EventRowPresentation {
 	}
 	return row;
 }
+
+export type EventAttributeEntry = {
+	key: string;
+	/** Text values as they are; other values as compact JSON. */
+	value: string;
+};
+
+/** The event's recorded attributes, in the order the provider sent them. Empty when they cannot be read. */
+export function eventAttributeEntries(event: Event): EventAttributeEntry[] {
+	const attributes = decodeAttributes(event.attributes.attributes);
+	if (!attributes) {
+		return [];
+	}
+
+	const entries: EventAttributeEntry[] = [];
+	for (const [key, value] of Object.entries(attributes)) {
+		if (typeof value === "string") {
+			entries.push({ key, value });
+		} else {
+			entries.push({ key, value: JSON.stringify(value) });
+		}
+	}
+	return entries;
+}

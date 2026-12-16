@@ -9,6 +9,18 @@ import {
 	provideLearningActions,
 } from "$features/learnings/components/operational-learnings";
 import { contradictionSourceView, learningEvidenceViews } from "$features/learnings/lib/evidence";
+import {
+	learningHealth,
+	learningKindLabel,
+	learningOriginLabel,
+	learningScopeLabel,
+} from "$features/learnings/lib/learning";
+
+export type LearningSubjectView = {
+	key: string;
+	label: string;
+	href: string | undefined;
+};
 
 export function learningHref(id: string) {
 	return resolve("/learnings/[id]", { id });
@@ -28,6 +40,54 @@ export class LearningViewController extends LearningActionsController {
 		return this.learningQuery.data?.data;
 	}
 
+	get attributes() {
+		return this.learning?.attributes;
+	}
+
+	get kindLabel() {
+		if (!this.attributes) {
+			return "Learning";
+		}
+		return learningKindLabel(this.attributes.kind);
+	}
+
+	get health() {
+		if (!this.attributes) {
+			return undefined;
+		}
+		return learningHealth(this.attributes);
+	}
+
+	get originLabel() {
+		if (!this.attributes) {
+			return "";
+		}
+		return learningOriginLabel(this.attributes.origin);
+	}
+
+	get scopeLabel() {
+		if (!this.attributes) {
+			return "";
+		}
+		return learningScopeLabel(this.attributes);
+	}
+
+	get active() {
+		return this.attributes?.status === "active";
+	}
+
+	/** What the learning is about. An entity opens its service page; a relationship has no page. */
+	get subjects(): LearningSubjectView[] {
+		return (this.attributes?.subjects ?? []).map((subject, index) => {
+			let href: string | undefined;
+			if (subject.knowledgeEntityId) {
+				href = resolve("/system/services/[id]", { id: subject.knowledgeEntityId });
+			}
+			const key = subject.knowledgeEntityId ?? subject.knowledgeRelationshipId ?? `${index}`;
+			return { key, label: subject.label, href };
+		});
+	}
+
 	get evidence() {
 		return learningEvidenceViews(this.learning?.attributes.evidence ?? []);
 	}
@@ -37,6 +97,8 @@ export class LearningViewController extends LearningActionsController {
 		return (this.learning?.attributes.openContradictions ?? []).map((contradiction) => ({
 			source: contradictionSourceView(contradiction),
 			rationale: contradiction.rationale,
+			proposedBody: contradiction.proposedBody,
+			createdAt: contradiction.createdAt,
 			citedCount: contradiction.evidenceIds.length,
 		}));
 	}

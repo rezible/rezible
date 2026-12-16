@@ -7,7 +7,7 @@
 	import { Button } from "$components/ui/button";
 	import { watchStatusLabel, windowLabel } from "$features/services/lib/watch-detail";
 	import type { Watch } from "$lib/api";
-	import { formatTime } from "$lib/time";
+	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
 
 	import { WatchDetail } from "$features/services/components/watch-detail";
 	import { WatchesController } from "./controller.svelte";
@@ -22,7 +22,7 @@
 	// A deployment is placed at its finish, or its start while the finish is unknown; a standalone watch at its start.
 	function deployedAt(watch: Watch): string {
 		const deployment = watch.attributes.deployment;
-		return formatTime(deployment?.finishedAt ?? deployment?.startedAt ?? watch.attributes.startsAt);
+		return deployment?.finishedAt ?? deployment?.startedAt ?? watch.attributes.startsAt;
 	}
 </script>
 
@@ -42,13 +42,13 @@
 			{:else}
 				<RiArrowRightSLine class="size-4 shrink-0" />
 			{/if}
-			<span class="font-medium">{deployedAt(watch)}</span>
+			<Timestamp value={deployedAt(watch)} style="short" class="font-medium" />
 			{#if attributes.deployment?.versionLabel}
 				<span class="font-mono">{attributes.deployment.versionLabel}</span>
 			{/if}
 			<Badge variant={status.variant}>{status.label}</Badge>
 			<span class="text-muted-foreground">{windowLabel(attributes)}</span>
-			<span class="ml-auto text-muted-foreground">
+			<span class="text-muted-foreground">
 				{attributes.evaluation.assessableBuckets} of {attributes.evaluation.scheduledBuckets} buckets assessed
 				·
 				{attributes.readsConsumed} reads
@@ -69,15 +69,12 @@
 	</li>
 {/snippet}
 
-<div class="flex flex-col gap-1">
-	<span class="text-xs font-medium">Watches</span>
+<div class="flex flex-col gap-1 border-t pt-2">
+	<span class="text-xs font-medium text-muted-foreground">Watches</span>
 	<LoadingQueryWrapper query={ctrl.watchesQuery}>
 		{#snippet view(watches)}
 			{#if watches.length === 0}
-				<p class="text-xs text-muted-foreground">
-					No deployment has created a watch yet. Every matching deployment gets one, whatever it
-					finds.
-				</p>
+				<p class="text-xs text-muted-foreground">No deployment has created a watch yet.</p>
 			{:else}
 				<ul class="flex flex-col divide-y">
 					{#each watches as watch (watch.id)}

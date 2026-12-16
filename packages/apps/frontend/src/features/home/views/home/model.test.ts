@@ -33,7 +33,7 @@ test("each inbox item links to where its decision is made", () => {
 	).toBe("/incidents/INC-4/report");
 	expect(
 		href({ kind: "catalogue_match", catalogueMatch: { kind: "service", valueA: "a", valueB: "b" } })
-	).toBe("/system/catalogue?proposal=item");
+	).toBe("/system/matches?proposal=item");
 	expect(
 		href({
 			kind: "learning_conflict",

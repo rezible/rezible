@@ -1,4 +1,5 @@
 <script lang="ts">
+	import RiErrorWarningLine from "remixicon-svelte/icons/error-warning-line";
 	import { cn, type WithElementRef } from "$lib/utils.js";
 	import type { HTMLAttributes } from "svelte/elements";
 	import type { Snippet } from "svelte";
@@ -38,21 +39,24 @@
 		bind:this={ref}
 		role="alert"
 		data-slot="field-error"
-		class={cn("text-destructive text-sm font-normal", className)}
+		class={cn("flex items-start gap-1.5 text-xs text-destructive font-normal", className)}
 		{...restProps}
 	>
-		{#if children}
-			{@render children()}
-		{:else if singleErrorMessage}
-			{singleErrorMessage}
-		{:else if isMultipleErrors}
-			<ul class="ml-4 flex list-disc flex-col gap-1">
-				{#each errors ?? [] as error, index (index)}
-					{#if error?.message}
-						<li>{error.message}</li>
-					{/if}
-				{/each}
-			</ul>
-		{/if}
+		<RiErrorWarningLine class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+		<div class="min-w-0">
+			{#if children}
+				{@render children()}
+			{:else if singleErrorMessage}
+				{singleErrorMessage}
+			{:else if isMultipleErrors}
+				<ul class="ml-4 flex list-disc flex-col gap-1">
+					{#each errors ?? [] as error, index (index)}
+						{#if error?.message}
+							<li>{error.message}</li>
+						{/if}
+					{/each}
+				</ul>
+			{/if}
+		</div>
 	</div>
 {/if}

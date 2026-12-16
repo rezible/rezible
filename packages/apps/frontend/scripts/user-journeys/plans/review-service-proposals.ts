@@ -13,7 +13,7 @@ export default {
 		height: 900,
 	},
 	steps: [
-		{ action: "navigate", path: "/situations" },
+		{ action: "navigate", path: "/situations", query: { status: "all" } },
 		{
 			action: "waitFor",
 			selector: 'ul > li:first-child a[data-row-link][href^="/situations/"]',
@@ -22,12 +22,14 @@ export default {
 		{ action: "click", selector: 'ul > li:first-child a[data-row-link][href^="/situations/"]' },
 		{
 			action: "waitFor",
-			selector: 'section[aria-labelledby="services-title"] li:first-child a[href^="/system/services/"]',
+			selector:
+				'section[aria-labelledby="brief-scope-title"] dd > div > div:first-child a[href^="/system/services/"]',
 			state: "visible",
 		},
 		{
 			action: "click",
-			selector: 'section[aria-labelledby="services-title"] li:first-child a[href^="/system/services/"]',
+			selector:
+				'section[aria-labelledby="brief-scope-title"] dd > div > div:first-child a[href^="/system/services/"]',
 		},
 		{ action: "waitFor", selector: "#scroll-body h1", state: "visible" },
 		{
@@ -35,18 +37,22 @@ export default {
 			name: "01-service",
 			caption: "Service detail, opened from a situation brief.",
 		},
-		{ action: "navigate", path: "/system/catalogue" },
+		{ action: "navigate", path: "/system/matches" },
 		{
 			action: "waitFor",
 			selector:
-				'section[aria-labelledby="proposed-matches-heading"] article:first-child [data-slot="card-footer"] > button:first-child',
+				'section[aria-label="Results"] [data-slot="row-list"] > li:first-child > div:last-child > button:first-child',
 			state: "visible",
 		},
-		{ action: "screenshot", name: "02-proposals", caption: "Catalogue with pending proposed matches." },
+		{
+			action: "screenshot",
+			name: "02-proposals",
+			caption: "Pending proposed matches.",
+		},
 		{
 			action: "click",
 			selector:
-				'section[aria-labelledby="proposed-matches-heading"] article:first-child [data-slot="card-footer"] > button:first-child',
+				'section[aria-label="Results"] [data-slot="row-list"] > li:first-child > div:last-child > button:first-child',
 		},
 		{ action: "waitFor", selector: '[data-slot="alert-dialog-content"]', state: "visible" },
 		{ action: "screenshot", name: "03-confirm-dialog", caption: "Confirm match dialog for a proposal." },

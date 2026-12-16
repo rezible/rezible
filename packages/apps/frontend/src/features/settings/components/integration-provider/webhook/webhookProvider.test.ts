@@ -37,7 +37,6 @@ describe("WebhookProviderController", () => {
 
 		expect(controller.presets.map((preset) => preset.value)).toEqual(["deployment"]);
 		expect(controller.preset).toBe("deployment");
-		expect(controller.presetLabel).toBe("Deployments");
 	});
 
 	test("installing sends the chosen preset", async () => {

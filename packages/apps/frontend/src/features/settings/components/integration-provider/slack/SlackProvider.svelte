@@ -2,8 +2,8 @@
 	import RiSlackFill from "remixicon-svelte/icons/slack-fill";
 
 	import * as Card from "$components/ui/card";
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
-	import * as Empty from "$components/ui/empty";
 	import { useUserSessionState } from "$lib/user-session.svelte";
 
 	import { IntegrationSettingsForms } from "$features/settings/lib/integrationSettingsForms.svelte";
@@ -66,20 +66,15 @@
 		/>
 
 		{#if workspaces.length === 0}
-			<Empty.Root class="border">
-				<Empty.Header>
-					<Empty.Media variant="icon">
-						<RiSlackFill />
-					</Empty.Media>
-					<Empty.Title>No workspaces connected</Empty.Title>
-					<Empty.Description>
-						Add Rezible to Slack to chat with the agent and run incidents in Slack.
-					</Empty.Description>
-				</Empty.Header>
-				<Empty.Content>
+			<EmptyState
+				variant="line"
+				message="No workspaces connected"
+				detail="Add Rezible to Slack to chat with the agent and run incidents in Slack."
+			>
+				{#snippet actions()}
 					{@render addWorkspace()}
-				</Empty.Content>
-			</Empty.Root>
+				{/snippet}
+			</EmptyState>
 		{:else}
 			{#each workspaces as workspace (workspace.ref)}
 				<SlackWorkspaceCard

@@ -11,6 +11,8 @@ html {
 }
 
 :root {
+	/* The page's inset from the shell: the canvas padding and the header's horizontal padding. */
+	--page-inset: calc(var(--spacing) * 3);
 	color-scheme: light;
 	--background: #f8f8f5;
 	--foreground: #202428;
@@ -70,6 +72,12 @@ html {
 	--brand-foreground: #ffffff;
 }
 
+@media (width >= 64rem) {
+	:root {
+		--page-inset: calc(var(--spacing) * 6);
+	}
+}
+
 .dark {
 	color-scheme: dark;
 	--background: #17191b;
@@ -105,16 +113,16 @@ html {
 	--sidebar-ring: #b8b8b8;
 	--feature: #202326;
 	--feature-foreground: #eceeef;
-	--status-success: #1e211f;
+	--status-success: #223029;
 	--status-success-foreground: #a5c4af;
-	--status-warning: #232019;
-	--status-warning-foreground: #baa16d;
-	--status-danger: #241e1d;
-	--status-danger-foreground: #c28d7d;
-	--status-neutral: #2a3034;
-	--status-neutral-foreground: #eceeef;
-	--status-info: #2a3034;
-	--status-info-foreground: #eceeef;
+	--status-warning: #342b1c;
+	--status-warning-foreground: #dfbc78;
+	--status-danger: #3a2422;
+	--status-danger-foreground: #dfa090;
+	--status-neutral: #282d31;
+	--status-neutral-foreground: #abb1b5;
+	--status-info: #222f37;
+	--status-info-foreground: #8eafbf;
 	--chart-1: #a5c4af;
 	--chart-2: #8eafbf;
 	--chart-3: #baa16d;
@@ -126,7 +134,7 @@ html {
 	--brand-foreground: #17191b;
 	--primary-hover: #bad4c2;
 	--control-pressed: #373e43;
-	--control-disabled: #2b2f33;
+	--control-disabled: #1b1e21;
 }
 
 @theme inline {
@@ -206,6 +214,32 @@ html {
 	color: var(--muted-foreground);
 }
 
+/* Atlas type scale utilities. */
+@utility type-headline {
+	font-size: 28px;
+	line-height: 36px;
+	font-weight: 600;
+	letter-spacing: -0.025em;
+}
+
+@utility type-section {
+	font-size: 18px;
+	line-height: 26px;
+	font-weight: 600;
+}
+
+@utility type-title {
+	font-size: 15px;
+	line-height: 22px;
+	font-weight: 500;
+}
+
+@utility type-lead {
+	font-size: 15px;
+	line-height: 24px;
+	font-weight: 400;
+}
+
 @layer base {
 	* {
 		@apply border-border outline-ring/50;
@@ -231,14 +265,23 @@ html {
 }
 
 @layer components {
+	/* Touch targets are at least 44px. */
 	@media (pointer: coarse) {
-		[data-slot="feature-navigation-link"],
 		[data-slot="button"],
 		[data-slot="toggle"],
 		[data-slot="tabs-trigger"],
 		[data-slot="select-trigger"],
-		[data-slot="native-select"] {
+		[data-slot="native-select"],
+		[data-slot="input"],
+		[data-slot="textarea"],
+		[data-slot="feature-navigation-link"],
+		[data-slot="sidebar-menu-button"] {
 			min-height: 44px;
+		}
+
+		[data-slot="button"],
+		[data-slot="sidebar-menu-button"] {
+			min-width: 44px;
 		}
 	}
 
@@ -254,21 +297,6 @@ html {
 		--xy-minimap-background-color: var(--card);
 		--xy-minimap-node-background-color: var(--primary);
 		--xy-minimap-mask-background-color: color-mix(in srgb, var(--muted) 70%, transparent);
-	}
-}
-
-@media (pointer: coarse) {
-	[data-slot="button"],
-	[data-slot="input"],
-	[data-slot="textarea"],
-	[data-slot="select-trigger"],
-	[data-slot="sidebar-menu-button"] {
-		min-height: 44px;
-	}
-
-	[data-slot="button"],
-	[data-slot="sidebar-menu-button"] {
-		min-width: 44px;
 	}
 }
 

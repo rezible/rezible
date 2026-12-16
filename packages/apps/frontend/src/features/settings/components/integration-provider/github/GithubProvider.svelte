@@ -3,8 +3,8 @@
 	import RiGithubFill from "remixicon-svelte/icons/github-fill";
 
 	import * as Card from "$components/ui/card";
+	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
-	import * as Empty from "$components/ui/empty";
 
 	import IntegrationConnections from "../../integration-connections/IntegrationConnections.svelte";
 	import IntegrationInstallTargetSelect from "../../integration-install-target-selection/IntegrationInstallTargetSelect.svelte";
@@ -65,20 +65,15 @@
 
 		<IntegrationConnections name={integrationName} referenceLabel="Account ID">
 			{#snippet empty()}
-				<Empty.Root class="border">
-					<Empty.Header>
-						<Empty.Media variant="icon">
-							<RiGithubFill />
-						</Empty.Media>
-						<Empty.Title>No accounts connected</Empty.Title>
-						<Empty.Description>
-							Connect a GitHub account to follow its repositories and changes.
-						</Empty.Description>
-					</Empty.Header>
-					<Empty.Content>
+				<EmptyState
+					variant="line"
+					message="No accounts connected"
+					detail="Connect a GitHub account to follow its repositories and changes."
+				>
+					{#snippet actions()}
 						{@render connectActions()}
-					</Empty.Content>
-				</Empty.Root>
+					{/snippet}
+				</EmptyState>
 			{/snippet}
 		</IntegrationConnections>
 

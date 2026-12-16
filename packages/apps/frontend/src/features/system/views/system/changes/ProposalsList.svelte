@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { listChangeProposalsOptions } from "$lib/api";
+	import Panel from "$components/common/panel/Panel.svelte";
 	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
 	import { createPaginatedQuery } from "$lib/api/queryPaginator.svelte";
 	import * as ToggleGroup from "$components/ui/toggle-group";
@@ -47,7 +48,7 @@
 		{#if query.data}
 			{#each query.data.data as proposal (proposal.id)}
 				{@const attrs = proposal.attributes}
-				<div class="flex flex-col gap-1 rounded-lg border bg-card px-4 py-3 text-sm">
+				<Panel padding="none" class="flex flex-col gap-1 px-4 py-3 text-sm">
 					<div class="flex flex-wrap items-center gap-2">
 						<Badge variant="secondary">{proposalStateLabel(attrs)}</Badge>
 						<button
@@ -76,7 +77,7 @@
 							</a>
 						{/if}
 					</div>
-				</div>
+				</Panel>
 			{:else}
 				<p class="p-6 text-sm text-muted-foreground">No matching proposals.</p>
 			{/each}

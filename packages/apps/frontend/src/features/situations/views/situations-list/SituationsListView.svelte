@@ -1,4 +1,5 @@
 <script lang="ts">
+	import RowList from "$components/common/row-list/RowList.svelte";
 	import { registerPageDescriptor } from "$lib/app-shell.svelte";
 	import { initSituationsListController } from "./controller.svelte";
 	import Filters from "$features/situations/components/situation-filters/SituationFilters.svelte";
@@ -38,6 +39,7 @@
 			{#snippet empty()}
 				<FilteredListEmpty filters={controller.filters} noun="situations">
 					<EmptyState
+						variant="panel"
 						message="No situations."
 						detail="Situations open from the alerts that connected alert sources send, or when someone reports one."
 					>
@@ -48,11 +50,11 @@
 				</FilteredListEmpty>
 			{/snippet}
 			{#snippet view(situations)}
-				<ul class="divide-y overflow-hidden rounded-lg border bg-card">
+				<RowList>
 					{#each situations as situation (situation.id)}
 						<Row {situation} now={controller.now} />
 					{/each}
-				</ul>
+				</RowList>
 			{/snippet}
 		</LoadingQueryWrapper>
 	</PaginatedQueryListBox>

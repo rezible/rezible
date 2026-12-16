@@ -99,16 +99,97 @@ export function formatCompactTime(
 	return getFormatter(timeZone, { year: "numeric", month: "short", day: "numeric" }).format(date);
 }
 
+/**
+ * Formats a time relative to `now` when under 24 hours ("just now", "12m ago", "4h ago"), and falls back
+ * to short date + clock time ("14 Dec, 19:12" or "14 Dec 2025, 19:12") once 24 hours have passed.
+ */
+export function formatRelativeTime(
+	value: string | null | undefined,
+	settings: TimeDisplaySettings = timeDisplay.settings,
+	now = Date.now()
+): string {
+	const date = parseTime(value);
+	if (!date) {
+		return UNAVAILABLE_TIME;
+	}
+
+	const diff = now - date.getTime();
+	if (diff >= 0 && diff < DAY_MS) {
+		if (diff < MINUTE_MS) {
+			return "just now";
+		}
+		if (diff < HOUR_MS) {
+			return `${Math.floor(diff / MINUTE_MS)}m ago`;
+		}
+		return `${Math.floor(diff / HOUR_MS)}h ago`;
+	}
+
+	return formatShortDateTime(value, settings, now);
+}
+
+/** Formats clock time only ("21:38") in the display timezone, for event logs and timelines. */
+export function formatClockTime(
+	value: string | null | undefined,
+	settings: TimeDisplaySettings = timeDisplay.settings
+): string {
+	const date = parseTime(value);
+	if (!date) {
+		return UNAVAILABLE_TIME;
+	}
+
+	return getFormatter(settings.timeZone, {
+		hour: "2-digit",
+		minute: "2-digit",
+		hourCycle: settings.hourCycle ?? "h23",
+	}).format(date);
+}
+
+/** Formats a short date + clock time ("15 Dec, 21:42", adding year if not the current year). */
+export function formatShortDateTime(
+	value: string | null | undefined,
+	settings: TimeDisplaySettings = timeDisplay.settings,
+	now = Date.now()
+): string {
+	const date = parseTime(value);
+	if (!date) {
+		return UNAVAILABLE_TIME;
+	}
+
+	const timeZone = settings.timeZone;
+	const yearFormatter = getFormatter(timeZone, { year: "numeric" });
+	const sameYear = yearFormatter.format(date) === yearFormatter.format(new Date(now));
+
+	const options: Intl.DateTimeFormatOptions = {
+		month: "short",
+		day: "numeric",
+		hour: "2-digit",
+		minute: "2-digit",
+		hourCycle: settings.hourCycle ?? "h23",
+	};
+	if (!sameYear) {
+		options.year = "numeric";
+	}
+
+	return getFormatter(timeZone, options).format(date);
+}
+
 // A full RFC 3339 timestamp: date, "T", hours and minutes, optional seconds and fraction, and "Z" or an offset.
 const RFC3339_TIMESTAMP = /\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:[Zz]|[+-]\d{2}:\d{2})/g;
 
-/** Replaces each valid RFC 3339 timestamp in generated prose with `formatTime`'s text in the display timezone. */
-export function formatProseTimes(text: string, settings: TimeDisplaySettings = timeDisplay.settings): string {
+/**
+ * Replaces each valid RFC 3339 timestamp in generated prose with `formatShortDateTime`'s text in the display timezone,
+ * matching the short times shown elsewhere on the page.
+ */
+export function formatProseTimes(
+	text: string,
+	settings: TimeDisplaySettings = timeDisplay.settings,
+	now = Date.now()
+): string {
 	return text.replace(RFC3339_TIMESTAMP, (value) => {
 		if (!isValidTime(value)) {
 			return value;
 		}
-		return formatTime(value, settings);
+		return formatShortDateTime(value, settings, now);
 	});
 }
 

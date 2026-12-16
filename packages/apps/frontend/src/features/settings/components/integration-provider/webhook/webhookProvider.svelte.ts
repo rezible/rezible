@@ -11,8 +11,6 @@ export class WebhookProviderController {
 	readonly presets = webhookPresets;
 	preset = $state(defaultWebhookPreset);
 
-	presetLabel = $derived(this.presets.find((preset) => preset.value === this.preset)?.label ?? "");
-
 	constructor(provider: ProviderInstaller) {
 		this.provider = provider;
 	}

@@ -3,6 +3,7 @@
 	import RiFilter3Line from "remixicon-svelte/icons/filter-3-line";
 	import { Button } from "$components/ui/button";
 	import * as Sheet from "$components/ui/sheet";
+	import Panel from "$components/common/panel/Panel.svelte";
 	import PageCanvas from "$components/layout/page-canvas/PageCanvas.svelte";
 	import { IsMobile } from "$lib/hooks/is-mobile.svelte";
 	import { cn } from "$lib/utils";
@@ -14,9 +15,11 @@
 		activeFilters?: number;
 		/** Resets every filter; shown when any filter is active. */
 		onclear?: () => void;
+		/** Whether the surrounding PageCanvas adds outer page padding. */
+		padded?: boolean;
 		children: Snippet;
 	};
-	const { filters, activeFilters = 0, onclear, children }: Props = $props();
+	const { filters, activeFilters = 0, onclear, padded = true, children }: Props = $props();
 
 	const id = $props.id();
 	// Below Tailwind's xl breakpoint the filter column moves into a sheet.
@@ -36,11 +39,11 @@
 	{/if}
 {/snippet}
 
-<PageCanvas>
+<PageCanvas {padded} fill>
 	<div
 		class={cn(
-			"flex flex-col gap-4",
-			filters && "xl:grid xl:grid-cols-[240px_minmax(0,1fr)] xl:items-start xl:gap-6"
+			"flex min-h-0 flex-1 flex-col gap-4",
+			filters && "xl:grid xl:grid-cols-[240px_minmax(0,1fr)] xl:grid-rows-[minmax(0,1fr)] xl:gap-6"
 		)}
 	>
 		{#if filters}
@@ -66,20 +69,18 @@
 					</Sheet.Content>
 				</Sheet.Root>
 			{:else}
-				<aside
-					aria-labelledby={`${id}-filters`}
-					class="sticky top-6 flex flex-col gap-4 rounded-lg border bg-card p-4"
-				>
+				<Panel as="aside" aria-labelledby={`${id}-filters`} class="flex flex-col gap-4 self-start">
 					<header class="flex min-h-6 items-center justify-between gap-2">
 						<h2 id={`${id}-filters`} class="text-sm font-semibold">Filters</h2>
 						{@render clearButton()}
 					</header>
 					{@render filterControls()}
-				</aside>
+				</Panel>
 			{/if}
 		{/if}
 
-		<section aria-label="Results" class="flex min-w-0 flex-col gap-2">
+		<!-- The page fills the viewport and the list card inside the column scrolls its own rows. -->
+		<section aria-label="Results" class="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
 			{@render children()}
 		</section>
 	</div>

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { Button } from "$components/ui/button";
 	import ListRow from "$components/common/list-row/ListRow.svelte";
+	import RowList from "$components/common/row-list/RowList.svelte";
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
 	import Timestamp from "$components/common/timestamp/Timestamp.svelte";
 	import LoadingQueryWrapper from "$components/layout/loading-query-wrapper/LoadingQueryWrapper.svelte";
@@ -20,7 +20,6 @@
 {/snippet}
 
 {#snippet aside(row: HomeInboxRow)}
-	<Button variant="outline" size="sm" href={row.href}>{row.actionLabel}</Button>
 	<Timestamp value={row.occurredAt} style="compact" />
 {/snippet}
 
@@ -41,7 +40,7 @@
 			<p class="text-sm text-muted-foreground">Nothing is waiting on you.</p>
 		{/snippet}
 		{#snippet view()}
-			<ul class="divide-y overflow-hidden rounded-lg border bg-card">
+			<RowList label="Needs you">
 				{#each rows as row (row.id)}
 					{#snippet rowAside()}
 						{@render aside(row)}
@@ -49,12 +48,13 @@
 					<ListRow
 						title={row.title}
 						href={row.href}
+						actionLabel={row.actionLabel}
 						summary={row.reason}
 						status={row.kind}
 						aside={rowAside}
 					/>
 				{/each}
-			</ul>
+			</RowList>
 		{/snippet}
 	</LoadingQueryWrapper>
 </section>

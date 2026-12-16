@@ -1,27 +1,50 @@
 <script lang="ts">
-	import { formatCompactTime, formatTime } from "$lib/time";
+	import {
+		formatClockTime,
+		formatCompactTime,
+		formatRelativeTime,
+		formatShortDateTime,
+		formatTime,
+	} from "$lib/time";
 	import { cn } from "$lib/utils";
 
 	type Props = {
 		value: string | null | undefined;
 		/**
-		 * "full" shows the date, time and zone. "compact" is for list rows: the time alone today, otherwise the
-		 * date, with the full time as the title.
+		 * - "full": date, time and zone
+		 * - "compact": time today, otherwise date
+		 * - "relative": "12m ago" / "4h ago" under 24h, otherwise short date + time
+		 * - "clock": "21:38" for event logs and timelines
+		 * - "short": "15 Dec, 21:42" without timezone
 		 */
-		style?: "full" | "compact";
+		style?: "full" | "compact" | "relative" | "clock" | "short";
+		/** Optional reference instant (ms) for relative formatting. */
+		now?: number;
 		class?: string;
 	};
 
-	const { value, style = "full", class: className }: Props = $props();
+	const { value, style = "full", now, class: className }: Props = $props();
 
 	const fullText = $derived(formatTime(value));
-	const compact = $derived(style === "compact");
-	const text = $derived(compact ? formatCompactTime(value) : fullText);
+	const text = $derived.by(() => {
+		switch (style) {
+			case "compact":
+				return formatCompactTime(value, undefined, now);
+			case "relative":
+				return formatRelativeTime(value, undefined, now);
+			case "clock":
+				return formatClockTime(value);
+			case "short":
+				return formatShortDateTime(value, undefined, now);
+			default:
+				return fullText;
+		}
+	});
 </script>
 
 <time
 	datetime={value ?? undefined}
-	title={compact ? fullText : undefined}
+	title={style === "full" ? undefined : fullText}
 	class={cn("tabular-nums", className)}
 >
 	{text}

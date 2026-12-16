@@ -48,7 +48,7 @@
 				class="group flex min-h-14 w-full items-center gap-3 rounded-lg px-4 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring data-[state=open]:rounded-b-none"
 			>
 				<RiFileList3Line class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-				<span class="min-w-0 flex-1 text-[15px] leading-[22px] font-medium wrap-anywhere">
+				<span class="type-title min-w-0 flex-1 wrap-anywhere">
 					{group.title}
 				</span>
 				<span class="shrink-0 text-xs text-muted-foreground tabular-nums">
@@ -82,7 +82,7 @@
 								/>
 								<div class="flex min-w-0 flex-col gap-1">
 									<p
-										class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] leading-[22px] font-medium wrap-anywhere"
+										class="type-title flex flex-wrap items-center gap-x-2 gap-y-1 wrap-anywhere"
 									>
 										{record.title}
 										{#if record.attention && record.detailLink}

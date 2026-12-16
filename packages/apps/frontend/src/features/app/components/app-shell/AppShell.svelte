@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
+	import { afterNavigate } from "$app/navigation";
 	import { ModeWatcher } from "mode-watcher";
 	import { useAppShell } from "$lib/app-shell.svelte";
 	import { cn } from "$lib/utils";
@@ -17,6 +18,19 @@
 	const shell = useAppShell();
 
 	const pageDescriptor = $derived(shell.pageDescriptor);
+
+	const trackFrameFallback = (node: HTMLElement) => {
+		shell.setFrameFallback(node);
+		return {
+			destroy() {
+				shell.setFrameFallback(null);
+			},
+		};
+	};
+
+	afterNavigate(({ from, to }) => {
+		shell.onNavigate(from?.url?.pathname, to?.url?.pathname);
+	});
 </script>
 
 <svelte:head>
@@ -31,6 +45,7 @@
 			<AppSidebar variant="sidebar" />
 		{/if}
 		<main class="flex h-dvh min-h-0 min-w-0 flex-1 flex-col overflow-hidden antialiased">
+			<span tabindex="-1" use:trackFrameFallback class="sr-only outline-none"></span>
 			{#if shell.isSetup && !!pageDescriptor}
 				<PageHeader descriptor={pageDescriptor} />
 			{/if}

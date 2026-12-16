@@ -1,13 +1,20 @@
 <script lang="ts">
+	import OptionSelect, { type SelectOption } from "$components/forms/option-select/OptionSelect.svelte";
 	import { Input } from "$components/ui/input";
 	import { Textarea } from "$components/ui/textarea";
 	import * as Field from "$components/ui/field";
-	import * as Select from "$components/ui/select";
 	import { getLocalTimeZone, parseDateTime, toCalendarDateTime, toZoned } from "@internationalized/date";
 	import { useEventDialog } from "../controller.svelte";
 
 	const editor = useEventDialog();
-	const eventKinds = ["observation", "action", "decision", "context", "finding", "recommendation"] as const;
+	const eventKindOptions = [
+		{ value: "observation", label: "observation" },
+		{ value: "action", label: "action" },
+		{ value: "decision", label: "decision" },
+		{ value: "context", label: "context" },
+		{ value: "finding", label: "finding" },
+		{ value: "recommendation", label: "recommendation" },
+	] as const satisfies readonly SelectOption[];
 </script>
 
 <Field.Group>
@@ -17,14 +24,12 @@
 	</Field.Field>
 	<Field.Field>
 		<Field.Label for="analysis-entry-kind">Kind</Field.Label>
-		<Select.Root type="single" bind:value={editor.kind} disabled={editor.loading}>
-			<Select.Trigger id="analysis-entry-kind">{editor.kind}</Select.Trigger>
-			<Select.Content>
-				<Select.Group>
-					{#each eventKinds as kind (kind)}<Select.Item value={kind}>{kind}</Select.Item>{/each}
-				</Select.Group>
-			</Select.Content>
-		</Select.Root>
+		<OptionSelect
+			id="analysis-entry-kind"
+			options={eventKindOptions}
+			bind:value={editor.kind}
+			disabled={editor.loading}
+		/>
 	</Field.Field>
 	{#if editor.hasTimestamp}
 		<Field.Field>

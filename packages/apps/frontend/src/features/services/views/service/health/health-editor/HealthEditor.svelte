@@ -37,16 +37,15 @@
 	}}
 >
 	<div class="flex flex-col gap-1">
-		<h4 class="text-[15px] leading-[22px] font-semibold">
+		<h3 class="text-sm font-semibold">
 			{#if editor.isNew}
 				Configure health in {health.environmentName}
 			{:else}
 				Edit version {editor.version} in {health.environmentName}
 			{/if}
-		</h4>
+		</h3>
 		<p class="text-xs text-muted-foreground">
-			Each check judges a maximum request error ratio for this entity in this environment. Health is
-			informational: it opens no situations and sends no notices.
+			Each check sets a maximum request error ratio. Health opens no situations and sends no notices.
 		</p>
 	</div>
 

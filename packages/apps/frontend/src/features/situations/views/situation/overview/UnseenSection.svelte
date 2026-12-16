@@ -2,6 +2,7 @@
 	import { resolve } from "$app/paths";
 	import { Button } from "$components/ui/button";
 	import { Skeleton } from "$components/ui/skeleton";
+	import RowList from "$components/common/row-list/RowList.svelte";
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
 	import type { UnseenState } from "$features/situations/lib/brief";
 	import { useUserSessionState } from "$lib/user-session.svelte";
@@ -15,7 +16,15 @@
 </script>
 
 <section aria-labelledby="unseen-title" class="flex flex-col gap-3">
-	<SectionHeading id="unseen-title" title="What Rezible cannot see" />
+	<SectionHeading id="unseen-title" title="What Rezible cannot see">
+		{#snippet actions()}
+			{#if session.isAdmin && state.kind === "entries"}
+				<Button variant="outline" size="sm" href={resolve("/settings/integrations")}>
+					Connect integrations
+				</Button>
+			{/if}
+		{/snippet}
+	</SectionHeading>
 
 	{#if state.kind === "loading"}
 		<div class="flex flex-col gap-2" aria-label="Loading what Rezible cannot see">
@@ -27,15 +36,10 @@
 			<Button variant="outline" size="sm" onclick={controller.retryBrief}>Retry</Button>
 		</div>
 	{:else}
-		<ul class="flex list-disc flex-col gap-1 pl-5 text-sm">
+		<RowList label="What Rezible cannot see">
 			{#each state.entries as entry (entry.key)}
-				<li class="wrap-anywhere">{entry.text}</li>
+				<li class="px-4 py-3 text-sm wrap-anywhere">{entry.text}</li>
 			{/each}
-		</ul>
-		{#if session.isAdmin}
-			<Button variant="link" size="inline" class="self-start" href={resolve("/settings/integrations")}>
-				Connect integrations
-			</Button>
-		{/if}
+		</RowList>
 	{/if}
 </section>

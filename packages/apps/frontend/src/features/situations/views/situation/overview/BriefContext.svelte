@@ -1,39 +1,68 @@
 <script lang="ts">
 	import { resolve } from "$app/paths";
 	import { Skeleton } from "$components/ui/skeleton";
-	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
+	import ContextGroup from "$components/common/context-group/ContextGroup.svelte";
+	import ContextLink from "$components/common/context-link/ContextLink.svelte";
+	import Fact from "$components/common/fact-list/Fact.svelte";
+	import FactList from "$components/common/fact-list/FactList.svelte";
 	import StatusBadge from "$components/common/status-badge/StatusBadge.svelte";
 	import Timeline from "$components/common/timeline/Timeline.svelte";
 	import { incidentResponseStatus, incidentSeverityStatus } from "$features/incidents/lib/status";
+	import BriefServiceName from "./BriefServiceName.svelte";
 	import { useSituationOverviewController } from "./controller.svelte";
+	import WhyPanel from "./WhyPanel.svelte";
 
 	const controller = useSituationOverviewController();
 </script>
 
-<section aria-labelledby="linked-incidents-title" class="flex flex-col gap-3">
-	<SectionHeading id="linked-incidents-title" title="Linked incidents" level={3} />
+<ContextGroup id="brief-scope-title" title="Scope">
+	<FactList>
+		<Fact label="Environment" value={controller.environment} fallback="Unknown" />
+		{#if controller.services.length}
+			<Fact label="Services">
+				<div class="flex flex-col items-end gap-1">
+					{#each controller.services as service (service.id)}
+						<BriefServiceName
+							{service}
+							href={resolve("/system/services/[id]", { id: service.id })}
+						/>
+					{/each}
+				</div>
+			</Fact>
+		{:else}
+			<Fact label="Services" fallback="None identified" />
+		{/if}
+	</FactList>
+</ContextGroup>
+
+<WhyPanel />
+
+<ContextGroup id="linked-incidents-title" title="Linked incidents">
 	{#if controller.linkedIncidents.length}
-		<ul class="flex flex-col gap-3">
+		<ul class="flex flex-col gap-1">
 			{#each controller.linkedIncidents as incident (incident.id)}
-				<li class="flex flex-col gap-1.5">
-					<a
-						class="text-sm font-medium wrap-anywhere hover:underline focus-visible:outline-2 focus-visible:outline-ring rounded-sm"
+				{#snippet meta()}
+					<StatusBadge
+						status={incidentResponseStatus(incident.attributes.responseState)}
+						variant="inline"
+					/>
+					<StatusBadge
+						status={incidentSeverityStatus(incident.attributes.severity)}
+						variant="inline"
+					/>
+					{#if incident.id === controller.declaredIncidentId}
+						<span>Created for this incident</span>
+					{/if}
+				{/snippet}
+				<li>
+					<ContextLink
 						href={resolve("/incidents/[ref]/[[view=incidentView]]", {
 							ref: incident.attributes.reference,
 						})}
-					>
-						{incident.attributes.title}
-					</a>
-					<div class="flex flex-wrap items-center gap-2">
-						<StatusBadge
-							status={incidentResponseStatus(incident.attributes.responseState)}
-							variant="inline"
-						/>
-						<StatusBadge status={incidentSeverityStatus(incident.attributes.severity)} />
-						{#if incident.id === controller.declaredIncidentId}
-							<span class="text-xs text-muted-foreground">Created for this incident</span>
-						{/if}
-					</div>
+						reference={incident.attributes.reference}
+						title={incident.attributes.title}
+						{meta}
+					/>
 				</li>
 			{/each}
 		</ul>
@@ -42,13 +71,12 @@
 	{:else}
 		<p class="text-sm text-muted-foreground">Not linked to an incident.</p>
 	{/if}
-</section>
+</ContextGroup>
 
-<section aria-labelledby="brief-timeline-title" class="flex flex-col gap-3">
-	<SectionHeading id="brief-timeline-title" title="Timeline" level={3} />
+<ContextGroup id="brief-timeline-title" title="Timeline">
 	{#if controller.timeline.length}
-		<Timeline entries={controller.timeline} label="Situation timeline" />
+		<Timeline entries={controller.timeline} label="Situation timeline" timestampStyle="short" />
 	{:else}
 		<p class="text-sm text-muted-foreground">No timeline events.</p>
 	{/if}
-</section>
+</ContextGroup>

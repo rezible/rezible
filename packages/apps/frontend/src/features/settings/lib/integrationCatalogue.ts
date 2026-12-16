@@ -1,5 +1,5 @@
 import type { InstallableIntegration, IntegrationInstallation } from "$lib/api";
-import { formatTime } from "$lib/time";
+import { formatShortDateTime } from "$lib/time";
 
 const capabilityLabels: Record<string, string> = {
 	alerts: "Alerts",
@@ -108,10 +108,10 @@ export const lastDataLabel = (provider: CatalogueProviderInput): string | undefi
 	const lastSync = latestTime(provider.installations.map((intg) => intg.attributes.lastSyncedAt));
 
 	if (lastEvent && (!lastSync || Date.parse(lastEvent) >= Date.parse(lastSync))) {
-		return `Last data ${formatTime(lastEvent)}`;
+		return `Last data ${formatShortDateTime(lastEvent)}`;
 	}
 	if (lastSync) {
-		return `Synced ${formatTime(lastSync)}`;
+		return `Synced ${formatShortDateTime(lastSync)}`;
 	}
 	const installedNames = new Set(provider.installations.map((intg) => intg.attributes.name));
 	if (provider.installable.some((intg) => installedNames.has(intg.name) && intg.receivesEvents)) {
