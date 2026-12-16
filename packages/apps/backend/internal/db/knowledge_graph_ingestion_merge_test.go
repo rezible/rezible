@@ -431,16 +431,18 @@ func (f *knowledgeGraphIngestionServiceFixture) startProviderRead(ctx context.Co
 		SetID(uuid.New()).
 		SetAgentSessionID(session.ID).
 		SetSequence(1).
+		SetAttemptID(uuid.New()).
 		SetRiverJobID(1).
 		SetStatus(agentturn.StatusRunning)
 	turn := createTurn.SaveX(ctx)
 
 	params := rez.StartProviderReadParams{
-		AgentTurnID:     turn.ID,
-		ToolName:        "search_logs",
-		SubjectEntityID: &serviceID,
-		IntegrationID:   f.s.createTestIntegration(ctx, f.tdb, "installation-1").ID,
-		Input:           json.RawMessage(`{}`),
+		AgentTurnID:        turn.ID,
+		AgentTurnAttemptID: *turn.AttemptID,
+		ToolName:           "search_logs",
+		SubjectEntityID:    &serviceID,
+		IntegrationID:      f.s.createTestIntegration(ctx, f.tdb, "installation-1").ID,
+		Input:              json.RawMessage(`{}`),
 	}
 	read, _, startErr := NewProviderReadService(f.tdb, test.NewClock(time.Now())).StartProviderRead(ctx, params)
 	f.s.Require().NoError(startErr)

@@ -31,6 +31,8 @@ type AgentTurnMutation struct {
 	addriver_job_id        *int64
 	input_tool_resume      **exp.ToolResume
 	status                 *agentturn.Status
+	attempt_id             *uuid.UUID
+	attempt_renewed_at     *time.Time
 	started_at             *time.Time
 	finished_at            *time.Time
 	finish_reason          *string
@@ -564,6 +566,104 @@ func (m *AgentTurnMutation) OldStatus(ctx context.Context) (v agentturn.Status, 
 // ResetStatus resets all changes to the "status" field.
 func (m *AgentTurnMutation) ResetStatus() {
 	m.status = nil
+}
+
+// SetAttemptID sets the "attempt_id" field.
+func (m *AgentTurnMutation) SetAttemptID(u uuid.UUID) {
+	m.attempt_id = &u
+}
+
+// AttemptID returns the value of the "attempt_id" field in the mutation.
+func (m *AgentTurnMutation) AttemptID() (r uuid.UUID, exists bool) {
+	v := m.attempt_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAttemptID returns the old "attempt_id" field's value of the AgentTurn entity.
+// If the AgentTurn object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AgentTurnMutation) OldAttemptID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAttemptID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAttemptID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAttemptID: %w", err)
+	}
+	return oldValue.AttemptID, nil
+}
+
+// ClearAttemptID clears the value of the "attempt_id" field.
+func (m *AgentTurnMutation) ClearAttemptID() {
+	m.attempt_id = nil
+	m.clearedFields[agentturn.FieldAttemptID] = struct{}{}
+}
+
+// AttemptIDCleared returns if the "attempt_id" field was cleared in this mutation.
+func (m *AgentTurnMutation) AttemptIDCleared() bool {
+	_, ok := m.clearedFields[agentturn.FieldAttemptID]
+	return ok
+}
+
+// ResetAttemptID resets all changes to the "attempt_id" field.
+func (m *AgentTurnMutation) ResetAttemptID() {
+	m.attempt_id = nil
+	delete(m.clearedFields, agentturn.FieldAttemptID)
+}
+
+// SetAttemptRenewedAt sets the "attempt_renewed_at" field.
+func (m *AgentTurnMutation) SetAttemptRenewedAt(t time.Time) {
+	m.attempt_renewed_at = &t
+}
+
+// AttemptRenewedAt returns the value of the "attempt_renewed_at" field in the mutation.
+func (m *AgentTurnMutation) AttemptRenewedAt() (r time.Time, exists bool) {
+	v := m.attempt_renewed_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAttemptRenewedAt returns the old "attempt_renewed_at" field's value of the AgentTurn entity.
+// If the AgentTurn object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AgentTurnMutation) OldAttemptRenewedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAttemptRenewedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAttemptRenewedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAttemptRenewedAt: %w", err)
+	}
+	return oldValue.AttemptRenewedAt, nil
+}
+
+// ClearAttemptRenewedAt clears the value of the "attempt_renewed_at" field.
+func (m *AgentTurnMutation) ClearAttemptRenewedAt() {
+	m.attempt_renewed_at = nil
+	m.clearedFields[agentturn.FieldAttemptRenewedAt] = struct{}{}
+}
+
+// AttemptRenewedAtCleared returns if the "attempt_renewed_at" field was cleared in this mutation.
+func (m *AgentTurnMutation) AttemptRenewedAtCleared() bool {
+	_, ok := m.clearedFields[agentturn.FieldAttemptRenewedAt]
+	return ok
+}
+
+// ResetAttemptRenewedAt resets all changes to the "attempt_renewed_at" field.
+func (m *AgentTurnMutation) ResetAttemptRenewedAt() {
+	m.attempt_renewed_at = nil
+	delete(m.clearedFields, agentturn.FieldAttemptRenewedAt)
 }
 
 // SetStartedAt sets the "started_at" field.
@@ -1461,7 +1561,7 @@ func (m *AgentTurnMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AgentTurnMutation) Fields() []string {
-	fields := make([]string, 0, 20)
+	fields := make([]string, 0, 22)
 	if m.tenant != nil {
 		fields = append(fields, agentturn.FieldTenantID)
 	}
@@ -1488,6 +1588,12 @@ func (m *AgentTurnMutation) Fields() []string {
 	}
 	if m.status != nil {
 		fields = append(fields, agentturn.FieldStatus)
+	}
+	if m.attempt_id != nil {
+		fields = append(fields, agentturn.FieldAttemptID)
+	}
+	if m.attempt_renewed_at != nil {
+		fields = append(fields, agentturn.FieldAttemptRenewedAt)
 	}
 	if m.started_at != nil {
 		fields = append(fields, agentturn.FieldStartedAt)
@@ -1548,6 +1654,10 @@ func (m *AgentTurnMutation) Field(name string) (ent.Value, bool) {
 		return m.InputMessageID()
 	case agentturn.FieldStatus:
 		return m.Status()
+	case agentturn.FieldAttemptID:
+		return m.AttemptID()
+	case agentturn.FieldAttemptRenewedAt:
+		return m.AttemptRenewedAt()
 	case agentturn.FieldStartedAt:
 		return m.StartedAt()
 	case agentturn.FieldFinishedAt:
@@ -1597,6 +1707,10 @@ func (m *AgentTurnMutation) OldField(ctx context.Context, name string) (ent.Valu
 		return m.OldInputMessageID(ctx)
 	case agentturn.FieldStatus:
 		return m.OldStatus(ctx)
+	case agentturn.FieldAttemptID:
+		return m.OldAttemptID(ctx)
+	case agentturn.FieldAttemptRenewedAt:
+		return m.OldAttemptRenewedAt(ctx)
 	case agentturn.FieldStartedAt:
 		return m.OldStartedAt(ctx)
 	case agentturn.FieldFinishedAt:
@@ -1690,6 +1804,20 @@ func (m *AgentTurnMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetStatus(v)
+		return nil
+	case agentturn.FieldAttemptID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAttemptID(v)
+		return nil
+	case agentturn.FieldAttemptRenewedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAttemptRenewedAt(v)
 		return nil
 	case agentturn.FieldStartedAt:
 		v, ok := value.(time.Time)
@@ -1891,6 +2019,12 @@ func (m *AgentTurnMutation) ClearedFields() []string {
 	if m.FieldCleared(agentturn.FieldInputMessageID) {
 		fields = append(fields, agentturn.FieldInputMessageID)
 	}
+	if m.FieldCleared(agentturn.FieldAttemptID) {
+		fields = append(fields, agentturn.FieldAttemptID)
+	}
+	if m.FieldCleared(agentturn.FieldAttemptRenewedAt) {
+		fields = append(fields, agentturn.FieldAttemptRenewedAt)
+	}
 	if m.FieldCleared(agentturn.FieldStartedAt) {
 		fields = append(fields, agentturn.FieldStartedAt)
 	}
@@ -1922,6 +2056,12 @@ func (m *AgentTurnMutation) ClearField(name string) error {
 		return nil
 	case agentturn.FieldInputMessageID:
 		m.ClearInputMessageID()
+		return nil
+	case agentturn.FieldAttemptID:
+		m.ClearAttemptID()
+		return nil
+	case agentturn.FieldAttemptRenewedAt:
+		m.ClearAttemptRenewedAt()
 		return nil
 	case agentturn.FieldStartedAt:
 		m.ClearStartedAt()
@@ -1969,6 +2109,12 @@ func (m *AgentTurnMutation) ResetField(name string) error {
 		return nil
 	case agentturn.FieldStatus:
 		m.ResetStatus()
+		return nil
+	case agentturn.FieldAttemptID:
+		m.ResetAttemptID()
+		return nil
+	case agentturn.FieldAttemptRenewedAt:
+		m.ResetAttemptRenewedAt()
 		return nil
 	case agentturn.FieldStartedAt:
 		m.ResetStartedAt()

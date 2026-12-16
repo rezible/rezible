@@ -127,6 +127,26 @@ func (_u *AgentSessionUpdate) ClearTranscriptPrunedAt() *AgentSessionUpdate {
 	return _u
 }
 
+// SetDeletedAt sets the "deleted_at" field.
+func (_u *AgentSessionUpdate) SetDeletedAt(v time.Time) *AgentSessionUpdate {
+	_u.mutation.SetDeletedAt(v)
+	return _u
+}
+
+// SetNillableDeletedAt sets the "deleted_at" field if the given value is not nil.
+func (_u *AgentSessionUpdate) SetNillableDeletedAt(v *time.Time) *AgentSessionUpdate {
+	if v != nil {
+		_u.SetDeletedAt(*v)
+	}
+	return _u
+}
+
+// ClearDeletedAt clears the value of the "deleted_at" field.
+func (_u *AgentSessionUpdate) ClearDeletedAt() *AgentSessionUpdate {
+	_u.mutation.ClearDeletedAt()
+	return _u
+}
+
 // AddTurnIDs adds the "turns" edge to the AgentTurn entity by IDs.
 func (_u *AgentSessionUpdate) AddTurnIDs(ids ...uuid.UUID) *AgentSessionUpdate {
 	_u.mutation.AddTurnIDs(ids...)
@@ -408,6 +428,12 @@ func (_u *AgentSessionUpdate) sqlSave(ctx context.Context) (_node int, err error
 	}
 	if _u.mutation.TranscriptPrunedAtCleared() {
 		_spec.ClearField(agentsession.FieldTranscriptPrunedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.DeletedAt(); ok {
+		_spec.SetField(agentsession.FieldDeletedAt, field.TypeTime, value)
+	}
+	if _u.mutation.DeletedAtCleared() {
+		_spec.ClearField(agentsession.FieldDeletedAt, field.TypeTime)
 	}
 	if _u.mutation.TurnsCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -746,6 +772,26 @@ func (_u *AgentSessionUpdateOne) ClearTranscriptPrunedAt() *AgentSessionUpdateOn
 	return _u
 }
 
+// SetDeletedAt sets the "deleted_at" field.
+func (_u *AgentSessionUpdateOne) SetDeletedAt(v time.Time) *AgentSessionUpdateOne {
+	_u.mutation.SetDeletedAt(v)
+	return _u
+}
+
+// SetNillableDeletedAt sets the "deleted_at" field if the given value is not nil.
+func (_u *AgentSessionUpdateOne) SetNillableDeletedAt(v *time.Time) *AgentSessionUpdateOne {
+	if v != nil {
+		_u.SetDeletedAt(*v)
+	}
+	return _u
+}
+
+// ClearDeletedAt clears the value of the "deleted_at" field.
+func (_u *AgentSessionUpdateOne) ClearDeletedAt() *AgentSessionUpdateOne {
+	_u.mutation.ClearDeletedAt()
+	return _u
+}
+
 // AddTurnIDs adds the "turns" edge to the AgentTurn entity by IDs.
 func (_u *AgentSessionUpdateOne) AddTurnIDs(ids ...uuid.UUID) *AgentSessionUpdateOne {
 	_u.mutation.AddTurnIDs(ids...)
@@ -1057,6 +1103,12 @@ func (_u *AgentSessionUpdateOne) sqlSave(ctx context.Context) (_node *AgentSessi
 	}
 	if _u.mutation.TranscriptPrunedAtCleared() {
 		_spec.ClearField(agentsession.FieldTranscriptPrunedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.DeletedAt(); ok {
+		_spec.SetField(agentsession.FieldDeletedAt, field.TypeTime, value)
+	}
+	if _u.mutation.DeletedAtCleared() {
+		_spec.ClearField(agentsession.FieldDeletedAt, field.TypeTime)
 	}
 	if _u.mutation.TurnsCleared() {
 		edge := &sqlgraph.EdgeSpec{

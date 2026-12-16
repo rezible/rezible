@@ -67,6 +67,13 @@ func (e EventOnAgentTurnChunk) MessageScopes() rez.MessageEventScopes {
 	return makeMessageEventScopes(e.AgentSessionId, e.AgentTurnId)
 }
 
+// TurnModelBudgetAdmits reports whether a turn that used usedTokens, and whose largest model call took
+// peakInputTokens of input, may make another model call within MaxModelTokensPerTurn. A turn's next call sends at
+// least the conversation its last one did, so its largest input is the least the next call costs.
+func TurnModelBudgetAdmits(usedTokens, peakInputTokens int) bool {
+	return usedTokens+peakInputTokens < MaxModelTokensPerTurn
+}
+
 // TokenBudgetExhausted reports whether usage reached the budget, when no agent work may start.
 func TokenBudgetExhausted(budget rez.AgentTokenBudget) bool {
 	return budget.UsedTokens >= budget.BudgetTokens

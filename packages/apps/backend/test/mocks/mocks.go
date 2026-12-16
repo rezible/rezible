@@ -7796,6 +7796,63 @@ func (_c *MockAiAgentSessionService_CreateAgentSession_Call) RunAndReturn(run fu
 	return _c
 }
 
+// DeleteAgentSession provides a mock function for the type MockAiAgentSessionService
+func (_mock *MockAiAgentSessionService) DeleteAgentSession(context1 context.Context, uUID uuid.UUID) error {
+	ret := _mock.Called(context1, uUID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteAgentSession")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) error); ok {
+		r0 = returnFunc(context1, uUID)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockAiAgentSessionService_DeleteAgentSession_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteAgentSession'
+type MockAiAgentSessionService_DeleteAgentSession_Call struct {
+	*mock.Call
+}
+
+// DeleteAgentSession is a helper method to define mock.On call
+//   - context1 context.Context
+//   - uUID uuid.UUID
+func (_e *MockAiAgentSessionService_Expecter) DeleteAgentSession(context1 any, uUID any) *MockAiAgentSessionService_DeleteAgentSession_Call {
+	return &MockAiAgentSessionService_DeleteAgentSession_Call{Call: _e.mock.On("DeleteAgentSession", context1, uUID)}
+}
+
+func (_c *MockAiAgentSessionService_DeleteAgentSession_Call) Run(run func(context1 context.Context, uUID uuid.UUID)) *MockAiAgentSessionService_DeleteAgentSession_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockAiAgentSessionService_DeleteAgentSession_Call) Return(err error) *MockAiAgentSessionService_DeleteAgentSession_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockAiAgentSessionService_DeleteAgentSession_Call) RunAndReturn(run func(context1 context.Context, uUID uuid.UUID) error) *MockAiAgentSessionService_DeleteAgentSession_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetAgentSession provides a mock function for the type MockAiAgentSessionService
 func (_mock *MockAiAgentSessionService) GetAgentSession(context1 context.Context, uUID uuid.UUID) (*ent.AgentSession, error) {
 	ret := _mock.Called(context1, uUID)

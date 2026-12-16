@@ -176,8 +176,9 @@ func (s *InvestigationServiceSuite) TestInvestigationReportPublicationSelectionA
 	service, investigation, firstTurn := f.outputFixture(ctx, jobService)
 
 	firstTurnScope := rez.InvestigationPublicationScope{
-		InvestigationID: investigation.ID,
-		AgentTurnID:     firstTurn.ID,
+		InvestigationID:    investigation.ID,
+		AgentTurnID:        firstTurn.ID,
+		AgentTurnAttemptID: *firstTurn.AttemptID,
 	}
 	reportAParams := rez.PublishInvestigationReportParams{
 		Text: " Initial report. ",
@@ -195,8 +196,9 @@ func (s *InvestigationServiceSuite) TestInvestigationReportPublicationSelectionA
 
 	secondTurn := f.createTurn(ctx, investigation.AgentSessionID, 2, agentturn.StatusRunning)
 	secondTurnScope := rez.InvestigationPublicationScope{
-		InvestigationID: investigation.ID,
-		AgentTurnID:     secondTurn.ID,
+		InvestigationID:    investigation.ID,
+		AgentTurnID:        secondTurn.ID,
+		AgentTurnAttemptID: *secondTurn.AttemptID,
 	}
 	reportBParams := rez.PublishInvestigationReportParams{
 		Text: " Revised report. ",
@@ -230,10 +232,8 @@ func (s *InvestigationServiceSuite) TestInvestigationReportPublicationSelectionA
 		Publish(mock.Anything, mock.IsType(rezai.AgentTurnUpdated{})).
 		Return(nil).
 		Maybe()
-	worker := &InvokeAgentTurnWorker{
-		db:   tdb,
-		msgs: workerMessages,
-	}
+	worker, workerErr := NewInvokeAgentTurnWorker(rez.AiConfig{}, tdb, workerMessages, nil, nil)
+	s.Require().NoError(workerErr)
 	_, automaticRetryErr := worker.saveInvocationResult(ctx, s.makeAgentTurnJob(secondTurn, 1), nil, nil, rezai.TurnUsage{}, errors.New("temporary model failure"))
 	s.Require().NoError(automaticRetryErr)
 
@@ -310,8 +310,9 @@ func (s *InvestigationServiceSuite) TestInvestigationReportPublicationSelectionA
 	s.Equal(reportB.ID, completedB.ID)
 	thirdTurn := f.createTurn(ctx, investigation.AgentSessionID, 3, agentturn.StatusRunning)
 	thirdTurnScope := rez.InvestigationPublicationScope{
-		InvestigationID: investigation.ID,
-		AgentTurnID:     thirdTurn.ID,
+		InvestigationID:    investigation.ID,
+		AgentTurnID:        thirdTurn.ID,
+		AgentTurnAttemptID: *thirdTurn.AttemptID,
 	}
 	newTurnBParams := rez.PublishInvestigationReportParams{
 		Text: "Revised report.",
@@ -328,8 +329,9 @@ func (s *InvestigationServiceSuite) TestInvestigationReportSummary() {
 	jobService := mocks.NewMockJobService(s.T())
 	service, investigation, turn := f.outputFixture(ctx, jobService)
 	scope := rez.InvestigationPublicationScope{
-		InvestigationID: investigation.ID,
-		AgentTurnID:     turn.ID,
+		InvestigationID:    investigation.ID,
+		AgentTurnID:        turn.ID,
+		AgentTurnAttemptID: *turn.AttemptID,
 	}
 
 	tooLong := rez.PublishInvestigationReportParams{
@@ -377,8 +379,9 @@ func (s *InvestigationServiceSuite) TestInvestigationAnswerOwnershipAndRevisions
 	jobService := mocks.NewMockJobService(s.T())
 	service, investigation, turn := f.outputFixture(ctx, jobService)
 	turnScope := rez.InvestigationPublicationScope{
-		InvestigationID: investigation.ID,
-		AgentTurnID:     turn.ID,
+		InvestigationID:    investigation.ID,
+		AgentTurnID:        turn.ID,
+		AgentTurnAttemptID: *turn.AttemptID,
 	}
 	initialAnswerParams := rez.PublishInvestigationAnswerParams{
 		Title: "Initial turn cannot answer",
@@ -491,8 +494,9 @@ func (s *InvestigationServiceSuite) TestInvestigationAnswerOwnershipAndRevisions
 	s.Require().NoError(createEvidenceRevisionErr)
 
 	secondTurnScope := rez.InvestigationPublicationScope{
-		InvestigationID: investigation.ID,
-		AgentTurnID:     secondTurn.ID,
+		InvestigationID:    investigation.ID,
+		AgentTurnID:        secondTurn.ID,
+		AgentTurnAttemptID: *secondTurn.AttemptID,
 	}
 	noQuestionAnswerParams := rez.PublishInvestigationAnswerParams{
 		Title: "Unassigned",
@@ -522,8 +526,9 @@ func (s *InvestigationServiceSuite) TestInvestigationFindingCitationValidation()
 	service, investigation, firstTurn := f.outputFixture(ctx, jobService)
 	citations := f.outputCitationFixture(ctx, investigation.SystemAnalysisID)
 	firstTurnScope := rez.InvestigationPublicationScope{
-		InvestigationID: investigation.ID,
-		AgentTurnID:     firstTurn.ID,
+		InvestigationID:    investigation.ID,
+		AgentTurnID:        firstTurn.ID,
+		AgentTurnAttemptID: *firstTurn.AttemptID,
 	}
 	initialParams := rez.PublishInvestigationFindingParams{
 		Key:         "initial",
@@ -615,8 +620,9 @@ func (s *InvestigationServiceSuite) TestCitedSubjectsJoinTheAnalysis() {
 	jobService := mocks.NewMockJobService(s.T())
 	service, investigation, turn := f.outputFixture(ctx, jobService)
 	turnScope := rez.InvestigationPublicationScope{
-		InvestigationID: investigation.ID,
-		AgentTurnID:     turn.ID,
+		InvestigationID:    investigation.ID,
+		AgentTurnID:        turn.ID,
+		AgentTurnAttemptID: *turn.AttemptID,
 	}
 	graph := s.newKnowledgeGraphFixture(ctx, tdb)
 	checkout := graph.entity(kne.CategoryContainer, "service", "kubernetes", "checkout-api")
@@ -694,8 +700,9 @@ func (s *InvestigationServiceSuite) TestInvestigationHypothesisStatusValidationA
 	jobService := mocks.NewMockJobService(s.T())
 	service, investigation, firstTurn := f.outputFixture(ctx, jobService)
 	firstTurnScope := rez.InvestigationPublicationScope{
-		InvestigationID: investigation.ID,
-		AgentTurnID:     firstTurn.ID,
+		InvestigationID:    investigation.ID,
+		AgentTurnID:        firstTurn.ID,
+		AgentTurnAttemptID: *firstTurn.AttemptID,
 	}
 	statuses := []investigationhypothesisversion.Status{
 		investigationhypothesisversion.StatusOpen,
@@ -756,8 +763,9 @@ func (s *InvestigationServiceSuite) TestInvestigationFindingPaginationInvalidati
 	service, investigation, firstTurn := f.outputFixture(ctx, jobService)
 	citations := f.outputCitationFixture(ctx, investigation.SystemAnalysisID)
 	firstTurnScope := rez.InvestigationPublicationScope{
-		InvestigationID: investigation.ID,
-		AgentTurnID:     firstTurn.ID,
+		InvestigationID:    investigation.ID,
+		AgentTurnID:        firstTurn.ID,
+		AgentTurnAttemptID: *firstTurn.AttemptID,
 	}
 	initialParams := rez.PublishInvestigationFindingParams{
 		Key:         "initial",
@@ -776,8 +784,9 @@ func (s *InvestigationServiceSuite) TestInvestigationFindingPaginationInvalidati
 
 	secondTurn := f.createTurn(ctx, investigation.AgentSessionID, 2, agentturn.StatusRunning)
 	secondTurnScope := rez.InvestigationPublicationScope{
-		InvestigationID: investigation.ID,
-		AgentTurnID:     secondTurn.ID,
+		InvestigationID:    investigation.ID,
+		AgentTurnID:        secondTurn.ID,
+		AgentTurnAttemptID: *secondTurn.AttemptID,
 	}
 	invalidatorParams := rez.PublishInvestigationFindingParams{
 		Key:   "reasoning",
@@ -819,8 +828,9 @@ func (s *InvestigationServiceSuite) TestInvestigationFindingPaginationInvalidati
 
 	thirdTurn := f.createTurn(ctx, investigation.AgentSessionID, 3, agentturn.StatusRunning)
 	thirdTurnScope := rez.InvestigationPublicationScope{
-		InvestigationID: investigation.ID,
-		AgentTurnID:     thirdTurn.ID,
+		InvestigationID:    investigation.ID,
+		AgentTurnID:        thirdTurn.ID,
+		AgentTurnAttemptID: *thirdTurn.AttemptID,
 	}
 	currentReasoningParams := rez.PublishInvestigationFindingParams{
 		Key:   "reasoning",
@@ -874,8 +884,9 @@ func (s *InvestigationServiceSuite) TestConcurrentInvestigationReportWritesDedup
 		go func() {
 			defer workers.Done()
 			turnScope := rez.InvestigationPublicationScope{
-				InvestigationID: investigation.ID,
-				AgentTurnID:     turn.ID,
+				InvestigationID:    investigation.ID,
+				AgentTurnID:        turn.ID,
+				AgentTurnAttemptID: *turn.AttemptID,
 			}
 
 			publication, publishErr := service.PublishInvestigationReport(ctx, turnScope, params)
@@ -925,8 +936,9 @@ func (s *InvestigationServiceSuite) TestInvestigationPublicationCannotRaceTurnCo
 		defer workers.Done()
 		<-start
 		turnScope := rez.InvestigationPublicationScope{
-			InvestigationID: investigation.ID,
-			AgentTurnID:     turn.ID,
+			InvestigationID:    investigation.ID,
+			AgentTurnID:        turn.ID,
+			AgentTurnAttemptID: *turn.AttemptID,
 		}
 		publicationParams := rez.PublishInvestigationReportParams{
 			Text: "Complete race.",
@@ -970,8 +982,9 @@ func (s *InvestigationServiceSuite) TestOutputsCiteProviderReads() {
 	jobService := mocks.NewMockJobService(s.T())
 	service, investigation, turn := f.outputFixture(ctx, jobService)
 	turnScope := rez.InvestigationPublicationScope{
-		InvestigationID: investigation.ID,
-		AgentTurnID:     turn.ID,
+		InvestigationID:    investigation.ID,
+		AgentTurnID:        turn.ID,
+		AgentTurnAttemptID: *turn.AttemptID,
 	}
 	graph := s.newKnowledgeGraphFixture(ctx, tdb)
 	checkout := graph.entity(kne.CategoryContainer, "service", "kubernetes", "checkout-api")
@@ -986,11 +999,12 @@ func (s *InvestigationServiceSuite) TestOutputsCiteProviderReads() {
 	paymentsID := graph.entityID(ctx, payments)
 	startRead := func(turn *ent.AgentTurn) uuid.UUID {
 		params := rez.StartProviderReadParams{
-			AgentTurnID:     turn.ID,
-			ToolName:        rezai.SearchLogsTool.Name(),
-			SubjectEntityID: &paymentsID,
-			IntegrationID:   integrationID,
-			Input:           []byte(`{}`),
+			AgentTurnID:        turn.ID,
+			AgentTurnAttemptID: *turn.AttemptID,
+			ToolName:           rezai.SearchLogsTool.Name(),
+			SubjectEntityID:    &paymentsID,
+			IntegrationID:      integrationID,
+			Input:              []byte(`{}`),
 		}
 		read, _, startErr := reads.StartProviderRead(ctx, params)
 		s.Require().NoError(startErr)
@@ -1167,11 +1181,11 @@ func (s *InvestigationServiceSuite) TestSessionlessProviderReadIsCitedThroughIts
 		EvidenceIDs: []uuid.UUID{systemReadID},
 	}
 
-	report, publishErr := service.PublishInvestigationReport(ctx, rez.InvestigationPublicationScope{InvestigationID: investigation.ID, AgentTurnID: turn.ID}, params)
+	report, publishErr := service.PublishInvestigationReport(ctx, rez.InvestigationPublicationScope{InvestigationID: investigation.ID, AgentTurnID: turn.ID, AgentTurnAttemptID: *turn.AttemptID}, params)
 	s.Require().NoError(publishErr, "the read is linked to the investigation's situation")
 	s.Equal([]uuid.UUID{systemReadID}, ent.InvestigationOutputReferences(report.Edges.OutputReferences).CitedIDs())
 
-	_, otherErr := service.PublishInvestigationReport(ctx, rez.InvestigationPublicationScope{InvestigationID: otherInvestigation.ID, AgentTurnID: otherTurn.ID}, params)
+	_, otherErr := service.PublishInvestigationReport(ctx, rez.InvestigationPublicationScope{InvestigationID: otherInvestigation.ID, AgentTurnID: otherTurn.ID, AgentTurnAttemptID: *otherTurn.AttemptID}, params)
 	s.ErrorIs(otherErr, errs.ErrInvalidInput, "an investigation of other situations cannot cite the read")
 }
 
@@ -1181,8 +1195,9 @@ func (s *InvestigationServiceSuite) TestInvestigationReportNextChecks() {
 	jobService := mocks.NewMockJobService(s.T())
 	service, investigation, turn := f.outputFixture(ctx, jobService)
 	scope := rez.InvestigationPublicationScope{
-		InvestigationID: investigation.ID,
-		AgentTurnID:     turn.ID,
+		InvestigationID:    investigation.ID,
+		AgentTurnID:        turn.ID,
+		AgentTurnAttemptID: *turn.AttemptID,
 	}
 	nextChecks := []schematypes.InvestigationNextCheck{
 		{Check: "Open the payments dashboard", Reason: "Rezible does not read metrics."},
@@ -1245,7 +1260,7 @@ func (s *InvestigationServiceSuite) TestOutputsCiteOperationalLearnings() {
 	f := s.newInvestigationServiceFixture(ctx, tdb)
 	jobService := mocks.NewMockJobService(s.T())
 	service, investigation, turn := f.outputFixture(ctx, jobService)
-	turnScope := rez.InvestigationPublicationScope{InvestigationID: investigation.ID, AgentTurnID: turn.ID}
+	turnScope := rez.InvestigationPublicationScope{InvestigationID: investigation.ID, AgentTurnID: turn.ID, AgentTurnAttemptID: *turn.AttemptID}
 	learnings := NewOperationalLearningService(tdb, test.NewClock(time.Now()), &KnowledgeGraphQueryService{db: tdb})
 	graph := s.newKnowledgeGraphFixture(ctx, tdb)
 	checkout := graph.entity(kne.CategoryContainer, "service", "kubernetes", "checkout-api")
@@ -1320,4 +1335,90 @@ func (s *InvestigationServiceSuite) TestOutputsCiteOperationalLearnings() {
 	}
 	_, otherCiteErr := service.PublishInvestigationFinding(ctx, turnScope, otherCitation)
 	s.ErrorIs(otherCiteErr, errs.ErrInvalidInput, "a learning of another organization cannot be cited")
+}
+
+func (s *InvestigationServiceSuite) TestOnlyTheRunningAttemptPublishes() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInvestigationServiceFixture(ctx, tdb)
+	jobService := mocks.NewMockJobService(s.T())
+	service, investigation, turn := f.outputFixture(ctx, jobService)
+	params := rez.PublishInvestigationReportParams{Text: "Checkout fails after the deploy."}
+
+	replaced := rez.InvestigationPublicationScope{
+		InvestigationID:    investigation.ID,
+		AgentTurnID:        turn.ID,
+		AgentTurnAttemptID: uuid.New(),
+	}
+	_, replacedErr := service.PublishInvestigationReport(ctx, replaced, params)
+	s.Require().ErrorIs(replacedErr, errs.ErrAgentTurnAttemptEnded, "another attempt holds the turn's claim")
+
+	abortTurn := tdb.Client(ctx).AgentTurn.UpdateOneID(turn.ID).
+		SetStatus(agentturn.StatusAborted)
+	s.Require().NoError(abortTurn.Exec(ctx))
+	current := rez.InvestigationPublicationScope{
+		InvestigationID:    investigation.ID,
+		AgentTurnID:        turn.ID,
+		AgentTurnAttemptID: *turn.AttemptID,
+	}
+	_, abortedErr := service.PublishInvestigationReport(ctx, current, params)
+	s.Require().ErrorIs(abortedErr, errs.ErrAgentTurnAttemptEnded, "a late publication cannot reverse the abort")
+	s.Zero(tdb.Client(ctx).InvestigationReport.Query().CountX(ctx))
+}
+
+func (s *InvestigationServiceSuite) TestPublicationIsAppliedOnceUnderItsIntent() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newInvestigationServiceFixture(ctx, tdb)
+	jobService := mocks.NewMockJobService(s.T())
+	service, investigation, turn := f.outputFixture(ctx, jobService)
+	scopeFor := func(attemptID uuid.UUID) rez.InvestigationPublicationScope {
+		return rez.InvestigationPublicationScope{
+			InvestigationID:    investigation.ID,
+			AgentTurnID:        turn.ID,
+			AgentTurnAttemptID: attemptID,
+		}
+	}
+	replaceAttempt := func() uuid.UUID {
+		attemptID := uuid.New()
+		s.Require().NoError(tdb.Client(ctx).AgentTurn.UpdateOneID(turn.ID).SetAttemptID(attemptID).Exec(ctx))
+		return attemptID
+	}
+
+	// The first attempt records its intent, then fails to apply it.
+	failing := rez.PublishInvestigationFindingParams{
+		Key:         "checkout-errors",
+		Title:       "Checkout errors rose",
+		Body:        "Errors rose after the deploy.",
+		EvidenceIDs: []uuid.UUID{uuid.New()},
+	}
+	_, failedErr := service.PublishInvestigationFinding(ctx, scopeFor(*turn.AttemptID), failing)
+	s.Require().ErrorIs(failedErr, errs.ErrInvalidInput)
+	pending, pendingErr := tdb.Client(ctx).InvestigationPublicationIntent.Query().Only(ctx)
+	s.Require().NoError(pendingErr)
+	s.Nil(pending.CommittedAt)
+	s.Zero(tdb.Client(ctx).InvestigationFindingVersion.Query().CountX(ctx))
+
+	// The replacement attempt publishes the same output under the recorded ID.
+	replacement := replaceAttempt()
+	params := rez.PublishInvestigationFindingParams{
+		Key:   "checkout-errors",
+		Title: "Checkout errors rose",
+		Body:  "Errors rose after the deploy.",
+	}
+	published, publishErr := service.PublishInvestigationFinding(ctx, scopeFor(replacement), params)
+	s.Require().NoError(publishErr)
+	s.Equal(pending.OutputID, published.ID, "the replacement reuses the allocated output ID")
+	committed, committedErr := tdb.Client(ctx).InvestigationPublicationIntent.Get(ctx, pending.ID)
+	s.Require().NoError(committedErr)
+	s.NotNil(committed.CommittedAt)
+	s.Equal(replacement, committed.AttemptID)
+
+	// Replaying the publication, from the same attempt or a later one, returns its receipt.
+	repeated, repeatErr := service.PublishInvestigationFinding(ctx, scopeFor(replacement), params)
+	s.Require().NoError(repeatErr)
+	s.Equal(published.ID, repeated.ID)
+	replayed, replayErr := service.PublishInvestigationFinding(ctx, scopeFor(replaceAttempt()), params)
+	s.Require().NoError(replayErr)
+	s.Equal(published.ID, replayed.ID)
+	s.Equal(1, tdb.Client(ctx).InvestigationFindingVersion.Query().CountX(ctx), "the output is published once")
+	s.Equal(1, tdb.Client(ctx).InvestigationPublicationIntent.Query().CountX(ctx))
 }

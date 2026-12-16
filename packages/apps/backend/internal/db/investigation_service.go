@@ -34,6 +34,7 @@ type InvestigationService struct {
 	jobs     rez.JobService
 	msgs     rez.MessageQueue
 	analyses rez.SystemAnalysisService
+	attempts agentTurnAttempts
 
 	citations *citationValidator
 }
@@ -45,6 +46,7 @@ func NewInvestigationService(database rez.Database, agents rez.AiAgentSessionSer
 		jobs:      jobService,
 		msgs:      msgs,
 		analyses:  analyses,
+		attempts:  agentTurnAttempts{db: database},
 		citations: newCitationValidator(database),
 	}
 }

@@ -40,6 +40,7 @@ type LearningExtractionService struct {
 	outcomes   rez.OutcomeVerificationService
 	situations rez.SituationService
 	citations  *citationValidator
+	attempts   agentTurnAttempts
 }
 
 var _ rez.LearningExtractionService = (*LearningExtractionService)(nil)
@@ -61,6 +62,7 @@ func NewLearningExtractionService(
 		learnings:  learnings,
 		outcomes:   outcomeVerifications,
 		situations: situations,
+		attempts:   agentTurnAttempts{db: db},
 		citations:  newCitationValidator(db),
 	}
 }

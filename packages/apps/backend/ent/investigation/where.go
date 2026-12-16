@@ -538,6 +538,35 @@ func HasReportsWith(preds ...predicate.InvestigationReport) predicate.Investigat
 	})
 }
 
+// HasPublicationIntents applies the HasEdge predicate on the "publication_intents" edge.
+func HasPublicationIntents() predicate.Investigation {
+	return predicate.Investigation(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, PublicationIntentsTable, PublicationIntentsColumn),
+		)
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.InvestigationPublicationIntent
+		step.Edge.Schema = schemaConfig.InvestigationPublicationIntent
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasPublicationIntentsWith applies the HasEdge predicate on the "publication_intents" edge with a given conditions (other predicates).
+func HasPublicationIntentsWith(preds ...predicate.InvestigationPublicationIntent) predicate.Investigation {
+	return predicate.Investigation(func(s *sql.Selector) {
+		step := newPublicationIntentsStep()
+		schemaConfig := internal.SchemaConfigFromContext(s.Context())
+		step.To.Schema = schemaConfig.InvestigationPublicationIntent
+		step.Edge.Schema = schemaConfig.InvestigationPublicationIntent
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
 // And groups predicates with the AND operator between them.
 func And(predicates ...predicate.Investigation) predicate.Investigation {
 	return predicate.Investigation(sql.AndPredicates(predicates...))

@@ -102,6 +102,20 @@ func (_c *AgentSessionCreate) SetNillableTranscriptPrunedAt(v *time.Time) *Agent
 	return _c
 }
 
+// SetDeletedAt sets the "deleted_at" field.
+func (_c *AgentSessionCreate) SetDeletedAt(v time.Time) *AgentSessionCreate {
+	_c.mutation.SetDeletedAt(v)
+	return _c
+}
+
+// SetNillableDeletedAt sets the "deleted_at" field if the given value is not nil.
+func (_c *AgentSessionCreate) SetNillableDeletedAt(v *time.Time) *AgentSessionCreate {
+	if v != nil {
+		_c.SetDeletedAt(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *AgentSessionCreate) SetID(v uuid.UUID) *AgentSessionCreate {
 	_c.mutation.SetID(v)
@@ -354,6 +368,10 @@ func (_c *AgentSessionCreate) createSpec() (*AgentSession, *sqlgraph.CreateSpec)
 	if value, ok := _c.mutation.TranscriptPrunedAt(); ok {
 		_spec.SetField(agentsession.FieldTranscriptPrunedAt, field.TypeTime, value)
 		_node.TranscriptPrunedAt = &value
+	}
+	if value, ok := _c.mutation.DeletedAt(); ok {
+		_spec.SetField(agentsession.FieldDeletedAt, field.TypeTime, value)
+		_node.DeletedAt = &value
 	}
 	if nodes := _c.mutation.TenantIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -612,6 +630,24 @@ func (u *AgentSessionUpsert) ClearTranscriptPrunedAt() *AgentSessionUpsert {
 	return u
 }
 
+// SetDeletedAt sets the "deleted_at" field.
+func (u *AgentSessionUpsert) SetDeletedAt(v time.Time) *AgentSessionUpsert {
+	u.Set(agentsession.FieldDeletedAt, v)
+	return u
+}
+
+// UpdateDeletedAt sets the "deleted_at" field to the value that was provided on create.
+func (u *AgentSessionUpsert) UpdateDeletedAt() *AgentSessionUpsert {
+	u.SetExcluded(agentsession.FieldDeletedAt)
+	return u
+}
+
+// ClearDeletedAt clears the value of the "deleted_at" field.
+func (u *AgentSessionUpsert) ClearDeletedAt() *AgentSessionUpsert {
+	u.SetNull(agentsession.FieldDeletedAt)
+	return u
+}
+
 // UpdateNewValues updates the mutable fields using the new values that were set on create except the ID field.
 // Using this option is equivalent to using:
 //
@@ -779,6 +815,27 @@ func (u *AgentSessionUpsertOne) UpdateTranscriptPrunedAt() *AgentSessionUpsertOn
 func (u *AgentSessionUpsertOne) ClearTranscriptPrunedAt() *AgentSessionUpsertOne {
 	return u.Update(func(s *AgentSessionUpsert) {
 		s.ClearTranscriptPrunedAt()
+	})
+}
+
+// SetDeletedAt sets the "deleted_at" field.
+func (u *AgentSessionUpsertOne) SetDeletedAt(v time.Time) *AgentSessionUpsertOne {
+	return u.Update(func(s *AgentSessionUpsert) {
+		s.SetDeletedAt(v)
+	})
+}
+
+// UpdateDeletedAt sets the "deleted_at" field to the value that was provided on create.
+func (u *AgentSessionUpsertOne) UpdateDeletedAt() *AgentSessionUpsertOne {
+	return u.Update(func(s *AgentSessionUpsert) {
+		s.UpdateDeletedAt()
+	})
+}
+
+// ClearDeletedAt clears the value of the "deleted_at" field.
+func (u *AgentSessionUpsertOne) ClearDeletedAt() *AgentSessionUpsertOne {
+	return u.Update(func(s *AgentSessionUpsert) {
+		s.ClearDeletedAt()
 	})
 }
 
@@ -1116,6 +1173,27 @@ func (u *AgentSessionUpsertBulk) UpdateTranscriptPrunedAt() *AgentSessionUpsertB
 func (u *AgentSessionUpsertBulk) ClearTranscriptPrunedAt() *AgentSessionUpsertBulk {
 	return u.Update(func(s *AgentSessionUpsert) {
 		s.ClearTranscriptPrunedAt()
+	})
+}
+
+// SetDeletedAt sets the "deleted_at" field.
+func (u *AgentSessionUpsertBulk) SetDeletedAt(v time.Time) *AgentSessionUpsertBulk {
+	return u.Update(func(s *AgentSessionUpsert) {
+		s.SetDeletedAt(v)
+	})
+}
+
+// UpdateDeletedAt sets the "deleted_at" field to the value that was provided on create.
+func (u *AgentSessionUpsertBulk) UpdateDeletedAt() *AgentSessionUpsertBulk {
+	return u.Update(func(s *AgentSessionUpsert) {
+		s.UpdateDeletedAt()
+	})
+}
+
+// ClearDeletedAt clears the value of the "deleted_at" field.
+func (u *AgentSessionUpsertBulk) ClearDeletedAt() *AgentSessionUpsertBulk {
+	return u.Update(func(s *AgentSessionUpsert) {
+		s.ClearDeletedAt()
 	})
 }
 

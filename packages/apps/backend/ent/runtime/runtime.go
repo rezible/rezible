@@ -68,6 +68,7 @@ import (
 	"github.com/rezible/rezible/ent/investigationhypothesis"
 	"github.com/rezible/rezible/ent/investigationhypothesisversion"
 	"github.com/rezible/rezible/ent/investigationoutputreference"
+	"github.com/rezible/rezible/ent/investigationpublicationintent"
 	"github.com/rezible/rezible/ent/investigationreport"
 	"github.com/rezible/rezible/ent/investigationuserinput"
 	"github.com/rezible/rezible/ent/knowledgeentity"
@@ -372,39 +373,39 @@ func init() {
 	// agentturn.SequenceValidator is a validator for the "sequence" field. It is called by the builders before save.
 	agentturn.SequenceValidator = agentturnDescSequence.Validators[0].(func(int) error)
 	// agentturnDescFinishReason is the schema descriptor for finish_reason field.
-	agentturnDescFinishReason := agentturnFields[8].Descriptor()
+	agentturnDescFinishReason := agentturnFields[10].Descriptor()
 	// agentturn.DefaultFinishReason holds the default value on creation for the finish_reason field.
 	agentturn.DefaultFinishReason = agentturnDescFinishReason.Default.(string)
 	// agentturnDescModel is the schema descriptor for model field.
-	agentturnDescModel := agentturnFields[10].Descriptor()
+	agentturnDescModel := agentturnFields[12].Descriptor()
 	// agentturn.DefaultModel holds the default value on creation for the model field.
 	agentturn.DefaultModel = agentturnDescModel.Default.(string)
 	// agentturnDescInputTokens is the schema descriptor for input_tokens field.
-	agentturnDescInputTokens := agentturnFields[11].Descriptor()
+	agentturnDescInputTokens := agentturnFields[13].Descriptor()
 	// agentturn.DefaultInputTokens holds the default value on creation for the input_tokens field.
 	agentturn.DefaultInputTokens = agentturnDescInputTokens.Default.(int)
 	// agentturn.InputTokensValidator is a validator for the "input_tokens" field. It is called by the builders before save.
 	agentturn.InputTokensValidator = agentturnDescInputTokens.Validators[0].(func(int) error)
 	// agentturnDescCachedInputTokens is the schema descriptor for cached_input_tokens field.
-	agentturnDescCachedInputTokens := agentturnFields[12].Descriptor()
+	agentturnDescCachedInputTokens := agentturnFields[14].Descriptor()
 	// agentturn.DefaultCachedInputTokens holds the default value on creation for the cached_input_tokens field.
 	agentturn.DefaultCachedInputTokens = agentturnDescCachedInputTokens.Default.(int)
 	// agentturn.CachedInputTokensValidator is a validator for the "cached_input_tokens" field. It is called by the builders before save.
 	agentturn.CachedInputTokensValidator = agentturnDescCachedInputTokens.Validators[0].(func(int) error)
 	// agentturnDescOutputTokens is the schema descriptor for output_tokens field.
-	agentturnDescOutputTokens := agentturnFields[13].Descriptor()
+	agentturnDescOutputTokens := agentturnFields[15].Descriptor()
 	// agentturn.DefaultOutputTokens holds the default value on creation for the output_tokens field.
 	agentturn.DefaultOutputTokens = agentturnDescOutputTokens.Default.(int)
 	// agentturn.OutputTokensValidator is a validator for the "output_tokens" field. It is called by the builders before save.
 	agentturn.OutputTokensValidator = agentturnDescOutputTokens.Validators[0].(func(int) error)
 	// agentturnDescModelCalls is the schema descriptor for model_calls field.
-	agentturnDescModelCalls := agentturnFields[14].Descriptor()
+	agentturnDescModelCalls := agentturnFields[16].Descriptor()
 	// agentturn.DefaultModelCalls holds the default value on creation for the model_calls field.
 	agentturn.DefaultModelCalls = agentturnDescModelCalls.Default.(int)
 	// agentturn.ModelCallsValidator is a validator for the "model_calls" field. It is called by the builders before save.
 	agentturn.ModelCallsValidator = agentturnDescModelCalls.Validators[0].(func(int) error)
 	// agentturnDescPeakInputTokens is the schema descriptor for peak_input_tokens field.
-	agentturnDescPeakInputTokens := agentturnFields[15].Descriptor()
+	agentturnDescPeakInputTokens := agentturnFields[17].Descriptor()
 	// agentturn.DefaultPeakInputTokens holds the default value on creation for the peak_input_tokens field.
 	agentturn.DefaultPeakInputTokens = agentturnDescPeakInputTokens.Default.(int)
 	// agentturn.PeakInputTokensValidator is a validator for the "peak_input_tokens" field. It is called by the builders before save.
@@ -1952,6 +1953,44 @@ func init() {
 	investigationoutputreferenceDescID := investigationoutputreferenceMixinFields0[0].Descriptor()
 	// investigationoutputreference.DefaultID holds the default value on creation for the id field.
 	investigationoutputreference.DefaultID = investigationoutputreferenceDescID.Default.(func() uuid.UUID)
+	investigationpublicationintentMixin := schema.InvestigationPublicationIntent{}.Mixin()
+	investigationpublicationintent.Policy = privacy.NewPolicies(investigationpublicationintentMixin[1], investigationpublicationintentMixin[2], schema.InvestigationPublicationIntent{})
+	investigationpublicationintent.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := investigationpublicationintent.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	investigationpublicationintentMixinFields0 := investigationpublicationintentMixin[0].Fields()
+	_ = investigationpublicationintentMixinFields0
+	investigationpublicationintentMixinFields3 := investigationpublicationintentMixin[3].Fields()
+	_ = investigationpublicationintentMixinFields3
+	investigationpublicationintentFields := schema.InvestigationPublicationIntent{}.Fields()
+	_ = investigationpublicationintentFields
+	// investigationpublicationintentDescCreatedAt is the schema descriptor for created_at field.
+	investigationpublicationintentDescCreatedAt := investigationpublicationintentMixinFields3[0].Descriptor()
+	// investigationpublicationintent.DefaultCreatedAt holds the default value on creation for the created_at field.
+	investigationpublicationintent.DefaultCreatedAt = investigationpublicationintentDescCreatedAt.Default.(func() time.Time)
+	// investigationpublicationintentDescUpdatedAt is the schema descriptor for updated_at field.
+	investigationpublicationintentDescUpdatedAt := investigationpublicationintentMixinFields3[1].Descriptor()
+	// investigationpublicationintent.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	investigationpublicationintent.DefaultUpdatedAt = investigationpublicationintentDescUpdatedAt.Default.(func() time.Time)
+	// investigationpublicationintent.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	investigationpublicationintent.UpdateDefaultUpdatedAt = investigationpublicationintentDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// investigationpublicationintentDescOutputKey is the schema descriptor for output_key field.
+	investigationpublicationintentDescOutputKey := investigationpublicationintentFields[4].Descriptor()
+	// investigationpublicationintent.OutputKeyValidator is a validator for the "output_key" field. It is called by the builders before save.
+	investigationpublicationintent.OutputKeyValidator = investigationpublicationintentDescOutputKey.Validators[0].(func(string) error)
+	// investigationpublicationintentDescFingerprint is the schema descriptor for fingerprint field.
+	investigationpublicationintentDescFingerprint := investigationpublicationintentFields[7].Descriptor()
+	// investigationpublicationintent.FingerprintValidator is a validator for the "fingerprint" field. It is called by the builders before save.
+	investigationpublicationintent.FingerprintValidator = investigationpublicationintentDescFingerprint.Validators[0].(func(string) error)
+	// investigationpublicationintentDescID is the schema descriptor for id field.
+	investigationpublicationintentDescID := investigationpublicationintentMixinFields0[0].Descriptor()
+	// investigationpublicationintent.DefaultID holds the default value on creation for the id field.
+	investigationpublicationintent.DefaultID = investigationpublicationintentDescID.Default.(func() uuid.UUID)
 	investigationreportMixin := schema.InvestigationReport{}.Mixin()
 	investigationreport.Policy = privacy.NewPolicies(investigationreportMixin[1], investigationreportMixin[2], schema.InvestigationReport{})
 	investigationreport.Hooks[0] = func(next ent.Mutator) ent.Mutator {
@@ -2964,7 +3003,7 @@ func init() {
 	// providerread.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
 	providerread.UpdateDefaultUpdatedAt = providerreadDescUpdatedAt.UpdateDefault.(func() time.Time)
 	// providerreadDescToolName is the schema descriptor for tool_name field.
-	providerreadDescToolName := providerreadFields[2].Descriptor()
+	providerreadDescToolName := providerreadFields[3].Descriptor()
 	// providerread.ToolNameValidator is a validator for the "tool_name" field. It is called by the builders before save.
 	providerread.ToolNameValidator = providerreadDescToolName.Validators[0].(func(string) error)
 	// providerreadDescID is the schema descriptor for id field.

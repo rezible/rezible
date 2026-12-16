@@ -770,11 +770,12 @@ func (i *investigationInvocation) startProviderRead(ctx context.Context, toolNam
 		return nil, fmt.Errorf("encode provider read input: %w", encodeErr)
 	}
 	params := rez.StartProviderReadParams{
-		AgentTurnID:     i.turnID,
-		ToolName:        toolName,
-		SubjectEntityID: &entityID,
-		IntegrationID:   integrationID,
-		Input:           encodedInput,
+		AgentTurnID:        i.turnID,
+		AgentTurnAttemptID: i.attemptID,
+		ToolName:           toolName,
+		SubjectEntityID:    &entityID,
+		IntegrationID:      integrationID,
+		Input:              encodedInput,
 	}
 	read, used, startErr := i.providerReads.StartProviderRead(ctx, params)
 	if startErr != nil {

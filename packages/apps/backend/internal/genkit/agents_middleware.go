@@ -64,6 +64,26 @@ func makeSystemTextInjectorFn(marker, text string) wrapGenerateFn {
 	}
 }
 
+// turnAttemptMiddleware has the turn's attempt admit each model call before it is sent: a call is refused once
+// the attempt lost its claim, so a stopped attempt makes no further call even when it missed its stop signal, or
+// once the turn used its budget.
+type turnAttemptMiddleware struct{}
+
+func (m *turnAttemptMiddleware) Name() string {
+	return "turn_attempt"
+}
+
+func (m *turnAttemptMiddleware) New(context.Context) (*ai.Hooks, error) {
+	return &ai.Hooks{
+		WrapModel: func(ctx context.Context, params *ai.ModelParams, next ai.ModelNext) (*ai.ModelResponse, error) {
+			if admitErr := rezai.AdmitModelCall(ctx); admitErr != nil {
+				return nil, fmt.Errorf("model call refused: %w", admitErr)
+			}
+			return next(ctx, params)
+		},
+	}, nil
+}
+
 type agentDebugMiddleware struct{}
 
 func (m *agentDebugMiddleware) Name() string {

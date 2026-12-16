@@ -46,6 +46,8 @@ const (
 	EdgeFindings = "findings"
 	// EdgeReports holds the string denoting the reports edge name in mutations.
 	EdgeReports = "reports"
+	// EdgePublicationIntents holds the string denoting the publication_intents edge name in mutations.
+	EdgePublicationIntents = "publication_intents"
 	// Table holds the table name of the investigation in the database.
 	Table = "investigations"
 	// TenantTable is the table that holds the tenant relation/edge.
@@ -111,6 +113,13 @@ const (
 	ReportsInverseTable = "investigation_reports"
 	// ReportsColumn is the table column denoting the reports relation/edge.
 	ReportsColumn = "investigation_id"
+	// PublicationIntentsTable is the table that holds the publication_intents relation/edge.
+	PublicationIntentsTable = "investigation_publication_intents"
+	// PublicationIntentsInverseTable is the table name for the InvestigationPublicationIntent entity.
+	// It exists in this package in order to avoid circular dependency with the "investigationpublicationintent" package.
+	PublicationIntentsInverseTable = "investigation_publication_intents"
+	// PublicationIntentsColumn is the table column denoting the publication_intents relation/edge.
+	PublicationIntentsColumn = "investigation_id"
 )
 
 // Columns holds all SQL columns for investigation fields.
@@ -294,6 +303,20 @@ func ByReports(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
 		sqlgraph.OrderByNeighborTerms(s, newReportsStep(), append([]sql.OrderTerm{term}, terms...)...)
 	}
 }
+
+// ByPublicationIntentsCount orders the results by publication_intents count.
+func ByPublicationIntentsCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newPublicationIntentsStep(), opts...)
+	}
+}
+
+// ByPublicationIntents orders the results by publication_intents terms.
+func ByPublicationIntents(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newPublicationIntentsStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
 func newTenantStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
@@ -355,5 +378,12 @@ func newReportsStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(ReportsInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, false, ReportsTable, ReportsColumn),
+	)
+}
+func newPublicationIntentsStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(PublicationIntentsInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, PublicationIntentsTable, PublicationIntentsColumn),
 	)
 }

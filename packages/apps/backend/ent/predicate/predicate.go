@@ -208,6 +208,9 @@ type InvestigationHypothesisVersion func(*sql.Selector)
 // InvestigationOutputReference is the predicate function for investigationoutputreference builders.
 type InvestigationOutputReference func(*sql.Selector)
 
+// InvestigationPublicationIntent is the predicate function for investigationpublicationintent builders.
+type InvestigationPublicationIntent func(*sql.Selector)
+
 // InvestigationReport is the predicate function for investigationreport builders.
 type InvestigationReport func(*sql.Selector)
 

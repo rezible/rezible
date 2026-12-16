@@ -38,6 +38,12 @@ func (AgentSession) Fields() []ent.Field {
 		field.Time("transcript_pruned_at").
 			Optional().
 			Nillable(),
+		// Set when the session is deleted. Its active turns are aborted and its transcript removed with it, and
+		// no turn, attempt or job writes to it again. Its turns and provider reads stay, and the items its reads
+		// cited keep their own retention.
+		field.Time("deleted_at").
+			Optional().
+			Nillable(),
 	}
 }
 
@@ -148,6 +154,17 @@ func (AgentTurn) Fields() []ent.Field {
 			Nillable(),
 		field.Enum("status").
 			Values("queued", "running", "completed", "failed", "aborted"),
+		// The claim of the attempt advancing the turn, replaced each time a worker claims it. Every write an
+		// attempt makes requires the turn to be running under its claim, so a turn aborted, replaced or deleted
+		// takes no further writes from the attempt.
+		field.UUID("attempt_id", uuid.UUID{}).
+			Optional().
+			Nillable(),
+		// When the running attempt last renewed its claim. A claim left unrenewed past its lease belongs to a
+		// worker that stopped, and the turn's next delivery replaces it.
+		field.Time("attempt_renewed_at").
+			Optional().
+			Nillable(),
 		field.Time("started_at").
 			Optional().
 			Nillable(),

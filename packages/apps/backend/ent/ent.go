@@ -72,6 +72,7 @@ import (
 	"github.com/rezible/rezible/ent/investigationhypothesis"
 	"github.com/rezible/rezible/ent/investigationhypothesisversion"
 	"github.com/rezible/rezible/ent/investigationoutputreference"
+	"github.com/rezible/rezible/ent/investigationpublicationintent"
 	"github.com/rezible/rezible/ent/investigationreport"
 	"github.com/rezible/rezible/ent/investigationuserinput"
 	"github.com/rezible/rezible/ent/knowledgeentity"
@@ -257,6 +258,7 @@ func checkColumn(t, c string) error {
 			investigationhypothesis.Table:         investigationhypothesis.ValidColumn,
 			investigationhypothesisversion.Table:  investigationhypothesisversion.ValidColumn,
 			investigationoutputreference.Table:    investigationoutputreference.ValidColumn,
+			investigationpublicationintent.Table:  investigationpublicationintent.ValidColumn,
 			investigationreport.Table:             investigationreport.ValidColumn,
 			investigationuserinput.Table:          investigationuserinput.ValidColumn,
 			knowledgeentity.Table:                 knowledgeentity.ValidColumn,

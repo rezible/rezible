@@ -48,6 +48,7 @@ func (f *providerReadServiceFixture) runningTurn(ctx context.Context) (*ent.Agen
 		SetID(uuid.New()).
 		SetAgentSessionID(session.ID).
 		SetSequence(1).
+		SetAttemptID(uuid.New()).
 		SetRiverJobID(1).
 		SetStatus(agentturn.StatusRunning)
 	turn, turnErr := createTurn.Save(ctx)
@@ -62,11 +63,12 @@ func (f *providerReadServiceFixture) runningTurn(ctx context.Context) (*ent.Agen
 
 func (s *ProviderReadServiceSuite) startParams(turn *ent.AgentTurn, serviceID, integrationID uuid.UUID) rez.StartProviderReadParams {
 	return rez.StartProviderReadParams{
-		AgentTurnID:     turn.ID,
-		ToolName:        "search_logs",
-		SubjectEntityID: &serviceID,
-		IntegrationID:   integrationID,
-		Input:           json.RawMessage(`{"start":"2026-06-01T10:00:00Z","end":"2026-06-01T11:00:00Z"}`),
+		AgentTurnID:        turn.ID,
+		AgentTurnAttemptID: *turn.AttemptID,
+		ToolName:           "search_logs",
+		SubjectEntityID:    &serviceID,
+		IntegrationID:      integrationID,
+		Input:              json.RawMessage(`{"start":"2026-06-01T10:00:00Z","end":"2026-06-01T11:00:00Z"}`),
 	}
 }
 
@@ -137,4 +139,37 @@ func (s *ProviderReadServiceSuite) TestProviderReadsAreRecorded() {
 	s.Equal(provread.StatusFailed, storedFailure.Status)
 	s.Require().NotNil(storedFailure.Error)
 	s.Equal("logs: 503 Service Unavailable", *storedFailure.Error)
+}
+
+func (s *ProviderReadServiceSuite) TestConcurrentReadsNearTheBudgetStayWithinIt() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newProviderReadServiceFixture(ctx, tdb)
+	service := NewProviderReadService(tdb, test.NewClock(time.Now()))
+	turn, serviceID, integrationID := f.runningTurn(ctx)
+	params := s.startParams(turn, serviceID, integrationID)
+	for range rezai.MaxProviderReadsPerTurn - 2 {
+		_, _, startErr := service.StartProviderRead(ctx, params)
+		s.Require().NoError(startErr)
+	}
+
+	const concurrent = 6
+	results := make(chan error, concurrent)
+	for range concurrent {
+		go func() {
+			_, _, startErr := service.StartProviderRead(ctx, params)
+			results <- startErr
+		}()
+	}
+	admitted := 0
+	for range concurrent {
+		if startErr := <-results; startErr == nil {
+			admitted++
+		} else {
+			s.Require().ErrorIs(startErr, rezai.ErrToolRefused)
+		}
+	}
+	s.Equal(2, admitted, "only the reads the budget had room for are admitted")
+	used, countErr := service.CountTurnProviderReads(ctx, turn.ID)
+	s.Require().NoError(countErr)
+	s.Equal(rezai.MaxProviderReadsPerTurn, used)
 }

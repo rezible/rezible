@@ -27,7 +27,6 @@ import (
 	agtsb "github.com/rezible/rezible/ent/agentsessionbinding"
 	agtt "github.com/rezible/rezible/ent/agentturn"
 	"github.com/rezible/rezible/ent/predicate"
-	provread "github.com/rezible/rezible/ent/providerread"
 	rezai "github.com/rezible/rezible/pkg/ai"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/integrations"
@@ -35,9 +34,10 @@ import (
 )
 
 type AiAgentSessionService struct {
-	db   rez.Database
-	jobs rez.JobService
-	msgs rez.MessageQueue
+	db       rez.Database
+	jobs     rez.JobService
+	msgs     rez.MessageQueue
+	attempts agentTurnAttempts
 
 	budgetRefusals metric.Int64Counter
 }
@@ -52,6 +52,7 @@ func NewAiAgentSessionService(db rez.Database, jobSvc rez.JobService, msgs rez.M
 		db:             db,
 		jobs:           jobSvc,
 		msgs:           msgs,
+		attempts:       agentTurnAttempts{db: db},
 		budgetRefusals: budgetRefusals,
 	}
 	return s, nil
@@ -140,15 +141,22 @@ func (s *AiAgentSessionService) CheckAgentTokenBudget(ctx context.Context, agent
 	return errs.ErrAgentClassTokenBudgetUsed
 }
 
+// GetAgentSession returns the session; a deleted session is errs.ErrAgentSessionDeleted.
 func (s *AiAgentSessionService) GetAgentSession(ctx context.Context, id uuid.UUID) (*ent.AgentSession, error) {
-	return s.db.Client(ctx).AgentSession.Query().
-		Where(agts.ID(id)).
-		Only(ctx)
+	sess, queryErr := s.db.Client(ctx).AgentSession.Get(ctx, id)
+	if queryErr != nil {
+		return nil, queryErr
+	}
+	if sess.DeletedAt != nil {
+		return nil, errs.ErrAgentSessionDeleted
+	}
+	return sess, nil
 }
 
 func (s *AiAgentSessionService) ListAgentSessions(ctx context.Context, params rez.ListAiAgentSessionsParams) (*ent.ListResult[ent.AgentSession], error) {
 	query := s.db.Client(ctx).AgentSession.Query().
 		Order(agts.ByCreatedAt(sql.OrderDesc()), agts.ByID(sql.OrderDesc())).
+		Where(agts.DeletedAtIsNil()).
 		Where(params.Predicates...)
 
 	for key, val := range params.Metadata {
@@ -460,6 +468,9 @@ func (s *AiAgentSessionService) RequestAgentTurn(ctx context.Context, sessionID 
 		if sessErr != nil {
 			return nil, fmt.Errorf("query agent session: %w", sessErr)
 		}
+		if sess.DeletedAt != nil {
+			return nil, errs.ErrAgentSessionDeleted
+		}
 		if sess.TranscriptPrunedAt != nil {
 			return nil, errs.ErrAgentSessionPruned
 		}
@@ -608,51 +619,138 @@ func (s *AiAgentSessionService) insertInvokeAgentTurnJob(ctx context.Context, se
 	return result.Job.ID, nil
 }
 
+// AbortAgentTurn stops a queued or running turn. Under the session's turn lock and the turn's row lock, it commits
+// the aborted status, which ends the running attempt's claim, together with interrupting the turn's outstanding
+// reads. Effects the attempt committed before stay. A turn that finished first keeps its result and is a
+// conflict. The worker is signalled after the commit; a worker that misses the signal stops at its next claim
+// check.
 func (s *AiAgentSessionService) AbortAgentTurn(ctx context.Context, turnID uuid.UUID) (*ent.AgentTurn, error) {
-	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*ent.AgentTurn, error) {
+	type abortResult struct {
+		turn    *ent.AgentTurn
+		aborted bool
+	}
+	result, txErr := ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*abortResult, error) {
 		_, sessErr := s.lookupAgentTurnSessionAndAcquireLock(ctx, tx, turnID)
 		if sessErr != nil {
 			return nil, fmt.Errorf("agent session: %w", sessErr)
 		}
-		turn, turnErr := tx.AgentTurn.Get(ctx, turnID)
+		lockTurn := tx.AgentTurn.Query().
+			Where(agtt.ID(turnID)).
+			ForUpdate()
+		turn, turnErr := lockTurn.Only(ctx)
 		if turnErr != nil {
 			return nil, turnErr
 		}
 		if turn.Status == agtt.StatusAborted {
-			return turn, nil
+			return &abortResult{turn: turn}, nil
 		}
 		if turn.Status != agtt.StatusQueued && turn.Status != agtt.StatusRunning {
 			return nil, fmt.Errorf("%w: only queued or running turns can be aborted", errs.ErrConflict)
 		}
-		if cancelErr := s.jobs.Cancel(ctx, turn.RiverJobID); cancelErr != nil {
-			return nil, fmt.Errorf("failed to cancel job: %w", cancelErr)
+		aborted, abortErr := s.abortActiveTurn(ctx, turn)
+		if abortErr != nil {
+			return nil, abortErr
+		}
+		return &abortResult{turn: aborted, aborted: true}, nil
+	})
+	if txErr != nil {
+		return nil, txErr
+	}
+	if result.aborted {
+		s.signalAbortedTurn(ctx, result.turn)
+	}
+	return result.turn, nil
+}
+
+// abortActiveTurn aborts a queued or running turn whose row the caller locked, and interrupts its outstanding
+// reads in the same transaction. The attempt's claim ends with its running status.
+func (s *AiAgentSessionService) abortActiveTurn(ctx context.Context, turn *ent.AgentTurn) (*ent.AgentTurn, error) {
+	update := s.db.Client(ctx).AgentTurn.UpdateOne(turn).
+		SetStatus(agtt.StatusAborted).
+		SetFinishReason(string(aix.AgentFinishReasonAborted)).
+		SetFinishedAt(time.Now().UTC())
+	if turn.Status == agtt.StatusQueued {
+		update.ClearError()
+	}
+	aborted, saveErr := update.Save(ctx)
+	if saveErr != nil {
+		return nil, fmt.Errorf("abort agent turn: %w", saveErr)
+	}
+	if interruptErr := s.attempts.interruptRunningReads(ctx, aborted.ID, *aborted.FinishedAt); interruptErr != nil {
+		return nil, fmt.Errorf("interrupt outstanding provider reads: %w", interruptErr)
+	}
+	if eventErr := s.publishTurnUpdated(ctx, aborted); eventErr != nil {
+		return nil, fmt.Errorf("publish aborted turn update: %w", eventErr)
+	}
+	return aborted, nil
+}
+
+// DeleteAgentSession deletes a session for good. Under the session's turn lock it marks the session deleted and
+// aborts its queued or running turns, which ends their claims and interrupts their outstanding reads, before it
+// removes the transcript as pruning does. Claims, requests, retries and stale jobs are refused from then on, so no
+// worker writes to the session again. Turns and provider read records stay, and published outputs keep their own
+// retention. The aborted turns' workers are signalled after the commit. Deleting a deleted session does nothing.
+func (s *AiAgentSessionService) DeleteAgentSession(ctx context.Context, sessionID uuid.UUID) error {
+	aborted, txErr := ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) ([]*ent.AgentTurn, error) {
+		if lockErr := acquireAgentSessionTurnLock(ctx, s.db, sessionID); lockErr != nil {
+			return nil, fmt.Errorf("acquire agent session lock: %w", lockErr)
+		}
+		sess, sessErr := tx.AgentSession.Get(ctx, sessionID)
+		if sessErr != nil {
+			if ent.IsNotFound(sessErr) {
+				return nil, fmt.Errorf("%w: agent session not found", errs.ErrNotFound)
+			}
+			return nil, fmt.Errorf("query agent session: %w", sessErr)
+		}
+		if sess.DeletedAt != nil {
+			return nil, nil
+		}
+		deletedAt := time.Now().UTC()
+		if markErr := tx.AgentSession.UpdateOneID(sessionID).SetDeletedAt(deletedAt).Exec(ctx); markErr != nil {
+			return nil, fmt.Errorf("mark agent session deleted: %w", markErr)
 		}
 
-		update := turn.Update().
-			SetStatus(agtt.StatusAborted).
-			SetFinishReason(string(aix.AgentFinishReasonAborted)).
-			SetFinishedAt(time.Now().UTC())
-		if turn.Status == agtt.StatusQueued {
-			update.ClearError()
+		// The turn row locks, taken after the session lock as everywhere else, wait for a running attempt's
+		// write in progress, so each active turn is aborted after it, or the attempt sees the abort.
+		lockActive := tx.AgentTurn.Query().
+			Where(agtt.AgentSessionID(sessionID), agtt.StatusIn(agtt.StatusQueued, agtt.StatusRunning)).
+			ForUpdate()
+		active, activeErr := lockActive.All(ctx)
+		if activeErr != nil {
+			return nil, fmt.Errorf("lock active agent turns: %w", activeErr)
 		}
-		savedTurn, saveTurnErr := update.Save(ctx)
-		if saveTurnErr != nil {
-			return nil, fmt.Errorf("abort agent turn: %w", saveTurnErr)
+		abortedTurns := make([]*ent.AgentTurn, 0, len(active))
+		for _, turn := range active {
+			abortedTurn, abortErr := s.abortActiveTurn(ctx, turn)
+			if abortErr != nil {
+				return nil, abortErr
+			}
+			abortedTurns = append(abortedTurns, abortedTurn)
 		}
-		failUnfinishedReads := tx.ProviderRead.Update().
-			Where(provread.AgentTurnID(turn.ID), provread.StatusEQ(provread.StatusRunning)).
-			SetStatus(provread.StatusFailed).
-			SetError(unfinishedProviderReadError).
-			SetNillableFinishedAt(savedTurn.FinishedAt)
-		if failReadsErr := failUnfinishedReads.Exec(ctx); failReadsErr != nil {
-			return nil, fmt.Errorf("fail unfinished provider reads: %w", failReadsErr)
+		if clearErr := s.clearTranscript(ctx, sessionID, deletedAt); clearErr != nil {
+			return nil, clearErr
 		}
-		result := savedTurn
-		if eventErr := s.publishTurnUpdated(ctx, result); eventErr != nil {
-			return nil, fmt.Errorf("publish aborted turn update: %w", eventErr)
-		}
-		return result, nil
+		return abortedTurns, nil
 	})
+	if txErr != nil {
+		return txErr
+	}
+	for _, turn := range aborted {
+		s.signalAbortedTurn(ctx, turn)
+	}
+	return nil
+}
+
+// signalAbortedTurn cancels the aborted turn's job, which stops a queued job from running and cancels a running
+// worker's context. The abort is already committed, so a failed signal is logged: the worker's claim check stops
+// it within agentTurnClaimCheckInterval.
+func (s *AiAgentSessionService) signalAbortedTurn(ctx context.Context, turn *ent.AgentTurn) {
+	if cancelErr := s.jobs.Cancel(ctx, turn.RiverJobID); cancelErr != nil {
+		slog.WarnContext(ctx, "signal aborted agent turn worker",
+			"agent_turn_id", turn.ID,
+			"job", turn.RiverJobID,
+			"error", cancelErr)
+	}
 }
 
 func (s *AiAgentSessionService) RetryAgentTurn(ctx context.Context, turnID uuid.UUID) (*ent.AgentTurn, error) {
@@ -660,6 +758,9 @@ func (s *AiAgentSessionService) RetryAgentTurn(ctx context.Context, turnID uuid.
 		sess, sessErr := s.lookupAgentTurnSessionAndAcquireLock(ctx, tx, turnID)
 		if sessErr != nil {
 			return nil, fmt.Errorf("agent session: %w", sessErr)
+		}
+		if sess.DeletedAt != nil {
+			return nil, errs.ErrAgentSessionDeleted
 		}
 		if sess.TranscriptPrunedAt != nil {
 			return nil, errs.ErrAgentSessionPruned

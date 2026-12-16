@@ -36,6 +36,8 @@ type ProviderRead struct {
 	AgentSessionID *uuid.UUID `json:"agent_session_id,omitempty"`
 	// AgentTurnID holds the value of the "agent_turn_id" field.
 	AgentTurnID *uuid.UUID `json:"agent_turn_id,omitempty"`
+	// AgentTurnAttemptID holds the value of the "agent_turn_attempt_id" field.
+	AgentTurnAttemptID *uuid.UUID `json:"agent_turn_attempt_id,omitempty"`
 	// ToolName holds the value of the "tool_name" field.
 	ToolName string `json:"tool_name,omitempty"`
 	// SubjectEntityID holds the value of the "subject_entity_id" field.
@@ -139,7 +141,7 @@ func (*ProviderRead) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case providerread.FieldAgentSessionID, providerread.FieldAgentTurnID, providerread.FieldSubjectEntityID, providerread.FieldIntegrationID:
+		case providerread.FieldAgentSessionID, providerread.FieldAgentTurnID, providerread.FieldAgentTurnAttemptID, providerread.FieldSubjectEntityID, providerread.FieldIntegrationID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case providerread.FieldInput, providerread.FieldRead, providerread.FieldHighlight:
 			values[i] = new([]byte)
@@ -203,6 +205,13 @@ func (_m *ProviderRead) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.AgentTurnID = new(uuid.UUID)
 				*_m.AgentTurnID = *value.S.(*uuid.UUID)
+			}
+		case providerread.FieldAgentTurnAttemptID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field agent_turn_attempt_id", values[i])
+			} else if value.Valid {
+				_m.AgentTurnAttemptID = new(uuid.UUID)
+				*_m.AgentTurnAttemptID = *value.S.(*uuid.UUID)
 			}
 		case providerread.FieldToolName:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -352,6 +361,11 @@ func (_m *ProviderRead) String() string {
 	builder.WriteString(", ")
 	if v := _m.AgentTurnID; v != nil {
 		builder.WriteString("agent_turn_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.AgentTurnAttemptID; v != nil {
+		builder.WriteString("agent_turn_attempt_id=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
 	builder.WriteString(", ")

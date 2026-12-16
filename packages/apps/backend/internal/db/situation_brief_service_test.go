@@ -988,15 +988,17 @@ func (s *SituationBriefServiceSuite) TestReadersAfterServiceMerge() {
 		SetID(uuid.New()).
 		SetAgentSessionID(session.ID).
 		SetSequence(1).
+		SetAttemptID(uuid.New()).
 		SetRiverJobID(1).
 		SetStatus(agentturn.StatusRunning)
 	turn := createTurn.SaveX(ctx)
 	readParams := rez.StartProviderReadParams{
-		AgentTurnID:     turn.ID,
-		ToolName:        "search_logs",
-		SubjectEntityID: &otherID,
-		IntegrationID:   f.s.createTestIntegration(ctx, f.tdb, "installation-1").ID,
-		Input:           json.RawMessage(`{"service":"` + otherID.String() + `"}`),
+		AgentTurnID:        turn.ID,
+		AgentTurnAttemptID: *turn.AttemptID,
+		ToolName:           "search_logs",
+		SubjectEntityID:    &otherID,
+		IntegrationID:      f.s.createTestIntegration(ctx, f.tdb, "installation-1").ID,
+		Input:              json.RawMessage(`{"service":"` + otherID.String() + `"}`),
 	}
 	providerRead, _, readErr := NewProviderReadService(tdb, f.clock).StartProviderRead(ctx, readParams)
 	s.Require().NoError(readErr)

@@ -76,6 +76,7 @@ type SchemaConfig struct {
 	InvestigationHypothesis                   string // InvestigationHypothesis table.
 	InvestigationHypothesisVersion            string // InvestigationHypothesisVersion table.
 	InvestigationOutputReference              string // InvestigationOutputReference table.
+	InvestigationPublicationIntent            string // InvestigationPublicationIntent table.
 	InvestigationReport                       string // InvestigationReport table.
 	InvestigationUserInput                    string // InvestigationUserInput table.
 	KnowledgeEntity                           string // KnowledgeEntity table.

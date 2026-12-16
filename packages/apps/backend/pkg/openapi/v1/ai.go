@@ -128,7 +128,7 @@ type (
 		Query                  string                  `json:"query"`
 		Limits                 []string                `json:"limits"`
 		SourceUrl              string                  `json:"sourceUrl"`
-		Status                 string                  `json:"status" enum:"running,succeeded,failed"`
+		Status                 string                  `json:"status" enum:"running,succeeded,failed,interrupted"`
 		Highlight              []AgentProviderReadItem `json:"highlight" doc:"Items the agent cited, newest citation first"`
 		HighlightPrunedAt      *time.Time              `json:"highlightPrunedAt" nullable:"true" doc:"When retention removed the cited items"`
 	}

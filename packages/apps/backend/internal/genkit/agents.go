@@ -133,6 +133,7 @@ func (c *AgentCatalogue) register[SessionInput rez.AiInput, State any](harness a
 	}
 
 	middleware := []ai.Middleware{
+		&turnAttemptMiddleware{},
 		&toolErrorResultMiddleware{},
 		&agentDebugMiddleware{},
 		&toolCallDisplayLabelMiddleware{},

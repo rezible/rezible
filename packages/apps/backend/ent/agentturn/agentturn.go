@@ -35,6 +35,10 @@ const (
 	FieldInputMessageID = "input_message_id"
 	// FieldStatus holds the string denoting the status field in the database.
 	FieldStatus = "status"
+	// FieldAttemptID holds the string denoting the attempt_id field in the database.
+	FieldAttemptID = "attempt_id"
+	// FieldAttemptRenewedAt holds the string denoting the attempt_renewed_at field in the database.
+	FieldAttemptRenewedAt = "attempt_renewed_at"
 	// FieldStartedAt holds the string denoting the started_at field in the database.
 	FieldStartedAt = "started_at"
 	// FieldFinishedAt holds the string denoting the finished_at field in the database.
@@ -136,6 +140,8 @@ var Columns = []string{
 	FieldInputToolResume,
 	FieldInputMessageID,
 	FieldStatus,
+	FieldAttemptID,
+	FieldAttemptRenewedAt,
 	FieldStartedAt,
 	FieldFinishedAt,
 	FieldFinishReason,
@@ -275,6 +281,16 @@ func ByInputMessageID(opts ...sql.OrderTermOption) OrderOption {
 // ByStatus orders the results by the status field.
 func ByStatus(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldStatus, opts...).ToFunc()
+}
+
+// ByAttemptID orders the results by the attempt_id field.
+func ByAttemptID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldAttemptID, opts...).ToFunc()
+}
+
+// ByAttemptRenewedAt orders the results by the attempt_renewed_at field.
+func ByAttemptRenewedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldAttemptRenewedAt, opts...).ToFunc()
 }
 
 // ByStartedAt orders the results by the started_at field.

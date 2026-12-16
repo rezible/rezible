@@ -92,6 +92,16 @@ func InputMessageID(v uuid.UUID) predicate.AgentTurn {
 	return predicate.AgentTurn(sql.FieldEQ(FieldInputMessageID, v))
 }
 
+// AttemptID applies equality check predicate on the "attempt_id" field. It's identical to AttemptIDEQ.
+func AttemptID(v uuid.UUID) predicate.AgentTurn {
+	return predicate.AgentTurn(sql.FieldEQ(FieldAttemptID, v))
+}
+
+// AttemptRenewedAt applies equality check predicate on the "attempt_renewed_at" field. It's identical to AttemptRenewedAtEQ.
+func AttemptRenewedAt(v time.Time) predicate.AgentTurn {
+	return predicate.AgentTurn(sql.FieldEQ(FieldAttemptRenewedAt, v))
+}
+
 // StartedAt applies equality check predicate on the "started_at" field. It's identical to StartedAtEQ.
 func StartedAt(v time.Time) predicate.AgentTurn {
 	return predicate.AgentTurn(sql.FieldEQ(FieldStartedAt, v))
@@ -400,6 +410,106 @@ func StatusIn(vs ...Status) predicate.AgentTurn {
 // StatusNotIn applies the NotIn predicate on the "status" field.
 func StatusNotIn(vs ...Status) predicate.AgentTurn {
 	return predicate.AgentTurn(sql.FieldNotIn(FieldStatus, vs...))
+}
+
+// AttemptIDEQ applies the EQ predicate on the "attempt_id" field.
+func AttemptIDEQ(v uuid.UUID) predicate.AgentTurn {
+	return predicate.AgentTurn(sql.FieldEQ(FieldAttemptID, v))
+}
+
+// AttemptIDNEQ applies the NEQ predicate on the "attempt_id" field.
+func AttemptIDNEQ(v uuid.UUID) predicate.AgentTurn {
+	return predicate.AgentTurn(sql.FieldNEQ(FieldAttemptID, v))
+}
+
+// AttemptIDIn applies the In predicate on the "attempt_id" field.
+func AttemptIDIn(vs ...uuid.UUID) predicate.AgentTurn {
+	return predicate.AgentTurn(sql.FieldIn(FieldAttemptID, vs...))
+}
+
+// AttemptIDNotIn applies the NotIn predicate on the "attempt_id" field.
+func AttemptIDNotIn(vs ...uuid.UUID) predicate.AgentTurn {
+	return predicate.AgentTurn(sql.FieldNotIn(FieldAttemptID, vs...))
+}
+
+// AttemptIDGT applies the GT predicate on the "attempt_id" field.
+func AttemptIDGT(v uuid.UUID) predicate.AgentTurn {
+	return predicate.AgentTurn(sql.FieldGT(FieldAttemptID, v))
+}
+
+// AttemptIDGTE applies the GTE predicate on the "attempt_id" field.
+func AttemptIDGTE(v uuid.UUID) predicate.AgentTurn {
+	return predicate.AgentTurn(sql.FieldGTE(FieldAttemptID, v))
+}
+
+// AttemptIDLT applies the LT predicate on the "attempt_id" field.
+func AttemptIDLT(v uuid.UUID) predicate.AgentTurn {
+	return predicate.AgentTurn(sql.FieldLT(FieldAttemptID, v))
+}
+
+// AttemptIDLTE applies the LTE predicate on the "attempt_id" field.
+func AttemptIDLTE(v uuid.UUID) predicate.AgentTurn {
+	return predicate.AgentTurn(sql.FieldLTE(FieldAttemptID, v))
+}
+
+// AttemptIDIsNil applies the IsNil predicate on the "attempt_id" field.
+func AttemptIDIsNil() predicate.AgentTurn {
+	return predicate.AgentTurn(sql.FieldIsNull(FieldAttemptID))
+}
+
+// AttemptIDNotNil applies the NotNil predicate on the "attempt_id" field.
+func AttemptIDNotNil() predicate.AgentTurn {
+	return predicate.AgentTurn(sql.FieldNotNull(FieldAttemptID))
+}
+
+// AttemptRenewedAtEQ applies the EQ predicate on the "attempt_renewed_at" field.
+func AttemptRenewedAtEQ(v time.Time) predicate.AgentTurn {
+	return predicate.AgentTurn(sql.FieldEQ(FieldAttemptRenewedAt, v))
+}
+
+// AttemptRenewedAtNEQ applies the NEQ predicate on the "attempt_renewed_at" field.
+func AttemptRenewedAtNEQ(v time.Time) predicate.AgentTurn {
+	return predicate.AgentTurn(sql.FieldNEQ(FieldAttemptRenewedAt, v))
+}
+
+// AttemptRenewedAtIn applies the In predicate on the "attempt_renewed_at" field.
+func AttemptRenewedAtIn(vs ...time.Time) predicate.AgentTurn {
+	return predicate.AgentTurn(sql.FieldIn(FieldAttemptRenewedAt, vs...))
+}
+
+// AttemptRenewedAtNotIn applies the NotIn predicate on the "attempt_renewed_at" field.
+func AttemptRenewedAtNotIn(vs ...time.Time) predicate.AgentTurn {
+	return predicate.AgentTurn(sql.FieldNotIn(FieldAttemptRenewedAt, vs...))
+}
+
+// AttemptRenewedAtGT applies the GT predicate on the "attempt_renewed_at" field.
+func AttemptRenewedAtGT(v time.Time) predicate.AgentTurn {
+	return predicate.AgentTurn(sql.FieldGT(FieldAttemptRenewedAt, v))
+}
+
+// AttemptRenewedAtGTE applies the GTE predicate on the "attempt_renewed_at" field.
+func AttemptRenewedAtGTE(v time.Time) predicate.AgentTurn {
+	return predicate.AgentTurn(sql.FieldGTE(FieldAttemptRenewedAt, v))
+}
+
+// AttemptRenewedAtLT applies the LT predicate on the "attempt_renewed_at" field.
+func AttemptRenewedAtLT(v time.Time) predicate.AgentTurn {
+	return predicate.AgentTurn(sql.FieldLT(FieldAttemptRenewedAt, v))
+}
+
+// AttemptRenewedAtLTE applies the LTE predicate on the "attempt_renewed_at" field.
+func AttemptRenewedAtLTE(v time.Time) predicate.AgentTurn {
+	return predicate.AgentTurn(sql.FieldLTE(FieldAttemptRenewedAt, v))
+}
+
+// AttemptRenewedAtIsNil applies the IsNil predicate on the "attempt_renewed_at" field.
+func AttemptRenewedAtIsNil() predicate.AgentTurn {
+	return predicate.AgentTurn(sql.FieldIsNull(FieldAttemptRenewedAt))
+}
+
+// AttemptRenewedAtNotNil applies the NotNil predicate on the "attempt_renewed_at" field.
+func AttemptRenewedAtNotNil() predicate.AgentTurn {
+	return predicate.AgentTurn(sql.FieldNotNull(FieldAttemptRenewedAt))
 }
 
 // StartedAtEQ applies the EQ predicate on the "started_at" field.

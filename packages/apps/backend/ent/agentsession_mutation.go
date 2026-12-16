@@ -30,6 +30,7 @@ type AgentSessionMutation struct {
 	input                *[]byte
 	metadata             *map[string]interface{}
 	transcript_pruned_at *time.Time
+	deleted_at           *time.Time
 	clearedFields        map[string]struct{}
 	tenant               *int
 	clearedtenant        bool
@@ -498,6 +499,55 @@ func (m *AgentSessionMutation) ResetTranscriptPrunedAt() {
 	delete(m.clearedFields, agentsession.FieldTranscriptPrunedAt)
 }
 
+// SetDeletedAt sets the "deleted_at" field.
+func (m *AgentSessionMutation) SetDeletedAt(t time.Time) {
+	m.deleted_at = &t
+}
+
+// DeletedAt returns the value of the "deleted_at" field in the mutation.
+func (m *AgentSessionMutation) DeletedAt() (r time.Time, exists bool) {
+	v := m.deleted_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDeletedAt returns the old "deleted_at" field's value of the AgentSession entity.
+// If the AgentSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AgentSessionMutation) OldDeletedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDeletedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDeletedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDeletedAt: %w", err)
+	}
+	return oldValue.DeletedAt, nil
+}
+
+// ClearDeletedAt clears the value of the "deleted_at" field.
+func (m *AgentSessionMutation) ClearDeletedAt() {
+	m.deleted_at = nil
+	m.clearedFields[agentsession.FieldDeletedAt] = struct{}{}
+}
+
+// DeletedAtCleared returns if the "deleted_at" field was cleared in this mutation.
+func (m *AgentSessionMutation) DeletedAtCleared() bool {
+	_, ok := m.clearedFields[agentsession.FieldDeletedAt]
+	return ok
+}
+
+// ResetDeletedAt resets all changes to the "deleted_at" field.
+func (m *AgentSessionMutation) ResetDeletedAt() {
+	m.deleted_at = nil
+	delete(m.clearedFields, agentsession.FieldDeletedAt)
+}
+
 // ClearTenant clears the "tenant" edge to the Tenant entity.
 func (m *AgentSessionMutation) ClearTenant() {
 	m.clearedtenant = true
@@ -814,7 +864,7 @@ func (m *AgentSessionMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AgentSessionMutation) Fields() []string {
-	fields := make([]string, 0, 8)
+	fields := make([]string, 0, 9)
 	if m.tenant != nil {
 		fields = append(fields, agentsession.FieldTenantID)
 	}
@@ -838,6 +888,9 @@ func (m *AgentSessionMutation) Fields() []string {
 	}
 	if m.transcript_pruned_at != nil {
 		fields = append(fields, agentsession.FieldTranscriptPrunedAt)
+	}
+	if m.deleted_at != nil {
+		fields = append(fields, agentsession.FieldDeletedAt)
 	}
 	return fields
 }
@@ -863,6 +916,8 @@ func (m *AgentSessionMutation) Field(name string) (ent.Value, bool) {
 		return m.Metadata()
 	case agentsession.FieldTranscriptPrunedAt:
 		return m.TranscriptPrunedAt()
+	case agentsession.FieldDeletedAt:
+		return m.DeletedAt()
 	}
 	return nil, false
 }
@@ -888,6 +943,8 @@ func (m *AgentSessionMutation) OldField(ctx context.Context, name string) (ent.V
 		return m.OldMetadata(ctx)
 	case agentsession.FieldTranscriptPrunedAt:
 		return m.OldTranscriptPrunedAt(ctx)
+	case agentsession.FieldDeletedAt:
+		return m.OldDeletedAt(ctx)
 	}
 	return nil, fmt.Errorf("unknown AgentSession field %s", name)
 }
@@ -953,6 +1010,13 @@ func (m *AgentSessionMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetTranscriptPrunedAt(v)
 		return nil
+	case agentsession.FieldDeletedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDeletedAt(v)
+		return nil
 	}
 	return fmt.Errorf("unknown AgentSession field %s", name)
 }
@@ -995,6 +1059,9 @@ func (m *AgentSessionMutation) ClearedFields() []string {
 	if m.FieldCleared(agentsession.FieldTranscriptPrunedAt) {
 		fields = append(fields, agentsession.FieldTranscriptPrunedAt)
 	}
+	if m.FieldCleared(agentsession.FieldDeletedAt) {
+		fields = append(fields, agentsession.FieldDeletedAt)
+	}
 	return fields
 }
 
@@ -1017,6 +1084,9 @@ func (m *AgentSessionMutation) ClearField(name string) error {
 		return nil
 	case agentsession.FieldTranscriptPrunedAt:
 		m.ClearTranscriptPrunedAt()
+		return nil
+	case agentsession.FieldDeletedAt:
+		m.ClearDeletedAt()
 		return nil
 	}
 	return fmt.Errorf("unknown AgentSession nullable field %s", name)
@@ -1049,6 +1119,9 @@ func (m *AgentSessionMutation) ResetField(name string) error {
 		return nil
 	case agentsession.FieldTranscriptPrunedAt:
 		m.ResetTranscriptPrunedAt()
+		return nil
+	case agentsession.FieldDeletedAt:
+		m.ResetDeletedAt()
 		return nil
 	}
 	return fmt.Errorf("unknown AgentSession field %s", name)

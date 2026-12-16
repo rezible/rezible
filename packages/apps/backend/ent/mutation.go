@@ -73,6 +73,7 @@ const (
 	TypeInvestigationHypothesis         = "InvestigationHypothesis"
 	TypeInvestigationHypothesisVersion  = "InvestigationHypothesisVersion"
 	TypeInvestigationOutputReference    = "InvestigationOutputReference"
+	TypeInvestigationPublicationIntent  = "InvestigationPublicationIntent"
 	TypeInvestigationReport             = "InvestigationReport"
 	TypeInvestigationUserInput          = "InvestigationUserInput"
 	TypeKnowledgeEntity                 = "KnowledgeEntity"

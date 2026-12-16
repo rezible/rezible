@@ -21,6 +21,7 @@ import (
 	"github.com/rezible/rezible/ent/investigationevidencerevision"
 	"github.com/rezible/rezible/ent/investigationfinding"
 	"github.com/rezible/rezible/ent/investigationhypothesis"
+	"github.com/rezible/rezible/ent/investigationpublicationintent"
 	"github.com/rezible/rezible/ent/investigationreport"
 	"github.com/rezible/rezible/ent/investigationuserinput"
 	"github.com/rezible/rezible/ent/predicate"
@@ -32,20 +33,21 @@ import (
 // InvestigationQuery is the builder for querying Investigation entities.
 type InvestigationQuery struct {
 	config
-	ctx                   *QueryContext
-	order                 []investigation.OrderOption
-	inters                []Interceptor
-	predicates            []predicate.Investigation
-	withTenant            *TenantQuery
-	withAgentSession      *AgentSessionQuery
-	withSystemAnalysis    *SystemAnalysisQuery
-	withSituations        *SituationQuery
-	withUserInputs        *InvestigationUserInputQuery
-	withEvidenceRevisions *InvestigationEvidenceRevisionQuery
-	withHypotheses        *InvestigationHypothesisQuery
-	withFindings          *InvestigationFindingQuery
-	withReports           *InvestigationReportQuery
-	modifiers             []func(*sql.Selector)
+	ctx                    *QueryContext
+	order                  []investigation.OrderOption
+	inters                 []Interceptor
+	predicates             []predicate.Investigation
+	withTenant             *TenantQuery
+	withAgentSession       *AgentSessionQuery
+	withSystemAnalysis     *SystemAnalysisQuery
+	withSituations         *SituationQuery
+	withUserInputs         *InvestigationUserInputQuery
+	withEvidenceRevisions  *InvestigationEvidenceRevisionQuery
+	withHypotheses         *InvestigationHypothesisQuery
+	withFindings           *InvestigationFindingQuery
+	withReports            *InvestigationReportQuery
+	withPublicationIntents *InvestigationPublicationIntentQuery
+	modifiers              []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
 	path func(context.Context) (*sql.Selector, error)
@@ -307,6 +309,31 @@ func (_q *InvestigationQuery) QueryReports() *InvestigationReportQuery {
 	return query
 }
 
+// QueryPublicationIntents chains the current query on the "publication_intents" edge.
+func (_q *InvestigationQuery) QueryPublicationIntents() *InvestigationPublicationIntentQuery {
+	query := (&InvestigationPublicationIntentClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(investigation.Table, investigation.FieldID, selector),
+			sqlgraph.To(investigationpublicationintent.Table, investigationpublicationintent.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, investigation.PublicationIntentsTable, investigation.PublicationIntentsColumn),
+		)
+		schemaConfig := _q.schemaConfig
+		step.To.Schema = schemaConfig.InvestigationPublicationIntent
+		step.Edge.Schema = schemaConfig.InvestigationPublicationIntent
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
 // First returns the first Investigation entity from the query.
 // Returns a *NotFoundError when no Investigation was found.
 func (_q *InvestigationQuery) First(ctx context.Context) (*Investigation, error) {
@@ -494,20 +521,21 @@ func (_q *InvestigationQuery) Clone() *InvestigationQuery {
 		return nil
 	}
 	return &InvestigationQuery{
-		config:                _q.config,
-		ctx:                   _q.ctx.Clone(),
-		order:                 append([]investigation.OrderOption{}, _q.order...),
-		inters:                append([]Interceptor{}, _q.inters...),
-		predicates:            append([]predicate.Investigation{}, _q.predicates...),
-		withTenant:            _q.withTenant.Clone(),
-		withAgentSession:      _q.withAgentSession.Clone(),
-		withSystemAnalysis:    _q.withSystemAnalysis.Clone(),
-		withSituations:        _q.withSituations.Clone(),
-		withUserInputs:        _q.withUserInputs.Clone(),
-		withEvidenceRevisions: _q.withEvidenceRevisions.Clone(),
-		withHypotheses:        _q.withHypotheses.Clone(),
-		withFindings:          _q.withFindings.Clone(),
-		withReports:           _q.withReports.Clone(),
+		config:                 _q.config,
+		ctx:                    _q.ctx.Clone(),
+		order:                  append([]investigation.OrderOption{}, _q.order...),
+		inters:                 append([]Interceptor{}, _q.inters...),
+		predicates:             append([]predicate.Investigation{}, _q.predicates...),
+		withTenant:             _q.withTenant.Clone(),
+		withAgentSession:       _q.withAgentSession.Clone(),
+		withSystemAnalysis:     _q.withSystemAnalysis.Clone(),
+		withSituations:         _q.withSituations.Clone(),
+		withUserInputs:         _q.withUserInputs.Clone(),
+		withEvidenceRevisions:  _q.withEvidenceRevisions.Clone(),
+		withHypotheses:         _q.withHypotheses.Clone(),
+		withFindings:           _q.withFindings.Clone(),
+		withReports:            _q.withReports.Clone(),
+		withPublicationIntents: _q.withPublicationIntents.Clone(),
 		// clone intermediate query.
 		sql:       _q.sql.Clone(),
 		path:      _q.path,
@@ -614,6 +642,17 @@ func (_q *InvestigationQuery) WithReports(opts ...func(*InvestigationReportQuery
 	return _q
 }
 
+// WithPublicationIntents tells the query-builder to eager-load the nodes that are connected to
+// the "publication_intents" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *InvestigationQuery) WithPublicationIntents(opts ...func(*InvestigationPublicationIntentQuery)) *InvestigationQuery {
+	query := (&InvestigationPublicationIntentClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withPublicationIntents = query
+	return _q
+}
+
 // GroupBy is used to group vertices by one or more fields/columns.
 // It is often used with aggregate functions, like: count, max, mean, min, sum.
 //
@@ -698,7 +737,7 @@ func (_q *InvestigationQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([
 	var (
 		nodes       = []*Investigation{}
 		_spec       = _q.querySpec()
-		loadedTypes = [9]bool{
+		loadedTypes = [10]bool{
 			_q.withTenant != nil,
 			_q.withAgentSession != nil,
 			_q.withSystemAnalysis != nil,
@@ -708,6 +747,7 @@ func (_q *InvestigationQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([
 			_q.withHypotheses != nil,
 			_q.withFindings != nil,
 			_q.withReports != nil,
+			_q.withPublicationIntents != nil,
 		}
 	)
 	_spec.ScanValues = func(columns []string) ([]any, error) {
@@ -792,6 +832,15 @@ func (_q *InvestigationQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([
 		if err := _q.loadReports(ctx, query, nodes,
 			func(n *Investigation) { n.Edges.Reports = []*InvestigationReport{} },
 			func(n *Investigation, e *InvestigationReport) { n.Edges.Reports = append(n.Edges.Reports, e) }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withPublicationIntents; query != nil {
+		if err := _q.loadPublicationIntents(ctx, query, nodes,
+			func(n *Investigation) { n.Edges.PublicationIntents = []*InvestigationPublicationIntent{} },
+			func(n *Investigation, e *InvestigationPublicationIntent) {
+				n.Edges.PublicationIntents = append(n.Edges.PublicationIntents, e)
+			}); err != nil {
 			return nil, err
 		}
 	}
@@ -1053,6 +1102,36 @@ func (_q *InvestigationQuery) loadReports(ctx context.Context, query *Investigat
 	}
 	query.Where(predicate.InvestigationReport(func(s *sql.Selector) {
 		s.Where(sql.InValues(s.C(investigation.ReportsColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.InvestigationID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "investigation_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *InvestigationQuery) loadPublicationIntents(ctx context.Context, query *InvestigationPublicationIntentQuery, nodes []*Investigation, init func(*Investigation), assign func(*Investigation, *InvestigationPublicationIntent)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*Investigation)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(investigationpublicationintent.FieldInvestigationID)
+	}
+	query.Where(predicate.InvestigationPublicationIntent(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(investigation.PublicationIntentsColumn), fks...))
 	}))
 	neighbors, err := query.All(ctx)
 	if err != nil {

@@ -312,6 +312,9 @@ func (_u *ProviderReadUpdate) sqlSave(ctx context.Context) (_node int, err error
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(providerread.FieldUpdatedAt, field.TypeTime, value)
 	}
+	if _u.mutation.AgentTurnAttemptIDCleared() {
+		_spec.ClearField(providerread.FieldAgentTurnAttemptID, field.TypeUUID)
+	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(providerread.FieldStatus, field.TypeEnum, value)
 	}
@@ -746,6 +749,9 @@ func (_u *ProviderReadUpdateOne) sqlSave(ctx context.Context) (_node *ProviderRe
 	}
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(providerread.FieldUpdatedAt, field.TypeTime, value)
+	}
+	if _u.mutation.AgentTurnAttemptIDCleared() {
+		_spec.ClearField(providerread.FieldAgentTurnAttemptID, field.TypeUUID)
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(providerread.FieldStatus, field.TypeEnum, value)

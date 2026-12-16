@@ -32,6 +32,8 @@ const (
 	FieldMetadata = "metadata"
 	// FieldTranscriptPrunedAt holds the string denoting the transcript_pruned_at field in the database.
 	FieldTranscriptPrunedAt = "transcript_pruned_at"
+	// FieldDeletedAt holds the string denoting the deleted_at field in the database.
+	FieldDeletedAt = "deleted_at"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
 	EdgeTenant = "tenant"
 	// EdgeTurns holds the string denoting the turns edge name in mutations.
@@ -101,6 +103,7 @@ var Columns = []string{
 	FieldInput,
 	FieldMetadata,
 	FieldTranscriptPrunedAt,
+	FieldDeletedAt,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -166,6 +169,11 @@ func ByAgentName(opts ...sql.OrderTermOption) OrderOption {
 // ByTranscriptPrunedAt orders the results by the transcript_pruned_at field.
 func ByTranscriptPrunedAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldTranscriptPrunedAt, opts...).ToFunc()
+}
+
+// ByDeletedAt orders the results by the deleted_at field.
+func ByDeletedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDeletedAt, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.

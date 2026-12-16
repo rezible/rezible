@@ -42,9 +42,28 @@ type InvokeAgentTurnWorker struct {
 	msgs     rez.MessageQueue
 	agents   rez.AiAgentCatalogue
 	sessions rez.AiAgentSessionService
+	attempts agentTurnAttempts
 	timeout  time.Duration
 	metrics  *agentTurnMetrics
+
+	claimCheckInterval time.Duration
+	claimLease         time.Duration
+	stopGrace          time.Duration
 }
+
+const (
+	// agentTurnClaimCheckInterval is how often a running attempt rechecks its claim in the database and renews it.
+	// It is the longest an attempt runs after its claim ended (abort, session deletion, replacement) when the
+	// signal to its worker was lost.
+	agentTurnClaimCheckInterval = 5 * time.Second
+	// agentTurnClaimLease is how long a claim lasts without renewal. A delivery that finds the turn running under
+	// an older claim is River recovering the job of a worker that stopped, and replaces the claim; any other
+	// delivery of a running turn waits for the claim to end.
+	agentTurnClaimLease = time.Minute
+	// agentTurnStopGrace is how long a stopped attempt waits for the agent to return before it abandons the
+	// invocation. Whatever the invocation does afterwards is refused by the claim checks on every write.
+	agentTurnStopGrace = 5 * time.Second
+)
 
 func NewInvokeAgentTurnWorker(cfg rez.AiConfig, db rez.Database, msgs rez.MessageQueue, aiSvc rez.AiAgentCatalogue, aiSess rez.AiAgentSessionService) (*InvokeAgentTurnWorker, error) {
 	metrics, metricsErr := newAgentTurnMetrics()
@@ -56,8 +75,13 @@ func NewInvokeAgentTurnWorker(cfg rez.AiConfig, db rez.Database, msgs rez.Messag
 		msgs:     msgs,
 		agents:   aiSvc,
 		sessions: aiSess,
+		attempts: agentTurnAttempts{db: db},
 		timeout:  cfg.Agents.WorkerTimeout,
 		metrics:  metrics,
+
+		claimCheckInterval: agentTurnClaimCheckInterval,
+		claimLease:         agentTurnClaimLease,
+		stopGrace:          agentTurnStopGrace,
 	}
 	return w, nil
 }
@@ -111,9 +135,6 @@ func (w *InvokeAgentTurnWorker) Work(ctx context.Context, job *river.Job[jobs.In
 		if errors.Is(claimErr, &river.JobCancelError{}) || errors.Is(claimErr, &river.JobSnoozeError{}) {
 			return claimErr
 		}
-		if errors.Is(claimErr, errAgentTurnAlreadyRunning) && job.Attempt < job.MaxAttempts {
-			return claimErr
-		}
 		if job.Attempt >= job.MaxAttempts || errors.Is(claimErr, errAgentTurnInputUnavailable) || w.refusedOverBudget(claimErr) {
 			_, saveErr := w.saveInvocationResult(ctx, job, nil, nil, rezai.TurnUsage{}, claimErr)
 			return saveErr
@@ -135,15 +156,25 @@ func (w *InvokeAgentTurnWorker) refusedOverBudget(claimErr error) bool {
 	return errors.Is(claimErr, errs.ErrAgentTokenBudgetUsed) || errors.Is(claimErr, errs.ErrAgentClassTokenBudgetUsed)
 }
 
-// runClaimedTurn invokes the agent and saves the result with what the attempt used, then records how the attempt
-// ended and what it used on the turn's span and metrics. An attempt queued again for a retry failed.
+// runClaimedTurn invokes the agent while watching the attempt's claim, recording each model call on the turn as it
+// returns, and saves the result. It then records how the attempt ended and what it used on the turn's span and
+// metrics. An attempt queued again for a retry failed.
 func (w *InvokeAgentTurnWorker) runClaimedTurn(ctx context.Context, job *river.Job[jobs.InvokeAgentTurn], claim *agentTurnClaim) error {
-	attemptCtx, attemptUsage := rezai.WithTurnUsage(ctx)
+	attemptCtx, stopAttempt := context.WithCancelCause(ctx)
+	defer stopAttempt(nil)
+	go w.watchClaim(attemptCtx, claim, stopAttempt)
+
+	usageCtx, attemptUsage := rezai.WithTurnAttempt(attemptCtx, claim.attempt)
 	started := time.Now()
-	result, invokeErr := w.invokeTurn(attemptCtx, *claim)
+	result, invokeErr := w.invokeUntilStopped(usageCtx, *claim)
 	duration := time.Since(started)
+	stopAttempt(nil)
 	usage := attemptUsage()
 	saved, saveResultErr := w.saveInvocationResult(ctx, job, claim, result, usage, invokeErr)
+	if errors.Is(saveResultErr, errAgentTurnAttemptReplaced) {
+		slog.InfoContext(ctx, "agent turn attempt was replaced; its result is discarded")
+		return nil
+	}
 
 	outcome := "failed"
 	if saved != nil {
@@ -192,8 +223,12 @@ func (w *InvokeAgentTurnWorker) runClaimedTurn(ctx context.Context, job *river.J
 }
 
 type agentTurnClaim struct {
-	session   *ent.AgentSession
-	turn      *ent.AgentTurn
+	session *ent.AgentSession
+	turn    *ent.AgentTurn
+	// attemptID is the claim this attempt holds on the turn.
+	attemptID uuid.UUID
+	// attempt admits and records the attempt's model calls.
+	attempt   *claimedAttempt
 	currState rez.AiAgentTurnState
 	// resumeMessages are the turn's input message and the messages an earlier attempt committed, when it
 	// committed any. The attempt then continues from them instead of starting from its input.
@@ -239,7 +274,9 @@ func (c *agentTurnClaim) newOutputMessagesFromState(stateMessages []*ai.Message)
 	return newMessages
 }
 
-var errAgentTurnAlreadyRunning = fmt.Errorf("agent turn already running")
+// errAgentTurnAttemptReplaced is an attempt whose claim a replacement attempt took after the attempt's lease
+// lapsed. The replacement owns the turn, so the attempt's result is discarded.
+var errAgentTurnAttemptReplaced = fmt.Errorf("agent turn attempt was replaced")
 
 // maxRunningAgentTurns is how many agent turns of one organization run at once, and
 // maxRunningNonReactiveAgentTurns how many of them may be turns of non-reactive agents, so at least one is
@@ -271,9 +308,13 @@ func (w *InvokeAgentTurnWorker) claimAgentTurn(ctx context.Context, job *river.J
 			}
 			return nil, fmt.Errorf("lookup agent session: %w", sessErr)
 		}
+		if sess.DeletedAt != nil {
+			return nil, river.JobCancel(errs.ErrAgentSessionDeleted)
+		}
 
 		queryTurn := sess.QueryTurns().
-			Where(agtt.ID(job.Args.AgentTurnID), agtt.RiverJobID(job.ID))
+			Where(agtt.ID(job.Args.AgentTurnID), agtt.RiverJobID(job.ID)).
+			ForUpdate()
 		turn, turnErr := queryTurn.Only(ctx)
 		if turnErr != nil {
 			if ent.IsNotFound(turnErr) {
@@ -282,15 +323,21 @@ func (w *InvokeAgentTurnWorker) claimAgentTurn(ctx context.Context, job *river.J
 			return nil, fmt.Errorf("reload agent turn: %w", turnErr)
 		}
 
-		if turn.Status != agtt.StatusQueued {
-			switch turn.Status {
-			case agtt.StatusCompleted:
-				return nil, nil
-			case agtt.StatusFailed, agtt.StatusAborted:
-				return nil, river.JobCancel(fmt.Errorf("agent turn is already %s", turn.Status))
-			case agtt.StatusRunning:
-				return nil, errAgentTurnAlreadyRunning
+		now := time.Now().UTC()
+		switch turn.Status {
+		case agtt.StatusQueued:
+		case agtt.StatusRunning:
+			// Only River recovering the job of a worker that stopped renewing its claim replaces the claim. A
+			// duplicate delivery while the claim is renewed waits for it to end instead of displacing the worker.
+			if wait := w.claimLeaseRemaining(turn, now); wait > 0 {
+				return nil, river.JobSnooze(wait)
 			}
+			slog.InfoContext(ctx, "replacing the claim of a stopped agent turn attempt", "job", job.ID)
+		case agtt.StatusCompleted:
+			return nil, nil
+		case agtt.StatusFailed, agtt.StatusAborted:
+			return nil, river.JobCancel(fmt.Errorf("agent turn is already %s", turn.Status))
+		default:
 			return nil, fmt.Errorf("invalid agent turn status %q", turn.Status)
 		}
 
@@ -316,7 +363,7 @@ func (w *InvokeAgentTurnWorker) claimAgentTurn(ctx context.Context, job *river.J
 			return nil, fmt.Errorf("acquire agent turn slots lock: %w", lockErr)
 		}
 		queryRunning := tx.AgentTurn.Query().
-			Where(agtt.StatusEQ(agtt.StatusRunning))
+			Where(agtt.IDNEQ(turn.ID), agtt.StatusEQ(agtt.StatusRunning))
 		running, countRunningErr := queryRunning.Count(ctx)
 		if countRunningErr != nil {
 			return nil, fmt.Errorf("count running agent turns: %w", countRunningErr)
@@ -327,6 +374,7 @@ func (w *InvokeAgentTurnWorker) claimAgentTurn(ctx context.Context, job *river.J
 		if nonReactive {
 			queryRunningNonReactive := tx.AgentTurn.Query().
 				Where(
+					agtt.IDNEQ(turn.ID),
 					agtt.StatusEQ(agtt.StatusRunning),
 					agtt.HasAgentSessionWith(agts.AgentNameIn(slices.Collect(maps.Keys(nonReactiveAgentTokenBudgets))...)),
 				)
@@ -345,18 +393,25 @@ func (w *InvokeAgentTurnWorker) claimAgentTurn(ctx context.Context, job *river.J
 			}
 		}
 
+		attemptID := uuid.New()
 		updateTurn := turn.Update().
 			SetFinishReason("").
 			ClearFinishedAt().
 			ClearError().
 			SetStatus(agtt.StatusRunning).
+			SetAttemptID(attemptID).
+			SetAttemptRenewedAt(now).
 			// Match PostgreSQL precision so live chunks and reloaded status events share an identity.
-			SetStartedAt(time.Now().UTC().Truncate(time.Microsecond))
+			SetStartedAt(now.Truncate(time.Microsecond))
 
 		var updateTurnErr error
 		turn, updateTurnErr = updateTurn.Save(ctx)
 		if updateTurnErr != nil {
 			return nil, fmt.Errorf("claim agent turn: %w", updateTurnErr)
+		}
+		// Reads an earlier attempt left running have no recorded outcome. They are interrupted, never repeated.
+		if interruptErr := w.attempts.interruptRunningReads(ctx, turn.ID, now); interruptErr != nil {
+			return nil, fmt.Errorf("interrupt earlier attempts' provider reads: %w", interruptErr)
 		}
 
 		sessArtifacts, sessArtifactsErr := sess.Edges.ArtifactsOrErr()
@@ -436,12 +491,15 @@ func (w *InvokeAgentTurnWorker) claimAgentTurn(ctx context.Context, job *river.J
 			return nil, fmt.Errorf("invalid agent turn input: %w", turnInputErr)
 		}
 
+		// The committed messages are the only resumable state. Calls an earlier attempt requested without a recorded
+		// response are answered as interrupted, so resuming repeats no provider read or publication on its own.
 		var resumeMessages []*ai.Message
 		if hasPreviousMessages {
 			resumeMessages = make([]*ai.Message, len(turnMsgs))
 			for i, m := range turnMsgs {
 				resumeMessages[i] = rezai.GenkitMessage(m)
 			}
+			resumeMessages = rezai.InterruptUnmatchedToolRequests(resumeMessages)
 		}
 
 		if publishErr := w.publishTurnUpdated(ctx, turn); publishErr != nil {
@@ -452,6 +510,8 @@ func (w *InvokeAgentTurnWorker) claimAgentTurn(ctx context.Context, job *river.J
 			session:        sess,
 			currState:      lastCompletedState,
 			turn:           turn,
+			attemptID:      attemptID,
+			attempt:        &claimedAttempt{attempts: w.attempts, turnID: turn.ID, attemptID: attemptID},
 			input:          input,
 			resumeMessages: resumeMessages,
 		}, nil
@@ -510,6 +570,10 @@ func (w *InvokeAgentTurnWorker) invokeTurn(ctx context.Context, claim agentTurnC
 		Input:             claim.input,
 		ContinueFromState: len(claim.resumeMessages) > 0,
 		OnChunk: func(chunk rez.AiAgentTurnChunk) {
+			// A stopped attempt streams nothing more, even when the agent keeps producing output.
+			if ctx.Err() != nil {
+				return
+			}
 			chunkEvent := rezai.EventOnAgentTurnChunk{
 				StartedAt:      claim.turn.StartedAt,
 				AgentSessionId: claim.session.ID,
@@ -523,8 +587,76 @@ func (w *InvokeAgentTurnWorker) invokeTurn(ctx context.Context, claim agentTurnC
 	})
 }
 
-// saveInvocationResult records the attempt's result and usage on the turn and returns the turn as saved, or as
-// found when the result no longer applies to it. A turn aborted during the attempt still gets the attempt's usage.
+// claimLeaseRemaining is how long the running turn's claim lasts unless its attempt renews it.
+func (w *InvokeAgentTurnWorker) claimLeaseRemaining(turn *ent.AgentTurn, now time.Time) time.Duration {
+	if turn.AttemptRenewedAt == nil {
+		return 0
+	}
+	return turn.AttemptRenewedAt.Add(w.claimLease).Sub(now)
+}
+
+// watchClaim renews the attempt's claim every claimCheckInterval until ctx ends, and stops the attempt with
+// errs.ErrAgentTurnAttemptEnded once the turn is no longer running under its claim. It catches an abort, a
+// session deletion or a replacement whose signal to this worker was lost. A failed check keeps the attempt
+// running; its lease outlasts several checks.
+func (w *InvokeAgentTurnWorker) watchClaim(ctx context.Context, claim *agentTurnClaim, stop context.CancelCauseFunc) {
+	ticker := time.NewTicker(w.claimCheckInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		renewClaim := w.db.Client(ctx).AgentTurn.Update().
+			Where(agtt.ID(claim.turn.ID), agtt.StatusEQ(agtt.StatusRunning), agtt.AttemptID(claim.attemptID)).
+			SetAttemptRenewedAt(time.Now().UTC())
+		renewed, renewErr := renewClaim.Save(ctx)
+		if renewErr != nil {
+			if ctx.Err() == nil {
+				slog.WarnContext(ctx, "renew agent turn claim", "error", renewErr)
+			}
+			continue
+		}
+		if renewed == 0 {
+			stop(errs.ErrAgentTurnAttemptEnded)
+			return
+		}
+	}
+}
+
+// invokeUntilStopped invokes the agent and returns its result, or, once ctx ends, waits stopGrace for the
+// invocation to return and then abandons it with the reason ctx ended. A tool that ignores cancellation cannot
+// hold the attempt open, and anything the abandoned invocation writes later is refused by the claim checks.
+func (w *InvokeAgentTurnWorker) invokeUntilStopped(ctx context.Context, claim agentTurnClaim) (*rez.AiAgentInvocationResult, error) {
+	type invocation struct {
+		result *rez.AiAgentInvocationResult
+		err    error
+	}
+	done := make(chan invocation, 1)
+	go func() {
+		result, invokeErr := w.invokeTurn(ctx, claim)
+		done <- invocation{result: result, err: invokeErr}
+	}()
+	select {
+	case returned := <-done:
+		return returned.result, returned.err
+	case <-ctx.Done():
+	}
+	grace := time.NewTimer(w.stopGrace)
+	defer grace.Stop()
+	select {
+	case returned := <-done:
+		return returned.result, returned.err
+	case <-grace.C:
+		return nil, fmt.Errorf("agent did not stop: %w", context.Cause(ctx))
+	}
+}
+
+// saveInvocationResult records the attempt's result and offered tools on the turn and returns the turn as saved, or
+// as found when the result no longer applies to it. A turn aborted during the attempt still gets the attempt's
+// offered tools; its model calls were recorded as they returned. The result of an attempt whose claim was replaced
+// is errAgentTurnAttemptReplaced.
 func (w *InvokeAgentTurnWorker) saveInvocationResult(ctx context.Context, job *river.Job[jobs.InvokeAgentTurn], claim *agentTurnClaim, result *rez.AiAgentInvocationResult, usage rezai.TurnUsage, invokeErr error) (*ent.AgentTurn, error) {
 	cleanupCancel := func() {}
 	if ctx.Err() != nil {
@@ -537,7 +669,12 @@ func (w *InvokeAgentTurnWorker) saveInvocationResult(ctx context.Context, job *r
 			return nil, fmt.Errorf("acquire agent session lock: %w", lockErr)
 		}
 
-		turn, lookupTurnErr := tx.AgentTurn.Get(ctx, job.Args.AgentTurnID)
+		// The session's lock serializes the result with abort and session deletion, and the turn's row lock with
+		// the attempt's own progress writes.
+		lockTurn := tx.AgentTurn.Query().
+			Where(agtt.ID(job.Args.AgentTurnID)).
+			ForUpdate()
+		turn, lookupTurnErr := lockTurn.Only(ctx)
 		if lookupTurnErr != nil {
 			return nil, fmt.Errorf("reload agent turn: %w", lookupTurnErr)
 		}
@@ -548,9 +685,16 @@ func (w *InvokeAgentTurnWorker) saveInvocationResult(ctx context.Context, job *r
 		if turn.RiverJobID != job.ID {
 			return nil, river.JobCancel(fmt.Errorf("stale agent turn job"))
 		}
+		if claim != nil && (turn.AttemptID == nil || *turn.AttemptID != claim.attemptID) {
+			return nil, errAgentTurnAttemptReplaced
+		}
 
 		inputUnavailable := errors.Is(invokeErr, errAgentTurnInputUnavailable)
 		overBudget := w.refusedOverBudget(invokeErr)
+		if invokeErr == nil && result != nil && result.Error == nil && result.FinishReason == aix.AgentFinishReasonAborted {
+			// An invocation cut short is not a conclusion, whatever partial response it returned.
+			invokeErr = fmt.Errorf("agent invocation was aborted")
+		}
 		isQueued := turn.Status == agtt.StatusQueued && claim == nil && invokeErr != nil && (job.Attempt >= job.MaxAttempts || inputUnavailable || overBudget)
 		if turn.Status != agtt.StatusRunning && !isQueued {
 			switch turn.Status {
@@ -558,15 +702,14 @@ func (w *InvokeAgentTurnWorker) saveInvocationResult(ctx context.Context, job *r
 				if claim == nil {
 					return turn, nil
 				}
-				addAbortedUsage := w.addAttemptUsage(tx, turn, usage)
-				return addAbortedUsage.Save(ctx)
+				return w.addOfferedTools(tx, turn, usage).Save(ctx)
 			case agtt.StatusCompleted, agtt.StatusFailed:
 				return turn, nil
 			}
 			return nil, fmt.Errorf("agent turn is %s, expected running", turn.Status)
 		}
 
-		u := w.addAttemptUsage(tx, turn, usage).
+		u := w.addOfferedTools(tx, turn, usage).
 			SetFinishedAt(time.Now().UTC())
 
 		setErrorFn := func(msg string, retryable bool) {
@@ -585,6 +728,10 @@ func (w *InvokeAgentTurnWorker) saveInvocationResult(ctx context.Context, job *r
 		if overBudget {
 			setErrorFn(invokeErr.Error(), false)
 			u.SetFinishReason(rezai.AgentTurnFinishReasonBudget)
+		} else if claim != nil && claim.attempt.overBudget.Load() {
+			// The turn used its own budget, which every later attempt would find used too.
+			setErrorFn(errs.ErrAgentTurnBudgetUsed.Error(), false)
+			u.SetFinishReason(rezai.AgentTurnFinishReasonTurnBudget)
 		} else if invokeErr != nil {
 			setErrorFn(invokeErr.Error(), !inputUnavailable)
 		} else if result == nil {
@@ -602,15 +749,10 @@ func (w *InvokeAgentTurnWorker) saveInvocationResult(ctx context.Context, job *r
 		if updateErr != nil {
 			return nil, fmt.Errorf("save agent turn result: %w", updateErr)
 		}
-		if updated.Status == agtt.StatusCompleted || updated.Status == agtt.StatusFailed {
-			failUnfinishedReads := tx.ProviderRead.Update().
-				Where(provread.AgentTurnID(turn.ID), provread.StatusEQ(provread.StatusRunning)).
-				SetStatus(provread.StatusFailed).
-				SetError(unfinishedProviderReadError).
-				SetNillableFinishedAt(updated.FinishedAt)
-			if failReadsErr := failUnfinishedReads.Exec(ctx); failReadsErr != nil {
-				return nil, fmt.Errorf("fail unfinished provider reads: %w", failReadsErr)
-			}
+		// The attempt ended, whether the turn finished or waits for another attempt, so its reads still running
+		// have no outcome to record.
+		if interruptErr := w.attempts.interruptRunningReads(ctx, turn.ID, time.Now().UTC()); interruptErr != nil {
+			return nil, fmt.Errorf("interrupt unfinished provider reads: %w", interruptErr)
 		}
 
 		if publishErr := w.publishTurnUpdated(ctx, updated); publishErr != nil {
@@ -681,18 +823,10 @@ func (w *InvokeAgentTurnWorker) saveInvocationResult(ctx context.Context, job *r
 	return saved, nil
 }
 
-// addAttemptUsage adds one attempt's tokens and model calls to the turn, raises its peak input to the attempt's,
-// sets its model when the attempt called one, and adds the tools the attempt offered to the turn's.
-func (w *InvokeAgentTurnWorker) addAttemptUsage(tx *ent.Client, turn *ent.AgentTurn, usage rezai.TurnUsage) *ent.AgentTurnUpdateOne {
-	u := tx.AgentTurn.UpdateOne(turn).
-		AddInputTokens(usage.InputTokens).
-		AddCachedInputTokens(usage.CachedInputTokens).
-		AddOutputTokens(usage.OutputTokens).
-		AddModelCalls(usage.ModelCalls).
-		SetPeakInputTokens(max(turn.PeakInputTokens, usage.PeakInputTokens))
-	if usage.Model != "" {
-		u.SetModel(usage.Model)
-	}
+// addOfferedTools adds the tools the attempt offered to the turn's. The attempt's tokens and model calls are
+// already on the turn: each call was recorded as it returned.
+func (w *InvokeAgentTurnWorker) addOfferedTools(tx *ent.Client, turn *ent.AgentTurn, usage rezai.TurnUsage) *ent.AgentTurnUpdateOne {
+	u := tx.AgentTurn.UpdateOne(turn)
 	if len(usage.OfferedTools) > 0 {
 		// A retried attempt resumes from the turn's kept messages, so the tools of earlier attempts stay with them.
 		offered := slices.Concat(turn.OfferedTools, usage.OfferedTools)
@@ -806,23 +940,29 @@ func (s *AiAgentSessionService) pruneTranscript(ctx context.Context, sessionID u
 			return nil
 		}
 
-		if _, deleteErr := tx.AgentMessage.Delete().Where(agtm.AgentSessionID(sessionID)).Exec(ctx); deleteErr != nil {
-			return fmt.Errorf("delete messages: %w", deleteErr)
-		}
-		if _, deleteErr := tx.AgentArtifact.Delete().Where(agta.AgentSessionID(sessionID)).Exec(ctx); deleteErr != nil {
-			return fmt.Errorf("delete artifacts: %w", deleteErr)
-		}
-		prunedAt := time.Now().UTC()
-		clearHighlights := tx.ProviderRead.Update().
-			Where(provread.AgentSessionID(sessionID), provread.HighlightNotNil()).
-			ClearHighlight().
-			SetHighlightPrunedAt(prunedAt)
-		if clearErr := clearHighlights.Exec(ctx); clearErr != nil {
-			return fmt.Errorf("clear provider read highlights: %w", clearErr)
-		}
-		return tx.AgentSession.UpdateOneID(sessionID).
-			ClearInput().
-			SetTranscriptPrunedAt(prunedAt).
-			Exec(ctx)
+		return s.clearTranscript(ctx, sessionID, time.Now().UTC())
 	})
+}
+
+// clearTranscript removes the session's messages, artifacts and first prompt, and the items its provider reads
+// cited, and records when. The caller holds the session's turn lock.
+func (s *AiAgentSessionService) clearTranscript(ctx context.Context, sessionID uuid.UUID, prunedAt time.Time) error {
+	client := s.db.Client(ctx)
+	if _, deleteErr := client.AgentMessage.Delete().Where(agtm.AgentSessionID(sessionID)).Exec(ctx); deleteErr != nil {
+		return fmt.Errorf("delete messages: %w", deleteErr)
+	}
+	if _, deleteErr := client.AgentArtifact.Delete().Where(agta.AgentSessionID(sessionID)).Exec(ctx); deleteErr != nil {
+		return fmt.Errorf("delete artifacts: %w", deleteErr)
+	}
+	clearHighlights := client.ProviderRead.Update().
+		Where(provread.AgentSessionID(sessionID), provread.HighlightNotNil()).
+		ClearHighlight().
+		SetHighlightPrunedAt(prunedAt)
+	if clearErr := clearHighlights.Exec(ctx); clearErr != nil {
+		return fmt.Errorf("clear provider read highlights: %w", clearErr)
+	}
+	return client.AgentSession.UpdateOneID(sessionID).
+		ClearInput().
+		SetTranscriptPrunedAt(prunedAt).
+		Exec(ctx)
 }

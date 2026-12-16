@@ -109,6 +109,34 @@ func (_c *AgentTurnCreate) SetStatus(v agentturn.Status) *AgentTurnCreate {
 	return _c
 }
 
+// SetAttemptID sets the "attempt_id" field.
+func (_c *AgentTurnCreate) SetAttemptID(v uuid.UUID) *AgentTurnCreate {
+	_c.mutation.SetAttemptID(v)
+	return _c
+}
+
+// SetNillableAttemptID sets the "attempt_id" field if the given value is not nil.
+func (_c *AgentTurnCreate) SetNillableAttemptID(v *uuid.UUID) *AgentTurnCreate {
+	if v != nil {
+		_c.SetAttemptID(*v)
+	}
+	return _c
+}
+
+// SetAttemptRenewedAt sets the "attempt_renewed_at" field.
+func (_c *AgentTurnCreate) SetAttemptRenewedAt(v time.Time) *AgentTurnCreate {
+	_c.mutation.SetAttemptRenewedAt(v)
+	return _c
+}
+
+// SetNillableAttemptRenewedAt sets the "attempt_renewed_at" field if the given value is not nil.
+func (_c *AgentTurnCreate) SetNillableAttemptRenewedAt(v *time.Time) *AgentTurnCreate {
+	if v != nil {
+		_c.SetAttemptRenewedAt(*v)
+	}
+	return _c
+}
+
 // SetStartedAt sets the "started_at" field.
 func (_c *AgentTurnCreate) SetStartedAt(v time.Time) *AgentTurnCreate {
 	_c.mutation.SetStartedAt(v)
@@ -579,6 +607,14 @@ func (_c *AgentTurnCreate) createSpec() (*AgentTurn, *sqlgraph.CreateSpec) {
 		_spec.SetField(agentturn.FieldStatus, field.TypeEnum, value)
 		_node.Status = value
 	}
+	if value, ok := _c.mutation.AttemptID(); ok {
+		_spec.SetField(agentturn.FieldAttemptID, field.TypeUUID, value)
+		_node.AttemptID = &value
+	}
+	if value, ok := _c.mutation.AttemptRenewedAt(); ok {
+		_spec.SetField(agentturn.FieldAttemptRenewedAt, field.TypeTime, value)
+		_node.AttemptRenewedAt = &value
+	}
 	if value, ok := _c.mutation.StartedAt(); ok {
 		_spec.SetField(agentturn.FieldStartedAt, field.TypeTime, value)
 		_node.StartedAt = &value
@@ -884,6 +920,42 @@ func (u *AgentTurnUpsert) SetStatus(v agentturn.Status) *AgentTurnUpsert {
 // UpdateStatus sets the "status" field to the value that was provided on create.
 func (u *AgentTurnUpsert) UpdateStatus() *AgentTurnUpsert {
 	u.SetExcluded(agentturn.FieldStatus)
+	return u
+}
+
+// SetAttemptID sets the "attempt_id" field.
+func (u *AgentTurnUpsert) SetAttemptID(v uuid.UUID) *AgentTurnUpsert {
+	u.Set(agentturn.FieldAttemptID, v)
+	return u
+}
+
+// UpdateAttemptID sets the "attempt_id" field to the value that was provided on create.
+func (u *AgentTurnUpsert) UpdateAttemptID() *AgentTurnUpsert {
+	u.SetExcluded(agentturn.FieldAttemptID)
+	return u
+}
+
+// ClearAttemptID clears the value of the "attempt_id" field.
+func (u *AgentTurnUpsert) ClearAttemptID() *AgentTurnUpsert {
+	u.SetNull(agentturn.FieldAttemptID)
+	return u
+}
+
+// SetAttemptRenewedAt sets the "attempt_renewed_at" field.
+func (u *AgentTurnUpsert) SetAttemptRenewedAt(v time.Time) *AgentTurnUpsert {
+	u.Set(agentturn.FieldAttemptRenewedAt, v)
+	return u
+}
+
+// UpdateAttemptRenewedAt sets the "attempt_renewed_at" field to the value that was provided on create.
+func (u *AgentTurnUpsert) UpdateAttemptRenewedAt() *AgentTurnUpsert {
+	u.SetExcluded(agentturn.FieldAttemptRenewedAt)
+	return u
+}
+
+// ClearAttemptRenewedAt clears the value of the "attempt_renewed_at" field.
+func (u *AgentTurnUpsert) ClearAttemptRenewedAt() *AgentTurnUpsert {
+	u.SetNull(agentturn.FieldAttemptRenewedAt)
 	return u
 }
 
@@ -1232,6 +1304,48 @@ func (u *AgentTurnUpsertOne) SetStatus(v agentturn.Status) *AgentTurnUpsertOne {
 func (u *AgentTurnUpsertOne) UpdateStatus() *AgentTurnUpsertOne {
 	return u.Update(func(s *AgentTurnUpsert) {
 		s.UpdateStatus()
+	})
+}
+
+// SetAttemptID sets the "attempt_id" field.
+func (u *AgentTurnUpsertOne) SetAttemptID(v uuid.UUID) *AgentTurnUpsertOne {
+	return u.Update(func(s *AgentTurnUpsert) {
+		s.SetAttemptID(v)
+	})
+}
+
+// UpdateAttemptID sets the "attempt_id" field to the value that was provided on create.
+func (u *AgentTurnUpsertOne) UpdateAttemptID() *AgentTurnUpsertOne {
+	return u.Update(func(s *AgentTurnUpsert) {
+		s.UpdateAttemptID()
+	})
+}
+
+// ClearAttemptID clears the value of the "attempt_id" field.
+func (u *AgentTurnUpsertOne) ClearAttemptID() *AgentTurnUpsertOne {
+	return u.Update(func(s *AgentTurnUpsert) {
+		s.ClearAttemptID()
+	})
+}
+
+// SetAttemptRenewedAt sets the "attempt_renewed_at" field.
+func (u *AgentTurnUpsertOne) SetAttemptRenewedAt(v time.Time) *AgentTurnUpsertOne {
+	return u.Update(func(s *AgentTurnUpsert) {
+		s.SetAttemptRenewedAt(v)
+	})
+}
+
+// UpdateAttemptRenewedAt sets the "attempt_renewed_at" field to the value that was provided on create.
+func (u *AgentTurnUpsertOne) UpdateAttemptRenewedAt() *AgentTurnUpsertOne {
+	return u.Update(func(s *AgentTurnUpsert) {
+		s.UpdateAttemptRenewedAt()
+	})
+}
+
+// ClearAttemptRenewedAt clears the value of the "attempt_renewed_at" field.
+func (u *AgentTurnUpsertOne) ClearAttemptRenewedAt() *AgentTurnUpsertOne {
+	return u.Update(func(s *AgentTurnUpsert) {
+		s.ClearAttemptRenewedAt()
 	})
 }
 
@@ -1778,6 +1892,48 @@ func (u *AgentTurnUpsertBulk) SetStatus(v agentturn.Status) *AgentTurnUpsertBulk
 func (u *AgentTurnUpsertBulk) UpdateStatus() *AgentTurnUpsertBulk {
 	return u.Update(func(s *AgentTurnUpsert) {
 		s.UpdateStatus()
+	})
+}
+
+// SetAttemptID sets the "attempt_id" field.
+func (u *AgentTurnUpsertBulk) SetAttemptID(v uuid.UUID) *AgentTurnUpsertBulk {
+	return u.Update(func(s *AgentTurnUpsert) {
+		s.SetAttemptID(v)
+	})
+}
+
+// UpdateAttemptID sets the "attempt_id" field to the value that was provided on create.
+func (u *AgentTurnUpsertBulk) UpdateAttemptID() *AgentTurnUpsertBulk {
+	return u.Update(func(s *AgentTurnUpsert) {
+		s.UpdateAttemptID()
+	})
+}
+
+// ClearAttemptID clears the value of the "attempt_id" field.
+func (u *AgentTurnUpsertBulk) ClearAttemptID() *AgentTurnUpsertBulk {
+	return u.Update(func(s *AgentTurnUpsert) {
+		s.ClearAttemptID()
+	})
+}
+
+// SetAttemptRenewedAt sets the "attempt_renewed_at" field.
+func (u *AgentTurnUpsertBulk) SetAttemptRenewedAt(v time.Time) *AgentTurnUpsertBulk {
+	return u.Update(func(s *AgentTurnUpsert) {
+		s.SetAttemptRenewedAt(v)
+	})
+}
+
+// UpdateAttemptRenewedAt sets the "attempt_renewed_at" field to the value that was provided on create.
+func (u *AgentTurnUpsertBulk) UpdateAttemptRenewedAt() *AgentTurnUpsertBulk {
+	return u.Update(func(s *AgentTurnUpsert) {
+		s.UpdateAttemptRenewedAt()
+	})
+}
+
+// ClearAttemptRenewedAt clears the value of the "attempt_renewed_at" field.
+func (u *AgentTurnUpsertBulk) ClearAttemptRenewedAt() *AgentTurnUpsertBulk {
+	return u.Update(func(s *AgentTurnUpsert) {
+		s.ClearAttemptRenewedAt()
 	})
 }
 

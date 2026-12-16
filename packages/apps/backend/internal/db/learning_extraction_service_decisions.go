@@ -617,9 +617,11 @@ func (s *LearningExtractionService) RecordLearningExtractionDecisions(ctx contex
 		if !extraction.Current {
 			return nil, fmt.Errorf("%w: the outcome's evidence changed after this extraction started; the extraction restarts with it", errs.ErrConflict)
 		}
-		turn, turnErr := tx.AgentTurn.Get(ctx, params.TurnID)
-		if turnErr != nil {
-			return nil, fmt.Errorf("query extractor turn: %w", turnErr)
+		// The turn's row lock, taken after the run's, keeps the decisions from committing after the turn's attempt
+		// ended.
+		turn, claimErr := s.attempts.lockClaimedTurn(ctx, params.TurnID, params.AttemptID)
+		if claimErr != nil {
+			return nil, fmt.Errorf("%w: the extractor's attempt ended: %w", errs.ErrConflict, claimErr)
 		}
 		scope := newExtractionScope(extraction)
 		citations := citationScope{

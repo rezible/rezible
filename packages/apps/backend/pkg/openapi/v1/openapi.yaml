@@ -497,6 +497,7 @@ components:
             - running
             - succeeded
             - failed
+            - interrupted
           type: string
         subjectName:
           type: string

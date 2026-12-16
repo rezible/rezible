@@ -262,7 +262,15 @@ func (m *learningExtractorMiddleware) New(ctx context.Context) (*ai.Hooks, error
 	if validateErr := input.Validate(); validateErr != nil {
 		return nil, fmt.Errorf("validate learning extractor session input: %w", validateErr)
 	}
-	recorder := &learningDecisionRecorder{extractions: m.extractions, runID: input.RunID, turnID: invCtx.Turn.ID}
+	if invCtx.Turn.AttemptID == nil {
+		return nil, fmt.Errorf("learning extraction turn has no claimed attempt")
+	}
+	recorder := &learningDecisionRecorder{
+		extractions: m.extractions,
+		runID:       input.RunID,
+		turnID:      invCtx.Turn.ID,
+		attemptID:   *invCtx.Turn.AttemptID,
+	}
 	return &ai.Hooks{
 		Tools: []ai.Tool{makeDefinedTool(rezai.RecordLearningDecisionsTool, recorder.record)},
 	}, nil
@@ -273,10 +281,11 @@ type learningDecisionRecorder struct {
 	extractions rez.LearningExtractionService
 	runID       uuid.UUID
 	turnID      uuid.UUID
+	attemptID   uuid.UUID
 }
 
 func (r *learningDecisionRecorder) record(ctx context.Context, input rezai.RecordLearningDecisionsArgs) (*rezai.TextToolResult, error) {
-	params := rez.RecordLearningExtractionDecisionsParams{RunID: r.runID, TurnID: r.turnID}
+	params := rez.RecordLearningExtractionDecisionsParams{RunID: r.runID, TurnID: r.turnID, AttemptID: r.attemptID}
 	for index, decision := range input.Decisions {
 		parsed, parseErr := r.parseDecision(decision)
 		if parseErr != nil {

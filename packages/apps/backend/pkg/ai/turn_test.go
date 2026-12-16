@@ -76,3 +76,59 @@ func TestCompactPriorTurnMessagesKeepsResultAtTheLimit(t *testing.T) {
 	message := &ai.Message{Role: ai.RoleTool, Content: []*ai.Part{atLimit}}
 	require.Same(t, message, CompactPriorTurnMessages([]*ai.Message{message})[0])
 }
+
+func TestInterruptUnmatchedToolRequests(t *testing.T) {
+	request := func(ref string) *ai.Part {
+		return ai.NewToolRequestPart(&ai.ToolRequest{Name: "search_logs", Ref: ref, Input: map[string]any{}})
+	}
+	response := func(ref string) *ai.Part {
+		return ai.NewToolResponsePart(&ai.ToolResponse{Name: "search_logs", Ref: ref, Output: "lines"})
+	}
+	interrupted := func(ref string) *ai.Part {
+		return ai.NewToolResponsePart(&ai.ToolResponse{Name: "search_logs", Ref: ref, Output: map[string]any{"interrupted": interruptedToolCallNote}})
+	}
+	awaitingPerson := request("ask-1")
+	awaitingPerson.Metadata = map[string]any{"interrupt": map[string]any{"question": "Restart the service?"}}
+	input := ai.NewUserTextMessage("Why is checkout failing?")
+
+	tests := []struct {
+		name     string
+		messages []*ai.Message
+		want     []*ai.Message
+	}{
+		{
+			name:     "every request answered",
+			messages: []*ai.Message{input, ai.NewModelMessage(request("call-1")), ai.NewMessage(ai.RoleTool, nil, response("call-1"))},
+			want:     []*ai.Message{input, ai.NewModelMessage(request("call-1")), ai.NewMessage(ai.RoleTool, nil, response("call-1"))},
+		},
+		{
+			name:     "the last requests have no responses",
+			messages: []*ai.Message{input, ai.NewModelMessage(request("call-1"), request("call-2"))},
+			want: []*ai.Message{input, ai.NewModelMessage(request("call-1"), request("call-2")),
+				ai.NewMessage(ai.RoleTool, nil, interrupted("call-1"), interrupted("call-2"))},
+		},
+		{
+			name:     "one of parallel requests has no response",
+			messages: []*ai.Message{input, ai.NewModelMessage(request("call-1"), request("call-2")), ai.NewMessage(ai.RoleTool, nil, response("call-1"))},
+			want: []*ai.Message{input, ai.NewModelMessage(request("call-1"), request("call-2")),
+				ai.NewMessage(ai.RoleTool, nil, response("call-1"), interrupted("call-2"))},
+		},
+		{
+			name:     "a request awaiting a person's answer is left for it",
+			messages: []*ai.Message{input, ai.NewModelMessage(awaitingPerson)},
+			want:     []*ai.Message{input, ai.NewModelMessage(awaitingPerson)},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			original := make([]int, len(tt.messages))
+			for i, message := range tt.messages {
+				original[i] = len(message.Content)
+			}
+			require.Equal(t, tt.want, InterruptUnmatchedToolRequests(tt.messages))
+			for i, message := range tt.messages {
+				require.Len(t, message.Content, original[i], "the input is not mutated")
+			}
+		})
+	}
+}

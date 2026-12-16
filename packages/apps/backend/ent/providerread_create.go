@@ -93,6 +93,20 @@ func (_c *ProviderReadCreate) SetNillableAgentTurnID(v *uuid.UUID) *ProviderRead
 	return _c
 }
 
+// SetAgentTurnAttemptID sets the "agent_turn_attempt_id" field.
+func (_c *ProviderReadCreate) SetAgentTurnAttemptID(v uuid.UUID) *ProviderReadCreate {
+	_c.mutation.SetAgentTurnAttemptID(v)
+	return _c
+}
+
+// SetNillableAgentTurnAttemptID sets the "agent_turn_attempt_id" field if the given value is not nil.
+func (_c *ProviderReadCreate) SetNillableAgentTurnAttemptID(v *uuid.UUID) *ProviderReadCreate {
+	if v != nil {
+		_c.SetAgentTurnAttemptID(*v)
+	}
+	return _c
+}
+
 // SetToolName sets the "tool_name" field.
 func (_c *ProviderReadCreate) SetToolName(v string) *ProviderReadCreate {
 	_c.mutation.SetToolName(v)
@@ -382,6 +396,10 @@ func (_c *ProviderReadCreate) createSpec() (*ProviderRead, *sqlgraph.CreateSpec)
 	if value, ok := _c.mutation.UpdatedAt(); ok {
 		_spec.SetField(providerread.FieldUpdatedAt, field.TypeTime, value)
 		_node.UpdatedAt = value
+	}
+	if value, ok := _c.mutation.AgentTurnAttemptID(); ok {
+		_spec.SetField(providerread.FieldAgentTurnAttemptID, field.TypeUUID, value)
+		_node.AgentTurnAttemptID = &value
 	}
 	if value, ok := _c.mutation.ToolName(); ok {
 		_spec.SetField(providerread.FieldToolName, field.TypeString, value)
@@ -744,6 +762,9 @@ func (u *ProviderReadUpsertOne) UpdateNewValues() *ProviderReadUpsertOne {
 		}
 		if _, exists := u.create.mutation.AgentTurnID(); exists {
 			s.SetIgnore(providerread.FieldAgentTurnID)
+		}
+		if _, exists := u.create.mutation.AgentTurnAttemptID(); exists {
+			s.SetIgnore(providerread.FieldAgentTurnAttemptID)
 		}
 		if _, exists := u.create.mutation.ToolName(); exists {
 			s.SetIgnore(providerread.FieldToolName)
@@ -1162,6 +1183,9 @@ func (u *ProviderReadUpsertBulk) UpdateNewValues() *ProviderReadUpsertBulk {
 			}
 			if _, exists := b.mutation.AgentTurnID(); exists {
 				s.SetIgnore(providerread.FieldAgentTurnID)
+			}
+			if _, exists := b.mutation.AgentTurnAttemptID(); exists {
+				s.SetIgnore(providerread.FieldAgentTurnAttemptID)
 			}
 			if _, exists := b.mutation.ToolName(); exists {
 				s.SetIgnore(providerread.FieldToolName)

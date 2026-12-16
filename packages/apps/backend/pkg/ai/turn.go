@@ -26,10 +26,29 @@ type TurnUsage struct {
 	OfferedTools []string
 }
 
+// ModelCallUsage is what one model call used.
+type ModelCallUsage struct {
+	Model             string
+	InputTokens       int
+	CachedInputTokens int
+	OutputTokens      int
+}
+
+// TurnAttempt is the claimed attempt of an agent turn that model calls are made for, as its worker records it.
+type TurnAttempt interface {
+	// AdmitModelCall refuses a model call unless the attempt holds its turn's claim and the turn's budget admits
+	// another call. It is checked before every model call the agent makes.
+	AdmitModelCall(ctx context.Context) error
+	// RecordModelCall records one model call's usage on the turn, durably, as the call returns.
+	RecordModelCall(ctx context.Context, usage ModelCallUsage)
+}
+
 // turnTally collects one attempt's usage. Tool calls run concurrently, so it is locked.
 type turnTally struct {
 	mu    sync.Mutex
 	usage TurnUsage
+	// attempt, when set, admits and records each model call of the tally.
+	attempt TurnAttempt
 }
 
 type turnTallyKey struct{}
@@ -37,7 +56,26 @@ type turnTallyKey struct{}
 // WithTurnUsage starts a tally for one attempt. totals returns what has been added so far. Every model call made
 // under the returned context is added to it; thinking tokens are billed as output.
 func WithTurnUsage(ctx context.Context) (_ context.Context, totals func() TurnUsage) {
-	tally := &turnTally{}
+	return withTurnTally(ctx, &turnTally{})
+}
+
+// WithTurnAttempt starts a tally for the claimed attempt, as WithTurnUsage does, whose model calls the attempt
+// admits and records: each call is recorded once, when it returns, so what a stopped attempt used is kept.
+func WithTurnAttempt(ctx context.Context, attempt TurnAttempt) (_ context.Context, totals func() TurnUsage) {
+	return withTurnTally(ctx, &turnTally{attempt: attempt})
+}
+
+// AdmitModelCall asks the attempt of the innermost tally in ctx to admit a model call. Calls outside an attempt
+// are admitted.
+func AdmitModelCall(ctx context.Context) error {
+	tally, ok := ctx.Value(turnTallyKey{}).(*turnTally)
+	if !ok || tally.attempt == nil {
+		return nil
+	}
+	return tally.attempt.AdmitModelCall(ctx)
+}
+
+func withTurnTally(ctx context.Context, tally *turnTally) (_ context.Context, totals func() TurnUsage) {
 	totals = func() TurnUsage {
 		tally.mu.Lock()
 		defer tally.mu.Unlock()
@@ -60,20 +98,22 @@ func WithTurnUsage(ctx context.Context) (_ context.Context, totals func() TurnUs
 	return context.WithValue(ctx, turnTallyKey{}, tally), totals
 }
 
-func addTurnUsage(ctx context.Context, add func(*TurnUsage)) {
+func addTurnUsage(ctx context.Context, add func(*TurnUsage)) *turnTally {
 	tally, ok := ctx.Value(turnTallyKey{}).(*turnTally)
 	if !ok {
-		return
+		return nil
 	}
 	tally.mu.Lock()
 	defer tally.mu.Unlock()
 	add(&tally.usage)
+	return tally
 }
 
-// AddModelUsage adds one model response to the tally in ctx. cachedInputTokens is the part of inputTokens the
-// provider served from its cache, as the model plugin reports it. It does nothing outside a turn.
+// AddModelUsage adds one model response to the tally in ctx, and records it with the tally's attempt.
+// cachedInputTokens is the part of inputTokens the provider served from its cache, as the model plugin reports it.
+// It does nothing outside a turn.
 func AddModelUsage(ctx context.Context, model string, inputTokens, cachedInputTokens, outputTokens int) {
-	addTurnUsage(ctx, func(u *TurnUsage) {
+	tally := addTurnUsage(ctx, func(u *TurnUsage) {
 		u.Model = model
 		u.InputTokens += inputTokens
 		u.CachedInputTokens += cachedInputTokens
@@ -81,6 +121,10 @@ func AddModelUsage(ctx context.Context, model string, inputTokens, cachedInputTo
 		u.ModelCalls++
 		u.PeakInputTokens = max(u.PeakInputTokens, inputTokens)
 	})
+	if tally != nil && tally.attempt != nil {
+		usage := ModelCallUsage{Model: model, InputTokens: inputTokens, CachedInputTokens: cachedInputTokens, OutputTokens: outputTokens}
+		tally.attempt.RecordModelCall(ctx, usage)
+	}
 }
 
 // addOfferedTools adds the names of the tools a model call was offered to the tally in ctx.
@@ -170,4 +214,56 @@ func priorTurnToolResultNoteFor(part *ai.Part) (*ai.Part, bool) {
 	copied := *part
 	copied.ToolResponse = &ai.ToolResponse{Name: part.ToolResponse.Name, Ref: part.ToolResponse.Ref, Output: output}
 	return &copied, true
+}
+
+// interruptedToolCallNote is what the model reads for a tool call an earlier attempt of the turn left without an
+// outcome.
+const interruptedToolCallNote = "This call was interrupted when an earlier attempt of the turn stopped; its outcome is unknown and it was not repeated. Call the tool again only if you still need it."
+
+// InterruptUnmatchedToolRequests returns the messages with a response marking each tool request that has none as
+// interrupted, placed in the tool message that follows its request. A resumed attempt then continues past calls an
+// earlier attempt left without an outcome instead of running them again. A request awaiting a person's answer is
+// left for that answer. It returns new messages where it changes them and never mutates its input.
+func InterruptUnmatchedToolRequests(messages []*ai.Message) []*ai.Message {
+	type callKey struct{ name, ref string }
+	answered := make(map[callKey]bool)
+	for _, message := range messages {
+		for _, part := range message.Content {
+			if part.IsToolResponse() && part.ToolResponse != nil {
+				answered[callKey{part.ToolResponse.Name, part.ToolResponse.Ref}] = true
+			}
+		}
+	}
+	result := make([]*ai.Message, 0, len(messages))
+	for index := 0; index < len(messages); index++ {
+		message := messages[index]
+		result = append(result, message)
+		if message == nil || message.Role != ai.RoleModel {
+			continue
+		}
+		var interrupted []*ai.Part
+		for _, part := range message.Content {
+			if !part.IsToolRequest() || part.ToolRequest == nil || part.IsInterrupt() {
+				continue
+			}
+			request := part.ToolRequest
+			if answered[callKey{request.Name, request.Ref}] {
+				continue
+			}
+			response := &ai.ToolResponse{Name: request.Name, Ref: request.Ref, Output: map[string]any{"interrupted": interruptedToolCallNote}}
+			interrupted = append(interrupted, ai.NewToolResponsePart(response))
+		}
+		if len(interrupted) == 0 {
+			continue
+		}
+		if index+1 < len(messages) && messages[index+1] != nil && messages[index+1].Role == ai.RoleTool {
+			responses := *messages[index+1]
+			responses.Content = slices.Concat(responses.Content, interrupted)
+			result = append(result, &responses)
+			index++
+			continue
+		}
+		result = append(result, &ai.Message{Role: ai.RoleTool, Content: interrupted})
+	}
+	return result
 }

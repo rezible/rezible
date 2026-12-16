@@ -63,6 +63,9 @@ func (r toolRefusal) Is(target error) bool {
 const (
 	// MaxProviderReadsPerTurn is how many provider reads one agent turn may make, across all its attempts.
 	MaxProviderReadsPerTurn = 12
+	// MaxModelTokensPerTurn is how many model tokens, input and output, one agent turn may use across all its
+	// attempts.
+	MaxModelTokensPerTurn = 2_000_000
 	// MaxProviderReadHighlight is how many items of a read an output may cite, and its highlight keeps.
 	MaxProviderReadHighlight = 3
 	// MaxCountLogsPoints is the most points a count_logs result returns; the step is chosen for it.

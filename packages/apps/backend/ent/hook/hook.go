@@ -717,6 +717,18 @@ func (f InvestigationOutputReferenceFunc) Mutate(ctx context.Context, m ent.Muta
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.InvestigationOutputReferenceMutation", m)
 }
 
+// The InvestigationPublicationIntentFunc type is an adapter to allow the use of ordinary
+// function as InvestigationPublicationIntent mutator.
+type InvestigationPublicationIntentFunc func(context.Context, *ent.InvestigationPublicationIntentMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f InvestigationPublicationIntentFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.InvestigationPublicationIntentMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.InvestigationPublicationIntentMutation", m)
+}
+
 // The InvestigationReportFunc type is an adapter to allow the use of ordinary
 // function as InvestigationReport mutator.
 type InvestigationReportFunc func(context.Context, *ent.InvestigationReportMutation) (ent.Value, error)

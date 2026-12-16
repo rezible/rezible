@@ -220,6 +220,10 @@ func IsServiceOwnedAgent(name string) bool {
 // organization's or its agent's token budget was used. Its error is the budget's.
 const AgentTurnFinishReasonBudget = "budget"
 
+// AgentTurnFinishReasonTurnBudget is the finish reason of a failed turn that used its own budget of model tokens,
+// MaxModelTokensPerTurn. Another attempt is refused the same way.
+const AgentTurnFinishReasonTurnBudget = "turn_budget"
+
 var InvestigationAgent = InvestigationAgentDefinition{
 	Name:              "investigation",
 	Description:       "an operational investigation agent",

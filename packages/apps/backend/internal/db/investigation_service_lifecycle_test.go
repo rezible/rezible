@@ -87,13 +87,17 @@ func (f *investigationServiceFixture) createTerminalTurn(ctx context.Context, se
 
 // createTurn seeds a turn of the session. The session's first turn is created with the session, so sequence 1 takes
 // that turn and sets its status.
+// createTurn seeds a turn with the status, under a claimed attempt so a running turn can publish.
 func (f *investigationServiceFixture) createTurn(ctx context.Context, sessionID uuid.UUID, sequence int, status agentturn.Status) *ent.AgentTurn {
 	if sequence == 1 {
 		queryFirstTurn := f.tdb.Client(ctx).AgentTurn.Query().
 			Where(agentturn.AgentSessionID(sessionID), agentturn.Sequence(1))
 		firstTurn, firstTurnErr := queryFirstTurn.Only(ctx)
 		f.s.Require().NoError(firstTurnErr)
-		updated, updateErr := firstTurn.Update().SetStatus(status).Save(ctx)
+		updateFirstTurn := firstTurn.Update().
+			SetStatus(status).
+			SetAttemptID(uuid.New())
+		updated, updateErr := updateFirstTurn.Save(ctx)
 		f.s.Require().NoError(updateErr)
 		return updated
 	}
@@ -102,6 +106,7 @@ func (f *investigationServiceFixture) createTurn(ctx context.Context, sessionID 
 		SetAgentSessionID(sessionID).
 		SetSequence(sequence).
 		SetRiverJobID(int64(1000 + sequence)).
+		SetAttemptID(uuid.New()).
 		SetStatus(status)
 	agentTurn, agentTurnErr := createAgentTurn.Save(ctx)
 	f.s.Require().NoError(agentTurnErr)

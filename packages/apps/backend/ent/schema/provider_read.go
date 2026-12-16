@@ -15,7 +15,7 @@ import (
 )
 
 // ProviderRead is one read of a connected provider's live data, with the native query that ran. A read an agent
-// made belongs to its session and turn, and a turn's provider reads are its read budget, counted across
+// made belongs to its session, turn and attempt, and a turn's provider reads are its read budget, counted across
 // attempts. A scheduled system read has no session or turn.
 type ProviderRead struct {
 	ent.Schema
@@ -40,6 +40,12 @@ func (ProviderRead) Fields() []ent.Field {
 			Optional().
 			Nillable().
 			Immutable(),
+		// The attempt of the turn that made the read. Only that attempt may finish it, while it holds the turn's
+		// claim.
+		field.UUID("agent_turn_attempt_id", uuid.UUID{}).
+			Optional().
+			Nillable().
+			Immutable(),
 		field.String("tool_name").
 			NotEmpty().
 			Immutable(),
@@ -55,8 +61,10 @@ func (ProviderRead) Fields() []ent.Field {
 		field.JSON("input", json.RawMessage{}).
 			SchemaType(schemaTypeJsonB).
 			Immutable(),
+		// A read is interrupted when its attempt ended before it finished. Its outcome is unknown and it is never
+		// repeated automatically.
 		field.Enum("status").
-			Values("running", "succeeded", "failed").
+			Values("running", "succeeded", "failed", "interrupted").
 			Default("running"),
 		// The native query, the range and step, limits and the Explore URL.
 		field.JSON("read", json.RawMessage{}).
@@ -83,6 +91,7 @@ func (ProviderRead) Annotations() []schema.Annotation {
 	return []schema.Annotation{
 		entsql.Annotation{Checks: map[string]string{
 			"provider_read_session_has_turn": "(agent_session_id IS NULL) = (agent_turn_id IS NULL)",
+			"provider_read_turn_has_attempt": "(agent_turn_id IS NULL) = (agent_turn_attempt_id IS NULL)",
 		}},
 	}
 }

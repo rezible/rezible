@@ -17,6 +17,7 @@ import (
 	"github.com/rezible/rezible/ent/investigationevidencerevision"
 	"github.com/rezible/rezible/ent/investigationfinding"
 	"github.com/rezible/rezible/ent/investigationhypothesis"
+	"github.com/rezible/rezible/ent/investigationpublicationintent"
 	"github.com/rezible/rezible/ent/investigationreport"
 	"github.com/rezible/rezible/ent/investigationuserinput"
 	"github.com/rezible/rezible/ent/predicate"
@@ -145,6 +146,21 @@ func (_u *InvestigationUpdate) AddReports(v ...*InvestigationReport) *Investigat
 		ids[i] = v[i].ID
 	}
 	return _u.AddReportIDs(ids...)
+}
+
+// AddPublicationIntentIDs adds the "publication_intents" edge to the InvestigationPublicationIntent entity by IDs.
+func (_u *InvestigationUpdate) AddPublicationIntentIDs(ids ...uuid.UUID) *InvestigationUpdate {
+	_u.mutation.AddPublicationIntentIDs(ids...)
+	return _u
+}
+
+// AddPublicationIntents adds the "publication_intents" edges to the InvestigationPublicationIntent entity.
+func (_u *InvestigationUpdate) AddPublicationIntents(v ...*InvestigationPublicationIntent) *InvestigationUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddPublicationIntentIDs(ids...)
 }
 
 // Mutation returns the InvestigationMutation object of the builder.
@@ -276,6 +292,27 @@ func (_u *InvestigationUpdate) RemoveReports(v ...*InvestigationReport) *Investi
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveReportIDs(ids...)
+}
+
+// ClearPublicationIntents clears all "publication_intents" edges to the InvestigationPublicationIntent entity.
+func (_u *InvestigationUpdate) ClearPublicationIntents() *InvestigationUpdate {
+	_u.mutation.ClearPublicationIntents()
+	return _u
+}
+
+// RemovePublicationIntentIDs removes the "publication_intents" edge to InvestigationPublicationIntent entities by IDs.
+func (_u *InvestigationUpdate) RemovePublicationIntentIDs(ids ...uuid.UUID) *InvestigationUpdate {
+	_u.mutation.RemovePublicationIntentIDs(ids...)
+	return _u
+}
+
+// RemovePublicationIntents removes "publication_intents" edges to InvestigationPublicationIntent entities.
+func (_u *InvestigationUpdate) RemovePublicationIntents(v ...*InvestigationPublicationIntent) *InvestigationUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemovePublicationIntentIDs(ids...)
 }
 
 // Save executes the query and returns the number of nodes affected by the update operation.
@@ -649,6 +686,54 @@ func (_u *InvestigationUpdate) sqlSave(ctx context.Context) (_node int, err erro
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
+	if _u.mutation.PublicationIntentsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   investigation.PublicationIntentsTable,
+			Columns: []string{investigation.PublicationIntentsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(investigationpublicationintent.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.InvestigationPublicationIntent
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedPublicationIntentsIDs(); len(nodes) > 0 && !_u.mutation.PublicationIntentsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   investigation.PublicationIntentsTable,
+			Columns: []string{investigation.PublicationIntentsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(investigationpublicationintent.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.InvestigationPublicationIntent
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.PublicationIntentsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   investigation.PublicationIntentsTable,
+			Columns: []string{investigation.PublicationIntentsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(investigationpublicationintent.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.InvestigationPublicationIntent
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
 	_spec.Node.Schema = _u.schemaConfig.Investigation
 	ctx = internal.NewSchemaConfigContext(ctx, _u.schemaConfig)
 	_spec.AddModifiers(_u.modifiers...)
@@ -783,6 +868,21 @@ func (_u *InvestigationUpdateOne) AddReports(v ...*InvestigationReport) *Investi
 	return _u.AddReportIDs(ids...)
 }
 
+// AddPublicationIntentIDs adds the "publication_intents" edge to the InvestigationPublicationIntent entity by IDs.
+func (_u *InvestigationUpdateOne) AddPublicationIntentIDs(ids ...uuid.UUID) *InvestigationUpdateOne {
+	_u.mutation.AddPublicationIntentIDs(ids...)
+	return _u
+}
+
+// AddPublicationIntents adds the "publication_intents" edges to the InvestigationPublicationIntent entity.
+func (_u *InvestigationUpdateOne) AddPublicationIntents(v ...*InvestigationPublicationIntent) *InvestigationUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddPublicationIntentIDs(ids...)
+}
+
 // Mutation returns the InvestigationMutation object of the builder.
 func (_u *InvestigationUpdateOne) Mutation() *InvestigationMutation {
 	return _u.mutation
@@ -912,6 +1012,27 @@ func (_u *InvestigationUpdateOne) RemoveReports(v ...*InvestigationReport) *Inve
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveReportIDs(ids...)
+}
+
+// ClearPublicationIntents clears all "publication_intents" edges to the InvestigationPublicationIntent entity.
+func (_u *InvestigationUpdateOne) ClearPublicationIntents() *InvestigationUpdateOne {
+	_u.mutation.ClearPublicationIntents()
+	return _u
+}
+
+// RemovePublicationIntentIDs removes the "publication_intents" edge to InvestigationPublicationIntent entities by IDs.
+func (_u *InvestigationUpdateOne) RemovePublicationIntentIDs(ids ...uuid.UUID) *InvestigationUpdateOne {
+	_u.mutation.RemovePublicationIntentIDs(ids...)
+	return _u
+}
+
+// RemovePublicationIntents removes "publication_intents" edges to InvestigationPublicationIntent entities.
+func (_u *InvestigationUpdateOne) RemovePublicationIntents(v ...*InvestigationPublicationIntent) *InvestigationUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemovePublicationIntentIDs(ids...)
 }
 
 // Where appends a list predicates to the InvestigationUpdate builder.
@@ -1310,6 +1431,54 @@ func (_u *InvestigationUpdateOne) sqlSave(ctx context.Context) (_node *Investiga
 			},
 		}
 		edge.Schema = _u.schemaConfig.InvestigationReport
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.PublicationIntentsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   investigation.PublicationIntentsTable,
+			Columns: []string{investigation.PublicationIntentsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(investigationpublicationintent.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.InvestigationPublicationIntent
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedPublicationIntentsIDs(); len(nodes) > 0 && !_u.mutation.PublicationIntentsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   investigation.PublicationIntentsTable,
+			Columns: []string{investigation.PublicationIntentsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(investigationpublicationintent.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.InvestigationPublicationIntent
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.PublicationIntentsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   investigation.PublicationIntentsTable,
+			Columns: []string{investigation.PublicationIntentsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(investigationpublicationintent.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _u.schemaConfig.InvestigationPublicationIntent
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}

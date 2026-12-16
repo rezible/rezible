@@ -76,6 +76,15 @@ var (
 	// share of the organization's token budget. Investigations and chat keep the rest.
 	ErrAgentClassTokenBudgetUsed = Wrap(fmt.Errorf("agent class token budget used: %w", ErrConflict), CodeConflict,
 		"This organization has used this month's budget for this kind of agent work. Investigations are not affected. It resets on the 1st at 00:00 UTC.")
+	// ErrAgentTurnBudgetUsed is a model call or provider read refused because the turn used its own budget,
+	// counted across its attempts. Another attempt is refused the same way.
+	ErrAgentTurnBudgetUsed = Wrap(fmt.Errorf("agent turn budget used: %w", ErrConflict), CodeConflict,
+		"This turn used its budget of model tokens and provider reads.")
+	// ErrAgentTurnAttemptEnded is a write by an attempt that no longer holds its turn's claim: the turn was
+	// aborted, finished, deleted with its session or claimed by a replacement attempt.
+	ErrAgentTurnAttemptEnded = Wrap(fmt.Errorf("agent turn attempt ended: %w", ErrConflict), CodeConflict, "")
+	// ErrAgentSessionDeleted is a turn requested, retried or claimed for a deleted session.
+	ErrAgentSessionDeleted = Wrap(fmt.Errorf("agent session was deleted: %w", ErrNotFound), CodeNotFound, "")
 	// ErrAgentUserLimitReached is on-demand agent work refused because the member reached their own limit of
 	// runs at once or per day, so one member cannot use the organization's share. Callers wrap it with the
 	// limit's text.

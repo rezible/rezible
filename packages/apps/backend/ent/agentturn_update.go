@@ -124,6 +124,46 @@ func (_u *AgentTurnUpdate) SetNillableStatus(v *agentturn.Status) *AgentTurnUpda
 	return _u
 }
 
+// SetAttemptID sets the "attempt_id" field.
+func (_u *AgentTurnUpdate) SetAttemptID(v uuid.UUID) *AgentTurnUpdate {
+	_u.mutation.SetAttemptID(v)
+	return _u
+}
+
+// SetNillableAttemptID sets the "attempt_id" field if the given value is not nil.
+func (_u *AgentTurnUpdate) SetNillableAttemptID(v *uuid.UUID) *AgentTurnUpdate {
+	if v != nil {
+		_u.SetAttemptID(*v)
+	}
+	return _u
+}
+
+// ClearAttemptID clears the value of the "attempt_id" field.
+func (_u *AgentTurnUpdate) ClearAttemptID() *AgentTurnUpdate {
+	_u.mutation.ClearAttemptID()
+	return _u
+}
+
+// SetAttemptRenewedAt sets the "attempt_renewed_at" field.
+func (_u *AgentTurnUpdate) SetAttemptRenewedAt(v time.Time) *AgentTurnUpdate {
+	_u.mutation.SetAttemptRenewedAt(v)
+	return _u
+}
+
+// SetNillableAttemptRenewedAt sets the "attempt_renewed_at" field if the given value is not nil.
+func (_u *AgentTurnUpdate) SetNillableAttemptRenewedAt(v *time.Time) *AgentTurnUpdate {
+	if v != nil {
+		_u.SetAttemptRenewedAt(*v)
+	}
+	return _u
+}
+
+// ClearAttemptRenewedAt clears the value of the "attempt_renewed_at" field.
+func (_u *AgentTurnUpdate) ClearAttemptRenewedAt() *AgentTurnUpdate {
+	_u.mutation.ClearAttemptRenewedAt()
+	return _u
+}
+
 // SetStartedAt sets the "started_at" field.
 func (_u *AgentTurnUpdate) SetStartedAt(v time.Time) *AgentTurnUpdate {
 	_u.mutation.SetStartedAt(v)
@@ -617,6 +657,18 @@ func (_u *AgentTurnUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(agentturn.FieldStatus, field.TypeEnum, value)
 	}
+	if value, ok := _u.mutation.AttemptID(); ok {
+		_spec.SetField(agentturn.FieldAttemptID, field.TypeUUID, value)
+	}
+	if _u.mutation.AttemptIDCleared() {
+		_spec.ClearField(agentturn.FieldAttemptID, field.TypeUUID)
+	}
+	if value, ok := _u.mutation.AttemptRenewedAt(); ok {
+		_spec.SetField(agentturn.FieldAttemptRenewedAt, field.TypeTime, value)
+	}
+	if _u.mutation.AttemptRenewedAtCleared() {
+		_spec.ClearField(agentturn.FieldAttemptRenewedAt, field.TypeTime)
+	}
 	if value, ok := _u.mutation.StartedAt(); ok {
 		_spec.SetField(agentturn.FieldStartedAt, field.TypeTime, value)
 	}
@@ -1013,6 +1065,46 @@ func (_u *AgentTurnUpdateOne) SetNillableStatus(v *agentturn.Status) *AgentTurnU
 	if v != nil {
 		_u.SetStatus(*v)
 	}
+	return _u
+}
+
+// SetAttemptID sets the "attempt_id" field.
+func (_u *AgentTurnUpdateOne) SetAttemptID(v uuid.UUID) *AgentTurnUpdateOne {
+	_u.mutation.SetAttemptID(v)
+	return _u
+}
+
+// SetNillableAttemptID sets the "attempt_id" field if the given value is not nil.
+func (_u *AgentTurnUpdateOne) SetNillableAttemptID(v *uuid.UUID) *AgentTurnUpdateOne {
+	if v != nil {
+		_u.SetAttemptID(*v)
+	}
+	return _u
+}
+
+// ClearAttemptID clears the value of the "attempt_id" field.
+func (_u *AgentTurnUpdateOne) ClearAttemptID() *AgentTurnUpdateOne {
+	_u.mutation.ClearAttemptID()
+	return _u
+}
+
+// SetAttemptRenewedAt sets the "attempt_renewed_at" field.
+func (_u *AgentTurnUpdateOne) SetAttemptRenewedAt(v time.Time) *AgentTurnUpdateOne {
+	_u.mutation.SetAttemptRenewedAt(v)
+	return _u
+}
+
+// SetNillableAttemptRenewedAt sets the "attempt_renewed_at" field if the given value is not nil.
+func (_u *AgentTurnUpdateOne) SetNillableAttemptRenewedAt(v *time.Time) *AgentTurnUpdateOne {
+	if v != nil {
+		_u.SetAttemptRenewedAt(*v)
+	}
+	return _u
+}
+
+// ClearAttemptRenewedAt clears the value of the "attempt_renewed_at" field.
+func (_u *AgentTurnUpdateOne) ClearAttemptRenewedAt() *AgentTurnUpdateOne {
+	_u.mutation.ClearAttemptRenewedAt()
 	return _u
 }
 
@@ -1538,6 +1630,18 @@ func (_u *AgentTurnUpdateOne) sqlSave(ctx context.Context) (_node *AgentTurn, er
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(agentturn.FieldStatus, field.TypeEnum, value)
+	}
+	if value, ok := _u.mutation.AttemptID(); ok {
+		_spec.SetField(agentturn.FieldAttemptID, field.TypeUUID, value)
+	}
+	if _u.mutation.AttemptIDCleared() {
+		_spec.ClearField(agentturn.FieldAttemptID, field.TypeUUID)
+	}
+	if value, ok := _u.mutation.AttemptRenewedAt(); ok {
+		_spec.SetField(agentturn.FieldAttemptRenewedAt, field.TypeTime, value)
+	}
+	if _u.mutation.AttemptRenewedAtCleared() {
+		_spec.ClearField(agentturn.FieldAttemptRenewedAt, field.TypeTime)
 	}
 	if value, ok := _u.mutation.StartedAt(); ok {
 		_spec.SetField(agentturn.FieldStartedAt, field.TypeTime, value)

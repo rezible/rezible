@@ -18,6 +18,7 @@ import (
 	"github.com/rezible/rezible/ent/investigationevidencerevision"
 	"github.com/rezible/rezible/ent/investigationfinding"
 	"github.com/rezible/rezible/ent/investigationhypothesis"
+	"github.com/rezible/rezible/ent/investigationpublicationintent"
 	"github.com/rezible/rezible/ent/investigationreport"
 	"github.com/rezible/rezible/ent/investigationuserinput"
 	"github.com/rezible/rezible/ent/situation"
@@ -210,6 +211,21 @@ func (_c *InvestigationCreate) AddReports(v ...*InvestigationReport) *Investigat
 		ids[i] = v[i].ID
 	}
 	return _c.AddReportIDs(ids...)
+}
+
+// AddPublicationIntentIDs adds the "publication_intents" edge to the InvestigationPublicationIntent entity by IDs.
+func (_c *InvestigationCreate) AddPublicationIntentIDs(ids ...uuid.UUID) *InvestigationCreate {
+	_c.mutation.AddPublicationIntentIDs(ids...)
+	return _c
+}
+
+// AddPublicationIntents adds the "publication_intents" edges to the InvestigationPublicationIntent entity.
+func (_c *InvestigationCreate) AddPublicationIntents(v ...*InvestigationPublicationIntent) *InvestigationCreate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddPublicationIntentIDs(ids...)
 }
 
 // Mutation returns the InvestigationMutation object of the builder.
@@ -499,6 +515,23 @@ func (_c *InvestigationCreate) createSpec() (*Investigation, *sqlgraph.CreateSpe
 			},
 		}
 		edge.Schema = _c.schemaConfig.InvestigationReport
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.PublicationIntentsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   investigation.PublicationIntentsTable,
+			Columns: []string{investigation.PublicationIntentsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(investigationpublicationintent.FieldID, field.TypeUUID),
+			},
+		}
+		edge.Schema = _c.schemaConfig.InvestigationPublicationIntent
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}

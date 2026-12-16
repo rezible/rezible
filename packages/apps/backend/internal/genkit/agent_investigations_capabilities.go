@@ -55,6 +55,8 @@ type investigationInvocation struct {
 	investigationID uuid.UUID
 	sessionID       uuid.UUID
 	turnID          uuid.UUID
+	// attemptID is the turn attempt's claim, which every read and publication it makes is checked against.
+	attemptID uuid.UUID
 
 	hasAssignedQuestion bool
 	// providerReadWindow is set from the situation when the introduction is built; nil without a situation.
@@ -827,7 +829,7 @@ func (i *investigationInvocation) publishReport(ctx context.Context, input rezai
 		CitedItems:  citedItems,
 		NextChecks:  nextChecks,
 	}
-	scope := rez.InvestigationPublicationScope{InvestigationID: i.investigationID, AgentTurnID: i.turnID}
+	scope := i.publicationScope()
 	result, publishErr := i.outputs.PublishInvestigationReport(ctx, scope, params)
 	if publishErr != nil {
 		return nil, fmt.Errorf("publish investigation report: %w", publishErr)
@@ -852,7 +854,7 @@ func (i *investigationInvocation) publishFinding(ctx context.Context, input reza
 		CitedItems:        citedItems,
 		FindingReferences: findingReferences,
 	}
-	scope := rez.InvestigationPublicationScope{InvestigationID: i.investigationID, AgentTurnID: i.turnID}
+	scope := i.publicationScope()
 	result, publishErr := i.outputs.PublishInvestigationFinding(ctx, scope, params)
 	if publishErr != nil {
 		return nil, fmt.Errorf("publish investigation finding: %w", publishErr)
@@ -876,7 +878,7 @@ func (i *investigationInvocation) publishAnswer(ctx context.Context, input rezai
 		CitedItems:        citedItems,
 		FindingReferences: findingReferences,
 	}
-	scope := rez.InvestigationPublicationScope{InvestigationID: i.investigationID, AgentTurnID: i.turnID}
+	scope := i.publicationScope()
 	result, publishErr := i.outputs.PublishInvestigationAnswer(ctx, scope, params)
 	if publishErr != nil {
 		return nil, fmt.Errorf("publish investigation answer: %w", publishErr)
@@ -901,12 +903,21 @@ func (i *investigationInvocation) publishHypothesis(ctx context.Context, input r
 		EvidenceIDs:   evidenceIDs,
 		CitedItems:    citedItems,
 	}
-	scope := rez.InvestigationPublicationScope{InvestigationID: i.investigationID, AgentTurnID: i.turnID}
+	scope := i.publicationScope()
 	result, publishErr := i.outputs.PublishInvestigationHypothesis(ctx, scope, params)
 	if publishErr != nil {
 		return nil, fmt.Errorf("publish investigation hypothesis: %w", publishErr)
 	}
 	return i.hypothesisToolResult(result), nil
+}
+
+// publicationScope is where this attempt publishes: its investigation, under its turn's claim.
+func (i *investigationInvocation) publicationScope() rez.InvestigationPublicationScope {
+	return rez.InvestigationPublicationScope{
+		InvestigationID:    i.investigationID,
+		AgentTurnID:        i.turnID,
+		AgentTurnAttemptID: i.attemptID,
+	}
 }
 
 func (i *investigationInvocation) findingVersionReferences(inputs []rezai.InvestigationFindingReferenceInput) ([]rez.InvestigationFindingVersionReference, error) {

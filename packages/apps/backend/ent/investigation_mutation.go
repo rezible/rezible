@@ -19,40 +19,43 @@ import (
 // InvestigationMutation represents an operation that mutates the Investigation nodes in the graph.
 type InvestigationMutation struct {
 	config
-	op                        Op
-	typ                       string
-	id                        *uuid.UUID
-	created_at                *time.Time
-	updated_at                *time.Time
-	started_automatically_at  *time.Time
-	clearedFields             map[string]struct{}
-	tenant                    *int
-	clearedtenant             bool
-	agent_session             *uuid.UUID
-	clearedagent_session      bool
-	system_analysis           *uuid.UUID
-	clearedsystem_analysis    bool
-	situations                map[uuid.UUID]struct{}
-	removedsituations         map[uuid.UUID]struct{}
-	clearedsituations         bool
-	user_inputs               map[uuid.UUID]struct{}
-	removeduser_inputs        map[uuid.UUID]struct{}
-	cleareduser_inputs        bool
-	evidence_revisions        map[uuid.UUID]struct{}
-	removedevidence_revisions map[uuid.UUID]struct{}
-	clearedevidence_revisions bool
-	hypotheses                map[uuid.UUID]struct{}
-	removedhypotheses         map[uuid.UUID]struct{}
-	clearedhypotheses         bool
-	findings                  map[uuid.UUID]struct{}
-	removedfindings           map[uuid.UUID]struct{}
-	clearedfindings           bool
-	reports                   map[uuid.UUID]struct{}
-	removedreports            map[uuid.UUID]struct{}
-	clearedreports            bool
-	done                      bool
-	oldValue                  func(context.Context) (*Investigation, error)
-	predicates                []predicate.Investigation
+	op                         Op
+	typ                        string
+	id                         *uuid.UUID
+	created_at                 *time.Time
+	updated_at                 *time.Time
+	started_automatically_at   *time.Time
+	clearedFields              map[string]struct{}
+	tenant                     *int
+	clearedtenant              bool
+	agent_session              *uuid.UUID
+	clearedagent_session       bool
+	system_analysis            *uuid.UUID
+	clearedsystem_analysis     bool
+	situations                 map[uuid.UUID]struct{}
+	removedsituations          map[uuid.UUID]struct{}
+	clearedsituations          bool
+	user_inputs                map[uuid.UUID]struct{}
+	removeduser_inputs         map[uuid.UUID]struct{}
+	cleareduser_inputs         bool
+	evidence_revisions         map[uuid.UUID]struct{}
+	removedevidence_revisions  map[uuid.UUID]struct{}
+	clearedevidence_revisions  bool
+	hypotheses                 map[uuid.UUID]struct{}
+	removedhypotheses          map[uuid.UUID]struct{}
+	clearedhypotheses          bool
+	findings                   map[uuid.UUID]struct{}
+	removedfindings            map[uuid.UUID]struct{}
+	clearedfindings            bool
+	reports                    map[uuid.UUID]struct{}
+	removedreports             map[uuid.UUID]struct{}
+	clearedreports             bool
+	publication_intents        map[uuid.UUID]struct{}
+	removedpublication_intents map[uuid.UUID]struct{}
+	clearedpublication_intents bool
+	done                       bool
+	oldValue                   func(context.Context) (*Investigation, error)
+	predicates                 []predicate.Investigation
 }
 
 var _ ent.Mutation = (*InvestigationMutation)(nil)
@@ -793,6 +796,60 @@ func (m *InvestigationMutation) ResetReports() {
 	m.removedreports = nil
 }
 
+// AddPublicationIntentIDs adds the "publication_intents" edge to the InvestigationPublicationIntent entity by ids.
+func (m *InvestigationMutation) AddPublicationIntentIDs(ids ...uuid.UUID) {
+	if m.publication_intents == nil {
+		m.publication_intents = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.publication_intents[ids[i]] = struct{}{}
+	}
+}
+
+// ClearPublicationIntents clears the "publication_intents" edge to the InvestigationPublicationIntent entity.
+func (m *InvestigationMutation) ClearPublicationIntents() {
+	m.clearedpublication_intents = true
+}
+
+// PublicationIntentsCleared reports if the "publication_intents" edge to the InvestigationPublicationIntent entity was cleared.
+func (m *InvestigationMutation) PublicationIntentsCleared() bool {
+	return m.clearedpublication_intents
+}
+
+// RemovePublicationIntentIDs removes the "publication_intents" edge to the InvestigationPublicationIntent entity by IDs.
+func (m *InvestigationMutation) RemovePublicationIntentIDs(ids ...uuid.UUID) {
+	if m.removedpublication_intents == nil {
+		m.removedpublication_intents = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.publication_intents, ids[i])
+		m.removedpublication_intents[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedPublicationIntents returns the removed IDs of the "publication_intents" edge to the InvestigationPublicationIntent entity.
+func (m *InvestigationMutation) RemovedPublicationIntentsIDs() (ids []uuid.UUID) {
+	for id := range m.removedpublication_intents {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// PublicationIntentsIDs returns the "publication_intents" edge IDs in the mutation.
+func (m *InvestigationMutation) PublicationIntentsIDs() (ids []uuid.UUID) {
+	for id := range m.publication_intents {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetPublicationIntents resets all changes to the "publication_intents" edge.
+func (m *InvestigationMutation) ResetPublicationIntents() {
+	m.publication_intents = nil
+	m.clearedpublication_intents = false
+	m.removedpublication_intents = nil
+}
+
 // Where appends a list predicates to the InvestigationMutation builder.
 func (m *InvestigationMutation) Where(ps ...predicate.Investigation) {
 	m.predicates = append(m.predicates, ps...)
@@ -1023,7 +1080,7 @@ func (m *InvestigationMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *InvestigationMutation) AddedEdges() []string {
-	edges := make([]string, 0, 9)
+	edges := make([]string, 0, 10)
 	if m.tenant != nil {
 		edges = append(edges, investigation.EdgeTenant)
 	}
@@ -1050,6 +1107,9 @@ func (m *InvestigationMutation) AddedEdges() []string {
 	}
 	if m.reports != nil {
 		edges = append(edges, investigation.EdgeReports)
+	}
+	if m.publication_intents != nil {
+		edges = append(edges, investigation.EdgePublicationIntents)
 	}
 	return edges
 }
@@ -1106,13 +1166,19 @@ func (m *InvestigationMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case investigation.EdgePublicationIntents:
+		ids := make([]ent.Value, 0, len(m.publication_intents))
+		for id := range m.publication_intents {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *InvestigationMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 9)
+	edges := make([]string, 0, 10)
 	if m.removedsituations != nil {
 		edges = append(edges, investigation.EdgeSituations)
 	}
@@ -1130,6 +1196,9 @@ func (m *InvestigationMutation) RemovedEdges() []string {
 	}
 	if m.removedreports != nil {
 		edges = append(edges, investigation.EdgeReports)
+	}
+	if m.removedpublication_intents != nil {
+		edges = append(edges, investigation.EdgePublicationIntents)
 	}
 	return edges
 }
@@ -1174,13 +1243,19 @@ func (m *InvestigationMutation) RemovedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case investigation.EdgePublicationIntents:
+		ids := make([]ent.Value, 0, len(m.removedpublication_intents))
+		for id := range m.removedpublication_intents {
+			ids = append(ids, id)
+		}
+		return ids
 	}
 	return nil
 }
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *InvestigationMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 9)
+	edges := make([]string, 0, 10)
 	if m.clearedtenant {
 		edges = append(edges, investigation.EdgeTenant)
 	}
@@ -1208,6 +1283,9 @@ func (m *InvestigationMutation) ClearedEdges() []string {
 	if m.clearedreports {
 		edges = append(edges, investigation.EdgeReports)
 	}
+	if m.clearedpublication_intents {
+		edges = append(edges, investigation.EdgePublicationIntents)
+	}
 	return edges
 }
 
@@ -1233,6 +1311,8 @@ func (m *InvestigationMutation) EdgeCleared(name string) bool {
 		return m.clearedfindings
 	case investigation.EdgeReports:
 		return m.clearedreports
+	case investigation.EdgePublicationIntents:
+		return m.clearedpublication_intents
 	}
 	return false
 }
@@ -1284,6 +1364,9 @@ func (m *InvestigationMutation) ResetEdge(name string) error {
 		return nil
 	case investigation.EdgeReports:
 		m.ResetReports()
+		return nil
+	case investigation.EdgePublicationIntents:
+		m.ResetPublicationIntents()
 		return nil
 	}
 	return fmt.Errorf("unknown Investigation edge %s", name)

@@ -191,6 +191,7 @@ var (
 		{Name: "input", Type: field.TypeBytes, Nullable: true},
 		{Name: "metadata", Type: field.TypeJSON, Nullable: true, SchemaType: map[string]string{"postgres": "jsonb"}},
 		{Name: "transcript_pruned_at", Type: field.TypeTime, Nullable: true},
+		{Name: "deleted_at", Type: field.TypeTime, Nullable: true},
 		{Name: "tenant_id", Type: field.TypeInt},
 	}
 	// AgentSessionsTable holds the schema information for the "agent_sessions" table.
@@ -201,7 +202,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "agent_sessions_tenants_tenant",
-				Columns:    []*schema.Column{AgentSessionsColumns[8]},
+				Columns:    []*schema.Column{AgentSessionsColumns[9]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -210,12 +211,12 @@ var (
 			{
 				Name:    "agentsession_tenant_id",
 				Unique:  false,
-				Columns: []*schema.Column{AgentSessionsColumns[8]},
+				Columns: []*schema.Column{AgentSessionsColumns[9]},
 			},
 			{
 				Name:    "agentsession_tenant_id_agent_name_created_at",
 				Unique:  false,
-				Columns: []*schema.Column{AgentSessionsColumns[8], AgentSessionsColumns[3], AgentSessionsColumns[1]},
+				Columns: []*schema.Column{AgentSessionsColumns[9], AgentSessionsColumns[3], AgentSessionsColumns[1]},
 			},
 		},
 	}
@@ -292,6 +293,8 @@ var (
 		{Name: "river_job_id", Type: field.TypeInt64},
 		{Name: "input_tool_resume", Type: field.TypeJSON, Nullable: true, SchemaType: map[string]string{"postgres": "jsonb"}},
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"queued", "running", "completed", "failed", "aborted"}},
+		{Name: "attempt_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "attempt_renewed_at", Type: field.TypeTime, Nullable: true},
 		{Name: "started_at", Type: field.TypeTime, Nullable: true},
 		{Name: "finished_at", Type: field.TypeTime, Nullable: true},
 		{Name: "finish_reason", Type: field.TypeString, Default: ""},
@@ -315,19 +318,19 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "agent_turns_agent_sessions_turns",
-				Columns:    []*schema.Column{AgentTurnsColumns[18]},
+				Columns:    []*schema.Column{AgentTurnsColumns[20]},
 				RefColumns: []*schema.Column{AgentSessionsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "agent_turns_tenants_tenant",
-				Columns:    []*schema.Column{AgentTurnsColumns[19]},
+				Columns:    []*schema.Column{AgentTurnsColumns[21]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "agent_turns_agent_messages_input_message",
-				Columns:    []*schema.Column{AgentTurnsColumns[20]},
+				Columns:    []*schema.Column{AgentTurnsColumns[22]},
 				RefColumns: []*schema.Column{AgentMessagesColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
@@ -336,17 +339,17 @@ var (
 			{
 				Name:    "agentturn_tenant_id",
 				Unique:  false,
-				Columns: []*schema.Column{AgentTurnsColumns[19]},
+				Columns: []*schema.Column{AgentTurnsColumns[21]},
 			},
 			{
 				Name:    "agentturn_tenant_id_agent_session_id_sequence",
 				Unique:  true,
-				Columns: []*schema.Column{AgentTurnsColumns[19], AgentTurnsColumns[18], AgentTurnsColumns[3]},
+				Columns: []*schema.Column{AgentTurnsColumns[21], AgentTurnsColumns[20], AgentTurnsColumns[3]},
 			},
 			{
 				Name:    "agent_turn_one_active_per_session",
 				Unique:  true,
-				Columns: []*schema.Column{AgentTurnsColumns[19], AgentTurnsColumns[18]},
+				Columns: []*schema.Column{AgentTurnsColumns[21], AgentTurnsColumns[20]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "((status)::text = ANY (ARRAY[('queued'::character varying)::text, ('running'::character varying)::text]))",
 				},
@@ -354,7 +357,7 @@ var (
 			{
 				Name:    "agent_turn_input_message_unique",
 				Unique:  true,
-				Columns: []*schema.Column{AgentTurnsColumns[19], AgentTurnsColumns[20]},
+				Columns: []*schema.Column{AgentTurnsColumns[21], AgentTurnsColumns[22]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "input_message_id IS NOT NULL",
 				},
@@ -362,7 +365,7 @@ var (
 			{
 				Name:    "agentturn_tenant_id_agent_session_id_created_at",
 				Unique:  false,
-				Columns: []*schema.Column{AgentTurnsColumns[19], AgentTurnsColumns[18], AgentTurnsColumns[1]},
+				Columns: []*schema.Column{AgentTurnsColumns[21], AgentTurnsColumns[20], AgentTurnsColumns[1]},
 			},
 		},
 	}
@@ -3136,6 +3139,76 @@ var (
 			},
 		},
 	}
+	// InvestigationPublicationIntentsColumns holds the columns for the "investigation_publication_intents" table.
+	InvestigationPublicationIntentsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "attempt_id", Type: field.TypeUUID},
+		{Name: "kind", Type: field.TypeEnum, Enums: []string{"report", "finding", "answer", "hypothesis"}},
+		{Name: "output_key", Type: field.TypeString},
+		{Name: "expected_version_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "output_id", Type: field.TypeUUID},
+		{Name: "fingerprint", Type: field.TypeString},
+		{Name: "committed_at", Type: field.TypeTime, Nullable: true},
+		{Name: "investigation_id", Type: field.TypeUUID},
+		{Name: "tenant_id", Type: field.TypeInt},
+		{Name: "agent_turn_id", Type: field.TypeUUID},
+	}
+	// InvestigationPublicationIntentsTable holds the schema information for the "investigation_publication_intents" table.
+	InvestigationPublicationIntentsTable = &schema.Table{
+		Name:       "investigation_publication_intents",
+		Columns:    InvestigationPublicationIntentsColumns,
+		PrimaryKey: []*schema.Column{InvestigationPublicationIntentsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "investigation_publication_intents_investigations_publication_intents",
+				Columns:    []*schema.Column{InvestigationPublicationIntentsColumns[10]},
+				RefColumns: []*schema.Column{InvestigationsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "investigation_publication_intents_tenants_tenant",
+				Columns:    []*schema.Column{InvestigationPublicationIntentsColumns[11]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "investigation_publication_intents_agent_turns_agent_turn",
+				Columns:    []*schema.Column{InvestigationPublicationIntentsColumns[12]},
+				RefColumns: []*schema.Column{AgentTurnsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "investigationpublicationintent_tenant_id",
+				Unique:  false,
+				Columns: []*schema.Column{InvestigationPublicationIntentsColumns[11]},
+			},
+			{
+				Name:    "investigation_publication_intent_update_unique",
+				Unique:  true,
+				Columns: []*schema.Column{InvestigationPublicationIntentsColumns[11], InvestigationPublicationIntentsColumns[12], InvestigationPublicationIntentsColumns[4], InvestigationPublicationIntentsColumns[5], InvestigationPublicationIntentsColumns[6]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "expected_version_id IS NOT NULL",
+				},
+			},
+			{
+				Name:    "investigation_publication_intent_first_unique",
+				Unique:  true,
+				Columns: []*schema.Column{InvestigationPublicationIntentsColumns[11], InvestigationPublicationIntentsColumns[12], InvestigationPublicationIntentsColumns[4], InvestigationPublicationIntentsColumns[5]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "expected_version_id IS NULL",
+				},
+			},
+			{
+				Name:    "investigationpublicationintent_tenant_id_output_id",
+				Unique:  true,
+				Columns: []*schema.Column{InvestigationPublicationIntentsColumns[11], InvestigationPublicationIntentsColumns[7]},
+			},
+		},
+	}
 	// InvestigationReportsColumns holds the columns for the "investigation_reports" table.
 	InvestigationReportsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -4913,9 +4986,10 @@ var (
 		{Name: "id", Type: field.TypeUUID},
 		{Name: "created_at", Type: field.TypeTime},
 		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "agent_turn_attempt_id", Type: field.TypeUUID, Nullable: true},
 		{Name: "tool_name", Type: field.TypeString},
 		{Name: "input", Type: field.TypeJSON, SchemaType: map[string]string{"postgres": "jsonb"}},
-		{Name: "status", Type: field.TypeEnum, Enums: []string{"running", "succeeded", "failed"}, Default: "running"},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"running", "succeeded", "failed", "interrupted"}, Default: "running"},
 		{Name: "read", Type: field.TypeJSON, Nullable: true, SchemaType: map[string]string{"postgres": "jsonb"}},
 		{Name: "highlight", Type: field.TypeJSON, Nullable: true, SchemaType: map[string]string{"postgres": "jsonb"}},
 		{Name: "highlight_pruned_at", Type: field.TypeTime, Nullable: true},
@@ -4935,31 +5009,31 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "provider_reads_agent_turns_provider_reads",
-				Columns:    []*schema.Column{ProviderReadsColumns[11]},
+				Columns:    []*schema.Column{ProviderReadsColumns[12]},
 				RefColumns: []*schema.Column{AgentTurnsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "provider_reads_tenants_tenant",
-				Columns:    []*schema.Column{ProviderReadsColumns[12]},
+				Columns:    []*schema.Column{ProviderReadsColumns[13]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "provider_reads_agent_sessions_agent_session",
-				Columns:    []*schema.Column{ProviderReadsColumns[13]},
+				Columns:    []*schema.Column{ProviderReadsColumns[14]},
 				RefColumns: []*schema.Column{AgentSessionsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "provider_reads_knowledge_entities_subject_entity",
-				Columns:    []*schema.Column{ProviderReadsColumns[14]},
+				Columns:    []*schema.Column{ProviderReadsColumns[15]},
 				RefColumns: []*schema.Column{KnowledgeEntitiesColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 			{
 				Symbol:     "provider_reads_integrations_integration",
-				Columns:    []*schema.Column{ProviderReadsColumns[15]},
+				Columns:    []*schema.Column{ProviderReadsColumns[16]},
 				RefColumns: []*schema.Column{IntegrationsColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
@@ -4968,12 +5042,12 @@ var (
 			{
 				Name:    "providerread_tenant_id",
 				Unique:  false,
-				Columns: []*schema.Column{ProviderReadsColumns[12]},
+				Columns: []*schema.Column{ProviderReadsColumns[13]},
 			},
 			{
 				Name:    "providerread_agent_turn_id",
 				Unique:  false,
-				Columns: []*schema.Column{ProviderReadsColumns[11]},
+				Columns: []*schema.Column{ProviderReadsColumns[12]},
 			},
 		},
 	}
@@ -7126,6 +7200,7 @@ var (
 		InvestigationHypothesesTable,
 		InvestigationHypothesisVersionsTable,
 		InvestigationOutputReferencesTable,
+		InvestigationPublicationIntentsTable,
 		InvestigationReportsTable,
 		InvestigationUserInputsTable,
 		KnowledgeEntitiesTable,
@@ -7429,6 +7504,9 @@ func init() {
 		"investigation_output_reference_exactly_one_owner":  "num_nonnulls(report_id, finding_version_id, hypothesis_version_id) = 1",
 		"investigation_output_reference_exactly_one_target": "num_nonnulls(knowledge_evidence_id, provider_read_id, operational_learning_id) = 1",
 	}
+	InvestigationPublicationIntentsTable.ForeignKeys[0].RefTable = InvestigationsTable
+	InvestigationPublicationIntentsTable.ForeignKeys[1].RefTable = TenantsTable
+	InvestigationPublicationIntentsTable.ForeignKeys[2].RefTable = AgentTurnsTable
 	InvestigationReportsTable.ForeignKeys[0].RefTable = InvestigationsTable
 	InvestigationReportsTable.ForeignKeys[1].RefTable = TenantsTable
 	InvestigationReportsTable.ForeignKeys[2].RefTable = AgentTurnsTable
@@ -7578,6 +7656,7 @@ func init() {
 	ProviderReadsTable.Annotation = &entsql.Annotation{}
 	ProviderReadsTable.Annotation.Checks = map[string]string{
 		"provider_read_session_has_turn": "(agent_session_id IS NULL) = (agent_turn_id IS NULL)",
+		"provider_read_turn_has_attempt": "(agent_turn_id IS NULL) = (agent_turn_attempt_id IS NULL)",
 	}
 	RetrospectivesTable.ForeignKeys[0].RefTable = DocumentsTable
 	RetrospectivesTable.ForeignKeys[1].RefTable = IncidentsTable

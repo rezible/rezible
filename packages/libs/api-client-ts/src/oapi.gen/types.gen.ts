@@ -242,7 +242,7 @@ export type AgentProviderReadAttributes = {
     query: string;
     sourceUrl: string;
     start: string;
-    status: 'running' | 'succeeded' | 'failed';
+    status: 'running' | 'succeeded' | 'failed' | 'interrupted';
     subjectName: string;
     toolName: string;
 };

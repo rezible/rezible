@@ -109,6 +109,8 @@ type agentTurnSeed struct {
 	createdAt    time.Time
 	startedAt    *time.Time
 	finishedAt   *time.Time
+	// claimRenewedAt is when a running turn's attempt last renewed its claim; nil leaves the claim unrenewed.
+	claimRenewedAt *time.Time
 }
 
 func (f *aiAgentSessionServiceFixture) createAgentTurn(ctx context.Context, session *ent.AgentSession, seed agentTurnSeed) *ent.AgentTurn {
@@ -140,7 +142,11 @@ func (f *aiAgentSessionServiceFixture) createAgentTurn(ctx context.Context, sess
 			SetSequence(numTurns + 1).
 			SetStatus(seed.status).
 			SetNillableStartedAt(seed.startedAt).
-			SetNillableFinishedAt(seed.finishedAt)
+			SetNillableFinishedAt(seed.finishedAt).
+			SetNillableAttemptRenewedAt(seed.claimRenewedAt)
+		if seed.status == at.StatusRunning {
+			createTurn.SetAttemptID(uuid.New())
+		}
 		if !seed.createdAt.IsZero() {
 			createTurn.SetCreatedAt(seed.createdAt)
 		}
@@ -1072,7 +1078,7 @@ func (s *AiAgentSessionServiceSuite) TestTurnAbortedDuringAttemptKeepsItsUsage()
 	sessionFixture.requireTurnUsage(ctx, failedTurn.turn.ID, "test/model", 100, 60, 10)
 }
 
-func (s *AiAgentSessionServiceSuite) TestWorkerDoesNotMutateConcurrentRunningDelivery() {
+func (s *AiAgentSessionServiceSuite) TestDuplicateDeliveryWaitsForTheRunningAttempt() {
 	ctx, tdb := s.SetupTestDatabase()
 	f := s.newAiAgentSessionServiceFixture(ctx, tdb)
 	runtime := mocks.NewMockAiAgentCatalogue(s.T())
@@ -1087,18 +1093,22 @@ func (s *AiAgentSessionServiceSuite) TestWorkerDoesNotMutateConcurrentRunningDel
 	})
 
 	turn := f.createAgentTurn(ctx, session, agentTurnSeed{
-		riverJobID: 602,
-		status:     at.StatusRunning,
-		startedAt:  new(time.Now().UTC().Add(-time.Minute)),
+		riverJobID:     602,
+		status:         at.StatusRunning,
+		startedAt:      new(time.Now().UTC().Add(-time.Minute)),
+		claimRenewedAt: new(time.Now().UTC()),
 	})
+	claimed := turn.AttemptID
 
-	workErr := worker.Work(ctx, s.makeAgentTurnJob(turn, 2))
-	s.Require().ErrorIs(workErr, errAgentTurnAlreadyRunning)
+	// Even the job's last attempt waits rather than failing a turn another worker is running.
+	workErr := worker.Work(ctx, s.makeAgentTurnJob(turn, 3))
+	s.Require().ErrorIs(workErr, &river.JobSnoozeError{})
 
 	var turnErr error
 	turn, turnErr = f.tdb.Client(ctx).AgentTurn.Get(ctx, turn.ID)
 	s.Require().NoError(turnErr)
 	s.Equal(at.StatusRunning, turn.Status)
+	s.Equal(claimed, turn.AttemptID, "the running attempt keeps its claim")
 	s.Nil(turn.Error)
 	s.Nil(turn.FinishedAt)
 	s.Empty(runtime.Calls)
@@ -1428,7 +1438,7 @@ func (s *AiAgentSessionServiceSuite) TestToolIterationLimitIsNotRetriedAutomatic
 	s.NotNil(turn.FinishedAt)
 }
 
-func (s *AiAgentSessionServiceSuite) TestTurnEndFailsUnfinishedProviderReads() {
+func (s *AiAgentSessionServiceSuite) TestAttemptEndInterruptsUnfinishedProviderReads() {
 	ctx, tdb := s.SetupTestDatabase()
 	sessionFixture := s.newAiAgentSessionServiceFixture(ctx, tdb)
 	createService := sessionFixture.tdb.Client(ctx).KnowledgeEntity.Create().
@@ -1441,6 +1451,7 @@ func (s *AiAgentSessionServiceSuite) TestTurnEndFailsUnfinishedProviderReads() {
 		create := sessionFixture.tdb.Client(ctx).ProviderRead.Create().
 			SetAgentSessionID(turn.AgentSessionID).
 			SetAgentTurnID(turn.ID).
+			SetAgentTurnAttemptID(uuid.New()).
 			SetToolName(rezai.SearchLogsTool.Name()).
 			SetSubjectEntityID(service.ID).
 			SetIntegrationID(integrationID).
@@ -1454,7 +1465,7 @@ func (s *AiAgentSessionServiceSuite) TestTurnEndFailsUnfinishedProviderReads() {
 		saved, getErr := sessionFixture.tdb.Client(ctx).ProviderRead.Get(ctx, read.ID)
 		s.Require().NoError(getErr)
 		s.Equal(status, saved.Status)
-		if status == provread.StatusFailed {
+		if status == provread.StatusInterrupted {
 			s.Require().NotNil(saved.Error)
 			s.Equal(unfinishedProviderReadError, *saved.Error)
 			s.Require().NotNil(saved.FinishedAt)
@@ -1463,26 +1474,30 @@ func (s *AiAgentSessionServiceSuite) TestTurnEndFailsUnfinishedProviderReads() {
 		}
 	}
 
-	// A turn cut off by the tool iteration limit fails the reads it left running and keeps those that finished.
+	// A turn cut off by the tool iteration limit interrupts the reads its attempt left running and keeps those that
+	// finished.
 	failedTurn := sessionFixture.newFailedTurnFixture(ctx, 961)
-	limitedRunning := createRead(failedTurn.turn, provread.StatusRunning)
-	limitedSucceeded := createRead(failedTurn.turn, provread.StatusSucceeded)
+	var limitedRunning, limitedSucceeded *ent.ProviderRead
 	limited := &rez.AiAgentInvocationResult{
 		FinishReason: aix.AgentFinishReasonFailed,
 		Error:        status.Errorf(ai.ErrMaxTurnsExceeded, "exceeded maximum tool call iterations (%d)", 1),
 	}
 	failedTurn.runtime.EXPECT().
 		InvokeAgentTurn(mock.Anything, mock.Anything).
+		Run(func(_ context.Context, params rez.InvokeAiAgentTurnParams) {
+			limitedRunning = createRead(params.Turn, provread.StatusRunning)
+			limitedSucceeded = createRead(params.Turn, provread.StatusSucceeded)
+		}).
 		Return(limited, nil).
 		Once()
 	s.Require().Error(failedTurn.worker.Work(ctx, s.makeAgentTurnJob(failedTurn.turn, 1)))
 	limitedTurn, limitedTurnErr := sessionFixture.tdb.Client(ctx).AgentTurn.Get(ctx, failedTurn.turn.ID)
 	s.Require().NoError(limitedTurnErr)
 	s.Require().Equal(at.StatusFailed, limitedTurn.Status)
-	requireReadStatus(limitedRunning, provread.StatusFailed, limitedTurn)
+	requireReadStatus(limitedRunning, provread.StatusInterrupted, limitedTurn)
 	requireReadStatus(limitedSucceeded, provread.StatusSucceeded, limitedTurn)
 
-	// An aborted turn fails the reads it left running.
+	// An aborted turn interrupts the reads it left running.
 	session := sessionFixture.createAgentSession(ctx, testAgentInput{})
 	abortedTurn := sessionFixture.createAgentTurn(ctx, session, agentTurnSeed{
 		riverJobID: 971,
@@ -1496,7 +1511,7 @@ func (s *AiAgentSessionServiceSuite) TestTurnEndFailsUnfinishedProviderReads() {
 		Once()
 	aborted, abortErr := sessionFixture.service.AbortAgentTurn(ctx, abortedTurn.ID)
 	s.Require().NoError(abortErr)
-	requireReadStatus(abortedRunning, provread.StatusFailed, aborted)
+	requireReadStatus(abortedRunning, provread.StatusInterrupted, aborted)
 }
 
 func (s *AiAgentSessionServiceSuite) TestRetryingOlderTurnKeepsSequencesAndHistoryOrder() {
@@ -1707,6 +1722,7 @@ func (s *AiAgentSessionServiceSuite) TestPruneTranscriptsPastRetention() {
 		create := client.ProviderRead.Create().
 			SetAgentSessionID(expired.ID).
 			SetAgentTurnID(expiredTurn.ID).
+			SetAgentTurnAttemptID(uuid.New()).
 			SetToolName(rezai.SearchLogsTool.Name()).
 			SetSubjectEntityID(service.ID).
 			SetIntegrationID(integrationID).
@@ -2064,7 +2080,7 @@ func (s *AiAgentSessionServiceSuite) TestRetriedAttemptKeepsEarlierAttemptsOffer
 	attempt := func(usage rezai.TurnUsage) {
 		current, getErr := f.tdb.Client(ctx).AgentTurn.Get(ctx, turn.ID)
 		s.Require().NoError(getErr)
-		s.Require().NoError(worker.addAttemptUsage(f.tdb.Client(ctx), current, usage).Exec(ctx))
+		s.Require().NoError(worker.addOfferedTools(f.tdb.Client(ctx), current, usage).Exec(ctx))
 	}
 
 	attempt(rezai.TurnUsage{ModelCalls: 1, OfferedTools: []string{"read_entity", "read_signal_metric"}})
@@ -2075,4 +2091,403 @@ func (s *AiAgentSessionServiceSuite) TestRetriedAttemptKeepsEarlierAttemptsOffer
 	s.Require().NoError(getErr)
 	s.Equal([]string{"publish_investigation_answer", "read_entity", "read_signal_metric"}, saved.OfferedTools,
 		"the kept messages' calls stay among the turn's offered tools")
+}
+
+// fastClaimChecks makes the worker recheck its claim and give up on a stopped invocation within milliseconds.
+func (f *failedTurnFixture) fastClaimChecks() time.Duration {
+	f.worker.claimCheckInterval = 20 * time.Millisecond
+	f.worker.stopGrace = 50 * time.Millisecond
+	return f.worker.claimCheckInterval + f.worker.stopGrace
+}
+
+// completedResult is a successful invocation that replies after the turn's input.
+func (f *failedTurnFixture) completedResult(reply *ai.Message) *rez.AiAgentInvocationResult {
+	return &rez.AiAgentInvocationResult{
+		State:        rez.AiAgentTurnState{Messages: append(append([]*ai.Message{}, f.history...), f.input, reply)},
+		Response:     reply,
+		FinishReason: aix.AgentFinishReasonStop,
+	}
+}
+
+func (s *AiAgentSessionServiceSuite) TestAbortAndCompletionKeepWhicheverCommitsFirst() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newAiAgentSessionServiceFixture(ctx, tdb)
+
+	s.Run("abort commits first", func() {
+		turnFixture := f.newFailedTurnFixture(ctx, 2001)
+		f.jobs.EXPECT().
+			Cancel(mock.Anything, turnFixture.turn.RiverJobID).
+			Return(nil).
+			Once()
+		turnFixture.runtime.EXPECT().
+			InvokeAgentTurn(mock.Anything, mock.Anything).
+			Run(func(context.Context, rez.InvokeAiAgentTurnParams) {
+				_, abortErr := f.service.AbortAgentTurn(ctx, turnFixture.turn.ID)
+				s.Require().NoError(abortErr)
+			}).
+			Return(turnFixture.completedResult(ai.NewModelTextMessage("late conclusion")), nil).
+			Once()
+
+		workErr := turnFixture.worker.Work(ctx, s.makeAgentTurnJob(turnFixture.turn, 1))
+		s.Require().ErrorIs(workErr, &river.JobCancelError{})
+		saved, savedErr := tdb.Client(ctx).AgentTurn.Get(ctx, turnFixture.turn.ID)
+		s.Require().NoError(savedErr)
+		s.Equal(at.StatusAborted, saved.Status)
+		s.Equal(string(aix.AgentFinishReasonAborted), saved.FinishReason)
+		s.Equal([]string{"user:check the service"}, f.turnMessageTexts(ctx, saved), "the late result is not saved")
+	})
+
+	s.Run("completion commits first", func() {
+		turnFixture := f.newFailedTurnFixture(ctx, 2011)
+		turnFixture.runtime.EXPECT().
+			InvokeAgentTurn(mock.Anything, mock.Anything).
+			Return(turnFixture.completedResult(ai.NewModelTextMessage("conclusion")), nil).
+			Once()
+		f.msgs.EXPECT().
+			Publish(mock.Anything, mock.IsType(&rezai.EventOnAgentTurnFinished{})).
+			Return(nil).
+			Once()
+		s.Require().NoError(turnFixture.worker.Work(ctx, s.makeAgentTurnJob(turnFixture.turn, 1)))
+
+		_, abortErr := f.service.AbortAgentTurn(ctx, turnFixture.turn.ID)
+		s.Require().ErrorIs(abortErr, errs.ErrConflict)
+		saved, savedErr := tdb.Client(ctx).AgentTurn.Get(ctx, turnFixture.turn.ID)
+		s.Require().NoError(savedErr)
+		s.Equal(at.StatusCompleted, saved.Status)
+		s.Equal([]string{"user:check the service", "model:conclusion"}, f.turnMessageTexts(ctx, saved))
+	})
+}
+
+func (s *AiAgentSessionServiceSuite) TestAbortWhoseSignalIsLostStopsTheAttemptAtItsClaimCheck() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newAiAgentSessionServiceFixture(ctx, tdb)
+	turnFixture := f.newFailedTurnFixture(ctx, 2101)
+	maxStopDelay := turnFixture.fastClaimChecks()
+
+	// The signal is lost: cancelling the job does not reach the worker.
+	f.jobs.EXPECT().
+		Cancel(mock.Anything, turnFixture.turn.RiverJobID).
+		Return(nil).
+		Once()
+	started := make(chan struct{})
+	release := make(chan struct{})
+	lateOutputDone := make(chan struct{})
+	turnFixture.runtime.EXPECT().
+		InvokeAgentTurn(mock.Anything, mock.Anything).
+		Run(func(_ context.Context, params rez.InvokeAiAgentTurnParams) {
+			close(started)
+			// A tool that ignores cancellation keeps the invocation going until it is released.
+			<-release
+			params.OnChunk(rez.AiAgentTurnChunk{ModelChunk: &ai.ModelResponseChunk{Content: []*ai.Part{ai.NewTextPart("late")}}})
+			close(lateOutputDone)
+		}).
+		Return(turnFixture.completedResult(ai.NewModelTextMessage("late conclusion")), nil).
+		Once()
+
+	worked := make(chan error, 1)
+	go func() {
+		worked <- turnFixture.worker.Work(ctx, s.makeAgentTurnJob(turnFixture.turn, 1))
+	}()
+	<-started
+	_, abortErr := f.service.AbortAgentTurn(ctx, turnFixture.turn.ID)
+	s.Require().NoError(abortErr)
+	abortedAt := time.Now()
+
+	select {
+	case workErr := <-worked:
+		s.Less(time.Since(abortedAt), maxStopDelay+time.Second, "the attempt stops within its claim check and grace")
+		s.Require().ErrorIs(workErr, &river.JobCancelError{})
+	case <-time.After(10 * time.Second):
+		s.FailNow("the attempt kept running after its turn was aborted")
+	}
+
+	// The abandoned invocation's late output is neither streamed nor saved.
+	close(release)
+	<-lateOutputDone
+	saved, savedErr := tdb.Client(ctx).AgentTurn.Get(ctx, turnFixture.turn.ID)
+	s.Require().NoError(savedErr)
+	s.Equal(at.StatusAborted, saved.Status)
+	s.Equal([]string{"user:check the service"}, f.turnMessageTexts(ctx, saved))
+}
+
+func (s *AiAgentSessionServiceSuite) TestExpiredClaimIsReplacedAndTheReplacedAttemptIsRefused() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newAiAgentSessionServiceFixture(ctx, tdb)
+	turnFixture := f.newFailedTurnFixture(ctx, 2201)
+	reads := NewProviderReadService(tdb, test.NewClock(time.Now()))
+	createService := tdb.Client(ctx).KnowledgeEntity.Create().
+		SetCategory(kne.CategoryContainer).
+		SetKind("service")
+	service, serviceErr := createService.Save(ctx)
+	s.Require().NoError(serviceErr)
+
+	// The first attempt claims the turn and starts a read, then its worker stops renewing its claim.
+	job := s.makeAgentTurnJob(turnFixture.turn, 1)
+	stopped, claimErr := turnFixture.worker.claimAgentTurn(ctx, job)
+	s.Require().NoError(claimErr)
+	readParams := rez.StartProviderReadParams{
+		AgentTurnID:        turnFixture.turn.ID,
+		AgentTurnAttemptID: stopped.attemptID,
+		ToolName:           rezai.SearchLogsTool.Name(),
+		SubjectEntityID:    &service.ID,
+		IntegrationID:      f.s.createTestIntegration(ctx, tdb, "installation-1").ID,
+		Input:              json.RawMessage(`{}`),
+	}
+	unresolved, _, startErr := reads.StartProviderRead(ctx, readParams)
+	s.Require().NoError(startErr)
+
+	// A delivery within the claim's lease waits for it.
+	s.Require().ErrorIs(turnFixture.worker.Work(ctx, s.makeAgentTurnJob(turnFixture.turn, 2)), &river.JobSnoozeError{})
+
+	lapse := tdb.Client(ctx).AgentTurn.UpdateOneID(turnFixture.turn.ID).
+		SetAttemptRenewedAt(time.Now().UTC().Add(-2 * agentTurnClaimLease))
+	s.Require().NoError(lapse.Exec(ctx))
+
+	// River's recovery delivers the job again. The replacement takes a new claim and makes no read on its own.
+	turnFixture.runtime.EXPECT().
+		InvokeAgentTurn(mock.Anything, mock.Anything).
+		Run(func(_ context.Context, params rez.InvokeAiAgentTurnParams) {
+			s.Require().NotNil(params.Turn.AttemptID)
+			s.NotEqual(stopped.attemptID, *params.Turn.AttemptID)
+		}).
+		Return(turnFixture.completedResult(ai.NewModelTextMessage("conclusion")), nil).
+		Once()
+	f.msgs.EXPECT().
+		Publish(mock.Anything, mock.IsType(&rezai.EventOnAgentTurnFinished{})).
+		Return(nil).
+		Once()
+	s.Require().NoError(turnFixture.worker.Work(ctx, s.makeAgentTurnJob(turnFixture.turn, 2)))
+
+	interrupted, readErr := tdb.Client(ctx).ProviderRead.Get(ctx, unresolved.ID)
+	s.Require().NoError(readErr)
+	s.Equal(provread.StatusInterrupted, interrupted.Status, "the stopped attempt's read has no outcome")
+	used, countErr := reads.CountTurnProviderReads(ctx, turnFixture.turn.ID)
+	s.Require().NoError(countErr)
+	s.Equal(1, used, "the replacement repeats no read")
+
+	// The replaced attempt's late response and result change nothing.
+	lateRead := rez.FinishProviderReadParams{ID: unresolved.ID, Read: json.RawMessage(`{}`)}
+	s.Require().ErrorIs(reads.FinishProviderRead(ctx, lateRead), errs.ErrAgentTurnAttemptEnded)
+	_, _, lateStartErr := reads.StartProviderRead(ctx, readParams)
+	s.Require().ErrorIs(lateStartErr, errs.ErrAgentTurnAttemptEnded)
+	late := turnFixture.completedResult(ai.NewModelTextMessage("stale conclusion"))
+	_, staleSaveErr := turnFixture.worker.saveInvocationResult(ctx, job, stopped, late, rezai.TurnUsage{}, nil)
+	s.Require().ErrorIs(staleSaveErr, errAgentTurnAttemptReplaced)
+	saved, savedErr := tdb.Client(ctx).AgentTurn.Get(ctx, turnFixture.turn.ID)
+	s.Require().NoError(savedErr)
+	s.Equal(at.StatusCompleted, saved.Status)
+	s.Equal([]string{"user:check the service", "model:conclusion"}, f.turnMessageTexts(ctx, saved))
+	stillInterrupted, rereadErr := tdb.Client(ctx).ProviderRead.Get(ctx, unresolved.ID)
+	s.Require().NoError(rereadErr)
+	s.Equal(provread.StatusInterrupted, stillInterrupted.Status)
+}
+
+func (s *AiAgentSessionServiceSuite) TestTurnThatUsedItsBudgetIsRefusedFurtherModelCalls() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newAiAgentSessionServiceFixture(ctx, tdb)
+	turnFixture := f.newFailedTurnFixture(ctx, 2301)
+	// Earlier attempts used all but the cost of the turn's largest call.
+	spent := tdb.Client(ctx).AgentTurn.UpdateOneID(turnFixture.turn.ID).
+		SetInputTokens(rezai.MaxModelTokensPerTurn - 50_000).
+		SetPeakInputTokens(40_000)
+	s.Require().NoError(spent.Exec(ctx))
+
+	turnFixture.runtime.EXPECT().
+		InvokeAgentTurn(mock.Anything, mock.Anything).
+		RunAndReturn(func(ctx context.Context, _ rez.InvokeAiAgentTurnParams) (*rez.AiAgentInvocationResult, error) {
+			s.Require().NoError(rezai.AdmitModelCall(ctx), "the turn has room for one more call")
+			rezai.AddModelUsage(ctx, "test/model", 45_000, 0, 1_000)
+			refusal := rezai.AdmitModelCall(ctx)
+			s.Require().ErrorIs(refusal, errs.ErrAgentTurnBudgetUsed)
+			return &rez.AiAgentInvocationResult{FinishReason: aix.AgentFinishReasonFailed, Error: refusal}, nil
+		}).
+		Once()
+	s.Require().Error(turnFixture.worker.Work(ctx, s.makeAgentTurnJob(turnFixture.turn, 1)))
+
+	refused, refusedErr := tdb.Client(ctx).AgentTurn.Get(ctx, turnFixture.turn.ID)
+	s.Require().NoError(refusedErr)
+	s.Equal(at.StatusFailed, refused.Status, "another attempt would be refused the same way")
+	s.Equal(rezai.AgentTurnFinishReasonTurnBudget, refused.FinishReason)
+	s.Equal(rezai.MaxModelTokensPerTurn-4_000, refused.InputTokens+refused.OutputTokens)
+	s.Equal(1, refused.ModelCalls)
+}
+
+func (s *AiAgentSessionServiceSuite) TestModelCallsAreRecordedOnceEachAndKeptAfterAbort() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newAiAgentSessionServiceFixture(ctx, tdb)
+	turnFixture := f.newFailedTurnFixture(ctx, 2401)
+	f.jobs.EXPECT().
+		Cancel(mock.Anything, turnFixture.turn.RiverJobID).
+		Return(nil).
+		Once()
+	turnFixture.runtime.EXPECT().
+		InvokeAgentTurn(mock.Anything, mock.Anything).
+		Run(func(ctx context.Context, params rez.InvokeAiAgentTurnParams) {
+			rezai.AddModelUsage(ctx, "test/model", 100, 60, 10)
+			recorded, getErr := tdb.Client(ctx).AgentTurn.Get(ctx, params.Turn.ID)
+			s.Require().NoError(getErr)
+			s.Equal(100, recorded.InputTokens, "a call is on the turn as soon as it returns")
+
+			_, abortErr := f.service.AbortAgentTurn(ctx, params.Turn.ID)
+			s.Require().NoError(abortErr)
+			s.Require().ErrorIs(rezai.AdmitModelCall(ctx), errs.ErrAgentTurnAttemptEnded, "no call is sent after the abort")
+			// A call in flight when the turn was aborted returns late; what it used is kept.
+			rezai.AddModelUsage(ctx, "test/model", 200, 0, 20)
+		}).
+		Return(turnFixture.completedResult(ai.NewModelTextMessage("late")), nil).
+		Once()
+	s.Require().ErrorIs(turnFixture.worker.Work(ctx, s.makeAgentTurnJob(turnFixture.turn, 1)), &river.JobCancelError{})
+
+	aborted, abortedErr := tdb.Client(ctx).AgentTurn.Get(ctx, turnFixture.turn.ID)
+	s.Require().NoError(abortedErr)
+	s.Equal(at.StatusAborted, aborted.Status)
+	s.Equal(2, aborted.ModelCalls)
+	f.requireTurnUsage(ctx, aborted.ID, "test/model", 300, 60, 30)
+}
+
+func (s *AiAgentSessionServiceSuite) TestRetryAnswersUnmatchedToolRequestsAsInterrupted() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newAiAgentSessionServiceFixture(ctx, tdb)
+	turnFixture := f.newFailedTurnFixture(ctx, 2401)
+
+	// The attempt commits a tool request, then fails before the tool's outcome is recorded.
+	failed := &rez.AiAgentInvocationResult{
+		State: rez.AiAgentTurnState{
+			Messages: append(append([]*ai.Message{}, turnFixture.history...), turnFixture.input, turnFixture.toolCall),
+		},
+		FinishReason: aix.AgentFinishReasonFailed,
+		Error:        errors.New("worker stopped"),
+	}
+	turnFixture.runtime.EXPECT().
+		InvokeAgentTurn(mock.Anything, mock.Anything).
+		Return(failed, nil).
+		Once()
+	s.Require().Error(turnFixture.worker.Work(ctx, s.makeAgentTurnJob(turnFixture.turn, 1)))
+
+	// The next attempt resumes from the committed history, with the request answered as interrupted rather
+	// than run again.
+	reply := ai.NewModelTextMessage("The check was interrupted; asking again is up to the model.")
+	turnFixture.runtime.EXPECT().
+		InvokeAgentTurn(mock.Anything, mock.Anything).
+		RunAndReturn(func(_ context.Context, params rez.InvokeAiAgentTurnParams) (*rez.AiAgentInvocationResult, error) {
+			s.True(params.ContinueFromState)
+			s.Require().Len(params.State.Messages, 5)
+			resumed := params.State.Messages[4]
+			s.Equal(ai.RoleTool, resumed.Role)
+			s.Require().Len(resumed.Content, 1)
+			response := resumed.Content[0].ToolResponse
+			s.Require().NotNil(response)
+			s.Equal("check-1", response.Ref)
+			s.Contains(response.Output, "interrupted")
+			return &rez.AiAgentInvocationResult{
+				State:        rez.AiAgentTurnState{Messages: append(append([]*ai.Message{}, params.State.Messages...), reply)},
+				Response:     reply,
+				FinishReason: aix.AgentFinishReasonStop,
+			}, nil
+		}).
+		Once()
+	f.msgs.EXPECT().
+		Publish(mock.Anything, mock.IsType(&rezai.EventOnAgentTurnFinished{})).
+		Return(nil).
+		Once()
+	s.Require().NoError(turnFixture.worker.Work(ctx, s.makeAgentTurnJob(turnFixture.turn, 2)))
+
+	saved, savedErr := tdb.Client(ctx).AgentTurn.Get(ctx, turnFixture.turn.ID)
+	s.Require().NoError(savedErr)
+	s.Equal(at.StatusCompleted, saved.Status)
+	s.Equal(
+		[]string{
+			"user:check the service",
+			"model:request:check-1",
+			"tool:response:check-1",
+			"model:" + reply.Text(),
+		},
+		f.turnMessageTexts(ctx, saved),
+	)
+}
+
+func (s *AiAgentSessionServiceSuite) TestDeletedSessionStopsItsWorkAndStaysDeleted() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newAiAgentSessionServiceFixture(ctx, tdb)
+	turnFixture := f.newFailedTurnFixture(ctx, 2501)
+	job := s.makeAgentTurnJob(turnFixture.turn, 1)
+	running, claimErr := turnFixture.worker.claimAgentTurn(ctx, job)
+	s.Require().NoError(claimErr)
+
+	f.jobs.EXPECT().
+		Cancel(mock.Anything, turnFixture.turn.RiverJobID).
+		Return(nil).
+		Once()
+	s.Require().NoError(f.service.DeleteAgentSession(ctx, turnFixture.session.ID))
+
+	aborted, abortedErr := tdb.Client(ctx).AgentTurn.Get(ctx, turnFixture.turn.ID)
+	s.Require().NoError(abortedErr)
+	s.Equal(at.StatusAborted, aborted.Status, "deletion aborts the running turn")
+	deleted, deletedErr := tdb.Client(ctx).AgentSession.Get(ctx, turnFixture.session.ID)
+	s.Require().NoError(deletedErr)
+	s.NotNil(deleted.DeletedAt)
+	s.Empty(deleted.Input)
+	requireNoContent := func(msgAndArgs ...any) {
+		messages, countErr := tdb.Client(ctx).AgentSession.QueryMessages(deleted).Count(ctx)
+		s.Require().NoError(countErr)
+		s.Zero(messages, msgAndArgs...)
+	}
+	requireNoContent("deletion removes the transcript")
+
+	// The running attempt's late completion and a stale delivery of its job restore nothing.
+	late := turnFixture.completedResult(ai.NewModelTextMessage("late conclusion"))
+	_, lateErr := turnFixture.worker.saveInvocationResult(ctx, job, running, late, rezai.TurnUsage{}, nil)
+	s.Require().Error(lateErr)
+	s.Require().ErrorIs(turnFixture.worker.Work(ctx, s.makeAgentTurnJob(turnFixture.turn, 2)), &river.JobCancelError{})
+	requireNoContent("no stale work restores the transcript")
+	stillAborted, rereadErr := tdb.Client(ctx).AgentTurn.Get(ctx, turnFixture.turn.ID)
+	s.Require().NoError(rereadErr)
+	s.Equal(at.StatusAborted, stillAborted.Status)
+
+	_, requestErr := f.service.RequestAgentTurn(ctx, turnFixture.session.ID, &rez.RequestAiAgentTurnParams{
+		Input: &rez.AiAgentTurnInput{Message: ai.NewUserTextMessage("continue")},
+	})
+	s.ErrorIs(requestErr, errs.ErrAgentSessionDeleted)
+	_, retryErr := f.service.RetryAgentTurn(ctx, turnFixture.turn.ID)
+	s.ErrorIs(retryErr, errs.ErrAgentSessionDeleted)
+	_, getErr := f.service.GetAgentSession(ctx, turnFixture.session.ID)
+	s.ErrorIs(getErr, errs.ErrNotFound)
+
+	s.Require().NoError(f.service.DeleteAgentSession(ctx, turnFixture.session.ID), "deleting again is safe")
+}
+
+func (s *AiAgentSessionServiceSuite) TestTurnContinuesWithoutAViewerAndItsCommittedStateCanBeRead() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newAiAgentSessionServiceFixture(ctx, tdb)
+	turnFixture := f.newFailedTurnFixture(ctx, 2601)
+
+	// No viewer receives the streamed chunk; the turn goes on regardless.
+	f.msgs.EXPECT().
+		PublishEphemeral(mock.Anything, mock.IsType(rezai.EventOnAgentTurnChunk{})).
+		Return(errors.New("no subscriber")).
+		Once()
+	reply := ai.NewModelTextMessage("The service is healthy")
+	turnFixture.runtime.EXPECT().
+		InvokeAgentTurn(mock.Anything, mock.Anything).
+		Run(func(_ context.Context, params rez.InvokeAiAgentTurnParams) {
+			params.OnChunk(rez.AiAgentTurnChunk{ModelChunk: &ai.ModelResponseChunk{Content: []*ai.Part{ai.NewTextPart("The service")}}})
+		}).
+		Return(turnFixture.completedResult(reply), nil).
+		Once()
+	f.msgs.EXPECT().
+		Publish(mock.Anything, mock.IsType(&rezai.EventOnAgentTurnFinished{})).
+		Return(nil).
+		Once()
+	s.Require().NoError(turnFixture.worker.Work(ctx, s.makeAgentTurnJob(turnFixture.turn, 1)))
+
+	// A viewer that reconnects reads the committed reply it missed as chunks.
+	listed, listErr := f.service.ListAgentMessages(ctx, rez.ListAiAgentMessagesParams{
+		Predicates: []predicate.AgentMessage{agentmessage.AgentTurnID(turnFixture.turn.ID)},
+	})
+	s.Require().NoError(listErr)
+	texts := make([]string, 0, len(listed.Data))
+	for _, msg := range listed.Data {
+		texts = append(texts, rezai.GenkitMessage(msg).Text())
+	}
+	s.Contains(texts, reply.Text())
 }

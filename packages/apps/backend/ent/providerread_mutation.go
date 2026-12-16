@@ -26,6 +26,7 @@ type ProviderReadMutation struct {
 	id                    *uuid.UUID
 	created_at            *time.Time
 	updated_at            *time.Time
+	agent_turn_attempt_id *uuid.UUID
 	tool_name             *string
 	input                 *jsontext.Value
 	appendinput           jsontext.Value
@@ -361,6 +362,55 @@ func (m *ProviderReadMutation) AgentTurnIDCleared() bool {
 func (m *ProviderReadMutation) ResetAgentTurnID() {
 	m.agent_turn = nil
 	delete(m.clearedFields, providerread.FieldAgentTurnID)
+}
+
+// SetAgentTurnAttemptID sets the "agent_turn_attempt_id" field.
+func (m *ProviderReadMutation) SetAgentTurnAttemptID(u uuid.UUID) {
+	m.agent_turn_attempt_id = &u
+}
+
+// AgentTurnAttemptID returns the value of the "agent_turn_attempt_id" field in the mutation.
+func (m *ProviderReadMutation) AgentTurnAttemptID() (r uuid.UUID, exists bool) {
+	v := m.agent_turn_attempt_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAgentTurnAttemptID returns the old "agent_turn_attempt_id" field's value of the ProviderRead entity.
+// If the ProviderRead object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ProviderReadMutation) OldAgentTurnAttemptID(ctx context.Context) (v *uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAgentTurnAttemptID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAgentTurnAttemptID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAgentTurnAttemptID: %w", err)
+	}
+	return oldValue.AgentTurnAttemptID, nil
+}
+
+// ClearAgentTurnAttemptID clears the value of the "agent_turn_attempt_id" field.
+func (m *ProviderReadMutation) ClearAgentTurnAttemptID() {
+	m.agent_turn_attempt_id = nil
+	m.clearedFields[providerread.FieldAgentTurnAttemptID] = struct{}{}
+}
+
+// AgentTurnAttemptIDCleared returns if the "agent_turn_attempt_id" field was cleared in this mutation.
+func (m *ProviderReadMutation) AgentTurnAttemptIDCleared() bool {
+	_, ok := m.clearedFields[providerread.FieldAgentTurnAttemptID]
+	return ok
+}
+
+// ResetAgentTurnAttemptID resets all changes to the "agent_turn_attempt_id" field.
+func (m *ProviderReadMutation) ResetAgentTurnAttemptID() {
+	m.agent_turn_attempt_id = nil
+	delete(m.clearedFields, providerread.FieldAgentTurnAttemptID)
 }
 
 // SetToolName sets the "tool_name" field.
@@ -1030,7 +1080,7 @@ func (m *ProviderReadMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ProviderReadMutation) Fields() []string {
-	fields := make([]string, 0, 15)
+	fields := make([]string, 0, 16)
 	if m.tenant != nil {
 		fields = append(fields, providerread.FieldTenantID)
 	}
@@ -1045,6 +1095,9 @@ func (m *ProviderReadMutation) Fields() []string {
 	}
 	if m.agent_turn != nil {
 		fields = append(fields, providerread.FieldAgentTurnID)
+	}
+	if m.agent_turn_attempt_id != nil {
+		fields = append(fields, providerread.FieldAgentTurnAttemptID)
 	}
 	if m.tool_name != nil {
 		fields = append(fields, providerread.FieldToolName)
@@ -1094,6 +1147,8 @@ func (m *ProviderReadMutation) Field(name string) (ent.Value, bool) {
 		return m.AgentSessionID()
 	case providerread.FieldAgentTurnID:
 		return m.AgentTurnID()
+	case providerread.FieldAgentTurnAttemptID:
+		return m.AgentTurnAttemptID()
 	case providerread.FieldToolName:
 		return m.ToolName()
 	case providerread.FieldSubjectEntityID:
@@ -1133,6 +1188,8 @@ func (m *ProviderReadMutation) OldField(ctx context.Context, name string) (ent.V
 		return m.OldAgentSessionID(ctx)
 	case providerread.FieldAgentTurnID:
 		return m.OldAgentTurnID(ctx)
+	case providerread.FieldAgentTurnAttemptID:
+		return m.OldAgentTurnAttemptID(ctx)
 	case providerread.FieldToolName:
 		return m.OldToolName(ctx)
 	case providerread.FieldSubjectEntityID:
@@ -1196,6 +1253,13 @@ func (m *ProviderReadMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetAgentTurnID(v)
+		return nil
+	case providerread.FieldAgentTurnAttemptID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAgentTurnAttemptID(v)
 		return nil
 	case providerread.FieldToolName:
 		v, ok := value.(string)
@@ -1306,6 +1370,9 @@ func (m *ProviderReadMutation) ClearedFields() []string {
 	if m.FieldCleared(providerread.FieldAgentTurnID) {
 		fields = append(fields, providerread.FieldAgentTurnID)
 	}
+	if m.FieldCleared(providerread.FieldAgentTurnAttemptID) {
+		fields = append(fields, providerread.FieldAgentTurnAttemptID)
+	}
 	if m.FieldCleared(providerread.FieldSubjectEntityID) {
 		fields = append(fields, providerread.FieldSubjectEntityID)
 	}
@@ -1346,6 +1413,9 @@ func (m *ProviderReadMutation) ClearField(name string) error {
 		return nil
 	case providerread.FieldAgentTurnID:
 		m.ClearAgentTurnID()
+		return nil
+	case providerread.FieldAgentTurnAttemptID:
+		m.ClearAgentTurnAttemptID()
 		return nil
 	case providerread.FieldSubjectEntityID:
 		m.ClearSubjectEntityID()
@@ -1390,6 +1460,9 @@ func (m *ProviderReadMutation) ResetField(name string) error {
 		return nil
 	case providerread.FieldAgentTurnID:
 		m.ResetAgentTurnID()
+		return nil
+	case providerread.FieldAgentTurnAttemptID:
+		m.ResetAgentTurnAttemptID()
 		return nil
 	case providerread.FieldToolName:
 		m.ResetToolName()

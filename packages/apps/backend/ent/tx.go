@@ -132,6 +132,8 @@ type Tx struct {
 	InvestigationHypothesisVersion *InvestigationHypothesisVersionClient
 	// InvestigationOutputReference is the client for interacting with the InvestigationOutputReference builders.
 	InvestigationOutputReference *InvestigationOutputReferenceClient
+	// InvestigationPublicationIntent is the client for interacting with the InvestigationPublicationIntent builders.
+	InvestigationPublicationIntent *InvestigationPublicationIntentClient
 	// InvestigationReport is the client for interacting with the InvestigationReport builders.
 	InvestigationReport *InvestigationReportClient
 	// InvestigationUserInput is the client for interacting with the InvestigationUserInput builders.
@@ -453,6 +455,7 @@ func (tx *Tx) init() {
 	tx.InvestigationHypothesis = NewInvestigationHypothesisClient(tx.config)
 	tx.InvestigationHypothesisVersion = NewInvestigationHypothesisVersionClient(tx.config)
 	tx.InvestigationOutputReference = NewInvestigationOutputReferenceClient(tx.config)
+	tx.InvestigationPublicationIntent = NewInvestigationPublicationIntentClient(tx.config)
 	tx.InvestigationReport = NewInvestigationReportClient(tx.config)
 	tx.InvestigationUserInput = NewInvestigationUserInputClient(tx.config)
 	tx.KnowledgeEntity = NewKnowledgeEntityClient(tx.config)

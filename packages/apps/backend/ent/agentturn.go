@@ -41,6 +41,10 @@ type AgentTurn struct {
 	InputMessageID *uuid.UUID `json:"input_message_id,omitempty"`
 	// Status holds the value of the "status" field.
 	Status agentturn.Status `json:"status,omitempty"`
+	// AttemptID holds the value of the "attempt_id" field.
+	AttemptID *uuid.UUID `json:"attempt_id,omitempty"`
+	// AttemptRenewedAt holds the value of the "attempt_renewed_at" field.
+	AttemptRenewedAt *time.Time `json:"attempt_renewed_at,omitempty"`
 	// StartedAt holds the value of the "started_at" field.
 	StartedAt *time.Time `json:"started_at,omitempty"`
 	// FinishedAt holds the value of the "finished_at" field.
@@ -164,7 +168,7 @@ func (*AgentTurn) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case agentturn.FieldInputMessageID:
+		case agentturn.FieldInputMessageID, agentturn.FieldAttemptID:
 			values[i] = &sql.NullScanner{S: new(uuid.UUID)}
 		case agentturn.FieldInputToolResume, agentturn.FieldOfferedTools:
 			values[i] = new([]byte)
@@ -172,7 +176,7 @@ func (*AgentTurn) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullInt64)
 		case agentturn.FieldStatus, agentturn.FieldFinishReason, agentturn.FieldError, agentturn.FieldModel:
 			values[i] = new(sql.NullString)
-		case agentturn.FieldCreatedAt, agentturn.FieldUpdatedAt, agentturn.FieldStartedAt, agentturn.FieldFinishedAt:
+		case agentturn.FieldCreatedAt, agentturn.FieldUpdatedAt, agentturn.FieldAttemptRenewedAt, agentturn.FieldStartedAt, agentturn.FieldFinishedAt:
 			values[i] = new(sql.NullTime)
 		case agentturn.FieldID, agentturn.FieldAgentSessionID:
 			values[i] = new(uuid.UUID)
@@ -253,6 +257,20 @@ func (_m *AgentTurn) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field status", values[i])
 			} else if value.Valid {
 				_m.Status = agentturn.Status(value.String)
+			}
+		case agentturn.FieldAttemptID:
+			if value, ok := values[i].(*sql.NullScanner); !ok {
+				return fmt.Errorf("unexpected type %T for field attempt_id", values[i])
+			} else if value.Valid {
+				_m.AttemptID = new(uuid.UUID)
+				*_m.AttemptID = *value.S.(*uuid.UUID)
+			}
+		case agentturn.FieldAttemptRenewedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field attempt_renewed_at", values[i])
+			} else if value.Valid {
+				_m.AttemptRenewedAt = new(time.Time)
+				*_m.AttemptRenewedAt = value.Time
 			}
 		case agentturn.FieldStartedAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -424,6 +442,16 @@ func (_m *AgentTurn) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("status=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Status))
+	builder.WriteString(", ")
+	if v := _m.AttemptID; v != nil {
+		builder.WriteString("attempt_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.AttemptRenewedAt; v != nil {
+		builder.WriteString("attempt_renewed_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
 	builder.WriteString(", ")
 	if v := _m.StartedAt; v != nil {
 		builder.WriteString("started_at=")

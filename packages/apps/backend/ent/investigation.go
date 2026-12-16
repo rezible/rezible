@@ -59,9 +59,11 @@ type InvestigationEdges struct {
 	Findings []*InvestigationFinding `json:"findings,omitempty"`
 	// Reports holds the value of the reports edge.
 	Reports []*InvestigationReport `json:"reports,omitempty"`
+	// PublicationIntents holds the value of the publication_intents edge.
+	PublicationIntents []*InvestigationPublicationIntent `json:"publication_intents,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [9]bool
+	loadedTypes [10]bool
 }
 
 // TenantOrErr returns the Tenant value or an error if the edge
@@ -149,6 +151,15 @@ func (e InvestigationEdges) ReportsOrErr() ([]*InvestigationReport, error) {
 		return e.Reports, nil
 	}
 	return nil, &NotLoadedError{edge: "reports"}
+}
+
+// PublicationIntentsOrErr returns the PublicationIntents value or an error if the edge
+// was not loaded in eager-loading.
+func (e InvestigationEdges) PublicationIntentsOrErr() ([]*InvestigationPublicationIntent, error) {
+	if e.loadedTypes[9] {
+		return e.PublicationIntents, nil
+	}
+	return nil, &NotLoadedError{edge: "publication_intents"}
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -276,6 +287,11 @@ func (_m *Investigation) QueryFindings() *InvestigationFindingQuery {
 // QueryReports queries the "reports" edge of the Investigation entity.
 func (_m *Investigation) QueryReports() *InvestigationReportQuery {
 	return NewInvestigationClient(_m.config).QueryReports(_m)
+}
+
+// QueryPublicationIntents queries the "publication_intents" edge of the Investigation entity.
+func (_m *Investigation) QueryPublicationIntents() *InvestigationPublicationIntentQuery {
+	return NewInvestigationClient(_m.config).QueryPublicationIntents(_m)
 }
 
 // Update returns a builder for updating this Investigation.

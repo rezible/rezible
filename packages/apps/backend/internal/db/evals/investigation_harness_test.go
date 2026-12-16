@@ -2,6 +2,7 @@ package evals
 
 import (
 	"encoding/json"
+	"github.com/google/uuid"
 	"strings"
 	"testing"
 	"time"
@@ -61,7 +62,9 @@ func (s *InvestigationHarnessSuite) TestRecordsResolveEveryVersionsCitations() {
 			SetRead(json.RawMessage(record)).
 			SetStatus(provread.StatusSucceeded)
 		if sessionTurn != nil {
-			createRead.SetAgentSessionID(session.ID).SetAgentTurnID(sessionTurn.ID)
+			createRead.SetAgentSessionID(session.ID).
+				SetAgentTurnID(sessionTurn.ID).
+				SetAgentTurnAttemptID(uuid.New())
 		}
 		created, createErr := createRead.Save(ctx)
 		s.Require().NoError(createErr)

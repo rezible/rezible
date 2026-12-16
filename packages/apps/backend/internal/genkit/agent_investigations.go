@@ -114,6 +114,9 @@ func (m *investigationCapabilitiesMiddleware) New(ctx context.Context) (*ai.Hook
 	if invCtx.Turn.AgentSessionID != invCtx.Session.ID {
 		return nil, fmt.Errorf("agent turn does not belong to supplied session")
 	}
+	if invCtx.Turn.AttemptID == nil {
+		return nil, fmt.Errorf("investigation turn has no claimed attempt")
+	}
 
 	current, lookupErr := m.deps.investigations.LookupInvestigation(ctx, inv.AgentSessionID(invCtx.Session.ID))
 	if lookupErr != nil {
@@ -131,6 +134,7 @@ func (m *investigationCapabilitiesMiddleware) New(ctx context.Context) (*ai.Hook
 		investigationID:           current.ID,
 		sessionID:                 invCtx.Session.ID,
 		turnID:                    invCtx.Turn.ID,
+		attemptID:                 *invCtx.Turn.AttemptID,
 		readItems:                 make(map[uuid.UUID]providerReadItems),
 		metricSources:             make(map[uuid.UUID]rez.SituationObservationRef),
 		signalMetricRefusals:      make(map[uuid.UUID]error),

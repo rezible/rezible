@@ -456,6 +456,76 @@ func (s *AiRuntimeSuite) TestTurnUsageAddsEveryModelCall() {
 		OfferedTools: []string{checkTool.Name()}}, totals(), "the model calls' offered tools are recorded with their usage")
 }
 
+// testTurnAttempt records the model calls it is told of, and refuses calls once it recorded refuseAfter of them.
+type testTurnAttempt struct {
+	mu          sync.Mutex
+	refuseAfter int
+	recorded    []rezai.ModelCallUsage
+}
+
+func (a *testTurnAttempt) AdmitModelCall(context.Context) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if len(a.recorded) >= a.refuseAfter {
+		return errs.ErrAgentTurnBudgetUsed
+	}
+	return nil
+}
+
+func (a *testTurnAttempt) RecordModelCall(_ context.Context, usage rezai.ModelCallUsage) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.recorded = append(a.recorded, usage)
+}
+
+func (s *AiRuntimeSuite) TestTurnAttemptAdmitsAndRecordsEachModelCall() {
+	ctx, tdb := s.SetupTestDatabase()
+	msg := ai.NewUserTextMessage("Check the service")
+	agent := makeTestAgent[testAgentState](msg)
+	checkTool := ai.NewTool[struct{}, string](
+		"check_service",
+		"Check the service",
+		func(*ai.ToolContext, struct{}) (string, error) {
+			return "healthy", nil
+		},
+	)
+	var mu sync.Mutex
+	calls := 0
+	model := makeTestOutputModel(nil)
+	model.opts.Supports.Tools = true
+	model.fn = func(context.Context, *ai.ModelRequest, any, ai.ModelStreamCallback) (*ai.ModelResponse, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		calls++
+		call := &ai.ToolRequest{Name: checkTool.Name(), Ref: "check-1", Input: map[string]any{}}
+		return &ai.ModelResponse{
+			Message: ai.NewModelMessage(ai.NewToolRequestPart(call)),
+			Usage:   &ai.GenerationUsage{InputTokens: 100, CachedContentTokens: 60, OutputTokens: 10, ThoughtsTokens: 5},
+		}, nil
+	}
+	middleware := func(string) ai.Middleware {
+		return &testToolsMiddleware{tools: []ai.Tool{checkTool}}
+	}
+	svc := s.makeAgentCatalogue(ctx, model)
+	s.Require().NoError(svc.register(agent, middleware))
+	sess := s.makeAgentSession(ctx, svc, tdb, agent.def.Name, testAgentInput{})
+
+	params := s.makeInvokeAgentSessionParams(sess)
+	params.Input = &rez.AiAgentTurnInput{Message: msg}
+	attempt := &testTurnAttempt{refuseAfter: 1}
+	turnCtx, _ := rezai.WithTurnAttempt(ctx, attempt)
+	result, invokeErr := svc.InvokeAgentTurn(turnCtx, params)
+
+	refusal := invokeErr
+	if refusal == nil {
+		s.Require().NotNil(result)
+		refusal = result.Error
+	}
+	s.Require().ErrorIs(refusal, errs.ErrAgentTurnBudgetUsed, "the refused call fails the invocation")
+	s.Equal(1, calls, "the refused call never reaches the model")
+	s.Equal([]rezai.ModelCallUsage{{Model: model.Name, InputTokens: 100, CachedInputTokens: 60, OutputTokens: 15}}, attempt.recorded)
+}
+
 func makeTestAgent[S any](msg *ai.Message) *testAgent[S] {
 	taDef := testAgentDef{
 		Name:         "test_agent",

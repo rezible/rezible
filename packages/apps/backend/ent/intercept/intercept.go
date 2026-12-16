@@ -68,6 +68,7 @@ import (
 	"github.com/rezible/rezible/ent/investigationhypothesis"
 	"github.com/rezible/rezible/ent/investigationhypothesisversion"
 	"github.com/rezible/rezible/ent/investigationoutputreference"
+	"github.com/rezible/rezible/ent/investigationpublicationintent"
 	"github.com/rezible/rezible/ent/investigationreport"
 	"github.com/rezible/rezible/ent/investigationuserinput"
 	"github.com/rezible/rezible/ent/knowledgeentity"
@@ -1810,6 +1811,33 @@ func (f TraverseInvestigationOutputReference) Traverse(ctx context.Context, q en
 		return f(ctx, q)
 	}
 	return fmt.Errorf("unexpected query type %T. expect *ent.InvestigationOutputReferenceQuery", q)
+}
+
+// The InvestigationPublicationIntentFunc type is an adapter to allow the use of ordinary function as a Querier.
+type InvestigationPublicationIntentFunc func(context.Context, *ent.InvestigationPublicationIntentQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f InvestigationPublicationIntentFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.InvestigationPublicationIntentQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.InvestigationPublicationIntentQuery", q)
+}
+
+// The TraverseInvestigationPublicationIntent type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseInvestigationPublicationIntent func(context.Context, *ent.InvestigationPublicationIntentQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseInvestigationPublicationIntent) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseInvestigationPublicationIntent) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.InvestigationPublicationIntentQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.InvestigationPublicationIntentQuery", q)
 }
 
 // The InvestigationReportFunc type is an adapter to allow the use of ordinary function as a Querier.
@@ -3690,6 +3718,8 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.InvestigationHypothesisVersionQuery, predicate.InvestigationHypothesisVersion, investigationhypothesisversion.OrderOption]{typ: ent.TypeInvestigationHypothesisVersion, tq: q}, nil
 	case *ent.InvestigationOutputReferenceQuery:
 		return &query[*ent.InvestigationOutputReferenceQuery, predicate.InvestigationOutputReference, investigationoutputreference.OrderOption]{typ: ent.TypeInvestigationOutputReference, tq: q}, nil
+	case *ent.InvestigationPublicationIntentQuery:
+		return &query[*ent.InvestigationPublicationIntentQuery, predicate.InvestigationPublicationIntent, investigationpublicationintent.OrderOption]{typ: ent.TypeInvestigationPublicationIntent, tq: q}, nil
 	case *ent.InvestigationReportQuery:
 		return &query[*ent.InvestigationReportQuery, predicate.InvestigationReport, investigationreport.OrderOption]{typ: ent.TypeInvestigationReport, tq: q}, nil
 	case *ent.InvestigationUserInputQuery:

@@ -1539,6 +1539,30 @@ func (f InvestigationOutputReferenceMutationRuleFunc) EvalMutation(ctx context.C
 	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.InvestigationOutputReferenceMutation", m)
 }
 
+// The InvestigationPublicationIntentQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type InvestigationPublicationIntentQueryRuleFunc func(context.Context, *ent.InvestigationPublicationIntentQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f InvestigationPublicationIntentQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.InvestigationPublicationIntentQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.InvestigationPublicationIntentQuery", q)
+}
+
+// The InvestigationPublicationIntentMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type InvestigationPublicationIntentMutationRuleFunc func(context.Context, *ent.InvestigationPublicationIntentMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f InvestigationPublicationIntentMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.InvestigationPublicationIntentMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.InvestigationPublicationIntentMutation", m)
+}
+
 // The InvestigationReportQueryRuleFunc type is an adapter to allow the use of ordinary
 // functions as a query rule.
 type InvestigationReportQueryRuleFunc func(context.Context, *ent.InvestigationReportQuery) error
@@ -3254,6 +3278,8 @@ func queryFilter(q ent.Query) (Filter, error) {
 		return q.Filter(), nil
 	case *ent.InvestigationOutputReferenceQuery:
 		return q.Filter(), nil
+	case *ent.InvestigationPublicationIntentQuery:
+		return q.Filter(), nil
 	case *ent.InvestigationReportQuery:
 		return q.Filter(), nil
 	case *ent.InvestigationUserInputQuery:
@@ -3508,6 +3534,8 @@ func mutationFilter(m ent.Mutation) (Filter, error) {
 	case *ent.InvestigationHypothesisVersionMutation:
 		return m.Filter(), nil
 	case *ent.InvestigationOutputReferenceMutation:
+		return m.Filter(), nil
+	case *ent.InvestigationPublicationIntentMutation:
 		return m.Filter(), nil
 	case *ent.InvestigationReportMutation:
 		return m.Filter(), nil

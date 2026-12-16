@@ -68,6 +68,8 @@ func (Investigation) Edges() []ent.Edge {
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 		edge.To("reports", InvestigationReport.Type).
 			Annotations(entsql.OnDelete(entsql.Cascade)),
+		edge.To("publication_intents", InvestigationPublicationIntent.Type).
+			Annotations(entsql.OnDelete(entsql.Cascade)),
 	}
 }
 
@@ -326,5 +328,83 @@ func (InvestigationReport) Edges() []ent.Edge {
 			Required().
 			Immutable(),
 		edge.From("output_references", InvestigationOutputReference.Type).Ref("report"),
+	}
+}
+
+// InvestigationPublicationIntent is one publication an agent turn makes, recorded before it is applied. Its
+// identity is the logical output it writes: the turn, the kind, the output's key (the report, a finding's or
+// hypothesis's key, or the assigned question of an answer) and the version it supersedes. The ID of the version or
+// report it creates is allocated with it, before the first write, so a replacement attempt publishing the same
+// output reuses that ID. The effect commits together with committed_at, so a committed intent returns its receipt
+// instead of publishing twice.
+type InvestigationPublicationIntent struct {
+	ent.Schema
+}
+
+func (InvestigationPublicationIntent) Mixin() []ent.Mixin {
+	return []ent.Mixin{
+		IDMixin{},
+		BaseMixin{},
+		TenantMixin{},
+		TimestampsMixin{},
+	}
+}
+
+func (InvestigationPublicationIntent) Fields() []ent.Field {
+	return []ent.Field{
+		field.UUID("investigation_id", uuid.UUID{}).Immutable(),
+		field.UUID("agent_turn_id", uuid.UUID{}).Immutable(),
+		// The attempt that last prepared the intent. A pending intent of an attempt that ended is taken over by
+		// the attempt publishing the same output next.
+		field.UUID("attempt_id", uuid.UUID{}),
+		field.Enum("kind").
+			Values("report", "finding", "answer", "hypothesis").
+			Immutable(),
+		field.String("output_key").
+			NotEmpty().
+			Immutable(),
+		// The newest version, or report, of the output when the intent was prepared; nil for the output's first.
+		field.UUID("expected_version_id", uuid.UUID{}).
+			Optional().
+			Nillable().
+			Immutable(),
+		// The ID of the version, or report, the publication creates.
+		field.UUID("output_id", uuid.UUID{}).Immutable(),
+		// The fingerprint of the payload prepared; a committed intent rejects any other.
+		field.String("fingerprint").NotEmpty(),
+		field.Time("committed_at").
+			Optional().
+			Nillable(),
+	}
+}
+
+func (InvestigationPublicationIntent) Indexes() []ent.Index {
+	return []ent.Index{
+		index.Fields("tenant_id", "agent_turn_id", "kind", "output_key", "expected_version_id").
+			Unique().
+			StorageKey("investigation_publication_intent_update_unique").
+			Annotations(entsql.IndexWhere("expected_version_id IS NOT NULL")),
+		index.Fields("tenant_id", "agent_turn_id", "kind", "output_key").
+			Unique().
+			StorageKey("investigation_publication_intent_first_unique").
+			Annotations(entsql.IndexWhere("expected_version_id IS NULL")),
+		index.Fields("tenant_id", "output_id").Unique(),
+	}
+}
+
+func (InvestigationPublicationIntent) Edges() []ent.Edge {
+	return []ent.Edge{
+		edge.From("investigation", Investigation.Type).
+			Ref("publication_intents").
+			Field("investigation_id").
+			Unique().
+			Required().
+			Immutable().
+			Annotations(entsql.OnDelete(entsql.Cascade)),
+		edge.To("agent_turn", AgentTurn.Type).
+			Field("agent_turn_id").
+			Unique().
+			Required().
+			Immutable(),
 	}
 }

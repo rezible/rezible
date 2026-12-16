@@ -82,6 +82,11 @@ func AgentTurnID(v uuid.UUID) predicate.ProviderRead {
 	return predicate.ProviderRead(sql.FieldEQ(FieldAgentTurnID, v))
 }
 
+// AgentTurnAttemptID applies equality check predicate on the "agent_turn_attempt_id" field. It's identical to AgentTurnAttemptIDEQ.
+func AgentTurnAttemptID(v uuid.UUID) predicate.ProviderRead {
+	return predicate.ProviderRead(sql.FieldEQ(FieldAgentTurnAttemptID, v))
+}
+
 // ToolName applies equality check predicate on the "tool_name" field. It's identical to ToolNameEQ.
 func ToolName(v string) predicate.ProviderRead {
 	return predicate.ProviderRead(sql.FieldEQ(FieldToolName, v))
@@ -270,6 +275,56 @@ func AgentTurnIDIsNil() predicate.ProviderRead {
 // AgentTurnIDNotNil applies the NotNil predicate on the "agent_turn_id" field.
 func AgentTurnIDNotNil() predicate.ProviderRead {
 	return predicate.ProviderRead(sql.FieldNotNull(FieldAgentTurnID))
+}
+
+// AgentTurnAttemptIDEQ applies the EQ predicate on the "agent_turn_attempt_id" field.
+func AgentTurnAttemptIDEQ(v uuid.UUID) predicate.ProviderRead {
+	return predicate.ProviderRead(sql.FieldEQ(FieldAgentTurnAttemptID, v))
+}
+
+// AgentTurnAttemptIDNEQ applies the NEQ predicate on the "agent_turn_attempt_id" field.
+func AgentTurnAttemptIDNEQ(v uuid.UUID) predicate.ProviderRead {
+	return predicate.ProviderRead(sql.FieldNEQ(FieldAgentTurnAttemptID, v))
+}
+
+// AgentTurnAttemptIDIn applies the In predicate on the "agent_turn_attempt_id" field.
+func AgentTurnAttemptIDIn(vs ...uuid.UUID) predicate.ProviderRead {
+	return predicate.ProviderRead(sql.FieldIn(FieldAgentTurnAttemptID, vs...))
+}
+
+// AgentTurnAttemptIDNotIn applies the NotIn predicate on the "agent_turn_attempt_id" field.
+func AgentTurnAttemptIDNotIn(vs ...uuid.UUID) predicate.ProviderRead {
+	return predicate.ProviderRead(sql.FieldNotIn(FieldAgentTurnAttemptID, vs...))
+}
+
+// AgentTurnAttemptIDGT applies the GT predicate on the "agent_turn_attempt_id" field.
+func AgentTurnAttemptIDGT(v uuid.UUID) predicate.ProviderRead {
+	return predicate.ProviderRead(sql.FieldGT(FieldAgentTurnAttemptID, v))
+}
+
+// AgentTurnAttemptIDGTE applies the GTE predicate on the "agent_turn_attempt_id" field.
+func AgentTurnAttemptIDGTE(v uuid.UUID) predicate.ProviderRead {
+	return predicate.ProviderRead(sql.FieldGTE(FieldAgentTurnAttemptID, v))
+}
+
+// AgentTurnAttemptIDLT applies the LT predicate on the "agent_turn_attempt_id" field.
+func AgentTurnAttemptIDLT(v uuid.UUID) predicate.ProviderRead {
+	return predicate.ProviderRead(sql.FieldLT(FieldAgentTurnAttemptID, v))
+}
+
+// AgentTurnAttemptIDLTE applies the LTE predicate on the "agent_turn_attempt_id" field.
+func AgentTurnAttemptIDLTE(v uuid.UUID) predicate.ProviderRead {
+	return predicate.ProviderRead(sql.FieldLTE(FieldAgentTurnAttemptID, v))
+}
+
+// AgentTurnAttemptIDIsNil applies the IsNil predicate on the "agent_turn_attempt_id" field.
+func AgentTurnAttemptIDIsNil() predicate.ProviderRead {
+	return predicate.ProviderRead(sql.FieldIsNull(FieldAgentTurnAttemptID))
+}
+
+// AgentTurnAttemptIDNotNil applies the NotNil predicate on the "agent_turn_attempt_id" field.
+func AgentTurnAttemptIDNotNil() predicate.ProviderRead {
+	return predicate.ProviderRead(sql.FieldNotNull(FieldAgentTurnAttemptID))
 }
 
 // ToolNameEQ applies the EQ predicate on the "tool_name" field.

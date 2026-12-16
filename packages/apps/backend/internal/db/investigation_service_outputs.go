@@ -31,6 +31,7 @@ import (
 	invh "github.com/rezible/rezible/ent/investigationhypothesis"
 	invhv "github.com/rezible/rezible/ent/investigationhypothesisversion"
 	invor "github.com/rezible/rezible/ent/investigationoutputreference"
+	invpi "github.com/rezible/rezible/ent/investigationpublicationintent"
 	invr "github.com/rezible/rezible/ent/investigationreport"
 	invui "github.com/rezible/rezible/ent/investigationuserinput"
 	provread "github.com/rezible/rezible/ent/providerread"
@@ -72,50 +73,54 @@ func (s *InvestigationService) PublishInvestigationReport(ctx context.Context, s
 		return nil, fmt.Errorf("fingerprint investigation report: %w", fingerprintErr)
 	}
 
-	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*ent.InvestigationReport, error) {
-		current, turn, prepareErr := s.prepareInvestigationOutputWrite(ctx, invId, scope.AgentTurnID)
-		if prepareErr != nil {
-			return nil, prepareErr
-		}
-
-		queryExisting := tx.InvestigationReport.Query().
+	plan := func(ctx context.Context, current *ent.Investigation, turn *ent.AgentTurn) (*investigationPublication, error) {
+		queryRepeated := s.db.Client(ctx).InvestigationReport.Query().
 			Where(
 				invr.InvestigationID(current.ID),
 				invr.AgentTurnID(turn.ID),
 				invr.Fingerprint(fingerprint),
 			)
-		existingID, queryErr := queryExisting.OnlyID(ctx)
-		if queryErr != nil {
-			if !ent.IsNotFound(queryErr) {
-				return nil, fmt.Errorf("find repeated investigation report: %w", queryErr)
-			}
-		} else {
-			return s.getInvestigationReport(ctx, existingID)
+		repeatedID, repeatedErr := s.optionalID(queryRepeated.OnlyID(ctx))
+		if repeatedErr != nil {
+			return nil, fmt.Errorf("find repeated investigation report: %w", repeatedErr)
 		}
-
-		createReport := tx.InvestigationReport.Create().
+		expectedID, expectedErr := s.newestInvestigationReportID(ctx, current.ID)
+		if expectedErr != nil {
+			return nil, expectedErr
+		}
+		return &investigationPublication{
+			kind:              invpi.KindReport,
+			outputKey:         string(invpi.KindReport),
+			expectedVersionID: expectedID,
+			fingerprint:       fingerprint,
+			repeatedID:        repeatedID,
+		}, nil
+	}
+	apply := func(ctx context.Context, current *ent.Investigation, turn *ent.AgentTurn, outputID uuid.UUID) error {
+		createReport := s.db.Client(ctx).InvestigationReport.Create().
+			SetID(outputID).
 			SetInvestigationID(current.ID).
 			SetAgentTurnID(turn.ID).
 			SetText(text).
 			SetSummary(summary).
 			SetNextChecks(nextChecks).
 			SetFingerprint(fingerprint)
-		created, saveErr := createReport.Save(ctx)
-		if saveErr != nil {
-			return nil, fmt.Errorf("save investigation report publication: %w", saveErr)
+		if createErr := createReport.Exec(ctx); createErr != nil {
+			return fmt.Errorf("save investigation report publication: %w", createErr)
 		}
-
 		reportRef := investigationOutputRef{
 			investigationID: current.ID,
 			analysisID:      current.SystemAnalysisID,
 			agentSessionID:  current.AgentSessionID,
-			reportID:        &created.ID,
+			reportID:        &outputID,
 		}
-		if referenceErr := s.saveInvestigationEvidenceIDs(ctx, reportRef, evidenceIDs, params.CitedItems); referenceErr != nil {
-			return nil, referenceErr
-		}
-		return s.getInvestigationReport(ctx, created.ID)
-	})
+		return s.saveInvestigationEvidenceIDs(ctx, reportRef, evidenceIDs, params.CitedItems)
+	}
+	reportID, publishErr := s.publishOnce(ctx, scope, plan, apply)
+	if publishErr != nil {
+		return nil, publishErr
+	}
+	return s.getInvestigationReport(ctx, reportID)
 }
 
 // normalizeInvestigationNextChecks trims each next check and rejects more than rezai.MaxNextChecks, an empty
@@ -184,52 +189,61 @@ func (s *InvestigationService) PublishInvestigationFinding(ctx context.Context, 
 	if fingerprintErr != nil {
 		return nil, fmt.Errorf("fingerprint investigation finding: %w", fingerprintErr)
 	}
-	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*ent.InvestigationFindingVersion, error) {
-		current, turn, prepareErr := s.prepareInvestigationOutputWrite(ctx, investigationID, turnID)
-		if prepareErr != nil {
-			return nil, prepareErr
-		}
-
-		queryExisting := tx.InvestigationFindingVersion.Query().
+	plan := func(ctx context.Context, current *ent.Investigation, turn *ent.AgentTurn) (*investigationPublication, error) {
+		queryRepeated := s.db.Client(ctx).InvestigationFindingVersion.Query().
 			Where(s.makeFindingVersionPreds(turn.ID, fingerprint, invf.InvestigationID(current.ID))...)
-		existingID, queryErr := queryExisting.OnlyID(ctx)
-		if queryErr != nil {
-			if !ent.IsNotFound(queryErr) {
-				return nil, fmt.Errorf("find repeated investigation finding: %w", queryErr)
-			}
-		} else {
-			return s.getFindingVersion(ctx, current.ID, existingID)
+		repeatedID, repeatedErr := s.optionalID(queryRepeated.OnlyID(ctx))
+		if repeatedErr != nil {
+			return nil, fmt.Errorf("find repeated investigation finding: %w", repeatedErr)
 		}
-		stable, stableErr := s.findOrCreateInvestigationFinding(ctx, current.ID, params.Key, nil)
-		if stableErr != nil {
-			return nil, stableErr
+		expectedID, expectedErr := s.newestFindingVersionID(ctx, current.ID, params.Key)
+		if expectedErr != nil {
+			return nil, expectedErr
 		}
+		return &investigationPublication{
+			kind:              invpi.KindFinding,
+			outputKey:         params.Key,
+			expectedVersionID: expectedID,
+			fingerprint:       fingerprint,
+			repeatedID:        repeatedID,
+		}, nil
+	}
+	apply := func(ctx context.Context, current *ent.Investigation, turn *ent.AgentTurn, outputID uuid.UUID) error {
+		return s.saveFindingVersion(ctx, current, turn, outputID, params.Key, nil, &params, fingerprint)
+	}
+	versionID, publishErr := s.publishOnce(ctx, scope, plan, apply)
+	if publishErr != nil {
+		return nil, publishErr
+	}
+	return s.getFindingVersion(ctx, investigationID, versionID)
+}
 
-		createVersion := tx.InvestigationFindingVersion.Create().
-			SetFindingID(stable.ID).
-			SetAgentTurnID(turn.ID).
-			SetTitle(params.Title).
-			SetBody(params.Body).
-			SetFingerprint(fingerprint)
-		created, saveErr := createVersion.Save(ctx)
-		if saveErr != nil {
-			return nil, fmt.Errorf("save investigation finding version: %w", saveErr)
-		}
-
-		findingRef := investigationOutputRef{
-			investigationID:  current.ID,
-			analysisID:       current.SystemAnalysisID,
-			agentSessionID:   current.AgentSessionID,
-			findingVersionID: &created.ID,
-		}
-		if refErr := s.saveInvestigationEvidenceIDs(ctx, findingRef, params.EvidenceIDs, params.CitedItems); refErr != nil {
-			return nil, refErr
-		}
-		if linkErr := s.saveFindingVersionReferences(ctx, created.ID, params.FindingReferences); linkErr != nil {
-			return nil, linkErr
-		}
-		return s.getFindingVersion(ctx, current.ID, created.ID)
-	})
+// saveFindingVersion writes a finding version with the given ID, creating its finding on first publication.
+func (s *InvestigationService) saveFindingVersion(ctx context.Context, current *ent.Investigation, turn *ent.AgentTurn, versionID uuid.UUID, key string, inputID *uuid.UUID, params *rez.PublishInvestigationFindingParams, fingerprint string) error {
+	stable, stableErr := s.findOrCreateInvestigationFinding(ctx, current.ID, key, inputID)
+	if stableErr != nil {
+		return stableErr
+	}
+	createVersion := s.db.Client(ctx).InvestigationFindingVersion.Create().
+		SetID(versionID).
+		SetFindingID(stable.ID).
+		SetAgentTurnID(turn.ID).
+		SetTitle(params.Title).
+		SetBody(params.Body).
+		SetFingerprint(fingerprint)
+	if createErr := createVersion.Exec(ctx); createErr != nil {
+		return fmt.Errorf("save investigation finding version: %w", createErr)
+	}
+	findingRef := investigationOutputRef{
+		investigationID:  current.ID,
+		analysisID:       current.SystemAnalysisID,
+		agentSessionID:   current.AgentSessionID,
+		findingVersionID: &versionID,
+	}
+	if refErr := s.saveInvestigationEvidenceIDs(ctx, findingRef, params.EvidenceIDs, params.CitedItems); refErr != nil {
+		return refErr
+	}
+	return s.saveFindingVersionReferences(ctx, versionID, params.FindingReferences)
 }
 
 func (s *InvestigationService) PublishInvestigationAnswer(ctx context.Context, scope rez.InvestigationPublicationScope, input rez.PublishInvestigationAnswerParams) (*ent.InvestigationFindingVersion, error) {
@@ -244,12 +258,12 @@ func (s *InvestigationService) PublishInvestigationAnswer(ctx context.Context, s
 	if investigationID == uuid.Nil || turnID == uuid.Nil || params.Title == "" || params.Body == "" {
 		return nil, fmt.Errorf("%w: investigation, turn, title and body are required", errs.ErrInvalidInput)
 	}
-	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*ent.InvestigationFindingVersion, error) {
-		current, turn, prepareErr := s.prepareInvestigationOutputWrite(ctx, investigationID, turnID)
-		if prepareErr != nil {
-			return nil, prepareErr
-		}
-		assignedQuery := tx.InvestigationUserInput.Query().
+	// The assigned question is loaded when the publication is planned; apply runs after plan in the same
+	// transaction.
+	var assignedInputID uuid.UUID
+	var answerFingerprint string
+	plan := func(ctx context.Context, current *ent.Investigation, turn *ent.AgentTurn) (*investigationPublication, error) {
+		assignedQuery := s.db.Client(ctx).InvestigationUserInput.Query().
 			Where(invui.InvestigationID(current.ID), invui.AgentTurnID(turn.ID))
 		userInput, assignedErr := assignedQuery.Only(ctx)
 		if assignedErr != nil {
@@ -280,47 +294,41 @@ func (s *InvestigationService) PublishInvestigationAnswer(ctx context.Context, s
 			invf.UserInputID(userInput.ID),
 			invf.Key(key),
 		)
-		queryExisting := tx.InvestigationFindingVersion.Query().
+		queryRepeated := s.db.Client(ctx).InvestigationFindingVersion.Query().
 			Where(s.makeFindingVersionPreds(turn.ID, fingerprint, findingPred)...)
-		existingID, queryErr := queryExisting.OnlyID(ctx)
-		if queryErr != nil {
-			if !ent.IsNotFound(queryErr) {
-				return nil, fmt.Errorf("find repeated investigation answer: %w", queryErr)
-			}
-		} else {
-			return s.getFindingVersion(ctx, current.ID, existingID)
+		repeatedID, repeatedErr := s.optionalID(queryRepeated.OnlyID(ctx))
+		if repeatedErr != nil {
+			return nil, fmt.Errorf("find repeated investigation answer: %w", repeatedErr)
 		}
-		inputID := userInput.ID
-		stable, stableErr := s.findOrCreateInvestigationFinding(ctx, current.ID, key, &inputID)
-		if stableErr != nil {
-			return nil, stableErr
+		expectedID, expectedErr := s.newestFindingVersionID(ctx, current.ID, key)
+		if expectedErr != nil {
+			return nil, expectedErr
 		}
-
-		createVersion := tx.InvestigationFindingVersion.Create().
-			SetFindingID(stable.ID).
-			SetAgentTurnID(turn.ID).
-			SetTitle(params.Title).
-			SetBody(params.Body).
-			SetFingerprint(fingerprint)
-		created, saveErr := createVersion.Save(ctx)
-		if saveErr != nil {
-			return nil, fmt.Errorf("save investigation answer version: %w", saveErr)
+		assignedInputID, answerFingerprint = userInput.ID, fingerprint
+		return &investigationPublication{
+			kind:              invpi.KindAnswer,
+			outputKey:         userInput.ID.String(),
+			expectedVersionID: expectedID,
+			fingerprint:       fingerprint,
+			repeatedID:        repeatedID,
+		}, nil
+	}
+	apply := func(ctx context.Context, current *ent.Investigation, turn *ent.AgentTurn, outputID uuid.UUID) error {
+		version := &rez.PublishInvestigationFindingParams{
+			Title:             params.Title,
+			Body:              params.Body,
+			EvidenceIDs:       params.EvidenceIDs,
+			CitedItems:        params.CitedItems,
+			FindingReferences: params.FindingReferences,
 		}
-
-		findingRef := investigationOutputRef{
-			investigationID:  current.ID,
-			analysisID:       current.SystemAnalysisID,
-			agentSessionID:   current.AgentSessionID,
-			findingVersionID: &created.ID,
-		}
-		if referenceErr := s.saveInvestigationEvidenceIDs(ctx, findingRef, params.EvidenceIDs, params.CitedItems); referenceErr != nil {
-			return nil, referenceErr
-		}
-		if linkErr := s.saveFindingVersionReferences(ctx, created.ID, params.FindingReferences); linkErr != nil {
-			return nil, linkErr
-		}
-		return s.getFindingVersion(ctx, current.ID, created.ID)
-	})
+		key := investigationAnswerKeyPrefix + assignedInputID.String()
+		return s.saveFindingVersion(ctx, current, turn, outputID, key, &assignedInputID, version, answerFingerprint)
+	}
+	versionID, publishErr := s.publishOnce(ctx, scope, plan, apply)
+	if publishErr != nil {
+		return nil, publishErr
+	}
+	return s.getFindingVersion(ctx, investigationID, versionID)
 }
 
 func (s *InvestigationService) PublishInvestigationHypothesis(ctx context.Context, scope rez.InvestigationPublicationScope, params rez.PublishInvestigationHypothesisParams) (*ent.InvestigationHypothesisVersion, error) {
@@ -354,55 +362,58 @@ func (s *InvestigationService) PublishInvestigationHypothesis(ctx context.Contex
 	if fingerprintErr != nil {
 		return nil, fmt.Errorf("fingerprint investigation hypothesis: %w", fingerprintErr)
 	}
-	return ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*ent.InvestigationHypothesisVersion, error) {
-		current, turn, prepareErr := s.prepareInvestigationOutputWrite(ctx, investigationID, turnID)
-		if prepareErr != nil {
-			return nil, prepareErr
-		}
-
-		queryExisting := tx.InvestigationHypothesisVersion.Query().
+	plan := func(ctx context.Context, current *ent.Investigation, turn *ent.AgentTurn) (*investigationPublication, error) {
+		queryRepeated := s.db.Client(ctx).InvestigationHypothesisVersion.Query().
 			Where(
 				invhv.AgentTurnID(turn.ID),
 				invhv.Fingerprint(fingerprint),
 				invhv.HasHypothesisWith(invh.InvestigationID(current.ID), invh.Key(params.Key)),
 			)
-		existingID, queryErr := queryExisting.OnlyID(ctx)
-		if queryErr != nil {
-			if !ent.IsNotFound(queryErr) {
-				return nil, fmt.Errorf("find repeated investigation hypothesis: %w", queryErr)
-			}
-		} else {
-			return s.getHypothesisVersion(ctx, current.ID, existingID)
+		repeatedID, repeatedErr := s.optionalID(queryRepeated.OnlyID(ctx))
+		if repeatedErr != nil {
+			return nil, fmt.Errorf("find repeated investigation hypothesis: %w", repeatedErr)
 		}
-
+		expectedID, expectedErr := s.newestHypothesisVersionID(ctx, current.ID, params.Key)
+		if expectedErr != nil {
+			return nil, expectedErr
+		}
+		return &investigationPublication{
+			kind:              invpi.KindHypothesis,
+			outputKey:         params.Key,
+			expectedVersionID: expectedID,
+			fingerprint:       fingerprint,
+			repeatedID:        repeatedID,
+		}, nil
+	}
+	apply := func(ctx context.Context, current *ent.Investigation, turn *ent.AgentTurn, outputID uuid.UUID) error {
 		stable, stableErr := s.findOrCreateInvestigationHypothesis(ctx, current.ID, params.Key)
 		if stableErr != nil {
-			return nil, stableErr
+			return stableErr
 		}
-
-		createVersion := tx.InvestigationHypothesisVersion.Create().
+		createVersion := s.db.Client(ctx).InvestigationHypothesisVersion.Create().
+			SetID(outputID).
 			SetHypothesisID(stable.ID).
 			SetAgentTurnID(turn.ID).
 			SetTitle(params.Title).
 			SetJustification(params.Justification).
 			SetStatus(params.Status).
 			SetFingerprint(fingerprint)
-		created, saveErr := createVersion.Save(ctx)
-		if saveErr != nil {
-			return nil, fmt.Errorf("save investigation hypothesis version: %w", saveErr)
+		if createErr := createVersion.Exec(ctx); createErr != nil {
+			return fmt.Errorf("save investigation hypothesis version: %w", createErr)
 		}
-
 		hypRef := investigationOutputRef{
 			investigationID:     current.ID,
 			analysisID:          current.SystemAnalysisID,
 			agentSessionID:      current.AgentSessionID,
-			hypothesisVersionID: &created.ID,
+			hypothesisVersionID: &outputID,
 		}
-		if refErr := s.saveInvestigationEvidenceIDs(ctx, hypRef, params.EvidenceIDs, params.CitedItems); refErr != nil {
-			return nil, refErr
-		}
-		return s.getHypothesisVersion(ctx, current.ID, created.ID)
-	})
+		return s.saveInvestigationEvidenceIDs(ctx, hypRef, params.EvidenceIDs, params.CitedItems)
+	}
+	versionID, publishErr := s.publishOnce(ctx, scope, plan, apply)
+	if publishErr != nil {
+		return nil, publishErr
+	}
+	return s.getHypothesisVersion(ctx, investigationID, versionID)
 }
 
 // GetInvestigationReport returns the newest report eligible for the selection, or nil when none is. Latest
@@ -641,9 +652,11 @@ func (s *InvestigationService) getHypothesisVersion(ctx context.Context, investi
 	return version, nil
 }
 
-func (s *InvestigationService) prepareInvestigationOutputWrite(ctx context.Context, invId, turnID uuid.UUID) (*ent.Investigation, *ent.AgentTurn, error) {
-	client := s.db.Client(ctx)
-	current, investigationErr := client.Investigation.Get(ctx, invId)
+// prepareInvestigationOutputWrite loads the investigation and locks the publishing turn, which must belong to it
+// and be running under the publishing attempt's claim. The lock holds until the publication commits, so abort,
+// completion and a replacement claim commit before or after it.
+func (s *InvestigationService) prepareInvestigationOutputWrite(ctx context.Context, scope rez.InvestigationPublicationScope) (*ent.Investigation, *ent.AgentTurn, error) {
+	current, investigationErr := s.db.Client(ctx).Investigation.Get(ctx, scope.InvestigationID)
 	if investigationErr != nil {
 		if ent.IsNotFound(investigationErr) {
 			return nil, nil, fmt.Errorf("%w: investigation not found", errs.ErrNotFound)
@@ -651,21 +664,12 @@ func (s *InvestigationService) prepareInvestigationOutputWrite(ctx context.Conte
 		return nil, nil, fmt.Errorf("load investigation for output publication: %w", investigationErr)
 	}
 
-	queryTurn := client.AgentTurn.Query().
-		Where(at.ID(turnID)).
-		ForUpdate()
-	turn, turnErr := queryTurn.Only(ctx)
-	if turnErr != nil {
-		if ent.IsNotFound(turnErr) {
-			return nil, nil, fmt.Errorf("%w: agent turn not found", errs.ErrNotFound)
-		}
-		return nil, nil, fmt.Errorf("lock producing agent turn: %w", turnErr)
+	turn, claimErr := s.attempts.lockClaimedTurn(ctx, scope.AgentTurnID, scope.AgentTurnAttemptID)
+	if claimErr != nil {
+		return nil, nil, fmt.Errorf("output can only be published by the running attempt: %w", claimErr)
 	}
 	if turn.AgentSessionID != current.AgentSessionID {
 		return nil, nil, fmt.Errorf("%w: agent turn does not belong to this investigation", errs.ErrConflict)
-	}
-	if turn.Status != at.StatusRunning {
-		return nil, nil, fmt.Errorf("%w: output can only be published by a running turn", errs.ErrConflict)
 	}
 	return current, turn, nil
 }

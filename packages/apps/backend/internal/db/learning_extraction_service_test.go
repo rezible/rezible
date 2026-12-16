@@ -107,9 +107,26 @@ func (f *learningExtractionServiceFixture) start(ctx context.Context, run *ent.L
 	return started
 }
 
+// record records the decisions as the run's extractor turn, claiming the turn for an attempt as the turn worker
+// does when the turn is still queued.
 func (f *learningExtractionServiceFixture) record(ctx context.Context, run *ent.LearningExtractionRun, decisions ...rez.LearningExtractionDecisionParams) ([]schematypes.LearningExtractionDecision, error) {
-	f.watches.s.Require().NotNil(run.AgentTurnID, "the run is started")
-	params := rez.RecordLearningExtractionDecisionsParams{RunID: run.ID, TurnID: *run.AgentTurnID, Decisions: decisions}
+	require := f.watches.s.Require()
+	require.NotNil(run.AgentTurnID, "the run is started")
+	turn, turnErr := f.service.db.Client(ctx).AgentTurn.Get(ctx, *run.AgentTurnID)
+	require.NoError(turnErr)
+	if turn.Status == agtt.StatusQueued {
+		claimTurn := turn.Update().
+			SetStatus(agtt.StatusRunning).
+			SetAttemptID(uuid.New())
+		var claimErr error
+		turn, claimErr = claimTurn.Save(ctx)
+		require.NoError(claimErr)
+	}
+	attemptID := uuid.Nil
+	if turn.AttemptID != nil {
+		attemptID = *turn.AttemptID
+	}
+	params := rez.RecordLearningExtractionDecisionsParams{RunID: run.ID, TurnID: turn.ID, AttemptID: attemptID, Decisions: decisions}
 	return f.service.RecordLearningExtractionDecisions(ctx, params)
 }
 
@@ -701,7 +718,18 @@ func (s *LearningExtractionServiceSuite) TestClosedSituationsLearnOnlyFromWhatTh
 			Subjects:    []rez.OperationalLearningSubjectRef{{EntityID: &loaded.Entities[0].ID}},
 			EvidenceIDs: []uuid.UUID{situation.ID},
 		}
-		params := rez.RecordLearningExtractionDecisionsParams{RunID: started.ID, TurnID: *started.AgentTurnID, Decisions: []rez.LearningExtractionDecisionParams{decision}}
+		// The extractor's attempt claims its turn, as the turn worker does.
+		attemptID := uuid.New()
+		claimTurn := tdb.Client(ctx).AgentTurn.UpdateOneID(*started.AgentTurnID).
+			SetStatus(agtt.StatusRunning).
+			SetAttemptID(attemptID)
+		s.Require().NoError(claimTurn.Exec(ctx))
+		params := rez.RecordLearningExtractionDecisionsParams{
+			RunID:     started.ID,
+			TurnID:    *started.AgentTurnID,
+			AttemptID: attemptID,
+			Decisions: []rez.LearningExtractionDecisionParams{decision},
+		}
 		_, recordErr := service.RecordLearningExtractionDecisions(ctx, params)
 		return recordErr
 	}

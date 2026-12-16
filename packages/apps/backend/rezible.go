@@ -1805,7 +1805,12 @@ type (
 		CheckAgentTokenBudget(ctx context.Context, agentName string) error
 		ListAgentSessions(context.Context, ListAiAgentSessionsParams) (*ent.ListResult[ent.AgentSession], error)
 		CreateAgentSession(context.Context, CreateAiAgentSessionParams) (*ent.AgentSession, error)
+		// GetAgentSession returns the session; a deleted session is errs.ErrAgentSessionDeleted, and listing
+		// leaves deleted sessions out.
 		GetAgentSession(context.Context, uuid.UUID) (*ent.AgentSession, error)
+		// DeleteAgentSession aborts the session's active turns and removes its transcript. A deleted session
+		// takes no further turns, and its stale jobs are cancelled. Deleting it again does nothing.
+		DeleteAgentSession(context.Context, uuid.UUID) error
 
 		RequestAgentTurn(context.Context, uuid.UUID, *RequestAiAgentTurnParams) (*ent.AgentTurn, error)
 
@@ -1823,7 +1828,9 @@ type (
 
 	StartProviderReadParams struct {
 		AgentTurnID uuid.UUID
-		ToolName    string
+		// AgentTurnAttemptID is the attempt making the read; it must hold the turn's claim.
+		AgentTurnAttemptID uuid.UUID
+		ToolName           string
 		// SubjectEntityID is the entity the read is about, a service or an alert; nil when it is about no known
 		// entity.
 		SubjectEntityID *uuid.UUID
@@ -1843,11 +1850,12 @@ type (
 
 	// ProviderReadService records the provider reads agents make and holds each turn to its budget.
 	ProviderReadService interface {
-		// StartProviderRead records a provider read as running, unless the turn's reads from all its attempts
-		// already use its budget, which is refused. It returns the read and how many the turn has used,
-		// including this one.
+		// StartProviderRead records a provider read as running for the attempt holding the turn's claim, unless the
+		// turn's reads from all its attempts already use its budget, which is refused. It returns the read and how
+		// many the turn has used, including this one.
 		StartProviderRead(context.Context, StartProviderReadParams) (*ent.ProviderRead, int, error)
-		// FinishProviderRead records the outcome of a started read.
+		// FinishProviderRead records the outcome of a started read while its attempt holds the turn's claim. A read
+		// whose attempt ended stays as that ending left it, and errs.ErrAgentTurnAttemptEnded is returned.
 		FinishProviderRead(context.Context, FinishProviderReadParams) error
 		// CountTurnProviderReads counts the turn's provider reads from all its attempts, including any left
 		// running.
@@ -2243,6 +2251,8 @@ type (
 	InvestigationPublicationScope struct {
 		InvestigationID uuid.UUID
 		AgentTurnID     uuid.UUID
+		// AgentTurnAttemptID is the attempt publishing; it must hold the turn's claim.
+		AgentTurnAttemptID uuid.UUID
 	}
 
 	InvestigationFindingVersionReference struct {
@@ -2926,8 +2936,10 @@ type (
 	}
 
 	RecordLearningExtractionDecisionsParams struct {
-		RunID     uuid.UUID
-		TurnID    uuid.UUID
+		RunID  uuid.UUID
+		TurnID uuid.UUID
+		// AttemptID is the turn attempt recording the decisions; it must hold the turn's claim.
+		AttemptID uuid.UUID
 		Decisions []LearningExtractionDecisionParams
 	}
 

@@ -27,6 +27,8 @@ const (
 	FieldAgentSessionID = "agent_session_id"
 	// FieldAgentTurnID holds the string denoting the agent_turn_id field in the database.
 	FieldAgentTurnID = "agent_turn_id"
+	// FieldAgentTurnAttemptID holds the string denoting the agent_turn_attempt_id field in the database.
+	FieldAgentTurnAttemptID = "agent_turn_attempt_id"
 	// FieldToolName holds the string denoting the tool_name field in the database.
 	FieldToolName = "tool_name"
 	// FieldSubjectEntityID holds the string denoting the subject_entity_id field in the database.
@@ -104,6 +106,7 @@ var Columns = []string{
 	FieldUpdatedAt,
 	FieldAgentSessionID,
 	FieldAgentTurnID,
+	FieldAgentTurnAttemptID,
 	FieldToolName,
 	FieldSubjectEntityID,
 	FieldIntegrationID,
@@ -154,9 +157,10 @@ const DefaultStatus = StatusRunning
 
 // Status values.
 const (
-	StatusRunning   Status = "running"
-	StatusSucceeded Status = "succeeded"
-	StatusFailed    Status = "failed"
+	StatusRunning     Status = "running"
+	StatusSucceeded   Status = "succeeded"
+	StatusFailed      Status = "failed"
+	StatusInterrupted Status = "interrupted"
 )
 
 func (s Status) String() string {
@@ -166,7 +170,7 @@ func (s Status) String() string {
 // StatusValidator is a validator for the "status" field enum values. It is called by the builders before save.
 func StatusValidator(s Status) error {
 	switch s {
-	case StatusRunning, StatusSucceeded, StatusFailed:
+	case StatusRunning, StatusSucceeded, StatusFailed, StatusInterrupted:
 		return nil
 	default:
 		return fmt.Errorf("providerread: invalid enum value for status field: %q", s)
@@ -204,6 +208,11 @@ func ByAgentSessionID(opts ...sql.OrderTermOption) OrderOption {
 // ByAgentTurnID orders the results by the agent_turn_id field.
 func ByAgentTurnID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAgentTurnID, opts...).ToFunc()
+}
+
+// ByAgentTurnAttemptID orders the results by the agent_turn_attempt_id field.
+func ByAgentTurnAttemptID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldAgentTurnAttemptID, opts...).ToFunc()
 }
 
 // ByToolName orders the results by the tool_name field.
@@ -316,4 +325,5 @@ var StatusValues = []string{
 	"running",
 	"succeeded",
 	"failed",
+	"interrupted",
 }

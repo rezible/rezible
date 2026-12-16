@@ -75,6 +75,7 @@ import (
 	"github.com/rezible/rezible/ent/investigationhypothesis"
 	"github.com/rezible/rezible/ent/investigationhypothesisversion"
 	"github.com/rezible/rezible/ent/investigationoutputreference"
+	"github.com/rezible/rezible/ent/investigationpublicationintent"
 	"github.com/rezible/rezible/ent/investigationreport"
 	"github.com/rezible/rezible/ent/investigationuserinput"
 	"github.com/rezible/rezible/ent/knowledgeentity"
@@ -269,6 +270,8 @@ type Client struct {
 	InvestigationHypothesisVersion *InvestigationHypothesisVersionClient
 	// InvestigationOutputReference is the client for interacting with the InvestigationOutputReference builders.
 	InvestigationOutputReference *InvestigationOutputReferenceClient
+	// InvestigationPublicationIntent is the client for interacting with the InvestigationPublicationIntent builders.
+	InvestigationPublicationIntent *InvestigationPublicationIntentClient
 	// InvestigationReport is the client for interacting with the InvestigationReport builders.
 	InvestigationReport *InvestigationReportClient
 	// InvestigationUserInput is the client for interacting with the InvestigationUserInput builders.
@@ -470,6 +473,7 @@ func (c *Client) init() {
 	c.InvestigationHypothesis = NewInvestigationHypothesisClient(c.config)
 	c.InvestigationHypothesisVersion = NewInvestigationHypothesisVersionClient(c.config)
 	c.InvestigationOutputReference = NewInvestigationOutputReferenceClient(c.config)
+	c.InvestigationPublicationIntent = NewInvestigationPublicationIntentClient(c.config)
 	c.InvestigationReport = NewInvestigationReportClient(c.config)
 	c.InvestigationUserInput = NewInvestigationUserInputClient(c.config)
 	c.KnowledgeEntity = NewKnowledgeEntityClient(c.config)
@@ -690,6 +694,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		InvestigationHypothesis:         NewInvestigationHypothesisClient(cfg),
 		InvestigationHypothesisVersion:  NewInvestigationHypothesisVersionClient(cfg),
 		InvestigationOutputReference:    NewInvestigationOutputReferenceClient(cfg),
+		InvestigationPublicationIntent:  NewInvestigationPublicationIntentClient(cfg),
 		InvestigationReport:             NewInvestigationReportClient(cfg),
 		InvestigationUserInput:          NewInvestigationUserInputClient(cfg),
 		KnowledgeEntity:                 NewKnowledgeEntityClient(cfg),
@@ -834,6 +839,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		InvestigationHypothesis:         NewInvestigationHypothesisClient(cfg),
 		InvestigationHypothesisVersion:  NewInvestigationHypothesisVersionClient(cfg),
 		InvestigationOutputReference:    NewInvestigationOutputReferenceClient(cfg),
+		InvestigationPublicationIntent:  NewInvestigationPublicationIntentClient(cfg),
 		InvestigationReport:             NewInvestigationReportClient(cfg),
 		InvestigationUserInput:          NewInvestigationUserInputClient(cfg),
 		KnowledgeEntity:                 NewKnowledgeEntityClient(cfg),
@@ -946,12 +952,12 @@ func (c *Client) Use(hooks ...Hook) {
 		c.InvestigationEvidenceRevision, c.InvestigationFinding,
 		c.InvestigationFindingVersion, c.InvestigationFindingVersionLink,
 		c.InvestigationHypothesis, c.InvestigationHypothesisVersion,
-		c.InvestigationOutputReference, c.InvestigationReport,
-		c.InvestigationUserInput, c.KnowledgeEntity, c.KnowledgeEntityLinkingAttribute,
-		c.KnowledgeEvidence, c.KnowledgeProposal, c.KnowledgeProposalDecision,
-		c.KnowledgeRelationship, c.KnowledgeSubjectAlias, c.LearningContradiction,
-		c.LearningExtractionRun, c.MeetingSchedule, c.MeetingSession,
-		c.NormalizedEvent, c.NormalizedEventProjection,
+		c.InvestigationOutputReference, c.InvestigationPublicationIntent,
+		c.InvestigationReport, c.InvestigationUserInput, c.KnowledgeEntity,
+		c.KnowledgeEntityLinkingAttribute, c.KnowledgeEvidence, c.KnowledgeProposal,
+		c.KnowledgeProposalDecision, c.KnowledgeRelationship, c.KnowledgeSubjectAlias,
+		c.LearningContradiction, c.LearningExtractionRun, c.MeetingSchedule,
+		c.MeetingSession, c.NormalizedEvent, c.NormalizedEventProjection,
 		c.NormalizedEventProjectionEntity, c.ObservationScope,
 		c.ObservationScopeEntity, c.ObservationSource, c.OncallHandoverTemplate,
 		c.OncallRoster, c.OncallRosterMetrics, c.OncallSchedule,
@@ -994,12 +1000,12 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.InvestigationEvidenceRevision, c.InvestigationFinding,
 		c.InvestigationFindingVersion, c.InvestigationFindingVersionLink,
 		c.InvestigationHypothesis, c.InvestigationHypothesisVersion,
-		c.InvestigationOutputReference, c.InvestigationReport,
-		c.InvestigationUserInput, c.KnowledgeEntity, c.KnowledgeEntityLinkingAttribute,
-		c.KnowledgeEvidence, c.KnowledgeProposal, c.KnowledgeProposalDecision,
-		c.KnowledgeRelationship, c.KnowledgeSubjectAlias, c.LearningContradiction,
-		c.LearningExtractionRun, c.MeetingSchedule, c.MeetingSession,
-		c.NormalizedEvent, c.NormalizedEventProjection,
+		c.InvestigationOutputReference, c.InvestigationPublicationIntent,
+		c.InvestigationReport, c.InvestigationUserInput, c.KnowledgeEntity,
+		c.KnowledgeEntityLinkingAttribute, c.KnowledgeEvidence, c.KnowledgeProposal,
+		c.KnowledgeProposalDecision, c.KnowledgeRelationship, c.KnowledgeSubjectAlias,
+		c.LearningContradiction, c.LearningExtractionRun, c.MeetingSchedule,
+		c.MeetingSession, c.NormalizedEvent, c.NormalizedEventProjection,
 		c.NormalizedEventProjectionEntity, c.ObservationScope,
 		c.ObservationScopeEntity, c.ObservationSource, c.OncallHandoverTemplate,
 		c.OncallRoster, c.OncallRosterMetrics, c.OncallSchedule,
@@ -1141,6 +1147,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.InvestigationHypothesisVersion.mutate(ctx, m)
 	case *InvestigationOutputReferenceMutation:
 		return c.InvestigationOutputReference.mutate(ctx, m)
+	case *InvestigationPublicationIntentMutation:
+		return c.InvestigationPublicationIntent.mutate(ctx, m)
 	case *InvestigationReportMutation:
 		return c.InvestigationReport.mutate(ctx, m)
 	case *InvestigationUserInputMutation:
@@ -12511,6 +12519,25 @@ func (c *InvestigationClient) QueryReports(_m *Investigation) *InvestigationRepo
 	return query
 }
 
+// QueryPublicationIntents queries the publication_intents edge of a Investigation.
+func (c *InvestigationClient) QueryPublicationIntents(_m *Investigation) *InvestigationPublicationIntentQuery {
+	query := (&InvestigationPublicationIntentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(investigation.Table, investigation.FieldID, id),
+			sqlgraph.To(investigationpublicationintent.Table, investigationpublicationintent.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, investigation.PublicationIntentsTable, investigation.PublicationIntentsColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.InvestigationPublicationIntent
+		step.Edge.Schema = schemaConfig.InvestigationPublicationIntent
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // Hooks returns the client hooks.
 func (c *InvestigationClient) Hooks() []Hook {
 	hooks := c.hooks.Investigation
@@ -14042,6 +14069,197 @@ func (c *InvestigationOutputReferenceClient) mutate(ctx context.Context, m *Inve
 		return (&InvestigationOutputReferenceDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown InvestigationOutputReference mutation op: %q", m.Op())
+	}
+}
+
+// InvestigationPublicationIntentClient is a client for the InvestigationPublicationIntent schema.
+type InvestigationPublicationIntentClient struct {
+	config
+}
+
+// NewInvestigationPublicationIntentClient returns a client for the InvestigationPublicationIntent from the given config.
+func NewInvestigationPublicationIntentClient(c config) *InvestigationPublicationIntentClient {
+	return &InvestigationPublicationIntentClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `investigationpublicationintent.Hooks(f(g(h())))`.
+func (c *InvestigationPublicationIntentClient) Use(hooks ...Hook) {
+	c.hooks.InvestigationPublicationIntent = append(c.hooks.InvestigationPublicationIntent, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `investigationpublicationintent.Intercept(f(g(h())))`.
+func (c *InvestigationPublicationIntentClient) Intercept(interceptors ...Interceptor) {
+	c.inters.InvestigationPublicationIntent = append(c.inters.InvestigationPublicationIntent, interceptors...)
+}
+
+// Create returns a builder for creating a InvestigationPublicationIntent entity.
+func (c *InvestigationPublicationIntentClient) Create() *InvestigationPublicationIntentCreate {
+	mutation := newInvestigationPublicationIntentMutation(c.config, OpCreate)
+	return &InvestigationPublicationIntentCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of InvestigationPublicationIntent entities.
+func (c *InvestigationPublicationIntentClient) CreateBulk(builders ...*InvestigationPublicationIntentCreate) *InvestigationPublicationIntentCreateBulk {
+	return &InvestigationPublicationIntentCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *InvestigationPublicationIntentClient) MapCreateBulk(slice any, setFunc func(*InvestigationPublicationIntentCreate, int)) *InvestigationPublicationIntentCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &InvestigationPublicationIntentCreateBulk{err: fmt.Errorf("calling to InvestigationPublicationIntentClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*InvestigationPublicationIntentCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &InvestigationPublicationIntentCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for InvestigationPublicationIntent.
+func (c *InvestigationPublicationIntentClient) Update() *InvestigationPublicationIntentUpdate {
+	mutation := newInvestigationPublicationIntentMutation(c.config, OpUpdate)
+	return &InvestigationPublicationIntentUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *InvestigationPublicationIntentClient) UpdateOne(_m *InvestigationPublicationIntent) *InvestigationPublicationIntentUpdateOne {
+	mutation := newInvestigationPublicationIntentMutation(c.config, OpUpdateOne, withInvestigationPublicationIntent(_m))
+	return &InvestigationPublicationIntentUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *InvestigationPublicationIntentClient) UpdateOneID(id uuid.UUID) *InvestigationPublicationIntentUpdateOne {
+	mutation := newInvestigationPublicationIntentMutation(c.config, OpUpdateOne, withInvestigationPublicationIntentID(id))
+	return &InvestigationPublicationIntentUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for InvestigationPublicationIntent.
+func (c *InvestigationPublicationIntentClient) Delete() *InvestigationPublicationIntentDelete {
+	mutation := newInvestigationPublicationIntentMutation(c.config, OpDelete)
+	return &InvestigationPublicationIntentDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *InvestigationPublicationIntentClient) DeleteOne(_m *InvestigationPublicationIntent) *InvestigationPublicationIntentDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *InvestigationPublicationIntentClient) DeleteOneID(id uuid.UUID) *InvestigationPublicationIntentDeleteOne {
+	builder := c.Delete().Where(investigationpublicationintent.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &InvestigationPublicationIntentDeleteOne{builder}
+}
+
+// Query returns a query builder for InvestigationPublicationIntent.
+func (c *InvestigationPublicationIntentClient) Query() *InvestigationPublicationIntentQuery {
+	return &InvestigationPublicationIntentQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeInvestigationPublicationIntent},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a InvestigationPublicationIntent entity by its id.
+func (c *InvestigationPublicationIntentClient) Get(ctx context.Context, id uuid.UUID) (*InvestigationPublicationIntent, error) {
+	return c.Query().Where(investigationpublicationintent.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *InvestigationPublicationIntentClient) GetX(ctx context.Context, id uuid.UUID) *InvestigationPublicationIntent {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a InvestigationPublicationIntent.
+func (c *InvestigationPublicationIntentClient) QueryTenant(_m *InvestigationPublicationIntent) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(investigationpublicationintent.Table, investigationpublicationintent.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, investigationpublicationintent.TenantTable, investigationpublicationintent.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.InvestigationPublicationIntent
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryInvestigation queries the investigation edge of a InvestigationPublicationIntent.
+func (c *InvestigationPublicationIntentClient) QueryInvestigation(_m *InvestigationPublicationIntent) *InvestigationQuery {
+	query := (&InvestigationClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(investigationpublicationintent.Table, investigationpublicationintent.FieldID, id),
+			sqlgraph.To(investigation.Table, investigation.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, investigationpublicationintent.InvestigationTable, investigationpublicationintent.InvestigationColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Investigation
+		step.Edge.Schema = schemaConfig.InvestigationPublicationIntent
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryAgentTurn queries the agent_turn edge of a InvestigationPublicationIntent.
+func (c *InvestigationPublicationIntentClient) QueryAgentTurn(_m *InvestigationPublicationIntent) *AgentTurnQuery {
+	query := (&AgentTurnClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(investigationpublicationintent.Table, investigationpublicationintent.FieldID, id),
+			sqlgraph.To(agentturn.Table, agentturn.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, investigationpublicationintent.AgentTurnTable, investigationpublicationintent.AgentTurnColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.AgentTurn
+		step.Edge.Schema = schemaConfig.InvestigationPublicationIntent
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *InvestigationPublicationIntentClient) Hooks() []Hook {
+	hooks := c.hooks.InvestigationPublicationIntent
+	return append(hooks[:len(hooks):len(hooks)], investigationpublicationintent.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *InvestigationPublicationIntentClient) Interceptors() []Interceptor {
+	return c.inters.InvestigationPublicationIntent
+}
+
+func (c *InvestigationPublicationIntentClient) mutate(ctx context.Context, m *InvestigationPublicationIntentMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&InvestigationPublicationIntentCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&InvestigationPublicationIntentUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&InvestigationPublicationIntentUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&InvestigationPublicationIntentDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown InvestigationPublicationIntent mutation op: %q", m.Op())
 	}
 }
 
@@ -28101,14 +28319,15 @@ type (
 		InvestigationEvidenceRevision, InvestigationFinding,
 		InvestigationFindingVersion, InvestigationFindingVersionLink,
 		InvestigationHypothesis, InvestigationHypothesisVersion,
-		InvestigationOutputReference, InvestigationReport, InvestigationUserInput,
-		KnowledgeEntity, KnowledgeEntityLinkingAttribute, KnowledgeEvidence,
-		KnowledgeProposal, KnowledgeProposalDecision, KnowledgeRelationship,
-		KnowledgeSubjectAlias, LearningContradiction, LearningExtractionRun,
-		MeetingSchedule, MeetingSession, NormalizedEvent, NormalizedEventProjection,
-		NormalizedEventProjectionEntity, ObservationScope, ObservationScopeEntity,
-		ObservationSource, OncallHandoverTemplate, OncallRoster, OncallRosterMetrics,
-		OncallSchedule, OncallScheduleParticipant, OncallShift, OncallShiftHandover,
+		InvestigationOutputReference, InvestigationPublicationIntent,
+		InvestigationReport, InvestigationUserInput, KnowledgeEntity,
+		KnowledgeEntityLinkingAttribute, KnowledgeEvidence, KnowledgeProposal,
+		KnowledgeProposalDecision, KnowledgeRelationship, KnowledgeSubjectAlias,
+		LearningContradiction, LearningExtractionRun, MeetingSchedule, MeetingSession,
+		NormalizedEvent, NormalizedEventProjection, NormalizedEventProjectionEntity,
+		ObservationScope, ObservationScopeEntity, ObservationSource,
+		OncallHandoverTemplate, OncallRoster, OncallRosterMetrics, OncallSchedule,
+		OncallScheduleParticipant, OncallShift, OncallShiftHandover,
 		OncallShiftMetrics, OperationalLearning, OperationalLearningEvidence,
 		OperationalLearningSubject, Organization, OrganizationPreferences,
 		OutcomeVerification, Playbook, ProviderRead, Retrospective, Review, ReviewItem,
@@ -28138,14 +28357,14 @@ type (
 		InvestigationFinding, InvestigationFindingVersion,
 		InvestigationFindingVersionLink, InvestigationHypothesis,
 		InvestigationHypothesisVersion, InvestigationOutputReference,
-		InvestigationReport, InvestigationUserInput, KnowledgeEntity,
-		KnowledgeEntityLinkingAttribute, KnowledgeEvidence, KnowledgeProposal,
-		KnowledgeProposalDecision, KnowledgeRelationship, KnowledgeSubjectAlias,
-		LearningContradiction, LearningExtractionRun, MeetingSchedule, MeetingSession,
-		NormalizedEvent, NormalizedEventProjection, NormalizedEventProjectionEntity,
-		ObservationScope, ObservationScopeEntity, ObservationSource,
-		OncallHandoverTemplate, OncallRoster, OncallRosterMetrics, OncallSchedule,
-		OncallScheduleParticipant, OncallShift, OncallShiftHandover,
+		InvestigationPublicationIntent, InvestigationReport, InvestigationUserInput,
+		KnowledgeEntity, KnowledgeEntityLinkingAttribute, KnowledgeEvidence,
+		KnowledgeProposal, KnowledgeProposalDecision, KnowledgeRelationship,
+		KnowledgeSubjectAlias, LearningContradiction, LearningExtractionRun,
+		MeetingSchedule, MeetingSession, NormalizedEvent, NormalizedEventProjection,
+		NormalizedEventProjectionEntity, ObservationScope, ObservationScopeEntity,
+		ObservationSource, OncallHandoverTemplate, OncallRoster, OncallRosterMetrics,
+		OncallSchedule, OncallScheduleParticipant, OncallShift, OncallShiftHandover,
 		OncallShiftMetrics, OperationalLearning, OperationalLearningEvidence,
 		OperationalLearningSubject, Organization, OrganizationPreferences,
 		OutcomeVerification, Playbook, ProviderRead, Retrospective, Review, ReviewItem,
@@ -28230,6 +28449,7 @@ var (
 		InvestigationHypothesis:                   tableSchemas[0],
 		InvestigationHypothesisVersion:            tableSchemas[0],
 		InvestigationOutputReference:              tableSchemas[0],
+		InvestigationPublicationIntent:            tableSchemas[0],
 		InvestigationReport:                       tableSchemas[0],
 		InvestigationUserInput:                    tableSchemas[0],
 		KnowledgeEntity:                           tableSchemas[0],
