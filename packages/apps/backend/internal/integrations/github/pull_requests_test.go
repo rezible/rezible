@@ -7,10 +7,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,13 +23,15 @@ import (
 	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"github.com/stretchr/testify/suite"
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
-	"github.com/rezible/rezible/ent/predicate"
+	"github.com/rezible/rezible/internal/db"
 	"github.com/rezible/rezible/pkg/execution"
 	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/projections"
+	"github.com/rezible/rezible/test"
 	"github.com/rezible/rezible/test/mocks"
 )
 
@@ -40,18 +45,27 @@ type stubInstallations struct {
 	intg *ent.Integration
 }
 
-func (l stubInstallations) LookupInstallation(context.Context, predicate.Integration) (*ent.Integration, error) {
+func (l stubInstallations) LookupInstallation(context.Context, rez.LookupInstallationParams) (*ent.Integration, error) {
 	return l.intg, nil
 }
 
-func (l stubInstallations) ListInstallations(context.Context, ...predicate.Integration) ([]*ent.Integration, error) {
+func (l stubInstallations) ListInstallations(context.Context) ([]*ent.Integration, error) {
 	return []*ent.Integration{l.intg}, nil
 }
 
 func newStubInstallations(t *testing.T) stubInstallations {
 	config, encodeErr := json.Marshal(InstallationConfig{Org: "Acme", AccountID: 1001, InstallationID: 5})
 	require.NoError(t, encodeErr)
-	return stubInstallations{intg: &ent.Integration{ID: uuid.New(), TenantID: 1, Name: integrationName, InstallationConfig: config}}
+	saved := &ent.Integration{
+		ID:                      uuid.New(),
+		AuthorizationID:         uuid.New(),
+		TenantID:                1,
+		Provider:                ProviderName,
+		Name:                    integrationName,
+		ProviderInstallationRef: "1001",
+		InstallationConfig:      config,
+	}
+	return stubInstallations{intg: saved}
 }
 
 // stubStatus is a route's failure status.
@@ -90,9 +104,10 @@ func stubGitHub(t *testing.T, routes map[string]any) *httptest.Server {
 
 func stubbedIntegration(t *testing.T, server *httptest.Server, events rez.ProviderEventPipelineService, installations rez.IntegrationInstallationLookup) *Integration {
 	i := &Integration{events: events, installations: installations}
-	i.newClient = func(ii *InstalledIntegration) (*githubClient, error) {
+	i.newClient = func(ii *InstalledIntegration, authorize authorizeRequest) (*githubClient, error) {
+		httpClient := &http.Client{Transport: withAuthorization(server.Client().Transport, authorize)}
 		client, clientErr := github.NewClient(
-			github.WithHTTPClient(server.Client()),
+			github.WithHTTPClient(httpClient),
 			github.WithURLs(github.Ptr(server.URL+"/"), nil),
 		)
 		require.NoError(t, clientErr)
@@ -122,29 +137,42 @@ func TestPullRequestWebhookSchedulesReconcile(t *testing.T) {
 			scheduled = append(scheduled, reconcile)
 			return &rivertype.JobInsertResult{}, nil
 		})
-	handler := newWebhookHandler("secret", nil, installations, jobs)
-	deliver := func(action string) int {
-		body := fmt.Sprintf(`{"action":%q,"number":7,"repository":{"id":42,"full_name":"Acme/Checkout","owner":{"id":1001}}}`, action)
-		mac := hmac.New(sha256.New, []byte("secret"))
-		mac.Write([]byte(body))
-		request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
-		request.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
-		request.Header.Set("X-GitHub-Event", sourcePullEvent)
-		request.Header.Set("X-GitHub-Delivery", uuid.NewString())
-		recorder := httptest.NewRecorder()
-		handler.ServeHTTP(recorder, request)
-		return recorder.Code
+	handler := newWebhookHandler("secret", nil, installations, nil, jobs)
+	deliver := func(action string, installationID int64) int {
+		body := fmt.Sprintf(`{"action":%q,"number":7,"installation":{"id":%d},"repository":{"id":42,"full_name":"Acme/Checkout","owner":{"id":1001}}}`, action, installationID)
+		return deliverWebhook(handler, sourcePullEvent, body)
 	}
 
 	for _, action := range reconciledPullRequestActions {
-		require.Equal(t, http.StatusOK, deliver(action), action)
+		require.Equal(t, http.StatusOK, deliver(action, 5), action)
 	}
-	require.Equal(t, http.StatusOK, deliver("labeled"))
+	require.Equal(t, http.StatusOK, deliver("labeled", 5))
+	require.Equal(t, http.StatusNotFound, deliver("opened", 6), "another GitHub installation of the organization")
 
 	require.Len(t, scheduled, len(reconciledPullRequestActions), "a label changes nothing a proposal records")
 	for _, args := range scheduled {
-		require.Equal(t, reconcilePullRequestArgs{IntegrationID: installations.intg.ID, RepositoryID: 42, Number: 7, DeliveredAt: args.DeliveredAt}, args)
+		expected := reconcilePullRequestArgs{
+			Grant:                integrations.GrantRefOf(installations.intg),
+			GithubInstallationID: 5,
+			RepositoryID:         42,
+			Number:               7,
+			DeliveredAt:          args.DeliveredAt,
+		}
+		require.Equal(t, expected, args)
 	}
+}
+
+// deliverWebhook delivers the signed event to the handler and returns the response status.
+func deliverWebhook(handler http.Handler, event string, body string) int {
+	mac := hmac.New(sha256.New, []byte("secret"))
+	mac.Write([]byte(body))
+	request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+	request.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+	request.Header.Set("X-GitHub-Event", event)
+	request.Header.Set("X-GitHub-Delivery", uuid.NewString())
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	return recorder.Code
 }
 
 // stubPullRequest is pull request 7 of Acme/Checkout from base to head.
@@ -178,7 +206,19 @@ func (r *recordedEvents) pipeline(t *testing.T) *mocks.MockProviderEventPipeline
 
 // reconcileJob is the reconcile job of pull request 7 of repository 42, inserted as the ID.
 func reconcileJob(installations stubInstallations, id int64) *river.Job[reconcilePullRequestArgs] {
-	args := reconcilePullRequestArgs{IntegrationID: installations.intg.ID, RepositoryID: 42, Number: 7, DeliveredAt: time.Now()}
+	return reconcileJobOf(installations.intg, id)
+}
+
+// reconcileJobOf is the reconcile job of pull request 7 of repository 42, queued under the installation's current
+// authorization by GitHub installation 5.
+func reconcileJobOf(intg *ent.Integration, id int64) *river.Job[reconcilePullRequestArgs] {
+	args := reconcilePullRequestArgs{
+		Grant:                integrations.GrantRefOf(intg),
+		GithubInstallationID: 5,
+		RepositoryID:         42,
+		Number:               7,
+		DeliveredAt:          time.Now(),
+	}
 	return &river.Job[reconcilePullRequestArgs]{JobRow: &rivertype.JobRow{ID: id, Kind: args.Kind()}, Args: args}
 }
 
@@ -288,4 +328,122 @@ func TestCompareRevisions(t *testing.T) {
 	}
 	require.ErrorIs(t, failure("base", "unknown"), integrations.ErrRevisionsUnavailable, "GitHub knows no such revision")
 	require.NotErrorIs(t, failure("base", "busy"), integrations.ErrRevisionsUnavailable, "a server error is retried")
+}
+
+// AuthorizationSuite runs pull request work against saved installations.
+type AuthorizationSuite struct {
+	test.Suite
+}
+
+func TestAuthorizationSuite(t *testing.T) {
+	suite.Run(t, &AuthorizationSuite{Suite: test.NewSuite()})
+}
+
+func (s *AuthorizationSuite) installations(tdb rez.Database) *db.IntegrationInstallationsService {
+	installations, installationsErr := db.NewIntegrationInstallationsService(tdb)
+	s.Require().NoError(installationsErr)
+	return installations
+}
+
+// disconnect deletes the installation as disconnecting it does.
+func (s *AuthorizationSuite) disconnect(ctx context.Context, tdb rez.Database, intg *ent.Integration) {
+	s.Require().NoError(s.installations(tdb).DeleteInstallation(ctx, intg.ID, nil))
+}
+
+// install saves an installation of the organization by GitHub installation 5.
+func (s *AuthorizationSuite) install(ctx context.Context, tdb rez.Database, accountID int64) *ent.Integration {
+	config, encodeErr := json.Marshal(InstallationConfig{Org: "Acme", AccountID: accountID, InstallationID: 5})
+	s.Require().NoError(encodeErr)
+	ref := strconv.FormatInt(accountID, 10)
+	create := tdb.Client(ctx).Integration.Create().
+		SetProvider(ProviderName).
+		SetName(integrationName).
+		SetDisplayName("Acme").
+		SetProviderInstallationRef(ref).
+		SetExclusiveTargetRef(ref).
+		SetInstallationConfig(config)
+	intg, createErr := create.Save(ctx)
+	s.Require().NoError(createErr)
+	return intg
+}
+
+// countingGitHub serves pull request 7 of repository 42 and counts the requests it receives.
+func (s *AuthorizationSuite) countingGitHub(requests *atomic.Int32) *httptest.Server {
+	counted := func(body any) func() any {
+		return func() any {
+			requests.Add(1)
+			return body
+		}
+	}
+	return stubGitHub(s.T(), map[string]any{
+		"/repositories/42":                                          counted(stubRepository),
+		"/repos/Acme/Checkout/pulls/7":                              counted(stubPullRequest("Raise checkout timeout", mainSha, headSha)),
+		"/repos/Acme/Checkout/compare/" + mainSha + "..." + headSha: counted(map[string]any{"files": []map[string]any{}}),
+	})
+}
+
+func (s *AuthorizationSuite) requireCancelled(reconcileErr error) {
+	var cancelled *rivertype.JobCancelError
+	s.Require().ErrorAs(reconcileErr, &cancelled)
+}
+
+func (s *AuthorizationSuite) TestDeletingOneOrganizationStopsOnlyItsWork() {
+	ctx, tdb := s.SetupTestDatabase()
+	var requests atomic.Int32
+	recorded := &recordedEvents{}
+	i := stubbedIntegration(s.T(), s.countingGitHub(&requests), recorded.pipeline(s.T()), s.installations(tdb))
+	first := s.install(ctx, tdb, rand.Int64())
+	second := s.install(ctx, tdb, rand.Int64())
+	firstJob, secondJob := reconcileJobOf(first, 1), reconcileJobOf(second, 2)
+
+	s.Require().NoError(i.reconcilePullRequest(ctx, firstJob), "renewing the installation token keeps the authorization")
+	s.disconnect(ctx, tdb, first)
+	requests.Store(0)
+
+	s.requireCancelled(i.reconcilePullRequest(ctx, firstJob))
+	s.Zero(requests.Load())
+	s.Require().NoError(i.reconcilePullRequest(ctx, secondJob))
+	s.Equal(int32(3), requests.Load())
+}
+
+func (s *AuthorizationSuite) TestSettingUpAgainStopsEarlierWork() {
+	ctx, tdb := s.SetupTestDatabase()
+	var requests atomic.Int32
+	i := stubbedIntegration(s.T(), s.countingGitHub(&requests), nil, s.installations(tdb))
+	accountID := rand.Int64()
+
+	disconnected := s.install(ctx, tdb, accountID)
+	queued := reconcileJobOf(disconnected, 1)
+	s.disconnect(ctx, tdb, disconnected)
+	reconnected := s.install(ctx, tdb, accountID)
+	s.requireCancelled(i.reconcilePullRequest(ctx, queued))
+
+	queued = reconcileJobOf(reconnected, 2)
+	reauthorize := tdb.Client(ctx).Integration.UpdateOneID(reconnected.ID).
+		SetAuthorizationID(uuid.New())
+	s.Require().NoError(reauthorize.Exec(ctx))
+	s.requireCancelled(i.reconcilePullRequest(ctx, queued))
+
+	s.Zero(requests.Load())
+}
+
+func (s *AuthorizationSuite) TestWorkStopsBetweenRequestsWhenTheInstallationIsDeleted() {
+	ctx, tdb := s.SetupTestDatabase()
+	intg := s.install(ctx, tdb, rand.Int64())
+	var requests atomic.Int32
+	server := stubGitHub(s.T(), map[string]any{
+		"/repositories/42": func() any {
+			requests.Add(1)
+			s.disconnect(ctx, tdb, intg)
+			return stubRepository
+		},
+		"/repos/Acme/Checkout/pulls/7": func() any {
+			requests.Add(1)
+			return stubPullRequest("Raise checkout timeout", mainSha, headSha)
+		},
+	})
+	i := stubbedIntegration(s.T(), server, nil, s.installations(tdb))
+
+	s.requireCancelled(i.reconcilePullRequest(ctx, reconcileJobOf(intg, 1)))
+	s.Equal(int32(1), requests.Load(), "no request after the installation is deleted")
 }

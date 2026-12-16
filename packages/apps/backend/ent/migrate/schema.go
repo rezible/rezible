@@ -2460,6 +2460,8 @@ var (
 		{Name: "name", Type: field.TypeString},
 		{Name: "display_name", Type: field.TypeString},
 		{Name: "provider_installation_ref", Type: field.TypeString},
+		{Name: "authorization_id", Type: field.TypeUUID},
+		{Name: "exclusive_target_ref", Type: field.TypeString, Nullable: true},
 		{Name: "installation_config", Type: field.TypeBytes},
 		{Name: "user_settings", Type: field.TypeJSON, Nullable: true, SchemaType: map[string]string{"postgres": "jsonb"}},
 		{Name: "webhook_token_hash", Type: field.TypeBytes, Nullable: true},
@@ -2474,13 +2476,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "integrations_tenants_tenant",
-				Columns:    []*schema.Column{IntegrationsColumns[10]},
+				Columns:    []*schema.Column{IntegrationsColumns[12]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "integrations_environments_default_environment",
-				Columns:    []*schema.Column{IntegrationsColumns[11]},
+				Columns:    []*schema.Column{IntegrationsColumns[13]},
 				RefColumns: []*schema.Column{EnvironmentsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -2489,32 +2491,37 @@ var (
 			{
 				Name:    "integration_tenant_id",
 				Unique:  false,
-				Columns: []*schema.Column{IntegrationsColumns[10]},
+				Columns: []*schema.Column{IntegrationsColumns[12]},
 			},
 			{
 				Name:    "integration_tenant_id_provider_name_provider_installation_ref",
 				Unique:  true,
-				Columns: []*schema.Column{IntegrationsColumns[10], IntegrationsColumns[3], IntegrationsColumns[4], IntegrationsColumns[6]},
+				Columns: []*schema.Column{IntegrationsColumns[12], IntegrationsColumns[3], IntegrationsColumns[4], IntegrationsColumns[6]},
 			},
 			{
 				Name:    "integration_tenant_id_provider_name",
 				Unique:  false,
-				Columns: []*schema.Column{IntegrationsColumns[10], IntegrationsColumns[3], IntegrationsColumns[4]},
+				Columns: []*schema.Column{IntegrationsColumns[12], IntegrationsColumns[3], IntegrationsColumns[4]},
+			},
+			{
+				Name:    "integrations_exclusive_target_key",
+				Unique:  true,
+				Columns: []*schema.Column{IntegrationsColumns[3], IntegrationsColumns[4], IntegrationsColumns[8]},
 			},
 			{
 				Name:    "integrations_webhook_token_hash_key",
 				Unique:  true,
-				Columns: []*schema.Column{IntegrationsColumns[10], IntegrationsColumns[9]},
+				Columns: []*schema.Column{IntegrationsColumns[12], IntegrationsColumns[11]},
 			},
 			{
 				Name:    "integration_webhook_token_hash",
 				Unique:  false,
-				Columns: []*schema.Column{IntegrationsColumns[9]},
+				Columns: []*schema.Column{IntegrationsColumns[11]},
 			},
 			{
 				Name:    "integration_default_environment_id",
 				Unique:  false,
-				Columns: []*schema.Column{IntegrationsColumns[11]},
+				Columns: []*schema.Column{IntegrationsColumns[13]},
 			},
 		},
 	}
@@ -2654,7 +2661,8 @@ var (
 		{Name: "id", Type: field.TypeUUID},
 		{Name: "integration_name", Type: field.TypeString},
 		{Name: "expires_at", Type: field.TypeTime},
-		{Name: "oauth_state", Type: field.TypeString, Nullable: true},
+		{Name: "oauth_state", Type: field.TypeString},
+		{Name: "claimed_at", Type: field.TypeTime, Nullable: true},
 		{Name: "installation_target_configs", Type: field.TypeBytes, Nullable: true},
 		{Name: "tenant_id", Type: field.TypeInt},
 		{Name: "user_id", Type: field.TypeUUID},
@@ -2667,13 +2675,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "integration_user_install_states_tenants_tenant",
-				Columns:    []*schema.Column{IntegrationUserInstallStatesColumns[5]},
+				Columns:    []*schema.Column{IntegrationUserInstallStatesColumns[6]},
 				RefColumns: []*schema.Column{TenantsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "integration_user_install_states_users_user",
-				Columns:    []*schema.Column{IntegrationUserInstallStatesColumns[6]},
+				Columns:    []*schema.Column{IntegrationUserInstallStatesColumns[7]},
 				RefColumns: []*schema.Column{UsersColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -2682,12 +2690,12 @@ var (
 			{
 				Name:    "integrationuserinstallstate_tenant_id",
 				Unique:  false,
-				Columns: []*schema.Column{IntegrationUserInstallStatesColumns[5]},
+				Columns: []*schema.Column{IntegrationUserInstallStatesColumns[6]},
 			},
 			{
 				Name:    "integrationuserinstallstate_tenant_id_user_id_integration_name",
 				Unique:  true,
-				Columns: []*schema.Column{IntegrationUserInstallStatesColumns[5], IntegrationUserInstallStatesColumns[6], IntegrationUserInstallStatesColumns[1]},
+				Columns: []*schema.Column{IntegrationUserInstallStatesColumns[6], IntegrationUserInstallStatesColumns[7], IntegrationUserInstallStatesColumns[1]},
 			},
 		},
 	}

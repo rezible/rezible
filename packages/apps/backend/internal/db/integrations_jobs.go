@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
-	in "github.com/rezible/rezible/ent/integration"
 	iesr "github.com/rezible/rezible/ent/integrationeventsyncrun"
 	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/jobs"
@@ -52,7 +51,7 @@ func (w *IntegrationEventsSyncWorker) Work(ctx context.Context, job *river.Job[j
 		return nil
 	}
 
-	intg, intgErr := w.intgs.LookupInstallation(ctx, in.ID(args.IntegrationId))
+	intg, intgErr := w.intgs.LookupInstallation(ctx, rez.LookupInstallationParams{ID: args.IntegrationId})
 	if intgErr != nil {
 		slog.WarnContext(ctx, "failed to get installed integration")
 		if ent.IsNotFound(intgErr) {

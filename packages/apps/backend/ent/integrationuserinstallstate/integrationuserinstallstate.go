@@ -25,6 +25,8 @@ const (
 	FieldExpiresAt = "expires_at"
 	// FieldOauthState holds the string denoting the oauth_state field in the database.
 	FieldOauthState = "oauth_state"
+	// FieldClaimedAt holds the string denoting the claimed_at field in the database.
+	FieldClaimedAt = "claimed_at"
 	// FieldInstallationTargetConfigs holds the string denoting the installation_target_configs field in the database.
 	FieldInstallationTargetConfigs = "installation_target_configs"
 	// EdgeTenant holds the string denoting the tenant edge name in mutations.
@@ -57,6 +59,7 @@ var Columns = []string{
 	FieldIntegrationName,
 	FieldExpiresAt,
 	FieldOauthState,
+	FieldClaimedAt,
 	FieldInstallationTargetConfigs,
 }
 
@@ -78,6 +81,8 @@ func ValidColumn(column string) bool {
 var (
 	Hooks  [1]ent.Hook
 	Policy ent.Policy
+	// OauthStateValidator is a validator for the "oauth_state" field. It is called by the builders before save.
+	OauthStateValidator func(string) error
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 	// ValueScanner of all IntegrationUserInstallState fields.
@@ -117,6 +122,11 @@ func ByExpiresAt(opts ...sql.OrderTermOption) OrderOption {
 // ByOauthState orders the results by the oauth_state field.
 func ByOauthState(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldOauthState, opts...).ToFunc()
+}
+
+// ByClaimedAt orders the results by the claimed_at field.
+func ByClaimedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldClaimedAt, opts...).ToFunc()
 }
 
 // ByTenantField orders the results by tenant field.

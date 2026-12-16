@@ -93,6 +93,16 @@ func ProviderInstallationRef(v string) predicate.Integration {
 	return predicate.Integration(sql.FieldEQ(FieldProviderInstallationRef, v))
 }
 
+// AuthorizationID applies equality check predicate on the "authorization_id" field. It's identical to AuthorizationIDEQ.
+func AuthorizationID(v uuid.UUID) predicate.Integration {
+	return predicate.Integration(sql.FieldEQ(FieldAuthorizationID, v))
+}
+
+// ExclusiveTargetRef applies equality check predicate on the "exclusive_target_ref" field. It's identical to ExclusiveTargetRefEQ.
+func ExclusiveTargetRef(v string) predicate.Integration {
+	return predicate.Integration(sql.FieldEQ(FieldExclusiveTargetRef, v))
+}
+
 // InstallationConfig applies equality check predicate on the "installation_config" field. It's identical to InstallationConfigEQ.
 func InstallationConfig(v jsontext.Value) predicate.Integration {
 	vc, err := ValueScanner.InstallationConfig.Value(v)
@@ -467,6 +477,121 @@ func ProviderInstallationRefEqualFold(v string) predicate.Integration {
 // ProviderInstallationRefContainsFold applies the ContainsFold predicate on the "provider_installation_ref" field.
 func ProviderInstallationRefContainsFold(v string) predicate.Integration {
 	return predicate.Integration(sql.FieldContainsFold(FieldProviderInstallationRef, v))
+}
+
+// AuthorizationIDEQ applies the EQ predicate on the "authorization_id" field.
+func AuthorizationIDEQ(v uuid.UUID) predicate.Integration {
+	return predicate.Integration(sql.FieldEQ(FieldAuthorizationID, v))
+}
+
+// AuthorizationIDNEQ applies the NEQ predicate on the "authorization_id" field.
+func AuthorizationIDNEQ(v uuid.UUID) predicate.Integration {
+	return predicate.Integration(sql.FieldNEQ(FieldAuthorizationID, v))
+}
+
+// AuthorizationIDIn applies the In predicate on the "authorization_id" field.
+func AuthorizationIDIn(vs ...uuid.UUID) predicate.Integration {
+	return predicate.Integration(sql.FieldIn(FieldAuthorizationID, vs...))
+}
+
+// AuthorizationIDNotIn applies the NotIn predicate on the "authorization_id" field.
+func AuthorizationIDNotIn(vs ...uuid.UUID) predicate.Integration {
+	return predicate.Integration(sql.FieldNotIn(FieldAuthorizationID, vs...))
+}
+
+// AuthorizationIDGT applies the GT predicate on the "authorization_id" field.
+func AuthorizationIDGT(v uuid.UUID) predicate.Integration {
+	return predicate.Integration(sql.FieldGT(FieldAuthorizationID, v))
+}
+
+// AuthorizationIDGTE applies the GTE predicate on the "authorization_id" field.
+func AuthorizationIDGTE(v uuid.UUID) predicate.Integration {
+	return predicate.Integration(sql.FieldGTE(FieldAuthorizationID, v))
+}
+
+// AuthorizationIDLT applies the LT predicate on the "authorization_id" field.
+func AuthorizationIDLT(v uuid.UUID) predicate.Integration {
+	return predicate.Integration(sql.FieldLT(FieldAuthorizationID, v))
+}
+
+// AuthorizationIDLTE applies the LTE predicate on the "authorization_id" field.
+func AuthorizationIDLTE(v uuid.UUID) predicate.Integration {
+	return predicate.Integration(sql.FieldLTE(FieldAuthorizationID, v))
+}
+
+// ExclusiveTargetRefEQ applies the EQ predicate on the "exclusive_target_ref" field.
+func ExclusiveTargetRefEQ(v string) predicate.Integration {
+	return predicate.Integration(sql.FieldEQ(FieldExclusiveTargetRef, v))
+}
+
+// ExclusiveTargetRefNEQ applies the NEQ predicate on the "exclusive_target_ref" field.
+func ExclusiveTargetRefNEQ(v string) predicate.Integration {
+	return predicate.Integration(sql.FieldNEQ(FieldExclusiveTargetRef, v))
+}
+
+// ExclusiveTargetRefIn applies the In predicate on the "exclusive_target_ref" field.
+func ExclusiveTargetRefIn(vs ...string) predicate.Integration {
+	return predicate.Integration(sql.FieldIn(FieldExclusiveTargetRef, vs...))
+}
+
+// ExclusiveTargetRefNotIn applies the NotIn predicate on the "exclusive_target_ref" field.
+func ExclusiveTargetRefNotIn(vs ...string) predicate.Integration {
+	return predicate.Integration(sql.FieldNotIn(FieldExclusiveTargetRef, vs...))
+}
+
+// ExclusiveTargetRefGT applies the GT predicate on the "exclusive_target_ref" field.
+func ExclusiveTargetRefGT(v string) predicate.Integration {
+	return predicate.Integration(sql.FieldGT(FieldExclusiveTargetRef, v))
+}
+
+// ExclusiveTargetRefGTE applies the GTE predicate on the "exclusive_target_ref" field.
+func ExclusiveTargetRefGTE(v string) predicate.Integration {
+	return predicate.Integration(sql.FieldGTE(FieldExclusiveTargetRef, v))
+}
+
+// ExclusiveTargetRefLT applies the LT predicate on the "exclusive_target_ref" field.
+func ExclusiveTargetRefLT(v string) predicate.Integration {
+	return predicate.Integration(sql.FieldLT(FieldExclusiveTargetRef, v))
+}
+
+// ExclusiveTargetRefLTE applies the LTE predicate on the "exclusive_target_ref" field.
+func ExclusiveTargetRefLTE(v string) predicate.Integration {
+	return predicate.Integration(sql.FieldLTE(FieldExclusiveTargetRef, v))
+}
+
+// ExclusiveTargetRefContains applies the Contains predicate on the "exclusive_target_ref" field.
+func ExclusiveTargetRefContains(v string) predicate.Integration {
+	return predicate.Integration(sql.FieldContains(FieldExclusiveTargetRef, v))
+}
+
+// ExclusiveTargetRefHasPrefix applies the HasPrefix predicate on the "exclusive_target_ref" field.
+func ExclusiveTargetRefHasPrefix(v string) predicate.Integration {
+	return predicate.Integration(sql.FieldHasPrefix(FieldExclusiveTargetRef, v))
+}
+
+// ExclusiveTargetRefHasSuffix applies the HasSuffix predicate on the "exclusive_target_ref" field.
+func ExclusiveTargetRefHasSuffix(v string) predicate.Integration {
+	return predicate.Integration(sql.FieldHasSuffix(FieldExclusiveTargetRef, v))
+}
+
+// ExclusiveTargetRefIsNil applies the IsNil predicate on the "exclusive_target_ref" field.
+func ExclusiveTargetRefIsNil() predicate.Integration {
+	return predicate.Integration(sql.FieldIsNull(FieldExclusiveTargetRef))
+}
+
+// ExclusiveTargetRefNotNil applies the NotNil predicate on the "exclusive_target_ref" field.
+func ExclusiveTargetRefNotNil() predicate.Integration {
+	return predicate.Integration(sql.FieldNotNull(FieldExclusiveTargetRef))
+}
+
+// ExclusiveTargetRefEqualFold applies the EqualFold predicate on the "exclusive_target_ref" field.
+func ExclusiveTargetRefEqualFold(v string) predicate.Integration {
+	return predicate.Integration(sql.FieldEqualFold(FieldExclusiveTargetRef, v))
+}
+
+// ExclusiveTargetRefContainsFold applies the ContainsFold predicate on the "exclusive_target_ref" field.
+func ExclusiveTargetRefContainsFold(v string) predicate.Integration {
+	return predicate.Integration(sql.FieldContainsFold(FieldExclusiveTargetRef, v))
 }
 
 // InstallationConfigEQ applies the EQ predicate on the "installation_config" field.

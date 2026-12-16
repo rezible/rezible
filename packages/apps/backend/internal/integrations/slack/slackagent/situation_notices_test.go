@@ -493,8 +493,10 @@ func (s *AppSuite) TestInstalledIntegrationListsChatChannels() {
 	intg, intgErr := app.MakeIntegration(&slackintegration.AppServiceDependencies{})
 	s.Require().NoError(intgErr)
 	installation := &ent.Integration{
-		Name:               integrationName,
-		InstallationConfig: []byte(`{"AccessToken": "xoxb-test", "BotUserID": "B1", "Team": {"Id": "T1"}}`),
+		Provider:                slackintegration.ProviderName,
+		Name:                    integrationName,
+		ProviderInstallationRef: slackintegration.InstallationIds{TeamId: "T1"}.InstallationTargetResourceRef(),
+		InstallationConfig:      []byte(`{"AccessToken": "xoxb-test", "BotUserID": "B1", "Team": {"Id": "T1"}}`),
 	}
 	installed, installedErr := intg.GetInstalledIntegration(installation)
 	s.Require().NoError(installedErr)

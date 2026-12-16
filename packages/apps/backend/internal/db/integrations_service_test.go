@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/firebase/genkit/go/ai"
 	"github.com/google/uuid"
@@ -26,6 +29,7 @@ import (
 	"github.com/riverqueue/river/rivertype"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
+	"golang.org/x/oauth2"
 )
 
 type IntegrationsServiceSuite struct {
@@ -67,18 +71,15 @@ func (f *integrationsServiceFixture) newService(reg *integrations.Registry) *Int
 }
 
 func (s *IntegrationsServiceSuite) installTestIntegration(ctx context.Context, svc *IntegrationsService, i rez.IntegrationDefinition, ref string) rez.InstalledIntegration {
-	config := &testInstalledIntegrationConfig{
-		TestRef:           ref,
-		ProviderNamespace: i.Name(),
-	}
-	target := rez.IntegrationInstallationTarget{
-		DisplayName: i.DisplayName(),
-		Config:      config,
-	}
-	s.T().Logf("installing integration %+v", target)
-	ii, installErr := svc.InstallFromTarget(ctx, target)
+	ii, installErr := s.tryInstallTestIntegration(ctx, svc, i, ref)
 	s.Require().NoError(installErr)
 	return ii
+}
+
+func (s *IntegrationsServiceSuite) tryInstallTestIntegration(ctx context.Context, svc *IntegrationsService, i rez.IntegrationDefinition, ref string) (rez.InstalledIntegration, error) {
+	rawCfg, encodeErr := json.Marshal(testInstalledIntegrationConfig{TestRef: ref})
+	s.Require().NoError(encodeErr)
+	return svc.InstallNew(ctx, i.Name(), rawCfg)
 }
 
 func (s *IntegrationsServiceSuite) TestInstallIntegration() {
@@ -92,21 +93,26 @@ func (s *IntegrationsServiceSuite) TestInstallIntegration() {
 
 	svc := f.newService(reg)
 
-	cfg := testInstalledIntegrationConfig{TestRef: "foobar"}
-	rawCfg, jsonErr := json.Marshal(cfg)
-	s.Require().NoError(jsonErr)
+	ii := s.installTestIntegration(ctx, svc, i, "foobar")
+	s.Require().Equal("foobar", ii.Config().InstallationTargetRef().ResourceRef)
 
-	ic, cfgErr := i.ValidateInstallationConfig(rawCfg)
-	s.Require().NoError(cfgErr)
+	reloaded, getErr := svc.GetInstalledIntegration(ctx, ii.Integration().ID)
+	s.Require().NoError(getErr)
+	s.Equal(ii.Config(), reloaded.Config(), "reloading keeps the identity and configuration")
+	s.Equal(ii.Config().InstallationTargetRef(), reloaded.Config().InstallationTargetRef())
+}
 
-	target := rez.IntegrationInstallationTarget{
-		DisplayName: i.DisplayName(),
-		Config:      ic,
-	}
-	ii, installErr := svc.InstallFromTarget(ctx, target)
-	s.Require().NoError(installErr)
+func (s *IntegrationsServiceSuite) TestManualInstallNeedsAManualInstallDefinition() {
+	ctx, tdb := s.SetupTestDatabase()
+	i := &setupOnlyTestIntegration{testIntegration: testIntegration{name: "setup-only"}}
+	svc, serviceErr := NewIntegrationsService(s.Config(), frontend.NewLinks(s.Config().App), tdb, mocks.NewMockJobService(s.T()), s.newIntegrationsServiceFixture(ctx, tdb).installations(), s.newRegistry(i))
+	s.Require().NoError(serviceErr)
 
-	s.Require().Equal(cfg.TestRef, ii.Config().InstallationTargetRef().ResourceRef)
+	_, installErr := s.tryInstallTestIntegration(ctx, svc, i, "target")
+	s.Equal(errs.CodeInvalidInput, errs.CodeOf(installErr))
+	count, countErr := tdb.Client(ctx).Integration.Query().Count(ctx)
+	s.Require().NoError(countErr)
+	s.Zero(count)
 }
 
 func (s *IntegrationsServiceSuite) TestGetInstalledIntegrationReportsMissingAsNotFound() {
@@ -149,14 +155,7 @@ func (s *IntegrationsServiceSuite) TestInstallRejectsNewTargetsBeyondMaxInstalls
 	svc := f.newService(s.newRegistry(i))
 	first := s.installTestIntegration(ctx, svc, i, "target-a")
 
-	secondTarget := rez.IntegrationInstallationTarget{
-		DisplayName: i.DisplayName(),
-		Config: &testInstalledIntegrationConfig{
-			TestRef:           "target-b",
-			ProviderNamespace: i.Name(),
-		},
-	}
-	_, secondErr := svc.InstallFromTarget(ctx, secondTarget)
+	_, secondErr := s.tryInstallTestIntegration(ctx, svc, i, "target-b")
 	s.Require().ErrorIs(secondErr, errs.ErrConflict)
 
 	reinstalled := s.installTestIntegration(ctx, svc, i, "target-a")
@@ -234,15 +233,15 @@ func (s *IntegrationsServiceSuite) TestUserInstallationTargetsAreEncryptedAtRest
 	_, tdb := s.SetupTestDatabase()
 	ctx, identity := s.NewIdentity(tdb, "installer")
 
-	i := &testIntegration{}
+	i := s.newOAuthTestIntegration()
 	installations, installationsErr := NewIntegrationInstallationsService(tdb)
 	s.Require().NoError(installationsErr)
 	svc, serviceErr := NewIntegrationsService(s.Config(), frontend.NewLinks(s.Config().App), tdb, mocks.NewMockJobService(s.T()), installations, s.newRegistry(i))
 	s.Require().NoError(serviceErr)
-	_, stateErr := svc.makeUserOAuthInstallationState(ctx, identity.Session.UserID, i.Name())
+	oauthState, stateErr := svc.makeUserOAuthInstallationState(ctx, identity.Session.UserID, i.Name())
 	s.Require().NoError(stateErr)
-	state, lookupErr := svc.lookupUserInstallationState(ctx, identity.Session.UserID, i.Name())
-	s.Require().NoError(lookupErr)
+	state, claimErr := svc.claimUserInstallationState(ctx, identity.Session.UserID, i.Name(), oauthState)
+	s.Require().NoError(claimErr)
 
 	options := []rez.IntegrationInstallationTarget{
 		{DisplayName: "Workspace A", Config: &testInstalledIntegrationConfig{TestRef: "secret-a", ProviderNamespace: i.Name()}},
@@ -292,14 +291,7 @@ func (s *IntegrationsServiceSuite) TestInstallRequirementsUseOrganizationPrefere
 	s.Require().NoError(listErr)
 	s.Equal([]rez.IntegrationDefinition{unrestrictedIntg}, installable)
 
-	restrictedTarget := rez.IntegrationInstallationTarget{
-		DisplayName: requiresIncidentMgmtIntg.DisplayName(),
-		Config: &testInstalledIntegrationConfig{
-			TestRef:           "target-a",
-			ProviderNamespace: requiresIncidentMgmtIntg.Name(),
-		},
-	}
-	_, installErr := svc.InstallFromTarget(ctx, restrictedTarget)
+	_, installErr := s.tryInstallTestIntegration(ctx, svc, requiresIncidentMgmtIntg, "target-a")
 	s.Require().ErrorIs(installErr, errs.ErrConflict)
 
 	s.Require().NoError(createRequiredPrefs.Exec(ctx))
@@ -401,7 +393,7 @@ func (p *testIntegration) OAuthInstallRequired() bool {
 	return false
 }
 
-func (p *testIntegration) ValidateInstallationConfig(raw []byte) (rez.IntegrationInstallationConfig, error) {
+func (p *testIntegration) NewInstallationConfig(raw []byte) (rez.IntegrationInstallationConfig, error) {
 	var cfg testInstalledIntegrationConfig
 	if jsonErr := json.Unmarshal(raw, &cfg); jsonErr != nil {
 		return nil, fmt.Errorf("unmarshal test config: %w", jsonErr)
@@ -410,7 +402,15 @@ func (p *testIntegration) ValidateInstallationConfig(raw []byte) (rez.Integratio
 	return &cfg, nil
 }
 
+// ValidateUserSettings accepts settings without an "invalid" key.
 func (p *testIntegration) ValidateUserSettings(m []byte) error {
+	var settings map[string]any
+	if decodeErr := json.Unmarshal(m, &settings); decodeErr != nil {
+		return fmt.Errorf("%w: settings must be an object", errs.ErrInvalidInput)
+	}
+	if _, invalid := settings["invalid"]; invalid {
+		return fmt.Errorf("%w: invalid setting", errs.ErrInvalidInput)
+	}
 	return nil
 }
 
@@ -419,8 +419,19 @@ func (p *testIntegration) GetInstalledIntegration(intg *ent.Integration) (rez.In
 	if jsonErr := json.Unmarshal(intg.InstallationConfig, &ii.cfg); jsonErr != nil {
 		return nil, fmt.Errorf("unmarshal test installed config: %w", jsonErr)
 	}
+	if targetErr := integrations.CheckSavedTarget(intg, ii.cfg); targetErr != nil {
+		return nil, targetErr
+	}
 	return ii, nil
 }
+
+// setupOnlyTestIntegration accepts no supplied configuration.
+type setupOnlyTestIntegration struct {
+	testIntegration
+}
+
+// NewInstallationConfig hides the embedded operation, so the definition is not an IntegrationWithManualInstall.
+func (p *setupOnlyTestIntegration) NewInstallationConfig() {}
 
 func (p *testIntegration) GetAvailableAgentTools(ctx context.Context, installations []rez.InstalledIntegration, params rez.GetAvailableAiAgentToolsParams) ([]ai.Tool, error) {
 	return p.tools, nil
@@ -541,8 +552,8 @@ func (s *dbTestSuite) createTestIntegration(ctx context.Context, tdb rez.Databas
 	return integration
 }
 
-// metricsTestIntegration installs metrics installations that read the datasource their TestRef names, and none
-// without one.
+// metricsTestIntegration installs metrics installations that read the datasource their "datasource" setting
+// names, or else their TestRef, and none when it is empty.
 type metricsTestIntegration struct {
 	testIntegration
 }
@@ -560,14 +571,30 @@ type metricsTestInstallation struct {
 }
 
 func (i *metricsTestInstallation) WatchDatasource() (string, error) {
-	if i.cfg.TestRef == "" {
+	datasource := i.cfg.TestRef
+	var settings struct {
+		Datasource *string `json:"datasource"`
+	}
+	if len(i.intg.UserSettings) > 0 {
+		if decodeErr := json.Unmarshal(i.intg.UserSettings, &settings); decodeErr != nil {
+			return "", decodeErr
+		}
+	}
+	if settings.Datasource != nil {
+		datasource = *settings.Datasource
+	}
+	if datasource == "" {
 		return "", fmt.Errorf("%w: no metrics datasource", errs.ErrUnprocessableInput)
 	}
-	return i.cfg.TestRef, nil
+	return datasource, nil
 }
 
 func (i *metricsTestInstallation) VerifyWatchMetric(_ context.Context, params integrations.WatchMetricVerifyParams) (*integrations.WatchMetricVerification, error) {
-	result := schematypes.WatchVerification{CheckedAt: params.End, Datasource: i.cfg.TestRef, SeriesCount: 1, Requests: 1000}
+	datasource, datasourceErr := i.WatchDatasource()
+	if datasourceErr != nil {
+		return nil, datasourceErr
+	}
+	result := schematypes.WatchVerification{CheckedAt: params.End, Datasource: datasource, SeriesCount: 1, Requests: 1000}
 	return &integrations.WatchMetricVerification{Result: result}, nil
 }
 
@@ -583,12 +610,10 @@ func (s *IntegrationsServiceSuite) TestReconfiguringAnInstallationInvalidatesHea
 	integrationID := installed.Integration().ID
 	health := s.newEntityHealthFixtureWith(ctx, tdb, svc, integrationID, "metrics-a")
 	check := health.mustSave(0, true, health.check("Checkout", "checkout")).Edges.Checks[0]
-	reconfigure := func(ref string) {
-		config, encodeErr := json.Marshal(testInstalledIntegrationConfig{TestRef: ref, ProviderNamespace: "metrics"})
+	reconfigure := func(datasource string) {
+		settings, encodeErr := json.Marshal(map[string]string{"datasource": datasource})
 		s.Require().NoError(encodeErr)
-		_, updateErr := svc.UpdateInstallation(ctx, integrationID, func(m *ent.IntegrationMutation) {
-			m.SetInstallationConfig(config)
-		})
+		_, updateErr := svc.UpdateInstallation(ctx, integrationID, settings)
 		s.Require().NoError(updateErr)
 	}
 
@@ -635,4 +660,310 @@ func (s *IntegrationsServiceSuite) TestDeletingAnInstallationInvalidatesItsHealt
 	s.Nil(deleted.ClaimToken, "the claim is revoked")
 	s.Nil(deleted.NextDueAt, "and the check is no longer due")
 	s.Nil(deleted.IntegrationID)
+}
+
+// exclusiveTestIntegration installs targets that belong to one tenant at a time.
+type exclusiveTestIntegration struct {
+	testIntegration
+}
+
+func (p *exclusiveTestIntegration) InstallsExclusiveTarget() {}
+
+func (s *IntegrationsServiceSuite) TestExclusiveTargetBelongsToOneTenant() {
+	_, tdb := s.SetupTestDatabase()
+	firstCtx, _ := s.NewIdentity(tdb, "first")
+	secondCtx, _ := s.NewIdentity(tdb, "second")
+	f := s.newIntegrationsServiceFixture(firstCtx, tdb)
+	exclusive := &exclusiveTestIntegration{testIntegration: testIntegration{name: "exclusive"}}
+	shared := &testIntegration{name: "shared"}
+	svc := f.newService(s.newRegistry(exclusive, shared))
+	target := uuid.NewString()
+	install := func(ctx context.Context, i rez.IntegrationDefinition) error {
+		_, installErr := s.tryInstallTestIntegration(ctx, svc, i, target)
+		return installErr
+	}
+
+	s.Require().NoError(install(firstCtx, exclusive))
+	claimErr := install(secondCtx, exclusive)
+	s.Require().Error(claimErr)
+	s.Equal(errs.CodeConflict, errs.CodeOf(claimErr))
+	s.NotContains(errs.PublicMessage(claimErr), "first", "the owning tenant is not revealed")
+
+	s.Require().NoError(install(firstCtx, shared))
+	s.Require().NoError(install(secondCtx, shared), "a target that is not exclusive can be installed by any tenant")
+
+	installed, listErr := svc.ListAllInstalled(firstCtx)
+	s.Require().NoError(listErr)
+	for _, ii := range installed {
+		if ii.Integration().Name == exclusive.Name() {
+			s.Require().NoError(svc.DeleteInstalled(firstCtx, ii.Integration().ID))
+		}
+	}
+	s.Require().NoError(install(secondCtx, exclusive), "deleting the installation frees the target")
+}
+
+func (s *IntegrationsServiceSuite) TestEachInstallIssuesANewAuthorization() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newIntegrationsServiceFixture(ctx, tdb)
+	i := &testIntegration{}
+	svc := f.newService(s.newRegistry(i))
+	target := uuid.NewString()
+
+	first := s.installTestIntegration(ctx, svc, i, target).Integration()
+	settings := []byte(`{"kept":true}`)
+	updated, updateErr := svc.UpdateInstallation(ctx, first.ID, settings)
+	s.Require().NoError(updateErr)
+	s.Equal(first.AuthorizationID, updated.Integration().AuthorizationID, "changing settings keeps the authorization")
+
+	reinstalled := s.installTestIntegration(ctx, svc, i, target).Integration()
+	s.Equal(first.ID, reinstalled.ID)
+	s.JSONEq(string(settings), string(reinstalled.UserSettings), "setting it up again keeps the settings")
+	s.NotEqual(first.AuthorizationID, reinstalled.AuthorizationID, "setting it up again issues a new authorization")
+
+	stale := first.AuthorizationID
+	s.Require().NoError(f.installations().DeleteInstallation(ctx, first.ID, &stale))
+	_, lookupErr := svc.GetInstalledIntegration(ctx, first.ID)
+	s.Require().NoError(lookupErr, "deleting under an earlier authorization leaves the installation alone")
+	s.Require().NoError(f.installations().DeleteInstallation(ctx, first.ID, &reinstalled.AuthorizationID))
+	_, lookupErr = svc.GetInstalledIntegration(ctx, first.ID)
+	s.Require().ErrorIs(lookupErr, errs.ErrNotFound)
+}
+
+func (f *integrationsServiceFixture) installations() *IntegrationInstallationsService {
+	installations, installationsErr := NewIntegrationInstallationsService(f.tdb)
+	f.s.Require().NoError(installationsErr)
+	return installations
+}
+
+// oauthTestIntegration completes OAuth against a token endpoint that accepts any code, and offers its targets.
+type oauthTestIntegration struct {
+	testIntegration
+	tokenURL string
+	targets  []string
+}
+
+func (p *oauthTestIntegration) OAuthInstallRequired() bool {
+	return true
+}
+
+func (p *oauthTestIntegration) OAuth2Config() *oauth2.Config {
+	return &oauth2.Config{ClientID: "client", Endpoint: oauth2.Endpoint{TokenURL: p.tokenURL, AuthStyle: oauth2.AuthStyleInParams}}
+}
+
+func (p *oauthTestIntegration) DecodeInstallationConfig(raw []byte) (rez.IntegrationInstallationConfig, error) {
+	var cfg testInstalledIntegrationConfig
+	if jsonErr := json.Unmarshal(raw, &cfg); jsonErr != nil {
+		return nil, fmt.Errorf("unmarshal test config: %w", jsonErr)
+	}
+	return &cfg, nil
+}
+
+func (p *oauthTestIntegration) RetrieveInstallationTargetOptions(context.Context, *oauth2.Token) ([]rez.IntegrationInstallationTarget, error) {
+	options := make([]rez.IntegrationInstallationTarget, len(p.targets))
+	for index, target := range p.targets {
+		options[index] = rez.IntegrationInstallationTarget{
+			DisplayName: target,
+			Config:      &testInstalledIntegrationConfig{TestRef: target, ProviderNamespace: p.Name()},
+		}
+	}
+	return options, nil
+}
+
+func (s *IntegrationsServiceSuite) newOAuthTestIntegration(targets ...string) *oauthTestIntegration {
+	tokens := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, writeErr := w.Write([]byte(`{"access_token":"token","token_type":"bearer"}`))
+		s.NoError(writeErr)
+	}))
+	s.T().Cleanup(tokens.Close)
+	return &oauthTestIntegration{testIntegration: testIntegration{name: "oauth-test"}, tokenURL: tokens.URL, targets: targets}
+}
+
+func (s *IntegrationsServiceSuite) TestSetupStateIsUsedOnce() {
+	_, tdb := s.SetupTestDatabase()
+	ctx, identity := s.NewIdentity(tdb, "installer")
+	otherCtx, _ := s.NewIdentity(tdb, "other")
+	f := s.newIntegrationsServiceFixture(ctx, tdb)
+	i := s.newOAuthTestIntegration(uuid.NewString())
+	svc := f.newService(s.newRegistry(i))
+	complete := func(ctx context.Context, state string) error {
+		verifier := "verifier"
+		params := rez.CompleteIntegrationOAuth2FlowParams{Code: "code", State: state, ClientVerifier: &verifier}
+		_, completeErr := svc.CompleteOAuth2Flow(ctx, i.Name(), params)
+		return completeErr
+	}
+	start := func() string {
+		state, stateErr := svc.makeUserOAuthInstallationState(ctx, identity.Session.UserID, i.Name())
+		s.Require().NoError(stateErr)
+		return state
+	}
+
+	s.Require().ErrorIs(complete(ctx, ""), errSetupStateInvalid, "a client verifier does not replace the state")
+
+	state := start()
+	s.Require().ErrorIs(complete(ctx, "another-state"), errSetupStateInvalid)
+	s.Require().ErrorIs(complete(otherCtx, state), errSetupStateInvalid, "another tenant's user")
+	s.Require().NoError(complete(ctx, state))
+	s.Require().ErrorIs(complete(ctx, state), errSetupStateInvalid, "a used state")
+
+	expired := start()
+	expire := tdb.Client(ctx).IntegrationUserInstallState.Update().
+		Where(iuis.OauthState(expired)).
+		SetExpiresAt(time.Now().Add(-time.Second))
+	s.Require().NoError(expire.Exec(ctx))
+	s.Require().ErrorIs(complete(ctx, expired), errSetupStateInvalid)
+}
+
+func (s *IntegrationsServiceSuite) TestOAuthIntegrationIsNotInstalledFromSuppliedConfig() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newIntegrationsServiceFixture(ctx, tdb)
+	i := s.newOAuthTestIntegration()
+	svc, serviceErr := NewIntegrationsService(s.Config(), frontend.NewLinks(s.Config().App), tdb, mocks.NewMockJobService(s.T()), f.installations(), s.newRegistry(i))
+	s.Require().NoError(serviceErr)
+
+	_, installErr := svc.InstallNew(ctx, i.Name(), []byte(`{"TestRef":"claimed"}`))
+	s.Require().Error(installErr)
+	s.Equal(errs.CodeInvalidInput, errs.CodeOf(installErr))
+	installed, listErr := svc.ListAllInstalled(ctx)
+	s.Require().NoError(listErr)
+	s.Empty(installed)
+}
+
+func (s *IntegrationsServiceSuite) TestSelectedTargetsInstallOnce() {
+	_, tdb := s.SetupTestDatabase()
+	ctx, identity := s.NewIdentity(tdb, "installer")
+	f := s.newIntegrationsServiceFixture(ctx, tdb)
+	first, second := uuid.NewString(), uuid.NewString()
+	i := s.newOAuthTestIntegration(first, second)
+	svc := f.newService(s.newRegistry(i))
+	state, stateErr := svc.makeUserOAuthInstallationState(ctx, identity.Session.UserID, i.Name())
+	s.Require().NoError(stateErr)
+
+	result, completeErr := svc.CompleteOAuth2Flow(ctx, i.Name(), rez.CompleteIntegrationOAuth2FlowParams{Code: "code", State: state})
+	s.Require().NoError(completeErr)
+	s.Require().True(result.InstallationTargetSelectionRequired)
+
+	_, installErr := svc.InstallFromUserInstallationTargets(ctx, i.Name(), []string{first})
+	s.Require().NoError(installErr)
+	_, replayErr := svc.InstallFromUserInstallationTargets(ctx, i.Name(), []string{second})
+	s.Require().ErrorIs(replayErr, errSetupStateInvalid)
+}
+
+func (s *IntegrationsServiceSuite) TestLookupInstallationSelectsOneForm() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newIntegrationsServiceFixture(ctx, tdb)
+	i := &testIntegration{}
+	svc := f.newService(s.newRegistry(i))
+	installed := s.installTestIntegration(ctx, svc, i, uuid.NewString()).Integration()
+	_, tokenErr := svc.IssueWebhookToken(ctx, installed.ID)
+	s.Require().NoError(tokenErr)
+	withToken, lookupErr := svc.LookupInstallation(ctx, rez.LookupInstallationParams{ID: installed.ID})
+	s.Require().NoError(lookupErr)
+
+	found := []rez.LookupInstallationParams{
+		{ID: installed.ID},
+		{ID: installed.ID, Name: i.Name()},
+		{ID: installed.ID, AuthorizationID: installed.AuthorizationID},
+		{Name: i.Name(), ProviderInstallationRef: installed.ProviderInstallationRef},
+		{Name: i.Name(), WebhookTokenHash: *withToken.WebhookTokenHash},
+	}
+	for _, params := range found {
+		intg, foundErr := svc.LookupInstallation(ctx, params)
+		s.Require().NoError(foundErr, "%+v", params)
+		s.Equal(installed.ID, intg.ID)
+	}
+
+	missing := []rez.LookupInstallationParams{
+		{ID: installed.ID, AuthorizationID: uuid.New()},
+		{Name: "another-integration", WebhookTokenHash: *withToken.WebhookTokenHash},
+	}
+	for _, params := range missing {
+		_, missingErr := svc.LookupInstallation(ctx, params)
+		s.True(ent.IsNotFound(missingErr), "%+v: %v", params, missingErr)
+	}
+
+	invalid := []rez.LookupInstallationParams{
+		{},
+		{Name: i.Name()},
+		{AuthorizationID: installed.AuthorizationID},
+		{ID: installed.ID, Name: i.Name(), AuthorizationID: installed.AuthorizationID},
+		{Name: i.Name(), ProviderInstallationRef: installed.ProviderInstallationRef, WebhookTokenHash: *withToken.WebhookTokenHash},
+	}
+	for _, params := range invalid {
+		_, invalidErr := svc.LookupInstallation(ctx, params)
+		s.Require().ErrorIs(invalidErr, errs.ErrInvalidInput, "%+v", params)
+	}
+}
+
+// startSelection completes a setup of the integration that offers several targets, leaving them to be selected.
+func (s *IntegrationsServiceSuite) startSelection(ctx context.Context, svc *IntegrationsService, i *oauthTestIntegration) {
+	userID, _ := execution.GetContext(ctx).UserID()
+	state, stateErr := svc.makeUserOAuthInstallationState(ctx, userID, i.Name())
+	s.Require().NoError(stateErr)
+	result, completeErr := svc.CompleteOAuth2Flow(ctx, i.Name(), rez.CompleteIntegrationOAuth2FlowParams{Code: "code", State: state})
+	s.Require().NoError(completeErr)
+	s.Require().True(result.InstallationTargetSelectionRequired)
+}
+
+func (s *IntegrationsServiceSuite) TestSelectionIsValidatedBeforeInstalling() {
+	_, tdb := s.SetupTestDatabase()
+	ctx, _ := s.NewIdentity(tdb, "installer")
+	f := s.newIntegrationsServiceFixture(ctx, tdb)
+	first, second := uuid.NewString(), uuid.NewString()
+	i := s.newOAuthTestIntegration(first, second)
+	svc := f.newService(s.newRegistry(i))
+	s.startSelection(ctx, svc, i)
+	installedCount := func() int {
+		count, countErr := tdb.Client(ctx).Integration.Query().Count(ctx)
+		s.Require().NoError(countErr)
+		return count
+	}
+
+	_, emptyErr := svc.InstallFromUserInstallationTargets(ctx, i.Name(), nil)
+	s.Equal(errs.CodeInvalidInput, errs.CodeOf(emptyErr))
+	_, unknownErr := svc.InstallFromUserInstallationTargets(ctx, i.Name(), []string{first, "not-offered"})
+	s.Equal(errs.CodeInvalidInput, errs.CodeOf(unknownErr))
+	s.Zero(installedCount(), "a selection with an unknown target installs nothing")
+
+	installed, installErr := svc.InstallFromUserInstallationTargets(ctx, i.Name(), []string{first, first, second})
+	s.Require().NoError(installErr, "the selection is still available")
+	s.Len(installed, 2)
+	s.Equal(2, installedCount(), "a repeated target installs once")
+}
+
+func (s *IntegrationsServiceSuite) TestSelectionWithinLimitsInstallsAllOrNothing() {
+	_, tdb := s.SetupTestDatabase()
+	ctx, _ := s.NewIdentity(tdb, "installer")
+	f := s.newIntegrationsServiceFixture(ctx, tdb)
+	first, second := uuid.NewString(), uuid.NewString()
+	i := s.newOAuthTestIntegration(first, second)
+	i.maxInstalls = new(1)
+	svc := f.newService(s.newRegistry(i))
+	s.startSelection(ctx, svc, i)
+
+	_, beyondErr := svc.InstallFromUserInstallationTargets(ctx, i.Name(), []string{first, second})
+	s.Require().ErrorIs(beyondErr, errs.ErrConflict, "the selection's own installations count towards the limit")
+	count, countErr := tdb.Client(ctx).Integration.Query().Count(ctx)
+	s.Require().NoError(countErr)
+	s.Zero(count)
+
+	_, installErr := svc.InstallFromUserInstallationTargets(ctx, i.Name(), []string{second})
+	s.Require().NoError(installErr, "a failed install leaves the setup to be selected again")
+}
+
+func (s *IntegrationsServiceSuite) TestInvalidSettingsChangeNothing() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newIntegrationsServiceFixture(ctx, tdb)
+	i := &testIntegration{}
+	svc := f.newService(s.newRegistry(i))
+	installed := s.installTestIntegration(ctx, svc, i, uuid.NewString()).Integration()
+	_, updateErr := svc.UpdateInstallation(ctx, installed.ID, []byte(`{"kept":true}`))
+	s.Require().NoError(updateErr)
+
+	_, invalidErr := svc.UpdateInstallation(ctx, installed.ID, []byte(`{"invalid":true}`))
+	s.Require().ErrorIs(invalidErr, errs.ErrInvalidInput)
+
+	current, getErr := svc.LookupInstallation(ctx, rez.LookupInstallationParams{ID: installed.ID})
+	s.Require().NoError(getErr)
+	s.JSONEq(`{"kept":true}`, string(current.UserSettings))
 }

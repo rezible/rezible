@@ -1174,6 +1174,8 @@ var schemaGraph = func() *sqlgraph.Schema {
 			integration.FieldName:                    {Type: field.TypeString, Column: integration.FieldName},
 			integration.FieldDisplayName:             {Type: field.TypeString, Column: integration.FieldDisplayName},
 			integration.FieldProviderInstallationRef: {Type: field.TypeString, Column: integration.FieldProviderInstallationRef},
+			integration.FieldAuthorizationID:         {Type: field.TypeUUID, Column: integration.FieldAuthorizationID},
+			integration.FieldExclusiveTargetRef:      {Type: field.TypeString, Column: integration.FieldExclusiveTargetRef},
 			integration.FieldInstallationConfig:      {Type: field.TypeBytes, Column: integration.FieldInstallationConfig},
 			integration.FieldUserSettings:            {Type: field.TypeJSON, Column: integration.FieldUserSettings},
 			integration.FieldWebhookTokenHash:        {Type: field.TypeBytes, Column: integration.FieldWebhookTokenHash},
@@ -1258,6 +1260,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			integrationuserinstallstate.FieldIntegrationName:           {Type: field.TypeString, Column: integrationuserinstallstate.FieldIntegrationName},
 			integrationuserinstallstate.FieldExpiresAt:                 {Type: field.TypeTime, Column: integrationuserinstallstate.FieldExpiresAt},
 			integrationuserinstallstate.FieldOauthState:                {Type: field.TypeString, Column: integrationuserinstallstate.FieldOauthState},
+			integrationuserinstallstate.FieldClaimedAt:                 {Type: field.TypeTime, Column: integrationuserinstallstate.FieldClaimedAt},
 			integrationuserinstallstate.FieldInstallationTargetConfigs: {Type: field.TypeBytes, Column: integrationuserinstallstate.FieldInstallationTargetConfigs},
 		},
 	}
@@ -16175,6 +16178,16 @@ func (f *IntegrationFilter) WhereProviderInstallationRef(p entql.StringP) {
 	f.Where(p.Field(integration.FieldProviderInstallationRef))
 }
 
+// WhereAuthorizationID applies the entql [16]byte predicate on the authorization_id field.
+func (f *IntegrationFilter) WhereAuthorizationID(p entql.ValueP) {
+	f.Where(p.Field(integration.FieldAuthorizationID))
+}
+
+// WhereExclusiveTargetRef applies the entql string predicate on the exclusive_target_ref field.
+func (f *IntegrationFilter) WhereExclusiveTargetRef(p entql.StringP) {
+	f.Where(p.Field(integration.FieldExclusiveTargetRef))
+}
+
 // WhereInstallationConfig applies the entql []byte predicate on the installation_config field.
 func (f *IntegrationFilter) WhereInstallationConfig(p entql.BytesP) {
 	f.Where(p.Field(integration.FieldInstallationConfig))
@@ -16619,6 +16632,11 @@ func (f *IntegrationUserInstallStateFilter) WhereExpiresAt(p entql.TimeP) {
 // WhereOauthState applies the entql string predicate on the oauth_state field.
 func (f *IntegrationUserInstallStateFilter) WhereOauthState(p entql.StringP) {
 	f.Where(p.Field(integrationuserinstallstate.FieldOauthState))
+}
+
+// WhereClaimedAt applies the entql time.Time predicate on the claimed_at field.
+func (f *IntegrationUserInstallStateFilter) WhereClaimedAt(p entql.TimeP) {
+	f.Where(p.Field(integrationuserinstallstate.FieldClaimedAt))
 }
 
 // WhereInstallationTargetConfigs applies the entql []byte predicate on the installation_target_configs field.

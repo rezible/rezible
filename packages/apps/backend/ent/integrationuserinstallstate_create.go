@@ -56,10 +56,16 @@ func (_c *IntegrationUserInstallStateCreate) SetOauthState(v string) *Integratio
 	return _c
 }
 
-// SetNillableOauthState sets the "oauth_state" field if the given value is not nil.
-func (_c *IntegrationUserInstallStateCreate) SetNillableOauthState(v *string) *IntegrationUserInstallStateCreate {
+// SetClaimedAt sets the "claimed_at" field.
+func (_c *IntegrationUserInstallStateCreate) SetClaimedAt(v time.Time) *IntegrationUserInstallStateCreate {
+	_c.mutation.SetClaimedAt(v)
+	return _c
+}
+
+// SetNillableClaimedAt sets the "claimed_at" field if the given value is not nil.
+func (_c *IntegrationUserInstallStateCreate) SetNillableClaimedAt(v *time.Time) *IntegrationUserInstallStateCreate {
 	if v != nil {
-		_c.SetOauthState(*v)
+		_c.SetClaimedAt(*v)
 	}
 	return _c
 }
@@ -155,6 +161,14 @@ func (_c *IntegrationUserInstallStateCreate) check() error {
 	if _, ok := _c.mutation.ExpiresAt(); !ok {
 		return &ValidationError{Name: "expires_at", err: errors.New(`ent: missing required field "IntegrationUserInstallState.expires_at"`)}
 	}
+	if _, ok := _c.mutation.OauthState(); !ok {
+		return &ValidationError{Name: "oauth_state", err: errors.New(`ent: missing required field "IntegrationUserInstallState.oauth_state"`)}
+	}
+	if v, ok := _c.mutation.OauthState(); ok {
+		if err := integrationuserinstallstate.OauthStateValidator(v); err != nil {
+			return &ValidationError{Name: "oauth_state", err: fmt.Errorf(`ent: validator failed for field "IntegrationUserInstallState.oauth_state": %w`, err)}
+		}
+	}
 	if len(_c.mutation.TenantIDs()) == 0 {
 		return &ValidationError{Name: "tenant", err: errors.New(`ent: missing required edge "IntegrationUserInstallState.tenant"`)}
 	}
@@ -212,6 +226,10 @@ func (_c *IntegrationUserInstallStateCreate) createSpec() (*IntegrationUserInsta
 	if value, ok := _c.mutation.OauthState(); ok {
 		_spec.SetField(integrationuserinstallstate.FieldOauthState, field.TypeString, value)
 		_node.OauthState = value
+	}
+	if value, ok := _c.mutation.ClaimedAt(); ok {
+		_spec.SetField(integrationuserinstallstate.FieldClaimedAt, field.TypeTime, value)
+		_node.ClaimedAt = &value
 	}
 	if value, ok := _c.mutation.InstallationTargetConfigs(); ok {
 		vv, err := integrationuserinstallstate.ValueScanner.InstallationTargetConfigs.Value(value)
@@ -357,9 +375,21 @@ func (u *IntegrationUserInstallStateUpsert) UpdateOauthState() *IntegrationUserI
 	return u
 }
 
-// ClearOauthState clears the value of the "oauth_state" field.
-func (u *IntegrationUserInstallStateUpsert) ClearOauthState() *IntegrationUserInstallStateUpsert {
-	u.SetNull(integrationuserinstallstate.FieldOauthState)
+// SetClaimedAt sets the "claimed_at" field.
+func (u *IntegrationUserInstallStateUpsert) SetClaimedAt(v time.Time) *IntegrationUserInstallStateUpsert {
+	u.Set(integrationuserinstallstate.FieldClaimedAt, v)
+	return u
+}
+
+// UpdateClaimedAt sets the "claimed_at" field to the value that was provided on create.
+func (u *IntegrationUserInstallStateUpsert) UpdateClaimedAt() *IntegrationUserInstallStateUpsert {
+	u.SetExcluded(integrationuserinstallstate.FieldClaimedAt)
+	return u
+}
+
+// ClearClaimedAt clears the value of the "claimed_at" field.
+func (u *IntegrationUserInstallStateUpsert) ClearClaimedAt() *IntegrationUserInstallStateUpsert {
+	u.SetNull(integrationuserinstallstate.FieldClaimedAt)
 	return u
 }
 
@@ -488,10 +518,24 @@ func (u *IntegrationUserInstallStateUpsertOne) UpdateOauthState() *IntegrationUs
 	})
 }
 
-// ClearOauthState clears the value of the "oauth_state" field.
-func (u *IntegrationUserInstallStateUpsertOne) ClearOauthState() *IntegrationUserInstallStateUpsertOne {
+// SetClaimedAt sets the "claimed_at" field.
+func (u *IntegrationUserInstallStateUpsertOne) SetClaimedAt(v time.Time) *IntegrationUserInstallStateUpsertOne {
 	return u.Update(func(s *IntegrationUserInstallStateUpsert) {
-		s.ClearOauthState()
+		s.SetClaimedAt(v)
+	})
+}
+
+// UpdateClaimedAt sets the "claimed_at" field to the value that was provided on create.
+func (u *IntegrationUserInstallStateUpsertOne) UpdateClaimedAt() *IntegrationUserInstallStateUpsertOne {
+	return u.Update(func(s *IntegrationUserInstallStateUpsert) {
+		s.UpdateClaimedAt()
+	})
+}
+
+// ClearClaimedAt clears the value of the "claimed_at" field.
+func (u *IntegrationUserInstallStateUpsertOne) ClearClaimedAt() *IntegrationUserInstallStateUpsertOne {
+	return u.Update(func(s *IntegrationUserInstallStateUpsert) {
+		s.ClearClaimedAt()
 	})
 }
 
@@ -793,10 +837,24 @@ func (u *IntegrationUserInstallStateUpsertBulk) UpdateOauthState() *IntegrationU
 	})
 }
 
-// ClearOauthState clears the value of the "oauth_state" field.
-func (u *IntegrationUserInstallStateUpsertBulk) ClearOauthState() *IntegrationUserInstallStateUpsertBulk {
+// SetClaimedAt sets the "claimed_at" field.
+func (u *IntegrationUserInstallStateUpsertBulk) SetClaimedAt(v time.Time) *IntegrationUserInstallStateUpsertBulk {
 	return u.Update(func(s *IntegrationUserInstallStateUpsert) {
-		s.ClearOauthState()
+		s.SetClaimedAt(v)
+	})
+}
+
+// UpdateClaimedAt sets the "claimed_at" field to the value that was provided on create.
+func (u *IntegrationUserInstallStateUpsertBulk) UpdateClaimedAt() *IntegrationUserInstallStateUpsertBulk {
+	return u.Update(func(s *IntegrationUserInstallStateUpsert) {
+		s.UpdateClaimedAt()
+	})
+}
+
+// ClearClaimedAt clears the value of the "claimed_at" field.
+func (u *IntegrationUserInstallStateUpsertBulk) ClearClaimedAt() *IntegrationUserInstallStateUpsertBulk {
+	return u.Update(func(s *IntegrationUserInstallStateUpsert) {
+		s.ClearClaimedAt()
 	})
 }
 

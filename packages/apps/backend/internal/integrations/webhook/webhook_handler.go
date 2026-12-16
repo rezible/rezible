@@ -13,7 +13,6 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
-	in "github.com/rezible/rezible/ent/integration"
 	"github.com/rezible/rezible/pkg/execution"
 	"github.com/rezible/rezible/pkg/integrations"
 )
@@ -70,7 +69,7 @@ func (h *webhookHandler) handleDelivery(w http.ResponseWriter, r *http.Request) 
 
 func (h *webhookHandler) receiveDelivery(w http.ResponseWriter, r *http.Request) deliveryOutcome {
 	tokenHash := integrations.WebhookTokenHash(chi.URLParam(r, "token"))
-	lookup := in.And(in.Name(integrationName), in.WebhookTokenHash(tokenHash))
+	lookup := rez.LookupInstallationParams{Name: integrationName, WebhookTokenHash: tokenHash}
 	intg, lookupErr := h.installations.LookupInstallation(execution.NewSystemContext(r.Context()), lookup)
 	if lookupErr != nil {
 		if ent.IsNotFound(lookupErr) {

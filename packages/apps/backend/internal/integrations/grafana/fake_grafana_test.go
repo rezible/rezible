@@ -91,9 +91,12 @@ func (f *fakeGrafana) install(settings map[string]any) *InstalledIntegration {
 	require.NoError(f.t, makeErr)
 
 	intg := &ent.Integration{
-		ID:                 uuid.New(),
-		InstallationConfig: config,
-		UserSettings:       userSettings,
+		ID:                      uuid.New(),
+		Provider:                ProviderName,
+		Name:                    integrationName,
+		ProviderInstallationRef: f.server.URL,
+		InstallationConfig:      config,
+		UserSettings:            userSettings,
 	}
 	installed, installErr := integration.GetInstalledIntegration(intg)
 	require.NoError(f.t, installErr)

@@ -67,14 +67,22 @@ func (i *Integration) InstallationLinks() []rez.IntegrationInstallationLink {
 	return nil
 }
 
-// ValidateInstallationConfig gives a new installation its own ref.
-func (i *Integration) ValidateInstallationConfig(raw []byte) (rez.IntegrationInstallationConfig, error) {
-	var cfg integrationConfig
-	if decodeErr := json.Unmarshal(raw, &cfg); decodeErr != nil {
-		return nil, fmt.Errorf("decode installation config: %w", decodeErr)
+// NewInstallationConfig keeps a supplied ref, or gives a new installation its own.
+func (i *Integration) NewInstallationConfig(raw []byte) (rez.IntegrationInstallationConfig, error) {
+	cfg, cfgErr := decodeIntegrationConfig(raw)
+	if cfgErr != nil {
+		return nil, cfgErr
 	}
 	if cfg.InstallationRef == "" {
 		cfg.InstallationRef = uuid.NewString()
+	}
+	return cfg, nil
+}
+
+func decodeIntegrationConfig(raw []byte) (*integrationConfig, error) {
+	var cfg integrationConfig
+	if decodeErr := json.Unmarshal(raw, &cfg); decodeErr != nil {
+		return nil, fmt.Errorf("decode installation config: %w", decodeErr)
 	}
 	return &cfg, nil
 }
@@ -86,12 +94,14 @@ func (i *Integration) ValidateUserSettings([]byte) error {
 // GetInstalledIntegration returns an installation that reads logs only when its scenario has logs or metrics,
 // and metrics only when it has metrics, so a scenario without them has no such source.
 func (i *Integration) GetInstalledIntegration(intg *ent.Integration) (rez.InstalledIntegration, error) {
-	cfg, cfgErr := i.ValidateInstallationConfig(intg.InstallationConfig)
+	config, cfgErr := decodeIntegrationConfig(intg.InstallationConfig)
 	if cfgErr != nil {
 		return nil, cfgErr
 	}
-	installed := &installedIntegration{intg: intg, config: cfg}
-	config := cfg.(*integrationConfig)
+	if targetErr := integrations.CheckSavedTarget(intg, config); targetErr != nil {
+		return nil, targetErr
+	}
+	installed := &installedIntegration{intg: intg, config: config}
 	if len(config.Logs) == 0 && config.Metrics == nil {
 		return installed, nil
 	}

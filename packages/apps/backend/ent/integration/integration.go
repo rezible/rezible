@@ -32,6 +32,10 @@ const (
 	FieldDisplayName = "display_name"
 	// FieldProviderInstallationRef holds the string denoting the provider_installation_ref field in the database.
 	FieldProviderInstallationRef = "provider_installation_ref"
+	// FieldAuthorizationID holds the string denoting the authorization_id field in the database.
+	FieldAuthorizationID = "authorization_id"
+	// FieldExclusiveTargetRef holds the string denoting the exclusive_target_ref field in the database.
+	FieldExclusiveTargetRef = "exclusive_target_ref"
 	// FieldInstallationConfig holds the string denoting the installation_config field in the database.
 	FieldInstallationConfig = "installation_config"
 	// FieldUserSettings holds the string denoting the user_settings field in the database.
@@ -81,6 +85,8 @@ var Columns = []string{
 	FieldName,
 	FieldDisplayName,
 	FieldProviderInstallationRef,
+	FieldAuthorizationID,
+	FieldExclusiveTargetRef,
 	FieldInstallationConfig,
 	FieldUserSettings,
 	FieldWebhookTokenHash,
@@ -117,6 +123,8 @@ var (
 	NameValidator func(string) error
 	// ProviderInstallationRefValidator is a validator for the "provider_installation_ref" field. It is called by the builders before save.
 	ProviderInstallationRefValidator func(string) error
+	// DefaultAuthorizationID holds the default value on creation for the "authorization_id" field.
+	DefaultAuthorizationID func() uuid.UUID
 	// DefaultID holds the default value on creation for the "id" field.
 	DefaultID func() uuid.UUID
 	// ValueScanner of all Integration fields.
@@ -166,6 +174,16 @@ func ByDisplayName(opts ...sql.OrderTermOption) OrderOption {
 // ByProviderInstallationRef orders the results by the provider_installation_ref field.
 func ByProviderInstallationRef(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldProviderInstallationRef, opts...).ToFunc()
+}
+
+// ByAuthorizationID orders the results by the authorization_id field.
+func ByAuthorizationID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldAuthorizationID, opts...).ToFunc()
+}
+
+// ByExclusiveTargetRef orders the results by the exclusive_target_ref field.
+func ByExclusiveTargetRef(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldExclusiveTargetRef, opts...).ToFunc()
 }
 
 // ByDefaultEnvironmentID orders the results by the default_environment_id field.

@@ -86,6 +86,34 @@ func (_c *IntegrationCreate) SetProviderInstallationRef(v string) *IntegrationCr
 	return _c
 }
 
+// SetAuthorizationID sets the "authorization_id" field.
+func (_c *IntegrationCreate) SetAuthorizationID(v uuid.UUID) *IntegrationCreate {
+	_c.mutation.SetAuthorizationID(v)
+	return _c
+}
+
+// SetNillableAuthorizationID sets the "authorization_id" field if the given value is not nil.
+func (_c *IntegrationCreate) SetNillableAuthorizationID(v *uuid.UUID) *IntegrationCreate {
+	if v != nil {
+		_c.SetAuthorizationID(*v)
+	}
+	return _c
+}
+
+// SetExclusiveTargetRef sets the "exclusive_target_ref" field.
+func (_c *IntegrationCreate) SetExclusiveTargetRef(v string) *IntegrationCreate {
+	_c.mutation.SetExclusiveTargetRef(v)
+	return _c
+}
+
+// SetNillableExclusiveTargetRef sets the "exclusive_target_ref" field if the given value is not nil.
+func (_c *IntegrationCreate) SetNillableExclusiveTargetRef(v *string) *IntegrationCreate {
+	if v != nil {
+		_c.SetExclusiveTargetRef(*v)
+	}
+	return _c
+}
+
 // SetInstallationConfig sets the "installation_config" field.
 func (_c *IntegrationCreate) SetInstallationConfig(v jsontext.Value) *IntegrationCreate {
 	_c.mutation.SetInstallationConfig(v)
@@ -212,6 +240,13 @@ func (_c *IntegrationCreate) defaults() error {
 		v := integration.DefaultUpdatedAt()
 		_c.mutation.SetUpdatedAt(v)
 	}
+	if _, ok := _c.mutation.AuthorizationID(); !ok {
+		if integration.DefaultAuthorizationID == nil {
+			return fmt.Errorf("ent: uninitialized integration.DefaultAuthorizationID (forgotten import ent/runtime?)")
+		}
+		v := integration.DefaultAuthorizationID()
+		_c.mutation.SetAuthorizationID(v)
+	}
 	if _, ok := _c.mutation.ID(); !ok {
 		if integration.DefaultID == nil {
 			return fmt.Errorf("ent: uninitialized integration.DefaultID (forgotten import ent/runtime?)")
@@ -259,6 +294,9 @@ func (_c *IntegrationCreate) check() error {
 		if err := integration.ProviderInstallationRefValidator(v); err != nil {
 			return &ValidationError{Name: "provider_installation_ref", err: fmt.Errorf(`ent: validator failed for field "Integration.provider_installation_ref": %w`, err)}
 		}
+	}
+	if _, ok := _c.mutation.AuthorizationID(); !ok {
+		return &ValidationError{Name: "authorization_id", err: errors.New(`ent: missing required field "Integration.authorization_id"`)}
 	}
 	if _, ok := _c.mutation.InstallationConfig(); !ok {
 		return &ValidationError{Name: "installation_config", err: errors.New(`ent: missing required field "Integration.installation_config"`)}
@@ -329,6 +367,14 @@ func (_c *IntegrationCreate) createSpec() (*Integration, *sqlgraph.CreateSpec, e
 	if value, ok := _c.mutation.ProviderInstallationRef(); ok {
 		_spec.SetField(integration.FieldProviderInstallationRef, field.TypeString, value)
 		_node.ProviderInstallationRef = value
+	}
+	if value, ok := _c.mutation.AuthorizationID(); ok {
+		_spec.SetField(integration.FieldAuthorizationID, field.TypeUUID, value)
+		_node.AuthorizationID = value
+	}
+	if value, ok := _c.mutation.ExclusiveTargetRef(); ok {
+		_spec.SetField(integration.FieldExclusiveTargetRef, field.TypeString, value)
+		_node.ExclusiveTargetRef = &value
 	}
 	if value, ok := _c.mutation.InstallationConfig(); ok {
 		vv, err := integration.ValueScanner.InstallationConfig.Value(value)
@@ -520,6 +566,36 @@ func (u *IntegrationUpsert) SetProviderInstallationRef(v string) *IntegrationUps
 // UpdateProviderInstallationRef sets the "provider_installation_ref" field to the value that was provided on create.
 func (u *IntegrationUpsert) UpdateProviderInstallationRef() *IntegrationUpsert {
 	u.SetExcluded(integration.FieldProviderInstallationRef)
+	return u
+}
+
+// SetAuthorizationID sets the "authorization_id" field.
+func (u *IntegrationUpsert) SetAuthorizationID(v uuid.UUID) *IntegrationUpsert {
+	u.Set(integration.FieldAuthorizationID, v)
+	return u
+}
+
+// UpdateAuthorizationID sets the "authorization_id" field to the value that was provided on create.
+func (u *IntegrationUpsert) UpdateAuthorizationID() *IntegrationUpsert {
+	u.SetExcluded(integration.FieldAuthorizationID)
+	return u
+}
+
+// SetExclusiveTargetRef sets the "exclusive_target_ref" field.
+func (u *IntegrationUpsert) SetExclusiveTargetRef(v string) *IntegrationUpsert {
+	u.Set(integration.FieldExclusiveTargetRef, v)
+	return u
+}
+
+// UpdateExclusiveTargetRef sets the "exclusive_target_ref" field to the value that was provided on create.
+func (u *IntegrationUpsert) UpdateExclusiveTargetRef() *IntegrationUpsert {
+	u.SetExcluded(integration.FieldExclusiveTargetRef)
+	return u
+}
+
+// ClearExclusiveTargetRef clears the value of the "exclusive_target_ref" field.
+func (u *IntegrationUpsert) ClearExclusiveTargetRef() *IntegrationUpsert {
+	u.SetNull(integration.FieldExclusiveTargetRef)
 	return u
 }
 
@@ -721,6 +797,41 @@ func (u *IntegrationUpsertOne) SetProviderInstallationRef(v string) *Integration
 func (u *IntegrationUpsertOne) UpdateProviderInstallationRef() *IntegrationUpsertOne {
 	return u.Update(func(s *IntegrationUpsert) {
 		s.UpdateProviderInstallationRef()
+	})
+}
+
+// SetAuthorizationID sets the "authorization_id" field.
+func (u *IntegrationUpsertOne) SetAuthorizationID(v uuid.UUID) *IntegrationUpsertOne {
+	return u.Update(func(s *IntegrationUpsert) {
+		s.SetAuthorizationID(v)
+	})
+}
+
+// UpdateAuthorizationID sets the "authorization_id" field to the value that was provided on create.
+func (u *IntegrationUpsertOne) UpdateAuthorizationID() *IntegrationUpsertOne {
+	return u.Update(func(s *IntegrationUpsert) {
+		s.UpdateAuthorizationID()
+	})
+}
+
+// SetExclusiveTargetRef sets the "exclusive_target_ref" field.
+func (u *IntegrationUpsertOne) SetExclusiveTargetRef(v string) *IntegrationUpsertOne {
+	return u.Update(func(s *IntegrationUpsert) {
+		s.SetExclusiveTargetRef(v)
+	})
+}
+
+// UpdateExclusiveTargetRef sets the "exclusive_target_ref" field to the value that was provided on create.
+func (u *IntegrationUpsertOne) UpdateExclusiveTargetRef() *IntegrationUpsertOne {
+	return u.Update(func(s *IntegrationUpsert) {
+		s.UpdateExclusiveTargetRef()
+	})
+}
+
+// ClearExclusiveTargetRef clears the value of the "exclusive_target_ref" field.
+func (u *IntegrationUpsertOne) ClearExclusiveTargetRef() *IntegrationUpsertOne {
+	return u.Update(func(s *IntegrationUpsert) {
+		s.ClearExclusiveTargetRef()
 	})
 }
 
@@ -1103,6 +1214,41 @@ func (u *IntegrationUpsertBulk) SetProviderInstallationRef(v string) *Integratio
 func (u *IntegrationUpsertBulk) UpdateProviderInstallationRef() *IntegrationUpsertBulk {
 	return u.Update(func(s *IntegrationUpsert) {
 		s.UpdateProviderInstallationRef()
+	})
+}
+
+// SetAuthorizationID sets the "authorization_id" field.
+func (u *IntegrationUpsertBulk) SetAuthorizationID(v uuid.UUID) *IntegrationUpsertBulk {
+	return u.Update(func(s *IntegrationUpsert) {
+		s.SetAuthorizationID(v)
+	})
+}
+
+// UpdateAuthorizationID sets the "authorization_id" field to the value that was provided on create.
+func (u *IntegrationUpsertBulk) UpdateAuthorizationID() *IntegrationUpsertBulk {
+	return u.Update(func(s *IntegrationUpsert) {
+		s.UpdateAuthorizationID()
+	})
+}
+
+// SetExclusiveTargetRef sets the "exclusive_target_ref" field.
+func (u *IntegrationUpsertBulk) SetExclusiveTargetRef(v string) *IntegrationUpsertBulk {
+	return u.Update(func(s *IntegrationUpsert) {
+		s.SetExclusiveTargetRef(v)
+	})
+}
+
+// UpdateExclusiveTargetRef sets the "exclusive_target_ref" field to the value that was provided on create.
+func (u *IntegrationUpsertBulk) UpdateExclusiveTargetRef() *IntegrationUpsertBulk {
+	return u.Update(func(s *IntegrationUpsert) {
+		s.UpdateExclusiveTargetRef()
+	})
+}
+
+// ClearExclusiveTargetRef clears the value of the "exclusive_target_ref" field.
+func (u *IntegrationUpsertBulk) ClearExclusiveTargetRef() *IntegrationUpsertBulk {
+	return u.Update(func(s *IntegrationUpsert) {
+		s.ClearExclusiveTargetRef()
 	})
 }
 

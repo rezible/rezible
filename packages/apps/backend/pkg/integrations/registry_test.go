@@ -148,10 +148,6 @@ func (d *fakeDefinition) InstallationLinks() []rez.IntegrationInstallationLink {
 	return nil
 }
 
-func (d *fakeDefinition) ValidateInstallationConfig([]byte) (rez.IntegrationInstallationConfig, error) {
-	return nil, nil
-}
-
 func (d *fakeDefinition) ValidateUserSettings([]byte) error {
 	return nil
 }
@@ -178,5 +174,9 @@ func (d *fakeOAuthDefinition) OAuth2Config() *oauth2.Config {
 }
 
 func (d *fakeOAuthDefinition) RetrieveInstallationTargetOptions(context.Context, *oauth2.Token) ([]rez.IntegrationInstallationTarget, error) {
+	return nil, nil
+}
+
+func (d *fakeOAuthDefinition) DecodeInstallationConfig([]byte) (rez.IntegrationInstallationConfig, error) {
 	return nil, nil
 }

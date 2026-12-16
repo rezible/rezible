@@ -18,6 +18,7 @@ packages:
       AiAgentSessionService: {}
       AiAgentCatalogue: {}
       IntegrationService: {}
+      IntegrationInstallationRemover: {}
       IncidentDetailsService: {}
       IncidentManagementService: {}
       KnowledgeGraphQueryService: {}

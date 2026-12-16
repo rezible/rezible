@@ -44,6 +44,8 @@ The GitHub App's permissions are set in GitHub, not in this repository. It needs
 | Metadata: read | Listing the organization's repositories. GitHub requires it for every app. |
 | Contents: read | Receiving `push` events, which record what changed in each repository, and comparing commits to link deployments to the pull requests they shipped. |
 | Pull requests: read | Receiving `pull_request` events, and reading each pull request and the files it changes, which record pull requests and their revisions. |
+| Organization members: read | Confirming that the user connecting an organization is an active admin of it. Only organizations the user administers are offered. |
 
-Webhook events: `push` and `pull_request`. Signing in to choose an installation uses the user's own token and
-needs no app permission.
+Webhook events: `push` and `pull_request`. GitHub also sends every app its `installation` events; uninstalling or
+suspending the app deletes the Rezible installation of that organization. Signing in to choose an installation uses
+the user's own token, limited to the app's permissions.

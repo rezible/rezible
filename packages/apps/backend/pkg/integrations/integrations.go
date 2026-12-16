@@ -28,6 +28,9 @@ import (
 var (
 	ErrUnknownIntegration     = fmt.Errorf("%w: unknown integration", errs.ErrNotFound)
 	ErrCapabilityNotSupported = fmt.Errorf("%w: integration capability not supported", errs.ErrUnprocessableInput)
+	// ErrAuthorizationEnded is returned for a grant reference whose installation has been deleted or set up
+	// again. Work bound to it stops without retrying.
+	ErrAuthorizationEnded = fmt.Errorf("%w: integration installation authorization ended", errs.ErrConflict)
 )
 
 type (
@@ -42,6 +45,19 @@ type (
 	// Existing installations can always be updated or removed.
 	IntegrationWithInstallRequirements interface {
 		CheckInstallRequirements(*IntegrationInstallState) error
+	}
+
+	// IntegrationWithExclusiveTarget is implemented by integrations whose provider target can be installed by at
+	// most one tenant at a time.
+	IntegrationWithExclusiveTarget interface {
+		InstallsExclusiveTarget()
+	}
+
+	// IntegrationWithManualInstall is implemented by integrations an admin can install from supplied
+	// configuration. NewInstallationConfig validates that input for a new installation, and is the only operation
+	// that may allocate a local target reference.
+	IntegrationWithManualInstall interface {
+		NewInstallationConfig(raw []byte) (rez.IntegrationInstallationConfig, error)
 	}
 
 	IntegrationWithWebhookHandler interface {
@@ -114,6 +130,45 @@ func LookupInstallationAs[T any](ctx context.Context, getter rez.InstalledIntegr
 		return zero, getErr
 	}
 	return As[T](ii)
+}
+
+// GrantRef is the installation and authorization that queued provider work runs under.
+type GrantRef struct {
+	IntegrationID   uuid.UUID `json:"integration_id"`
+	AuthorizationID uuid.UUID `json:"authorization_id"`
+}
+
+// CheckSavedTarget checks that the configuration decoded from a saved installation names the installation's own
+// target, for integrations whose configuration encodes its target identity.
+func CheckSavedTarget(intg *ent.Integration, cfg rez.IntegrationInstallationConfig) error {
+	ref := cfg.InstallationTargetRef()
+	if ref.Provider != intg.Provider || ref.ProviderNamespace != intg.Name || ref.ResourceRef != intg.ProviderInstallationRef {
+		return fmt.Errorf("installation %s config names another target", intg.ID)
+	}
+	return nil
+}
+
+// GrantRefOf is the installation's current grant reference.
+func GrantRefOf(intg *ent.Integration) GrantRef {
+	return GrantRef{IntegrationID: intg.ID, AuthorizationID: intg.AuthorizationID}
+}
+
+// ResolveGrant returns the installation while it still holds the referenced authorization. It returns
+// ErrAuthorizationEnded once the installation is deleted or set up again, and any other lookup failure as is, so
+// the caller can retry.
+func ResolveGrant(ctx context.Context, lookup rez.IntegrationInstallationLookup, ref GrantRef) (*ent.Integration, error) {
+	if ref.IntegrationID == uuid.Nil || ref.AuthorizationID == uuid.Nil {
+		return nil, fmt.Errorf("%w: incomplete grant reference", errs.ErrInvalidInput)
+	}
+	params := rez.LookupInstallationParams{ID: ref.IntegrationID, AuthorizationID: ref.AuthorizationID}
+	intg, lookupErr := lookup.LookupInstallation(ctx, params)
+	if lookupErr != nil {
+		if ent.IsNotFound(lookupErr) {
+			return nil, ErrAuthorizationEnded
+		}
+		return nil, fmt.Errorf("lookup installation: %w", lookupErr)
+	}
+	return intg, nil
 }
 
 // LookupRepositoryReader returns the oldest installation that reads a repository with one of the aliases, with

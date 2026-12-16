@@ -73,8 +73,9 @@ func (i *Integration) WebhookHandler() http.Handler {
 	return i.webhookHandler
 }
 
-// ValidateInstallationConfig ignores client input: installing asks for nothing.
-func (i *Integration) ValidateInstallationConfig([]byte) (rez.IntegrationInstallationConfig, error) {
+// NewInstallationConfig ignores client input: installing asks for nothing. It allocates the new installation's
+// reference.
+func (i *Integration) NewInstallationConfig([]byte) (rez.IntegrationInstallationConfig, error) {
 	return &InstallationConfig{installationRef: uuid.NewString()}, nil
 }
 

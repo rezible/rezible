@@ -22,7 +22,6 @@ import (
 	"github.com/rezible/rezible/ent/environment"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	ksa "github.com/rezible/rezible/ent/knowledgesubjectalias"
-	"github.com/rezible/rezible/ent/predicate"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	"github.com/rezible/rezible/internal/db/eventprojection"
 	"github.com/rezible/rezible/pkg/errs"
@@ -118,7 +117,7 @@ func (g stubComparers) GetInstalledIntegration(context.Context, uuid.UUID) (rez.
 	return nil, errs.ErrNotFound
 }
 
-func (g stubComparers) ListAllInstalled(context.Context, ...predicate.Integration) ([]rez.InstalledIntegration, error) {
+func (g stubComparers) ListAllInstalled(context.Context) ([]rez.InstalledIntegration, error) {
 	if g.f.comparer == nil {
 		return nil, nil
 	}

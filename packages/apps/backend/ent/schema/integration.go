@@ -32,6 +32,13 @@ func (Integration) Fields() []ent.Field {
 		field.String("name").NotEmpty(),
 		field.String("display_name"),
 		field.String("provider_installation_ref").NotEmpty(),
+		// Replaced each time the installation is set up again. Work queued under an earlier value is refused.
+		field.UUID("authorization_id", uuid.UUID{}).
+			Default(uuid.New),
+		// The provider target, set only for integrations whose target belongs to at most one tenant.
+		field.String("exclusive_target_ref").
+			Optional().
+			Nillable(),
 		field.Bytes("installation_config").
 			GoType(json.RawMessage{}).
 			ValueScanner(schematypes.EncryptedBytes[json.RawMessage]{}).
@@ -67,6 +74,10 @@ func (Integration) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("tenant_id", "provider", "name", "provider_installation_ref").Unique(),
 		index.Fields("tenant_id", "provider", "name"),
+		// Unique across tenants.
+		index.Fields("provider", "name", "exclusive_target_ref").
+			Unique().
+			StorageKey("integrations_exclusive_target_key"),
 		index.Fields("tenant_id", "webhook_token_hash").
 			Unique().
 			StorageKey("integrations_webhook_token_hash_key"),
@@ -93,7 +104,11 @@ func (IntegrationUserInstallState) Fields() []ent.Field {
 		field.UUID("user_id", uuid.New()),
 		field.String("integration_name"),
 		field.Time("expires_at"),
-		field.String("oauth_state").Optional(),
+		field.String("oauth_state").NotEmpty(),
+		// Set when the OAuth callback uses the state. A claimed state cannot be used for another callback.
+		field.Time("claimed_at").
+			Optional().
+			Nillable(),
 		// JSON-encoded map of target display names to installation configs.
 		field.Bytes("installation_target_configs").
 			Optional().

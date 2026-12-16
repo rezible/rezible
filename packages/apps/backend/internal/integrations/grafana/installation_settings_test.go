@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/pkg/errs"
 )
 
@@ -72,10 +73,22 @@ func TestInstallationConfig(t *testing.T) {
 	t.Run("the URL is normalised and identifies the installation", func(t *testing.T) {
 		raw := []byte(`{"url":" https://grafana.example.com/grafana/ ","token":"glsa_secret"}`)
 
-		config, configErr := integration.ValidateInstallationConfig(raw)
+		config, configErr := integration.NewInstallationConfig(raw)
 
 		require.NoError(t, configErr)
 		require.Equal(t, "https://grafana.example.com/grafana", config.InstallationTargetRef().ResourceRef)
+
+		encoded, encodeErr := config.Encode()
+		require.NoError(t, encodeErr)
+		ref := config.InstallationTargetRef()
+		saved := &ent.Integration{Provider: ref.Provider, Name: ref.ProviderNamespace, ProviderInstallationRef: ref.ResourceRef, InstallationConfig: encoded}
+		installed, installedErr := integration.GetInstalledIntegration(saved)
+		require.NoError(t, installedErr, "the saved installation resolves to its own target")
+		require.Equal(t, config, installed.Config())
+
+		saved.ProviderInstallationRef = "https://other.example.com"
+		_, mismatchErr := integration.GetInstalledIntegration(saved)
+		require.Error(t, mismatchErr, "a saved config naming another target is refused")
 	})
 
 	for _, tc := range []struct {
@@ -88,7 +101,7 @@ func TestInstallationConfig(t *testing.T) {
 		{"a URL with credentials", `{"url":"https://admin:pw@grafana.example.com","token":"glsa_secret"}`},
 	} {
 		t.Run("rejects "+tc.name, func(t *testing.T) {
-			_, configErr := integration.ValidateInstallationConfig([]byte(tc.raw))
+			_, configErr := integration.NewInstallationConfig([]byte(tc.raw))
 
 			require.ErrorIs(t, configErr, errs.ErrInvalidInput)
 			require.NotContains(t, configErr.Error(), "glsa_secret")

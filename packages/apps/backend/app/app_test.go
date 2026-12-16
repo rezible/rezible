@@ -529,9 +529,6 @@ func (i stubIntegration) MaxInstalls() *int                                    {
 func (i stubIntegration) OAuthInstallRequired() bool                           { return false }
 func (i stubIntegration) InstallationLinks() []rez.IntegrationInstallationLink { return nil }
 func (i stubIntegration) ValidateUserSettings([]byte) error                    { return nil }
-func (i stubIntegration) ValidateInstallationConfig([]byte) (rez.IntegrationInstallationConfig, error) {
-	return nil, nil
-}
 
 // pullRequestState is the fetched state of a pull request against acme/monorepo's main branch.
 type pullRequestState struct {

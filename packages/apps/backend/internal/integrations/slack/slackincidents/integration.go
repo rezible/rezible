@@ -100,8 +100,8 @@ func (i *Integration) WebhookHandler() http.Handler {
 	return i.appSvc.WebhookHandler()
 }
 
-func (i *Integration) ValidateInstallationConfig(m []byte) (rez.IntegrationInstallationConfig, error) {
-	return i.appSvc.ValidateInstallationConfig(m)
+func (i *Integration) DecodeInstallationConfig(m []byte) (rez.IntegrationInstallationConfig, error) {
+	return i.appSvc.DecodeInstallationConfig(m)
 }
 
 // CheckInstallRequirements only allows Slack incident management when Rezible incident management is enabled,
@@ -152,7 +152,7 @@ func (i *Integration) GetInstalledIntegration(intg *ent.Integration) (rez.Instal
 }
 
 func (i *Integration) makeInstalledIntegration(intg *ent.Integration) (*InstalledIntegration, error) {
-	cfg, cfgErr := slackintegration.GetValidatedConfig(intg.InstallationConfig)
+	cfg, cfgErr := i.appSvc.DecodeSavedInstallationConfig(intg)
 	if cfgErr != nil {
 		return nil, cfgErr
 	}

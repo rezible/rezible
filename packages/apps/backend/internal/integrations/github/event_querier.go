@@ -19,7 +19,7 @@ func (i *Integration) MakeProviderEventQuerier(cfg rez.IntegrationsConfigGithub,
 	if iiErr != nil {
 		return nil, fmt.Errorf("integration installation: %w", iiErr)
 	}
-	client, clientErr := newAppClient(cfg, ii)
+	client, clientErr := newAppClient(cfg, ii, nil)
 	if clientErr != nil {
 		return nil, fmt.Errorf("app client: %w", clientErr)
 	}

@@ -798,8 +798,9 @@ type (
 		MaxInstalls() *int
 		OAuthInstallRequired() bool
 		InstallationLinks() []IntegrationInstallationLink
-		ValidateInstallationConfig([]byte) (IntegrationInstallationConfig, error)
 		ValidateUserSettings([]byte) error
+		// GetInstalledIntegration resolves a saved installation. It decodes the saved configuration
+		// deterministically: it allocates no identifier, writes nothing and makes no provider requests.
 		GetInstalledIntegration(*ent.Integration) (InstalledIntegration, error)
 	}
 
@@ -824,16 +825,14 @@ type (
 	OAuth2FlowIntegration interface {
 		OAuth2Config() *oauth2.Config
 		RetrieveInstallationTargetOptions(context.Context, *oauth2.Token) ([]IntegrationInstallationTarget, error)
-	}
-
-	ListIntegrationsParams struct {
-		ent.ListParams
-		Predicates []predicate.Integration
+		// DecodeInstallationConfig validates a stored provider-issued option with the rules that apply to saved
+		// installations. It generates no identity.
+		DecodeInstallationConfig([]byte) (IntegrationInstallationConfig, error)
 	}
 
 	CompleteIntegrationOAuth2FlowParams struct {
 		Code           string
-		State          *string
+		State          string
 		ClientVerifier *string
 	}
 
@@ -855,15 +854,34 @@ type (
 	// IntegrationInstallationLookup reads saved installations without resolving integration definitions,
 	// so integrations can depend on it without depending on the integration registry.
 	IntegrationInstallationLookup interface {
-		LookupInstallation(context.Context, predicate.Integration) (*ent.Integration, error)
-		ListInstallations(context.Context, ...predicate.Integration) ([]*ent.Integration, error)
+		// LookupInstallation returns the one installation the params select, or an Ent not-found error.
+		LookupInstallation(context.Context, LookupInstallationParams) (*ent.Integration, error)
+		ListInstallations(context.Context) ([]*ent.Integration, error)
+	}
+
+	// LookupInstallationParams selects one installation by exactly one of these forms: ID; Name and ID; ID and
+	// AuthorizationID; Name and ProviderInstallationRef; Name and WebhookTokenHash. Any other combination is
+	// invalid input.
+	LookupInstallationParams struct {
+		ID                      uuid.UUID
+		Name                    string
+		AuthorizationID         uuid.UUID
+		ProviderInstallationRef string
+		WebhookTokenHash        []byte
+	}
+
+	// IntegrationInstallationRemover deletes saved installations without resolving integration definitions.
+	IntegrationInstallationRemover interface {
+		// DeleteInstallation deletes the installation. With an authorization ID, it deletes it only while that is
+		// still the installation's authorization, and does nothing otherwise.
+		DeleteInstallation(ctx context.Context, id uuid.UUID, authorizationID *uuid.UUID) error
 	}
 
 	// InstalledIntegrationGetter resolves saved installations through their integration definitions.
 	// Unlike IntegrationInstallationLookup, it depends on the integration registry.
 	InstalledIntegrationGetter interface {
 		GetInstalledIntegration(context.Context, uuid.UUID) (InstalledIntegration, error)
-		ListAllInstalled(ctx context.Context, predicates ...predicate.Integration) ([]InstalledIntegration, error)
+		ListAllInstalled(ctx context.Context) ([]InstalledIntegration, error)
 	}
 
 	IntegrationService interface {
@@ -877,9 +895,12 @@ type (
 
 		InstallNew(context.Context, string, []byte) (InstalledIntegration, error)
 		ListUserInstallationTargets(ctx context.Context) ([]IntegrationInstallationTarget, error)
-		InstallFromTarget(context.Context, IntegrationInstallationTarget) (InstalledIntegration, error)
+		// InstallFromUserInstallationTargets installs the selected targets of the user's claimed setup and consumes
+		// the setup, so a selection installs once.
+		InstallFromUserInstallationTargets(ctx context.Context, name string, resourceRefs []string) ([]InstalledIntegration, error)
 
-		UpdateInstallation(ctx context.Context, id uuid.UUID, setFn func(*ent.IntegrationMutation)) (InstalledIntegration, error)
+		// UpdateInstallation replaces the installation's user settings after validating them.
+		UpdateInstallation(ctx context.Context, id uuid.UUID, userSettings []byte) (InstalledIntegration, error)
 		DeleteInstalled(ctx context.Context, id uuid.UUID) error
 		// IssueWebhookToken replaces the installation's webhook token and returns its full webhook URL. The URL
 		// is a secret and is only available here.

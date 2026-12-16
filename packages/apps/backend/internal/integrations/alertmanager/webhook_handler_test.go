@@ -18,7 +18,7 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/environment"
-	"github.com/rezible/rezible/ent/predicate"
+	"github.com/rezible/rezible/internal/db"
 	"github.com/rezible/rezible/pkg/execution"
 	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/test"
@@ -31,19 +31,6 @@ type WebhookHandlerSuite struct {
 
 func TestWebhookHandlerSuite(t *testing.T) {
 	suite.Run(t, &WebhookHandlerSuite{Suite: test.NewSuite()})
-}
-
-// installationLookup reads installations as the production lookup does.
-type installationLookup struct {
-	db rez.Database
-}
-
-func (l installationLookup) LookupInstallation(ctx context.Context, pred predicate.Integration) (*ent.Integration, error) {
-	return l.db.Client(ctx).Integration.Query().Where(pred).Only(ctx)
-}
-
-func (l installationLookup) ListInstallations(ctx context.Context, preds ...predicate.Integration) ([]*ent.Integration, error) {
-	return l.db.Client(ctx).Integration.Query().Where(preds...).All(ctx)
 }
 
 // testEnvironmentResolver resolves `production` to a watched environment and any other value to none, as an
@@ -79,7 +66,9 @@ func (s *WebhookHandlerSuite) newHarness(tdb rez.Database) *webhookHarness {
 	slog.SetDefault(slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	s.T().Cleanup(func() { slog.SetDefault(previous) })
 	events := mocks.NewMockProviderEventPipelineService(s.T())
-	handler := newWebhookHandler(test.NewClock(testReceivedAt), events, installationLookup{db: tdb}, testEnvironmentResolver{})
+	installations, installationsErr := db.NewIntegrationInstallationsService(tdb)
+	s.Require().NoError(installationsErr)
+	handler := newWebhookHandler(test.NewClock(testReceivedAt), events, installations, testEnvironmentResolver{})
 	return &webhookHarness{handler: handler, events: events, logs: logs}
 }
 

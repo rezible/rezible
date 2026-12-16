@@ -17,9 +17,37 @@ type githubClient struct {
 	client *github.Client
 }
 
-func newAppClient(cfg rez.IntegrationsConfigGithub, ii *InstalledIntegration) (*githubClient, error) {
+// authorizeRequest checks that work may still make a request. Its error stops the request.
+type authorizeRequest func(context.Context) error
+
+// authorizedTransport checks authorization before every HTTP request, including the installation token requests
+// the app transport makes on its own.
+type authorizedTransport struct {
+	base      http.RoundTripper
+	authorize authorizeRequest
+}
+
+func (t *authorizedTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	if authorizeErr := t.authorize(request.Context()); authorizeErr != nil {
+		return nil, authorizeErr
+	}
+	return t.base.RoundTrip(request)
+}
+
+// withAuthorization wraps the transport to check authorization before every request, or returns it as is when
+// authorize is nil.
+func withAuthorization(base http.RoundTripper, authorize authorizeRequest) http.RoundTripper {
+	if authorize == nil {
+		return base
+	}
+	return &authorizedTransport{base: base, authorize: authorize}
+}
+
+// newAppClient makes the installation's client. With authorize, every request it makes, token requests included, is
+// checked first.
+func newAppClient(cfg rez.IntegrationsConfigGithub, ii *InstalledIntegration, authorize authorizeRequest) (*githubClient, error) {
 	transport, transportErr := ghinstallation.New(
-		http.DefaultTransport,
+		withAuthorization(http.DefaultTransport, authorize),
 		cfg.App.AppID,
 		ii.config.InstallationID,
 		[]byte(cfg.App.PrivateKeyPEM),

@@ -12,7 +12,6 @@ import (
 	"github.com/slack-go/slack/slackevents"
 
 	rez "github.com/rezible/rezible"
-	in "github.com/rezible/rezible/ent/integration"
 	"github.com/rezible/rezible/ent/predicate"
 	slackintegration "github.com/rezible/rezible/internal/integrations/slack"
 	rezai "github.com/rezible/rezible/pkg/ai"
@@ -100,9 +99,9 @@ func (a *App) findMessageIdForAlertEvent(ctx context.Context, alertID uuid.UUID)
 	return "", nil
 }
 
-func (a *App) GetIntegrationClientWrapper(ctx context.Context, preds ...predicate.Integration) (*slackintegration.ClientWrapper, error) {
-	preds = append(preds, in.Name(integrationName))
-	intg, intgErr := a.installations.LookupInstallation(ctx, in.And(preds...))
+func (a *App) GetIntegrationClientWrapper(ctx context.Context, integrationID uuid.UUID) (*slackintegration.ClientWrapper, error) {
+	lookup := rez.LookupInstallationParams{Name: integrationName, ID: integrationID}
+	intg, intgErr := a.installations.LookupInstallation(ctx, lookup)
 	if intgErr != nil {
 		return nil, fmt.Errorf("query slack agent integration: %w", intgErr)
 	}

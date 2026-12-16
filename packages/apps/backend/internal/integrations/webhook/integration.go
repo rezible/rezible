@@ -74,9 +74,10 @@ func (i *Integration) WebhookHandler() http.Handler {
 	return i.webhookHandler
 }
 
-// ValidateInstallationConfig accepts only a known preset. Installation config is written only at install, so
-// an installation's preset never changes; a different preset is a new installation.
-func (i *Integration) ValidateInstallationConfig(raw []byte) (rez.IntegrationInstallationConfig, error) {
+// NewInstallationConfig accepts only a known preset and allocates the new installation's reference. Installation
+// config is written only at install, so an installation's preset never changes; a different preset is a new
+// installation.
+func (i *Integration) NewInstallationConfig(raw []byte) (rez.IntegrationInstallationConfig, error) {
 	config, decodeErr := decodeInstallationConfig(raw)
 	if decodeErr != nil {
 		return nil, decodeErr

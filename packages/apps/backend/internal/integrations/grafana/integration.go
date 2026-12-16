@@ -70,7 +70,9 @@ func (i *Integration) InstallationLinks() []rez.IntegrationInstallationLink {
 	return nil
 }
 
-func (i *Integration) ValidateInstallationConfig(raw []byte) (rez.IntegrationInstallationConfig, error) {
+// NewInstallationConfig validates an admin's configuration. Its target is the normalised base URL, so
+// installing again at that URL renews the credentials and keeps the settings.
+func (i *Integration) NewInstallationConfig(raw []byte) (rez.IntegrationInstallationConfig, error) {
 	return parseInstallationConfig(raw)
 }
 
@@ -83,6 +85,9 @@ func (i *Integration) GetInstalledIntegration(intg *ent.Integration) (rez.Instal
 	config, configErr := parseInstallationConfig(intg.InstallationConfig)
 	if configErr != nil {
 		return nil, fmt.Errorf("installation config: %w", configErr)
+	}
+	if targetErr := integrations.CheckSavedTarget(intg, config); targetErr != nil {
+		return nil, targetErr
 	}
 	settings, settingsErr := parseInstallationSettings(intg.UserSettings, integrations.StoredSettings)
 	if settingsErr != nil {

@@ -3,6 +3,7 @@ package demoprovider
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"math"
 	"net/http"
 	"slices"
@@ -85,9 +86,17 @@ func (i *Integration) WebhookHandler() http.Handler {
 	return i.webhookHandler
 }
 
-func (i *Integration) ValidateInstallationConfig(c []byte) (rez.IntegrationInstallationConfig, error) {
+// NewInstallationConfig accepts the demo's empty configuration. Its target is the one stable demo reference.
+func (i *Integration) NewInstallationConfig(c []byte) (rez.IntegrationInstallationConfig, error) {
+	return decodeInstallationConfig(c)
+}
+
+func decodeInstallationConfig(c []byte) (*InstallationConfig, error) {
 	var cfg InstallationConfig
-	return &cfg, json.Unmarshal(c, &cfg)
+	if decodeErr := json.Unmarshal(c, &cfg); decodeErr != nil {
+		return nil, fmt.Errorf("decode demo installation config: %w", decodeErr)
+	}
+	return &cfg, nil
 }
 
 func (i *Integration) ValidateUserSettings(settings []byte) error {
@@ -95,7 +104,14 @@ func (i *Integration) ValidateUserSettings(settings []byte) error {
 }
 
 func (i *Integration) GetInstalledIntegration(intg *ent.Integration) (rez.InstalledIntegration, error) {
-	return &InstalledIntegration{intg: intg}, nil
+	cfg, cfgErr := decodeInstallationConfig(intg.InstallationConfig)
+	if cfgErr != nil {
+		return nil, cfgErr
+	}
+	if targetErr := integrations.CheckSavedTarget(intg, cfg); targetErr != nil {
+		return nil, targetErr
+	}
+	return &InstalledIntegration{intg: intg, config: cfg}, nil
 }
 
 type InstalledIntegration struct {

@@ -8,13 +8,14 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
-	"github.com/rezible/rezible/ent/predicate"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/test"
+	"github.com/rezible/rezible/test/mocks"
 )
 
 type IntegrationsSuite struct {
@@ -115,7 +116,7 @@ func (g fakeInstallationGetter) GetInstalledIntegration(context.Context, uuid.UU
 	return g.installed, g.installedErr
 }
 
-func (g fakeInstallationGetter) ListAllInstalled(context.Context, ...predicate.Integration) ([]rez.InstalledIntegration, error) {
+func (g fakeInstallationGetter) ListAllInstalled(context.Context) ([]rez.InstalledIntegration, error) {
 	return g.all, nil
 }
 
@@ -233,4 +234,33 @@ func (r *fakeMetricReader) ListAlertingRules(_ context.Context, alertName string
 
 func (r *fakeMetricReader) CheckMetricsAvailable() error {
 	return r.unavailable
+}
+
+func (s *IntegrationsSuite) TestResolveGrant() {
+	current := &ent.Integration{ID: uuid.New(), AuthorizationID: uuid.New()}
+	ref := GrantRefOf(current)
+	resolve := func(lookupErr error) (*ent.Integration, error) {
+		lookup := mocks.NewMockIntegrationService(s.T())
+		params := rez.LookupInstallationParams{ID: ref.IntegrationID, AuthorizationID: ref.AuthorizationID}
+		if lookupErr != nil {
+			lookup.EXPECT().LookupInstallation(mock.Anything, params).Return(nil, lookupErr)
+		} else {
+			lookup.EXPECT().LookupInstallation(mock.Anything, params).Return(current, nil)
+		}
+		return ResolveGrant(s.T().Context(), lookup, ref)
+	}
+
+	resolved, resolveErr := resolve(nil)
+	s.Require().NoError(resolveErr)
+	s.Equal(current, resolved)
+
+	_, endedErr := resolve(&ent.NotFoundError{})
+	s.Require().ErrorIs(endedErr, ErrAuthorizationEnded, "deleted, or set up again since")
+
+	_, failedErr := resolve(errors.New("connection reset"))
+	s.Require().Error(failedErr)
+	s.NotErrorIs(failedErr, ErrAuthorizationEnded, "a failed lookup is retried")
+
+	_, incompleteErr := ResolveGrant(s.T().Context(), mocks.NewMockIntegrationService(s.T()), GrantRef{IntegrationID: ref.IntegrationID})
+	s.Require().ErrorIs(incompleteErr, errs.ErrInvalidInput)
 }

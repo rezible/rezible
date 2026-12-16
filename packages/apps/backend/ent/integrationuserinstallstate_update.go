@@ -88,9 +88,23 @@ func (_u *IntegrationUserInstallStateUpdate) SetNillableOauthState(v *string) *I
 	return _u
 }
 
-// ClearOauthState clears the value of the "oauth_state" field.
-func (_u *IntegrationUserInstallStateUpdate) ClearOauthState() *IntegrationUserInstallStateUpdate {
-	_u.mutation.ClearOauthState()
+// SetClaimedAt sets the "claimed_at" field.
+func (_u *IntegrationUserInstallStateUpdate) SetClaimedAt(v time.Time) *IntegrationUserInstallStateUpdate {
+	_u.mutation.SetClaimedAt(v)
+	return _u
+}
+
+// SetNillableClaimedAt sets the "claimed_at" field if the given value is not nil.
+func (_u *IntegrationUserInstallStateUpdate) SetNillableClaimedAt(v *time.Time) *IntegrationUserInstallStateUpdate {
+	if v != nil {
+		_u.SetClaimedAt(*v)
+	}
+	return _u
+}
+
+// ClearClaimedAt clears the value of the "claimed_at" field.
+func (_u *IntegrationUserInstallStateUpdate) ClearClaimedAt() *IntegrationUserInstallStateUpdate {
+	_u.mutation.ClearClaimedAt()
 	return _u
 }
 
@@ -151,6 +165,11 @@ func (_u *IntegrationUserInstallStateUpdate) ExecX(ctx context.Context) {
 
 // check runs all checks and user-defined validators on the builder.
 func (_u *IntegrationUserInstallStateUpdate) check() error {
+	if v, ok := _u.mutation.OauthState(); ok {
+		if err := integrationuserinstallstate.OauthStateValidator(v); err != nil {
+			return &ValidationError{Name: "oauth_state", err: fmt.Errorf(`ent: validator failed for field "IntegrationUserInstallState.oauth_state": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "IntegrationUserInstallState.tenant"`)
 	}
@@ -187,8 +206,11 @@ func (_u *IntegrationUserInstallStateUpdate) sqlSave(ctx context.Context) (_node
 	if value, ok := _u.mutation.OauthState(); ok {
 		_spec.SetField(integrationuserinstallstate.FieldOauthState, field.TypeString, value)
 	}
-	if _u.mutation.OauthStateCleared() {
-		_spec.ClearField(integrationuserinstallstate.FieldOauthState, field.TypeString)
+	if value, ok := _u.mutation.ClaimedAt(); ok {
+		_spec.SetField(integrationuserinstallstate.FieldClaimedAt, field.TypeTime, value)
+	}
+	if _u.mutation.ClaimedAtCleared() {
+		_spec.ClearField(integrationuserinstallstate.FieldClaimedAt, field.TypeTime)
 	}
 	if value, ok := _u.mutation.InstallationTargetConfigs(); ok {
 		vv, err := integrationuserinstallstate.ValueScanner.InstallationTargetConfigs.Value(value)
@@ -311,9 +333,23 @@ func (_u *IntegrationUserInstallStateUpdateOne) SetNillableOauthState(v *string)
 	return _u
 }
 
-// ClearOauthState clears the value of the "oauth_state" field.
-func (_u *IntegrationUserInstallStateUpdateOne) ClearOauthState() *IntegrationUserInstallStateUpdateOne {
-	_u.mutation.ClearOauthState()
+// SetClaimedAt sets the "claimed_at" field.
+func (_u *IntegrationUserInstallStateUpdateOne) SetClaimedAt(v time.Time) *IntegrationUserInstallStateUpdateOne {
+	_u.mutation.SetClaimedAt(v)
+	return _u
+}
+
+// SetNillableClaimedAt sets the "claimed_at" field if the given value is not nil.
+func (_u *IntegrationUserInstallStateUpdateOne) SetNillableClaimedAt(v *time.Time) *IntegrationUserInstallStateUpdateOne {
+	if v != nil {
+		_u.SetClaimedAt(*v)
+	}
+	return _u
+}
+
+// ClearClaimedAt clears the value of the "claimed_at" field.
+func (_u *IntegrationUserInstallStateUpdateOne) ClearClaimedAt() *IntegrationUserInstallStateUpdateOne {
+	_u.mutation.ClearClaimedAt()
 	return _u
 }
 
@@ -387,6 +423,11 @@ func (_u *IntegrationUserInstallStateUpdateOne) ExecX(ctx context.Context) {
 
 // check runs all checks and user-defined validators on the builder.
 func (_u *IntegrationUserInstallStateUpdateOne) check() error {
+	if v, ok := _u.mutation.OauthState(); ok {
+		if err := integrationuserinstallstate.OauthStateValidator(v); err != nil {
+			return &ValidationError{Name: "oauth_state", err: fmt.Errorf(`ent: validator failed for field "IntegrationUserInstallState.oauth_state": %w`, err)}
+		}
+	}
 	if _u.mutation.TenantCleared() && len(_u.mutation.TenantIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "IntegrationUserInstallState.tenant"`)
 	}
@@ -440,8 +481,11 @@ func (_u *IntegrationUserInstallStateUpdateOne) sqlSave(ctx context.Context) (_n
 	if value, ok := _u.mutation.OauthState(); ok {
 		_spec.SetField(integrationuserinstallstate.FieldOauthState, field.TypeString, value)
 	}
-	if _u.mutation.OauthStateCleared() {
-		_spec.ClearField(integrationuserinstallstate.FieldOauthState, field.TypeString)
+	if value, ok := _u.mutation.ClaimedAt(); ok {
+		_spec.SetField(integrationuserinstallstate.FieldClaimedAt, field.TypeTime, value)
+	}
+	if _u.mutation.ClaimedAtCleared() {
+		_spec.ClearField(integrationuserinstallstate.FieldClaimedAt, field.TypeTime)
 	}
 	if value, ok := _u.mutation.InstallationTargetConfigs(); ok {
 		vv, err := integrationuserinstallstate.ValueScanner.InstallationTargetConfigs.Value(value)

@@ -19,16 +19,38 @@ func (i *Integration) MakeInstallationConfigFromGithub(inst *gh.Installation) (*
 		AccountID:      inst.GetAccount().GetID(),
 		InstallationID: inst.GetID(),
 	}
-	if cfg.AccountID == 0 {
-		return nil, fmt.Errorf("github installation is missing account id")
+	if validateErr := cfg.validate(); validateErr != nil {
+		return nil, validateErr
 	}
 	return cfg, nil
+}
+
+// parseInstallationConfig decodes and validates an installation's stored config.
+func parseInstallationConfig(raw []byte) (*InstallationConfig, error) {
+	var cfg InstallationConfig
+	if decodeErr := json.Unmarshal(raw, &cfg); decodeErr != nil {
+		return nil, decodeErr
+	}
+	if validateErr := cfg.validate(); validateErr != nil {
+		return nil, validateErr
+	}
+	return &cfg, nil
 }
 
 type InstallationConfig struct {
 	Org            string
 	AccountID      int64
 	InstallationID int64
+}
+
+func (ic *InstallationConfig) validate() error {
+	if ic.AccountID == 0 {
+		return fmt.Errorf("github installation is missing account id")
+	}
+	if ic.InstallationID == 0 {
+		return fmt.Errorf("github installation is missing installation id")
+	}
+	return nil
 }
 
 func (ic *InstallationConfig) Encode() ([]byte, error) {

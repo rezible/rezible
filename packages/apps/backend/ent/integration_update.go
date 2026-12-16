@@ -111,6 +111,40 @@ func (_u *IntegrationUpdate) SetNillableProviderInstallationRef(v *string) *Inte
 	return _u
 }
 
+// SetAuthorizationID sets the "authorization_id" field.
+func (_u *IntegrationUpdate) SetAuthorizationID(v uuid.UUID) *IntegrationUpdate {
+	_u.mutation.SetAuthorizationID(v)
+	return _u
+}
+
+// SetNillableAuthorizationID sets the "authorization_id" field if the given value is not nil.
+func (_u *IntegrationUpdate) SetNillableAuthorizationID(v *uuid.UUID) *IntegrationUpdate {
+	if v != nil {
+		_u.SetAuthorizationID(*v)
+	}
+	return _u
+}
+
+// SetExclusiveTargetRef sets the "exclusive_target_ref" field.
+func (_u *IntegrationUpdate) SetExclusiveTargetRef(v string) *IntegrationUpdate {
+	_u.mutation.SetExclusiveTargetRef(v)
+	return _u
+}
+
+// SetNillableExclusiveTargetRef sets the "exclusive_target_ref" field if the given value is not nil.
+func (_u *IntegrationUpdate) SetNillableExclusiveTargetRef(v *string) *IntegrationUpdate {
+	if v != nil {
+		_u.SetExclusiveTargetRef(*v)
+	}
+	return _u
+}
+
+// ClearExclusiveTargetRef clears the value of the "exclusive_target_ref" field.
+func (_u *IntegrationUpdate) ClearExclusiveTargetRef() *IntegrationUpdate {
+	_u.mutation.ClearExclusiveTargetRef()
+	return _u
+}
+
 // SetInstallationConfig sets the "installation_config" field.
 func (_u *IntegrationUpdate) SetInstallationConfig(v jsontext.Value) *IntegrationUpdate {
 	_u.mutation.SetInstallationConfig(v)
@@ -309,6 +343,15 @@ func (_u *IntegrationUpdate) sqlSave(ctx context.Context) (_node int, err error)
 	if value, ok := _u.mutation.ProviderInstallationRef(); ok {
 		_spec.SetField(integration.FieldProviderInstallationRef, field.TypeString, value)
 	}
+	if value, ok := _u.mutation.AuthorizationID(); ok {
+		_spec.SetField(integration.FieldAuthorizationID, field.TypeUUID, value)
+	}
+	if value, ok := _u.mutation.ExclusiveTargetRef(); ok {
+		_spec.SetField(integration.FieldExclusiveTargetRef, field.TypeString, value)
+	}
+	if _u.mutation.ExclusiveTargetRefCleared() {
+		_spec.ClearField(integration.FieldExclusiveTargetRef, field.TypeString)
+	}
 	if value, ok := _u.mutation.InstallationConfig(); ok {
 		vv, err := integration.ValueScanner.InstallationConfig.Value(value)
 		if err != nil {
@@ -492,6 +535,40 @@ func (_u *IntegrationUpdateOne) SetNillableProviderInstallationRef(v *string) *I
 	if v != nil {
 		_u.SetProviderInstallationRef(*v)
 	}
+	return _u
+}
+
+// SetAuthorizationID sets the "authorization_id" field.
+func (_u *IntegrationUpdateOne) SetAuthorizationID(v uuid.UUID) *IntegrationUpdateOne {
+	_u.mutation.SetAuthorizationID(v)
+	return _u
+}
+
+// SetNillableAuthorizationID sets the "authorization_id" field if the given value is not nil.
+func (_u *IntegrationUpdateOne) SetNillableAuthorizationID(v *uuid.UUID) *IntegrationUpdateOne {
+	if v != nil {
+		_u.SetAuthorizationID(*v)
+	}
+	return _u
+}
+
+// SetExclusiveTargetRef sets the "exclusive_target_ref" field.
+func (_u *IntegrationUpdateOne) SetExclusiveTargetRef(v string) *IntegrationUpdateOne {
+	_u.mutation.SetExclusiveTargetRef(v)
+	return _u
+}
+
+// SetNillableExclusiveTargetRef sets the "exclusive_target_ref" field if the given value is not nil.
+func (_u *IntegrationUpdateOne) SetNillableExclusiveTargetRef(v *string) *IntegrationUpdateOne {
+	if v != nil {
+		_u.SetExclusiveTargetRef(*v)
+	}
+	return _u
+}
+
+// ClearExclusiveTargetRef clears the value of the "exclusive_target_ref" field.
+func (_u *IntegrationUpdateOne) ClearExclusiveTargetRef() *IntegrationUpdateOne {
+	_u.mutation.ClearExclusiveTargetRef()
 	return _u
 }
 
@@ -722,6 +799,15 @@ func (_u *IntegrationUpdateOne) sqlSave(ctx context.Context) (_node *Integration
 	}
 	if value, ok := _u.mutation.ProviderInstallationRef(); ok {
 		_spec.SetField(integration.FieldProviderInstallationRef, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.AuthorizationID(); ok {
+		_spec.SetField(integration.FieldAuthorizationID, field.TypeUUID, value)
+	}
+	if value, ok := _u.mutation.ExclusiveTargetRef(); ok {
+		_spec.SetField(integration.FieldExclusiveTargetRef, field.TypeString, value)
+	}
+	if _u.mutation.ExclusiveTargetRefCleared() {
+		_spec.ClearField(integration.FieldExclusiveTargetRef, field.TypeString)
 	}
 	if value, ok := _u.mutation.InstallationConfig(); ok {
 		vv, err := integration.ValueScanner.InstallationConfig.Value(value)

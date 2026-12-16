@@ -9,7 +9,6 @@ import (
 	"github.com/google/uuid"
 	rez "github.com/rezible/rezible"
 	asb "github.com/rezible/rezible/ent/agentsessionbinding"
-	in "github.com/rezible/rezible/ent/integration"
 	rezai "github.com/rezible/rezible/pkg/ai"
 	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/riverqueue/river"
@@ -67,7 +66,7 @@ func (HandleBoundAgentThreadMessagedArgs) InsertOpts() river.InsertOpts {
 }
 
 func (a *App) handleSendMessageJob(ctx context.Context, args SendMessageJobArgs) error {
-	cw, wrapperErr := a.GetIntegrationClientWrapper(ctx, in.ID(args.IntegrationID))
+	cw, wrapperErr := a.GetIntegrationClientWrapper(ctx, args.IntegrationID)
 	if wrapperErr != nil {
 		slog.Warn("failed to get slack integration client wrapper", "err", wrapperErr)
 		return fmt.Errorf("get integration client wrapper: %w", wrapperErr)

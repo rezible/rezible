@@ -56,7 +56,7 @@ func TestExtractIntegrationOptionsFromToken_NoInstallations(t *testing.T) {
 
 	_, optionsErr := intg.makeInstallationTargetOptions(nil)
 	require.Error(t, optionsErr)
-	assert.Contains(t, optionsErr.Error(), "no valid github app installations")
+	assert.Contains(t, optionsErr.Error(), "no github organizations")
 }
 
 func TestExtractIntegrationOptionsFromToken_MultipleInstallations(t *testing.T) {

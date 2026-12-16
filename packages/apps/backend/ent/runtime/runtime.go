@@ -1555,8 +1555,12 @@ func init() {
 	integrationDescProviderInstallationRef := integrationFields[3].Descriptor()
 	// integration.ProviderInstallationRefValidator is a validator for the "provider_installation_ref" field. It is called by the builders before save.
 	integration.ProviderInstallationRefValidator = integrationDescProviderInstallationRef.Validators[0].(func(string) error)
+	// integrationDescAuthorizationID is the schema descriptor for authorization_id field.
+	integrationDescAuthorizationID := integrationFields[4].Descriptor()
+	// integration.DefaultAuthorizationID holds the default value on creation for the authorization_id field.
+	integration.DefaultAuthorizationID = integrationDescAuthorizationID.Default.(func() uuid.UUID)
 	// integrationDescInstallationConfig is the schema descriptor for installation_config field.
-	integrationDescInstallationConfig := integrationFields[4].Descriptor()
+	integrationDescInstallationConfig := integrationFields[6].Descriptor()
 	integration.ValueScanner.InstallationConfig = integrationDescInstallationConfig.ValueScanner.(field.TypeValueScanner[jsontext.Value])
 	// integrationDescID is the schema descriptor for id field.
 	integrationDescID := integrationMixinFields0[0].Descriptor()
@@ -1676,8 +1680,12 @@ func init() {
 	_ = integrationuserinstallstateMixinFields0
 	integrationuserinstallstateFields := schema.IntegrationUserInstallState{}.Fields()
 	_ = integrationuserinstallstateFields
+	// integrationuserinstallstateDescOauthState is the schema descriptor for oauth_state field.
+	integrationuserinstallstateDescOauthState := integrationuserinstallstateFields[3].Descriptor()
+	// integrationuserinstallstate.OauthStateValidator is a validator for the "oauth_state" field. It is called by the builders before save.
+	integrationuserinstallstate.OauthStateValidator = integrationuserinstallstateDescOauthState.Validators[0].(func(string) error)
 	// integrationuserinstallstateDescInstallationTargetConfigs is the schema descriptor for installation_target_configs field.
-	integrationuserinstallstateDescInstallationTargetConfigs := integrationuserinstallstateFields[4].Descriptor()
+	integrationuserinstallstateDescInstallationTargetConfigs := integrationuserinstallstateFields[5].Descriptor()
 	integrationuserinstallstate.ValueScanner.InstallationTargetConfigs = integrationuserinstallstateDescInstallationTargetConfigs.ValueScanner.(field.TypeValueScanner[[]byte])
 	// integrationuserinstallstateDescID is the schema descriptor for id field.
 	integrationuserinstallstateDescID := integrationuserinstallstateMixinFields0[0].Descriptor()

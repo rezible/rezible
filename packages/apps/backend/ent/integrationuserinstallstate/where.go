@@ -82,6 +82,11 @@ func OauthState(v string) predicate.IntegrationUserInstallState {
 	return predicate.IntegrationUserInstallState(sql.FieldEQ(FieldOauthState, v))
 }
 
+// ClaimedAt applies equality check predicate on the "claimed_at" field. It's identical to ClaimedAtEQ.
+func ClaimedAt(v time.Time) predicate.IntegrationUserInstallState {
+	return predicate.IntegrationUserInstallState(sql.FieldEQ(FieldClaimedAt, v))
+}
+
 // InstallationTargetConfigs applies equality check predicate on the "installation_target_configs" field. It's identical to InstallationTargetConfigsEQ.
 func InstallationTargetConfigs(v []byte) predicate.IntegrationUserInstallState {
 	vc, err := ValueScanner.InstallationTargetConfigs.Value(v)
@@ -288,16 +293,6 @@ func OauthStateHasSuffix(v string) predicate.IntegrationUserInstallState {
 	return predicate.IntegrationUserInstallState(sql.FieldHasSuffix(FieldOauthState, v))
 }
 
-// OauthStateIsNil applies the IsNil predicate on the "oauth_state" field.
-func OauthStateIsNil() predicate.IntegrationUserInstallState {
-	return predicate.IntegrationUserInstallState(sql.FieldIsNull(FieldOauthState))
-}
-
-// OauthStateNotNil applies the NotNil predicate on the "oauth_state" field.
-func OauthStateNotNil() predicate.IntegrationUserInstallState {
-	return predicate.IntegrationUserInstallState(sql.FieldNotNull(FieldOauthState))
-}
-
 // OauthStateEqualFold applies the EqualFold predicate on the "oauth_state" field.
 func OauthStateEqualFold(v string) predicate.IntegrationUserInstallState {
 	return predicate.IntegrationUserInstallState(sql.FieldEqualFold(FieldOauthState, v))
@@ -306,6 +301,56 @@ func OauthStateEqualFold(v string) predicate.IntegrationUserInstallState {
 // OauthStateContainsFold applies the ContainsFold predicate on the "oauth_state" field.
 func OauthStateContainsFold(v string) predicate.IntegrationUserInstallState {
 	return predicate.IntegrationUserInstallState(sql.FieldContainsFold(FieldOauthState, v))
+}
+
+// ClaimedAtEQ applies the EQ predicate on the "claimed_at" field.
+func ClaimedAtEQ(v time.Time) predicate.IntegrationUserInstallState {
+	return predicate.IntegrationUserInstallState(sql.FieldEQ(FieldClaimedAt, v))
+}
+
+// ClaimedAtNEQ applies the NEQ predicate on the "claimed_at" field.
+func ClaimedAtNEQ(v time.Time) predicate.IntegrationUserInstallState {
+	return predicate.IntegrationUserInstallState(sql.FieldNEQ(FieldClaimedAt, v))
+}
+
+// ClaimedAtIn applies the In predicate on the "claimed_at" field.
+func ClaimedAtIn(vs ...time.Time) predicate.IntegrationUserInstallState {
+	return predicate.IntegrationUserInstallState(sql.FieldIn(FieldClaimedAt, vs...))
+}
+
+// ClaimedAtNotIn applies the NotIn predicate on the "claimed_at" field.
+func ClaimedAtNotIn(vs ...time.Time) predicate.IntegrationUserInstallState {
+	return predicate.IntegrationUserInstallState(sql.FieldNotIn(FieldClaimedAt, vs...))
+}
+
+// ClaimedAtGT applies the GT predicate on the "claimed_at" field.
+func ClaimedAtGT(v time.Time) predicate.IntegrationUserInstallState {
+	return predicate.IntegrationUserInstallState(sql.FieldGT(FieldClaimedAt, v))
+}
+
+// ClaimedAtGTE applies the GTE predicate on the "claimed_at" field.
+func ClaimedAtGTE(v time.Time) predicate.IntegrationUserInstallState {
+	return predicate.IntegrationUserInstallState(sql.FieldGTE(FieldClaimedAt, v))
+}
+
+// ClaimedAtLT applies the LT predicate on the "claimed_at" field.
+func ClaimedAtLT(v time.Time) predicate.IntegrationUserInstallState {
+	return predicate.IntegrationUserInstallState(sql.FieldLT(FieldClaimedAt, v))
+}
+
+// ClaimedAtLTE applies the LTE predicate on the "claimed_at" field.
+func ClaimedAtLTE(v time.Time) predicate.IntegrationUserInstallState {
+	return predicate.IntegrationUserInstallState(sql.FieldLTE(FieldClaimedAt, v))
+}
+
+// ClaimedAtIsNil applies the IsNil predicate on the "claimed_at" field.
+func ClaimedAtIsNil() predicate.IntegrationUserInstallState {
+	return predicate.IntegrationUserInstallState(sql.FieldIsNull(FieldClaimedAt))
+}
+
+// ClaimedAtNotNil applies the NotNil predicate on the "claimed_at" field.
+func ClaimedAtNotNil() predicate.IntegrationUserInstallState {
+	return predicate.IntegrationUserInstallState(sql.FieldNotNull(FieldClaimedAt))
 }
 
 // InstallationTargetConfigsEQ applies the EQ predicate on the "installation_target_configs" field.

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	rez "github.com/rezible/rezible"
+	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/environment"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	"github.com/rezible/rezible/pkg/errs"
@@ -406,9 +407,9 @@ func (s *DeliverySuite) TestParseInstallationSettings() {
 
 func (s *DeliverySuite) TestInstallIgnoresClientConfig() {
 	i := &Integration{}
-	first, firstErr := i.ValidateInstallationConfig([]byte(`{"token":"client-supplied"}`))
+	first, firstErr := i.NewInstallationConfig([]byte(`{"token":"client-supplied"}`))
 	s.Require().NoError(firstErr)
-	second, secondErr := i.ValidateInstallationConfig(nil)
+	second, secondErr := i.NewInstallationConfig(nil)
 	s.Require().NoError(secondErr)
 
 	s.Require().NotEqual(first.InstallationTargetRef().ResourceRef, second.InstallationTargetRef().ResourceRef)
@@ -416,6 +417,11 @@ func (s *DeliverySuite) TestInstallIgnoresClientConfig() {
 	encoded, encodeErr := first.Encode()
 	s.Require().NoError(encodeErr)
 	s.Require().JSONEq(`{}`, string(encoded))
+
+	saved := &ent.Integration{ProviderInstallationRef: first.InstallationTargetRef().ResourceRef, InstallationConfig: encoded}
+	installed, installedErr := i.GetInstalledIntegration(saved)
+	s.Require().NoError(installedErr)
+	s.Equal(first.InstallationTargetRef(), installed.Config().InstallationTargetRef(), "the saved installation keeps its reference")
 }
 
 func (s *DeliverySuite) TestRunbookURLIsKeptOnlyWhenAbsoluteHTTP() {

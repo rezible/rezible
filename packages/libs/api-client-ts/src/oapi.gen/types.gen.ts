@@ -867,7 +867,7 @@ export type CollectionResponseBodySystemAnalysisEntry = {
 export type CompleteIntegrationOAuthFlowRequestAttributes = {
     client_verifier?: string;
     code: string;
-    state?: string;
+    state: string;
 };
 
 export type CompleteIntegrationOAuthFlowRequestBody = {

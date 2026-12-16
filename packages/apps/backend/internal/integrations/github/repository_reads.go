@@ -37,7 +37,7 @@ func (ii *InstalledIntegration) newRepositoryReader(ctx context.Context, reposit
 		return nil, fmt.Errorf("%w: the repository is not the installation's", errs.ErrInvalidInput)
 	}
 	repositoryID, _ := strconv.ParseInt(repository.ResourceRef, 10, 64)
-	client, clientErr := ii.integration.newClient(ii)
+	client, clientErr := ii.integration.newClient(ii, nil)
 	if clientErr != nil {
 		return nil, fmt.Errorf("github client: %w", clientErr)
 	}

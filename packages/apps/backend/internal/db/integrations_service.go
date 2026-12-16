@@ -23,6 +23,7 @@ import (
 	"github.com/rezible/rezible/ent"
 	ehc "github.com/rezible/rezible/ent/entityhealthcheck"
 	in "github.com/rezible/rezible/ent/integration"
+	"github.com/rezible/rezible/ent/organization"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/execution"
@@ -39,25 +40,85 @@ func NewIntegrationInstallationsService(db rez.Database) (*IntegrationInstallati
 	return &IntegrationInstallationsService{db: db}, nil
 }
 
-func (s *IntegrationInstallationsService) LookupInstallation(ctx context.Context, pred predicate.Integration) (*ent.Integration, error) {
-	return s.db.Client(ctx).Integration.Query().Where(pred).Only(ctx)
+func (s *IntegrationInstallationsService) LookupInstallation(ctx context.Context, params rez.LookupInstallationParams) (*ent.Integration, error) {
+	selection, selectionErr := s.installationSelection(params)
+	if selectionErr != nil {
+		return nil, selectionErr
+	}
+	return s.db.Client(ctx).Integration.Query().
+		Where(selection...).
+		Only(ctx)
 }
 
-func (s *IntegrationInstallationsService) ListInstallations(ctx context.Context, preds ...predicate.Integration) ([]*ent.Integration, error) {
-	return s.db.Client(ctx).Integration.Query().Where(preds...).All(ctx)
+// installationSelection is the query selecting the installation of the params' lookup form.
+func (s *IntegrationInstallationsService) installationSelection(params rez.LookupInstallationParams) ([]predicate.Integration, error) {
+	hasID, hasName, hasAuthorization := params.ID != uuid.Nil, params.Name != "", params.AuthorizationID != uuid.Nil
+	hasRef, hasTokenHash := params.ProviderInstallationRef != "", len(params.WebhookTokenHash) > 0
+	switch {
+	case hasID && !hasName && !hasAuthorization && !hasRef && !hasTokenHash:
+		return []predicate.Integration{in.ID(params.ID)}, nil
+	case hasID && hasName && !hasAuthorization && !hasRef && !hasTokenHash:
+		return []predicate.Integration{in.ID(params.ID), in.Name(params.Name)}, nil
+	case hasID && hasAuthorization && !hasName && !hasRef && !hasTokenHash:
+		return []predicate.Integration{in.ID(params.ID), in.AuthorizationID(params.AuthorizationID)}, nil
+	case hasName && hasRef && !hasID && !hasAuthorization && !hasTokenHash:
+		return []predicate.Integration{in.Name(params.Name), in.ProviderInstallationRef(params.ProviderInstallationRef)}, nil
+	case hasName && hasTokenHash && !hasID && !hasAuthorization && !hasRef:
+		return []predicate.Integration{in.Name(params.Name), in.WebhookTokenHash(params.WebhookTokenHash)}, nil
+	}
+	return nil, fmt.Errorf("%w: incomplete or conflicting installation lookup", errs.ErrInvalidInput)
 }
+
+func (s *IntegrationInstallationsService) ListInstallations(ctx context.Context) ([]*ent.Integration, error) {
+	return s.db.Client(ctx).Integration.Query().All(ctx)
+}
+
+// DeleteInstallation deletes the installation, first invalidating the entity health checks bound to it so their
+// claims are revoked and they need fresh verification against another installation. With an authorization ID, an
+// installation that has since been set up again, or is already deleted, is left alone.
+func (s *IntegrationInstallationsService) DeleteInstallation(ctx context.Context, id uuid.UUID, authorizationID *uuid.UUID) error {
+	return s.db.WithTx(ctx, func(ctx context.Context, tx *ent.Client) error {
+		// A health save locks the installations its checks read before their rows, so the installation is locked
+		// before its checks here too.
+		lockInstallation := tx.Integration.Query().
+			Where(in.ID(id)).
+			ForUpdate()
+		locked, lockErr := lockInstallation.Only(ctx)
+		if lockErr != nil {
+			if ent.IsNotFound(lockErr) && authorizationID != nil {
+				return nil
+			}
+			return lockErr
+		}
+		if authorizationID != nil && locked.AuthorizationID != *authorizationID {
+			return nil
+		}
+		health := entityHealthLifecycle{tx: tx, at: time.Now()}
+		invalidation := schematypes.EntityHealthBindingIntegrationRemoved
+		if invalidateErr := health.invalidate(ctx, invalidation, ehc.IntegrationID(id)); invalidateErr != nil {
+			return fmt.Errorf("invalidate installation health checks: %w", invalidateErr)
+		}
+		return tx.Integration.DeleteOneID(id).Exec(ctx)
+	})
+}
+
+// setupStateLifetime is how long a user has to finish setting up an integration.
+const setupStateLifetime = 10 * time.Minute
+
+// errSetupStateInvalid refuses a setup whose state is unknown, expired or already used.
+var errSetupStateInvalid = errs.New(errs.CodeInvalidInput, "This setup link has expired or was already used. Start the setup again.")
 
 type IntegrationsService struct {
 	db            rez.Database
 	jobs          rez.JobService
-	installations rez.IntegrationInstallationLookup
+	installations *IntegrationInstallationsService
 	registry      *integrations.Registry
 
 	oauthRedirectUrlBase *url.URL
 	webhookUrlBase       *url.URL
 }
 
-func NewIntegrationsService(cfg rez.Config, links frontend.Links, db rez.Database, jobSvc rez.JobService, installations rez.IntegrationInstallationLookup, reg *integrations.Registry) (*IntegrationsService, error) {
+func NewIntegrationsService(cfg rez.Config, links frontend.Links, db rez.Database, jobSvc rez.JobService, installations *IntegrationInstallationsService, reg *integrations.Registry) (*IntegrationsService, error) {
 	redirectUrl, redirectUrlErr := url.Parse(links.Connect())
 	if redirectUrlErr != nil {
 		return nil, fmt.Errorf("invalid oauth callback url: %w", redirectUrlErr)
@@ -173,15 +234,9 @@ func (s *IntegrationsService) checkCanInstallNew(ctx context.Context, p rez.Inte
 	return s.checkInstallRequirements(p, state)
 }
 
-func (s *IntegrationsService) ListInstalled(ctx context.Context, params rez.ListIntegrationsParams) (*ent.ListResult[ent.Integration], error) {
-	query := s.listQuery(ctx, params).Order(in.ByID(params.GetOrder()))
-	return ent.DoListQuery[ent.Integration, *ent.IntegrationQuery](ctx, query, params.ListParams)
-}
-
 // ListAllInstalled loads each installation with its activity.
-func (s *IntegrationsService) ListAllInstalled(ctx context.Context, predicates ...predicate.Integration) ([]rez.InstalledIntegration, error) {
+func (s *IntegrationsService) ListAllInstalled(ctx context.Context) ([]rez.InstalledIntegration, error) {
 	intgs, listErr := s.db.Client(ctx).Integration.Query().
-		Where(predicates...).
 		WithActivity().
 		All(ctx)
 	if listErr != nil {
@@ -238,12 +293,12 @@ func (s *IntegrationsService) GetInstalledIntegration(ctx context.Context, id uu
 	return s.AsInstalledIntegration(intg)
 }
 
-func (s *IntegrationsService) LookupInstallation(ctx context.Context, pred predicate.Integration) (*ent.Integration, error) {
-	return s.installations.LookupInstallation(ctx, pred)
+func (s *IntegrationsService) LookupInstallation(ctx context.Context, params rez.LookupInstallationParams) (*ent.Integration, error) {
+	return s.installations.LookupInstallation(ctx, params)
 }
 
-func (s *IntegrationsService) ListInstallations(ctx context.Context, preds ...predicate.Integration) ([]*ent.Integration, error) {
-	return s.installations.ListInstallations(ctx, preds...)
+func (s *IntegrationsService) ListInstallations(ctx context.Context) ([]*ent.Integration, error) {
+	return s.installations.ListInstallations(ctx)
 }
 
 func (s *IntegrationsService) InstallNew(ctx context.Context, name string, rawCfg []byte) (rez.InstalledIntegration, error) {
@@ -251,118 +306,186 @@ func (s *IntegrationsService) InstallNew(ctx context.Context, name string, rawCf
 	if pErr != nil {
 		return nil, fmt.Errorf("get integration package %s: %w", name, pErr)
 	}
-	cfg, cfgErr := p.ValidateInstallationConfig(rawCfg)
+	// Its setup verifies the target with the provider. A configuration supplied directly proves nothing.
+	if p.OAuthInstallRequired() {
+		return nil, errs.New(errs.CodeInvalidInput, fmt.Sprintf("%s must be connected through its setup flow.", p.DisplayName()))
+	}
+	manual, isManual := p.(integrations.IntegrationWithManualInstall)
+	if !isManual {
+		return nil, errs.New(errs.CodeInvalidInput, fmt.Sprintf("%s cannot be installed from supplied configuration.", p.DisplayName()))
+	}
+	cfg, cfgErr := manual.NewInstallationConfig(rawCfg)
 	if cfgErr != nil {
 		return nil, fmt.Errorf("invalid installation config: %w", cfgErr)
 	}
-	return s.InstallFromTarget(ctx, rez.IntegrationInstallationTarget{
-		DisplayName: p.DisplayName(),
-		Config:      cfg,
-	})
+	target := rez.IntegrationInstallationTarget{DisplayName: p.DisplayName(), Config: cfg}
+	installed, installErr := s.installTargets(ctx, p, []rez.IntegrationInstallationTarget{target}, nil)
+	if installErr != nil {
+		return nil, installErr
+	}
+	return installed[0], nil
 }
 
-func (s *IntegrationsService) InstallFromTarget(ctx context.Context, target rez.IntegrationInstallationTarget) (rez.InstalledIntegration, error) {
+// installTargets saves the definition's targets in one transaction, after running consume in it when given.
+// Every target is validated and its saved installation resolved before the transaction commits, so a failure
+// leaves nothing changed.
+func (s *IntegrationsService) installTargets(ctx context.Context, p rez.IntegrationDefinition, targets []rez.IntegrationInstallationTarget, consume func(context.Context, *ent.Client) error) ([]rez.InstalledIntegration, error) {
+	installed, installErr := ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) ([]rez.InstalledIntegration, error) {
+		if lockErr := s.lockOrganization(ctx, tx); lockErr != nil {
+			return nil, lockErr
+		}
+		if consume != nil {
+			if consumeErr := consume(ctx, tx); consumeErr != nil {
+				return nil, consumeErr
+			}
+		}
+		saved := make([]rez.InstalledIntegration, 0, len(targets))
+		for _, target := range targets {
+			ii, writeErr := s.writeTarget(ctx, tx, p, target)
+			if writeErr != nil {
+				return nil, fmt.Errorf("install integration target %s: %w", target.DisplayName, writeErr)
+			}
+			saved = append(saved, ii)
+		}
+		return saved, nil
+	})
+	if installErr != nil {
+		return nil, installErr
+	}
+	for _, ii := range installed {
+		s.queueUpdatedSync(ctx, ii.Integration().ID)
+	}
+	return installed, nil
+}
+
+// lockOrganization locks the tenant's organization row, so installation writes in one tenant run one at a time:
+// concurrent setups cannot together exceed an installation limit or requirement, and a second setup of a new
+// target finds the first's installation. It is the first lock an installation transaction takes.
+func (s *IntegrationsService) lockOrganization(ctx context.Context, tx *ent.Client) error {
+	tenantID, hasTenant := execution.GetContext(ctx).TenantID()
+	if !hasTenant {
+		return fmt.Errorf("%w: installing an integration requires a tenant", errs.ErrForbidden)
+	}
+	lockOrganization := tx.Organization.Query().
+		Where(organization.TenantID(tenantID)).
+		ForUpdate()
+	if _, lockErr := lockOrganization.OnlyID(ctx); lockErr != nil {
+		return fmt.Errorf("lock organization: %w", lockErr)
+	}
+	return nil
+}
+
+// writeTarget saves the definition's validated target in the transaction holding the organization lock. A target
+// already installed keeps its ID, settings, webhook token and environments; a new one must be within the
+// definition's limits and requirements. Either way the installation gets a new authorization.
+func (s *IntegrationsService) writeTarget(ctx context.Context, tx *ent.Client, p rez.IntegrationDefinition, target rez.IntegrationInstallationTarget) (rez.InstalledIntegration, error) {
 	ref := target.Config.InstallationTargetRef()
 	if validateErr := integrations.ValidateResourceRef(ref); validateErr != nil {
 		return nil, fmt.Errorf("invalid installation target: %w", validateErr)
 	}
-	p, pErr := s.registry.Get(ref.ProviderNamespace)
-	if pErr != nil {
-		return nil, fmt.Errorf("get integration package %s: %w", ref.ProviderNamespace, pErr)
-	}
-	if p.Provider() != ref.Provider {
-		return nil, fmt.Errorf("installation target provider %q does not match integration provider %q", ref.Provider, p.Provider())
+	if ref.Provider != p.Provider() || ref.ProviderNamespace != p.Name() {
+		return nil, fmt.Errorf("installation target %s/%s is not of integration %s", ref.Provider, ref.ProviderNamespace, p.Name())
 	}
 	cfg, encErr := target.Config.Encode()
 	if encErr != nil {
-		return nil, fmt.Errorf("failed to encode config: %w", encErr)
-	}
-	_, validateErr := p.ValidateInstallationConfig(cfg)
-	if validateErr != nil {
-		return nil, fmt.Errorf("invalid config: %w", validateErr)
+		return nil, fmt.Errorf("encode config: %w", encErr)
 	}
 	displayName := target.DisplayName
 	if displayName == "" {
 		displayName = p.DisplayName()
 	}
-	setFn := func(m *ent.IntegrationMutation) {
-		m.SetProvider(p.Provider())
-		m.SetName(ref.ProviderNamespace)
-		m.SetDisplayName(displayName)
-		m.SetProviderInstallationRef(ref.ResourceRef)
-		m.SetInstallationConfig(cfg)
+
+	existingQuery := tx.Integration.Query().
+		Where(in.Provider(p.Provider()), in.Name(p.Name()), in.ProviderInstallationRef(ref.ResourceRef))
+	existing, queryErr := existingQuery.Only(ctx)
+	if queryErr != nil && !ent.IsNotFound(queryErr) {
+		return nil, fmt.Errorf("query existing installation: %w", queryErr)
 	}
-	existingQuery := s.db.Client(ctx).Integration.Query()
-	existingQuery.Where(
-		in.Provider(p.Provider()),
-		in.Name(ref.ProviderNamespace),
-		in.ProviderInstallationRef(ref.ResourceRef),
-	)
-	installationID, queryExistingErr := existingQuery.OnlyID(ctx)
-	if queryExistingErr != nil {
-		if !ent.IsNotFound(queryExistingErr) {
-			return nil, fmt.Errorf("query existing installation: %w", queryExistingErr)
-		}
+	var upsert ent.EntityMutator[*ent.Integration, *ent.IntegrationMutation]
+	if existing == nil {
 		if installErr := s.checkCanInstallNew(ctx, p, ref); installErr != nil {
 			return nil, fmt.Errorf("check can install: %w", installErr)
 		}
+		upsert = tx.Integration.Create()
+	} else {
+		upsert = tx.Integration.UpdateOneID(existing.ID)
 	}
-	intg, setErr := s.set(ctx, installationID, setFn)
-	if setErr != nil {
-		return nil, fmt.Errorf("set integration: %w", setErr)
+	m := upsert.Mutation()
+	m.SetProvider(p.Provider())
+	m.SetName(p.Name())
+	m.SetDisplayName(displayName)
+	m.SetProviderInstallationRef(ref.ResourceRef)
+	m.SetInstallationConfig(cfg)
+	// Each setup is a new authorization: work queued under the previous one no longer runs.
+	m.SetAuthorizationID(uuid.New())
+	if _, exclusiveTarget := p.(integrations.IntegrationWithExclusiveTarget); exclusiveTarget {
+		m.SetExclusiveTargetRef(ref.ResourceRef)
 	}
-	return p.GetInstalledIntegration(intg)
+	saved, saveErr := upsert.Save(ctx)
+	if saveErr != nil {
+		if constraint, isConstraint := s.db.IsConstraintError(saveErr); isConstraint && constraint == "integrations_exclusive_target_key" {
+			return nil, errs.Wrap(saveErr, errs.CodeConflict, "This target is already connected to another Rezible organization.")
+		}
+		return nil, fmt.Errorf("save installation: %w", saveErr)
+	}
+	return s.resolveSaved(ctx, tx, p, saved, existing != nil)
 }
 
-func (s *IntegrationsService) UpdateInstallation(ctx context.Context, id uuid.UUID, setFn func(*ent.IntegrationMutation)) (rez.InstalledIntegration, error) {
-	curr, currErr := s.LookupInstallation(ctx, in.ID(id))
+// resolveSaved resolves a saved installation inside its transaction, so an installation its integration cannot
+// resolve is never committed. An installation that changed invalidates the health checks bound off its
+// datasource.
+func (s *IntegrationsService) resolveSaved(ctx context.Context, tx *ent.Client, p rez.IntegrationDefinition, saved *ent.Integration, changed bool) (rez.InstalledIntegration, error) {
+	ii, resolveErr := p.GetInstalledIntegration(saved)
+	if resolveErr != nil {
+		return nil, fmt.Errorf("resolve saved installation: %w", resolveErr)
+	}
+	if changed {
+		if invalidateErr := s.invalidateHealthBindings(ctx, tx, saved); invalidateErr != nil {
+			return nil, invalidateErr
+		}
+	}
+	return ii, nil
+}
+
+// UpdateInstallation replaces the installation's user settings. Invalid settings change nothing.
+func (s *IntegrationsService) UpdateInstallation(ctx context.Context, id uuid.UUID, userSettings []byte) (rez.InstalledIntegration, error) {
+	curr, currErr := s.LookupInstallation(ctx, rez.LookupInstallationParams{ID: id})
 	if currErr != nil {
-		return nil, fmt.Errorf("failed to get integration: %w", currErr)
+		if ent.IsNotFound(currErr) {
+			return nil, fmt.Errorf("%w: integration installation %s", errs.ErrNotFound, id)
+		}
+		return nil, fmt.Errorf("get integration: %w", currErr)
 	}
 	p, pErr := s.registry.Get(curr.Name)
 	if pErr != nil {
-		return nil, fmt.Errorf("failed to get package for integration %s: %w", curr.Name, pErr)
+		return nil, fmt.Errorf("get package for integration %s: %w", curr.Name, pErr)
 	}
-
-	m := &ent.IntegrationMutation{}
-	setFn(m)
-
-	if userSettings, updatedSettings := m.UserSettings(); updatedSettings {
-		if settingsErr := p.ValidateUserSettings(userSettings); settingsErr != nil {
-			return nil, fmt.Errorf("invalid user settings: %w", settingsErr)
+	if settingsErr := p.ValidateUserSettings(userSettings); settingsErr != nil {
+		return nil, fmt.Errorf("invalid user settings: %w", settingsErr)
+	}
+	ii, updateErr := ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (rez.InstalledIntegration, error) {
+		saved, saveErr := tx.Integration.UpdateOneID(curr.ID).
+			SetUserSettings(userSettings).
+			Save(ctx)
+		if saveErr != nil {
+			return nil, fmt.Errorf("save settings: %w", saveErr)
 		}
+		return s.resolveSaved(ctx, tx, p, saved, true)
+	})
+	if updateErr != nil {
+		return nil, updateErr
 	}
-
-	intg, setErr := s.set(ctx, id, setFn)
-	if setErr != nil {
-		return nil, fmt.Errorf("failed to set integration: %w", setErr)
-	}
-	return p.GetInstalledIntegration(intg)
+	s.queueUpdatedSync(ctx, ii.Integration().ID)
+	return ii, nil
 }
 
-// DeleteInstalled deletes the installation, first invalidating the entity health checks bound to it so their
-// claims are revoked and they need fresh verification against another installation.
+// DeleteInstalled deletes the installation and the entity health checks' claims on it.
 func (s *IntegrationsService) DeleteInstalled(ctx context.Context, id uuid.UUID) error {
-	return s.db.WithTx(ctx, func(ctx context.Context, tx *ent.Client) error {
-		// A health save locks the installations its checks read before their rows, so the installation is locked
-		// before its checks here too.
-		lockInstallation := tx.Integration.Query().
-			Where(in.ID(id)).
-			ForUpdate()
-		if _, lockErr := lockInstallation.Only(ctx); lockErr != nil {
-			return lockErr
-		}
-		health := entityHealthLifecycle{tx: tx, at: time.Now()}
-		invalidation := schematypes.EntityHealthBindingIntegrationRemoved
-		if invalidateErr := health.invalidate(ctx, invalidation, ehc.IntegrationID(id)); invalidateErr != nil {
-			return fmt.Errorf("invalidate installation health checks: %w", invalidateErr)
-		}
-		return tx.Integration.DeleteOneID(id).Exec(ctx)
-	})
+	return s.installations.DeleteInstallation(ctx, id, nil)
 }
 
 func (s *IntegrationsService) IssueWebhookToken(ctx context.Context, id uuid.UUID) (string, error) {
-	curr, currErr := s.LookupInstallation(ctx, in.ID(id))
+	curr, currErr := s.LookupInstallation(ctx, rez.LookupInstallationParams{ID: id})
 	if currErr != nil {
 		if ent.IsNotFound(currErr) {
 			return "", fmt.Errorf("%w: integration installation %s", errs.ErrNotFound, id)
@@ -379,14 +502,6 @@ func (s *IntegrationsService) IssueWebhookToken(ctx context.Context, id uuid.UUI
 		return "", fmt.Errorf("store webhook token: %w", updateErr)
 	}
 	return s.webhookUrlBase.JoinPath(curr.Name, token).String(), nil
-}
-
-func (s *IntegrationsService) listQuery(ctx context.Context, p rez.ListIntegrationsParams) *ent.IntegrationQuery {
-	query := s.db.Client(ctx).Integration.Query()
-	if len(p.Predicates) > 0 {
-		return query.Where(p.Predicates...)
-	}
-	return query
 }
 
 func (s *IntegrationsService) AsInstalledIntegration(i *ent.Integration) (rez.InstalledIntegration, error) {
@@ -411,50 +526,19 @@ func (s *IntegrationsService) LookupByProviderInstallationRef(ctx context.Contex
 	return intg, nil
 }
 
-func (s *IntegrationsService) set(ctx context.Context, id uuid.UUID, setFn func(*ent.IntegrationMutation)) (*ent.Integration, error) {
-	curr, getCurrErr := s.LookupInstallation(ctx, in.ID(id))
-	if getCurrErr != nil {
-		if !ent.IsNotFound(getCurrErr) {
-			return nil, fmt.Errorf("failed to get integration: %w", getCurrErr)
-		}
-	}
-
-	intg, saveErr := ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*ent.Integration, error) {
-		var upsert ent.EntityMutator[*ent.Integration, *ent.IntegrationMutation]
-		if curr == nil {
-			upsert = tx.Integration.Create()
-		} else {
-			upsert = tx.Integration.UpdateOneID(curr.ID)
-		}
-		setFn(upsert.Mutation())
-		saved, saveErr := upsert.Save(ctx)
-		if saveErr != nil {
-			return nil, fmt.Errorf("failed to save: %w", saveErr)
-		}
-		if curr != nil {
-			if invalidateErr := s.invalidateHealthBindings(ctx, tx, saved); invalidateErr != nil {
-				return nil, invalidateErr
-			}
-		}
-		return saved, nil
-	})
-	if saveErr != nil {
-		return nil, saveErr
-	}
-
+// queueUpdatedSync queues a sync of the saved installation's sources.
+func (s *IntegrationsService) queueUpdatedSync(ctx context.Context, id uuid.UUID) {
 	// TODO: check updated fields?
-	shouldTriggerSync := s.jobs != nil
-	if shouldTriggerSync {
-		args := jobs.SyncIntegrationSourceEvents{
-			IntegrationId: intg.ID,
-			SyncReason:    "updated",
-		}
-		if _, jobErr := s.jobs.Insert(ctx, args, nil); jobErr != nil {
-			slog.Error("failed to insert sync job", "error", jobErr)
-		}
+	if s.jobs == nil {
+		return
 	}
-
-	return intg, nil
+	args := jobs.SyncIntegrationSourceEvents{
+		IntegrationId: id,
+		SyncReason:    "updated",
+	}
+	if _, jobErr := s.jobs.Insert(ctx, args, nil); jobErr != nil {
+		slog.ErrorContext(ctx, "failed to insert sync job", "error", jobErr, "integration_id", id)
+	}
 }
 
 // invalidateHealthBindings invalidates the entity health checks bound to the installation whose verified datasource
@@ -499,7 +583,6 @@ func (s *IntegrationsService) deleteUserInstallationState(ctx context.Context, u
 }
 
 func (s *IntegrationsService) makeUserOAuthInstallationState(ctx context.Context, userId uuid.UUID, intgName string) (string, error) {
-	// TODO: replace this with something actually random
 	state := uuid.New().String()
 	createFreshStateFn := func(ctx context.Context, client *ent.Client) (string, error) {
 		if delErr := s.deleteUserInstallationState(ctx, userId, intgName); delErr != nil {
@@ -510,7 +593,7 @@ func (s *IntegrationsService) makeUserOAuthInstallationState(ctx context.Context
 			SetUserID(userId).
 			SetIntegrationName(intgName).
 			SetOauthState(state).
-			SetExpiresAt(time.Now().Add(time.Minute * 10))
+			SetExpiresAt(time.Now().Add(setupStateLifetime))
 
 		if createErr := create.Exec(ctx); createErr != nil {
 			return "", createErr
@@ -539,29 +622,103 @@ func (s *IntegrationsService) updateUserInstallationStateWithOptions(ctx context
 
 	update := s.db.Client(ctx).IntegrationUserInstallState.UpdateOneID(id).
 		SetInstallationTargetConfigs(encodedTargets).
-		SetExpiresAt(time.Now().Add(time.Minute * 10))
+		SetExpiresAt(time.Now().Add(setupStateLifetime))
 	if updateErr := update.Exec(ctx); updateErr != nil {
 		return fmt.Errorf("update installation state: %w", updateErr)
 	}
 	return nil
 }
 
-func (s *IntegrationsService) lookupUserInstallationState(ctx context.Context, userId uuid.UUID, intgName string) (*ent.IntegrationUserInstallState, error) {
-	return s.db.Client(ctx).IntegrationUserInstallState.Query().
-		Where(iuis.And(iuis.UserIDEQ(userId), iuis.IntegrationName(intgName))).
-		Only(ctx)
+// claimUserInstallationState marks the user's unexpired setup state of the integration used by this callback, and
+// returns it. A state that is unknown, expired or already claimed is refused.
+func (s *IntegrationsService) claimUserInstallationState(ctx context.Context, userId uuid.UUID, intgName string, state string) (*ent.IntegrationUserInstallState, error) {
+	now := time.Now()
+	claim := s.db.Client(ctx).IntegrationUserInstallState.Update().
+		Where(
+			iuis.UserID(userId),
+			iuis.IntegrationName(intgName),
+			iuis.OauthState(state),
+			iuis.ClaimedAtIsNil(),
+			iuis.ExpiresAtGT(now),
+		).
+		SetClaimedAt(now)
+	claimed, claimErr := claim.Save(ctx)
+	if claimErr != nil {
+		return nil, fmt.Errorf("claim installation state: %w", claimErr)
+	}
+	if claimed != 1 {
+		return nil, errSetupStateInvalid
+	}
+	// A setup started since replaces the row with another state, so the claimed one is read by its state.
+	claimedState := s.db.Client(ctx).IntegrationUserInstallState.Query().
+		Where(
+			iuis.UserID(userId),
+			iuis.IntegrationName(intgName),
+			iuis.OauthState(state),
+			iuis.ClaimedAtNotNil(),
+		)
+	installState, queryErr := claimedState.Only(ctx)
+	if queryErr != nil {
+		if ent.IsNotFound(queryErr) {
+			return nil, errSetupStateInvalid
+		}
+		return nil, fmt.Errorf("query claimed installation state: %w", queryErr)
+	}
+	return installState, nil
 }
 
+// lookupClaimedUserInstallationState returns the user's claimed, unexpired setup state of the integration.
+func (s *IntegrationsService) lookupClaimedUserInstallationState(ctx context.Context, userId uuid.UUID, intgName string) (*ent.IntegrationUserInstallState, error) {
+	query := s.db.Client(ctx).IntegrationUserInstallState.Query().
+		Where(
+			iuis.UserID(userId),
+			iuis.IntegrationName(intgName),
+			iuis.ClaimedAtNotNil(),
+			iuis.ExpiresAtGT(time.Now()),
+		)
+	state, queryErr := query.Only(ctx)
+	if queryErr != nil {
+		if ent.IsNotFound(queryErr) {
+			return nil, errSetupStateInvalid
+		}
+		return nil, fmt.Errorf("query installation state: %w", queryErr)
+	}
+	return state, nil
+}
+
+// installFromUserInstallationState installs the targets and consumes the setup state in one transaction, so a
+// setup state installs once and a failed install leaves it unconsumed.
+func (s *IntegrationsService) installFromUserInstallationState(ctx context.Context, state *ent.IntegrationUserInstallState, targets []rez.IntegrationInstallationTarget) ([]rez.InstalledIntegration, error) {
+	p, pErr := s.registry.Get(state.IntegrationName)
+	if pErr != nil {
+		return nil, fmt.Errorf("get integration package %s: %w", state.IntegrationName, pErr)
+	}
+	consume := func(ctx context.Context, tx *ent.Client) error {
+		consumeState := tx.IntegrationUserInstallState.Delete().
+			Where(iuis.ID(state.ID), iuis.ClaimedAtNotNil(), iuis.ExpiresAtGT(time.Now()))
+		consumed, consumeErr := consumeState.Exec(ctx)
+		if consumeErr != nil {
+			return fmt.Errorf("consume installation state: %w", consumeErr)
+		}
+		if consumed != 1 {
+			return errSetupStateInvalid
+		}
+		return nil
+	}
+	return s.installTargets(ctx, p, targets, consume)
+}
+
+// getOAuthIntegration returns the integration with a copy of its OAuth configuration redirecting to Rezible.
 func (s *IntegrationsService) getOAuthIntegration(name string) (rez.OAuth2FlowIntegration, *oauth2.Config, error) {
 	oi, oiErr := s.registry.GetOAuth2FlowIntegration(name)
 	if oiErr != nil {
 		return nil, nil, fmt.Errorf("invalid integration: %w", oiErr)
 	}
-	cfg := oi.OAuth2Config()
+	cfg := *oi.OAuth2Config()
 	if redirectUrl := s.oauthRedirectUrlBase.JoinPath(name); redirectUrl != nil {
 		cfg.RedirectURL = redirectUrl.String()
 	}
-	return oi, cfg, nil
+	return oi, &cfg, nil
 }
 
 func (s *IntegrationsService) StartOAuth2Flow(ctx context.Context, integrationName string) (string, error) {
@@ -569,20 +726,11 @@ func (s *IntegrationsService) StartOAuth2Flow(ctx context.Context, integrationNa
 	if !ok {
 		return "", errs.ErrAuthSessionMissing
 	}
+	// Requirements are checked when a new target is written, once the target is known: setting up an existing
+	// installation again is always allowed.
 	_, cfg, intgErr := s.getOAuthIntegration(integrationName)
 	if intgErr != nil {
 		return "", fmt.Errorf("failed to get integration: %w", intgErr)
-	}
-	p, pErr := s.registry.Get(integrationName)
-	if pErr != nil {
-		return "", fmt.Errorf("get integration package %s: %w", integrationName, pErr)
-	}
-	installState, installStateErr := s.getInstallState(ctx)
-	if installStateErr != nil {
-		return "", fmt.Errorf("get install state: %w", installStateErr)
-	}
-	if requirementsErr := s.checkInstallRequirements(p, installState); requirementsErr != nil {
-		return "", fmt.Errorf("check install requirements: %w", requirementsErr)
 	}
 	state, stateErr := s.makeUserOAuthInstallationState(ctx, userId, integrationName)
 	if stateErr != nil {
@@ -592,8 +740,8 @@ func (s *IntegrationsService) StartOAuth2Flow(ctx context.Context, integrationNa
 }
 
 func (s *IntegrationsService) CompleteOAuth2Flow(ctx context.Context, integrationName string, params rez.CompleteIntegrationOAuth2FlowParams) (*rez.CompleteIntegrationOAuth2FlowResult, error) {
-	if params.State == nil && params.ClientVerifier == nil {
-		return nil, fmt.Errorf("invalid params: missing state or client_verifier")
+	if params.State == "" {
+		return nil, errSetupStateInvalid
 	}
 	userId, ok := execution.GetContext(ctx).UserID()
 	if !ok {
@@ -604,16 +752,12 @@ func (s *IntegrationsService) CompleteOAuth2Flow(ctx context.Context, integratio
 	if intgErr != nil {
 		return nil, fmt.Errorf("failed to get integration: %w", intgErr)
 	}
-	installState, installStateErr := s.lookupUserInstallationState(ctx, userId, integrationName)
+	// The state is claimed before the code is exchanged, so a callback is completed at most once.
+	installState, installStateErr := s.claimUserInstallationState(ctx, userId, integrationName, params.State)
 	if installStateErr != nil {
-		return nil, fmt.Errorf("failed to get installation state: %w", installStateErr)
+		return nil, installStateErr
 	}
 	var opts []oauth2.AuthCodeOption
-	if params.State != nil {
-		if installState.OauthState != *params.State {
-			return nil, fmt.Errorf("oauth state mismatch")
-		}
-	}
 	if params.ClientVerifier != nil {
 		opts = append(opts, oauth2.VerifierOption(*params.ClientVerifier))
 	}
@@ -631,15 +775,11 @@ func (s *IntegrationsService) CompleteOAuth2Flow(ctx context.Context, integratio
 	}
 
 	if len(options) == 1 {
-		installed, installErr := s.InstallTargets(ctx, options)
+		installed, installErr := s.installFromUserInstallationState(ctx, installState, options)
 		if installErr != nil {
 			return nil, fmt.Errorf("install single target options: %w", installErr)
 		}
 		return &rez.CompleteIntegrationOAuth2FlowResult{Installed: installed}, nil
-	}
-
-	if installState == nil {
-		return nil, fmt.Errorf("multiple integration options require installation state")
 	}
 
 	updateErr := s.updateUserInstallationStateWithOptions(ctx, installState.ID, options)
@@ -659,13 +799,13 @@ func (s *IntegrationsService) decodeStateInstallationTargets(state *ent.Integrat
 			return nil, fmt.Errorf("decode installation targets: %w", decodeErr)
 		}
 	}
+	oi, oiErr := s.registry.Lookup[rez.OAuth2FlowIntegration](state.IntegrationName)
+	if oiErr != nil {
+		return nil, fmt.Errorf("get integration: %w", oiErr)
+	}
 	targets := make([]rez.IntegrationInstallationTarget, 0, len(targetConfigs))
 	for displayName, rawCfg := range targetConfigs {
-		p, pErr := s.registry.Get(state.IntegrationName)
-		if pErr != nil {
-			return nil, fmt.Errorf("get integration: %w", pErr)
-		}
-		cfg, cfgErr := p.ValidateInstallationConfig(rawCfg)
+		cfg, cfgErr := oi.DecodeInstallationConfig(rawCfg)
 		if cfgErr != nil {
 			return nil, fmt.Errorf("invalid installation config: %w", cfgErr)
 		}
@@ -683,8 +823,12 @@ func (s *IntegrationsService) ListUserInstallationTargets(ctx context.Context) (
 		return nil, errs.ErrAuthSessionMissing
 	}
 	query := s.db.Client(ctx).IntegrationUserInstallState.Query().
-		Where(iuis.UserID(userId)).
-		Where(iuis.InstallationTargetConfigsNotNil())
+		Where(
+			iuis.UserID(userId),
+			iuis.InstallationTargetConfigsNotNil(),
+			iuis.ClaimedAtNotNil(),
+			iuis.ExpiresAtGT(time.Now()),
+		)
 	states, queryErr := query.All(ctx)
 	if queryErr != nil {
 		if !ent.IsNotFound(queryErr) {
@@ -707,46 +851,38 @@ func (s *IntegrationsService) InstallFromUserInstallationTargets(ctx context.Con
 	if !ok {
 		return nil, errs.ErrAuthSessionMissing
 	}
-	state, stateErr := s.lookupUserInstallationState(ctx, userId, intgName)
+	state, stateErr := s.lookupClaimedUserInstallationState(ctx, userId, intgName)
 	if stateErr != nil {
-		return nil, fmt.Errorf("invalid state: %w", stateErr)
+		return nil, stateErr
 	}
 	options, decodeErr := s.decodeStateInstallationTargets(state)
 	if decodeErr != nil {
 		return nil, fmt.Errorf("decode installation targets: %w", decodeErr)
 	}
 
-	selectedRefs := mapset.NewSet(resourceRefs...)
-
-	selected := make([]rez.IntegrationInstallationTarget, 0, selectedRefs.Cardinality())
+	offered := make(map[string]rez.IntegrationInstallationTarget, len(options))
 	for _, option := range options {
-		ref := option.Config.InstallationTargetRef()
-		if ref.ProviderNamespace == intgName && selectedRefs.Contains(ref.ResourceRef) {
-			selected = append(selected, option)
+		offered[option.Config.InstallationTargetRef().ResourceRef] = option
+	}
+	// Every requested target must be offered before any is installed, and each is installed once.
+	requested := mapset.NewSet[string]()
+	selected := make([]rez.IntegrationInstallationTarget, 0, len(resourceRefs))
+	for _, ref := range resourceRefs {
+		if !requested.Add(ref) {
+			continue
 		}
+		option, isOffered := offered[ref]
+		if !isOffered {
+			return nil, errs.New(errs.CodeInvalidInput, "A selected target is not one of this setup's options.")
+		}
+		selected = append(selected, option)
 	}
 	if len(selected) == 0 {
-		return nil, fmt.Errorf("at least one integration option must be selected")
+		return nil, errs.New(errs.CodeInvalidInput, "Select at least one target to connect.")
 	}
-	installed, installErr := s.InstallTargets(ctx, selected)
+	installed, installErr := s.installFromUserInstallationState(ctx, state, selected)
 	if installErr != nil {
 		return nil, fmt.Errorf("failed to install targets: %w", installErr)
-	}
-	if deleteStateErr := s.deleteUserInstallationState(ctx, userId, intgName); deleteStateErr != nil {
-		slog.ErrorContext(ctx, "failed to delete user installation state",
-			"error", deleteStateErr)
-	}
-	return installed, nil
-}
-
-func (s *IntegrationsService) InstallTargets(ctx context.Context, targets []rez.IntegrationInstallationTarget) ([]rez.InstalledIntegration, error) {
-	installed := make([]rez.InstalledIntegration, 0, len(targets))
-	for _, target := range targets {
-		ii, installErr := s.InstallFromTarget(ctx, target)
-		if installErr != nil {
-			return nil, fmt.Errorf("install integration target %s: %w", target.DisplayName, installErr)
-		}
-		installed = append(installed, ii)
 	}
 	return installed, nil
 }

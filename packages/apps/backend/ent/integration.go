@@ -37,6 +37,10 @@ type Integration struct {
 	DisplayName string `json:"display_name,omitempty"`
 	// ProviderInstallationRef holds the value of the "provider_installation_ref" field.
 	ProviderInstallationRef string `json:"provider_installation_ref,omitempty"`
+	// AuthorizationID holds the value of the "authorization_id" field.
+	AuthorizationID uuid.UUID `json:"authorization_id,omitempty"`
+	// ExclusiveTargetRef holds the value of the "exclusive_target_ref" field.
+	ExclusiveTargetRef *string `json:"exclusive_target_ref,omitempty"`
 	// InstallationConfig holds the value of the "installation_config" field.
 	InstallationConfig jsontext.Value `json:"-"`
 	// UserSettings holds the value of the "user_settings" field.
@@ -108,11 +112,11 @@ func (*Integration) scanValues(columns []string) ([]any, error) {
 			values[i] = new([]byte)
 		case integration.FieldTenantID:
 			values[i] = new(sql.NullInt64)
-		case integration.FieldProvider, integration.FieldName, integration.FieldDisplayName, integration.FieldProviderInstallationRef:
+		case integration.FieldProvider, integration.FieldName, integration.FieldDisplayName, integration.FieldProviderInstallationRef, integration.FieldExclusiveTargetRef:
 			values[i] = new(sql.NullString)
 		case integration.FieldCreatedAt, integration.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
-		case integration.FieldID:
+		case integration.FieldID, integration.FieldAuthorizationID:
 			values[i] = new(uuid.UUID)
 		case integration.FieldInstallationConfig:
 			values[i] = integration.ValueScanner.InstallationConfig.ScanValue()
@@ -178,6 +182,19 @@ func (_m *Integration) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field provider_installation_ref", values[i])
 			} else if value.Valid {
 				_m.ProviderInstallationRef = value.String
+			}
+		case integration.FieldAuthorizationID:
+			if value, ok := values[i].(*uuid.UUID); !ok {
+				return fmt.Errorf("unexpected type %T for field authorization_id", values[i])
+			} else if value != nil {
+				_m.AuthorizationID = *value
+			}
+		case integration.FieldExclusiveTargetRef:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field exclusive_target_ref", values[i])
+			} else if value.Valid {
+				_m.ExclusiveTargetRef = new(string)
+				*_m.ExclusiveTargetRef = value.String
 			}
 		case integration.FieldInstallationConfig:
 			if value, err := integration.ValueScanner.InstallationConfig.FromValue(values[i]); err != nil {
@@ -277,6 +294,14 @@ func (_m *Integration) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("provider_installation_ref=")
 	builder.WriteString(_m.ProviderInstallationRef)
+	builder.WriteString(", ")
+	builder.WriteString("authorization_id=")
+	builder.WriteString(fmt.Sprintf("%v", _m.AuthorizationID))
+	builder.WriteString(", ")
+	if v := _m.ExclusiveTargetRef; v != nil {
+		builder.WriteString("exclusive_target_ref=")
+		builder.WriteString(*v)
+	}
 	builder.WriteString(", ")
 	builder.WriteString("installation_config=<sensitive>")
 	builder.WriteString(", ")

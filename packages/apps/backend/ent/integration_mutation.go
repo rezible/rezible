@@ -29,6 +29,8 @@ type IntegrationMutation struct {
 	name                       *string
 	display_name               *string
 	provider_installation_ref  *string
+	authorization_id           *uuid.UUID
+	exclusive_target_ref       *string
 	installation_config        *jsontext.Value
 	user_settings              *jsontext.Value
 	appenduser_settings        jsontext.Value
@@ -401,6 +403,91 @@ func (m *IntegrationMutation) ResetProviderInstallationRef() {
 	m.provider_installation_ref = nil
 }
 
+// SetAuthorizationID sets the "authorization_id" field.
+func (m *IntegrationMutation) SetAuthorizationID(u uuid.UUID) {
+	m.authorization_id = &u
+}
+
+// AuthorizationID returns the value of the "authorization_id" field in the mutation.
+func (m *IntegrationMutation) AuthorizationID() (r uuid.UUID, exists bool) {
+	v := m.authorization_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAuthorizationID returns the old "authorization_id" field's value of the Integration entity.
+// If the Integration object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *IntegrationMutation) OldAuthorizationID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAuthorizationID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAuthorizationID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAuthorizationID: %w", err)
+	}
+	return oldValue.AuthorizationID, nil
+}
+
+// ResetAuthorizationID resets all changes to the "authorization_id" field.
+func (m *IntegrationMutation) ResetAuthorizationID() {
+	m.authorization_id = nil
+}
+
+// SetExclusiveTargetRef sets the "exclusive_target_ref" field.
+func (m *IntegrationMutation) SetExclusiveTargetRef(s string) {
+	m.exclusive_target_ref = &s
+}
+
+// ExclusiveTargetRef returns the value of the "exclusive_target_ref" field in the mutation.
+func (m *IntegrationMutation) ExclusiveTargetRef() (r string, exists bool) {
+	v := m.exclusive_target_ref
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExclusiveTargetRef returns the old "exclusive_target_ref" field's value of the Integration entity.
+// If the Integration object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *IntegrationMutation) OldExclusiveTargetRef(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExclusiveTargetRef is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExclusiveTargetRef requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExclusiveTargetRef: %w", err)
+	}
+	return oldValue.ExclusiveTargetRef, nil
+}
+
+// ClearExclusiveTargetRef clears the value of the "exclusive_target_ref" field.
+func (m *IntegrationMutation) ClearExclusiveTargetRef() {
+	m.exclusive_target_ref = nil
+	m.clearedFields[integration.FieldExclusiveTargetRef] = struct{}{}
+}
+
+// ExclusiveTargetRefCleared returns if the "exclusive_target_ref" field was cleared in this mutation.
+func (m *IntegrationMutation) ExclusiveTargetRefCleared() bool {
+	_, ok := m.clearedFields[integration.FieldExclusiveTargetRef]
+	return ok
+}
+
+// ResetExclusiveTargetRef resets all changes to the "exclusive_target_ref" field.
+func (m *IntegrationMutation) ResetExclusiveTargetRef() {
+	m.exclusive_target_ref = nil
+	delete(m.clearedFields, integration.FieldExclusiveTargetRef)
+}
+
 // SetInstallationConfig sets the "installation_config" field.
 func (m *IntegrationMutation) SetInstallationConfig(j jsontext.Value) {
 	m.installation_config = &j
@@ -727,7 +814,7 @@ func (m *IntegrationMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *IntegrationMutation) Fields() []string {
-	fields := make([]string, 0, 11)
+	fields := make([]string, 0, 13)
 	if m.tenant != nil {
 		fields = append(fields, integration.FieldTenantID)
 	}
@@ -748,6 +835,12 @@ func (m *IntegrationMutation) Fields() []string {
 	}
 	if m.provider_installation_ref != nil {
 		fields = append(fields, integration.FieldProviderInstallationRef)
+	}
+	if m.authorization_id != nil {
+		fields = append(fields, integration.FieldAuthorizationID)
+	}
+	if m.exclusive_target_ref != nil {
+		fields = append(fields, integration.FieldExclusiveTargetRef)
 	}
 	if m.installation_config != nil {
 		fields = append(fields, integration.FieldInstallationConfig)
@@ -783,6 +876,10 @@ func (m *IntegrationMutation) Field(name string) (ent.Value, bool) {
 		return m.DisplayName()
 	case integration.FieldProviderInstallationRef:
 		return m.ProviderInstallationRef()
+	case integration.FieldAuthorizationID:
+		return m.AuthorizationID()
+	case integration.FieldExclusiveTargetRef:
+		return m.ExclusiveTargetRef()
 	case integration.FieldInstallationConfig:
 		return m.InstallationConfig()
 	case integration.FieldUserSettings:
@@ -814,6 +911,10 @@ func (m *IntegrationMutation) OldField(ctx context.Context, name string) (ent.Va
 		return m.OldDisplayName(ctx)
 	case integration.FieldProviderInstallationRef:
 		return m.OldProviderInstallationRef(ctx)
+	case integration.FieldAuthorizationID:
+		return m.OldAuthorizationID(ctx)
+	case integration.FieldExclusiveTargetRef:
+		return m.OldExclusiveTargetRef(ctx)
 	case integration.FieldInstallationConfig:
 		return m.OldInstallationConfig(ctx)
 	case integration.FieldUserSettings:
@@ -880,6 +981,20 @@ func (m *IntegrationMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetProviderInstallationRef(v)
 		return nil
+	case integration.FieldAuthorizationID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAuthorizationID(v)
+		return nil
+	case integration.FieldExclusiveTargetRef:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExclusiveTargetRef(v)
+		return nil
 	case integration.FieldInstallationConfig:
 		v, ok := value.(jsontext.Value)
 		if !ok {
@@ -941,6 +1056,9 @@ func (m *IntegrationMutation) AddField(name string, value ent.Value) error {
 // mutation.
 func (m *IntegrationMutation) ClearedFields() []string {
 	var fields []string
+	if m.FieldCleared(integration.FieldExclusiveTargetRef) {
+		fields = append(fields, integration.FieldExclusiveTargetRef)
+	}
 	if m.FieldCleared(integration.FieldUserSettings) {
 		fields = append(fields, integration.FieldUserSettings)
 	}
@@ -964,6 +1082,9 @@ func (m *IntegrationMutation) FieldCleared(name string) bool {
 // error if the field is not defined in the schema.
 func (m *IntegrationMutation) ClearField(name string) error {
 	switch name {
+	case integration.FieldExclusiveTargetRef:
+		m.ClearExclusiveTargetRef()
+		return nil
 	case integration.FieldUserSettings:
 		m.ClearUserSettings()
 		return nil
@@ -1001,6 +1122,12 @@ func (m *IntegrationMutation) ResetField(name string) error {
 		return nil
 	case integration.FieldProviderInstallationRef:
 		m.ResetProviderInstallationRef()
+		return nil
+	case integration.FieldAuthorizationID:
+		m.ResetAuthorizationID()
+		return nil
+	case integration.FieldExclusiveTargetRef:
+		m.ResetExclusiveTargetRef()
 		return nil
 	case integration.FieldInstallationConfig:
 		m.ResetInstallationConfig()

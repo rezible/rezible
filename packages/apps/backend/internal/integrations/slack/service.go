@@ -10,9 +10,9 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
-	in "github.com/rezible/rezible/ent/integration"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/execution"
+	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/messages"
 	"github.com/slack-go/slack"
 	"github.com/slack-go/slack/slackevents"
@@ -159,12 +159,26 @@ func (s *AppService[A]) OAuth2Config() *oauth2.Config {
 	return s.oauthHandler.OAuth2Config()
 }
 
-func (s *AppService[A]) ValidateInstallationConfig(raw []byte) (rez.IntegrationInstallationConfig, error) {
+// DecodeInstallationConfig validates a stored option. Its target is the workspace or enterprise, scoped to this
+// app's integration.
+func (s *AppService[A]) DecodeInstallationConfig(raw []byte) (rez.IntegrationInstallationConfig, error) {
 	credentials, configErr := GetValidatedConfig(raw)
 	if configErr != nil {
 		return nil, configErr
 	}
 	return MakeInstallationConfig(s.integrationName, credentials), nil
+}
+
+// DecodeSavedInstallationConfig decodes a saved installation's credentials and checks they name its target.
+func (s *AppService[A]) DecodeSavedInstallationConfig(intg *ent.Integration) (*InstallationConfig, error) {
+	credentials, configErr := GetValidatedConfig(intg.InstallationConfig)
+	if configErr != nil {
+		return nil, configErr
+	}
+	if targetErr := integrations.CheckSavedTarget(intg, MakeInstallationConfig(s.integrationName, credentials)); targetErr != nil {
+		return nil, targetErr
+	}
+	return credentials, nil
 }
 
 func (s *AppService[A]) RetrieveInstallationTargetOptions(ctx context.Context, t *oauth2.Token) ([]rez.IntegrationInstallationTarget, error) {
@@ -180,8 +194,8 @@ func (s *AppService[A]) RetrieveInstallationTargetOptions(ctx context.Context, t
 }
 
 func (s *AppService[A]) createInstallationContext(ctx context.Context, ids InstallationIds) (*ent.Integration, context.Context, error) {
-	lookupIntegrationsPred := in.And(in.Name(s.integrationName), in.ProviderInstallationRef(ids.InstallationTargetResourceRef()))
-	intg, lookupErr := s.installations.LookupInstallation(execution.NewSystemContext(ctx), lookupIntegrationsPred)
+	lookup := rez.LookupInstallationParams{Name: s.integrationName, ProviderInstallationRef: ids.InstallationTargetResourceRef()}
+	intg, lookupErr := s.installations.LookupInstallation(execution.NewSystemContext(ctx), lookup)
 	if lookupErr != nil {
 		return nil, ctx, fmt.Errorf("listing configured integrations: %w", lookupErr)
 	}

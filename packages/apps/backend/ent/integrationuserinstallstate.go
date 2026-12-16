@@ -30,6 +30,8 @@ type IntegrationUserInstallState struct {
 	ExpiresAt time.Time `json:"expires_at,omitempty"`
 	// OauthState holds the value of the "oauth_state" field.
 	OauthState string `json:"oauth_state,omitempty"`
+	// ClaimedAt holds the value of the "claimed_at" field.
+	ClaimedAt *time.Time `json:"claimed_at,omitempty"`
 	// InstallationTargetConfigs holds the value of the "installation_target_configs" field.
 	InstallationTargetConfigs []byte `json:"-"`
 	// Edges holds the relations/edges for other nodes in the graph.
@@ -80,7 +82,7 @@ func (*IntegrationUserInstallState) scanValues(columns []string) ([]any, error) 
 			values[i] = new(sql.NullInt64)
 		case integrationuserinstallstate.FieldIntegrationName, integrationuserinstallstate.FieldOauthState:
 			values[i] = new(sql.NullString)
-		case integrationuserinstallstate.FieldExpiresAt:
+		case integrationuserinstallstate.FieldExpiresAt, integrationuserinstallstate.FieldClaimedAt:
 			values[i] = new(sql.NullTime)
 		case integrationuserinstallstate.FieldID, integrationuserinstallstate.FieldUserID:
 			values[i] = new(uuid.UUID)
@@ -136,6 +138,13 @@ func (_m *IntegrationUserInstallState) assignValues(columns []string, values []a
 				return fmt.Errorf("unexpected type %T for field oauth_state", values[i])
 			} else if value.Valid {
 				_m.OauthState = value.String
+			}
+		case integrationuserinstallstate.FieldClaimedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field claimed_at", values[i])
+			} else if value.Valid {
+				_m.ClaimedAt = new(time.Time)
+				*_m.ClaimedAt = value.Time
 			}
 		case integrationuserinstallstate.FieldInstallationTargetConfigs:
 			if value, err := integrationuserinstallstate.ValueScanner.InstallationTargetConfigs.FromValue(values[i]); err != nil {
@@ -203,6 +212,11 @@ func (_m *IntegrationUserInstallState) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("oauth_state=")
 	builder.WriteString(_m.OauthState)
+	builder.WriteString(", ")
+	if v := _m.ClaimedAt; v != nil {
+		builder.WriteString("claimed_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
 	builder.WriteString(", ")
 	builder.WriteString("installation_target_configs=<sensitive>")
 	builder.WriteByte(')')

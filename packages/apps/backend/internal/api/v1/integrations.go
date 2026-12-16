@@ -7,9 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	mapset "github.com/deckarep/golang-set/v2"
 	rez "github.com/rezible/rezible"
-	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/pkg/integrations"
 	oapi "github.com/rezible/rezible/pkg/openapi/v1"
 )
@@ -81,10 +79,7 @@ func (h *integrationsHandler) UpdateIntegrationInstallation(ctx context.Context,
 	if encodeErr != nil {
 		return nil, oapi.Error(ctx, "failed to encode settings", encodeErr)
 	}
-	setFn := func(m *ent.IntegrationMutation) {
-		m.SetUserSettings(userSettings)
-	}
-	intg, setErr := h.integrations.UpdateInstallation(ctx, req.Id, setFn)
+	intg, setErr := h.integrations.UpdateInstallation(ctx, req.Id, userSettings)
 	if setErr != nil {
 		return nil, oapi.Error(ctx, "failed to configure integration", setErr)
 	}
@@ -133,9 +128,6 @@ func (h *integrationsHandler) CompleteIntegrationOAuthFlow(ctx context.Context, 
 
 	attr := req.Body.Attributes
 
-	if attr.State == nil && attr.ClientVerifier == nil {
-		return nil, oapi.Error(ctx, "invalid params", fmt.Errorf("missing state or client_verifier"))
-	}
 	params := rez.CompleteIntegrationOAuth2FlowParams{
 		Code:           attr.Code,
 		State:          attr.State,
@@ -165,34 +157,17 @@ func (h *integrationsHandler) ListIntegrationInstallTargets(ctx context.Context,
 func (h *integrationsHandler) InstallIntegrationFromTargets(ctx context.Context, req *oapi.InstallIntegrationFromTargetsRequest) (*oapi.InstallIntegrationFromTargetsResponse, error) {
 	var resp oapi.InstallIntegrationFromTargetsResponse
 
-	selectedRefs := mapset.NewSet(req.Body.Attributes.ResourceRefs...)
-	if selectedRefs.Cardinality() == 0 {
+	refs := req.Body.Attributes.ResourceRefs
+	if len(refs) == 0 {
 		return nil, oapi.Error(ctx, "invalid params", fmt.Errorf("missing references"))
 	}
-
-	targets, targetsErr := h.integrations.ListUserInstallationTargets(ctx)
-	if targetsErr != nil {
-		return nil, oapi.Error(ctx, "failed to list integration install targets", targetsErr)
+	installed, installErr := h.integrations.InstallFromUserInstallationTargets(ctx, req.Name, refs)
+	if installErr != nil {
+		return nil, oapi.Error(ctx, "failed to install selected targets", installErr)
 	}
-	selected := make([]rez.IntegrationInstallationTarget, 0, len(targets))
-	for _, target := range targets {
-		ref := target.Config.InstallationTargetRef()
-		if ref.ProviderNamespace == req.Name && selectedRefs.Contains(ref.ResourceRef) {
-			selected = append(selected, target)
-		}
-	}
-	if len(selected) == 0 {
-		return nil, oapi.Error(ctx, "invalid params", fmt.Errorf("no valid targets"))
-	}
-
-	resp.Body.Data = make([]oapi.IntegrationInstallation, len(selected))
-
-	for i, target := range selected {
-		res, installErr := h.integrations.InstallFromTarget(ctx, target)
-		if installErr != nil {
-			return nil, oapi.Error(ctx, "failed to install selected target", installErr)
-		}
-		resp.Body.Data[i] = oapi.IntegrationInstallationFromRez(res)
+	resp.Body.Data = make([]oapi.IntegrationInstallation, len(installed))
+	for i, ii := range installed {
+		resp.Body.Data[i] = oapi.IntegrationInstallationFromRez(ii)
 	}
 
 	return &resp, nil

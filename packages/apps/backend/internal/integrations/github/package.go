@@ -11,6 +11,7 @@ var Package = do.Package(
 			do.MustInvoke[rez.Config](i),
 			do.MustInvoke[rez.ProviderEventPipelineService](i),
 			do.MustInvoke[rez.IntegrationInstallationLookup](i),
+			do.MustInvoke[rez.IntegrationInstallationRemover](i),
 			do.MustInvoke[rez.JobService](i),
 		)
 	}),

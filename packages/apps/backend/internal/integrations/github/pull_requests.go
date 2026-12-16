@@ -3,20 +3,20 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/go-github/v88/github"
-	"github.com/google/uuid"
 	"github.com/riverqueue/river"
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
-	in "github.com/rezible/rezible/ent/integration"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	"github.com/rezible/rezible/ent/schema/schematypes"
+	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/rezible/rezible/pkg/projections"
 )
@@ -39,9 +39,13 @@ var reconciledPullRequestActions = []string{"opened", "synchronize", "reopened",
 // webhooks was delivered. Each delivery schedules its own job, and each job fetches the state as it is when it
 // runs.
 type reconcilePullRequestArgs struct {
-	IntegrationID uuid.UUID `json:"integration_id" river:"unique"`
-	RepositoryID  int64     `json:"repository_id" river:"unique"`
-	Number        int       `json:"number" river:"unique"`
+	// Grant is the installation's authorization when the webhook was delivered. The job makes no request once the
+	// installation has been set up again or deleted.
+	Grant integrations.GrantRef `json:"grant" river:"unique"`
+	// GithubInstallationID is the GitHub app installation that delivered the webhook.
+	GithubInstallationID int64 `json:"github_installation_id" river:"unique"`
+	RepositoryID         int64 `json:"repository_id" river:"unique"`
+	Number               int   `json:"number" river:"unique"`
 	// DeliveredAt makes each delivery's job its own; a redelivery at the same instant schedules none.
 	DeliveredAt time.Time `json:"delivered_at" river:"unique"`
 }
@@ -60,22 +64,39 @@ func (i *Integration) JobWorkers() []jobs.WorkerDefinition {
 	}
 }
 
-// reconcilePullRequest fetches the pull request's current state and ingests it as a pull_request_state event,
-// whatever order its webhooks arrived in.
-func (i *Integration) reconcilePullRequest(ctx context.Context, job *river.Job[reconcilePullRequestArgs]) error {
-	args := job.Args
-	intg, lookupErr := i.installations.LookupInstallation(ctx, in.ID(args.IntegrationID))
-	if lookupErr != nil {
-		if ent.IsNotFound(lookupErr) {
-			return nil
+// authorizedInstallation returns the job's installation while it still runs under the job's authorization and GitHub
+// app installation. Otherwise it returns an error that cancels the job.
+func (i *Integration) authorizedInstallation(ctx context.Context, args reconcilePullRequestArgs) (*InstalledIntegration, error) {
+	intg, resolveErr := integrations.ResolveGrant(ctx, i.installations, args.Grant)
+	if resolveErr != nil {
+		if errors.Is(resolveErr, integrations.ErrAuthorizationEnded) {
+			return nil, river.JobCancel(resolveErr)
 		}
-		return fmt.Errorf("lookup github installation: %w", lookupErr)
+		return nil, fmt.Errorf("resolve github installation grant: %w", resolveErr)
 	}
 	ii, iiErr := i.newInstalledIntegration(intg)
 	if iiErr != nil {
-		return fmt.Errorf("integration installation: %w", iiErr)
+		return nil, fmt.Errorf("integration installation: %w", iiErr)
 	}
-	client, clientErr := i.newClient(ii)
+	if ii.config.InstallationID != args.GithubInstallationID {
+		return nil, river.JobCancel(fmt.Errorf("%w: github installation changed", integrations.ErrAuthorizationEnded))
+	}
+	return ii, nil
+}
+
+// reconcilePullRequest fetches the pull request's current state and ingests it as a pull_request_state event,
+// whatever order its webhooks arrived in. The authorization is checked again before each request.
+func (i *Integration) reconcilePullRequest(ctx context.Context, job *river.Job[reconcilePullRequestArgs]) error {
+	args := job.Args
+	ii, authorizeErr := i.authorizedInstallation(ctx, args)
+	if authorizeErr != nil {
+		return authorizeErr
+	}
+	authorize := func(ctx context.Context) error {
+		_, checkErr := i.authorizedInstallation(ctx, args)
+		return checkErr
+	}
+	client, clientErr := i.newClient(ii, authorize)
 	if clientErr != nil {
 		return fmt.Errorf("github client: %w", clientErr)
 	}
@@ -94,7 +115,7 @@ func (i *Integration) reconcilePullRequest(ctx context.Context, job *river.Job[r
 		ProviderEventRef:    fmt.Sprintf("pull_request_state:%d:%d:%s", args.RepositoryID, args.Number, payload.FetchedAt.Format(time.RFC3339Nano)),
 		Attributes:          body,
 		ReceivedAt:          payload.FetchedAt,
-		IntegrationID:       &intg.ID,
+		IntegrationID:       &ii.intg.ID,
 	}
 	if ingestErr := i.events.Ingest(ctx, event); ingestErr != nil {
 		return fmt.Errorf("ingest pull request state: %w", ingestErr)

@@ -25,6 +25,7 @@ type IntegrationUserInstallStateMutation struct {
 	integration_name            *string
 	expires_at                  *time.Time
 	oauth_state                 *string
+	claimed_at                  *time.Time
 	installation_target_configs *[]byte
 	clearedFields               map[string]struct{}
 	tenant                      *int
@@ -315,22 +316,58 @@ func (m *IntegrationUserInstallStateMutation) OldOauthState(ctx context.Context)
 	return oldValue.OauthState, nil
 }
 
-// ClearOauthState clears the value of the "oauth_state" field.
-func (m *IntegrationUserInstallStateMutation) ClearOauthState() {
-	m.oauth_state = nil
-	m.clearedFields[integrationuserinstallstate.FieldOauthState] = struct{}{}
-}
-
-// OauthStateCleared returns if the "oauth_state" field was cleared in this mutation.
-func (m *IntegrationUserInstallStateMutation) OauthStateCleared() bool {
-	_, ok := m.clearedFields[integrationuserinstallstate.FieldOauthState]
-	return ok
-}
-
 // ResetOauthState resets all changes to the "oauth_state" field.
 func (m *IntegrationUserInstallStateMutation) ResetOauthState() {
 	m.oauth_state = nil
-	delete(m.clearedFields, integrationuserinstallstate.FieldOauthState)
+}
+
+// SetClaimedAt sets the "claimed_at" field.
+func (m *IntegrationUserInstallStateMutation) SetClaimedAt(t time.Time) {
+	m.claimed_at = &t
+}
+
+// ClaimedAt returns the value of the "claimed_at" field in the mutation.
+func (m *IntegrationUserInstallStateMutation) ClaimedAt() (r time.Time, exists bool) {
+	v := m.claimed_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldClaimedAt returns the old "claimed_at" field's value of the IntegrationUserInstallState entity.
+// If the IntegrationUserInstallState object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *IntegrationUserInstallStateMutation) OldClaimedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldClaimedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldClaimedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldClaimedAt: %w", err)
+	}
+	return oldValue.ClaimedAt, nil
+}
+
+// ClearClaimedAt clears the value of the "claimed_at" field.
+func (m *IntegrationUserInstallStateMutation) ClearClaimedAt() {
+	m.claimed_at = nil
+	m.clearedFields[integrationuserinstallstate.FieldClaimedAt] = struct{}{}
+}
+
+// ClaimedAtCleared returns if the "claimed_at" field was cleared in this mutation.
+func (m *IntegrationUserInstallStateMutation) ClaimedAtCleared() bool {
+	_, ok := m.clearedFields[integrationuserinstallstate.FieldClaimedAt]
+	return ok
+}
+
+// ResetClaimedAt resets all changes to the "claimed_at" field.
+func (m *IntegrationUserInstallStateMutation) ResetClaimedAt() {
+	m.claimed_at = nil
+	delete(m.clearedFields, integrationuserinstallstate.FieldClaimedAt)
 }
 
 // SetInstallationTargetConfigs sets the "installation_target_configs" field.
@@ -470,7 +507,7 @@ func (m *IntegrationUserInstallStateMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *IntegrationUserInstallStateMutation) Fields() []string {
-	fields := make([]string, 0, 6)
+	fields := make([]string, 0, 7)
 	if m.tenant != nil {
 		fields = append(fields, integrationuserinstallstate.FieldTenantID)
 	}
@@ -485,6 +522,9 @@ func (m *IntegrationUserInstallStateMutation) Fields() []string {
 	}
 	if m.oauth_state != nil {
 		fields = append(fields, integrationuserinstallstate.FieldOauthState)
+	}
+	if m.claimed_at != nil {
+		fields = append(fields, integrationuserinstallstate.FieldClaimedAt)
 	}
 	if m.installation_target_configs != nil {
 		fields = append(fields, integrationuserinstallstate.FieldInstallationTargetConfigs)
@@ -507,6 +547,8 @@ func (m *IntegrationUserInstallStateMutation) Field(name string) (ent.Value, boo
 		return m.ExpiresAt()
 	case integrationuserinstallstate.FieldOauthState:
 		return m.OauthState()
+	case integrationuserinstallstate.FieldClaimedAt:
+		return m.ClaimedAt()
 	case integrationuserinstallstate.FieldInstallationTargetConfigs:
 		return m.InstallationTargetConfigs()
 	}
@@ -528,6 +570,8 @@ func (m *IntegrationUserInstallStateMutation) OldField(ctx context.Context, name
 		return m.OldExpiresAt(ctx)
 	case integrationuserinstallstate.FieldOauthState:
 		return m.OldOauthState(ctx)
+	case integrationuserinstallstate.FieldClaimedAt:
+		return m.OldClaimedAt(ctx)
 	case integrationuserinstallstate.FieldInstallationTargetConfigs:
 		return m.OldInstallationTargetConfigs(ctx)
 	}
@@ -574,6 +618,13 @@ func (m *IntegrationUserInstallStateMutation) SetField(name string, value ent.Va
 		}
 		m.SetOauthState(v)
 		return nil
+	case integrationuserinstallstate.FieldClaimedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetClaimedAt(v)
+		return nil
 	case integrationuserinstallstate.FieldInstallationTargetConfigs:
 		v, ok := value.([]byte)
 		if !ok {
@@ -614,8 +665,8 @@ func (m *IntegrationUserInstallStateMutation) AddField(name string, value ent.Va
 // mutation.
 func (m *IntegrationUserInstallStateMutation) ClearedFields() []string {
 	var fields []string
-	if m.FieldCleared(integrationuserinstallstate.FieldOauthState) {
-		fields = append(fields, integrationuserinstallstate.FieldOauthState)
+	if m.FieldCleared(integrationuserinstallstate.FieldClaimedAt) {
+		fields = append(fields, integrationuserinstallstate.FieldClaimedAt)
 	}
 	if m.FieldCleared(integrationuserinstallstate.FieldInstallationTargetConfigs) {
 		fields = append(fields, integrationuserinstallstate.FieldInstallationTargetConfigs)
@@ -634,8 +685,8 @@ func (m *IntegrationUserInstallStateMutation) FieldCleared(name string) bool {
 // error if the field is not defined in the schema.
 func (m *IntegrationUserInstallStateMutation) ClearField(name string) error {
 	switch name {
-	case integrationuserinstallstate.FieldOauthState:
-		m.ClearOauthState()
+	case integrationuserinstallstate.FieldClaimedAt:
+		m.ClearClaimedAt()
 		return nil
 	case integrationuserinstallstate.FieldInstallationTargetConfigs:
 		m.ClearInstallationTargetConfigs()
@@ -662,6 +713,9 @@ func (m *IntegrationUserInstallStateMutation) ResetField(name string) error {
 		return nil
 	case integrationuserinstallstate.FieldOauthState:
 		m.ResetOauthState()
+		return nil
+	case integrationuserinstallstate.FieldClaimedAt:
+		m.ResetClaimedAt()
 		return nil
 	case integrationuserinstallstate.FieldInstallationTargetConfigs:
 		m.ResetInstallationTargetConfigs()

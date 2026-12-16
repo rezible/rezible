@@ -55,6 +55,7 @@ var Package = do.Package(
 		return NewIntegrationInstallationsService(do.MustInvoke[rez.Database](i))
 	}),
 	do.Bind[*IntegrationInstallationsService, rez.IntegrationInstallationLookup](),
+	do.Bind[*IntegrationInstallationsService, rez.IntegrationInstallationRemover](),
 
 	do.Lazy(func(i do.Injector) (*IntegrationsService, error) {
 		return NewIntegrationsService(
@@ -62,7 +63,7 @@ var Package = do.Package(
 			do.MustInvoke[frontend.Links](i),
 			do.MustInvoke[rez.Database](i),
 			do.MustInvoke[rez.JobService](i),
-			do.MustInvoke[rez.IntegrationInstallationLookup](i),
+			do.MustInvoke[*IntegrationInstallationsService](i),
 			do.MustInvoke[*integrations.Registry](i),
 		)
 	}),

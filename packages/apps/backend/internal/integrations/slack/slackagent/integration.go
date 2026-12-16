@@ -96,8 +96,8 @@ func (i *Integration) RetrieveInstallationTargetOptions(ctx context.Context, t *
 	return i.appSvc.RetrieveInstallationTargetOptions(ctx, t)
 }
 
-func (i *Integration) ValidateInstallationConfig(cfg []byte) (rez.IntegrationInstallationConfig, error) {
-	return i.appSvc.ValidateInstallationConfig(cfg)
+func (i *Integration) DecodeInstallationConfig(cfg []byte) (rez.IntegrationInstallationConfig, error) {
+	return i.appSvc.DecodeInstallationConfig(cfg)
 }
 
 func (i *Integration) ValidateUserSettings(m []byte) error {
@@ -124,7 +124,7 @@ func (i *Integration) GetInstalledIntegration(intg *ent.Integration) (rez.Instal
 }
 
 func (i *Integration) makeInstalledIntegration(intg *ent.Integration) (*InstalledIntegration, error) {
-	cfg, cfgErr := slackintegration.GetValidatedConfig(intg.InstallationConfig)
+	cfg, cfgErr := i.appSvc.DecodeSavedInstallationConfig(intg)
 	if cfgErr != nil {
 		return nil, cfgErr
 	}

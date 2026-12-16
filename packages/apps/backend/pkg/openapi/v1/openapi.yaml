@@ -1849,6 +1849,7 @@ components:
           type: string
       required:
         - code
+        - state
       type: object
     CompleteIntegrationOAuthFlowRequestBody:
       additionalProperties: false

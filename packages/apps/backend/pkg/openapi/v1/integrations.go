@@ -354,7 +354,7 @@ var CompleteIntegrationOAuthFlow = huma.Operation{
 
 type CompleteIntegrationOAuthFlowRequestAttributes struct {
 	Code           string  `json:"code"`
-	State          *string `json:"state,omitempty"`
+	State          string  `json:"state"`
 	ClientVerifier *string `json:"client_verifier,omitempty"`
 }
 type CompleteIntegrationOAuthFlowRequest NameRequest[CompleteIntegrationOAuthFlowRequestAttributes]

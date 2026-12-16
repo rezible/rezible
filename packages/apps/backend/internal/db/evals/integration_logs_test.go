@@ -69,9 +69,14 @@ func TestScenarioLogSeriesTimes(t *testing.T) {
 // newLogsInstallation installs the integration with the logs, as the base harness does.
 func newLogsInstallation(t *testing.T, logs []ScenarioLog) (rez.InstalledIntegration, error) {
 	t.Helper()
-	config, encodeErr := json.Marshal(integrationConfig{Logs: logs})
+	config, encodeErr := json.Marshal(integrationConfig{InstallationRef: "logs", Logs: logs})
 	require.NoError(t, encodeErr)
-	return NewIntegration(fixedClock{now: logsReferenceTime}, true).GetInstalledIntegration(&ent.Integration{InstallationConfig: config})
+	return NewIntegration(fixedClock{now: logsReferenceTime}, true).GetInstalledIntegration(evaluationInstallation("logs", config))
+}
+
+// evaluationInstallation is a saved evaluation installation of the target with the config.
+func evaluationInstallation(ref string, config []byte) *ent.Integration {
+	return &ent.Integration{Provider: EvaluationProviderName, Name: EvaluationProviderName, ProviderInstallationRef: ref, InstallationConfig: config}
 }
 
 func TestInstalledLogs(t *testing.T) {

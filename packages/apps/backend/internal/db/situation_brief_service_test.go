@@ -88,7 +88,7 @@ func (b *briefInstallations) GetInstalledIntegration(_ context.Context, id uuid.
 	return nil, fmt.Errorf("%w: integration installation %s", errs.ErrNotFound, id)
 }
 
-func (b *briefInstallations) ListAllInstalled(context.Context, ...predicate.Integration) ([]rez.InstalledIntegration, error) {
+func (b *briefInstallations) ListAllInstalled(context.Context) ([]rez.InstalledIntegration, error) {
 	return b.installed, nil
 }
 

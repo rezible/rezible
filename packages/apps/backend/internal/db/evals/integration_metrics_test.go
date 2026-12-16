@@ -7,7 +7,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/pkg/integrations"
 )
 
@@ -25,9 +24,9 @@ func TestInstalledMetrics(t *testing.T) {
 			}},
 		},
 	}
-	config, encodeErr := json.Marshal(integrationConfig{Metrics: metrics})
+	config, encodeErr := json.Marshal(integrationConfig{InstallationRef: "metrics", Metrics: metrics})
 	require.NoError(t, encodeErr)
-	installed, installErr := NewIntegration(fixedClock{now: logsReferenceTime}, true).GetInstalledIntegration(&ent.Integration{InstallationConfig: config})
+	installed, installErr := NewIntegration(fixedClock{now: logsReferenceTime}, true).GetInstalledIntegration(evaluationInstallation("metrics", config))
 	require.NoError(t, installErr)
 	querier, isQuerier := installed.(integrations.MetricQuerier)
 	require.True(t, isQuerier)
