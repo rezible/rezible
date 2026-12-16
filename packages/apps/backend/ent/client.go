@@ -38,6 +38,9 @@ import (
 	"github.com/rezible/rezible/ent/discussionthread"
 	"github.com/rezible/rezible/ent/document"
 	"github.com/rezible/rezible/ent/documentaccess"
+	"github.com/rezible/rezible/ent/entityhealthassessment"
+	"github.com/rezible/rezible/ent/entityhealthcheck"
+	"github.com/rezible/rezible/ent/entityhealthprofile"
 	"github.com/rezible/rezible/ent/environment"
 	"github.com/rezible/rezible/ent/environmentalias"
 	"github.com/rezible/rezible/ent/environmentsegment"
@@ -192,6 +195,12 @@ type Client struct {
 	Document *DocumentClient
 	// DocumentAccess is the client for interacting with the DocumentAccess builders.
 	DocumentAccess *DocumentAccessClient
+	// EntityHealthAssessment is the client for interacting with the EntityHealthAssessment builders.
+	EntityHealthAssessment *EntityHealthAssessmentClient
+	// EntityHealthCheck is the client for interacting with the EntityHealthCheck builders.
+	EntityHealthCheck *EntityHealthCheckClient
+	// EntityHealthProfile is the client for interacting with the EntityHealthProfile builders.
+	EntityHealthProfile *EntityHealthProfileClient
 	// Environment is the client for interacting with the Environment builders.
 	Environment *EnvironmentClient
 	// EnvironmentAlias is the client for interacting with the EnvironmentAlias builders.
@@ -424,6 +433,9 @@ func (c *Client) init() {
 	c.DiscussionThread = NewDiscussionThreadClient(c.config)
 	c.Document = NewDocumentClient(c.config)
 	c.DocumentAccess = NewDocumentAccessClient(c.config)
+	c.EntityHealthAssessment = NewEntityHealthAssessmentClient(c.config)
+	c.EntityHealthCheck = NewEntityHealthCheckClient(c.config)
+	c.EntityHealthProfile = NewEntityHealthProfileClient(c.config)
 	c.Environment = NewEnvironmentClient(c.config)
 	c.EnvironmentAlias = NewEnvironmentAliasClient(c.config)
 	c.EnvironmentSegment = NewEnvironmentSegmentClient(c.config)
@@ -641,6 +653,9 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		DiscussionThread:                NewDiscussionThreadClient(cfg),
 		Document:                        NewDocumentClient(cfg),
 		DocumentAccess:                  NewDocumentAccessClient(cfg),
+		EntityHealthAssessment:          NewEntityHealthAssessmentClient(cfg),
+		EntityHealthCheck:               NewEntityHealthCheckClient(cfg),
+		EntityHealthProfile:             NewEntityHealthProfileClient(cfg),
 		Environment:                     NewEnvironmentClient(cfg),
 		EnvironmentAlias:                NewEnvironmentAliasClient(cfg),
 		EnvironmentSegment:              NewEnvironmentSegmentClient(cfg),
@@ -782,6 +797,9 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		DiscussionThread:                NewDiscussionThreadClient(cfg),
 		Document:                        NewDocumentClient(cfg),
 		DocumentAccess:                  NewDocumentAccessClient(cfg),
+		EntityHealthAssessment:          NewEntityHealthAssessmentClient(cfg),
+		EntityHealthCheck:               NewEntityHealthCheckClient(cfg),
+		EntityHealthProfile:             NewEntityHealthProfileClient(cfg),
 		Environment:                     NewEnvironmentClient(cfg),
 		EnvironmentAlias:                NewEnvironmentAliasClient(cfg),
 		EnvironmentSegment:              NewEnvironmentSegmentClient(cfg),
@@ -915,9 +933,10 @@ func (c *Client) Use(hooks ...Hook) {
 		c.AlertFeedback, c.AlertInstance, c.AlertInstanceEvent, c.AutoWatchDefinition,
 		c.ChangeLink, c.ChangePoint, c.ChangePointInvolvement, c.ChangeProposal,
 		c.ChangeProposalRevision, c.DeploymentChangeDetails, c.DiscussionComment,
-		c.DiscussionThread, c.Document, c.DocumentAccess, c.Environment,
-		c.EnvironmentAlias, c.EnvironmentSegment, c.EventAnnotation, c.HumanReport,
-		c.Incident, c.IncidentChange, c.IncidentDebrief, c.IncidentDebriefMessage,
+		c.DiscussionThread, c.Document, c.DocumentAccess, c.EntityHealthAssessment,
+		c.EntityHealthCheck, c.EntityHealthProfile, c.Environment, c.EnvironmentAlias,
+		c.EnvironmentSegment, c.EventAnnotation, c.HumanReport, c.Incident,
+		c.IncidentChange, c.IncidentDebrief, c.IncidentDebriefMessage,
 		c.IncidentDebriefQuestion, c.IncidentDebriefSuggestion, c.IncidentField,
 		c.IncidentFieldOption, c.IncidentImpact, c.IncidentLink, c.IncidentMilestone,
 		c.IncidentRole, c.IncidentRoleAssignment, c.IncidentSeverity, c.IncidentTag,
@@ -963,6 +982,7 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.AutoWatchDefinition, c.ChangeLink, c.ChangePoint, c.ChangePointInvolvement,
 		c.ChangeProposal, c.ChangeProposalRevision, c.DeploymentChangeDetails,
 		c.DiscussionComment, c.DiscussionThread, c.Document, c.DocumentAccess,
+		c.EntityHealthAssessment, c.EntityHealthCheck, c.EntityHealthProfile,
 		c.Environment, c.EnvironmentAlias, c.EnvironmentSegment, c.EventAnnotation,
 		c.HumanReport, c.Incident, c.IncidentChange, c.IncidentDebrief,
 		c.IncidentDebriefMessage, c.IncidentDebriefQuestion,
@@ -1047,6 +1067,12 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.Document.mutate(ctx, m)
 	case *DocumentAccessMutation:
 		return c.DocumentAccess.mutate(ctx, m)
+	case *EntityHealthAssessmentMutation:
+		return c.EntityHealthAssessment.mutate(ctx, m)
+	case *EntityHealthCheckMutation:
+		return c.EntityHealthCheck.mutate(ctx, m)
+	case *EntityHealthProfileMutation:
+		return c.EntityHealthProfile.mutate(ctx, m)
 	case *EnvironmentMutation:
 		return c.Environment.mutate(ctx, m)
 	case *EnvironmentAliasMutation:
@@ -6125,6 +6151,674 @@ func (c *DocumentAccessClient) mutate(ctx context.Context, m *DocumentAccessMuta
 		return (&DocumentAccessDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown DocumentAccess mutation op: %q", m.Op())
+	}
+}
+
+// EntityHealthAssessmentClient is a client for the EntityHealthAssessment schema.
+type EntityHealthAssessmentClient struct {
+	config
+}
+
+// NewEntityHealthAssessmentClient returns a client for the EntityHealthAssessment from the given config.
+func NewEntityHealthAssessmentClient(c config) *EntityHealthAssessmentClient {
+	return &EntityHealthAssessmentClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `entityhealthassessment.Hooks(f(g(h())))`.
+func (c *EntityHealthAssessmentClient) Use(hooks ...Hook) {
+	c.hooks.EntityHealthAssessment = append(c.hooks.EntityHealthAssessment, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `entityhealthassessment.Intercept(f(g(h())))`.
+func (c *EntityHealthAssessmentClient) Intercept(interceptors ...Interceptor) {
+	c.inters.EntityHealthAssessment = append(c.inters.EntityHealthAssessment, interceptors...)
+}
+
+// Create returns a builder for creating a EntityHealthAssessment entity.
+func (c *EntityHealthAssessmentClient) Create() *EntityHealthAssessmentCreate {
+	mutation := newEntityHealthAssessmentMutation(c.config, OpCreate)
+	return &EntityHealthAssessmentCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of EntityHealthAssessment entities.
+func (c *EntityHealthAssessmentClient) CreateBulk(builders ...*EntityHealthAssessmentCreate) *EntityHealthAssessmentCreateBulk {
+	return &EntityHealthAssessmentCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *EntityHealthAssessmentClient) MapCreateBulk(slice any, setFunc func(*EntityHealthAssessmentCreate, int)) *EntityHealthAssessmentCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &EntityHealthAssessmentCreateBulk{err: fmt.Errorf("calling to EntityHealthAssessmentClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*EntityHealthAssessmentCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &EntityHealthAssessmentCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for EntityHealthAssessment.
+func (c *EntityHealthAssessmentClient) Update() *EntityHealthAssessmentUpdate {
+	mutation := newEntityHealthAssessmentMutation(c.config, OpUpdate)
+	return &EntityHealthAssessmentUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *EntityHealthAssessmentClient) UpdateOne(_m *EntityHealthAssessment) *EntityHealthAssessmentUpdateOne {
+	mutation := newEntityHealthAssessmentMutation(c.config, OpUpdateOne, withEntityHealthAssessment(_m))
+	return &EntityHealthAssessmentUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *EntityHealthAssessmentClient) UpdateOneID(id uuid.UUID) *EntityHealthAssessmentUpdateOne {
+	mutation := newEntityHealthAssessmentMutation(c.config, OpUpdateOne, withEntityHealthAssessmentID(id))
+	return &EntityHealthAssessmentUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for EntityHealthAssessment.
+func (c *EntityHealthAssessmentClient) Delete() *EntityHealthAssessmentDelete {
+	mutation := newEntityHealthAssessmentMutation(c.config, OpDelete)
+	return &EntityHealthAssessmentDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *EntityHealthAssessmentClient) DeleteOne(_m *EntityHealthAssessment) *EntityHealthAssessmentDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *EntityHealthAssessmentClient) DeleteOneID(id uuid.UUID) *EntityHealthAssessmentDeleteOne {
+	builder := c.Delete().Where(entityhealthassessment.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &EntityHealthAssessmentDeleteOne{builder}
+}
+
+// Query returns a query builder for EntityHealthAssessment.
+func (c *EntityHealthAssessmentClient) Query() *EntityHealthAssessmentQuery {
+	return &EntityHealthAssessmentQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeEntityHealthAssessment},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a EntityHealthAssessment entity by its id.
+func (c *EntityHealthAssessmentClient) Get(ctx context.Context, id uuid.UUID) (*EntityHealthAssessment, error) {
+	return c.Query().Where(entityhealthassessment.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *EntityHealthAssessmentClient) GetX(ctx context.Context, id uuid.UUID) *EntityHealthAssessment {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a EntityHealthAssessment.
+func (c *EntityHealthAssessmentClient) QueryTenant(_m *EntityHealthAssessment) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entityhealthassessment.Table, entityhealthassessment.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, entityhealthassessment.TenantTable, entityhealthassessment.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.EntityHealthAssessment
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryProfile queries the profile edge of a EntityHealthAssessment.
+func (c *EntityHealthAssessmentClient) QueryProfile(_m *EntityHealthAssessment) *EntityHealthProfileQuery {
+	query := (&EntityHealthProfileClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entityhealthassessment.Table, entityhealthassessment.FieldID, id),
+			sqlgraph.To(entityhealthprofile.Table, entityhealthprofile.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, entityhealthassessment.ProfileTable, entityhealthassessment.ProfileColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.EntityHealthProfile
+		step.Edge.Schema = schemaConfig.EntityHealthAssessment
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryCheck queries the check edge of a EntityHealthAssessment.
+func (c *EntityHealthAssessmentClient) QueryCheck(_m *EntityHealthAssessment) *EntityHealthCheckQuery {
+	query := (&EntityHealthCheckClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entityhealthassessment.Table, entityhealthassessment.FieldID, id),
+			sqlgraph.To(entityhealthcheck.Table, entityhealthcheck.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, entityhealthassessment.CheckTable, entityhealthassessment.CheckColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.EntityHealthCheck
+		step.Edge.Schema = schemaConfig.EntityHealthAssessment
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryEnvironment queries the environment edge of a EntityHealthAssessment.
+func (c *EntityHealthAssessmentClient) QueryEnvironment(_m *EntityHealthAssessment) *EnvironmentQuery {
+	query := (&EnvironmentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entityhealthassessment.Table, entityhealthassessment.FieldID, id),
+			sqlgraph.To(environment.Table, environment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, entityhealthassessment.EnvironmentTable, entityhealthassessment.EnvironmentColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Environment
+		step.Edge.Schema = schemaConfig.EntityHealthAssessment
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryEnvironmentSegment queries the environment_segment edge of a EntityHealthAssessment.
+func (c *EntityHealthAssessmentClient) QueryEnvironmentSegment(_m *EntityHealthAssessment) *EnvironmentSegmentQuery {
+	query := (&EnvironmentSegmentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entityhealthassessment.Table, entityhealthassessment.FieldID, id),
+			sqlgraph.To(environmentsegment.Table, environmentsegment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, entityhealthassessment.EnvironmentSegmentTable, entityhealthassessment.EnvironmentSegmentColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.EnvironmentSegment
+		step.Edge.Schema = schemaConfig.EntityHealthAssessment
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryProviderRead queries the provider_read edge of a EntityHealthAssessment.
+func (c *EntityHealthAssessmentClient) QueryProviderRead(_m *EntityHealthAssessment) *ProviderReadQuery {
+	query := (&ProviderReadClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entityhealthassessment.Table, entityhealthassessment.FieldID, id),
+			sqlgraph.To(providerread.Table, providerread.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, entityhealthassessment.ProviderReadTable, entityhealthassessment.ProviderReadColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.ProviderRead
+		step.Edge.Schema = schemaConfig.EntityHealthAssessment
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *EntityHealthAssessmentClient) Hooks() []Hook {
+	hooks := c.hooks.EntityHealthAssessment
+	return append(hooks[:len(hooks):len(hooks)], entityhealthassessment.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *EntityHealthAssessmentClient) Interceptors() []Interceptor {
+	return c.inters.EntityHealthAssessment
+}
+
+func (c *EntityHealthAssessmentClient) mutate(ctx context.Context, m *EntityHealthAssessmentMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&EntityHealthAssessmentCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&EntityHealthAssessmentUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&EntityHealthAssessmentUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&EntityHealthAssessmentDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown EntityHealthAssessment mutation op: %q", m.Op())
+	}
+}
+
+// EntityHealthCheckClient is a client for the EntityHealthCheck schema.
+type EntityHealthCheckClient struct {
+	config
+}
+
+// NewEntityHealthCheckClient returns a client for the EntityHealthCheck from the given config.
+func NewEntityHealthCheckClient(c config) *EntityHealthCheckClient {
+	return &EntityHealthCheckClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `entityhealthcheck.Hooks(f(g(h())))`.
+func (c *EntityHealthCheckClient) Use(hooks ...Hook) {
+	c.hooks.EntityHealthCheck = append(c.hooks.EntityHealthCheck, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `entityhealthcheck.Intercept(f(g(h())))`.
+func (c *EntityHealthCheckClient) Intercept(interceptors ...Interceptor) {
+	c.inters.EntityHealthCheck = append(c.inters.EntityHealthCheck, interceptors...)
+}
+
+// Create returns a builder for creating a EntityHealthCheck entity.
+func (c *EntityHealthCheckClient) Create() *EntityHealthCheckCreate {
+	mutation := newEntityHealthCheckMutation(c.config, OpCreate)
+	return &EntityHealthCheckCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of EntityHealthCheck entities.
+func (c *EntityHealthCheckClient) CreateBulk(builders ...*EntityHealthCheckCreate) *EntityHealthCheckCreateBulk {
+	return &EntityHealthCheckCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *EntityHealthCheckClient) MapCreateBulk(slice any, setFunc func(*EntityHealthCheckCreate, int)) *EntityHealthCheckCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &EntityHealthCheckCreateBulk{err: fmt.Errorf("calling to EntityHealthCheckClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*EntityHealthCheckCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &EntityHealthCheckCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for EntityHealthCheck.
+func (c *EntityHealthCheckClient) Update() *EntityHealthCheckUpdate {
+	mutation := newEntityHealthCheckMutation(c.config, OpUpdate)
+	return &EntityHealthCheckUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *EntityHealthCheckClient) UpdateOne(_m *EntityHealthCheck) *EntityHealthCheckUpdateOne {
+	mutation := newEntityHealthCheckMutation(c.config, OpUpdateOne, withEntityHealthCheck(_m))
+	return &EntityHealthCheckUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *EntityHealthCheckClient) UpdateOneID(id uuid.UUID) *EntityHealthCheckUpdateOne {
+	mutation := newEntityHealthCheckMutation(c.config, OpUpdateOne, withEntityHealthCheckID(id))
+	return &EntityHealthCheckUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for EntityHealthCheck.
+func (c *EntityHealthCheckClient) Delete() *EntityHealthCheckDelete {
+	mutation := newEntityHealthCheckMutation(c.config, OpDelete)
+	return &EntityHealthCheckDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *EntityHealthCheckClient) DeleteOne(_m *EntityHealthCheck) *EntityHealthCheckDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *EntityHealthCheckClient) DeleteOneID(id uuid.UUID) *EntityHealthCheckDeleteOne {
+	builder := c.Delete().Where(entityhealthcheck.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &EntityHealthCheckDeleteOne{builder}
+}
+
+// Query returns a query builder for EntityHealthCheck.
+func (c *EntityHealthCheckClient) Query() *EntityHealthCheckQuery {
+	return &EntityHealthCheckQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeEntityHealthCheck},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a EntityHealthCheck entity by its id.
+func (c *EntityHealthCheckClient) Get(ctx context.Context, id uuid.UUID) (*EntityHealthCheck, error) {
+	return c.Query().Where(entityhealthcheck.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *EntityHealthCheckClient) GetX(ctx context.Context, id uuid.UUID) *EntityHealthCheck {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a EntityHealthCheck.
+func (c *EntityHealthCheckClient) QueryTenant(_m *EntityHealthCheck) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entityhealthcheck.Table, entityhealthcheck.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, entityhealthcheck.TenantTable, entityhealthcheck.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.EntityHealthCheck
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryProfile queries the profile edge of a EntityHealthCheck.
+func (c *EntityHealthCheckClient) QueryProfile(_m *EntityHealthCheck) *EntityHealthProfileQuery {
+	query := (&EntityHealthProfileClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entityhealthcheck.Table, entityhealthcheck.FieldID, id),
+			sqlgraph.To(entityhealthprofile.Table, entityhealthprofile.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, entityhealthcheck.ProfileTable, entityhealthcheck.ProfileColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.EntityHealthProfile
+		step.Edge.Schema = schemaConfig.EntityHealthCheck
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryEnvironmentSegment queries the environment_segment edge of a EntityHealthCheck.
+func (c *EntityHealthCheckClient) QueryEnvironmentSegment(_m *EntityHealthCheck) *EnvironmentSegmentQuery {
+	query := (&EnvironmentSegmentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entityhealthcheck.Table, entityhealthcheck.FieldID, id),
+			sqlgraph.To(environmentsegment.Table, environmentsegment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, entityhealthcheck.EnvironmentSegmentTable, entityhealthcheck.EnvironmentSegmentColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.EnvironmentSegment
+		step.Edge.Schema = schemaConfig.EntityHealthCheck
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryIntegration queries the integration edge of a EntityHealthCheck.
+func (c *EntityHealthCheckClient) QueryIntegration(_m *EntityHealthCheck) *IntegrationQuery {
+	query := (&IntegrationClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entityhealthcheck.Table, entityhealthcheck.FieldID, id),
+			sqlgraph.To(integration.Table, integration.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, entityhealthcheck.IntegrationTable, entityhealthcheck.IntegrationColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Integration
+		step.Edge.Schema = schemaConfig.EntityHealthCheck
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *EntityHealthCheckClient) Hooks() []Hook {
+	hooks := c.hooks.EntityHealthCheck
+	return append(hooks[:len(hooks):len(hooks)], entityhealthcheck.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *EntityHealthCheckClient) Interceptors() []Interceptor {
+	return c.inters.EntityHealthCheck
+}
+
+func (c *EntityHealthCheckClient) mutate(ctx context.Context, m *EntityHealthCheckMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&EntityHealthCheckCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&EntityHealthCheckUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&EntityHealthCheckUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&EntityHealthCheckDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown EntityHealthCheck mutation op: %q", m.Op())
+	}
+}
+
+// EntityHealthProfileClient is a client for the EntityHealthProfile schema.
+type EntityHealthProfileClient struct {
+	config
+}
+
+// NewEntityHealthProfileClient returns a client for the EntityHealthProfile from the given config.
+func NewEntityHealthProfileClient(c config) *EntityHealthProfileClient {
+	return &EntityHealthProfileClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `entityhealthprofile.Hooks(f(g(h())))`.
+func (c *EntityHealthProfileClient) Use(hooks ...Hook) {
+	c.hooks.EntityHealthProfile = append(c.hooks.EntityHealthProfile, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `entityhealthprofile.Intercept(f(g(h())))`.
+func (c *EntityHealthProfileClient) Intercept(interceptors ...Interceptor) {
+	c.inters.EntityHealthProfile = append(c.inters.EntityHealthProfile, interceptors...)
+}
+
+// Create returns a builder for creating a EntityHealthProfile entity.
+func (c *EntityHealthProfileClient) Create() *EntityHealthProfileCreate {
+	mutation := newEntityHealthProfileMutation(c.config, OpCreate)
+	return &EntityHealthProfileCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of EntityHealthProfile entities.
+func (c *EntityHealthProfileClient) CreateBulk(builders ...*EntityHealthProfileCreate) *EntityHealthProfileCreateBulk {
+	return &EntityHealthProfileCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *EntityHealthProfileClient) MapCreateBulk(slice any, setFunc func(*EntityHealthProfileCreate, int)) *EntityHealthProfileCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &EntityHealthProfileCreateBulk{err: fmt.Errorf("calling to EntityHealthProfileClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*EntityHealthProfileCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &EntityHealthProfileCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for EntityHealthProfile.
+func (c *EntityHealthProfileClient) Update() *EntityHealthProfileUpdate {
+	mutation := newEntityHealthProfileMutation(c.config, OpUpdate)
+	return &EntityHealthProfileUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *EntityHealthProfileClient) UpdateOne(_m *EntityHealthProfile) *EntityHealthProfileUpdateOne {
+	mutation := newEntityHealthProfileMutation(c.config, OpUpdateOne, withEntityHealthProfile(_m))
+	return &EntityHealthProfileUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *EntityHealthProfileClient) UpdateOneID(id uuid.UUID) *EntityHealthProfileUpdateOne {
+	mutation := newEntityHealthProfileMutation(c.config, OpUpdateOne, withEntityHealthProfileID(id))
+	return &EntityHealthProfileUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for EntityHealthProfile.
+func (c *EntityHealthProfileClient) Delete() *EntityHealthProfileDelete {
+	mutation := newEntityHealthProfileMutation(c.config, OpDelete)
+	return &EntityHealthProfileDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *EntityHealthProfileClient) DeleteOne(_m *EntityHealthProfile) *EntityHealthProfileDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *EntityHealthProfileClient) DeleteOneID(id uuid.UUID) *EntityHealthProfileDeleteOne {
+	builder := c.Delete().Where(entityhealthprofile.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &EntityHealthProfileDeleteOne{builder}
+}
+
+// Query returns a query builder for EntityHealthProfile.
+func (c *EntityHealthProfileClient) Query() *EntityHealthProfileQuery {
+	return &EntityHealthProfileQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeEntityHealthProfile},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a EntityHealthProfile entity by its id.
+func (c *EntityHealthProfileClient) Get(ctx context.Context, id uuid.UUID) (*EntityHealthProfile, error) {
+	return c.Query().Where(entityhealthprofile.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *EntityHealthProfileClient) GetX(ctx context.Context, id uuid.UUID) *EntityHealthProfile {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a EntityHealthProfile.
+func (c *EntityHealthProfileClient) QueryTenant(_m *EntityHealthProfile) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entityhealthprofile.Table, entityhealthprofile.FieldID, id),
+			sqlgraph.To(tenant.Table, tenant.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, entityhealthprofile.TenantTable, entityhealthprofile.TenantColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Tenant
+		step.Edge.Schema = schemaConfig.EntityHealthProfile
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryKnowledgeEntity queries the knowledge_entity edge of a EntityHealthProfile.
+func (c *EntityHealthProfileClient) QueryKnowledgeEntity(_m *EntityHealthProfile) *KnowledgeEntityQuery {
+	query := (&KnowledgeEntityClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entityhealthprofile.Table, entityhealthprofile.FieldID, id),
+			sqlgraph.To(knowledgeentity.Table, knowledgeentity.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, entityhealthprofile.KnowledgeEntityTable, entityhealthprofile.KnowledgeEntityColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.KnowledgeEntity
+		step.Edge.Schema = schemaConfig.EntityHealthProfile
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryEnvironment queries the environment edge of a EntityHealthProfile.
+func (c *EntityHealthProfileClient) QueryEnvironment(_m *EntityHealthProfile) *EnvironmentQuery {
+	query := (&EnvironmentClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entityhealthprofile.Table, entityhealthprofile.FieldID, id),
+			sqlgraph.To(environment.Table, environment.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, entityhealthprofile.EnvironmentTable, entityhealthprofile.EnvironmentColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.Environment
+		step.Edge.Schema = schemaConfig.EntityHealthProfile
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryChecks queries the checks edge of a EntityHealthProfile.
+func (c *EntityHealthProfileClient) QueryChecks(_m *EntityHealthProfile) *EntityHealthCheckQuery {
+	query := (&EntityHealthCheckClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entityhealthprofile.Table, entityhealthprofile.FieldID, id),
+			sqlgraph.To(entityhealthcheck.Table, entityhealthcheck.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, true, entityhealthprofile.ChecksTable, entityhealthprofile.ChecksColumn),
+		)
+		schemaConfig := _m.schemaConfig
+		step.To.Schema = schemaConfig.EntityHealthCheck
+		step.Edge.Schema = schemaConfig.EntityHealthCheck
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *EntityHealthProfileClient) Hooks() []Hook {
+	hooks := c.hooks.EntityHealthProfile
+	return append(hooks[:len(hooks):len(hooks)], entityhealthprofile.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *EntityHealthProfileClient) Interceptors() []Interceptor {
+	return c.inters.EntityHealthProfile
+}
+
+func (c *EntityHealthProfileClient) mutate(ctx context.Context, m *EntityHealthProfileMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&EntityHealthProfileCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&EntityHealthProfileUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&EntityHealthProfileUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&EntityHealthProfileDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown EntityHealthProfile mutation op: %q", m.Op())
 	}
 }
 
@@ -27396,25 +28090,25 @@ type (
 		AlertInstance, AlertInstanceEvent, AutoWatchDefinition, ChangeLink,
 		ChangePoint, ChangePointInvolvement, ChangeProposal, ChangeProposalRevision,
 		DeploymentChangeDetails, DiscussionComment, DiscussionThread, Document,
-		DocumentAccess, Environment, EnvironmentAlias, EnvironmentSegment,
-		EventAnnotation, HumanReport, Incident, IncidentChange, IncidentDebrief,
-		IncidentDebriefMessage, IncidentDebriefQuestion, IncidentDebriefSuggestion,
-		IncidentField, IncidentFieldOption, IncidentImpact, IncidentLink,
-		IncidentMilestone, IncidentRole, IncidentRoleAssignment, IncidentSeverity,
-		IncidentTag, IncidentType, Integration, IntegrationActivity,
-		IntegrationEventSyncCursor, IntegrationEventSyncRun,
-		IntegrationUserInstallState, Investigation, InvestigationEvidenceRevision,
-		InvestigationFinding, InvestigationFindingVersion,
-		InvestigationFindingVersionLink, InvestigationHypothesis,
-		InvestigationHypothesisVersion, InvestigationOutputReference,
-		InvestigationReport, InvestigationUserInput, KnowledgeEntity,
-		KnowledgeEntityLinkingAttribute, KnowledgeEvidence, KnowledgeProposal,
-		KnowledgeProposalDecision, KnowledgeRelationship, KnowledgeSubjectAlias,
-		LearningContradiction, LearningExtractionRun, MeetingSchedule, MeetingSession,
-		NormalizedEvent, NormalizedEventProjection, NormalizedEventProjectionEntity,
-		ObservationScope, ObservationScopeEntity, ObservationSource,
-		OncallHandoverTemplate, OncallRoster, OncallRosterMetrics, OncallSchedule,
-		OncallScheduleParticipant, OncallShift, OncallShiftHandover,
+		DocumentAccess, EntityHealthAssessment, EntityHealthCheck, EntityHealthProfile,
+		Environment, EnvironmentAlias, EnvironmentSegment, EventAnnotation,
+		HumanReport, Incident, IncidentChange, IncidentDebrief, IncidentDebriefMessage,
+		IncidentDebriefQuestion, IncidentDebriefSuggestion, IncidentField,
+		IncidentFieldOption, IncidentImpact, IncidentLink, IncidentMilestone,
+		IncidentRole, IncidentRoleAssignment, IncidentSeverity, IncidentTag,
+		IncidentType, Integration, IntegrationActivity, IntegrationEventSyncCursor,
+		IntegrationEventSyncRun, IntegrationUserInstallState, Investigation,
+		InvestigationEvidenceRevision, InvestigationFinding,
+		InvestigationFindingVersion, InvestigationFindingVersionLink,
+		InvestigationHypothesis, InvestigationHypothesisVersion,
+		InvestigationOutputReference, InvestigationReport, InvestigationUserInput,
+		KnowledgeEntity, KnowledgeEntityLinkingAttribute, KnowledgeEvidence,
+		KnowledgeProposal, KnowledgeProposalDecision, KnowledgeRelationship,
+		KnowledgeSubjectAlias, LearningContradiction, LearningExtractionRun,
+		MeetingSchedule, MeetingSession, NormalizedEvent, NormalizedEventProjection,
+		NormalizedEventProjectionEntity, ObservationScope, ObservationScopeEntity,
+		ObservationSource, OncallHandoverTemplate, OncallRoster, OncallRosterMetrics,
+		OncallSchedule, OncallScheduleParticipant, OncallShift, OncallShiftHandover,
 		OncallShiftMetrics, OperationalLearning, OperationalLearningEvidence,
 		OperationalLearningSubject, Organization, OrganizationPreferences,
 		OutcomeVerification, Playbook, ProviderRead, Retrospective, Review, ReviewItem,
@@ -27432,7 +28126,8 @@ type (
 		AlertInstance, AlertInstanceEvent, AlertMetrics, AutoWatchDefinition,
 		ChangeLink, ChangePoint, ChangePointInvolvement, ChangeProposal,
 		ChangeProposalRevision, DeploymentChangeDetails, DiscussionComment,
-		DiscussionThread, Document, DocumentAccess, Environment, EnvironmentAlias,
+		DiscussionThread, Document, DocumentAccess, EntityHealthAssessment,
+		EntityHealthCheck, EntityHealthProfile, Environment, EnvironmentAlias,
 		EnvironmentSegment, EventAnnotation, HumanReport, Incident, IncidentChange,
 		IncidentDebrief, IncidentDebriefMessage, IncidentDebriefQuestion,
 		IncidentDebriefSuggestion, IncidentField, IncidentFieldOption, IncidentImpact,
@@ -27490,6 +28185,9 @@ var (
 		DiscussionThread:                      tableSchemas[0],
 		Document:                              tableSchemas[0],
 		DocumentAccess:                        tableSchemas[0],
+		EntityHealthAssessment:                tableSchemas[0],
+		EntityHealthCheck:                     tableSchemas[0],
+		EntityHealthProfile:                   tableSchemas[0],
 		Environment:                           tableSchemas[0],
 		EnvironmentAlias:                      tableSchemas[0],
 		EnvironmentSegment:                    tableSchemas[0],

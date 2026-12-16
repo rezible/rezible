@@ -17,6 +17,7 @@ var Package = do.Package(
 			do.MustInvoke[rez.HttpRequestAuthenticator](i),
 			do.MustInvoke[rez.OperationalLearningService](i),
 			do.MustInvoke[rez.SituationBriefService](i),
+			do.MustInvoke[rez.EntityHealthService](i),
 			do.MustInvoke[rez.AgentAccessTokenService](i),
 			do.MustInvoke[frontend.Links](i),
 			audience,

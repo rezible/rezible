@@ -1674,6 +1674,287 @@ export type DocumentSessionAuth = {
     token: string;
 };
 
+export type EntityHealth = {
+    /**
+     * When the health was derived; every check's status is at this time
+     */
+    asOf: string;
+    checks: Array<EntityHealthCheckStatus>;
+    /**
+     * Checks with fresh, valid and sufficient evidence
+     */
+    covered: number;
+    /**
+     * The entity, after any merge
+     */
+    entityId: string;
+    environmentId: string;
+    profileId?: string;
+    profileState: 'unconfigured' | 'enabled' | 'disabled' | 'retired';
+    /**
+     * The profile's current version; 0 when unconfigured
+     */
+    profileVersion: number;
+    reasons: Array<string>;
+    /**
+     * Checks of the profile's current version
+     */
+    total: number;
+    verdict: 'healthy' | 'unhealthy' | 'unknown';
+};
+
+export type EntityHealthAssessment = {
+    attributes: EntityHealthAssessmentAttributes;
+    id: string;
+};
+
+export type EntityHealthAssessmentAttributes = {
+    checkId: string;
+    /**
+     * The check's name now
+     */
+    checkName: string;
+    /**
+     * The rule as it was when judged
+     */
+    config: EntityHealthCheckConfig;
+    environmentId: string;
+    evidence: EntityHealthEvidence;
+    evidenceAt: string;
+    profileId: string;
+    profileVersion: number;
+    reasons: Array<string>;
+    recordedAt: string;
+    /**
+     * The verdict at measurement time, not current health
+     */
+    recordedVerdict: 'healthy' | 'unhealthy' | 'unknown';
+    segmentId?: string;
+    /**
+     * The entity the profile named when the assessment was recorded
+     */
+    subjectEntityId: string;
+    sufficient: boolean;
+    validUntil: string;
+};
+
+export type EntityHealthAssessmentDetail = {
+    attributes: EntityHealthAssessmentAttributes;
+    id: string;
+    /**
+     * The queries the assessment's provider read sent; absent when none was sent
+     */
+    sources?: EntityHealthSources;
+};
+
+export type EntityHealthAttribution = {
+    confirmedAt: string;
+    confirmedBy: string;
+    entityId: string;
+    environmentId: string;
+    segmentId?: string;
+};
+
+export type EntityHealthBindingPreview = {
+    /**
+     * The datasource the read was checked against; save the check with it
+     */
+    datasource: string;
+    entityId: string;
+    environmentId: string;
+    integrationId: string;
+    read: WatchErrorRatioRead;
+    segmentId?: string;
+    /**
+     * Up to five matched request series, each with only the labels the read's matchers name. A preview cannot show that the selectors exclude series it did not see.
+     */
+    seriesSample: Array<{
+        [key: string]: string;
+    }>;
+    verification: AutoWatchVerification;
+    /**
+     * zero_traffic: the matched series had no requests recently, so buckets lack traffic until requests arrive
+     */
+    warnings: Array<'zero_traffic'>;
+};
+
+export type EntityHealthBucket = {
+    end: string;
+    errors?: number;
+    /**
+     * Why a gap could not be judged
+     */
+    reason?: string;
+    /**
+     * Absent when the provider returned no valid count
+     */
+    requests?: number;
+    result: 'pass' | 'breach' | 'gap';
+    start: string;
+};
+
+export type EntityHealthCheck = {
+    /**
+     * The manager's confirmation of the subject the read isolates
+     */
+    attribution?: EntityHealthAttribution;
+    config: EntityHealthCheckConfig;
+    id: string;
+    /**
+     * Why the binding was recorded as invalid; the check reads nothing until previewed and confirmed again
+     */
+    invalidation?: 'datasource_changed' | 'segment_archived' | 'integration_removed' | 'entity_merged';
+    name: string;
+    /**
+     * When the check's next poll is due; absent while it does not poll
+     */
+    nextSampleAt?: string;
+    responsibility: string;
+    /**
+     * The segment of the environment the check reads; absent for the whole environment
+     */
+    segmentId?: string;
+};
+
+export type EntityHealthCheckConfig = {
+    kind: 'request_error_ratio';
+    /**
+     * Set for a request_error_ratio check
+     */
+    requestErrorRatio?: EntityHealthRequestErrorRatioConfig;
+};
+
+export type EntityHealthCheckStatus = {
+    check: EntityHealthCheck;
+    /**
+     * Whether the check's evidence is fresh, valid and sufficient now
+     */
+    covered: boolean;
+    /**
+     * The check's latest assessment in the profile's current version, as recorded; absent before the first sample
+     */
+    latest?: EntityHealthAssessmentAttributes;
+    /**
+     * Get the latest assessment with its sources from get-entity-health-assessment
+     */
+    latestId?: string;
+    reasons: Array<string>;
+    /**
+     * The check's current verdict
+     */
+    verdict: 'healthy' | 'unhealthy' | 'unknown';
+};
+
+export type EntityHealthCost = {
+    /**
+     * The most counter queries the profile's checks send in a day when enabled, before verification and retries
+     */
+    maxQueriesPerDay: number;
+    pollMinutes: number;
+    /**
+     * The most counter queries one range read sends
+     */
+    queriesPerRead: number;
+    /**
+     * Range reads one enabled check makes in a day of normal operation
+     */
+    readsPerCheckPerDay: number;
+    /**
+     * Range reads the profile's checks make in a day when enabled
+     */
+    readsPerDay: number;
+};
+
+export type EntityHealthEligibility = {
+    environmentArchived: boolean;
+    environmentWatchMode: 'watched' | 'passive';
+    /**
+     * Checks that need a preview and confirmation before the profile can be enabled
+     */
+    invalidBindings: Array<EntityHealthInvalidBinding>;
+    /**
+     * The most checks an organization can poll
+     */
+    maxEnabledChecks: number;
+    /**
+     * Checks the organization's other profiles poll
+     */
+    otherEnabledChecks: number;
+};
+
+export type EntityHealthEvidence = {
+    kind: 'request_error_ratio';
+    requestErrorRatio?: EntityHealthRequestErrorRatioEvidence;
+};
+
+export type EntityHealthInvalidBinding = {
+    checkId: string;
+    invalidation: 'datasource_changed' | 'segment_archived' | 'integration_removed' | 'entity_merged';
+};
+
+export type EntityHealthProfile = {
+    /**
+     * When the current version began polling; absent while disabled
+     */
+    activatedAt?: string;
+    checks: Array<EntityHealthCheck>;
+    enabled: boolean;
+    id: string;
+    version: number;
+};
+
+export type EntityHealthProfileView = {
+    cost: EntityHealthCost;
+    eligibility: EntityHealthEligibility;
+    entityId: string;
+    environmentId: string;
+    /**
+     * Absent when the entity has no profile in the environment
+     */
+    profile?: EntityHealthProfile;
+    /**
+     * The version to save against; 0 creates the profile
+     */
+    version: number;
+};
+
+export type EntityHealthRequestErrorRatioConfig = {
+    /**
+     * The installation's datasource the read was previewed against
+     */
+    datasource: string;
+    /**
+     * A metrics installation that reads watch metrics
+     */
+    integrationId: string;
+    /**
+     * The most errors over requests each five-minute bucket may have
+     */
+    maxErrorRatio: number;
+    /**
+     * The requests a five-minute bucket needs to be judged; 0 for the default of 100
+     */
+    minRequests?: number;
+    read: WatchErrorRatioRead;
+};
+
+export type EntityHealthRequestErrorRatioEvidence = {
+    newer: EntityHealthBucket;
+    older: EntityHealthBucket;
+    /**
+     * The provider read of both buckets; absent when none was sent
+     */
+    providerReadId?: string;
+};
+
+export type EntityHealthSources = {
+    datasource: string;
+    errorExploreUrl?: string;
+    errorQuery?: string;
+    requestExploreUrl?: string;
+    requestQuery?: string;
+};
+
 export type Environment = {
     attributes: EnvironmentAttributes;
     id: string;
@@ -2019,6 +2300,30 @@ export type GetDocumentSessionResponseBody = {
      */
     readonly $schema?: string;
     data: DocumentSession;
+};
+
+export type GetEntityHealthAssessmentResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: EntityHealthAssessmentDetail;
+};
+
+export type GetEntityHealthProfileResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: EntityHealthProfileView;
+};
+
+export type GetEntityHealthResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: EntityHealth;
 };
 
 export type GetEventResponseBody = {
@@ -3338,6 +3643,10 @@ export type KnowledgeProposalMergeImpact = {
      */
     mergedName: string;
     /**
+     * Health profiles of the merged entity retired in favour of the survivor's
+     */
+    retiredHealthProfiles: number;
+    /**
      * The entity that keeps its identity: the one Rezible saw first
      */
     survivorName: string;
@@ -3848,6 +4157,15 @@ export type PaginatedResponseBodyDiscussionThread = {
      */
     readonly $schema?: string;
     data: Array<DiscussionThread>;
+    pagination: Pagination;
+};
+
+export type PaginatedResponseBodyEntityHealthAssessment = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: Array<EntityHealthAssessment>;
     pagination: Pagination;
 };
 
@@ -4630,6 +4948,47 @@ export type RuntimeChangeSummary = {
     occurredAt: string;
     rolloutStatus?: 'started' | 'succeeded' | 'failed';
     segmentName?: string;
+};
+
+export type SaveEntityHealthCheckInput = {
+    config: EntityHealthCheckConfig;
+    /**
+     * Keeps an existing check of the profile; absent adds one
+     */
+    id?: string;
+    name: string;
+    responsibility?: string;
+    /**
+     * Confirms the previewed read isolates the entity, environment and segment. A new or changed binding, or an invalid one being enabled, needs it.
+     */
+    scopeConfirmed: boolean;
+    segmentId?: string;
+};
+
+export type SaveEntityHealthProfileAttributes = {
+    checks: Array<SaveEntityHealthCheckInput>;
+    enabled: boolean;
+    environmentId: string;
+    /**
+     * The version edited; 0 creates the profile
+     */
+    expectedVersion: number;
+};
+
+export type SaveEntityHealthProfileRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: SaveEntityHealthProfileAttributes;
+};
+
+export type SaveEntityHealthProfileResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: EntityHealthProfile;
 };
 
 export type SelectKnowledgeGraphEntitiesResponseBody = {
@@ -6410,6 +6769,32 @@ export type VerifyAutoWatchDefinitionResponseBody = {
      */
     readonly $schema?: string;
     data: AutoWatchDefinition;
+};
+
+export type VerifyEntityHealthBindingAttributes = {
+    environmentId: string;
+    integrationId: string;
+    read: WatchErrorRatioRead;
+    /**
+     * The segment of the environment the read is confined to
+     */
+    segmentId?: string;
+};
+
+export type VerifyEntityHealthBindingRequestBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    attributes: VerifyEntityHealthBindingAttributes;
+};
+
+export type VerifyEntityHealthBindingResponseBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    data: EntityHealthBindingPreview;
 };
 
 export type VideoConference = {
@@ -8773,6 +9158,53 @@ export type RequestDocumentSessionAuthResponses = {
 };
 
 export type RequestDocumentSessionAuthResponse = RequestDocumentSessionAuthResponses[keyof RequestDocumentSessionAuthResponses];
+
+export type GetEntityHealthAssessmentData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/entity-health/assessments/{id}';
+};
+
+export type GetEntityHealthAssessmentErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type GetEntityHealthAssessmentError = GetEntityHealthAssessmentErrors[keyof GetEntityHealthAssessmentErrors];
+
+export type GetEntityHealthAssessmentResponses = {
+    /**
+     * OK
+     */
+    200: GetEntityHealthAssessmentResponseBody;
+};
+
+export type GetEntityHealthAssessmentResponse = GetEntityHealthAssessmentResponses[keyof GetEntityHealthAssessmentResponses];
 
 export type ListEnvironmentsData = {
     body?: never;
@@ -13546,6 +13978,261 @@ export type GetKnowledgeGraphEntityResponses = {
 };
 
 export type GetKnowledgeGraphEntityResponse = GetKnowledgeGraphEntityResponses[keyof GetKnowledgeGraphEntityResponses];
+
+export type GetEntityHealthData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query: {
+        environmentId: string;
+    };
+    url: '/knowledge/entities/{id}/health';
+};
+
+export type GetEntityHealthErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type GetEntityHealthError = GetEntityHealthErrors[keyof GetEntityHealthErrors];
+
+export type GetEntityHealthResponses = {
+    /**
+     * OK
+     */
+    200: GetEntityHealthResponseBody;
+};
+
+export type GetEntityHealthResponse = GetEntityHealthResponses[keyof GetEntityHealthResponses];
+
+export type ListEntityHealthAssessmentsData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query: {
+        environmentId: string;
+        /**
+         * Keeps one check's assessments
+         */
+        checkId?: string;
+        page?: number;
+        pageSize?: number;
+    };
+    url: '/knowledge/entities/{id}/health/assessments';
+};
+
+export type ListEntityHealthAssessmentsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type ListEntityHealthAssessmentsError = ListEntityHealthAssessmentsErrors[keyof ListEntityHealthAssessmentsErrors];
+
+export type ListEntityHealthAssessmentsResponses = {
+    /**
+     * OK
+     */
+    200: PaginatedResponseBodyEntityHealthAssessment;
+};
+
+export type ListEntityHealthAssessmentsResponse = ListEntityHealthAssessmentsResponses[keyof ListEntityHealthAssessmentsResponses];
+
+export type GetEntityHealthProfileData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query: {
+        environmentId: string;
+    };
+    url: '/knowledge/entities/{id}/health/profile';
+};
+
+export type GetEntityHealthProfileErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type GetEntityHealthProfileError = GetEntityHealthProfileErrors[keyof GetEntityHealthProfileErrors];
+
+export type GetEntityHealthProfileResponses = {
+    /**
+     * OK
+     */
+    200: GetEntityHealthProfileResponseBody;
+};
+
+export type GetEntityHealthProfileResponse = GetEntityHealthProfileResponses[keyof GetEntityHealthProfileResponses];
+
+export type SaveEntityHealthProfileData = {
+    body: SaveEntityHealthProfileRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/knowledge/entities/{id}/health/profile';
+};
+
+export type SaveEntityHealthProfileErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type SaveEntityHealthProfileError = SaveEntityHealthProfileErrors[keyof SaveEntityHealthProfileErrors];
+
+export type SaveEntityHealthProfileResponses = {
+    /**
+     * OK
+     */
+    200: SaveEntityHealthProfileResponseBody;
+};
+
+export type SaveEntityHealthProfileResponse = SaveEntityHealthProfileResponses[keyof SaveEntityHealthProfileResponses];
+
+export type VerifyEntityHealthBindingData = {
+    body: VerifyEntityHealthBindingRequestBody;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/knowledge/entities/{id}/health/verify';
+};
+
+export type VerifyEntityHealthBindingErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type VerifyEntityHealthBindingError = VerifyEntityHealthBindingErrors[keyof VerifyEntityHealthBindingErrors];
+
+export type VerifyEntityHealthBindingResponses = {
+    /**
+     * OK
+     */
+    200: VerifyEntityHealthBindingResponseBody;
+};
+
+export type VerifyEntityHealthBindingResponse = VerifyEntityHealthBindingResponses[keyof VerifyEntityHealthBindingResponses];
 
 export type ListKnowledgeGraphEvidenceData = {
     body?: never;

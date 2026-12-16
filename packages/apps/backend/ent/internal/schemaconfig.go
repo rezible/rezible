@@ -30,6 +30,9 @@ type SchemaConfig struct {
 	DiscussionThread                          string // DiscussionThread table.
 	Document                                  string // Document table.
 	DocumentAccess                            string // DocumentAccess table.
+	EntityHealthAssessment                    string // EntityHealthAssessment table.
+	EntityHealthCheck                         string // EntityHealthCheck table.
+	EntityHealthProfile                       string // EntityHealthProfile table.
 	Environment                               string // Environment table.
 	EnvironmentAlias                          string // EnvironmentAlias table.
 	EnvironmentSegment                        string // EnvironmentSegment table.

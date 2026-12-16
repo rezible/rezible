@@ -963,7 +963,7 @@ func (s *WatchService) readErrorRatio(ctx context.Context, claim *watchReadClaim
 	finishedAt := s.clock.Now()
 	sent := 0
 	if result != nil {
-		sent = watchReadRecord{Requests: result.RequestRead, Errors: result.ErrorRead}.queries()
+		sent = requestErrorRatioReadRecord{Requests: result.RequestRead, Errors: result.ErrorRead}.queries()
 	}
 	transient := readErr != nil && !errors.Is(readErr, integrations.ErrWatchDatasourceChanged)
 	held, reconcileErr := s.reconcileRead(ctx, claim, sent)

@@ -203,6 +203,7 @@ var pkgJobs = do.Package(
 			jobs.MakePeriodicIntervalJob[jobs.SyncScheduledIntegrationSources](time.Hour, &jobs.PeriodicJobOpts{RunOnStart: true}),
 			jobs.MakePeriodicIntervalJob[jobs.DeleteExpiredAuthSessions](24*time.Hour, &jobs.PeriodicJobOpts{RunOnStart: true}),
 			jobs.MakePeriodicIntervalJob[jobs.PruneAgentTranscripts](24*time.Hour, &jobs.PeriodicJobOpts{RunOnStart: true}),
+			jobs.MakePeriodicIntervalJob[jobs.PruneEntityHealthEvidence](24*time.Hour, &jobs.PeriodicJobOpts{RunOnStart: true}),
 		}, nil
 	}),
 

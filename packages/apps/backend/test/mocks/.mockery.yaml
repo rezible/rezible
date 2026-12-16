@@ -33,3 +33,4 @@ packages:
       KnowledgeProposalService: {}
       OperationalLearningService: {}
       SituationBriefService: {}
+      EntityHealthService: {}

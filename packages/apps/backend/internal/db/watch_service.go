@@ -22,14 +22,12 @@ import (
 	knr "github.com/rezible/rezible/ent/knowledgerelationship"
 	ov "github.com/rezible/rezible/ent/outcomeverification"
 	"github.com/rezible/rezible/ent/predicate"
-	"github.com/rezible/rezible/ent/providerread"
 	"github.com/rezible/rezible/ent/schema/schematypes"
 	sitobs "github.com/rezible/rezible/ent/situationobservation"
 	wch "github.com/rezible/rezible/ent/watch"
 	wcr "github.com/rezible/rezible/ent/watchcheckresult"
 	wfd "github.com/rezible/rezible/ent/watchfinding"
 	"github.com/rezible/rezible/pkg/errs"
-	"github.com/rezible/rezible/pkg/integrations"
 	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/rezible/rezible/pkg/messages"
 	"github.com/rezible/rezible/pkg/watches"
@@ -745,65 +743,20 @@ type watchReadInput struct {
 	End     time.Time `json:"end"`
 }
 
-// watchReadRecord is the queries a watch's provider read sent.
-type watchReadRecord struct {
-	Requests *integrations.ReadRecord `json:"requests,omitempty"`
-	Errors   *integrations.ReadRecord `json:"errors,omitempty"`
-}
-
-// evidence is the queries the read sent, with their explore links.
-func (r watchReadRecord) evidence() rez.WatchReadEvidence {
-	query := func(record *integrations.ReadRecord) *rez.WatchReadQuery {
-		if record == nil {
-			return nil
-		}
-		return &rez.WatchReadQuery{Query: record.Query, ExploreURL: record.ExploreURL}
-	}
-	return rez.WatchReadEvidence{Requests: query(r.Requests), Errors: query(r.Errors)}
-}
-
-// queries counts the provider queries the read sent.
-func (r watchReadRecord) queries() int {
-	sent := 0
-	if r.Requests != nil {
-		sent++
-	}
-	if r.Errors != nil {
-		sent++
-	}
-	return sent
-}
-
 // recordProviderRead records the read as one session-less provider read of the locked watch, finished when the
 // provider returned.
 func (s *WatchService) recordProviderRead(ctx context.Context, tx *ent.Client, watch *ent.Watch, read *runRead) (uuid.UUID, error) {
 	run := read.run
-	input, inputErr := json.Marshal(watchReadInput{WatchID: watch.ID, Phase: run.phase, Start: run.starts[0], End: run.end()})
-	if inputErr != nil {
-		return uuid.Nil, fmt.Errorf("encode watch read input: %w", inputErr)
+	providerRead := requestErrorRatioProviderRead{
+		tool:            watchReadTool,
+		input:           watchReadInput{WatchID: watch.ID, Phase: run.phase, Start: run.starts[0], End: run.end()},
+		subjectEntityID: watch.KnowledgeEntityID,
+		integrationID:   read.integrationID,
+		result:          read.result,
+		failed:          read.readErr != nil,
+		finishedAt:      read.finishedAt,
 	}
-	record, recordErr := json.Marshal(watchReadRecord{Requests: read.result.RequestRead, Errors: read.result.ErrorRead})
-	if recordErr != nil {
-		return uuid.Nil, fmt.Errorf("encode watch read: %w", recordErr)
-	}
-	createRead := tx.ProviderRead.Create().
-		SetToolName(watchReadTool).
-		SetNillableSubjectEntityID(watch.KnowledgeEntityID).
-		SetIntegrationID(read.integrationID).
-		SetInput(input).
-		SetRead(record).
-		SetFinishedAt(read.finishedAt)
-	if read.readErr != nil {
-		createRead.SetStatus(providerread.StatusFailed).
-			SetError(string(read.result.FailureReason))
-	} else {
-		createRead.SetStatus(providerread.StatusSucceeded)
-	}
-	created, createErr := createRead.Save(ctx)
-	if createErr != nil {
-		return uuid.Nil, fmt.Errorf("create watch provider read: %w", createErr)
-	}
-	return created.ID, nil
+	return providerRead.create(ctx, tx)
 }
 
 func (s *WatchService) ListWatches(ctx context.Context, params rez.ListWatchesParams) (*ent.ListResult[ent.Watch], error) {
@@ -904,7 +857,7 @@ func (s *WatchService) GetWatch(ctx context.Context, id uuid.UUID) (*rez.WatchDe
 		if _, decoded := detail.Evidence[read.ID]; decoded {
 			continue
 		}
-		var record watchReadRecord
+		var record requestErrorRatioReadRecord
 		if decodeErr := json.Unmarshal(read.Read, &record); decodeErr != nil {
 			return nil, fmt.Errorf("decode watch provider read: %w", decodeErr)
 		}

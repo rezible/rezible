@@ -26,6 +26,8 @@ import (
 	"github.com/rezible/rezible/ent/discussionthread"
 	"github.com/rezible/rezible/ent/document"
 	"github.com/rezible/rezible/ent/documentaccess"
+	"github.com/rezible/rezible/ent/entityhealthcheck"
+	"github.com/rezible/rezible/ent/entityhealthprofile"
 	"github.com/rezible/rezible/ent/environment"
 	"github.com/rezible/rezible/ent/environmentalias"
 	"github.com/rezible/rezible/ent/environmentsegment"
@@ -636,6 +638,79 @@ func (m *DocumentAccessMutation) CheckTenantReferences(ctx context.Context) erro
 	}
 	if ids := m.TeamIDs(); len(ids) > 0 {
 		if err := checkTenantReference(ctx, team.Label, len(ids), m.Client().Team.Query().Where(team.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
+func (m *EntityHealthAssessmentMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.ProfileIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, entityhealthprofile.Label, len(ids), m.Client().EntityHealthProfile.Query().Where(entityhealthprofile.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.CheckIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, entityhealthcheck.Label, len(ids), m.Client().EntityHealthCheck.Query().Where(entityhealthcheck.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.EnvironmentIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, environment.Label, len(ids), m.Client().Environment.Query().Where(environment.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.EnvironmentSegmentIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, environmentsegment.Label, len(ids), m.Client().EnvironmentSegment.Query().Where(environmentsegment.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ProviderReadIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, providerread.Label, len(ids), m.Client().ProviderRead.Query().Where(providerread.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
+func (m *EntityHealthCheckMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.ProfileIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, entityhealthprofile.Label, len(ids), m.Client().EntityHealthProfile.Query().Where(entityhealthprofile.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.EnvironmentSegmentIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, environmentsegment.Label, len(ids), m.Client().EnvironmentSegment.Query().Where(environmentsegment.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.IntegrationIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, integration.Label, len(ids), m.Client().Integration.Query().Where(integration.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckTenantReferences returns a not found error if an edge ID set or added by the mutation names a row
+// that is missing or belongs to another tenant.
+func (m *EntityHealthProfileMutation) CheckTenantReferences(ctx context.Context) error {
+	if ids := m.KnowledgeEntityIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, knowledgeentity.Label, len(ids), m.Client().KnowledgeEntity.Query().Where(knowledgeentity.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.EnvironmentIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, environment.Label, len(ids), m.Client().Environment.Query().Where(environment.IDIn(ids...))); err != nil {
+			return err
+		}
+	}
+	if ids := m.ChecksIDs(); len(ids) > 0 {
+		if err := checkTenantReference(ctx, entityhealthcheck.Label, len(ids), m.Client().EntityHealthCheck.Query().Where(entityhealthcheck.IDIn(ids...))); err != nil {
 			return err
 		}
 	}

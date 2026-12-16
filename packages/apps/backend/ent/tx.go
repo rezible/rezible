@@ -58,6 +58,12 @@ type Tx struct {
 	Document *DocumentClient
 	// DocumentAccess is the client for interacting with the DocumentAccess builders.
 	DocumentAccess *DocumentAccessClient
+	// EntityHealthAssessment is the client for interacting with the EntityHealthAssessment builders.
+	EntityHealthAssessment *EntityHealthAssessmentClient
+	// EntityHealthCheck is the client for interacting with the EntityHealthCheck builders.
+	EntityHealthCheck *EntityHealthCheckClient
+	// EntityHealthProfile is the client for interacting with the EntityHealthProfile builders.
+	EntityHealthProfile *EntityHealthProfileClient
 	// Environment is the client for interacting with the Environment builders.
 	Environment *EnvironmentClient
 	// EnvironmentAlias is the client for interacting with the EnvironmentAlias builders.
@@ -410,6 +416,9 @@ func (tx *Tx) init() {
 	tx.DiscussionThread = NewDiscussionThreadClient(tx.config)
 	tx.Document = NewDocumentClient(tx.config)
 	tx.DocumentAccess = NewDocumentAccessClient(tx.config)
+	tx.EntityHealthAssessment = NewEntityHealthAssessmentClient(tx.config)
+	tx.EntityHealthCheck = NewEntityHealthCheckClient(tx.config)
+	tx.EntityHealthProfile = NewEntityHealthProfileClient(tx.config)
 	tx.Environment = NewEnvironmentClient(tx.config)
 	tx.EnvironmentAlias = NewEnvironmentAliasClient(tx.config)
 	tx.EnvironmentSegment = NewEnvironmentSegmentClient(tx.config)

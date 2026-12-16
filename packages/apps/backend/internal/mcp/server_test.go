@@ -16,6 +16,7 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/ent/schema/schematypes"
 	"github.com/rezible/rezible/ent/user"
 	"github.com/rezible/rezible/ent/userauthsession"
 	"github.com/rezible/rezible/pkg/errs"
@@ -83,6 +84,7 @@ func TestServerDeniesWithoutCallingToolsOrRecordingUse(t *testing.T) {
 				fixedAuthenticator{ctx: tc.identity},
 				learnings,
 				nil,
+				nil,
 				countedTokens{touches: &touches},
 				frontend.Links{},
 				testAudience,
@@ -107,11 +109,18 @@ func TestServerDeniesWithoutCallingToolsOrRecordingUse(t *testing.T) {
 // transport or protocol failure fails the test.
 func callTool(t *testing.T, learnings rez.OperationalLearningService, briefs rez.SituationBriefService, tool string, arguments any) *sdkmcp.CallToolResult {
 	t.Helper()
+	return callToolWith(t, learnings, briefs, nil, tool, arguments)
+}
+
+// callToolWith calls the tool as callTool does, with the entity health service too.
+func callToolWith(t *testing.T, learnings rez.OperationalLearningService, briefs rez.SituationBriefService, health rez.EntityHealthService, tool string, arguments any) *sdkmcp.CallToolResult {
+	t.Helper()
 	var touches int
 	server, serverErr := NewServer(
 		fixedAuthenticator{ctx: tokenContext(testAudience, []string{execution.ScopeMcpRead})},
 		learnings,
 		briefs,
+		health,
 		countedTokens{touches: &touches},
 		frontend.Links{},
 		testAudience,
@@ -209,5 +218,58 @@ func TestGetSituationSummaryTool(t *testing.T) {
 		briefs.EXPECT().ResolveSituation(mock.Anything, "SIT-999999").Return(uuid.Nil, errs.ErrNotFound)
 		result := callTool(t, nil, briefs, ToolGetSituationSummary, map[string]any{"situation_ref_or_service": "SIT-999999"})
 		requireToolError(t, result, errs.CodeNotFound, errs.PublicMessage(errs.ErrNotFound))
+	})
+}
+
+func TestGetEntityHealthTool(t *testing.T) {
+	entityID, environmentID := uuid.New(), uuid.New()
+
+	t.Run("missing environment", func(t *testing.T) {
+		health := mocks.NewMockEntityHealthService(t)
+		result := callToolWith(t, nil, nil, health, ToolGetEntityHealth, map[string]any{"entity_id": entityID.String()})
+		requireInputRejected(t, result)
+	})
+
+	t.Run("invalid entity ID", func(t *testing.T) {
+		health := mocks.NewMockEntityHealthService(t)
+		result := callToolWith(t, nil, nil, health, ToolGetEntityHealth, map[string]any{
+			"entity_id":      "checkout",
+			"environment_id": environmentID.String(),
+		})
+		requireToolError(t, result, errs.CodeInvalidInput, "entity_id must be an ID")
+	})
+
+	t.Run("expired evidence is unknown beside its recorded verdict", func(t *testing.T) {
+		recorded := &ent.EntityHealthAssessment{ID: uuid.New(), Verdict: schematypes.EntityHealthHealthy}
+		check := &ent.EntityHealthCheck{ID: uuid.New(), Name: "Checkout errors"}
+		health := mocks.NewMockEntityHealthService(t)
+		health.EXPECT().GetEntityHealth(mock.Anything, rez.EntityHealthScopeParams{EntityID: entityID, EnvironmentID: environmentID}).
+			Return(&rez.EntityHealth{
+				Scope:        rez.EntityHealthScopeParams{EntityID: entityID, EnvironmentID: environmentID},
+				ProfileState: rez.EntityHealthProfileEnabled,
+				Verdict:      schematypes.EntityHealthUnknown,
+				Reasons:      []schematypes.EntityHealthReason{schematypes.EntityHealthReasonExpired},
+				Total:        1,
+				Checks: []rez.EntityHealthCheckStatus{{
+					Check:   check,
+					Verdict: schematypes.EntityHealthUnknown,
+					Reasons: []schematypes.EntityHealthReason{schematypes.EntityHealthReasonExpired},
+					Latest:  recorded,
+				}},
+			}, nil)
+		result := callToolWith(t, nil, nil, health, ToolGetEntityHealth, map[string]any{
+			"entity_id":      entityID.String(),
+			"environment_id": environmentID.String(),
+		})
+
+		require.False(t, result.IsError)
+		var decoded EntityHealthResult
+		require.NoError(t, json.Unmarshal([]byte(result.Content[0].(*sdkmcp.TextContent).Text), &decoded))
+		require.Equal(t, "unknown", decoded.Verdict)
+		require.Equal(t, []string{"expired"}, decoded.Reasons)
+		require.Len(t, decoded.Checks, 1)
+		require.Equal(t, "unknown", decoded.Checks[0].Verdict)
+		require.NotNil(t, decoded.Checks[0].Latest)
+		require.Equal(t, "healthy", decoded.Checks[0].Latest.RecordedVerdict)
 	})
 }

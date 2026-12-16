@@ -78,6 +78,9 @@
 							A record it already has is consolidated with the moved one rather than duplicated.
 						</p>
 					{/if}
+					{#if impact.retiredHealthProfiles}
+						<p>{impact.retiredHealthProfiles}</p>
+					{/if}
 				</div>
 			{/if}
 		{:else if controller.confirmCandidateLoading}

@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/rezible/rezible/ent"
 	in "github.com/rezible/rezible/ent/integration"
 	iuis "github.com/rezible/rezible/ent/integrationuserinstallstate"
+	"github.com/rezible/rezible/ent/schema/schematypes"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/execution"
 	"github.com/rezible/rezible/pkg/frontend"
@@ -537,4 +539,100 @@ func (s *dbTestSuite) createTestIntegration(ctx context.Context, tdb rez.Databas
 	integration, integrationErr := createIntegration.Save(ctx)
 	s.Require().NoError(integrationErr)
 	return integration
+}
+
+// metricsTestIntegration installs metrics installations that read the datasource their TestRef names, and none
+// without one.
+type metricsTestIntegration struct {
+	testIntegration
+}
+
+func (p *metricsTestIntegration) GetInstalledIntegration(intg *ent.Integration) (rez.InstalledIntegration, error) {
+	installed, installedErr := p.testIntegration.GetInstalledIntegration(intg)
+	if installedErr != nil {
+		return nil, installedErr
+	}
+	return &metricsTestInstallation{testInstalledIntegration: installed.(*testInstalledIntegration)}, nil
+}
+
+type metricsTestInstallation struct {
+	*testInstalledIntegration
+}
+
+func (i *metricsTestInstallation) WatchDatasource() (string, error) {
+	if i.cfg.TestRef == "" {
+		return "", fmt.Errorf("%w: no metrics datasource", errs.ErrUnprocessableInput)
+	}
+	return i.cfg.TestRef, nil
+}
+
+func (i *metricsTestInstallation) VerifyWatchMetric(_ context.Context, params integrations.WatchMetricVerifyParams) (*integrations.WatchMetricVerification, error) {
+	result := schematypes.WatchVerification{CheckedAt: params.End, Datasource: i.cfg.TestRef, SeriesCount: 1, Requests: 1000}
+	return &integrations.WatchMetricVerification{Result: result}, nil
+}
+
+func (i *metricsTestInstallation) ReadWatchBuckets(context.Context, integrations.WatchBucketReadParams) (*integrations.WatchBucketReadResult, error) {
+	return nil, errors.New("the installation reads no buckets")
+}
+
+func (s *IntegrationsServiceSuite) TestReconfiguringAnInstallationInvalidatesHealthBindingsOffItsDatasource() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newIntegrationsServiceFixture(ctx, tdb)
+	svc := f.newService(s.newRegistry(&metricsTestIntegration{testIntegration{name: "metrics"}}))
+	installed := s.installTestIntegration(ctx, svc, &metricsTestIntegration{testIntegration{name: "metrics"}}, "metrics-a")
+	integrationID := installed.Integration().ID
+	health := s.newEntityHealthFixtureWith(ctx, tdb, svc, integrationID, "metrics-a")
+	check := health.mustSave(0, true, health.check("Checkout", "checkout")).Edges.Checks[0]
+	reconfigure := func(ref string) {
+		config, encodeErr := json.Marshal(testInstalledIntegrationConfig{TestRef: ref, ProviderNamespace: "metrics"})
+		s.Require().NoError(encodeErr)
+		_, updateErr := svc.UpdateInstallation(ctx, integrationID, func(m *ent.IntegrationMutation) {
+			m.SetInstallationConfig(config)
+		})
+		s.Require().NoError(updateErr)
+	}
+
+	reconfigure("metrics-a")
+	s.Nil(health.getCheck(ctx, check.ID).InvalidatedAt, "a change that keeps the datasource keeps the binding")
+
+	reconfigure("")
+	disconnected := health.getCheck(ctx, check.ID)
+	s.Require().NotNil(disconnected.Invalidation, "an installation that cannot read invalidates its bindings")
+	s.Equal(schematypes.EntityHealthBindingDatasourceChanged, *disconnected.Invalidation)
+	s.Nil(disconnected.NextDueAt)
+
+	reconfigure("metrics-a")
+	s.NotNil(health.getCheck(ctx, check.ID).InvalidatedAt, "reconnecting does not revive the binding")
+	_, enableErr := health.save(health.adminCtx, 1, true, health.kept(disconnected))
+	s.Equal(errs.CodeInvalidInput, errs.CodeOf(enableErr))
+	disabled := health.mustSave(1, false, health.kept(disconnected))
+	s.NotNil(disabled.Edges.Checks[0].InvalidatedAt, "disabling leaves the binding invalid without revalidating it")
+	confirmed := health.kept(disconnected)
+	confirmed.ScopeConfirmed = true
+	reverified := health.mustSave(2, false, confirmed)
+	s.Equal(3, reverified.Version)
+	s.False(reverified.Enabled)
+	s.Nil(reverified.Edges.Checks[0].InvalidatedAt, "a confirmed binding is verified again while the profile stays disabled")
+	enabled := health.mustSave(3, true, health.kept(reverified.Edges.Checks[0]))
+	s.True(enabled.Enabled, "and enabling it then needs no further confirmation")
+}
+
+func (s *IntegrationsServiceSuite) TestDeletingAnInstallationInvalidatesItsHealthBindings() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newIntegrationsServiceFixture(ctx, tdb)
+	definition := &metricsTestIntegration{testIntegration{name: "metrics"}}
+	svc := f.newService(s.newRegistry(definition))
+	integrationID := s.installTestIntegration(ctx, svc, definition, "metrics-a").Integration().ID
+	health := s.newEntityHealthFixtureWith(ctx, tdb, svc, integrationID, "metrics-a")
+	check := health.mustSave(0, true, health.check("Checkout", "checkout")).Edges.Checks[0]
+	health.claim(ctx, check.ID)
+
+	s.Require().NoError(svc.DeleteInstalled(ctx, integrationID))
+
+	deleted := health.getCheck(ctx, check.ID)
+	s.Require().NotNil(deleted.Invalidation)
+	s.Equal(schematypes.EntityHealthBindingIntegrationRemoved, *deleted.Invalidation)
+	s.Nil(deleted.ClaimToken, "the claim is revoked")
+	s.Nil(deleted.NextDueAt, "and the check is no longer due")
+	s.Nil(deleted.IntegrationID)
 }

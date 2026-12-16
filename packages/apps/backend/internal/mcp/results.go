@@ -8,6 +8,7 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	"github.com/rezible/rezible/ent/schema/schematypes"
 	rezai "github.com/rezible/rezible/pkg/ai"
 	"github.com/rezible/rezible/pkg/frontend"
 	"github.com/rezible/rezible/pkg/knowledgegraph"
@@ -643,6 +644,121 @@ func convertSlice[T, U any](items []T, convert func(T) U) []U {
 	converted := make([]U, len(items))
 	for index, item := range items {
 		converted[index] = convert(item)
+	}
+	return converted
+}
+
+type (
+	// EntityHealthResult is what get_entity_health returns: the entity's health in the environment, derived when it
+	// was requested, beside each check's latest recorded assessment.
+	EntityHealthResult struct {
+		Notice        string              `json:"notice"`
+		EntityId      uuid.UUID           `json:"entityId" jsonschema:"The entity, after any merge"`
+		EnvironmentId uuid.UUID           `json:"environmentId"`
+		AsOf          time.Time           `json:"asOf" jsonschema:"When the health was derived"`
+		ProfileState  string              `json:"profileState" jsonschema:"unconfigured, enabled, disabled or retired"`
+		Verdict       string              `json:"verdict" jsonschema:"The current verdict: healthy, unhealthy or unknown"`
+		Reasons       []string            `json:"reasons"`
+		Covered       int                 `json:"covered" jsonschema:"Checks with fresh, valid and sufficient evidence"`
+		Total         int                 `json:"total"`
+		Checks        []EntityHealthCheck `json:"checks"`
+		Links         []PageLink          `json:"links"`
+	}
+
+	EntityHealthCheck struct {
+		Id             uuid.UUID  `json:"id"`
+		Name           string     `json:"name"`
+		Responsibility string     `json:"responsibility,omitempty"`
+		SegmentId      *uuid.UUID `json:"segmentId,omitempty"`
+		MaxErrorRatio  *float64   `json:"maxErrorRatio,omitempty" jsonschema:"The rule: the most errors over requests each five-minute bucket may have"`
+		MinRequests    *float64   `json:"minRequests,omitempty" jsonschema:"The requests a bucket needs to be judged"`
+		Verdict        string     `json:"verdict" jsonschema:"The check's current verdict"`
+		Reasons        []string   `json:"reasons"`
+		Covered        bool       `json:"covered"`
+		// Latest is history, recorded at measurement time.
+		Latest *EntityHealthAssessment `json:"latest,omitempty" jsonschema:"The latest assessment as recorded; its verdict may no longer be current"`
+	}
+
+	EntityHealthAssessment struct {
+		Id              uuid.UUID            `json:"id"`
+		RecordedVerdict string               `json:"recordedVerdict"`
+		Reasons         []string             `json:"reasons"`
+		Sufficient      bool                 `json:"sufficient"`
+		EvidenceAt      time.Time            `json:"evidenceAt"`
+		ValidUntil      time.Time            `json:"validUntil"`
+		Buckets         []EntityHealthBucket `json:"buckets"`
+	}
+
+	EntityHealthBucket struct {
+		Start    time.Time `json:"start"`
+		End      time.Time `json:"end"`
+		Result   string    `json:"result" jsonschema:"pass, breach or gap"`
+		Reason   string    `json:"reason,omitempty"`
+		Requests *float64  `json:"requests,omitempty"`
+		Errors   *float64  `json:"errors,omitempty"`
+	}
+)
+
+func entityHealthResult(links frontend.Links, health *rez.EntityHealth) EntityHealthResult {
+	result := EntityHealthResult{
+		Notice:        quotedDataNotice,
+		EntityId:      health.Scope.EntityID,
+		EnvironmentId: health.Scope.EnvironmentID,
+		AsOf:          health.AsOf,
+		ProfileState:  string(health.ProfileState),
+		Verdict:       string(health.Verdict),
+		Reasons:       entityHealthReasons(health.Reasons),
+		Covered:       health.Covered,
+		Total:         health.Total,
+		Checks:        make([]EntityHealthCheck, len(health.Checks)),
+		Links:         []PageLink{{Label: "Entity", Url: links.Service(health.Scope.EntityID)}},
+	}
+	for i, status := range health.Checks {
+		check := EntityHealthCheck{
+			Id:             status.Check.ID,
+			Name:           status.Check.Name,
+			Responsibility: status.Check.Responsibility,
+			SegmentId:      status.Check.EnvironmentSegmentID,
+			Verdict:        string(status.Verdict),
+			Reasons:        entityHealthReasons(status.Reasons),
+			Covered:        status.Covered,
+		}
+		if objective := status.Check.Config.RequestErrorRatio; objective != nil {
+			check.MaxErrorRatio = &objective.MaxErrorRatio
+			check.MinRequests = &objective.MinRequests
+		}
+		if latest := status.Latest; latest != nil {
+			check.Latest = &EntityHealthAssessment{
+				Id:              latest.ID,
+				RecordedVerdict: string(latest.Verdict),
+				Reasons:         entityHealthReasons(latest.Reasons),
+				Sufficient:      latest.Sufficient,
+				EvidenceAt:      latest.EvidenceAt,
+				ValidUntil:      latest.ValidUntil,
+				Buckets:         []EntityHealthBucket{},
+			}
+			if pair := latest.Evidence.RequestErrorRatio; pair != nil {
+				for _, bucket := range []schematypes.RequestErrorRatioBucket{pair.Older, pair.Newer} {
+					check.Latest.Buckets = append(check.Latest.Buckets, EntityHealthBucket{
+						Start:    bucket.Start,
+						End:      bucket.End,
+						Result:   string(bucket.Result),
+						Reason:   string(bucket.Reason),
+						Requests: bucket.Requests,
+						Errors:   bucket.Errors,
+					})
+				}
+			}
+		}
+		result.Checks[i] = check
+	}
+	return result
+}
+
+func entityHealthReasons(reasons []schematypes.EntityHealthReason) []string {
+	converted := make([]string, len(reasons))
+	for i, reason := range reasons {
+		converted[i] = string(reason)
 	}
 	return converted
 }

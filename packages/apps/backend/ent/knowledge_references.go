@@ -81,6 +81,16 @@ var KnowledgeEntityReferences = []KnowledgeReference{
 		},
 	},
 	{
+		Table:  "entity_health_profiles",
+		Column: "knowledge_entity_id",
+		Update: func(ctx context.Context, client *Client, where func(*sql.Selector), id uuid.UUID) error {
+			update := client.EntityHealthProfile.Update().
+				Where(predicate.EntityHealthProfile(where)).
+				SetKnowledgeEntityID(id)
+			return update.Exec(ctx)
+		},
+	},
+	{
 		Table:  "human_reports",
 		Column: "service_entity_id",
 		Update: func(ctx context.Context, client *Client, where func(*sql.Selector), id uuid.UUID) error {
@@ -347,6 +357,9 @@ var KnowledgeReferenceFields = map[string][]KnowledgeReferenceField{
 	"DiscussionThread": {
 		{Name: "target_knowledge_entity_id"},
 		{Name: "target_knowledge_relationship_id", Relationship: true},
+	},
+	"EntityHealthProfile": {
+		{Name: "knowledge_entity_id"},
 	},
 	"HumanReport": {
 		{Name: "service_entity_id"},

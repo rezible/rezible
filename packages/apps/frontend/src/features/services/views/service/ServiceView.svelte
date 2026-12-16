@@ -10,6 +10,7 @@
 	import { registerPageDescriptor } from "$lib/app-shell.svelte";
 
 	import { initServiceViewController } from "./controller.svelte";
+	import Health from "./health/Health.svelte";
 	import WatchDefinition from "./watch-definition/WatchDefinition.svelte";
 	import WatchForm from "./watch-form/WatchForm.svelte";
 
@@ -28,7 +29,9 @@
 	const learningSubject = $derived({ kind: "entity" as const, id });
 </script>
 
-<div class="flex max-w-4xl flex-col gap-4 p-4">
+<!-- Sized by its content, not stretched to the scroll body, so the cards keep their height and the page scrolls. -->
+<div class="flex max-w-4xl flex-col gap-4 self-start p-4">
+	<Health entityId={id} entityName={ctrl.serviceName} />
 	<Card.Root>
 		<Card.Header>
 			<Card.Title>Watch definitions</Card.Title>

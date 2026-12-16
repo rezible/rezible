@@ -273,6 +273,42 @@ func (f DocumentAccessFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Val
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.DocumentAccessMutation", m)
 }
 
+// The EntityHealthAssessmentFunc type is an adapter to allow the use of ordinary
+// function as EntityHealthAssessment mutator.
+type EntityHealthAssessmentFunc func(context.Context, *ent.EntityHealthAssessmentMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f EntityHealthAssessmentFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.EntityHealthAssessmentMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.EntityHealthAssessmentMutation", m)
+}
+
+// The EntityHealthCheckFunc type is an adapter to allow the use of ordinary
+// function as EntityHealthCheck mutator.
+type EntityHealthCheckFunc func(context.Context, *ent.EntityHealthCheckMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f EntityHealthCheckFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.EntityHealthCheckMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.EntityHealthCheckMutation", m)
+}
+
+// The EntityHealthProfileFunc type is an adapter to allow the use of ordinary
+// function as EntityHealthProfile mutator.
+type EntityHealthProfileFunc func(context.Context, *ent.EntityHealthProfileMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f EntityHealthProfileFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.EntityHealthProfileMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.EntityHealthProfileMutation", m)
+}
+
 // The EnvironmentFunc type is an adapter to allow the use of ordinary
 // function as Environment mutator.
 type EnvironmentFunc func(context.Context, *ent.EnvironmentMutation) (ent.Value, error)

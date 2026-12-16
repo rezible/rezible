@@ -14,6 +14,7 @@ import (
 
 	"github.com/firebase/genkit/go/ai"
 	"github.com/google/uuid"
+	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/riverqueue/river"
 
 	rez "github.com/rezible/rezible"
@@ -42,6 +43,7 @@ import (
 	"github.com/rezible/rezible/pkg/projections"
 	"github.com/rezible/rezible/pkg/situations"
 	"github.com/rezible/rezible/pkg/watches"
+	"github.com/rezible/rezible/test"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -614,7 +616,7 @@ func (s *BackendSuite) TestDeploymentRegressionToLearning() {
 			ProviderRead: &schematypes.WatchProviderReadCheck{
 				IntegrationID: stub.ID,
 				Read:          schematypes.WatchReadErrorRatio,
-				ErrorRatio: &schematypes.WatchErrorRatioRead{
+				ErrorRatio: &schematypes.RequestErrorRatioRead{
 					RequestMetric:   "http_requests_total",
 					ServiceMatchers: []schematypes.WatchLabelMatcher{{Label: "service", Op: schematypes.WatchMatcherOpEq, Value: "checkout-api"}},
 					Errors: schematypes.WatchErrorDefinition{
@@ -676,6 +678,184 @@ func (s *BackendSuite) TestDeploymentRegressionToLearning() {
 
 	_, learningErr := client.OperationalLearning.Query().Only(ctx)
 	s.Require().NoError(learningErr, "the outcome produced a learning")
+}
+
+// entityHealthMetrics is a metrics provider whose installation counts the verifications and range reads it serves.
+type entityHealthMetrics struct {
+	stubIntegration
+	installation *countedMetrics
+}
+
+func (i *entityHealthMetrics) GetInstalledIntegration(intg *ent.Integration) (rez.InstalledIntegration, error) {
+	i.installation.setIntegration(intg)
+	return i.installation, nil
+}
+
+// countedMetrics answers as the deployment regression's installation does, counting each provider call.
+type countedMetrics struct {
+	*deploymentRegressionInstallation
+	calls atomic.Int64
+}
+
+func (m *countedMetrics) VerifyWatchMetric(ctx context.Context, params integrations.WatchMetricVerifyParams) (*integrations.WatchMetricVerification, error) {
+	m.calls.Add(1)
+	return m.deploymentRegressionInstallation.VerifyWatchMetric(ctx, params)
+}
+
+func (m *countedMetrics) ReadWatchBuckets(ctx context.Context, params integrations.WatchBucketReadParams) (*integrations.WatchBucketReadResult, error) {
+	m.calls.Add(1)
+	return m.deploymentRegressionInstallation.ReadWatchBuckets(ctx, params)
+}
+
+// TestEntityHealthAcrossHTTPAndMCP configures a health objective over HTTP, polls it once, then stops polling across
+// the evidence's expiry: HTTP and MCP both report unknown, history keeps the recorded verdict, and no read calls the
+// provider or the model.
+func (s *BackendSuite) TestEntityHealthAcrossHTTPAndMCP() {
+	metrics := &countedMetrics{deploymentRegressionInstallation: &deploymentRegressionInstallation{
+		rate: func(time.Time) float64 { return 0.005 },
+	}}
+	definition := &entityHealthMetrics{
+		stubIntegration: stubIntegration{
+			name:         "health-metrics",
+			displayName:  "Health metrics",
+			capabilities: []string{integrations.CapabilityWatchMetrics},
+		},
+		installation: metrics,
+	}
+	ah := s.newAppHarness(appTestOptions{Integrations: []rez.IntegrationDefinition{definition}})
+	activatedAt := time.Now().UTC().Truncate(time.Minute)
+	ah.clock.Set(activatedAt)
+	ctx, manager := ah.NewIdentity("Manager")
+	client := ah.Client(ctx)
+	s.Require().NoError(client.UserAuthSession.UpdateOne(manager.Session).SetRole(userauthsession.RoleAdmin).Exec(ctx))
+	createMember := client.User.Create().
+		SetName("Member").
+		SetEmail(uuid.NewString() + "@example.com")
+	member, memberErr := createMember.Save(ctx)
+	s.Require().NoError(memberErr)
+	createMemberSession := client.UserAuthSession.Create().
+		SetOrganizationID(manager.Session.OrganizationID).
+		SetUserID(member.ID).
+		SetExpiresAt(time.Now().UTC().Add(time.Hour))
+	memberSession, memberSessionErr := createMemberSession.Save(ctx)
+	s.Require().NoError(memberSessionErr)
+	memberAPI := ah.API(test.Identity{Session: memberSession})
+	managerAPI := ah.API(manager)
+
+	createInstallation := client.Integration.Create().
+		SetProvider("health-metrics").
+		SetName("health-metrics").
+		SetDisplayName("Health metrics").
+		SetProviderInstallationRef(uuid.NewString()).
+		SetInstallationConfig([]byte(`{}`))
+	installation, installationErr := createInstallation.Save(ctx)
+	s.Require().NoError(installationErr)
+	createEntity := client.KnowledgeEntity.Create().
+		SetCategory(kne.CategoryContainer).
+		SetKind("service")
+	checkout, checkoutErr := createEntity.Save(ctx)
+	s.Require().NoError(checkoutErr)
+	productionID := s.ProductionEnvironmentID(ctx, ah.database)
+
+	read := oapiv1.WatchErrorRatioRead{
+		RequestMetric:   "http_requests_total",
+		ServiceMatchers: []oapiv1.AutoWatchLabelMatcher{{Label: "service", Op: "eq", Value: "checkout"}},
+		ErrorKind:       "label_match",
+		ErrorMatchers:   []oapiv1.AutoWatchLabelMatcher{{Label: "status", Op: "regex", Value: "5.."}},
+	}
+	verify := managerAPI.Operation[oapiv1.VerifyEntityHealthBindingRequest, oapiv1.VerifyEntityHealthBindingResponse](oapiv1.VerifyEntityHealthBinding)
+	var verifyRequest oapiv1.VerifyEntityHealthBindingRequest
+	verifyRequest.Id = checkout.ID
+	verifyRequest.Body.Attributes = oapiv1.VerifyEntityHealthBindingAttributes{EnvironmentId: productionID, IntegrationId: installation.ID, Read: read}
+	preview := verify.Call(ctx, verifyRequest).Body.Data
+	s.True(preview.Verification.Verified)
+
+	save := managerAPI.Operation[oapiv1.SaveEntityHealthProfileRequest, oapiv1.SaveEntityHealthProfileResponse](oapiv1.SaveEntityHealthProfile)
+	var saveRequest oapiv1.SaveEntityHealthProfileRequest
+	saveRequest.Id = checkout.ID
+	saveRequest.Body.Attributes = oapiv1.SaveEntityHealthProfileAttributes{
+		EnvironmentId: productionID,
+		Enabled:       true,
+		Checks: []oapiv1.SaveEntityHealthCheckInput{{
+			Name: "Checkout errors",
+			Config: oapiv1.EntityHealthCheckConfig{
+				Kind: "request_error_ratio",
+				RequestErrorRatio: &oapiv1.EntityHealthRequestErrorRatioConfig{
+					IntegrationId: installation.ID,
+					Datasource:    preview.Datasource,
+					Read:          read,
+					MaxErrorRatio: 0.01,
+				},
+			},
+			ScopeConfirmed: true,
+		}},
+	}
+	saved := save.Call(ctx, saveRequest).Body.Data
+	s.Equal(1, saved.Version)
+	s.Require().Len(saved.Checks, 1)
+	s.True(activatedAt.Add(12 * time.Minute).Equal(*saved.Checks[0].NextSampleAt))
+
+	getProfile := oapiv1.GetEntityHealthProfileRequest{Id: checkout.ID, EnvironmentId: productionID}
+	view := managerAPI.Operation[oapiv1.GetEntityHealthProfileRequest, oapiv1.GetEntityHealthProfileResponse](oapiv1.GetEntityHealthProfile).
+		Call(ctx, getProfile).Body.Data
+	s.Equal(1, view.Version)
+	s.Equal(144, view.Cost.ReadsPerDay)
+	s.Equal(288, view.Cost.MaxQueriesPerDay)
+	memberAPI.Operation[oapiv1.GetEntityHealthProfileRequest, oapiv1.GetEntityHealthProfileResponse](oapiv1.GetEntityHealthProfile).
+		ExpectStatus(ctx, getProfile, http.StatusForbidden)
+	memberAPI.Operation[oapiv1.VerifyEntityHealthBindingRequest, oapiv1.VerifyEntityHealthBindingResponse](oapiv1.VerifyEntityHealthBinding).
+		ExpectStatus(ctx, verifyRequest, http.StatusForbidden)
+	memberSave := saveRequest
+	memberSave.Body.Attributes.ExpectedVersion = 1
+	memberAPI.Operation[oapiv1.SaveEntityHealthProfileRequest, oapiv1.SaveEntityHealthProfileResponse](oapiv1.SaveEntityHealthProfile).
+		ExpectStatus(ctx, memberSave, http.StatusForbidden)
+
+	getHealth := memberAPI.Operation[oapiv1.GetEntityHealthRequest, oapiv1.GetEntityHealthResponse](oapiv1.GetEntityHealth)
+	healthRequest := oapiv1.GetEntityHealthRequest{Id: checkout.ID, EnvironmentId: productionID}
+	s.Equal([]string{"awaiting_first_sample"}, getHealth.Call(ctx, healthRequest).Body.Data.Reasons)
+
+	// The first poll reads the activation's first window.
+	ah.clock.Set(activatedAt.Add(12 * time.Minute))
+	ah.Settle(ctx)
+	endpoints := ah.agentEndpoints()
+	secret := ah.agentToken(manager).Secret
+	toolArguments := map[string]any{"entity_id": checkout.ID.String(), "environment_id": productionID.String()}
+	healthOverMCP := func() mcp.EntityHealthResult {
+		result, callErr := endpoints.callTool(ctx, secret, mcp.ToolGetEntityHealth, toolArguments)
+		s.Require().NoError(callErr)
+		s.Require().False(result.IsError, "%+v", result.Content)
+		var decoded mcp.EntityHealthResult
+		s.Require().NoError(json.Unmarshal([]byte(result.Content[0].(*sdkmcp.TextContent).Text), &decoded))
+		return decoded
+	}
+	fresh := getHealth.Call(ctx, healthRequest).Body.Data
+	s.Equal("healthy", fresh.Verdict)
+	s.Equal(1, fresh.Covered)
+	s.Equal("healthy", healthOverMCP().Verdict)
+
+	// Polling stops: nothing runs the next wake-ups while the clock passes the evidence's expiry.
+	providerCalls := metrics.calls.Load()
+	ah.clock.Set(activatedAt.Add(30 * time.Minute))
+	expired := getHealth.Call(ctx, healthRequest).Body.Data
+	s.Equal("unknown", expired.Verdict)
+	s.Equal([]string{"expired"}, expired.Reasons)
+	s.Require().Len(expired.Checks, 1)
+	s.Require().NotNil(expired.Checks[0].Latest)
+	s.Equal("healthy", expired.Checks[0].Latest.RecordedVerdict)
+	overMCP := healthOverMCP()
+	s.Equal("unknown", overMCP.Verdict)
+	s.Equal([]string{"expired"}, overMCP.Reasons)
+
+	history := memberAPI.Operation[oapiv1.ListEntityHealthAssessmentsRequest, oapiv1.ListEntityHealthAssessmentsResponse](oapiv1.ListEntityHealthAssessments).
+		Call(ctx, oapiv1.ListEntityHealthAssessmentsRequest{Id: checkout.ID, EnvironmentId: productionID}).Body.Data
+	s.Require().Len(history, 1)
+	s.Equal("healthy", history[0].Attributes.RecordedVerdict)
+	detail := memberAPI.Operation[oapiv1.GetEntityHealthAssessmentRequest, oapiv1.GetEntityHealthAssessmentResponse](oapiv1.GetEntityHealthAssessment).
+		Call(ctx, oapiv1.GetEntityHealthAssessmentRequest{Id: history[0].Id}).Body.Data
+	s.Equal(0.01, detail.Attributes.Config.RequestErrorRatio.MaxErrorRatio)
+	s.Require().NotNil(detail.Sources)
+	s.Equal("requests", detail.Sources.RequestQuery)
+	s.Equal(providerCalls, metrics.calls.Load(), "current and historical reads call no provider")
 }
 
 func (s *BackendSuite) TestSituationDetection() {

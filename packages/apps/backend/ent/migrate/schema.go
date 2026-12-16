@@ -1262,6 +1262,237 @@ var (
 			},
 		},
 	}
+	// EntityHealthAssessmentsColumns holds the columns for the "entity_health_assessments" table.
+	EntityHealthAssessmentsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "profile_version", Type: field.TypeInt},
+		{Name: "subject_entity_id", Type: field.TypeUUID},
+		{Name: "kind", Type: field.TypeEnum, Enums: []string{"request_error_ratio"}},
+		{Name: "config", Type: field.TypeJSON, SchemaType: map[string]string{"postgres": "jsonb"}},
+		{Name: "verdict", Type: field.TypeEnum, Enums: []string{"healthy", "unhealthy", "unknown"}},
+		{Name: "reasons", Type: field.TypeJSON, SchemaType: map[string]string{"postgres": "jsonb"}},
+		{Name: "sufficient", Type: field.TypeBool},
+		{Name: "evidence", Type: field.TypeJSON, SchemaType: map[string]string{"postgres": "jsonb"}},
+		{Name: "evidence_at", Type: field.TypeTime},
+		{Name: "recorded_at", Type: field.TypeTime},
+		{Name: "valid_until", Type: field.TypeTime},
+		{Name: "tenant_id", Type: field.TypeInt},
+		{Name: "profile_id", Type: field.TypeUUID},
+		{Name: "check_id", Type: field.TypeUUID},
+		{Name: "environment_id", Type: field.TypeUUID},
+		{Name: "environment_segment_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "provider_read_id", Type: field.TypeUUID, Nullable: true},
+	}
+	// EntityHealthAssessmentsTable holds the schema information for the "entity_health_assessments" table.
+	EntityHealthAssessmentsTable = &schema.Table{
+		Name:       "entity_health_assessments",
+		Columns:    EntityHealthAssessmentsColumns,
+		PrimaryKey: []*schema.Column{EntityHealthAssessmentsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "entity_health_assessments_tenants_tenant",
+				Columns:    []*schema.Column{EntityHealthAssessmentsColumns[12]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "entity_health_assessments_entity_health_profiles_profile",
+				Columns:    []*schema.Column{EntityHealthAssessmentsColumns[13]},
+				RefColumns: []*schema.Column{EntityHealthProfilesColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "entity_health_assessments_entity_health_checks_check",
+				Columns:    []*schema.Column{EntityHealthAssessmentsColumns[14]},
+				RefColumns: []*schema.Column{EntityHealthChecksColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "entity_health_assessments_environments_environment",
+				Columns:    []*schema.Column{EntityHealthAssessmentsColumns[15]},
+				RefColumns: []*schema.Column{EnvironmentsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "entity_health_assessments_environment_segments_environment_segment",
+				Columns:    []*schema.Column{EntityHealthAssessmentsColumns[16]},
+				RefColumns: []*schema.Column{EnvironmentSegmentsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "entity_health_assessments_provider_reads_provider_read",
+				Columns:    []*schema.Column{EntityHealthAssessmentsColumns[17]},
+				RefColumns: []*schema.Column{ProviderReadsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "entityhealthassessment_tenant_id",
+				Unique:  false,
+				Columns: []*schema.Column{EntityHealthAssessmentsColumns[12]},
+			},
+			{
+				Name:    "entityhealthassessment_tenant_id_profile_id_profile_version_check_id_evidence_at",
+				Unique:  true,
+				Columns: []*schema.Column{EntityHealthAssessmentsColumns[12], EntityHealthAssessmentsColumns[13], EntityHealthAssessmentsColumns[1], EntityHealthAssessmentsColumns[14], EntityHealthAssessmentsColumns[9]},
+			},
+			{
+				Name:    "entityhealthassessment_check_id_evidence_at",
+				Unique:  false,
+				Columns: []*schema.Column{EntityHealthAssessmentsColumns[14], EntityHealthAssessmentsColumns[9]},
+			},
+			{
+				Name:    "entityhealthassessment_profile_id_evidence_at",
+				Unique:  false,
+				Columns: []*schema.Column{EntityHealthAssessmentsColumns[13], EntityHealthAssessmentsColumns[9]},
+			},
+			{
+				Name:    "entityhealthassessment_recorded_at",
+				Unique:  false,
+				Columns: []*schema.Column{EntityHealthAssessmentsColumns[10]},
+			},
+			{
+				Name:    "entityhealthassessment_provider_read_id",
+				Unique:  false,
+				Columns: []*schema.Column{EntityHealthAssessmentsColumns[17]},
+			},
+		},
+	}
+	// EntityHealthChecksColumns holds the columns for the "entity_health_checks" table.
+	EntityHealthChecksColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "name", Type: field.TypeString},
+		{Name: "responsibility", Type: field.TypeString, Nullable: true, Size: 2147483647},
+		{Name: "kind", Type: field.TypeEnum, Enums: []string{"request_error_ratio"}},
+		{Name: "config", Type: field.TypeJSON, SchemaType: map[string]string{"postgres": "jsonb"}},
+		{Name: "attribution", Type: field.TypeJSON, SchemaType: map[string]string{"postgres": "jsonb"}},
+		{Name: "invalidated_at", Type: field.TypeTime, Nullable: true},
+		{Name: "invalidation", Type: field.TypeEnum, Nullable: true, Enums: []string{"datasource_changed", "segment_archived", "integration_removed", "entity_merged"}},
+		{Name: "next_due_at", Type: field.TypeTime, Nullable: true},
+		{Name: "claim_token", Type: field.TypeUUID, Nullable: true},
+		{Name: "claim_expires_at", Type: field.TypeTime, Nullable: true},
+		{Name: "removed_at", Type: field.TypeTime, Nullable: true},
+		{Name: "tenant_id", Type: field.TypeInt},
+		{Name: "profile_id", Type: field.TypeUUID},
+		{Name: "environment_segment_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "integration_id", Type: field.TypeUUID, Nullable: true},
+	}
+	// EntityHealthChecksTable holds the schema information for the "entity_health_checks" table.
+	EntityHealthChecksTable = &schema.Table{
+		Name:       "entity_health_checks",
+		Columns:    EntityHealthChecksColumns,
+		PrimaryKey: []*schema.Column{EntityHealthChecksColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "entity_health_checks_tenants_tenant",
+				Columns:    []*schema.Column{EntityHealthChecksColumns[14]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "entity_health_checks_entity_health_profiles_profile",
+				Columns:    []*schema.Column{EntityHealthChecksColumns[15]},
+				RefColumns: []*schema.Column{EntityHealthProfilesColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "entity_health_checks_environment_segments_environment_segment",
+				Columns:    []*schema.Column{EntityHealthChecksColumns[16]},
+				RefColumns: []*schema.Column{EnvironmentSegmentsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "entity_health_checks_integrations_integration",
+				Columns:    []*schema.Column{EntityHealthChecksColumns[17]},
+				RefColumns: []*schema.Column{IntegrationsColumns[0]},
+				OnDelete:   schema.SetNull,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "entityhealthcheck_tenant_id",
+				Unique:  false,
+				Columns: []*schema.Column{EntityHealthChecksColumns[14]},
+			},
+			{
+				Name:    "entityhealthcheck_profile_id",
+				Unique:  false,
+				Columns: []*schema.Column{EntityHealthChecksColumns[15]},
+			},
+			{
+				Name:    "entityhealthcheck_integration_id_claim_expires_at",
+				Unique:  false,
+				Columns: []*schema.Column{EntityHealthChecksColumns[17], EntityHealthChecksColumns[12]},
+			},
+			{
+				Name:    "entityhealthcheck_environment_segment_id",
+				Unique:  false,
+				Columns: []*schema.Column{EntityHealthChecksColumns[16]},
+			},
+		},
+	}
+	// EntityHealthProfilesColumns holds the columns for the "entity_health_profiles" table.
+	EntityHealthProfilesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+		{Name: "enabled", Type: field.TypeBool, Default: false},
+		{Name: "version", Type: field.TypeInt},
+		{Name: "activated_at", Type: field.TypeTime, Nullable: true},
+		{Name: "retired_at", Type: field.TypeTime, Nullable: true},
+		{Name: "tenant_id", Type: field.TypeInt},
+		{Name: "knowledge_entity_id", Type: field.TypeUUID},
+		{Name: "environment_id", Type: field.TypeUUID},
+	}
+	// EntityHealthProfilesTable holds the schema information for the "entity_health_profiles" table.
+	EntityHealthProfilesTable = &schema.Table{
+		Name:       "entity_health_profiles",
+		Columns:    EntityHealthProfilesColumns,
+		PrimaryKey: []*schema.Column{EntityHealthProfilesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "entity_health_profiles_tenants_tenant",
+				Columns:    []*schema.Column{EntityHealthProfilesColumns[7]},
+				RefColumns: []*schema.Column{TenantsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "entity_health_profiles_knowledge_entities_knowledge_entity",
+				Columns:    []*schema.Column{EntityHealthProfilesColumns[8]},
+				RefColumns: []*schema.Column{KnowledgeEntitiesColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+			{
+				Symbol:     "entity_health_profiles_environments_environment",
+				Columns:    []*schema.Column{EntityHealthProfilesColumns[9]},
+				RefColumns: []*schema.Column{EnvironmentsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "entityhealthprofile_tenant_id",
+				Unique:  false,
+				Columns: []*schema.Column{EntityHealthProfilesColumns[7]},
+			},
+			{
+				Name:    "entityhealthprofile_tenant_id_knowledge_entity_id_environment_id",
+				Unique:  true,
+				Columns: []*schema.Column{EntityHealthProfilesColumns[7], EntityHealthProfilesColumns[8], EntityHealthProfilesColumns[9]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "retired_at IS NULL",
+				},
+			},
+			{
+				Name:    "entityhealthprofile_environment_id",
+				Unique:  false,
+				Columns: []*schema.Column{EntityHealthProfilesColumns[9]},
+			},
+		},
+	}
 	// EnvironmentsColumns holds the columns for the "environments" table.
 	EnvironmentsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -6858,6 +7089,9 @@ var (
 		DiscussionThreadsTable,
 		DocumentsTable,
 		DocumentAccessesTable,
+		EntityHealthAssessmentsTable,
+		EntityHealthChecksTable,
+		EntityHealthProfilesTable,
 		EnvironmentsTable,
 		EnvironmentAliasTable,
 		EnvironmentSegmentsTable,
@@ -7066,6 +7300,29 @@ func init() {
 	DocumentAccessesTable.ForeignKeys[1].RefTable = DocumentsTable
 	DocumentAccessesTable.ForeignKeys[2].RefTable = UsersTable
 	DocumentAccessesTable.ForeignKeys[3].RefTable = TeamsTable
+	EntityHealthAssessmentsTable.ForeignKeys[0].RefTable = TenantsTable
+	EntityHealthAssessmentsTable.ForeignKeys[1].RefTable = EntityHealthProfilesTable
+	EntityHealthAssessmentsTable.ForeignKeys[2].RefTable = EntityHealthChecksTable
+	EntityHealthAssessmentsTable.ForeignKeys[3].RefTable = EnvironmentsTable
+	EntityHealthAssessmentsTable.ForeignKeys[4].RefTable = EnvironmentSegmentsTable
+	EntityHealthAssessmentsTable.ForeignKeys[5].RefTable = ProviderReadsTable
+	EntityHealthChecksTable.ForeignKeys[0].RefTable = TenantsTable
+	EntityHealthChecksTable.ForeignKeys[1].RefTable = EntityHealthProfilesTable
+	EntityHealthChecksTable.ForeignKeys[2].RefTable = EnvironmentSegmentsTable
+	EntityHealthChecksTable.ForeignKeys[3].RefTable = IntegrationsTable
+	EntityHealthChecksTable.Annotation = &entsql.Annotation{}
+	EntityHealthChecksTable.Annotation.Checks = map[string]string{
+		"entity_health_check_claim":        "(claim_token IS NULL) = (claim_expires_at IS NULL)",
+		"entity_health_check_invalidation": "(invalidated_at IS NULL) = (invalidation IS NULL)",
+	}
+	EntityHealthProfilesTable.ForeignKeys[0].RefTable = TenantsTable
+	EntityHealthProfilesTable.ForeignKeys[1].RefTable = KnowledgeEntitiesTable
+	EntityHealthProfilesTable.ForeignKeys[2].RefTable = EnvironmentsTable
+	EntityHealthProfilesTable.Annotation = &entsql.Annotation{}
+	EntityHealthProfilesTable.Annotation.Checks = map[string]string{
+		"entity_health_profile_enabled_activated": "enabled = (activated_at IS NOT NULL)",
+		"entity_health_profile_retired_disabled":  "retired_at IS NULL OR NOT enabled",
+	}
 	EnvironmentsTable.ForeignKeys[0].RefTable = TenantsTable
 	EnvironmentAliasTable.ForeignKeys[0].RefTable = TenantsTable
 	EnvironmentAliasTable.ForeignKeys[1].RefTable = EnvironmentsTable

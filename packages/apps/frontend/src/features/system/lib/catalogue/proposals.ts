@@ -237,6 +237,11 @@ export type MergeImpactView = {
 	survivor: string;
 	/** The records that move to the survivor, counted; empty when none do. */
 	moves: string[];
+	/**
+	 * The health profiles the merged entity loses where the survivor already has one; undefined when none do.
+	 * They are retired, never combined with the survivor's configuration.
+	 */
+	retiredHealthProfiles?: string;
 };
 
 function counted(count: number, singular: string, plural: string): string | undefined {
@@ -259,7 +264,17 @@ export function mergeImpactView(impact: KnowledgeProposalMergeImpact): MergeImpa
 	return {
 		survivor: `${impact.mergedName} becomes part of ${impact.survivorName}.`,
 		moves,
+		retiredHealthProfiles: retiredHealthProfilesView(impact),
 	};
+}
+
+function retiredHealthProfilesView(impact: KnowledgeProposalMergeImpact): string | undefined {
+	const retired = counted(impact.retiredHealthProfiles, "health profile", "health profiles");
+	if (retired === undefined) {
+		return undefined;
+	}
+	const verb = impact.retiredHealthProfiles === 1 ? "is" : "are";
+	return `${impact.survivorName} keeps its health configuration; ${retired} of ${impact.mergedName} ${verb} retired, not combined.`;
 }
 
 /** The proposal naming each entity, by entity ID, from a list of pending proposals; the last listed wins. */

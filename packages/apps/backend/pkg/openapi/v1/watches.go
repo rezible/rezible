@@ -138,13 +138,8 @@ func watchCheckConfigFromEnt(check schematypes.WatchCheckConfig) WatchCheckConfi
 		ReadEligibility: read.ReadEligibility,
 	}
 	if ratio := read.ErrorRatio; ratio != nil {
-		converted.ProviderRead.ErrorRatio = &WatchErrorRatioRead{
-			RequestMetric:   ratio.RequestMetric,
-			ServiceMatchers: ConvertSlice(ratio.ServiceMatchers, autoWatchMatcherFromEnt),
-			ErrorKind:       string(ratio.Errors.Kind),
-			ErrorMatchers:   ConvertSlice(ratio.Errors.ErrorMatchers, autoWatchMatcherFromEnt),
-			ErrorMetric:     ratio.Errors.ErrorMetric,
-		}
+		errorRatio := errorRatioReadFromEnt(*ratio)
+		converted.ProviderRead.ErrorRatio = &errorRatio
 	}
 	if thresholds := read.Thresholds; thresholds != nil {
 		converted.ProviderRead.Thresholds = &WatchThresholds{
@@ -212,17 +207,33 @@ func (c WatchCheckConfig) DefinitionCheck() schematypes.WatchCheckConfig {
 		Read:          schematypes.WatchProviderReadKind(read.Read),
 	}
 	if ratio := read.ErrorRatio; ratio != nil {
-		check.ProviderRead.ErrorRatio = &schematypes.WatchErrorRatioRead{
-			RequestMetric:   ratio.RequestMetric,
-			ServiceMatchers: ConvertSlice(ratio.ServiceMatchers, AutoWatchLabelMatcher.watchLabelMatcher),
-			Errors: schematypes.WatchErrorDefinition{
-				Kind:          schematypes.WatchErrorDefinitionKind(ratio.ErrorKind),
-				ErrorMatchers: ConvertSlice(ratio.ErrorMatchers, AutoWatchLabelMatcher.watchLabelMatcher),
-				ErrorMetric:   ratio.ErrorMetric,
-			},
-		}
+		errorRatio := ratio.RequestErrorRatioRead()
+		check.ProviderRead.ErrorRatio = &errorRatio
 	}
 	return check
+}
+
+func errorRatioReadFromEnt(ratio schematypes.RequestErrorRatioRead) WatchErrorRatioRead {
+	return WatchErrorRatioRead{
+		RequestMetric:   ratio.RequestMetric,
+		ServiceMatchers: ConvertSlice(ratio.ServiceMatchers, autoWatchMatcherFromEnt),
+		ErrorKind:       string(ratio.Errors.Kind),
+		ErrorMatchers:   ConvertSlice(ratio.Errors.ErrorMatchers, autoWatchMatcherFromEnt),
+		ErrorMetric:     ratio.Errors.ErrorMetric,
+	}
+}
+
+// RequestErrorRatioRead is the counter definition the read states.
+func (r WatchErrorRatioRead) RequestErrorRatioRead() schematypes.RequestErrorRatioRead {
+	return schematypes.RequestErrorRatioRead{
+		RequestMetric:   r.RequestMetric,
+		ServiceMatchers: ConvertSlice(r.ServiceMatchers, AutoWatchLabelMatcher.watchLabelMatcher),
+		Errors: schematypes.WatchErrorDefinition{
+			Kind:          schematypes.WatchErrorDefinitionKind(r.ErrorKind),
+			ErrorMatchers: ConvertSlice(r.ErrorMatchers, AutoWatchLabelMatcher.watchLabelMatcher),
+			ErrorMetric:   r.ErrorMetric,
+		},
+	}
 }
 
 func (m AutoWatchLabelMatcher) watchLabelMatcher() schematypes.WatchLabelMatcher {

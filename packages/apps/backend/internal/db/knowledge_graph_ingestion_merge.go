@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"entgo.io/ent/dialect/sql"
 	mapset "github.com/deckarep/golang-set/v2"
@@ -11,6 +12,7 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	cpi "github.com/rezible/rezible/ent/changepointinvolvement"
+	ehp "github.com/rezible/rezible/ent/entityhealthprofile"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	kela "github.com/rezible/rezible/ent/knowledgeentitylinkingattribute"
 	knr "github.com/rezible/rezible/ent/knowledgerelationship"
@@ -83,7 +85,7 @@ func (s *KnowledgeGraphIngestionService) MergeEntities(ctx context.Context, para
 		if reconcileErr := s.changePoints.ReconcileMovedDeployments(ctx, moved); reconcileErr != nil {
 			return nil, fmt.Errorf("reconcile merged deployments: %w", reconcileErr)
 		}
-		return &rez.MergeEntitiesResult{SurvivorID: survivor.ID, Merged: true}, nil
+		return &rez.MergeEntitiesResult{SurvivorID: survivor.ID, Merged: true, RetiredHealthProfiles: m.retiredHealthProfiles}, nil
 	})
 }
 
@@ -174,6 +176,8 @@ type knowledgeEntityMerge struct {
 	survivor   *ent.KnowledgeEntity
 	other      *ent.KnowledgeEntity
 	refresh    *subjectRefresh
+	// retiredHealthProfiles counts the other's health profiles run retired, in favour of the survivor's.
+	retiredHealthProfiles int
 }
 
 // newKnowledgeEntityMerge merges the two entities into the one created first, or with the lower ID when both were
@@ -212,6 +216,27 @@ func (m *knowledgeEntityMerge) preview(ctx context.Context) (*rez.MergeEntitiesP
 		return nil, fmt.Errorf("count change point involvements: %w", pointErr)
 	}
 	preview.ChangeInvolvements = pointInvolvements
+
+	survivorEnvironments, environmentsErr := m.tx.EntityHealthProfile.Query().
+		Where(ehp.KnowledgeEntityID(m.survivor.ID), ehp.RetiredAtIsNil()).
+		Select(ehp.FieldEnvironmentID).
+		All(ctx)
+	if environmentsErr != nil {
+		return nil, fmt.Errorf("query survivor's health profiles: %w", environmentsErr)
+	}
+	if len(survivorEnvironments) > 0 {
+		environmentIDs := make([]uuid.UUID, len(survivorEnvironments))
+		for i, profile := range survivorEnvironments {
+			environmentIDs[i] = profile.EnvironmentID
+		}
+		retired, retiredErr := m.tx.EntityHealthProfile.Query().
+			Where(ehp.KnowledgeEntityID(m.other.ID), ehp.RetiredAtIsNil(), ehp.EnvironmentIDIn(environmentIDs...)).
+			Count(ctx)
+		if retiredErr != nil {
+			return nil, fmt.Errorf("count conflicting health profiles: %w", retiredErr)
+		}
+		preview.RetiredHealthProfiles = retired
+	}
 	return preview, nil
 }
 
@@ -238,6 +263,15 @@ func (m *knowledgeEntityMerge) run(ctx context.Context) error {
 	if relationshipsErr := m.moveRelationships(ctx); relationshipsErr != nil {
 		return fmt.Errorf("move relationships: %w", relationshipsErr)
 	}
+
+	// Health profiles move only once they are disabled, and retired where the survivor already has one, so the
+	// re-point below keeps one profile per environment and needs fresh attribution for what moved.
+	health := entityHealthLifecycle{tx: m.tx, at: time.Now()}
+	retired, healthErr := health.merge(ctx, m.other.ID, m.survivor.ID)
+	if healthErr != nil {
+		return fmt.Errorf("move health profiles: %w", healthErr)
+	}
+	m.retiredHealthProfiles = retired
 
 	for _, reference := range ent.KnowledgeEntityReferences {
 		if repointErr := m.repoint(ctx, reference, m.other.ID, m.survivor.ID); repointErr != nil {

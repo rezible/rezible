@@ -29,6 +29,7 @@ type (
 		OncallMetricsHandler
 
 		KnowledgeGraphHandler
+		EntityHealthHandler
 		OperationalLearningsHandler
 		SystemAnalysisHandler
 		SituationsHandler

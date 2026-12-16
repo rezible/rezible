@@ -31,6 +31,9 @@ import (
 	"github.com/rezible/rezible/ent/discussionthread"
 	"github.com/rezible/rezible/ent/document"
 	"github.com/rezible/rezible/ent/documentaccess"
+	"github.com/rezible/rezible/ent/entityhealthassessment"
+	"github.com/rezible/rezible/ent/entityhealthcheck"
+	"github.com/rezible/rezible/ent/entityhealthprofile"
 	"github.com/rezible/rezible/ent/environment"
 	"github.com/rezible/rezible/ent/environmentalias"
 	"github.com/rezible/rezible/ent/environmentsegment"
@@ -874,6 +877,100 @@ func init() {
 	documentaccessDescID := documentaccessMixinFields0[0].Descriptor()
 	// documentaccess.DefaultID holds the default value on creation for the id field.
 	documentaccess.DefaultID = documentaccessDescID.Default.(func() uuid.UUID)
+	entityhealthassessmentMixin := schema.EntityHealthAssessment{}.Mixin()
+	entityhealthassessment.Policy = privacy.NewPolicies(entityhealthassessmentMixin[1], entityhealthassessmentMixin[2], schema.EntityHealthAssessment{})
+	entityhealthassessment.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := entityhealthassessment.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	entityhealthassessmentMixinFields0 := entityhealthassessmentMixin[0].Fields()
+	_ = entityhealthassessmentMixinFields0
+	entityhealthassessmentFields := schema.EntityHealthAssessment{}.Fields()
+	_ = entityhealthassessmentFields
+	// entityhealthassessmentDescProfileVersion is the schema descriptor for profile_version field.
+	entityhealthassessmentDescProfileVersion := entityhealthassessmentFields[1].Descriptor()
+	// entityhealthassessment.ProfileVersionValidator is a validator for the "profile_version" field. It is called by the builders before save.
+	entityhealthassessment.ProfileVersionValidator = entityhealthassessmentDescProfileVersion.Validators[0].(func(int) error)
+	// entityhealthassessmentDescID is the schema descriptor for id field.
+	entityhealthassessmentDescID := entityhealthassessmentMixinFields0[0].Descriptor()
+	// entityhealthassessment.DefaultID holds the default value on creation for the id field.
+	entityhealthassessment.DefaultID = entityhealthassessmentDescID.Default.(func() uuid.UUID)
+	entityhealthcheckMixin := schema.EntityHealthCheck{}.Mixin()
+	entityhealthcheck.Policy = privacy.NewPolicies(entityhealthcheckMixin[1], entityhealthcheckMixin[2], schema.EntityHealthCheck{})
+	entityhealthcheck.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := entityhealthcheck.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	entityhealthcheckMixinFields0 := entityhealthcheckMixin[0].Fields()
+	_ = entityhealthcheckMixinFields0
+	entityhealthcheckMixinFields3 := entityhealthcheckMixin[3].Fields()
+	_ = entityhealthcheckMixinFields3
+	entityhealthcheckFields := schema.EntityHealthCheck{}.Fields()
+	_ = entityhealthcheckFields
+	// entityhealthcheckDescCreatedAt is the schema descriptor for created_at field.
+	entityhealthcheckDescCreatedAt := entityhealthcheckMixinFields3[0].Descriptor()
+	// entityhealthcheck.DefaultCreatedAt holds the default value on creation for the created_at field.
+	entityhealthcheck.DefaultCreatedAt = entityhealthcheckDescCreatedAt.Default.(func() time.Time)
+	// entityhealthcheckDescUpdatedAt is the schema descriptor for updated_at field.
+	entityhealthcheckDescUpdatedAt := entityhealthcheckMixinFields3[1].Descriptor()
+	// entityhealthcheck.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	entityhealthcheck.DefaultUpdatedAt = entityhealthcheckDescUpdatedAt.Default.(func() time.Time)
+	// entityhealthcheck.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	entityhealthcheck.UpdateDefaultUpdatedAt = entityhealthcheckDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// entityhealthcheckDescName is the schema descriptor for name field.
+	entityhealthcheckDescName := entityhealthcheckFields[1].Descriptor()
+	// entityhealthcheck.NameValidator is a validator for the "name" field. It is called by the builders before save.
+	entityhealthcheck.NameValidator = entityhealthcheckDescName.Validators[0].(func(string) error)
+	// entityhealthcheckDescID is the schema descriptor for id field.
+	entityhealthcheckDescID := entityhealthcheckMixinFields0[0].Descriptor()
+	// entityhealthcheck.DefaultID holds the default value on creation for the id field.
+	entityhealthcheck.DefaultID = entityhealthcheckDescID.Default.(func() uuid.UUID)
+	entityhealthprofileMixin := schema.EntityHealthProfile{}.Mixin()
+	entityhealthprofile.Policy = privacy.NewPolicies(entityhealthprofileMixin[1], entityhealthprofileMixin[2], schema.EntityHealthProfile{})
+	entityhealthprofile.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := entityhealthprofile.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	entityhealthprofileMixinFields0 := entityhealthprofileMixin[0].Fields()
+	_ = entityhealthprofileMixinFields0
+	entityhealthprofileMixinFields3 := entityhealthprofileMixin[3].Fields()
+	_ = entityhealthprofileMixinFields3
+	entityhealthprofileFields := schema.EntityHealthProfile{}.Fields()
+	_ = entityhealthprofileFields
+	// entityhealthprofileDescCreatedAt is the schema descriptor for created_at field.
+	entityhealthprofileDescCreatedAt := entityhealthprofileMixinFields3[0].Descriptor()
+	// entityhealthprofile.DefaultCreatedAt holds the default value on creation for the created_at field.
+	entityhealthprofile.DefaultCreatedAt = entityhealthprofileDescCreatedAt.Default.(func() time.Time)
+	// entityhealthprofileDescUpdatedAt is the schema descriptor for updated_at field.
+	entityhealthprofileDescUpdatedAt := entityhealthprofileMixinFields3[1].Descriptor()
+	// entityhealthprofile.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	entityhealthprofile.DefaultUpdatedAt = entityhealthprofileDescUpdatedAt.Default.(func() time.Time)
+	// entityhealthprofile.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	entityhealthprofile.UpdateDefaultUpdatedAt = entityhealthprofileDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// entityhealthprofileDescEnabled is the schema descriptor for enabled field.
+	entityhealthprofileDescEnabled := entityhealthprofileFields[2].Descriptor()
+	// entityhealthprofile.DefaultEnabled holds the default value on creation for the enabled field.
+	entityhealthprofile.DefaultEnabled = entityhealthprofileDescEnabled.Default.(bool)
+	// entityhealthprofileDescVersion is the schema descriptor for version field.
+	entityhealthprofileDescVersion := entityhealthprofileFields[3].Descriptor()
+	// entityhealthprofile.VersionValidator is a validator for the "version" field. It is called by the builders before save.
+	entityhealthprofile.VersionValidator = entityhealthprofileDescVersion.Validators[0].(func(int) error)
+	// entityhealthprofileDescID is the schema descriptor for id field.
+	entityhealthprofileDescID := entityhealthprofileMixinFields0[0].Descriptor()
+	// entityhealthprofile.DefaultID holds the default value on creation for the id field.
+	entityhealthprofile.DefaultID = entityhealthprofileDescID.Default.(func() uuid.UUID)
 	environmentMixin := schema.Environment{}.Mixin()
 	environment.Policy = privacy.NewPolicies(environmentMixin[1], environmentMixin[2], schema.Environment{})
 	environment.Hooks[0] = func(next ent.Mutator) ent.Mutator {

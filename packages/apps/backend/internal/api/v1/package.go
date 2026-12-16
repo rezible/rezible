@@ -55,6 +55,7 @@ var Package = do.Package(
 			do.MustInvoke[rez.DiscussionService](i),
 			do.MustInvoke[rez.SystemAnalysisService](i),
 			do.MustInvoke[rez.KnowledgeGraphQueryService](i),
+			do.MustInvoke[rez.EntityHealthService](i),
 			do.MustInvoke[rez.KnowledgeEntityAliasService](i),
 			do.MustInvoke[rez.KnowledgeProposalService](i),
 			do.MustInvoke[rez.SituationService](i),

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 
@@ -32,12 +31,13 @@ type AutoWatchDefinitionService struct {
 	db           rez.Database
 	clock        rez.Clock
 	integrations rez.InstalledIntegrationGetter
+	reads        requestErrorRatioReads
 }
 
 var _ rez.AutoWatchDefinitionService = (*AutoWatchDefinitionService)(nil)
 
 func NewAutoWatchDefinitionService(db rez.Database, clock rez.Clock, integrations rez.InstalledIntegrationGetter) *AutoWatchDefinitionService {
-	return &AutoWatchDefinitionService{db: db, clock: clock, integrations: integrations}
+	return &AutoWatchDefinitionService{db: db, clock: clock, integrations: integrations, reads: requestErrorRatioReads{integrations: integrations}}
 }
 
 func (s *AutoWatchDefinitionService) withEdges(query *ent.AutoWatchDefinitionQuery) *ent.AutoWatchDefinitionQuery {
@@ -75,7 +75,7 @@ func (s *AutoWatchDefinitionService) CreateAutoWatchDefinition(ctx context.Conte
 	if validateErr != nil {
 		return nil, validateErr
 	}
-	if _, _, readerErr := s.metricsReader(ctx, check.ProviderRead.IntegrationID); readerErr != nil {
+	if _, readerErr := s.reads.reader(ctx, check.ProviderRead.IntegrationID); readerErr != nil {
 		return nil, readerErr
 	}
 
@@ -113,7 +113,7 @@ func (s *AutoWatchDefinitionService) UpdateAutoWatchDefinition(ctx context.Conte
 	if validateErr != nil {
 		return nil, validateErr
 	}
-	if _, _, readerErr := s.metricsReader(ctx, check.ProviderRead.IntegrationID); readerErr != nil {
+	if _, readerErr := s.reads.reader(ctx, check.ProviderRead.IntegrationID); readerErr != nil {
 		return nil, readerErr
 	}
 	updated, updateErr := ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*ent.AutoWatchDefinition, error) {
@@ -291,12 +291,7 @@ func (s *AutoWatchDefinitionService) VerifyAutoWatchDefinition(ctx context.Conte
 // then stores the result unless the definition was edited or disabled meanwhile. It returns the definition as
 // stored.
 func (s *AutoWatchDefinitionService) verify(ctx context.Context, definition *ent.AutoWatchDefinition) (*ent.AutoWatchDefinition, error) {
-	read := *definition.Check.ProviderRead
-	reader, _, readerErr := s.metricsReader(ctx, read.IntegrationID)
-	if readerErr != nil {
-		return nil, readerErr
-	}
-	result, verifyErr := s.verifyRead(ctx, reader, read)
+	result, verifyErr := s.verifyRead(ctx, *definition.Check.ProviderRead)
 	if verifyErr != nil {
 		return nil, verifyErr
 	}
@@ -315,58 +310,38 @@ func (s *AutoWatchDefinitionService) verify(ctx context.Context, definition *ent
 	return s.GetAutoWatchDefinition(ctx, definition.ID)
 }
 
-// verifyRead checks a provider read with its installation's reader, against its current datasource, over the last
-// hour.
-func (s *AutoWatchDefinitionService) verifyRead(ctx context.Context, reader integrations.WatchMetricReader, read schematypes.WatchProviderReadCheck) (*schematypes.WatchVerification, error) {
-	params := integrations.WatchMetricVerifyParams{
-		Definition: *read.ErrorRatio,
-		End:        s.clock.Now(),
-	}
-	verification, verifyErr := reader.VerifyWatchMetric(ctx, params)
-	if verifyErr != nil {
-		return nil, fmt.Errorf("verify watch metric: %w", verifyErr)
-	}
-	if verification.ReadErr != nil {
-		slog.WarnContext(ctx, "watch verification read failed",
-			"integration_id", read.IntegrationID, "error", verification.ReadErr)
-	}
-	return &verification.Result, nil
-}
-
 func (s *AutoWatchDefinitionService) ResolveWatchCheck(ctx context.Context, check schematypes.WatchCheckConfig) (schematypes.WatchCheckConfig, error) {
 	if validateErr := watches.ValidateCheckConfig(check); validateErr != nil {
 		return check, validateErr
 	}
 	unresolved := watches.DefinitionCheck(check)
-	read := *unresolved.ProviderRead
-	reader, datasource, readerErr := s.metricsReader(ctx, read.IntegrationID)
-	if readerErr != nil {
-		return check, readerErr
-	}
-	result, verifyErr := s.verifyRead(ctx, reader, read)
+	result, verifyErr := s.verifyRead(ctx, *unresolved.ProviderRead)
 	if verifyErr != nil {
 		return check, verifyErr
 	}
 	if !result.Verified() {
 		return check, errs.New(errs.CodeInvalidInput, "The check's read did not verify against its installation's data source.")
 	}
-	return watches.WatchCheck(unresolved, datasource, rez.WatchReadEligible), nil
+	return watches.WatchCheck(unresolved, result.Datasource, rez.WatchReadEligible), nil
 }
 
-// metricsReader is the installation's watch metric reader, with the datasource it reads watch metrics from now.
-func (s *AutoWatchDefinitionService) metricsReader(ctx context.Context, integrationID uuid.UUID) (integrations.WatchMetricReader, string, error) {
-	reader, lookupErr := integrations.LookupInstallationAs[integrations.WatchMetricReader](ctx, s.integrations, integrationID)
-	if errors.Is(lookupErr, errs.ErrNotFound) {
-		return nil, "", errs.Wrap(lookupErr, errs.CodeInvalidInput, "The watch's metrics installation was removed. Choose another.")
+// verifyRead verifies a watch's read now. A watch compares error rates, so it needs requests in the hour: matched
+// series with zero traffic fail as no request series, whatever the later checks found.
+func (s *AutoWatchDefinitionService) verifyRead(ctx context.Context, read schematypes.WatchProviderReadCheck) (*schematypes.WatchVerification, error) {
+	verification, verifyErr := s.reads.verify(ctx, read.IntegrationID, *read.ErrorRatio, s.clock.Now())
+	if verifyErr != nil {
+		return nil, verifyErr
 	}
-	if lookupErr != nil {
-		return nil, "", errs.Wrap(lookupErr, errs.CodeInvalidInput, "The installation cannot read watch metrics.")
+	result := &verification.Result
+	if result.ZeroTraffic() {
+		return &schematypes.WatchVerification{
+			CheckedAt:   result.CheckedAt,
+			Failure:     schematypes.WatchVerificationNoRequestSeries,
+			Datasource:  result.Datasource,
+			SeriesCount: result.SeriesCount,
+		}, nil
 	}
-	datasource, datasourceErr := reader.WatchDatasource()
-	if datasourceErr != nil {
-		return nil, "", errs.Wrap(datasourceErr, errs.CodeInvalidInput, "The installation has no metrics data source.")
-	}
-	return reader, datasource, nil
+	return result, nil
 }
 
 // validate checks a definition's title, scope and check before anything is read or written, and returns the check

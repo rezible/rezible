@@ -11,6 +11,7 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/environment"
+	"github.com/rezible/rezible/ent/schema/schematypes"
 	"github.com/rezible/rezible/ent/userauthsession"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/execution"
@@ -322,4 +323,62 @@ func (s *EnvironmentServiceSuite) TestArchivingTheEnvironmentDisablesItsWatches(
 	_, enableErr := f.service.SetAutoWatchDefinitionEnabled(admin, watch.ID, true)
 	s.Equal(errs.CodeInvalidInput, errs.CodeOf(enableErr), "an archived environment's watch cannot be enabled")
 	s.NotNil(f.get(ctx, watch.ID).DisabledAt)
+}
+
+func (s *EnvironmentServiceSuite) TestShuttingDownAnEnvironmentDisablesItsHealthProfiles() {
+	ctx, tdb := s.SetupTestDatabase()
+	health, _ := s.newEntityHealthFixture(ctx, tdb)
+	environments := NewEnvironmentService(tdb, health.clock, &briefInstallations{})
+	check := health.mustSave(0, true, health.check("Checkout", "checkout")).Edges.Checks[0]
+	health.claim(ctx, check.ID)
+
+	passive := environment.WatchModePassive
+	_, passiveErr := environments.UpdateEnvironment(ctx, health.production, rez.UpdateEnvironmentParams{WatchMode: &passive})
+	s.Require().NoError(passiveErr)
+	disabled := health.profile()
+	s.False(disabled.Enabled)
+	s.Equal(2, disabled.Version, "disabling resets the profile's current evidence")
+	stopped := health.getCheck(ctx, check.ID)
+	s.Nil(stopped.ClaimToken)
+	s.Nil(stopped.NextDueAt)
+
+	watched := environment.WatchModeWatched
+	_, watchedErr := environments.UpdateEnvironment(ctx, health.production, rez.UpdateEnvironmentParams{WatchMode: &watched})
+	s.Require().NoError(watchedErr)
+	s.False(health.profile().Enabled, "returning to watched needs explicit enablement")
+
+	created, createErr := environments.CreateEnvironment(ctx, rez.CreateEnvironmentParams{DisplayName: "Staging", WatchMode: watched})
+	s.Require().NoError(createErr)
+	staging := *health
+	staging.production = created.ID
+	staging.mustSave(0, true, staging.check("Checkout", "checkout"))
+	s.Require().NoError(environments.ArchiveEnvironment(ctx, created.ID))
+	archived := staging.profile()
+	s.False(archived.Enabled, "archiving the environment disables its profiles")
+	s.Equal(2, archived.Version)
+}
+
+func (s *EnvironmentServiceSuite) TestArchivingASegmentInvalidatesItsHealthChecks() {
+	ctx, tdb := s.SetupTestDatabase()
+	health, _ := s.newEntityHealthFixture(ctx, tdb)
+	environments := NewEnvironmentService(tdb, health.clock, &briefInstallations{})
+	segmentID := s.CreateEnvironmentSegment(ctx, tdb, health.production, nil, "eu")
+	segmented := health.check("Checkout in eu", "checkout")
+	segmented.SegmentID = &segmentID
+	profile := health.mustSave(0, true, health.check("Checkout", "checkout"), segmented)
+
+	s.Require().NoError(environments.ArchiveEnvironmentSegment(ctx, segmentID))
+
+	whole, inSegment := health.getCheck(ctx, profile.Edges.Checks[0].ID), health.getCheck(ctx, profile.Edges.Checks[1].ID)
+	s.Nil(whole.InvalidatedAt, "unrelated checks continue")
+	s.NotNil(whole.NextDueAt)
+	s.Require().NotNil(inSegment.Invalidation)
+	s.Equal(schematypes.EntityHealthBindingSegmentArchived, *inSegment.Invalidation)
+	s.Nil(inSegment.NextDueAt)
+	s.Equal(1, health.profile().Version, "invalidating a check is not an edit")
+
+	_, enableErr := health.save(health.adminCtx, 1, true, health.kept(whole), health.kept(inSegment))
+	s.Equal(errs.CodeInvalidInput, errs.CodeOf(enableErr), "an invalid binding needs fresh confirmation")
+	disabled := health.mustSave(1, false, health.kept(whole), health.kept(inSegment))
+	s.False(disabled.Enabled, "a manager can disable without revalidating")
 }

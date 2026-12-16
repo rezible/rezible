@@ -26,6 +26,9 @@ import (
 	"github.com/rezible/rezible/ent/discussionthread"
 	"github.com/rezible/rezible/ent/document"
 	"github.com/rezible/rezible/ent/documentaccess"
+	"github.com/rezible/rezible/ent/entityhealthassessment"
+	"github.com/rezible/rezible/ent/entityhealthcheck"
+	"github.com/rezible/rezible/ent/entityhealthprofile"
 	"github.com/rezible/rezible/ent/environment"
 	"github.com/rezible/rezible/ent/environmentalias"
 	"github.com/rezible/rezible/ent/environmentsegment"
@@ -135,7 +138,7 @@ import (
 
 // schemaGraph holds a representation of ent/schema at runtime.
 var schemaGraph = func() *sqlgraph.Schema {
-	graph := &sqlgraph.Schema{Nodes: make([]*sqlgraph.Node, 122)}
+	graph := &sqlgraph.Schema{Nodes: make([]*sqlgraph.Node, 125)}
 	graph.Nodes[0] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   agentaccesstoken.Table,
@@ -666,6 +669,88 @@ var schemaGraph = func() *sqlgraph.Schema {
 	}
 	graph.Nodes[23] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
+			Table:   entityhealthassessment.Table,
+			Columns: entityhealthassessment.Columns,
+			ID: &sqlgraph.FieldSpec{
+				Type:   field.TypeUUID,
+				Column: entityhealthassessment.FieldID,
+			},
+		},
+		Type: "EntityHealthAssessment",
+		Fields: map[string]*sqlgraph.FieldSpec{
+			entityhealthassessment.FieldTenantID:             {Type: field.TypeInt, Column: entityhealthassessment.FieldTenantID},
+			entityhealthassessment.FieldProfileID:            {Type: field.TypeUUID, Column: entityhealthassessment.FieldProfileID},
+			entityhealthassessment.FieldProfileVersion:       {Type: field.TypeInt, Column: entityhealthassessment.FieldProfileVersion},
+			entityhealthassessment.FieldCheckID:              {Type: field.TypeUUID, Column: entityhealthassessment.FieldCheckID},
+			entityhealthassessment.FieldSubjectEntityID:      {Type: field.TypeUUID, Column: entityhealthassessment.FieldSubjectEntityID},
+			entityhealthassessment.FieldEnvironmentID:        {Type: field.TypeUUID, Column: entityhealthassessment.FieldEnvironmentID},
+			entityhealthassessment.FieldEnvironmentSegmentID: {Type: field.TypeUUID, Column: entityhealthassessment.FieldEnvironmentSegmentID},
+			entityhealthassessment.FieldKind:                 {Type: field.TypeEnum, Column: entityhealthassessment.FieldKind},
+			entityhealthassessment.FieldConfig:               {Type: field.TypeJSON, Column: entityhealthassessment.FieldConfig},
+			entityhealthassessment.FieldVerdict:              {Type: field.TypeEnum, Column: entityhealthassessment.FieldVerdict},
+			entityhealthassessment.FieldReasons:              {Type: field.TypeJSON, Column: entityhealthassessment.FieldReasons},
+			entityhealthassessment.FieldSufficient:           {Type: field.TypeBool, Column: entityhealthassessment.FieldSufficient},
+			entityhealthassessment.FieldEvidence:             {Type: field.TypeJSON, Column: entityhealthassessment.FieldEvidence},
+			entityhealthassessment.FieldEvidenceAt:           {Type: field.TypeTime, Column: entityhealthassessment.FieldEvidenceAt},
+			entityhealthassessment.FieldRecordedAt:           {Type: field.TypeTime, Column: entityhealthassessment.FieldRecordedAt},
+			entityhealthassessment.FieldValidUntil:           {Type: field.TypeTime, Column: entityhealthassessment.FieldValidUntil},
+			entityhealthassessment.FieldProviderReadID:       {Type: field.TypeUUID, Column: entityhealthassessment.FieldProviderReadID},
+		},
+	}
+	graph.Nodes[24] = &sqlgraph.Node{
+		NodeSpec: sqlgraph.NodeSpec{
+			Table:   entityhealthcheck.Table,
+			Columns: entityhealthcheck.Columns,
+			ID: &sqlgraph.FieldSpec{
+				Type:   field.TypeUUID,
+				Column: entityhealthcheck.FieldID,
+			},
+		},
+		Type: "EntityHealthCheck",
+		Fields: map[string]*sqlgraph.FieldSpec{
+			entityhealthcheck.FieldTenantID:             {Type: field.TypeInt, Column: entityhealthcheck.FieldTenantID},
+			entityhealthcheck.FieldCreatedAt:            {Type: field.TypeTime, Column: entityhealthcheck.FieldCreatedAt},
+			entityhealthcheck.FieldUpdatedAt:            {Type: field.TypeTime, Column: entityhealthcheck.FieldUpdatedAt},
+			entityhealthcheck.FieldProfileID:            {Type: field.TypeUUID, Column: entityhealthcheck.FieldProfileID},
+			entityhealthcheck.FieldName:                 {Type: field.TypeString, Column: entityhealthcheck.FieldName},
+			entityhealthcheck.FieldResponsibility:       {Type: field.TypeString, Column: entityhealthcheck.FieldResponsibility},
+			entityhealthcheck.FieldEnvironmentSegmentID: {Type: field.TypeUUID, Column: entityhealthcheck.FieldEnvironmentSegmentID},
+			entityhealthcheck.FieldKind:                 {Type: field.TypeEnum, Column: entityhealthcheck.FieldKind},
+			entityhealthcheck.FieldConfig:               {Type: field.TypeJSON, Column: entityhealthcheck.FieldConfig},
+			entityhealthcheck.FieldIntegrationID:        {Type: field.TypeUUID, Column: entityhealthcheck.FieldIntegrationID},
+			entityhealthcheck.FieldAttribution:          {Type: field.TypeJSON, Column: entityhealthcheck.FieldAttribution},
+			entityhealthcheck.FieldInvalidatedAt:        {Type: field.TypeTime, Column: entityhealthcheck.FieldInvalidatedAt},
+			entityhealthcheck.FieldInvalidation:         {Type: field.TypeEnum, Column: entityhealthcheck.FieldInvalidation},
+			entityhealthcheck.FieldNextDueAt:            {Type: field.TypeTime, Column: entityhealthcheck.FieldNextDueAt},
+			entityhealthcheck.FieldClaimToken:           {Type: field.TypeUUID, Column: entityhealthcheck.FieldClaimToken},
+			entityhealthcheck.FieldClaimExpiresAt:       {Type: field.TypeTime, Column: entityhealthcheck.FieldClaimExpiresAt},
+			entityhealthcheck.FieldRemovedAt:            {Type: field.TypeTime, Column: entityhealthcheck.FieldRemovedAt},
+		},
+	}
+	graph.Nodes[25] = &sqlgraph.Node{
+		NodeSpec: sqlgraph.NodeSpec{
+			Table:   entityhealthprofile.Table,
+			Columns: entityhealthprofile.Columns,
+			ID: &sqlgraph.FieldSpec{
+				Type:   field.TypeUUID,
+				Column: entityhealthprofile.FieldID,
+			},
+		},
+		Type: "EntityHealthProfile",
+		Fields: map[string]*sqlgraph.FieldSpec{
+			entityhealthprofile.FieldTenantID:          {Type: field.TypeInt, Column: entityhealthprofile.FieldTenantID},
+			entityhealthprofile.FieldCreatedAt:         {Type: field.TypeTime, Column: entityhealthprofile.FieldCreatedAt},
+			entityhealthprofile.FieldUpdatedAt:         {Type: field.TypeTime, Column: entityhealthprofile.FieldUpdatedAt},
+			entityhealthprofile.FieldKnowledgeEntityID: {Type: field.TypeUUID, Column: entityhealthprofile.FieldKnowledgeEntityID},
+			entityhealthprofile.FieldEnvironmentID:     {Type: field.TypeUUID, Column: entityhealthprofile.FieldEnvironmentID},
+			entityhealthprofile.FieldEnabled:           {Type: field.TypeBool, Column: entityhealthprofile.FieldEnabled},
+			entityhealthprofile.FieldVersion:           {Type: field.TypeInt, Column: entityhealthprofile.FieldVersion},
+			entityhealthprofile.FieldActivatedAt:       {Type: field.TypeTime, Column: entityhealthprofile.FieldActivatedAt},
+			entityhealthprofile.FieldRetiredAt:         {Type: field.TypeTime, Column: entityhealthprofile.FieldRetiredAt},
+		},
+	}
+	graph.Nodes[26] = &sqlgraph.Node{
+		NodeSpec: sqlgraph.NodeSpec{
 			Table:   environment.Table,
 			Columns: environment.Columns,
 			ID: &sqlgraph.FieldSpec{
@@ -684,7 +769,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			environment.FieldArchivedAt:   {Type: field.TypeTime, Column: environment.FieldArchivedAt},
 		},
 	}
-	graph.Nodes[24] = &sqlgraph.Node{
+	graph.Nodes[27] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   environmentalias.Table,
 			Columns: environmentalias.Columns,
@@ -703,7 +788,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			environmentalias.FieldValue:                {Type: field.TypeString, Column: environmentalias.FieldValue},
 		},
 	}
-	graph.Nodes[25] = &sqlgraph.Node{
+	graph.Nodes[28] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   environmentsegment.Table,
 			Columns: environmentsegment.Columns,
@@ -723,7 +808,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			environmentsegment.FieldArchivedAt:    {Type: field.TypeTime, Column: environmentsegment.FieldArchivedAt},
 		},
 	}
-	graph.Nodes[26] = &sqlgraph.Node{
+	graph.Nodes[29] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   eventannotation.Table,
 			Columns: eventannotation.Columns,
@@ -743,7 +828,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			eventannotation.FieldTags:            {Type: field.TypeJSON, Column: eventannotation.FieldTags},
 		},
 	}
-	graph.Nodes[27] = &sqlgraph.Node{
+	graph.Nodes[30] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   humanreport.Table,
 			Columns: humanreport.Columns,
@@ -766,7 +851,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			humanreport.FieldReference:        {Type: field.TypeString, Column: humanreport.FieldReference},
 		},
 	}
-	graph.Nodes[28] = &sqlgraph.Node{
+	graph.Nodes[31] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   incident.Table,
 			Columns: incident.Columns,
@@ -799,7 +884,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			incident.FieldSystemAnalysisID:     {Type: field.TypeUUID, Column: incident.FieldSystemAnalysisID},
 		},
 	}
-	graph.Nodes[29] = &sqlgraph.Node{
+	graph.Nodes[32] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   incidentchange.Table,
 			Columns: incidentchange.Columns,
@@ -820,7 +905,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			incidentchange.FieldNote:             {Type: field.TypeString, Column: incidentchange.FieldNote},
 		},
 	}
-	graph.Nodes[30] = &sqlgraph.Node{
+	graph.Nodes[33] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   incidentdebrief.Table,
 			Columns: incidentdebrief.Columns,
@@ -838,7 +923,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			incidentdebrief.FieldStarted:    {Type: field.TypeBool, Column: incidentdebrief.FieldStarted},
 		},
 	}
-	graph.Nodes[31] = &sqlgraph.Node{
+	graph.Nodes[34] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   incidentdebriefmessage.Table,
 			Columns: incidentdebriefmessage.Columns,
@@ -858,7 +943,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			incidentdebriefmessage.FieldBody:          {Type: field.TypeString, Column: incidentdebriefmessage.FieldBody},
 		},
 	}
-	graph.Nodes[32] = &sqlgraph.Node{
+	graph.Nodes[35] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   incidentdebriefquestion.Table,
 			Columns: incidentdebriefquestion.Columns,
@@ -873,7 +958,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			incidentdebriefquestion.FieldContent:  {Type: field.TypeString, Column: incidentdebriefquestion.FieldContent},
 		},
 	}
-	graph.Nodes[33] = &sqlgraph.Node{
+	graph.Nodes[36] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   incidentdebriefsuggestion.Table,
 			Columns: incidentdebriefsuggestion.Columns,
@@ -888,7 +973,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			incidentdebriefsuggestion.FieldContent:  {Type: field.TypeString, Column: incidentdebriefsuggestion.FieldContent},
 		},
 	}
-	graph.Nodes[34] = &sqlgraph.Node{
+	graph.Nodes[37] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   incidentfield.Table,
 			Columns: incidentfield.Columns,
@@ -904,7 +989,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			incidentfield.FieldName:        {Type: field.TypeString, Column: incidentfield.FieldName},
 		},
 	}
-	graph.Nodes[35] = &sqlgraph.Node{
+	graph.Nodes[38] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   incidentfieldoption.Table,
 			Columns: incidentfieldoption.Columns,
@@ -922,7 +1007,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			incidentfieldoption.FieldValue:           {Type: field.TypeString, Column: incidentfieldoption.FieldValue},
 		},
 	}
-	graph.Nodes[36] = &sqlgraph.Node{
+	graph.Nodes[39] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   incidentimpact.Table,
 			Columns: incidentimpact.Columns,
@@ -942,7 +1027,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			incidentimpact.FieldNote:              {Type: field.TypeString, Column: incidentimpact.FieldNote},
 		},
 	}
-	graph.Nodes[37] = &sqlgraph.Node{
+	graph.Nodes[40] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   incidentlink.Table,
 			Columns: incidentlink.Columns,
@@ -960,7 +1045,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			incidentlink.FieldDescription:      {Type: field.TypeString, Column: incidentlink.FieldDescription},
 		},
 	}
-	graph.Nodes[38] = &sqlgraph.Node{
+	graph.Nodes[41] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   incidentmilestone.Table,
 			Columns: incidentmilestone.Columns,
@@ -981,7 +1066,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			incidentmilestone.FieldMetadata:    {Type: field.TypeJSON, Column: incidentmilestone.FieldMetadata},
 		},
 	}
-	graph.Nodes[39] = &sqlgraph.Node{
+	graph.Nodes[42] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   incidentrole.Table,
 			Columns: incidentrole.Columns,
@@ -998,7 +1083,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			incidentrole.FieldMaxAssignees: {Type: field.TypeInt, Column: incidentrole.FieldMaxAssignees},
 		},
 	}
-	graph.Nodes[40] = &sqlgraph.Node{
+	graph.Nodes[43] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   incidentroleassignment.Table,
 			Columns: incidentroleassignment.Columns,
@@ -1015,7 +1100,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			incidentroleassignment.FieldRoleID:     {Type: field.TypeUUID, Column: incidentroleassignment.FieldRoleID},
 		},
 	}
-	graph.Nodes[41] = &sqlgraph.Node{
+	graph.Nodes[44] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   incidentseverity.Table,
 			Columns: incidentseverity.Columns,
@@ -1034,7 +1119,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			incidentseverity.FieldDescription: {Type: field.TypeString, Column: incidentseverity.FieldDescription},
 		},
 	}
-	graph.Nodes[42] = &sqlgraph.Node{
+	graph.Nodes[45] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   incidenttag.Table,
 			Columns: incidenttag.Columns,
@@ -1051,7 +1136,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			incidenttag.FieldValue:       {Type: field.TypeString, Column: incidenttag.FieldValue},
 		},
 	}
-	graph.Nodes[43] = &sqlgraph.Node{
+	graph.Nodes[46] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   incidenttype.Table,
 			Columns: incidenttype.Columns,
@@ -1067,7 +1152,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			incidenttype.FieldName:        {Type: field.TypeString, Column: incidenttype.FieldName},
 		},
 	}
-	graph.Nodes[44] = &sqlgraph.Node{
+	graph.Nodes[47] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   integration.Table,
 			Columns: integration.Columns,
@@ -1091,7 +1176,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			integration.FieldDefaultEnvironmentID:    {Type: field.TypeUUID, Column: integration.FieldDefaultEnvironmentID},
 		},
 	}
-	graph.Nodes[45] = &sqlgraph.Node{
+	graph.Nodes[48] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   integrationactivity.Table,
 			Columns: integrationactivity.Columns,
@@ -1109,7 +1194,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			integrationactivity.FieldUnresolvedEnvironmentEvents: {Type: field.TypeInt, Column: integrationactivity.FieldUnresolvedEnvironmentEvents},
 		},
 	}
-	graph.Nodes[46] = &sqlgraph.Node{
+	graph.Nodes[49] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   integrationeventsynccursor.Table,
 			Columns: integrationeventsynccursor.Columns,
@@ -1129,7 +1214,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			integrationeventsynccursor.FieldLastSyncedAt:        {Type: field.TypeTime, Column: integrationeventsynccursor.FieldLastSyncedAt},
 		},
 	}
-	graph.Nodes[47] = &sqlgraph.Node{
+	graph.Nodes[50] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   integrationeventsyncrun.Table,
 			Columns: integrationeventsyncrun.Columns,
@@ -1153,7 +1238,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			integrationeventsyncrun.FieldFailureMessage:             {Type: field.TypeString, Column: integrationeventsyncrun.FieldFailureMessage},
 		},
 	}
-	graph.Nodes[48] = &sqlgraph.Node{
+	graph.Nodes[51] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   integrationuserinstallstate.Table,
 			Columns: integrationuserinstallstate.Columns,
@@ -1172,7 +1257,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			integrationuserinstallstate.FieldInstallationTargetConfigs: {Type: field.TypeBytes, Column: integrationuserinstallstate.FieldInstallationTargetConfigs},
 		},
 	}
-	graph.Nodes[49] = &sqlgraph.Node{
+	graph.Nodes[52] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   investigation.Table,
 			Columns: investigation.Columns,
@@ -1191,7 +1276,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			investigation.FieldStartedAutomaticallyAt: {Type: field.TypeTime, Column: investigation.FieldStartedAutomaticallyAt},
 		},
 	}
-	graph.Nodes[50] = &sqlgraph.Node{
+	graph.Nodes[53] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   investigationevidencerevision.Table,
 			Columns: investigationevidencerevision.Columns,
@@ -1210,7 +1295,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			investigationevidencerevision.FieldAgentTurnID:     {Type: field.TypeUUID, Column: investigationevidencerevision.FieldAgentTurnID},
 		},
 	}
-	graph.Nodes[51] = &sqlgraph.Node{
+	graph.Nodes[54] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   investigationfinding.Table,
 			Columns: investigationfinding.Columns,
@@ -1229,7 +1314,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			investigationfinding.FieldUserInputID:     {Type: field.TypeUUID, Column: investigationfinding.FieldUserInputID},
 		},
 	}
-	graph.Nodes[52] = &sqlgraph.Node{
+	graph.Nodes[55] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   investigationfindingversion.Table,
 			Columns: investigationfindingversion.Columns,
@@ -1249,7 +1334,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			investigationfindingversion.FieldBody:        {Type: field.TypeString, Column: investigationfindingversion.FieldBody},
 		},
 	}
-	graph.Nodes[53] = &sqlgraph.Node{
+	graph.Nodes[56] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   investigationfindingversionlink.Table,
 			Columns: investigationfindingversionlink.Columns,
@@ -1266,7 +1351,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			investigationfindingversionlink.FieldTargetVersionID: {Type: field.TypeUUID, Column: investigationfindingversionlink.FieldTargetVersionID},
 		},
 	}
-	graph.Nodes[54] = &sqlgraph.Node{
+	graph.Nodes[57] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   investigationhypothesis.Table,
 			Columns: investigationhypothesis.Columns,
@@ -1284,7 +1369,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			investigationhypothesis.FieldKey:             {Type: field.TypeString, Column: investigationhypothesis.FieldKey},
 		},
 	}
-	graph.Nodes[55] = &sqlgraph.Node{
+	graph.Nodes[58] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   investigationhypothesisversion.Table,
 			Columns: investigationhypothesisversion.Columns,
@@ -1305,7 +1390,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			investigationhypothesisversion.FieldJustification: {Type: field.TypeString, Column: investigationhypothesisversion.FieldJustification},
 		},
 	}
-	graph.Nodes[56] = &sqlgraph.Node{
+	graph.Nodes[59] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   investigationoutputreference.Table,
 			Columns: investigationoutputreference.Columns,
@@ -1325,7 +1410,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			investigationoutputreference.FieldOperationalLearningID: {Type: field.TypeUUID, Column: investigationoutputreference.FieldOperationalLearningID},
 		},
 	}
-	graph.Nodes[57] = &sqlgraph.Node{
+	graph.Nodes[60] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   investigationreport.Table,
 			Columns: investigationreport.Columns,
@@ -1346,7 +1431,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			investigationreport.FieldNextChecks:      {Type: field.TypeJSON, Column: investigationreport.FieldNextChecks},
 		},
 	}
-	graph.Nodes[58] = &sqlgraph.Node{
+	graph.Nodes[61] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   investigationuserinput.Table,
 			Columns: investigationuserinput.Columns,
@@ -1366,7 +1451,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			investigationuserinput.FieldAgentTurnID:     {Type: field.TypeUUID, Column: investigationuserinput.FieldAgentTurnID},
 		},
 	}
-	graph.Nodes[59] = &sqlgraph.Node{
+	graph.Nodes[62] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   knowledgeentity.Table,
 			Columns: knowledgeentity.Columns,
@@ -1392,7 +1477,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			knowledgeentity.FieldParentIsFallback: {Type: field.TypeBool, Column: knowledgeentity.FieldParentIsFallback},
 		},
 	}
-	graph.Nodes[60] = &sqlgraph.Node{
+	graph.Nodes[63] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   knowledgeentitylinkingattribute.Table,
 			Columns: knowledgeentitylinkingattribute.Columns,
@@ -1409,7 +1494,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			knowledgeentitylinkingattribute.FieldValue:     {Type: field.TypeString, Column: knowledgeentitylinkingattribute.FieldValue},
 		},
 	}
-	graph.Nodes[61] = &sqlgraph.Node{
+	graph.Nodes[64] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   knowledgeevidence.Table,
 			Columns: knowledgeevidence.Columns,
@@ -1433,7 +1518,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			knowledgeevidence.FieldExpiresAt:      {Type: field.TypeTime, Column: knowledgeevidence.FieldExpiresAt},
 		},
 	}
-	graph.Nodes[62] = &sqlgraph.Node{
+	graph.Nodes[65] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   knowledgeproposal.Table,
 			Columns: knowledgeproposal.Columns,
@@ -1458,7 +1543,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			knowledgeproposal.FieldEvidenceID: {Type: field.TypeUUID, Column: knowledgeproposal.FieldEvidenceID},
 		},
 	}
-	graph.Nodes[63] = &sqlgraph.Node{
+	graph.Nodes[66] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   knowledgeproposaldecision.Table,
 			Columns: knowledgeproposaldecision.Columns,
@@ -1477,7 +1562,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			knowledgeproposaldecision.FieldImpliedByProposalID: {Type: field.TypeUUID, Column: knowledgeproposaldecision.FieldImpliedByProposalID},
 		},
 	}
-	graph.Nodes[64] = &sqlgraph.Node{
+	graph.Nodes[67] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   knowledgerelationship.Table,
 			Columns: knowledgerelationship.Columns,
@@ -1504,7 +1589,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			knowledgerelationship.FieldIsParent:         {Type: field.TypeBool, Column: knowledgerelationship.FieldIsParent},
 		},
 	}
-	graph.Nodes[65] = &sqlgraph.Node{
+	graph.Nodes[68] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   knowledgesubjectalias.Table,
 			Columns: knowledgesubjectalias.Columns,
@@ -1532,7 +1617,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			knowledgesubjectalias.FieldExpiresAt:           {Type: field.TypeTime, Column: knowledgesubjectalias.FieldExpiresAt},
 		},
 	}
-	graph.Nodes[66] = &sqlgraph.Node{
+	graph.Nodes[69] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   learningcontradiction.Table,
 			Columns: learningcontradiction.Columns,
@@ -1553,7 +1638,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			learningcontradiction.FieldEvidenceRefs:          {Type: field.TypeJSON, Column: learningcontradiction.FieldEvidenceRefs},
 		},
 	}
-	graph.Nodes[67] = &sqlgraph.Node{
+	graph.Nodes[70] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   learningextractionrun.Table,
 			Columns: learningextractionrun.Columns,
@@ -1579,7 +1664,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			learningextractionrun.FieldDecisionsJSON:     {Type: field.TypeJSON, Column: learningextractionrun.FieldDecisionsJSON},
 		},
 	}
-	graph.Nodes[68] = &sqlgraph.Node{
+	graph.Nodes[71] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   meetingschedule.Table,
 			Columns: meetingschedule.Columns,
@@ -1605,7 +1690,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			meetingschedule.FieldNumRepetitions:  {Type: field.TypeInt, Column: meetingschedule.FieldNumRepetitions},
 		},
 	}
-	graph.Nodes[69] = &sqlgraph.Node{
+	graph.Nodes[72] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   meetingsession.Table,
 			Columns: meetingsession.Columns,
@@ -1623,7 +1708,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			meetingsession.FieldDocumentName: {Type: field.TypeString, Column: meetingsession.FieldDocumentName},
 		},
 	}
-	graph.Nodes[70] = &sqlgraph.Node{
+	graph.Nodes[73] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   normalizedevent.Table,
 			Columns: normalizedevent.Columns,
@@ -1651,7 +1736,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			normalizedevent.FieldFailureReason:       {Type: field.TypeString, Column: normalizedevent.FieldFailureReason},
 		},
 	}
-	graph.Nodes[71] = &sqlgraph.Node{
+	graph.Nodes[74] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   normalizedeventprojection.Table,
 			Columns: normalizedeventprojection.Columns,
@@ -1668,7 +1753,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			normalizedeventprojection.FieldSkippedRefs: {Type: field.TypeJSON, Column: normalizedeventprojection.FieldSkippedRefs},
 		},
 	}
-	graph.Nodes[72] = &sqlgraph.Node{
+	graph.Nodes[75] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   normalizedeventprojectionentity.Table,
 			Columns: normalizedeventprojectionentity.Columns,
@@ -1685,7 +1770,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			normalizedeventprojectionentity.FieldDomainEntityID:   {Type: field.TypeUUID, Column: normalizedeventprojectionentity.FieldDomainEntityID},
 		},
 	}
-	graph.Nodes[73] = &sqlgraph.Node{
+	graph.Nodes[76] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   observationscope.Table,
 			Columns: observationscope.Columns,
@@ -1704,7 +1789,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			observationscope.FieldBroad:          {Type: field.TypeBool, Column: observationscope.FieldBroad},
 		},
 	}
-	graph.Nodes[74] = &sqlgraph.Node{
+	graph.Nodes[77] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   observationscopeentity.Table,
 			Columns: observationscopeentity.Columns,
@@ -1720,7 +1805,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			observationscopeentity.FieldKnowledgeEntityID: {Type: field.TypeUUID, Column: observationscopeentity.FieldKnowledgeEntityID},
 		},
 	}
-	graph.Nodes[75] = &sqlgraph.Node{
+	graph.Nodes[78] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   observationsource.Table,
 			Columns: observationsource.Columns,
@@ -1739,7 +1824,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			observationsource.FieldAttentionSetByUserID:  {Type: field.TypeUUID, Column: observationsource.FieldAttentionSetByUserID},
 		},
 	}
-	graph.Nodes[76] = &sqlgraph.Node{
+	graph.Nodes[79] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   oncallhandovertemplate.Table,
 			Columns: oncallhandovertemplate.Columns,
@@ -1757,7 +1842,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			oncallhandovertemplate.FieldIsDefault: {Type: field.TypeBool, Column: oncallhandovertemplate.FieldIsDefault},
 		},
 	}
-	graph.Nodes[77] = &sqlgraph.Node{
+	graph.Nodes[80] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   oncallroster.Table,
 			Columns: oncallroster.Columns,
@@ -1778,7 +1863,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			oncallroster.FieldHandoverTemplateID: {Type: field.TypeUUID, Column: oncallroster.FieldHandoverTemplateID},
 		},
 	}
-	graph.Nodes[78] = &sqlgraph.Node{
+	graph.Nodes[81] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   oncallrostermetrics.Table,
 			Columns: oncallrostermetrics.Columns,
@@ -1793,7 +1878,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			oncallrostermetrics.FieldRosterID: {Type: field.TypeUUID, Column: oncallrostermetrics.FieldRosterID},
 		},
 	}
-	graph.Nodes[79] = &sqlgraph.Node{
+	graph.Nodes[82] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   oncallschedule.Table,
 			Columns: oncallschedule.Columns,
@@ -1811,7 +1896,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			oncallschedule.FieldTimezone:    {Type: field.TypeString, Column: oncallschedule.FieldTimezone},
 		},
 	}
-	graph.Nodes[80] = &sqlgraph.Node{
+	graph.Nodes[83] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   oncallscheduleparticipant.Table,
 			Columns: oncallscheduleparticipant.Columns,
@@ -1828,7 +1913,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			oncallscheduleparticipant.FieldIndex:      {Type: field.TypeInt, Column: oncallscheduleparticipant.FieldIndex},
 		},
 	}
-	graph.Nodes[81] = &sqlgraph.Node{
+	graph.Nodes[84] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   oncallshift.Table,
 			Columns: oncallshift.Columns,
@@ -1848,7 +1933,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			oncallshift.FieldEndAt:          {Type: field.TypeTime, Column: oncallshift.FieldEndAt},
 		},
 	}
-	graph.Nodes[82] = &sqlgraph.Node{
+	graph.Nodes[85] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   oncallshifthandover.Table,
 			Columns: oncallshifthandover.Columns,
@@ -1868,7 +1953,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			oncallshifthandover.FieldContents:     {Type: field.TypeBytes, Column: oncallshifthandover.FieldContents},
 		},
 	}
-	graph.Nodes[83] = &sqlgraph.Node{
+	graph.Nodes[86] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   oncallshiftmetrics.Table,
 			Columns: oncallshiftmetrics.Columns,
@@ -1897,7 +1982,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			oncallshiftmetrics.FieldInterruptsBusinessHours: {Type: field.TypeFloat32, Column: oncallshiftmetrics.FieldInterruptsBusinessHours},
 		},
 	}
-	graph.Nodes[84] = &sqlgraph.Node{
+	graph.Nodes[87] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   operationallearning.Table,
 			Columns: operationallearning.Columns,
@@ -1930,7 +2015,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			operationallearning.FieldCorroborationCount:      {Type: field.TypeInt, Column: operationallearning.FieldCorroborationCount},
 		},
 	}
-	graph.Nodes[85] = &sqlgraph.Node{
+	graph.Nodes[88] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   operationallearningevidence.Table,
 			Columns: operationallearningevidence.Columns,
@@ -1956,7 +2041,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			operationallearningevidence.FieldCitedChangePointIds:  {Type: field.TypeJSON, Column: operationallearningevidence.FieldCitedChangePointIds},
 		},
 	}
-	graph.Nodes[86] = &sqlgraph.Node{
+	graph.Nodes[89] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   operationallearningsubject.Table,
 			Columns: operationallearningsubject.Columns,
@@ -1973,7 +2058,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			operationallearningsubject.FieldKnowledgeRelationshipID: {Type: field.TypeUUID, Column: operationallearningsubject.FieldKnowledgeRelationshipID},
 		},
 	}
-	graph.Nodes[87] = &sqlgraph.Node{
+	graph.Nodes[90] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   organization.Table,
 			Columns: organization.Columns,
@@ -1989,7 +2074,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			organization.FieldName:           {Type: field.TypeString, Column: organization.FieldName},
 		},
 	}
-	graph.Nodes[88] = &sqlgraph.Node{
+	graph.Nodes[91] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   organizationpreferences.Table,
 			Columns: organizationpreferences.Columns,
@@ -2007,7 +2092,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			organizationpreferences.FieldTimezone:                 {Type: field.TypeString, Column: organizationpreferences.FieldTimezone},
 		},
 	}
-	graph.Nodes[89] = &sqlgraph.Node{
+	graph.Nodes[92] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   outcomeverification.Table,
 			Columns: outcomeverification.Columns,
@@ -2029,7 +2114,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			outcomeverification.FieldEvaluatedAt:     {Type: field.TypeTime, Column: outcomeverification.FieldEvaluatedAt},
 		},
 	}
-	graph.Nodes[90] = &sqlgraph.Node{
+	graph.Nodes[93] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   playbook.Table,
 			Columns: playbook.Columns,
@@ -2045,7 +2130,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			playbook.FieldContent:  {Type: field.TypeBytes, Column: playbook.FieldContent},
 		},
 	}
-	graph.Nodes[91] = &sqlgraph.Node{
+	graph.Nodes[94] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   providerread.Table,
 			Columns: providerread.Columns,
@@ -2073,7 +2158,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			providerread.FieldFinishedAt:        {Type: field.TypeTime, Column: providerread.FieldFinishedAt},
 		},
 	}
-	graph.Nodes[92] = &sqlgraph.Node{
+	graph.Nodes[95] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   retrospective.Table,
 			Columns: retrospective.Columns,
@@ -2094,7 +2179,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			retrospective.FieldSkipReason: {Type: field.TypeString, Column: retrospective.FieldSkipReason},
 		},
 	}
-	graph.Nodes[93] = &sqlgraph.Node{
+	graph.Nodes[96] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   review.Table,
 			Columns: review.Columns,
@@ -2118,7 +2203,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			review.FieldMessageFailedAt: {Type: field.TypeTime, Column: review.FieldMessageFailedAt},
 		},
 	}
-	graph.Nodes[94] = &sqlgraph.Node{
+	graph.Nodes[97] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   reviewitem.Table,
 			Columns: reviewitem.Columns,
@@ -2142,7 +2227,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			reviewitem.FieldResolutionNote:        {Type: field.TypeString, Column: reviewitem.FieldResolutionNote},
 		},
 	}
-	graph.Nodes[95] = &sqlgraph.Node{
+	graph.Nodes[98] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   sequencecounter.Table,
 			Columns: sequencecounter.Columns,
@@ -2158,7 +2243,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			sequencecounter.FieldValue:    {Type: field.TypeInt, Column: sequencecounter.FieldValue},
 		},
 	}
-	graph.Nodes[96] = &sqlgraph.Node{
+	graph.Nodes[99] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   situation.Table,
 			Columns: situation.Columns,
@@ -2190,7 +2275,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			situation.FieldDeclaredIncidentID:            {Type: field.TypeUUID, Column: situation.FieldDeclaredIncidentID},
 		},
 	}
-	graph.Nodes[97] = &sqlgraph.Node{
+	graph.Nodes[100] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   situationaction.Table,
 			Columns: situationaction.Columns,
@@ -2209,7 +2294,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			situationaction.FieldAt:          {Type: field.TypeTime, Column: situationaction.FieldAt},
 		},
 	}
-	graph.Nodes[98] = &sqlgraph.Node{
+	graph.Nodes[101] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   situationjudgment.Table,
 			Columns: situationjudgment.Columns,
@@ -2233,7 +2318,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			situationjudgment.FieldFingerprint:  {Type: field.TypeString, Column: situationjudgment.FieldFingerprint},
 		},
 	}
-	graph.Nodes[99] = &sqlgraph.Node{
+	graph.Nodes[102] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   situationnotice.Table,
 			Columns: situationnotice.Columns,
@@ -2259,7 +2344,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			situationnotice.FieldLastAttemptAt: {Type: field.TypeTime, Column: situationnotice.FieldLastAttemptAt},
 		},
 	}
-	graph.Nodes[100] = &sqlgraph.Node{
+	graph.Nodes[103] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   situationobservation.Table,
 			Columns: situationobservation.Columns,
@@ -2282,7 +2367,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			situationobservation.FieldObservedRevision:    {Type: field.TypeInt, Column: situationobservation.FieldObservedRevision},
 		},
 	}
-	graph.Nodes[101] = &sqlgraph.Node{
+	graph.Nodes[104] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   situationobservationgroup.Table,
 			Columns: situationobservationgroup.Columns,
@@ -2301,7 +2386,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			situationobservationgroup.FieldBody:        {Type: field.TypeString, Column: situationobservationgroup.FieldBody},
 		},
 	}
-	graph.Nodes[102] = &sqlgraph.Node{
+	graph.Nodes[105] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   systemanalysis.Table,
 			Columns: systemanalysis.Columns,
@@ -2320,7 +2405,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			systemanalysis.FieldReferenceTime:   {Type: field.TypeTime, Column: systemanalysis.FieldReferenceTime},
 		},
 	}
-	graph.Nodes[103] = &sqlgraph.Node{
+	graph.Nodes[106] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   systemanalysisentity.Table,
 			Columns: systemanalysisentity.Columns,
@@ -2344,7 +2429,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			systemanalysisentity.FieldProperties:          {Type: field.TypeJSON, Column: systemanalysisentity.FieldProperties},
 		},
 	}
-	graph.Nodes[104] = &sqlgraph.Node{
+	graph.Nodes[107] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   systemanalysisentry.Table,
 			Columns: systemanalysisentry.Columns,
@@ -2374,7 +2459,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			systemanalysisentry.FieldChangePointID:  {Type: field.TypeUUID, Column: systemanalysisentry.FieldChangePointID},
 		},
 	}
-	graph.Nodes[105] = &sqlgraph.Node{
+	graph.Nodes[108] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   systemanalysisentrysubject.Table,
 			Columns: systemanalysisentrysubject.Columns,
@@ -2395,7 +2480,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			systemanalysisentrysubject.FieldRole:                    {Type: field.TypeString, Column: systemanalysisentrysubject.FieldRole},
 		},
 	}
-	graph.Nodes[106] = &sqlgraph.Node{
+	graph.Nodes[109] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   systemanalysisrelationship.Table,
 			Columns: systemanalysisrelationship.Columns,
@@ -2418,7 +2503,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			systemanalysisrelationship.FieldProperties:              {Type: field.TypeJSON, Column: systemanalysisrelationship.FieldProperties},
 		},
 	}
-	graph.Nodes[107] = &sqlgraph.Node{
+	graph.Nodes[110] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   systemhazard.Table,
 			Columns: systemhazard.Columns,
@@ -2439,7 +2524,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			systemhazard.FieldStatus:                {Type: field.TypeEnum, Column: systemhazard.FieldStatus},
 		},
 	}
-	graph.Nodes[108] = &sqlgraph.Node{
+	graph.Nodes[111] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   systemhazardriskassessment.Table,
 			Columns: systemhazardriskassessment.Columns,
@@ -2462,7 +2547,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			systemhazardriskassessment.FieldAssessedAt:     {Type: field.TypeTime, Column: systemhazardriskassessment.FieldAssessedAt},
 		},
 	}
-	graph.Nodes[109] = &sqlgraph.Node{
+	graph.Nodes[112] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   task.Table,
 			Columns: task.Columns,
@@ -2489,7 +2574,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			task.FieldCreatorID:     {Type: field.TypeUUID, Column: task.FieldCreatorID},
 		},
 	}
-	graph.Nodes[110] = &sqlgraph.Node{
+	graph.Nodes[113] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   team.Table,
 			Columns: team.Columns,
@@ -2509,7 +2594,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			team.FieldTimezone:          {Type: field.TypeString, Column: team.FieldTimezone},
 		},
 	}
-	graph.Nodes[111] = &sqlgraph.Node{
+	graph.Nodes[114] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   teammembership.Table,
 			Columns: teammembership.Columns,
@@ -2527,7 +2612,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			teammembership.FieldRole:                    {Type: field.TypeEnum, Column: teammembership.FieldRole},
 		},
 	}
-	graph.Nodes[112] = &sqlgraph.Node{
+	graph.Nodes[115] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   tenant.Table,
 			Columns: tenant.Columns,
@@ -2539,7 +2624,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 		Type:   "Tenant",
 		Fields: map[string]*sqlgraph.FieldSpec{},
 	}
-	graph.Nodes[113] = &sqlgraph.Node{
+	graph.Nodes[116] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   ticket.Table,
 			Columns: ticket.Columns,
@@ -2561,7 +2646,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			ticket.FieldProviderResourceRef: {Type: field.TypeString, Column: ticket.FieldProviderResourceRef},
 		},
 	}
-	graph.Nodes[114] = &sqlgraph.Node{
+	graph.Nodes[117] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   unresolvedenvironmentalias.Table,
 			Columns: unresolvedenvironmentalias.Columns,
@@ -2581,7 +2666,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			unresolvedenvironmentalias.FieldLastSeenAt:    {Type: field.TypeTime, Column: unresolvedenvironmentalias.FieldLastSeenAt},
 		},
 	}
-	graph.Nodes[115] = &sqlgraph.Node{
+	graph.Nodes[118] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   user.Table,
 			Columns: user.Columns,
@@ -2603,7 +2688,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			user.FieldDeactivatedAt:     {Type: field.TypeTime, Column: user.FieldDeactivatedAt},
 		},
 	}
-	graph.Nodes[116] = &sqlgraph.Node{
+	graph.Nodes[119] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   userauthsession.Table,
 			Columns: userauthsession.Columns,
@@ -2622,7 +2707,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			userauthsession.FieldProviderRefreshToken: {Type: field.TypeBytes, Column: userauthsession.FieldProviderRefreshToken},
 		},
 	}
-	graph.Nodes[117] = &sqlgraph.Node{
+	graph.Nodes[120] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   userpreferences.Table,
 			Columns: userpreferences.Columns,
@@ -2640,7 +2725,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			userpreferences.FieldTimeFormat:      {Type: field.TypeEnum, Column: userpreferences.FieldTimeFormat},
 		},
 	}
-	graph.Nodes[118] = &sqlgraph.Node{
+	graph.Nodes[121] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   videoconference.Table,
 			Columns: videoconference.Columns,
@@ -2667,7 +2752,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			videoconference.FieldCreatedByIntegration: {Type: field.TypeString, Column: videoconference.FieldCreatedByIntegration},
 		},
 	}
-	graph.Nodes[119] = &sqlgraph.Node{
+	graph.Nodes[122] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   watch.Table,
 			Columns: watch.Columns,
@@ -2715,7 +2800,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			watch.FieldRetrySettledJobID:         {Type: field.TypeInt64, Column: watch.FieldRetrySettledJobID},
 		},
 	}
-	graph.Nodes[120] = &sqlgraph.Node{
+	graph.Nodes[123] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   watchcheckresult.Table,
 			Columns: watchcheckresult.Columns,
@@ -2739,7 +2824,7 @@ var schemaGraph = func() *sqlgraph.Schema {
 			watchcheckresult.FieldProviderReadID: {Type: field.TypeUUID, Column: watchcheckresult.FieldProviderReadID},
 		},
 	}
-	graph.Nodes[121] = &sqlgraph.Node{
+	graph.Nodes[124] = &sqlgraph.Node{
 		NodeSpec: sqlgraph.NodeSpec{
 			Table:   watchfinding.Table,
 			Columns: watchfinding.Columns,
@@ -3958,6 +4043,174 @@ var schemaGraph = func() *sqlgraph.Schema {
 		},
 		"DocumentAccess",
 		"Team",
+	)
+	graph.MustAddE(
+		"tenant",
+		&sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   entityhealthassessment.TenantTable,
+			Columns: []string{entityhealthassessment.TenantColumn},
+			Bidi:    false,
+		},
+		"EntityHealthAssessment",
+		"Tenant",
+	)
+	graph.MustAddE(
+		"profile",
+		&sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   entityhealthassessment.ProfileTable,
+			Columns: []string{entityhealthassessment.ProfileColumn},
+			Bidi:    false,
+		},
+		"EntityHealthAssessment",
+		"EntityHealthProfile",
+	)
+	graph.MustAddE(
+		"check",
+		&sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   entityhealthassessment.CheckTable,
+			Columns: []string{entityhealthassessment.CheckColumn},
+			Bidi:    false,
+		},
+		"EntityHealthAssessment",
+		"EntityHealthCheck",
+	)
+	graph.MustAddE(
+		"environment",
+		&sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   entityhealthassessment.EnvironmentTable,
+			Columns: []string{entityhealthassessment.EnvironmentColumn},
+			Bidi:    false,
+		},
+		"EntityHealthAssessment",
+		"Environment",
+	)
+	graph.MustAddE(
+		"environment_segment",
+		&sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   entityhealthassessment.EnvironmentSegmentTable,
+			Columns: []string{entityhealthassessment.EnvironmentSegmentColumn},
+			Bidi:    false,
+		},
+		"EntityHealthAssessment",
+		"EnvironmentSegment",
+	)
+	graph.MustAddE(
+		"provider_read",
+		&sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   entityhealthassessment.ProviderReadTable,
+			Columns: []string{entityhealthassessment.ProviderReadColumn},
+			Bidi:    false,
+		},
+		"EntityHealthAssessment",
+		"ProviderRead",
+	)
+	graph.MustAddE(
+		"tenant",
+		&sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   entityhealthcheck.TenantTable,
+			Columns: []string{entityhealthcheck.TenantColumn},
+			Bidi:    false,
+		},
+		"EntityHealthCheck",
+		"Tenant",
+	)
+	graph.MustAddE(
+		"profile",
+		&sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   entityhealthcheck.ProfileTable,
+			Columns: []string{entityhealthcheck.ProfileColumn},
+			Bidi:    false,
+		},
+		"EntityHealthCheck",
+		"EntityHealthProfile",
+	)
+	graph.MustAddE(
+		"environment_segment",
+		&sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   entityhealthcheck.EnvironmentSegmentTable,
+			Columns: []string{entityhealthcheck.EnvironmentSegmentColumn},
+			Bidi:    false,
+		},
+		"EntityHealthCheck",
+		"EnvironmentSegment",
+	)
+	graph.MustAddE(
+		"integration",
+		&sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   entityhealthcheck.IntegrationTable,
+			Columns: []string{entityhealthcheck.IntegrationColumn},
+			Bidi:    false,
+		},
+		"EntityHealthCheck",
+		"Integration",
+	)
+	graph.MustAddE(
+		"tenant",
+		&sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   entityhealthprofile.TenantTable,
+			Columns: []string{entityhealthprofile.TenantColumn},
+			Bidi:    false,
+		},
+		"EntityHealthProfile",
+		"Tenant",
+	)
+	graph.MustAddE(
+		"knowledge_entity",
+		&sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   entityhealthprofile.KnowledgeEntityTable,
+			Columns: []string{entityhealthprofile.KnowledgeEntityColumn},
+			Bidi:    false,
+		},
+		"EntityHealthProfile",
+		"KnowledgeEntity",
+	)
+	graph.MustAddE(
+		"environment",
+		&sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: false,
+			Table:   entityhealthprofile.EnvironmentTable,
+			Columns: []string{entityhealthprofile.EnvironmentColumn},
+			Bidi:    false,
+		},
+		"EntityHealthProfile",
+		"Environment",
+	)
+	graph.MustAddE(
+		"checks",
+		&sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: true,
+			Table:   entityhealthprofile.ChecksTable,
+			Columns: []string{entityhealthprofile.ChecksColumn},
+			Bidi:    false,
+		},
+		"EntityHealthProfile",
+		"EntityHealthCheck",
 	)
 	graph.MustAddE(
 		"tenant",
@@ -12474,6 +12727,537 @@ func (f *DocumentAccessFilter) WhereHasTeamWith(preds ...predicate.Team) {
 }
 
 // addPredicate implements the predicateAdder interface.
+func (_q *EntityHealthAssessmentQuery) addPredicate(pred func(s *sql.Selector)) {
+	_q.predicates = append(_q.predicates, pred)
+}
+
+// Filter returns a Filter implementation to apply filters on the EntityHealthAssessmentQuery builder.
+func (_q *EntityHealthAssessmentQuery) Filter() *EntityHealthAssessmentFilter {
+	return &EntityHealthAssessmentFilter{config: _q.config, predicateAdder: _q}
+}
+
+// addPredicate implements the predicateAdder interface.
+func (m *EntityHealthAssessmentMutation) addPredicate(pred func(s *sql.Selector)) {
+	m.predicates = append(m.predicates, pred)
+}
+
+// Filter returns an entql.Where implementation to apply filters on the EntityHealthAssessmentMutation builder.
+func (m *EntityHealthAssessmentMutation) Filter() *EntityHealthAssessmentFilter {
+	return &EntityHealthAssessmentFilter{config: m.config, predicateAdder: m}
+}
+
+// EntityHealthAssessmentFilter provides a generic filtering capability at runtime for EntityHealthAssessmentQuery.
+type EntityHealthAssessmentFilter struct {
+	predicateAdder
+	config
+}
+
+// Where applies the entql predicate on the query filter.
+func (f *EntityHealthAssessmentFilter) Where(p entql.P) {
+	f.addPredicate(func(s *sql.Selector) {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[23].Type, p, s); err != nil {
+			s.AddError(err)
+		}
+	})
+}
+
+// WhereID applies the entql [16]byte predicate on the id field.
+func (f *EntityHealthAssessmentFilter) WhereID(p entql.ValueP) {
+	f.Where(p.Field(entityhealthassessment.FieldID))
+}
+
+// WhereTenantID applies the entql int predicate on the tenant_id field.
+func (f *EntityHealthAssessmentFilter) WhereTenantID(p entql.IntP) {
+	f.Where(p.Field(entityhealthassessment.FieldTenantID))
+}
+
+// WhereProfileID applies the entql [16]byte predicate on the profile_id field.
+func (f *EntityHealthAssessmentFilter) WhereProfileID(p entql.ValueP) {
+	f.Where(p.Field(entityhealthassessment.FieldProfileID))
+}
+
+// WhereProfileVersion applies the entql int predicate on the profile_version field.
+func (f *EntityHealthAssessmentFilter) WhereProfileVersion(p entql.IntP) {
+	f.Where(p.Field(entityhealthassessment.FieldProfileVersion))
+}
+
+// WhereCheckID applies the entql [16]byte predicate on the check_id field.
+func (f *EntityHealthAssessmentFilter) WhereCheckID(p entql.ValueP) {
+	f.Where(p.Field(entityhealthassessment.FieldCheckID))
+}
+
+// WhereSubjectEntityID applies the entql [16]byte predicate on the subject_entity_id field.
+func (f *EntityHealthAssessmentFilter) WhereSubjectEntityID(p entql.ValueP) {
+	f.Where(p.Field(entityhealthassessment.FieldSubjectEntityID))
+}
+
+// WhereEnvironmentID applies the entql [16]byte predicate on the environment_id field.
+func (f *EntityHealthAssessmentFilter) WhereEnvironmentID(p entql.ValueP) {
+	f.Where(p.Field(entityhealthassessment.FieldEnvironmentID))
+}
+
+// WhereEnvironmentSegmentID applies the entql [16]byte predicate on the environment_segment_id field.
+func (f *EntityHealthAssessmentFilter) WhereEnvironmentSegmentID(p entql.ValueP) {
+	f.Where(p.Field(entityhealthassessment.FieldEnvironmentSegmentID))
+}
+
+// WhereKind applies the entql string predicate on the kind field.
+func (f *EntityHealthAssessmentFilter) WhereKind(p entql.StringP) {
+	f.Where(p.Field(entityhealthassessment.FieldKind))
+}
+
+// WhereConfig applies the entql json.RawMessage predicate on the config field.
+func (f *EntityHealthAssessmentFilter) WhereConfig(p entql.BytesP) {
+	f.Where(p.Field(entityhealthassessment.FieldConfig))
+}
+
+// WhereVerdict applies the entql string predicate on the verdict field.
+func (f *EntityHealthAssessmentFilter) WhereVerdict(p entql.StringP) {
+	f.Where(p.Field(entityhealthassessment.FieldVerdict))
+}
+
+// WhereReasons applies the entql json.RawMessage predicate on the reasons field.
+func (f *EntityHealthAssessmentFilter) WhereReasons(p entql.BytesP) {
+	f.Where(p.Field(entityhealthassessment.FieldReasons))
+}
+
+// WhereSufficient applies the entql bool predicate on the sufficient field.
+func (f *EntityHealthAssessmentFilter) WhereSufficient(p entql.BoolP) {
+	f.Where(p.Field(entityhealthassessment.FieldSufficient))
+}
+
+// WhereEvidence applies the entql json.RawMessage predicate on the evidence field.
+func (f *EntityHealthAssessmentFilter) WhereEvidence(p entql.BytesP) {
+	f.Where(p.Field(entityhealthassessment.FieldEvidence))
+}
+
+// WhereEvidenceAt applies the entql time.Time predicate on the evidence_at field.
+func (f *EntityHealthAssessmentFilter) WhereEvidenceAt(p entql.TimeP) {
+	f.Where(p.Field(entityhealthassessment.FieldEvidenceAt))
+}
+
+// WhereRecordedAt applies the entql time.Time predicate on the recorded_at field.
+func (f *EntityHealthAssessmentFilter) WhereRecordedAt(p entql.TimeP) {
+	f.Where(p.Field(entityhealthassessment.FieldRecordedAt))
+}
+
+// WhereValidUntil applies the entql time.Time predicate on the valid_until field.
+func (f *EntityHealthAssessmentFilter) WhereValidUntil(p entql.TimeP) {
+	f.Where(p.Field(entityhealthassessment.FieldValidUntil))
+}
+
+// WhereProviderReadID applies the entql [16]byte predicate on the provider_read_id field.
+func (f *EntityHealthAssessmentFilter) WhereProviderReadID(p entql.ValueP) {
+	f.Where(p.Field(entityhealthassessment.FieldProviderReadID))
+}
+
+// WhereHasTenant applies a predicate to check if query has an edge tenant.
+func (f *EntityHealthAssessmentFilter) WhereHasTenant() {
+	f.Where(entql.HasEdge("tenant"))
+}
+
+// WhereHasTenantWith applies a predicate to check if query has an edge tenant with a given conditions (other predicates).
+func (f *EntityHealthAssessmentFilter) WhereHasTenantWith(preds ...predicate.Tenant) {
+	f.Where(entql.HasEdgeWith("tenant", sqlgraph.WrapFunc(func(s *sql.Selector) {
+		for _, p := range preds {
+			p(s)
+		}
+	})))
+}
+
+// WhereHasProfile applies a predicate to check if query has an edge profile.
+func (f *EntityHealthAssessmentFilter) WhereHasProfile() {
+	f.Where(entql.HasEdge("profile"))
+}
+
+// WhereHasProfileWith applies a predicate to check if query has an edge profile with a given conditions (other predicates).
+func (f *EntityHealthAssessmentFilter) WhereHasProfileWith(preds ...predicate.EntityHealthProfile) {
+	f.Where(entql.HasEdgeWith("profile", sqlgraph.WrapFunc(func(s *sql.Selector) {
+		for _, p := range preds {
+			p(s)
+		}
+	})))
+}
+
+// WhereHasCheck applies a predicate to check if query has an edge check.
+func (f *EntityHealthAssessmentFilter) WhereHasCheck() {
+	f.Where(entql.HasEdge("check"))
+}
+
+// WhereHasCheckWith applies a predicate to check if query has an edge check with a given conditions (other predicates).
+func (f *EntityHealthAssessmentFilter) WhereHasCheckWith(preds ...predicate.EntityHealthCheck) {
+	f.Where(entql.HasEdgeWith("check", sqlgraph.WrapFunc(func(s *sql.Selector) {
+		for _, p := range preds {
+			p(s)
+		}
+	})))
+}
+
+// WhereHasEnvironment applies a predicate to check if query has an edge environment.
+func (f *EntityHealthAssessmentFilter) WhereHasEnvironment() {
+	f.Where(entql.HasEdge("environment"))
+}
+
+// WhereHasEnvironmentWith applies a predicate to check if query has an edge environment with a given conditions (other predicates).
+func (f *EntityHealthAssessmentFilter) WhereHasEnvironmentWith(preds ...predicate.Environment) {
+	f.Where(entql.HasEdgeWith("environment", sqlgraph.WrapFunc(func(s *sql.Selector) {
+		for _, p := range preds {
+			p(s)
+		}
+	})))
+}
+
+// WhereHasEnvironmentSegment applies a predicate to check if query has an edge environment_segment.
+func (f *EntityHealthAssessmentFilter) WhereHasEnvironmentSegment() {
+	f.Where(entql.HasEdge("environment_segment"))
+}
+
+// WhereHasEnvironmentSegmentWith applies a predicate to check if query has an edge environment_segment with a given conditions (other predicates).
+func (f *EntityHealthAssessmentFilter) WhereHasEnvironmentSegmentWith(preds ...predicate.EnvironmentSegment) {
+	f.Where(entql.HasEdgeWith("environment_segment", sqlgraph.WrapFunc(func(s *sql.Selector) {
+		for _, p := range preds {
+			p(s)
+		}
+	})))
+}
+
+// WhereHasProviderRead applies a predicate to check if query has an edge provider_read.
+func (f *EntityHealthAssessmentFilter) WhereHasProviderRead() {
+	f.Where(entql.HasEdge("provider_read"))
+}
+
+// WhereHasProviderReadWith applies a predicate to check if query has an edge provider_read with a given conditions (other predicates).
+func (f *EntityHealthAssessmentFilter) WhereHasProviderReadWith(preds ...predicate.ProviderRead) {
+	f.Where(entql.HasEdgeWith("provider_read", sqlgraph.WrapFunc(func(s *sql.Selector) {
+		for _, p := range preds {
+			p(s)
+		}
+	})))
+}
+
+// addPredicate implements the predicateAdder interface.
+func (_q *EntityHealthCheckQuery) addPredicate(pred func(s *sql.Selector)) {
+	_q.predicates = append(_q.predicates, pred)
+}
+
+// Filter returns a Filter implementation to apply filters on the EntityHealthCheckQuery builder.
+func (_q *EntityHealthCheckQuery) Filter() *EntityHealthCheckFilter {
+	return &EntityHealthCheckFilter{config: _q.config, predicateAdder: _q}
+}
+
+// addPredicate implements the predicateAdder interface.
+func (m *EntityHealthCheckMutation) addPredicate(pred func(s *sql.Selector)) {
+	m.predicates = append(m.predicates, pred)
+}
+
+// Filter returns an entql.Where implementation to apply filters on the EntityHealthCheckMutation builder.
+func (m *EntityHealthCheckMutation) Filter() *EntityHealthCheckFilter {
+	return &EntityHealthCheckFilter{config: m.config, predicateAdder: m}
+}
+
+// EntityHealthCheckFilter provides a generic filtering capability at runtime for EntityHealthCheckQuery.
+type EntityHealthCheckFilter struct {
+	predicateAdder
+	config
+}
+
+// Where applies the entql predicate on the query filter.
+func (f *EntityHealthCheckFilter) Where(p entql.P) {
+	f.addPredicate(func(s *sql.Selector) {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[24].Type, p, s); err != nil {
+			s.AddError(err)
+		}
+	})
+}
+
+// WhereID applies the entql [16]byte predicate on the id field.
+func (f *EntityHealthCheckFilter) WhereID(p entql.ValueP) {
+	f.Where(p.Field(entityhealthcheck.FieldID))
+}
+
+// WhereTenantID applies the entql int predicate on the tenant_id field.
+func (f *EntityHealthCheckFilter) WhereTenantID(p entql.IntP) {
+	f.Where(p.Field(entityhealthcheck.FieldTenantID))
+}
+
+// WhereCreatedAt applies the entql time.Time predicate on the created_at field.
+func (f *EntityHealthCheckFilter) WhereCreatedAt(p entql.TimeP) {
+	f.Where(p.Field(entityhealthcheck.FieldCreatedAt))
+}
+
+// WhereUpdatedAt applies the entql time.Time predicate on the updated_at field.
+func (f *EntityHealthCheckFilter) WhereUpdatedAt(p entql.TimeP) {
+	f.Where(p.Field(entityhealthcheck.FieldUpdatedAt))
+}
+
+// WhereProfileID applies the entql [16]byte predicate on the profile_id field.
+func (f *EntityHealthCheckFilter) WhereProfileID(p entql.ValueP) {
+	f.Where(p.Field(entityhealthcheck.FieldProfileID))
+}
+
+// WhereName applies the entql string predicate on the name field.
+func (f *EntityHealthCheckFilter) WhereName(p entql.StringP) {
+	f.Where(p.Field(entityhealthcheck.FieldName))
+}
+
+// WhereResponsibility applies the entql string predicate on the responsibility field.
+func (f *EntityHealthCheckFilter) WhereResponsibility(p entql.StringP) {
+	f.Where(p.Field(entityhealthcheck.FieldResponsibility))
+}
+
+// WhereEnvironmentSegmentID applies the entql [16]byte predicate on the environment_segment_id field.
+func (f *EntityHealthCheckFilter) WhereEnvironmentSegmentID(p entql.ValueP) {
+	f.Where(p.Field(entityhealthcheck.FieldEnvironmentSegmentID))
+}
+
+// WhereKind applies the entql string predicate on the kind field.
+func (f *EntityHealthCheckFilter) WhereKind(p entql.StringP) {
+	f.Where(p.Field(entityhealthcheck.FieldKind))
+}
+
+// WhereConfig applies the entql json.RawMessage predicate on the config field.
+func (f *EntityHealthCheckFilter) WhereConfig(p entql.BytesP) {
+	f.Where(p.Field(entityhealthcheck.FieldConfig))
+}
+
+// WhereIntegrationID applies the entql [16]byte predicate on the integration_id field.
+func (f *EntityHealthCheckFilter) WhereIntegrationID(p entql.ValueP) {
+	f.Where(p.Field(entityhealthcheck.FieldIntegrationID))
+}
+
+// WhereAttribution applies the entql json.RawMessage predicate on the attribution field.
+func (f *EntityHealthCheckFilter) WhereAttribution(p entql.BytesP) {
+	f.Where(p.Field(entityhealthcheck.FieldAttribution))
+}
+
+// WhereInvalidatedAt applies the entql time.Time predicate on the invalidated_at field.
+func (f *EntityHealthCheckFilter) WhereInvalidatedAt(p entql.TimeP) {
+	f.Where(p.Field(entityhealthcheck.FieldInvalidatedAt))
+}
+
+// WhereInvalidation applies the entql string predicate on the invalidation field.
+func (f *EntityHealthCheckFilter) WhereInvalidation(p entql.StringP) {
+	f.Where(p.Field(entityhealthcheck.FieldInvalidation))
+}
+
+// WhereNextDueAt applies the entql time.Time predicate on the next_due_at field.
+func (f *EntityHealthCheckFilter) WhereNextDueAt(p entql.TimeP) {
+	f.Where(p.Field(entityhealthcheck.FieldNextDueAt))
+}
+
+// WhereClaimToken applies the entql [16]byte predicate on the claim_token field.
+func (f *EntityHealthCheckFilter) WhereClaimToken(p entql.ValueP) {
+	f.Where(p.Field(entityhealthcheck.FieldClaimToken))
+}
+
+// WhereClaimExpiresAt applies the entql time.Time predicate on the claim_expires_at field.
+func (f *EntityHealthCheckFilter) WhereClaimExpiresAt(p entql.TimeP) {
+	f.Where(p.Field(entityhealthcheck.FieldClaimExpiresAt))
+}
+
+// WhereRemovedAt applies the entql time.Time predicate on the removed_at field.
+func (f *EntityHealthCheckFilter) WhereRemovedAt(p entql.TimeP) {
+	f.Where(p.Field(entityhealthcheck.FieldRemovedAt))
+}
+
+// WhereHasTenant applies a predicate to check if query has an edge tenant.
+func (f *EntityHealthCheckFilter) WhereHasTenant() {
+	f.Where(entql.HasEdge("tenant"))
+}
+
+// WhereHasTenantWith applies a predicate to check if query has an edge tenant with a given conditions (other predicates).
+func (f *EntityHealthCheckFilter) WhereHasTenantWith(preds ...predicate.Tenant) {
+	f.Where(entql.HasEdgeWith("tenant", sqlgraph.WrapFunc(func(s *sql.Selector) {
+		for _, p := range preds {
+			p(s)
+		}
+	})))
+}
+
+// WhereHasProfile applies a predicate to check if query has an edge profile.
+func (f *EntityHealthCheckFilter) WhereHasProfile() {
+	f.Where(entql.HasEdge("profile"))
+}
+
+// WhereHasProfileWith applies a predicate to check if query has an edge profile with a given conditions (other predicates).
+func (f *EntityHealthCheckFilter) WhereHasProfileWith(preds ...predicate.EntityHealthProfile) {
+	f.Where(entql.HasEdgeWith("profile", sqlgraph.WrapFunc(func(s *sql.Selector) {
+		for _, p := range preds {
+			p(s)
+		}
+	})))
+}
+
+// WhereHasEnvironmentSegment applies a predicate to check if query has an edge environment_segment.
+func (f *EntityHealthCheckFilter) WhereHasEnvironmentSegment() {
+	f.Where(entql.HasEdge("environment_segment"))
+}
+
+// WhereHasEnvironmentSegmentWith applies a predicate to check if query has an edge environment_segment with a given conditions (other predicates).
+func (f *EntityHealthCheckFilter) WhereHasEnvironmentSegmentWith(preds ...predicate.EnvironmentSegment) {
+	f.Where(entql.HasEdgeWith("environment_segment", sqlgraph.WrapFunc(func(s *sql.Selector) {
+		for _, p := range preds {
+			p(s)
+		}
+	})))
+}
+
+// WhereHasIntegration applies a predicate to check if query has an edge integration.
+func (f *EntityHealthCheckFilter) WhereHasIntegration() {
+	f.Where(entql.HasEdge("integration"))
+}
+
+// WhereHasIntegrationWith applies a predicate to check if query has an edge integration with a given conditions (other predicates).
+func (f *EntityHealthCheckFilter) WhereHasIntegrationWith(preds ...predicate.Integration) {
+	f.Where(entql.HasEdgeWith("integration", sqlgraph.WrapFunc(func(s *sql.Selector) {
+		for _, p := range preds {
+			p(s)
+		}
+	})))
+}
+
+// addPredicate implements the predicateAdder interface.
+func (_q *EntityHealthProfileQuery) addPredicate(pred func(s *sql.Selector)) {
+	_q.predicates = append(_q.predicates, pred)
+}
+
+// Filter returns a Filter implementation to apply filters on the EntityHealthProfileQuery builder.
+func (_q *EntityHealthProfileQuery) Filter() *EntityHealthProfileFilter {
+	return &EntityHealthProfileFilter{config: _q.config, predicateAdder: _q}
+}
+
+// addPredicate implements the predicateAdder interface.
+func (m *EntityHealthProfileMutation) addPredicate(pred func(s *sql.Selector)) {
+	m.predicates = append(m.predicates, pred)
+}
+
+// Filter returns an entql.Where implementation to apply filters on the EntityHealthProfileMutation builder.
+func (m *EntityHealthProfileMutation) Filter() *EntityHealthProfileFilter {
+	return &EntityHealthProfileFilter{config: m.config, predicateAdder: m}
+}
+
+// EntityHealthProfileFilter provides a generic filtering capability at runtime for EntityHealthProfileQuery.
+type EntityHealthProfileFilter struct {
+	predicateAdder
+	config
+}
+
+// Where applies the entql predicate on the query filter.
+func (f *EntityHealthProfileFilter) Where(p entql.P) {
+	f.addPredicate(func(s *sql.Selector) {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[25].Type, p, s); err != nil {
+			s.AddError(err)
+		}
+	})
+}
+
+// WhereID applies the entql [16]byte predicate on the id field.
+func (f *EntityHealthProfileFilter) WhereID(p entql.ValueP) {
+	f.Where(p.Field(entityhealthprofile.FieldID))
+}
+
+// WhereTenantID applies the entql int predicate on the tenant_id field.
+func (f *EntityHealthProfileFilter) WhereTenantID(p entql.IntP) {
+	f.Where(p.Field(entityhealthprofile.FieldTenantID))
+}
+
+// WhereCreatedAt applies the entql time.Time predicate on the created_at field.
+func (f *EntityHealthProfileFilter) WhereCreatedAt(p entql.TimeP) {
+	f.Where(p.Field(entityhealthprofile.FieldCreatedAt))
+}
+
+// WhereUpdatedAt applies the entql time.Time predicate on the updated_at field.
+func (f *EntityHealthProfileFilter) WhereUpdatedAt(p entql.TimeP) {
+	f.Where(p.Field(entityhealthprofile.FieldUpdatedAt))
+}
+
+// WhereKnowledgeEntityID applies the entql [16]byte predicate on the knowledge_entity_id field.
+func (f *EntityHealthProfileFilter) WhereKnowledgeEntityID(p entql.ValueP) {
+	f.Where(p.Field(entityhealthprofile.FieldKnowledgeEntityID))
+}
+
+// WhereEnvironmentID applies the entql [16]byte predicate on the environment_id field.
+func (f *EntityHealthProfileFilter) WhereEnvironmentID(p entql.ValueP) {
+	f.Where(p.Field(entityhealthprofile.FieldEnvironmentID))
+}
+
+// WhereEnabled applies the entql bool predicate on the enabled field.
+func (f *EntityHealthProfileFilter) WhereEnabled(p entql.BoolP) {
+	f.Where(p.Field(entityhealthprofile.FieldEnabled))
+}
+
+// WhereVersion applies the entql int predicate on the version field.
+func (f *EntityHealthProfileFilter) WhereVersion(p entql.IntP) {
+	f.Where(p.Field(entityhealthprofile.FieldVersion))
+}
+
+// WhereActivatedAt applies the entql time.Time predicate on the activated_at field.
+func (f *EntityHealthProfileFilter) WhereActivatedAt(p entql.TimeP) {
+	f.Where(p.Field(entityhealthprofile.FieldActivatedAt))
+}
+
+// WhereRetiredAt applies the entql time.Time predicate on the retired_at field.
+func (f *EntityHealthProfileFilter) WhereRetiredAt(p entql.TimeP) {
+	f.Where(p.Field(entityhealthprofile.FieldRetiredAt))
+}
+
+// WhereHasTenant applies a predicate to check if query has an edge tenant.
+func (f *EntityHealthProfileFilter) WhereHasTenant() {
+	f.Where(entql.HasEdge("tenant"))
+}
+
+// WhereHasTenantWith applies a predicate to check if query has an edge tenant with a given conditions (other predicates).
+func (f *EntityHealthProfileFilter) WhereHasTenantWith(preds ...predicate.Tenant) {
+	f.Where(entql.HasEdgeWith("tenant", sqlgraph.WrapFunc(func(s *sql.Selector) {
+		for _, p := range preds {
+			p(s)
+		}
+	})))
+}
+
+// WhereHasKnowledgeEntity applies a predicate to check if query has an edge knowledge_entity.
+func (f *EntityHealthProfileFilter) WhereHasKnowledgeEntity() {
+	f.Where(entql.HasEdge("knowledge_entity"))
+}
+
+// WhereHasKnowledgeEntityWith applies a predicate to check if query has an edge knowledge_entity with a given conditions (other predicates).
+func (f *EntityHealthProfileFilter) WhereHasKnowledgeEntityWith(preds ...predicate.KnowledgeEntity) {
+	f.Where(entql.HasEdgeWith("knowledge_entity", sqlgraph.WrapFunc(func(s *sql.Selector) {
+		for _, p := range preds {
+			p(s)
+		}
+	})))
+}
+
+// WhereHasEnvironment applies a predicate to check if query has an edge environment.
+func (f *EntityHealthProfileFilter) WhereHasEnvironment() {
+	f.Where(entql.HasEdge("environment"))
+}
+
+// WhereHasEnvironmentWith applies a predicate to check if query has an edge environment with a given conditions (other predicates).
+func (f *EntityHealthProfileFilter) WhereHasEnvironmentWith(preds ...predicate.Environment) {
+	f.Where(entql.HasEdgeWith("environment", sqlgraph.WrapFunc(func(s *sql.Selector) {
+		for _, p := range preds {
+			p(s)
+		}
+	})))
+}
+
+// WhereHasChecks applies a predicate to check if query has an edge checks.
+func (f *EntityHealthProfileFilter) WhereHasChecks() {
+	f.Where(entql.HasEdge("checks"))
+}
+
+// WhereHasChecksWith applies a predicate to check if query has an edge checks with a given conditions (other predicates).
+func (f *EntityHealthProfileFilter) WhereHasChecksWith(preds ...predicate.EntityHealthCheck) {
+	f.Where(entql.HasEdgeWith("checks", sqlgraph.WrapFunc(func(s *sql.Selector) {
+		for _, p := range preds {
+			p(s)
+		}
+	})))
+}
+
+// addPredicate implements the predicateAdder interface.
 func (_q *EnvironmentQuery) addPredicate(pred func(s *sql.Selector)) {
 	_q.predicates = append(_q.predicates, pred)
 }
@@ -12502,7 +13286,7 @@ type EnvironmentFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *EnvironmentFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[23].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[26].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -12619,7 +13403,7 @@ type EnvironmentAliasFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *EnvironmentAliasFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[24].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[27].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -12731,7 +13515,7 @@ type EnvironmentSegmentFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *EnvironmentSegmentFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[25].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[28].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -12876,7 +13660,7 @@ type EventAnnotationFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *EventAnnotationFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[26].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[29].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -13007,7 +13791,7 @@ type HumanReportFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *HumanReportFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[27].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[30].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -13181,7 +13965,7 @@ type IncidentFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *IncidentFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[28].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[31].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -13559,7 +14343,7 @@ type IncidentChangeFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *IncidentChangeFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[29].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[32].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -13695,7 +14479,7 @@ type IncidentDebriefFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *IncidentDebriefFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[30].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[33].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -13830,7 +14614,7 @@ type IncidentDebriefMessageFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *IncidentDebriefMessageFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[31].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[34].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -13947,7 +14731,7 @@ type IncidentDebriefQuestionFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *IncidentDebriefQuestionFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[32].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[35].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -14095,7 +14879,7 @@ type IncidentDebriefSuggestionFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *IncidentDebriefSuggestionFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[33].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[36].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -14173,7 +14957,7 @@ type IncidentFieldFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *IncidentFieldFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[34].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[37].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -14270,7 +15054,7 @@ type IncidentFieldOptionFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *IncidentFieldOptionFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[35].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[38].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -14377,7 +15161,7 @@ type IncidentImpactFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *IncidentImpactFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[36].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[39].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -14494,7 +15278,7 @@ type IncidentLinkFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *IncidentLinkFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[37].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[40].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -14601,7 +15385,7 @@ type IncidentMilestoneFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *IncidentMilestoneFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[38].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[41].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -14723,7 +15507,7 @@ type IncidentRoleFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *IncidentRoleFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[39].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[42].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -14825,7 +15609,7 @@ type IncidentRoleAssignmentFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *IncidentRoleAssignmentFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[40].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[43].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -14941,7 +15725,7 @@ type IncidentSeverityFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *IncidentSeverityFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[41].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[44].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -15053,7 +15837,7 @@ type IncidentTagFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *IncidentTagFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[42].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[45].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -15155,7 +15939,7 @@ type IncidentTypeFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *IncidentTypeFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[43].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[46].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -15252,7 +16036,7 @@ type IntegrationFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *IntegrationFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[44].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[47].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -15389,7 +16173,7 @@ type IntegrationActivityFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *IntegrationActivityFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[45].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[48].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -15482,7 +16266,7 @@ type IntegrationEventSyncCursorFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *IntegrationEventSyncCursorFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[46].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[49].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -15585,7 +16369,7 @@ type IntegrationEventSyncRunFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *IntegrationEventSyncRunFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[47].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[50].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -15708,7 +16492,7 @@ type IntegrationUserInstallStateFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *IntegrationUserInstallStateFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[48].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[51].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -15806,7 +16590,7 @@ type InvestigationFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *InvestigationFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[49].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[52].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -16002,7 +16786,7 @@ type InvestigationEvidenceRevisionFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *InvestigationEvidenceRevisionFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[50].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[53].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -16114,7 +16898,7 @@ type InvestigationFindingFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *InvestigationFindingFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[51].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[54].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -16240,7 +17024,7 @@ type InvestigationFindingVersionFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *InvestigationFindingVersionFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[52].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[55].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -16399,7 +17183,7 @@ type InvestigationFindingVersionLinkFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *InvestigationFindingVersionLinkFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[53].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[56].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -16501,7 +17285,7 @@ type InvestigationHypothesisFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *InvestigationHypothesisFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[54].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[57].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -16608,7 +17392,7 @@ type InvestigationHypothesisVersionFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *InvestigationHypothesisVersionFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[55].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[58].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -16744,7 +17528,7 @@ type InvestigationOutputReferenceFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *InvestigationOutputReferenceFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[56].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[59].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -16917,7 +17701,7 @@ type InvestigationReportFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *InvestigationReportFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[57].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[60].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -17053,7 +17837,7 @@ type InvestigationUserInputFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *InvestigationUserInputFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[58].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[61].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -17198,7 +17982,7 @@ type KnowledgeEntityFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *KnowledgeEntityFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[59].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[62].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -17401,7 +18185,7 @@ type KnowledgeEntityLinkingAttributeFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *KnowledgeEntityLinkingAttributeFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[60].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[63].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -17489,7 +18273,7 @@ type KnowledgeEvidenceFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *KnowledgeEvidenceFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[61].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[64].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -17626,7 +18410,7 @@ type KnowledgeProposalFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *KnowledgeProposalFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[62].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[65].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -17768,7 +18552,7 @@ type KnowledgeProposalDecisionFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *KnowledgeProposalDecisionFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[63].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[66].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -17894,7 +18678,7 @@ type KnowledgeRelationshipFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *KnowledgeRelationshipFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[64].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[67].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -18088,7 +18872,7 @@ type KnowledgeSubjectAliasFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *KnowledgeSubjectAliasFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[65].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[68].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -18273,7 +19057,7 @@ type LearningContradictionFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *LearningContradictionFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[66].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[69].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -18395,7 +19179,7 @@ type LearningExtractionRunFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *LearningExtractionRunFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[67].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[70].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -18542,7 +19326,7 @@ type MeetingScheduleFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *MeetingScheduleFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[68].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[71].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -18689,7 +19473,7 @@ type MeetingSessionFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *MeetingSessionFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[69].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[72].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -18796,7 +19580,7 @@ type NormalizedEventFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *NormalizedEventFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[70].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[73].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -18953,7 +19737,7 @@ type NormalizedEventProjectionFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *NormalizedEventProjectionFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[71].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[74].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -19055,7 +19839,7 @@ type NormalizedEventProjectionEntityFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *NormalizedEventProjectionEntityFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[72].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[75].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -19143,7 +19927,7 @@ type ObservationScopeFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *ObservationScopeFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[73].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[76].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -19283,7 +20067,7 @@ type ObservationScopeEntityFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *ObservationScopeEntityFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[74].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[77].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -19380,7 +20164,7 @@ type ObservationSourceFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *ObservationSourceFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[75].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[78].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -19506,7 +20290,7 @@ type OncallHandoverTemplateFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *OncallHandoverTemplateFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[76].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[79].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -19599,7 +20383,7 @@ type OncallRosterFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *OncallRosterFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[77].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[80].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -19777,7 +20561,7 @@ type OncallRosterMetricsFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *OncallRosterMetricsFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[78].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[81].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -19855,7 +20639,7 @@ type OncallScheduleFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *OncallScheduleFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[79].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[82].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -19962,7 +20746,7 @@ type OncallScheduleParticipantFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *OncallScheduleParticipantFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[80].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[83].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -20064,7 +20848,7 @@ type OncallShiftFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *OncallShiftFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[81].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[84].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -20223,7 +21007,7 @@ type OncallShiftHandoverFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *OncallShiftHandoverFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[82].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[85].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -20340,7 +21124,7 @@ type OncallShiftMetricsFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *OncallShiftMetricsFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[83].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[86].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -20488,7 +21272,7 @@ type OperationalLearningFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *OperationalLearningFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[84].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[87].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -20782,7 +21566,7 @@ type OperationalLearningEvidenceFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *OperationalLearningEvidenceFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[85].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[88].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -21013,7 +21797,7 @@ type OperationalLearningSubjectFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *OperationalLearningSubjectFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[86].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[89].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -21129,7 +21913,7 @@ type OrganizationFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *OrganizationFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[87].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[90].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -21212,7 +21996,7 @@ type OrganizationPreferencesFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *OrganizationPreferencesFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[88].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[91].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -21305,7 +22089,7 @@ type OutcomeVerificationFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *OutcomeVerificationFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[89].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[92].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -21432,7 +22216,7 @@ type PlaybookFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *PlaybookFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[90].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[93].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -21515,7 +22299,7 @@ type ProviderReadFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *ProviderReadFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[91].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[94].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -21700,7 +22484,7 @@ type RetrospectiveFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *RetrospectiveFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[92].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[95].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -21878,7 +22662,7 @@ type ReviewFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *ReviewFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[93].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[96].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -22057,7 +22841,7 @@ type ReviewItemFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *ReviewItemFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[94].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[97].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -22208,7 +22992,7 @@ type SequenceCounterFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *SequenceCounterFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[95].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[98].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -22277,7 +23061,7 @@ type SituationFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *SituationFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[96].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[99].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -22594,7 +23378,7 @@ type SituationActionFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *SituationActionFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[97].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[100].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -22706,7 +23490,7 @@ type SituationJudgmentFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *SituationJudgmentFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[98].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[101].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -22829,7 +23613,7 @@ type SituationNoticeFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *SituationNoticeFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[99].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[102].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -22976,7 +23760,7 @@ type SituationObservationFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *SituationObservationFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[100].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[103].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -23164,7 +23948,7 @@ type SituationObservationGroupFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *SituationObservationGroupFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[101].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[104].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -23276,7 +24060,7 @@ type SystemAnalysisFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *SystemAnalysisFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[102].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[105].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -23486,7 +24270,7 @@ type SystemAnalysisEntityFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *SystemAnalysisEntityFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[103].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[106].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -23623,7 +24407,7 @@ type SystemAnalysisEntryFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *SystemAnalysisEntryFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[104].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[107].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -23846,7 +24630,7 @@ type SystemAnalysisEntrySubjectFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *SystemAnalysisEntrySubjectFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[105].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[108].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -23996,7 +24780,7 @@ type SystemAnalysisRelationshipFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *SystemAnalysisRelationshipFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[106].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[109].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -24128,7 +24912,7 @@ type SystemHazardFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *SystemHazardFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[107].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[110].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -24250,7 +25034,7 @@ type SystemHazardRiskAssessmentFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *SystemHazardRiskAssessmentFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[108].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[111].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -24368,7 +25152,7 @@ type TaskFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *TaskFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[109].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[112].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -24562,7 +25346,7 @@ type TeamFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *TeamFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[110].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[113].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -24735,7 +25519,7 @@ type TeamMembershipFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *TeamMembershipFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[111].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[114].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -24856,7 +25640,7 @@ type TenantFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *TenantFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[112].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[115].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -24896,7 +25680,7 @@ type TicketFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *TicketFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[113].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[116].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -25009,7 +25793,7 @@ type UnresolvedEnvironmentAliasFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *UnresolvedEnvironmentAliasFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[114].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[117].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -25126,7 +25910,7 @@ type UserFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *UserFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[115].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[118].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -25449,7 +26233,7 @@ type UserAuthSessionFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *UserAuthSessionFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[116].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[119].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -25561,7 +26345,7 @@ type UserPreferencesFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *UserPreferencesFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[117].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[120].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -25654,7 +26438,7 @@ type VideoConferenceFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *VideoConferenceFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[118].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[121].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -25806,7 +26590,7 @@ type WatchFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *WatchFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[119].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[122].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -26119,7 +26903,7 @@ type WatchCheckResultFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *WatchCheckResultFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[120].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[123].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})
@@ -26256,7 +27040,7 @@ type WatchFindingFilter struct {
 // Where applies the entql predicate on the query filter.
 func (f *WatchFindingFilter) Where(p entql.P) {
 	f.addPredicate(func(s *sql.Selector) {
-		if err := schemaGraph.EvalP(schemaGraph.Nodes[121].Type, p, s); err != nil {
+		if err := schemaGraph.EvalP(schemaGraph.Nodes[124].Type, p, s); err != nil {
 			s.AddError(err)
 		}
 	})

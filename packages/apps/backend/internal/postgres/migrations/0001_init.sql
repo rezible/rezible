@@ -160,6 +160,38 @@ CREATE INDEX "document_tenant_id" ON "documents" ("tenant_id");
 CREATE TABLE "document_accesses" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "can_view" boolean NOT NULL DEFAULT false, "can_edit" boolean NOT NULL DEFAULT false, "can_manage" boolean NOT NULL DEFAULT false, "tenant_id" bigint NOT NULL, "document_id" uuid NOT NULL, "user_id" uuid NULL, "team_id" uuid NULL, PRIMARY KEY ("id"));
 -- create index "documentaccess_tenant_id" to table: "document_accesses"
 CREATE INDEX "documentaccess_tenant_id" ON "document_accesses" ("tenant_id");
+-- create "entity_health_assessments" table
+CREATE TABLE "entity_health_assessments" ("id" uuid NOT NULL, "profile_version" bigint NOT NULL, "subject_entity_id" uuid NOT NULL, "kind" character varying NOT NULL, "config" jsonb NOT NULL, "verdict" character varying NOT NULL, "reasons" jsonb NOT NULL, "sufficient" boolean NOT NULL, "evidence" jsonb NOT NULL, "evidence_at" timestamptz NOT NULL, "recorded_at" timestamptz NOT NULL, "valid_until" timestamptz NOT NULL, "tenant_id" bigint NOT NULL, "profile_id" uuid NOT NULL, "check_id" uuid NOT NULL, "environment_id" uuid NOT NULL, "environment_segment_id" uuid NULL, "provider_read_id" uuid NULL, PRIMARY KEY ("id"));
+-- create index "entityhealthassessment_tenant_id" to table: "entity_health_assessments"
+CREATE INDEX "entityhealthassessment_tenant_id" ON "entity_health_assessments" ("tenant_id");
+-- create index "entityhealthassessment_tenant__e5ffadc92d7cb2e50837e61dd4a1b4ab" to table: "entity_health_assessments"
+CREATE UNIQUE INDEX "entityhealthassessment_tenant__e5ffadc92d7cb2e50837e61dd4a1b4ab" ON "entity_health_assessments" ("tenant_id", "profile_id", "profile_version", "check_id", "evidence_at");
+-- create index "entityhealthassessment_check_id_evidence_at" to table: "entity_health_assessments"
+CREATE INDEX "entityhealthassessment_check_id_evidence_at" ON "entity_health_assessments" ("check_id", "evidence_at");
+-- create index "entityhealthassessment_profile_id_evidence_at" to table: "entity_health_assessments"
+CREATE INDEX "entityhealthassessment_profile_id_evidence_at" ON "entity_health_assessments" ("profile_id", "evidence_at");
+-- create index "entityhealthassessment_recorded_at" to table: "entity_health_assessments"
+CREATE INDEX "entityhealthassessment_recorded_at" ON "entity_health_assessments" ("recorded_at");
+-- create index "entityhealthassessment_provider_read_id" to table: "entity_health_assessments"
+CREATE INDEX "entityhealthassessment_provider_read_id" ON "entity_health_assessments" ("provider_read_id");
+-- create "entity_health_checks" table
+CREATE TABLE "entity_health_checks" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "name" character varying NOT NULL, "responsibility" text NULL, "kind" character varying NOT NULL, "config" jsonb NOT NULL, "attribution" jsonb NOT NULL, "invalidated_at" timestamptz NULL, "invalidation" character varying NULL, "next_due_at" timestamptz NULL, "claim_token" uuid NULL, "claim_expires_at" timestamptz NULL, "removed_at" timestamptz NULL, "tenant_id" bigint NOT NULL, "profile_id" uuid NOT NULL, "environment_segment_id" uuid NULL, "integration_id" uuid NULL, PRIMARY KEY ("id"), CONSTRAINT "entity_health_check_claim" CHECK ((claim_token IS NULL) = (claim_expires_at IS NULL)), CONSTRAINT "entity_health_check_invalidation" CHECK ((invalidated_at IS NULL) = (invalidation IS NULL)));
+-- create index "entityhealthcheck_tenant_id" to table: "entity_health_checks"
+CREATE INDEX "entityhealthcheck_tenant_id" ON "entity_health_checks" ("tenant_id");
+-- create index "entityhealthcheck_profile_id" to table: "entity_health_checks"
+CREATE INDEX "entityhealthcheck_profile_id" ON "entity_health_checks" ("profile_id");
+-- create index "entityhealthcheck_integration_id_claim_expires_at" to table: "entity_health_checks"
+CREATE INDEX "entityhealthcheck_integration_id_claim_expires_at" ON "entity_health_checks" ("integration_id", "claim_expires_at");
+-- create index "entityhealthcheck_environment_segment_id" to table: "entity_health_checks"
+CREATE INDEX "entityhealthcheck_environment_segment_id" ON "entity_health_checks" ("environment_segment_id");
+-- create "entity_health_profiles" table
+CREATE TABLE "entity_health_profiles" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "enabled" boolean NOT NULL DEFAULT false, "version" bigint NOT NULL, "activated_at" timestamptz NULL, "retired_at" timestamptz NULL, "tenant_id" bigint NOT NULL, "knowledge_entity_id" uuid NOT NULL, "environment_id" uuid NOT NULL, PRIMARY KEY ("id"), CONSTRAINT "entity_health_profile_enabled_activated" CHECK (enabled = (activated_at IS NOT NULL)), CONSTRAINT "entity_health_profile_retired_disabled" CHECK (retired_at IS NULL OR NOT enabled));
+-- create index "entityhealthprofile_tenant_id" to table: "entity_health_profiles"
+CREATE INDEX "entityhealthprofile_tenant_id" ON "entity_health_profiles" ("tenant_id");
+-- create index "entityhealthprofile_tenant_id__04ff45573189aeaa5cf1c90864cffe08" to table: "entity_health_profiles"
+CREATE UNIQUE INDEX "entityhealthprofile_tenant_id__04ff45573189aeaa5cf1c90864cffe08" ON "entity_health_profiles" ("tenant_id", "knowledge_entity_id", "environment_id") WHERE retired_at IS NULL;
+-- create index "entityhealthprofile_environment_id" to table: "entity_health_profiles"
+CREATE INDEX "entityhealthprofile_environment_id" ON "entity_health_profiles" ("environment_id");
 -- create "environments" table
 CREATE TABLE "environments" ("id" uuid NOT NULL, "created_at" timestamptz NOT NULL, "updated_at" timestamptz NOT NULL, "display_name" character varying NOT NULL, "is_production" boolean NOT NULL, "watch_mode" character varying NOT NULL, "archived_at" timestamptz NULL, "tenant_id" bigint NOT NULL, PRIMARY KEY ("id"));
 -- create index "environment_tenant_id" to table: "environments"
@@ -980,6 +1012,12 @@ ALTER TABLE "discussion_threads" ADD CONSTRAINT "discussion_threads_tenants_tena
 ALTER TABLE "documents" ADD CONSTRAINT "documents_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE;
 -- modify "document_accesses" table
 ALTER TABLE "document_accesses" ADD CONSTRAINT "document_accesses_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE, ADD CONSTRAINT "document_accesses_documents_document" FOREIGN KEY ("document_id") REFERENCES "documents" ("id") ON DELETE NO ACTION, ADD CONSTRAINT "document_accesses_users_user" FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE SET NULL, ADD CONSTRAINT "document_accesses_teams_team" FOREIGN KEY ("team_id") REFERENCES "teams" ("id") ON DELETE SET NULL;
+-- modify "entity_health_assessments" table
+ALTER TABLE "entity_health_assessments" ADD CONSTRAINT "entity_health_assessments_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE, ADD CONSTRAINT "entity_health_assessments_entity_health_profiles_profile" FOREIGN KEY ("profile_id") REFERENCES "entity_health_profiles" ("id") ON DELETE NO ACTION, ADD CONSTRAINT "entity_health_assessments_entity_health_checks_check" FOREIGN KEY ("check_id") REFERENCES "entity_health_checks" ("id") ON DELETE NO ACTION, ADD CONSTRAINT "entity_health_assessments_environments_environment" FOREIGN KEY ("environment_id") REFERENCES "environments" ("id") ON DELETE NO ACTION, ADD CONSTRAINT "entity_health_assessments_envi_66a020a78aacfd1a37beac6774a4f3a4" FOREIGN KEY ("environment_segment_id") REFERENCES "environment_segments" ("id") ON DELETE NO ACTION, ADD CONSTRAINT "entity_health_assessments_provider_reads_provider_read" FOREIGN KEY ("provider_read_id") REFERENCES "provider_reads" ("id") ON DELETE NO ACTION;
+-- modify "entity_health_checks" table
+ALTER TABLE "entity_health_checks" ADD CONSTRAINT "entity_health_checks_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE, ADD CONSTRAINT "entity_health_checks_entity_health_profiles_profile" FOREIGN KEY ("profile_id") REFERENCES "entity_health_profiles" ("id") ON DELETE NO ACTION, ADD CONSTRAINT "entity_health_checks_environment_segments_environment_segment" FOREIGN KEY ("environment_segment_id") REFERENCES "environment_segments" ("id") ON DELETE NO ACTION, ADD CONSTRAINT "entity_health_checks_integrations_integration" FOREIGN KEY ("integration_id") REFERENCES "integrations" ("id") ON DELETE SET NULL;
+-- modify "entity_health_profiles" table
+ALTER TABLE "entity_health_profiles" ADD CONSTRAINT "entity_health_profiles_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE, ADD CONSTRAINT "entity_health_profiles_knowledge_entities_knowledge_entity" FOREIGN KEY ("knowledge_entity_id") REFERENCES "knowledge_entities" ("id") ON DELETE NO ACTION, ADD CONSTRAINT "entity_health_profiles_environments_environment" FOREIGN KEY ("environment_id") REFERENCES "environments" ("id") ON DELETE NO ACTION;
 -- modify "environments" table
 ALTER TABLE "environments" ADD CONSTRAINT "environments_tenants_tenant" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON DELETE CASCADE;
 -- modify "environment_alias" table

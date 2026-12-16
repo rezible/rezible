@@ -13,11 +13,14 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	awd "github.com/rezible/rezible/ent/autowatchdefinition"
+	ehc "github.com/rezible/rezible/ent/entityhealthcheck"
+	ehp "github.com/rezible/rezible/ent/entityhealthprofile"
 	"github.com/rezible/rezible/ent/environment"
 	envalias "github.com/rezible/rezible/ent/environmentalias"
 	envsegment "github.com/rezible/rezible/ent/environmentsegment"
 	"github.com/rezible/rezible/ent/integration"
 	intgactivity "github.com/rezible/rezible/ent/integrationactivity"
+	"github.com/rezible/rezible/ent/schema/schematypes"
 	unresolvedalias "github.com/rezible/rezible/ent/unresolvedenvironmentalias"
 	"github.com/rezible/rezible/pkg/environments"
 	"github.com/rezible/rezible/pkg/errs"
@@ -161,6 +164,14 @@ func (s *EnvironmentService) UpdateEnvironment(ctx context.Context, id uuid.UUID
 			}
 			return nil, fmt.Errorf("update environment: %w", saveErr)
 		}
+		// Saving an enabled health profile share-locks its environment, which the update above locked, so no
+		// profile is enabled in a passive environment. Returning to watched enables nothing.
+		if params.WatchMode != nil && *params.WatchMode != environment.WatchModeWatched {
+			health := entityHealthLifecycle{tx: tx, at: s.clock.Now()}
+			if disableErr := health.disable(ctx, ehp.EnvironmentID(id)); disableErr != nil {
+				return nil, fmt.Errorf("disable environment health profiles: %w", disableErr)
+			}
+		}
 		return s.get(ctx, tx, id)
 	})
 }
@@ -214,6 +225,10 @@ func (s *EnvironmentService) ArchiveEnvironment(ctx context.Context, id uuid.UUI
 		// meanwhile.
 		if disableErr := (watchDisabling{tx: tx, at: now}).disable(ctx, awd.EnvironmentID(id)); disableErr != nil {
 			return fmt.Errorf("disable environment watches: %w", disableErr)
+		}
+		// Saving a health profile share-locks its environment, so none is enabled on it meanwhile.
+		if disableErr := (entityHealthLifecycle{tx: tx, at: now}).disable(ctx, ehp.EnvironmentID(id)); disableErr != nil {
+			return fmt.Errorf("disable environment health profiles: %w", disableErr)
 		}
 		return nil
 	})
@@ -365,10 +380,21 @@ func (s *EnvironmentService) ArchiveEnvironmentSegment(ctx context.Context, id u
 		if _, deleteErr := deleteAliases.Exec(ctx); deleteErr != nil {
 			return fmt.Errorf("delete segment aliases: %w", deleteErr)
 		}
-		return tx.EnvironmentSegment.Update().
+		now := s.clock.Now()
+		archiveSegments := tx.EnvironmentSegment.Update().
 			Where(envsegment.IDIn(archived...), envsegment.ArchivedAtIsNil()).
-			SetArchivedAt(s.clock.Now()).
-			Exec(ctx)
+			SetArchivedAt(now)
+		if archiveErr := archiveSegments.Exec(ctx); archiveErr != nil {
+			return fmt.Errorf("archive segments: %w", archiveErr)
+		}
+		// Saving a health profile share-locks the environment, so no check is confined to the archived segments
+		// meanwhile.
+		health := entityHealthLifecycle{tx: tx, at: now}
+		invalidation := schematypes.EntityHealthBindingSegmentArchived
+		if invalidateErr := health.invalidate(ctx, invalidation, ehc.EnvironmentSegmentIDIn(archived...)); invalidateErr != nil {
+			return fmt.Errorf("invalidate segment health checks: %w", invalidateErr)
+		}
+		return nil
 	})
 }
 

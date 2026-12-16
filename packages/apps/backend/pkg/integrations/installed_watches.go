@@ -30,21 +30,59 @@ type WatchMetricReader interface {
 var ErrWatchDatasourceChanged = fmt.Errorf("%w: the installation reads another datasource", errs.ErrConflict)
 
 type WatchMetricVerifyParams struct {
-	Definition schematypes.WatchErrorRatioRead
+	Definition schematypes.RequestErrorRatioRead
 	End        time.Time
 }
 
 // WatchMetricVerification is a verification's outcome with the reads it made. Result names its Datasource and
 // holds only safe values; ReadErr is the failed read's own error, for logs only.
 type WatchMetricVerification struct {
-	Result  schematypes.WatchVerification
-	Reads   []ReadRecord
-	ReadErr error
+	Result schematypes.WatchVerification
+	// SeriesSample is a bounded, redacted sample of the matched request series, from SampleSeriesLabels. A
+	// verification whose request read failed has none.
+	SeriesSample []map[string]string
+	Reads        []ReadRecord
+	ReadErr      error
+}
+
+// MaxVerificationSeriesSample bounds the request series a verification samples.
+const MaxVerificationSeriesSample = 5
+
+// SampleSeriesLabels samples up to MaxVerificationSeriesSample distinct request series, each keeping only the
+// labels the definition's service and error matchers name. Every other label may hold anything, so it is dropped.
+func SampleSeriesLabels(definition schematypes.RequestErrorRatioRead, series []map[string]string) []map[string]string {
+	named := make(map[string]bool)
+	for _, matcher := range definition.ServiceMatchers {
+		named[matcher.Label] = true
+	}
+	for _, matcher := range definition.Errors.ErrorMatchers {
+		named[matcher.Label] = true
+	}
+	seen := make(map[string]bool)
+	var sample []map[string]string
+	for _, labels := range series {
+		kept := make(map[string]string)
+		for name, value := range labels {
+			if named[name] {
+				kept[name] = value
+			}
+		}
+		key := fmt.Sprint(kept)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		sample = append(sample, kept)
+		if len(sample) == MaxVerificationSeriesSample {
+			break
+		}
+	}
+	return sample
 }
 
 // WatchBucketReadParams is a range of whole buckets, [Start, End), read from Datasource.
 type WatchBucketReadParams struct {
-	Definition schematypes.WatchErrorRatioRead
+	Definition schematypes.RequestErrorRatioRead
 	// Datasource is the WatchDatasource the watch was verified against.
 	Datasource string
 	Start      time.Time

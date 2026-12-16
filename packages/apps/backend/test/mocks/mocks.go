@@ -25,10 +25,19 @@ func NewMockMessageQueue(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockMessageQueue {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockMessageQueue{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -47,8 +56,8 @@ func (_m *MockMessageQueue) EXPECT() *MockMessageQueue_Expecter {
 }
 
 // Publish provides a mock function for the type MockMessageQueue
-func (_mock *MockMessageQueue) Publish(context1 context.Context, v any) error {
-	ret := _mock.Called(context1, v)
+func (_mock *MockMessageQueue) Publish(context1 context.Context, anyMoqParam any) error {
+	ret := _mock.Called(context1, anyMoqParam)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Publish")
@@ -56,7 +65,7 @@ func (_mock *MockMessageQueue) Publish(context1 context.Context, v any) error {
 
 	var r0 error
 	if returnFunc, ok := ret.Get(0).(func(context.Context, any) error); ok {
-		r0 = returnFunc(context1, v)
+		r0 = returnFunc(context1, anyMoqParam)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -70,12 +79,12 @@ type MockMessageQueue_Publish_Call struct {
 
 // Publish is a helper method to define mock.On call
 //   - context1 context.Context
-//   - v any
-func (_e *MockMessageQueue_Expecter) Publish(context1 interface{}, v interface{}) *MockMessageQueue_Publish_Call {
-	return &MockMessageQueue_Publish_Call{Call: _e.mock.On("Publish", context1, v)}
+//   - anyMoqParam any
+func (_e *MockMessageQueue_Expecter) Publish(context1 any, anyMoqParam any) *MockMessageQueue_Publish_Call {
+	return &MockMessageQueue_Publish_Call{Call: _e.mock.On("Publish", context1, anyMoqParam)}
 }
 
-func (_c *MockMessageQueue_Publish_Call) Run(run func(context1 context.Context, v any)) *MockMessageQueue_Publish_Call {
+func (_c *MockMessageQueue_Publish_Call) Run(run func(context1 context.Context, anyMoqParam any)) *MockMessageQueue_Publish_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -98,14 +107,14 @@ func (_c *MockMessageQueue_Publish_Call) Return(err error) *MockMessageQueue_Pub
 	return _c
 }
 
-func (_c *MockMessageQueue_Publish_Call) RunAndReturn(run func(context1 context.Context, v any) error) *MockMessageQueue_Publish_Call {
+func (_c *MockMessageQueue_Publish_Call) RunAndReturn(run func(context1 context.Context, anyMoqParam any) error) *MockMessageQueue_Publish_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // PublishEphemeral provides a mock function for the type MockMessageQueue
-func (_mock *MockMessageQueue) PublishEphemeral(context1 context.Context, v any) error {
-	ret := _mock.Called(context1, v)
+func (_mock *MockMessageQueue) PublishEphemeral(context1 context.Context, anyMoqParam any) error {
+	ret := _mock.Called(context1, anyMoqParam)
 
 	if len(ret) == 0 {
 		panic("no return value specified for PublishEphemeral")
@@ -113,7 +122,7 @@ func (_mock *MockMessageQueue) PublishEphemeral(context1 context.Context, v any)
 
 	var r0 error
 	if returnFunc, ok := ret.Get(0).(func(context.Context, any) error); ok {
-		r0 = returnFunc(context1, v)
+		r0 = returnFunc(context1, anyMoqParam)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -127,12 +136,12 @@ type MockMessageQueue_PublishEphemeral_Call struct {
 
 // PublishEphemeral is a helper method to define mock.On call
 //   - context1 context.Context
-//   - v any
-func (_e *MockMessageQueue_Expecter) PublishEphemeral(context1 interface{}, v interface{}) *MockMessageQueue_PublishEphemeral_Call {
-	return &MockMessageQueue_PublishEphemeral_Call{Call: _e.mock.On("PublishEphemeral", context1, v)}
+//   - anyMoqParam any
+func (_e *MockMessageQueue_Expecter) PublishEphemeral(context1 any, anyMoqParam any) *MockMessageQueue_PublishEphemeral_Call {
+	return &MockMessageQueue_PublishEphemeral_Call{Call: _e.mock.On("PublishEphemeral", context1, anyMoqParam)}
 }
 
-func (_c *MockMessageQueue_PublishEphemeral_Call) Run(run func(context1 context.Context, v any)) *MockMessageQueue_PublishEphemeral_Call {
+func (_c *MockMessageQueue_PublishEphemeral_Call) Run(run func(context1 context.Context, anyMoqParam any)) *MockMessageQueue_PublishEphemeral_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -155,7 +164,7 @@ func (_c *MockMessageQueue_PublishEphemeral_Call) Return(err error) *MockMessage
 	return _c
 }
 
-func (_c *MockMessageQueue_PublishEphemeral_Call) RunAndReturn(run func(context1 context.Context, v any) error) *MockMessageQueue_PublishEphemeral_Call {
+func (_c *MockMessageQueue_PublishEphemeral_Call) RunAndReturn(run func(context1 context.Context, anyMoqParam any) error) *MockMessageQueue_PublishEphemeral_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -163,11 +172,11 @@ func (_c *MockMessageQueue_PublishEphemeral_Call) RunAndReturn(run func(context1
 // Subscribe provides a mock function for the type MockMessageQueue
 func (_mock *MockMessageQueue) Subscribe(context1 context.Context, messageEventSubscriptionOpts *rez.MessageEventSubscriptionOpts, messageEventHandlers ...rez.MessageEventHandler) error {
 	// rez.MessageEventHandler
-	_va := make([]interface{}, len(messageEventHandlers))
+	_va := make([]any, len(messageEventHandlers))
 	for _i := range messageEventHandlers {
 		_va[_i] = messageEventHandlers[_i]
 	}
-	var _ca []interface{}
+	var _ca []any
 	_ca = append(_ca, context1, messageEventSubscriptionOpts)
 	_ca = append(_ca, _va...)
 	ret := _mock.Called(_ca...)
@@ -194,9 +203,9 @@ type MockMessageQueue_Subscribe_Call struct {
 //   - context1 context.Context
 //   - messageEventSubscriptionOpts *rez.MessageEventSubscriptionOpts
 //   - messageEventHandlers ...rez.MessageEventHandler
-func (_e *MockMessageQueue_Expecter) Subscribe(context1 interface{}, messageEventSubscriptionOpts interface{}, messageEventHandlers ...interface{}) *MockMessageQueue_Subscribe_Call {
+func (_e *MockMessageQueue_Expecter) Subscribe(context1 any, messageEventSubscriptionOpts any, messageEventHandlers ...any) *MockMessageQueue_Subscribe_Call {
 	return &MockMessageQueue_Subscribe_Call{Call: _e.mock.On("Subscribe",
-		append([]interface{}{context1, messageEventSubscriptionOpts}, messageEventHandlers...)...)}
+		append([]any{context1, messageEventSubscriptionOpts}, messageEventHandlers...)...)}
 }
 
 func (_c *MockMessageQueue_Subscribe_Call) Run(run func(context1 context.Context, messageEventSubscriptionOpts *rez.MessageEventSubscriptionOpts, messageEventHandlers ...rez.MessageEventHandler)) *MockMessageQueue_Subscribe_Call {
@@ -242,10 +251,19 @@ func NewMockJobService(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockJobService {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockJobService{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -288,7 +306,7 @@ type MockJobService_Cancel_Call struct {
 // Cancel is a helper method to define mock.On call
 //   - context1 context.Context
 //   - n int64
-func (_e *MockJobService_Expecter) Cancel(context1 interface{}, n interface{}) *MockJobService_Cancel_Call {
+func (_e *MockJobService_Expecter) Cancel(context1 any, n any) *MockJobService_Cancel_Call {
 	return &MockJobService_Cancel_Call{Call: _e.mock.On("Cancel", context1, n)}
 }
 
@@ -360,7 +378,7 @@ type MockJobService_DeleteTenantJobs_Call struct {
 // DeleteTenantJobs is a helper method to define mock.On call
 //   - ctx context.Context
 //   - tenantID int
-func (_e *MockJobService_Expecter) DeleteTenantJobs(ctx interface{}, tenantID interface{}) *MockJobService_DeleteTenantJobs_Call {
+func (_e *MockJobService_Expecter) DeleteTenantJobs(ctx any, tenantID any) *MockJobService_DeleteTenantJobs_Call {
 	return &MockJobService_DeleteTenantJobs_Call{Call: _e.mock.On("DeleteTenantJobs", ctx, tenantID)}
 }
 
@@ -429,7 +447,7 @@ type MockJobService_Insert_Call struct {
 //   - context1 context.Context
 //   - jobArgs river.JobArgs
 //   - insertOpts *river.InsertOpts
-func (_e *MockJobService_Expecter) Insert(context1 interface{}, jobArgs interface{}, insertOpts interface{}) *MockJobService_Insert_Call {
+func (_e *MockJobService_Expecter) Insert(context1 any, jobArgs any, insertOpts any) *MockJobService_Insert_Call {
 	return &MockJobService_Insert_Call{Call: _e.mock.On("Insert", context1, jobArgs, insertOpts)}
 }
 
@@ -502,7 +520,7 @@ type MockJobService_InsertMany_Call struct {
 // InsertMany is a helper method to define mock.On call
 //   - context1 context.Context
 //   - insertManyParamss []river.InsertManyParams
-func (_e *MockJobService_Expecter) InsertMany(context1 interface{}, insertManyParamss interface{}) *MockJobService_InsertMany_Call {
+func (_e *MockJobService_Expecter) InsertMany(context1 any, insertManyParamss any) *MockJobService_InsertMany_Call {
 	return &MockJobService_InsertMany_Call{Call: _e.mock.On("InsertMany", context1, insertManyParamss)}
 }
 
@@ -540,10 +558,19 @@ func NewMockKnowledgeGraphQueryService(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockKnowledgeGraphQueryService {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockKnowledgeGraphQueryService{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -597,7 +624,7 @@ type MockKnowledgeGraphQueryService_ExpandGraphRelationships_Call struct {
 // ExpandGraphRelationships is a helper method to define mock.On call
 //   - context1 context.Context
 //   - expandKnowledgeGraphRelationshipsParams rez.ExpandKnowledgeGraphRelationshipsParams
-func (_e *MockKnowledgeGraphQueryService_Expecter) ExpandGraphRelationships(context1 interface{}, expandKnowledgeGraphRelationshipsParams interface{}) *MockKnowledgeGraphQueryService_ExpandGraphRelationships_Call {
+func (_e *MockKnowledgeGraphQueryService_Expecter) ExpandGraphRelationships(context1 any, expandKnowledgeGraphRelationshipsParams any) *MockKnowledgeGraphQueryService_ExpandGraphRelationships_Call {
 	return &MockKnowledgeGraphQueryService_ExpandGraphRelationships_Call{Call: _e.mock.On("ExpandGraphRelationships", context1, expandKnowledgeGraphRelationshipsParams)}
 }
 
@@ -666,7 +693,7 @@ type MockKnowledgeGraphQueryService_GetEntity_Call struct {
 //   - context1 context.Context
 //   - uUID uuid.UUID
 //   - knowledgeEntityExpand rez.KnowledgeEntityExpand
-func (_e *MockKnowledgeGraphQueryService_Expecter) GetEntity(context1 interface{}, uUID interface{}, knowledgeEntityExpand interface{}) *MockKnowledgeGraphQueryService_GetEntity_Call {
+func (_e *MockKnowledgeGraphQueryService_Expecter) GetEntity(context1 any, uUID any, knowledgeEntityExpand any) *MockKnowledgeGraphQueryService_GetEntity_Call {
 	return &MockKnowledgeGraphQueryService_GetEntity_Call{Call: _e.mock.On("GetEntity", context1, uUID, knowledgeEntityExpand)}
 }
 
@@ -740,7 +767,7 @@ type MockKnowledgeGraphQueryService_GetEvidence_Call struct {
 //   - context1 context.Context
 //   - uUID uuid.UUID
 //   - knowledgeEvidenceExpand rez.KnowledgeEvidenceExpand
-func (_e *MockKnowledgeGraphQueryService_Expecter) GetEvidence(context1 interface{}, uUID interface{}, knowledgeEvidenceExpand interface{}) *MockKnowledgeGraphQueryService_GetEvidence_Call {
+func (_e *MockKnowledgeGraphQueryService_Expecter) GetEvidence(context1 any, uUID any, knowledgeEvidenceExpand any) *MockKnowledgeGraphQueryService_GetEvidence_Call {
 	return &MockKnowledgeGraphQueryService_GetEvidence_Call{Call: _e.mock.On("GetEvidence", context1, uUID, knowledgeEvidenceExpand)}
 }
 
@@ -813,7 +840,7 @@ type MockKnowledgeGraphQueryService_GetRelationship_Call struct {
 // GetRelationship is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockKnowledgeGraphQueryService_Expecter) GetRelationship(context1 interface{}, uUID interface{}) *MockKnowledgeGraphQueryService_GetRelationship_Call {
+func (_e *MockKnowledgeGraphQueryService_Expecter) GetRelationship(context1 any, uUID any) *MockKnowledgeGraphQueryService_GetRelationship_Call {
 	return &MockKnowledgeGraphQueryService_GetRelationship_Call{Call: _e.mock.On("GetRelationship", context1, uUID)}
 }
 
@@ -881,7 +908,7 @@ type MockKnowledgeGraphQueryService_GetSubjectAlias_Call struct {
 // GetSubjectAlias is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockKnowledgeGraphQueryService_Expecter) GetSubjectAlias(context1 interface{}, uUID interface{}) *MockKnowledgeGraphQueryService_GetSubjectAlias_Call {
+func (_e *MockKnowledgeGraphQueryService_Expecter) GetSubjectAlias(context1 any, uUID any) *MockKnowledgeGraphQueryService_GetSubjectAlias_Call {
 	return &MockKnowledgeGraphQueryService_GetSubjectAlias_Call{Call: _e.mock.On("GetSubjectAlias", context1, uUID)}
 }
 
@@ -949,7 +976,7 @@ type MockKnowledgeGraphQueryService_ListAncestors_Call struct {
 // ListAncestors is a helper method to define mock.On call
 //   - ctx context.Context
 //   - entityIDs []uuid.UUID
-func (_e *MockKnowledgeGraphQueryService_Expecter) ListAncestors(ctx interface{}, entityIDs interface{}) *MockKnowledgeGraphQueryService_ListAncestors_Call {
+func (_e *MockKnowledgeGraphQueryService_Expecter) ListAncestors(ctx any, entityIDs any) *MockKnowledgeGraphQueryService_ListAncestors_Call {
 	return &MockKnowledgeGraphQueryService_ListAncestors_Call{Call: _e.mock.On("ListAncestors", ctx, entityIDs)}
 }
 
@@ -1017,7 +1044,7 @@ type MockKnowledgeGraphQueryService_ListEntities_Call struct {
 // ListEntities is a helper method to define mock.On call
 //   - context1 context.Context
 //   - listKnowledgeEntitiesParams rez.ListKnowledgeEntitiesParams
-func (_e *MockKnowledgeGraphQueryService_Expecter) ListEntities(context1 interface{}, listKnowledgeEntitiesParams interface{}) *MockKnowledgeGraphQueryService_ListEntities_Call {
+func (_e *MockKnowledgeGraphQueryService_Expecter) ListEntities(context1 any, listKnowledgeEntitiesParams any) *MockKnowledgeGraphQueryService_ListEntities_Call {
 	return &MockKnowledgeGraphQueryService_ListEntities_Call{Call: _e.mock.On("ListEntities", context1, listKnowledgeEntitiesParams)}
 }
 
@@ -1085,7 +1112,7 @@ type MockKnowledgeGraphQueryService_ListEvidence_Call struct {
 // ListEvidence is a helper method to define mock.On call
 //   - context1 context.Context
 //   - listKnowledgeEvidenceParams rez.ListKnowledgeEvidenceParams
-func (_e *MockKnowledgeGraphQueryService_Expecter) ListEvidence(context1 interface{}, listKnowledgeEvidenceParams interface{}) *MockKnowledgeGraphQueryService_ListEvidence_Call {
+func (_e *MockKnowledgeGraphQueryService_Expecter) ListEvidence(context1 any, listKnowledgeEvidenceParams any) *MockKnowledgeGraphQueryService_ListEvidence_Call {
 	return &MockKnowledgeGraphQueryService_ListEvidence_Call{Call: _e.mock.On("ListEvidence", context1, listKnowledgeEvidenceParams)}
 }
 
@@ -1154,7 +1181,7 @@ type MockKnowledgeGraphQueryService_ListNeighbours_Call struct {
 //   - ctx context.Context
 //   - entityIDs []uuid.UUID
 //   - limit int
-func (_e *MockKnowledgeGraphQueryService_Expecter) ListNeighbours(ctx interface{}, entityIDs interface{}, limit interface{}) *MockKnowledgeGraphQueryService_ListNeighbours_Call {
+func (_e *MockKnowledgeGraphQueryService_Expecter) ListNeighbours(ctx any, entityIDs any, limit any) *MockKnowledgeGraphQueryService_ListNeighbours_Call {
 	return &MockKnowledgeGraphQueryService_ListNeighbours_Call{Call: _e.mock.On("ListNeighbours", ctx, entityIDs, limit)}
 }
 
@@ -1227,7 +1254,7 @@ type MockKnowledgeGraphQueryService_ListParentClaims_Call struct {
 // ListParentClaims is a helper method to define mock.On call
 //   - ctx context.Context
 //   - entityIDs []uuid.UUID
-func (_e *MockKnowledgeGraphQueryService_Expecter) ListParentClaims(ctx interface{}, entityIDs interface{}) *MockKnowledgeGraphQueryService_ListParentClaims_Call {
+func (_e *MockKnowledgeGraphQueryService_Expecter) ListParentClaims(ctx any, entityIDs any) *MockKnowledgeGraphQueryService_ListParentClaims_Call {
 	return &MockKnowledgeGraphQueryService_ListParentClaims_Call{Call: _e.mock.On("ListParentClaims", ctx, entityIDs)}
 }
 
@@ -1295,7 +1322,7 @@ type MockKnowledgeGraphQueryService_ListRelationships_Call struct {
 // ListRelationships is a helper method to define mock.On call
 //   - context1 context.Context
 //   - listKnowledgeRelationshipsParams rez.ListKnowledgeRelationshipsParams
-func (_e *MockKnowledgeGraphQueryService_Expecter) ListRelationships(context1 interface{}, listKnowledgeRelationshipsParams interface{}) *MockKnowledgeGraphQueryService_ListRelationships_Call {
+func (_e *MockKnowledgeGraphQueryService_Expecter) ListRelationships(context1 any, listKnowledgeRelationshipsParams any) *MockKnowledgeGraphQueryService_ListRelationships_Call {
 	return &MockKnowledgeGraphQueryService_ListRelationships_Call{Call: _e.mock.On("ListRelationships", context1, listKnowledgeRelationshipsParams)}
 }
 
@@ -1363,7 +1390,7 @@ type MockKnowledgeGraphQueryService_ListSubjectAliases_Call struct {
 // ListSubjectAliases is a helper method to define mock.On call
 //   - context1 context.Context
 //   - listKnowledgeSubjectAliasesParams rez.ListKnowledgeSubjectAliasesParams
-func (_e *MockKnowledgeGraphQueryService_Expecter) ListSubjectAliases(context1 interface{}, listKnowledgeSubjectAliasesParams interface{}) *MockKnowledgeGraphQueryService_ListSubjectAliases_Call {
+func (_e *MockKnowledgeGraphQueryService_Expecter) ListSubjectAliases(context1 any, listKnowledgeSubjectAliasesParams any) *MockKnowledgeGraphQueryService_ListSubjectAliases_Call {
 	return &MockKnowledgeGraphQueryService_ListSubjectAliases_Call{Call: _e.mock.On("ListSubjectAliases", context1, listKnowledgeSubjectAliasesParams)}
 }
 
@@ -1433,7 +1460,7 @@ type MockKnowledgeGraphQueryService_ResolveRepresentatives_Call struct {
 //   - entityIDs []uuid.UUID
 //   - categories []knowledgeentity.Category
 //   - maxDepth int
-func (_e *MockKnowledgeGraphQueryService_Expecter) ResolveRepresentatives(ctx interface{}, entityIDs interface{}, categories interface{}, maxDepth interface{}) *MockKnowledgeGraphQueryService_ResolveRepresentatives_Call {
+func (_e *MockKnowledgeGraphQueryService_Expecter) ResolveRepresentatives(ctx any, entityIDs any, categories any, maxDepth any) *MockKnowledgeGraphQueryService_ResolveRepresentatives_Call {
 	return &MockKnowledgeGraphQueryService_ResolveRepresentatives_Call{Call: _e.mock.On("ResolveRepresentatives", ctx, entityIDs, categories, maxDepth)}
 }
 
@@ -1511,7 +1538,7 @@ type MockKnowledgeGraphQueryService_ResolveService_Call struct {
 // ResolveService is a helper method to define mock.On call
 //   - ctx context.Context
 //   - ref string
-func (_e *MockKnowledgeGraphQueryService_Expecter) ResolveService(ctx interface{}, ref interface{}) *MockKnowledgeGraphQueryService_ResolveService_Call {
+func (_e *MockKnowledgeGraphQueryService_Expecter) ResolveService(ctx any, ref any) *MockKnowledgeGraphQueryService_ResolveService_Call {
 	return &MockKnowledgeGraphQueryService_ResolveService_Call{Call: _e.mock.On("ResolveService", ctx, ref)}
 }
 
@@ -1579,7 +1606,7 @@ type MockKnowledgeGraphQueryService_SelectGraphEntities_Call struct {
 // SelectGraphEntities is a helper method to define mock.On call
 //   - context1 context.Context
 //   - selectKnowledgeGraphEntitiesParams rez.SelectKnowledgeGraphEntitiesParams
-func (_e *MockKnowledgeGraphQueryService_Expecter) SelectGraphEntities(context1 interface{}, selectKnowledgeGraphEntitiesParams interface{}) *MockKnowledgeGraphQueryService_SelectGraphEntities_Call {
+func (_e *MockKnowledgeGraphQueryService_Expecter) SelectGraphEntities(context1 any, selectKnowledgeGraphEntitiesParams any) *MockKnowledgeGraphQueryService_SelectGraphEntities_Call {
 	return &MockKnowledgeGraphQueryService_SelectGraphEntities_Call{Call: _e.mock.On("SelectGraphEntities", context1, selectKnowledgeGraphEntitiesParams)}
 }
 
@@ -1647,7 +1674,7 @@ type MockKnowledgeGraphQueryService_SummarizeEvidence_Call struct {
 // SummarizeEvidence is a helper method to define mock.On call
 //   - context1 context.Context
 //   - summarizeKnowledgeEvidenceParams rez.SummarizeKnowledgeEvidenceParams
-func (_e *MockKnowledgeGraphQueryService_Expecter) SummarizeEvidence(context1 interface{}, summarizeKnowledgeEvidenceParams interface{}) *MockKnowledgeGraphQueryService_SummarizeEvidence_Call {
+func (_e *MockKnowledgeGraphQueryService_Expecter) SummarizeEvidence(context1 any, summarizeKnowledgeEvidenceParams any) *MockKnowledgeGraphQueryService_SummarizeEvidence_Call {
 	return &MockKnowledgeGraphQueryService_SummarizeEvidence_Call{Call: _e.mock.On("SummarizeEvidence", context1, summarizeKnowledgeEvidenceParams)}
 }
 
@@ -1685,10 +1712,19 @@ func NewMockKnowledgeEntityAliasService(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockKnowledgeEntityAliasService {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockKnowledgeEntityAliasService{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -1743,7 +1779,7 @@ type MockKnowledgeEntityAliasService_GetEntityWithAliases_Call struct {
 //   - context1 context.Context
 //   - uUID uuid.UUID
 //   - knowledgeEntityExpand rez.KnowledgeEntityExpand
-func (_e *MockKnowledgeEntityAliasService_Expecter) GetEntityWithAliases(context1 interface{}, uUID interface{}, knowledgeEntityExpand interface{}) *MockKnowledgeEntityAliasService_GetEntityWithAliases_Call {
+func (_e *MockKnowledgeEntityAliasService_Expecter) GetEntityWithAliases(context1 any, uUID any, knowledgeEntityExpand any) *MockKnowledgeEntityAliasService_GetEntityWithAliases_Call {
 	return &MockKnowledgeEntityAliasService_GetEntityWithAliases_Call{Call: _e.mock.On("GetEntityWithAliases", context1, uUID, knowledgeEntityExpand)}
 }
 
@@ -1816,7 +1852,7 @@ type MockKnowledgeEntityAliasService_ListEntitiesWithAliases_Call struct {
 // ListEntitiesWithAliases is a helper method to define mock.On call
 //   - context1 context.Context
 //   - listKnowledgeEntitiesParams rez.ListKnowledgeEntitiesParams
-func (_e *MockKnowledgeEntityAliasService_Expecter) ListEntitiesWithAliases(context1 interface{}, listKnowledgeEntitiesParams interface{}) *MockKnowledgeEntityAliasService_ListEntitiesWithAliases_Call {
+func (_e *MockKnowledgeEntityAliasService_Expecter) ListEntitiesWithAliases(context1 any, listKnowledgeEntitiesParams any) *MockKnowledgeEntityAliasService_ListEntitiesWithAliases_Call {
 	return &MockKnowledgeEntityAliasService_ListEntitiesWithAliases_Call{Call: _e.mock.On("ListEntitiesWithAliases", context1, listKnowledgeEntitiesParams)}
 }
 
@@ -1884,7 +1920,7 @@ type MockKnowledgeEntityAliasService_ListEntityAliases_Call struct {
 // ListEntityAliases is a helper method to define mock.On call
 //   - ctx context.Context
 //   - entityIDs []uuid.UUID
-func (_e *MockKnowledgeEntityAliasService_Expecter) ListEntityAliases(ctx interface{}, entityIDs interface{}) *MockKnowledgeEntityAliasService_ListEntityAliases_Call {
+func (_e *MockKnowledgeEntityAliasService_Expecter) ListEntityAliases(ctx any, entityIDs any) *MockKnowledgeEntityAliasService_ListEntityAliases_Call {
 	return &MockKnowledgeEntityAliasService_ListEntityAliases_Call{Call: _e.mock.On("ListEntityAliases", ctx, entityIDs)}
 }
 
@@ -1922,10 +1958,19 @@ func NewMockChangePointService(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockChangePointService {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockChangePointService{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -1979,7 +2024,7 @@ type MockChangePointService_GetRuntimeChange_Call struct {
 // GetRuntimeChange is a helper method to define mock.On call
 //   - ctx context.Context
 //   - id uuid.UUID
-func (_e *MockChangePointService_Expecter) GetRuntimeChange(ctx interface{}, id interface{}) *MockChangePointService_GetRuntimeChange_Call {
+func (_e *MockChangePointService_Expecter) GetRuntimeChange(ctx any, id any) *MockChangePointService_GetRuntimeChange_Call {
 	return &MockChangePointService_GetRuntimeChange_Call{Call: _e.mock.On("GetRuntimeChange", ctx, id)}
 }
 
@@ -2047,7 +2092,7 @@ type MockChangePointService_ListChangePoints_Call struct {
 // ListChangePoints is a helper method to define mock.On call
 //   - context1 context.Context
 //   - listChangePointsParams rez.ListChangePointsParams
-func (_e *MockChangePointService_Expecter) ListChangePoints(context1 interface{}, listChangePointsParams interface{}) *MockChangePointService_ListChangePoints_Call {
+func (_e *MockChangePointService_Expecter) ListChangePoints(context1 any, listChangePointsParams any) *MockChangePointService_ListChangePoints_Call {
 	return &MockChangePointService_ListChangePoints_Call{Call: _e.mock.On("ListChangePoints", context1, listChangePointsParams)}
 }
 
@@ -2115,7 +2160,7 @@ type MockChangePointService_ListEntityDeploymentIDs_Call struct {
 // ListEntityDeploymentIDs is a helper method to define mock.On call
 //   - ctx context.Context
 //   - entityID uuid.UUID
-func (_e *MockChangePointService_Expecter) ListEntityDeploymentIDs(ctx interface{}, entityID interface{}) *MockChangePointService_ListEntityDeploymentIDs_Call {
+func (_e *MockChangePointService_Expecter) ListEntityDeploymentIDs(ctx any, entityID any) *MockChangePointService_ListEntityDeploymentIDs_Call {
 	return &MockChangePointService_ListEntityDeploymentIDs_Call{Call: _e.mock.On("ListEntityDeploymentIDs", ctx, entityID)}
 }
 
@@ -2183,7 +2228,7 @@ type MockChangePointService_ListRuntimeChanges_Call struct {
 // ListRuntimeChanges is a helper method to define mock.On call
 //   - ctx context.Context
 //   - params rez.ListRuntimeChangesParams
-func (_e *MockChangePointService_Expecter) ListRuntimeChanges(ctx interface{}, params interface{}) *MockChangePointService_ListRuntimeChanges_Call {
+func (_e *MockChangePointService_Expecter) ListRuntimeChanges(ctx any, params any) *MockChangePointService_ListRuntimeChanges_Call {
 	return &MockChangePointService_ListRuntimeChanges_Call{Call: _e.mock.On("ListRuntimeChanges", ctx, params)}
 }
 
@@ -2251,7 +2296,7 @@ type MockChangePointService_ListServiceChanges_Call struct {
 // ListServiceChanges is a helper method to define mock.On call
 //   - ctx context.Context
 //   - params rez.ListServiceChangesParams
-func (_e *MockChangePointService_Expecter) ListServiceChanges(ctx interface{}, params interface{}) *MockChangePointService_ListServiceChanges_Call {
+func (_e *MockChangePointService_Expecter) ListServiceChanges(ctx any, params any) *MockChangePointService_ListServiceChanges_Call {
 	return &MockChangePointService_ListServiceChanges_Call{Call: _e.mock.On("ListServiceChanges", ctx, params)}
 }
 
@@ -2308,7 +2353,7 @@ type MockChangePointService_ReconcileMovedDeployments_Call struct {
 // ReconcileMovedDeployments is a helper method to define mock.On call
 //   - ctx context.Context
 //   - pointIDs []uuid.UUID
-func (_e *MockChangePointService_Expecter) ReconcileMovedDeployments(ctx interface{}, pointIDs interface{}) *MockChangePointService_ReconcileMovedDeployments_Call {
+func (_e *MockChangePointService_Expecter) ReconcileMovedDeployments(ctx any, pointIDs any) *MockChangePointService_ReconcileMovedDeployments_Call {
 	return &MockChangePointService_ReconcileMovedDeployments_Call{Call: _e.mock.On("ReconcileMovedDeployments", ctx, pointIDs)}
 }
 
@@ -2365,7 +2410,7 @@ type MockChangePointService_RecordDeployment_Call struct {
 // RecordDeployment is a helper method to define mock.On call
 //   - ctx context.Context
 //   - params rez.RecordDeploymentParams
-func (_e *MockChangePointService_Expecter) RecordDeployment(ctx interface{}, params interface{}) *MockChangePointService_RecordDeployment_Call {
+func (_e *MockChangePointService_Expecter) RecordDeployment(ctx any, params any) *MockChangePointService_RecordDeployment_Call {
 	return &MockChangePointService_RecordDeployment_Call{Call: _e.mock.On("RecordDeployment", ctx, params)}
 }
 
@@ -2403,10 +2448,19 @@ func NewMockChangeProposalService(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockChangeProposalService {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockChangeProposalService{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -2464,7 +2518,7 @@ type MockChangeProposalService_CountMergedProposals_Call struct {
 // CountMergedProposals is a helper method to define mock.On call
 //   - ctx context.Context
 //   - params rez.CountMergedProposalsParams
-func (_e *MockChangeProposalService_Expecter) CountMergedProposals(ctx interface{}, params interface{}) *MockChangeProposalService_CountMergedProposals_Call {
+func (_e *MockChangeProposalService_Expecter) CountMergedProposals(ctx any, params any) *MockChangeProposalService_CountMergedProposals_Call {
 	return &MockChangeProposalService_CountMergedProposals_Call{Call: _e.mock.On("CountMergedProposals", ctx, params)}
 }
 
@@ -2522,7 +2576,7 @@ type MockChangeProposalService_CurrentRevision_Call struct {
 
 // CurrentRevision is a helper method to define mock.On call
 //   - proposal *ent.ChangeProposal
-func (_e *MockChangeProposalService_Expecter) CurrentRevision(proposal interface{}) *MockChangeProposalService_CurrentRevision_Call {
+func (_e *MockChangeProposalService_Expecter) CurrentRevision(proposal any) *MockChangeProposalService_CurrentRevision_Call {
 	return &MockChangeProposalService_CurrentRevision_Call{Call: _e.mock.On("CurrentRevision", proposal)}
 }
 
@@ -2585,7 +2639,7 @@ type MockChangeProposalService_GetProposal_Call struct {
 // GetProposal is a helper method to define mock.On call
 //   - ctx context.Context
 //   - id uuid.UUID
-func (_e *MockChangeProposalService_Expecter) GetProposal(ctx interface{}, id interface{}) *MockChangeProposalService_GetProposal_Call {
+func (_e *MockChangeProposalService_Expecter) GetProposal(ctx any, id any) *MockChangeProposalService_GetProposal_Call {
 	return &MockChangeProposalService_GetProposal_Call{Call: _e.mock.On("GetProposal", ctx, id)}
 }
 
@@ -2653,7 +2707,7 @@ type MockChangeProposalService_ListProposals_Call struct {
 // ListProposals is a helper method to define mock.On call
 //   - ctx context.Context
 //   - params rez.ListChangeProposalsParams
-func (_e *MockChangeProposalService_Expecter) ListProposals(ctx interface{}, params interface{}) *MockChangeProposalService_ListProposals_Call {
+func (_e *MockChangeProposalService_Expecter) ListProposals(ctx any, params any) *MockChangeProposalService_ListProposals_Call {
 	return &MockChangeProposalService_ListProposals_Call{Call: _e.mock.On("ListProposals", ctx, params)}
 }
 
@@ -2710,7 +2764,7 @@ type MockChangeProposalService_RecordProposal_Call struct {
 // RecordProposal is a helper method to define mock.On call
 //   - ctx context.Context
 //   - event *ent.NormalizedEvent
-func (_e *MockChangeProposalService_Expecter) RecordProposal(ctx interface{}, event interface{}) *MockChangeProposalService_RecordProposal_Call {
+func (_e *MockChangeProposalService_Expecter) RecordProposal(ctx any, event any) *MockChangeProposalService_RecordProposal_Call {
 	return &MockChangeProposalService_RecordProposal_Call{Call: _e.mock.On("RecordProposal", ctx, event)}
 }
 
@@ -2748,10 +2802,19 @@ func NewMockKnowledgeProposalService(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockKnowledgeProposalService {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockKnowledgeProposalService{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -2806,7 +2869,7 @@ type MockKnowledgeProposalService_ConfirmProposal_Call struct {
 //   - ctx context.Context
 //   - id uuid.UUID
 //   - expectedMergeImpact string
-func (_e *MockKnowledgeProposalService_Expecter) ConfirmProposal(ctx interface{}, id interface{}, expectedMergeImpact interface{}) *MockKnowledgeProposalService_ConfirmProposal_Call {
+func (_e *MockKnowledgeProposalService_Expecter) ConfirmProposal(ctx any, id any, expectedMergeImpact any) *MockKnowledgeProposalService_ConfirmProposal_Call {
 	return &MockKnowledgeProposalService_ConfirmProposal_Call{Call: _e.mock.On("ConfirmProposal", ctx, id, expectedMergeImpact)}
 }
 
@@ -2879,7 +2942,7 @@ type MockKnowledgeProposalService_GetProposalWithValues_Call struct {
 // GetProposalWithValues is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockKnowledgeProposalService_Expecter) GetProposalWithValues(context1 interface{}, uUID interface{}) *MockKnowledgeProposalService_GetProposalWithValues_Call {
+func (_e *MockKnowledgeProposalService_Expecter) GetProposalWithValues(context1 any, uUID any) *MockKnowledgeProposalService_GetProposalWithValues_Call {
 	return &MockKnowledgeProposalService_GetProposalWithValues_Call{Call: _e.mock.On("GetProposalWithValues", context1, uUID)}
 }
 
@@ -2947,7 +3010,7 @@ type MockKnowledgeProposalService_ListProposals_Call struct {
 // ListProposals is a helper method to define mock.On call
 //   - context1 context.Context
 //   - listProposalsParams rez.ListProposalsParams
-func (_e *MockKnowledgeProposalService_Expecter) ListProposals(context1 interface{}, listProposalsParams interface{}) *MockKnowledgeProposalService_ListProposals_Call {
+func (_e *MockKnowledgeProposalService_Expecter) ListProposals(context1 any, listProposalsParams any) *MockKnowledgeProposalService_ListProposals_Call {
 	return &MockKnowledgeProposalService_ListProposals_Call{Call: _e.mock.On("ListProposals", context1, listProposalsParams)}
 }
 
@@ -3015,7 +3078,7 @@ type MockKnowledgeProposalService_ListProposalsWithValues_Call struct {
 // ListProposalsWithValues is a helper method to define mock.On call
 //   - context1 context.Context
 //   - listProposalsParams rez.ListProposalsParams
-func (_e *MockKnowledgeProposalService_Expecter) ListProposalsWithValues(context1 interface{}, listProposalsParams interface{}) *MockKnowledgeProposalService_ListProposalsWithValues_Call {
+func (_e *MockKnowledgeProposalService_Expecter) ListProposalsWithValues(context1 any, listProposalsParams any) *MockKnowledgeProposalService_ListProposalsWithValues_Call {
 	return &MockKnowledgeProposalService_ListProposalsWithValues_Call{Call: _e.mock.On("ListProposalsWithValues", context1, listProposalsParams)}
 }
 
@@ -3083,7 +3146,7 @@ type MockKnowledgeProposalService_ListUnconfirmedMatches_Call struct {
 // ListUnconfirmedMatches is a helper method to define mock.On call
 //   - ctx context.Context
 //   - entityIDs []uuid.UUID
-func (_e *MockKnowledgeProposalService_Expecter) ListUnconfirmedMatches(ctx interface{}, entityIDs interface{}) *MockKnowledgeProposalService_ListUnconfirmedMatches_Call {
+func (_e *MockKnowledgeProposalService_Expecter) ListUnconfirmedMatches(ctx any, entityIDs any) *MockKnowledgeProposalService_ListUnconfirmedMatches_Call {
 	return &MockKnowledgeProposalService_ListUnconfirmedMatches_Call{Call: _e.mock.On("ListUnconfirmedMatches", ctx, entityIDs)}
 }
 
@@ -3151,7 +3214,7 @@ type MockKnowledgeProposalService_PreviewMerge_Call struct {
 // PreviewMerge is a helper method to define mock.On call
 //   - context1 context.Context
 //   - knowledgeProposal *ent.KnowledgeProposal
-func (_e *MockKnowledgeProposalService_Expecter) PreviewMerge(context1 interface{}, knowledgeProposal interface{}) *MockKnowledgeProposalService_PreviewMerge_Call {
+func (_e *MockKnowledgeProposalService_Expecter) PreviewMerge(context1 any, knowledgeProposal any) *MockKnowledgeProposalService_PreviewMerge_Call {
 	return &MockKnowledgeProposalService_PreviewMerge_Call{Call: _e.mock.On("PreviewMerge", context1, knowledgeProposal)}
 }
 
@@ -3219,7 +3282,7 @@ type MockKnowledgeProposalService_RejectProposal_Call struct {
 // RejectProposal is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockKnowledgeProposalService_Expecter) RejectProposal(context1 interface{}, uUID interface{}) *MockKnowledgeProposalService_RejectProposal_Call {
+func (_e *MockKnowledgeProposalService_Expecter) RejectProposal(context1 any, uUID any) *MockKnowledgeProposalService_RejectProposal_Call {
 	return &MockKnowledgeProposalService_RejectProposal_Call{Call: _e.mock.On("RejectProposal", context1, uUID)}
 }
 
@@ -3257,10 +3320,19 @@ func NewMockSystemAnalysisService(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockSystemAnalysisService {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockSystemAnalysisService{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -3303,7 +3375,7 @@ type MockSystemAnalysisService_DeleteSystemAnalysisEntity_Call struct {
 // DeleteSystemAnalysisEntity is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockSystemAnalysisService_Expecter) DeleteSystemAnalysisEntity(context1 interface{}, uUID interface{}) *MockSystemAnalysisService_DeleteSystemAnalysisEntity_Call {
+func (_e *MockSystemAnalysisService_Expecter) DeleteSystemAnalysisEntity(context1 any, uUID any) *MockSystemAnalysisService_DeleteSystemAnalysisEntity_Call {
 	return &MockSystemAnalysisService_DeleteSystemAnalysisEntity_Call{Call: _e.mock.On("DeleteSystemAnalysisEntity", context1, uUID)}
 }
 
@@ -3360,7 +3432,7 @@ type MockSystemAnalysisService_DeleteSystemAnalysisEntry_Call struct {
 // DeleteSystemAnalysisEntry is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockSystemAnalysisService_Expecter) DeleteSystemAnalysisEntry(context1 interface{}, uUID interface{}) *MockSystemAnalysisService_DeleteSystemAnalysisEntry_Call {
+func (_e *MockSystemAnalysisService_Expecter) DeleteSystemAnalysisEntry(context1 any, uUID any) *MockSystemAnalysisService_DeleteSystemAnalysisEntry_Call {
 	return &MockSystemAnalysisService_DeleteSystemAnalysisEntry_Call{Call: _e.mock.On("DeleteSystemAnalysisEntry", context1, uUID)}
 }
 
@@ -3417,7 +3489,7 @@ type MockSystemAnalysisService_DeleteSystemAnalysisEntrySubject_Call struct {
 // DeleteSystemAnalysisEntrySubject is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockSystemAnalysisService_Expecter) DeleteSystemAnalysisEntrySubject(context1 interface{}, uUID interface{}) *MockSystemAnalysisService_DeleteSystemAnalysisEntrySubject_Call {
+func (_e *MockSystemAnalysisService_Expecter) DeleteSystemAnalysisEntrySubject(context1 any, uUID any) *MockSystemAnalysisService_DeleteSystemAnalysisEntrySubject_Call {
 	return &MockSystemAnalysisService_DeleteSystemAnalysisEntrySubject_Call{Call: _e.mock.On("DeleteSystemAnalysisEntrySubject", context1, uUID)}
 }
 
@@ -3474,7 +3546,7 @@ type MockSystemAnalysisService_DeleteSystemAnalysisRelationship_Call struct {
 // DeleteSystemAnalysisRelationship is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockSystemAnalysisService_Expecter) DeleteSystemAnalysisRelationship(context1 interface{}, uUID interface{}) *MockSystemAnalysisService_DeleteSystemAnalysisRelationship_Call {
+func (_e *MockSystemAnalysisService_Expecter) DeleteSystemAnalysisRelationship(context1 any, uUID any) *MockSystemAnalysisService_DeleteSystemAnalysisRelationship_Call {
 	return &MockSystemAnalysisService_DeleteSystemAnalysisRelationship_Call{Call: _e.mock.On("DeleteSystemAnalysisRelationship", context1, uUID)}
 }
 
@@ -3542,7 +3614,7 @@ type MockSystemAnalysisService_GetSystemAnalysis_Call struct {
 // GetSystemAnalysis is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockSystemAnalysisService_Expecter) GetSystemAnalysis(context1 interface{}, uUID interface{}) *MockSystemAnalysisService_GetSystemAnalysis_Call {
+func (_e *MockSystemAnalysisService_Expecter) GetSystemAnalysis(context1 any, uUID any) *MockSystemAnalysisService_GetSystemAnalysis_Call {
 	return &MockSystemAnalysisService_GetSystemAnalysis_Call{Call: _e.mock.On("GetSystemAnalysis", context1, uUID)}
 }
 
@@ -3609,7 +3681,7 @@ type MockSystemAnalysisService_HasSystemAnalysisEntity_Call struct {
 //   - context1 context.Context
 //   - uUID uuid.UUID
 //   - uUID1 uuid.UUID
-func (_e *MockSystemAnalysisService_Expecter) HasSystemAnalysisEntity(context1 interface{}, uUID interface{}, uUID1 interface{}) *MockSystemAnalysisService_HasSystemAnalysisEntity_Call {
+func (_e *MockSystemAnalysisService_Expecter) HasSystemAnalysisEntity(context1 any, uUID any, uUID1 any) *MockSystemAnalysisService_HasSystemAnalysisEntity_Call {
 	return &MockSystemAnalysisService_HasSystemAnalysisEntity_Call{Call: _e.mock.On("HasSystemAnalysisEntity", context1, uUID, uUID1)}
 }
 
@@ -3671,7 +3743,7 @@ type MockSystemAnalysisService_IncludeSystemAnalysisSubjects_Call struct {
 // IncludeSystemAnalysisSubjects is a helper method to define mock.On call
 //   - context1 context.Context
 //   - includeSystemAnalysisSubjectsParams rez.IncludeSystemAnalysisSubjectsParams
-func (_e *MockSystemAnalysisService_Expecter) IncludeSystemAnalysisSubjects(context1 interface{}, includeSystemAnalysisSubjectsParams interface{}) *MockSystemAnalysisService_IncludeSystemAnalysisSubjects_Call {
+func (_e *MockSystemAnalysisService_Expecter) IncludeSystemAnalysisSubjects(context1 any, includeSystemAnalysisSubjectsParams any) *MockSystemAnalysisService_IncludeSystemAnalysisSubjects_Call {
 	return &MockSystemAnalysisService_IncludeSystemAnalysisSubjects_Call{Call: _e.mock.On("IncludeSystemAnalysisSubjects", context1, includeSystemAnalysisSubjectsParams)}
 }
 
@@ -3739,7 +3811,7 @@ type MockSystemAnalysisService_ListSystemAnalysisEntities_Call struct {
 // ListSystemAnalysisEntities is a helper method to define mock.On call
 //   - context1 context.Context
 //   - listSystemAnalysisEntitiesParams rez.ListSystemAnalysisEntitiesParams
-func (_e *MockSystemAnalysisService_Expecter) ListSystemAnalysisEntities(context1 interface{}, listSystemAnalysisEntitiesParams interface{}) *MockSystemAnalysisService_ListSystemAnalysisEntities_Call {
+func (_e *MockSystemAnalysisService_Expecter) ListSystemAnalysisEntities(context1 any, listSystemAnalysisEntitiesParams any) *MockSystemAnalysisService_ListSystemAnalysisEntities_Call {
 	return &MockSystemAnalysisService_ListSystemAnalysisEntities_Call{Call: _e.mock.On("ListSystemAnalysisEntities", context1, listSystemAnalysisEntitiesParams)}
 }
 
@@ -3807,7 +3879,7 @@ type MockSystemAnalysisService_ListSystemAnalysisEntries_Call struct {
 // ListSystemAnalysisEntries is a helper method to define mock.On call
 //   - context1 context.Context
 //   - listSystemAnalysisEntriesParams rez.ListSystemAnalysisEntriesParams
-func (_e *MockSystemAnalysisService_Expecter) ListSystemAnalysisEntries(context1 interface{}, listSystemAnalysisEntriesParams interface{}) *MockSystemAnalysisService_ListSystemAnalysisEntries_Call {
+func (_e *MockSystemAnalysisService_Expecter) ListSystemAnalysisEntries(context1 any, listSystemAnalysisEntriesParams any) *MockSystemAnalysisService_ListSystemAnalysisEntries_Call {
 	return &MockSystemAnalysisService_ListSystemAnalysisEntries_Call{Call: _e.mock.On("ListSystemAnalysisEntries", context1, listSystemAnalysisEntriesParams)}
 }
 
@@ -3875,7 +3947,7 @@ type MockSystemAnalysisService_ListSystemAnalysisRelationships_Call struct {
 // ListSystemAnalysisRelationships is a helper method to define mock.On call
 //   - context1 context.Context
 //   - listSystemAnalysisRelationshipsParams rez.ListSystemAnalysisRelationshipsParams
-func (_e *MockSystemAnalysisService_Expecter) ListSystemAnalysisRelationships(context1 interface{}, listSystemAnalysisRelationshipsParams interface{}) *MockSystemAnalysisService_ListSystemAnalysisRelationships_Call {
+func (_e *MockSystemAnalysisService_Expecter) ListSystemAnalysisRelationships(context1 any, listSystemAnalysisRelationshipsParams any) *MockSystemAnalysisService_ListSystemAnalysisRelationships_Call {
 	return &MockSystemAnalysisService_ListSystemAnalysisRelationships_Call{Call: _e.mock.On("ListSystemAnalysisRelationships", context1, listSystemAnalysisRelationshipsParams)}
 }
 
@@ -3943,7 +4015,7 @@ type MockSystemAnalysisService_LookupSystemAnalysisEntry_Call struct {
 // LookupSystemAnalysisEntry is a helper method to define mock.On call
 //   - context1 context.Context
 //   - systemAnalysisEntry predicate.SystemAnalysisEntry
-func (_e *MockSystemAnalysisService_Expecter) LookupSystemAnalysisEntry(context1 interface{}, systemAnalysisEntry interface{}) *MockSystemAnalysisService_LookupSystemAnalysisEntry_Call {
+func (_e *MockSystemAnalysisService_Expecter) LookupSystemAnalysisEntry(context1 any, systemAnalysisEntry any) *MockSystemAnalysisService_LookupSystemAnalysisEntry_Call {
 	return &MockSystemAnalysisService_LookupSystemAnalysisEntry_Call{Call: _e.mock.On("LookupSystemAnalysisEntry", context1, systemAnalysisEntry)}
 }
 
@@ -4012,7 +4084,7 @@ type MockSystemAnalysisService_SetSystemAnalysis_Call struct {
 //   - context1 context.Context
 //   - uUID uuid.UUID
 //   - fn func(*ent.SystemAnalysisMutation)
-func (_e *MockSystemAnalysisService_Expecter) SetSystemAnalysis(context1 interface{}, uUID interface{}, fn interface{}) *MockSystemAnalysisService_SetSystemAnalysis_Call {
+func (_e *MockSystemAnalysisService_Expecter) SetSystemAnalysis(context1 any, uUID any, fn any) *MockSystemAnalysisService_SetSystemAnalysis_Call {
 	return &MockSystemAnalysisService_SetSystemAnalysis_Call{Call: _e.mock.On("SetSystemAnalysis", context1, uUID, fn)}
 }
 
@@ -4086,7 +4158,7 @@ type MockSystemAnalysisService_SetSystemAnalysisEntity_Call struct {
 //   - context1 context.Context
 //   - uUID uuid.UUID
 //   - fn func(*ent.SystemAnalysisEntityMutation)
-func (_e *MockSystemAnalysisService_Expecter) SetSystemAnalysisEntity(context1 interface{}, uUID interface{}, fn interface{}) *MockSystemAnalysisService_SetSystemAnalysisEntity_Call {
+func (_e *MockSystemAnalysisService_Expecter) SetSystemAnalysisEntity(context1 any, uUID any, fn any) *MockSystemAnalysisService_SetSystemAnalysisEntity_Call {
 	return &MockSystemAnalysisService_SetSystemAnalysisEntity_Call{Call: _e.mock.On("SetSystemAnalysisEntity", context1, uUID, fn)}
 }
 
@@ -4160,7 +4232,7 @@ type MockSystemAnalysisService_SetSystemAnalysisEntry_Call struct {
 //   - context1 context.Context
 //   - uUID uuid.UUID
 //   - setSystemAnalysisEntryParams rez.SetSystemAnalysisEntryParams
-func (_e *MockSystemAnalysisService_Expecter) SetSystemAnalysisEntry(context1 interface{}, uUID interface{}, setSystemAnalysisEntryParams interface{}) *MockSystemAnalysisService_SetSystemAnalysisEntry_Call {
+func (_e *MockSystemAnalysisService_Expecter) SetSystemAnalysisEntry(context1 any, uUID any, setSystemAnalysisEntryParams any) *MockSystemAnalysisService_SetSystemAnalysisEntry_Call {
 	return &MockSystemAnalysisService_SetSystemAnalysisEntry_Call{Call: _e.mock.On("SetSystemAnalysisEntry", context1, uUID, setSystemAnalysisEntryParams)}
 }
 
@@ -4234,7 +4306,7 @@ type MockSystemAnalysisService_SetSystemAnalysisEntrySubject_Call struct {
 //   - context1 context.Context
 //   - uUID uuid.UUID
 //   - fn func(*ent.SystemAnalysisEntrySubjectMutation)
-func (_e *MockSystemAnalysisService_Expecter) SetSystemAnalysisEntrySubject(context1 interface{}, uUID interface{}, fn interface{}) *MockSystemAnalysisService_SetSystemAnalysisEntrySubject_Call {
+func (_e *MockSystemAnalysisService_Expecter) SetSystemAnalysisEntrySubject(context1 any, uUID any, fn any) *MockSystemAnalysisService_SetSystemAnalysisEntrySubject_Call {
 	return &MockSystemAnalysisService_SetSystemAnalysisEntrySubject_Call{Call: _e.mock.On("SetSystemAnalysisEntrySubject", context1, uUID, fn)}
 }
 
@@ -4308,7 +4380,7 @@ type MockSystemAnalysisService_SetSystemAnalysisRelationship_Call struct {
 //   - context1 context.Context
 //   - uUID uuid.UUID
 //   - fn func(*ent.SystemAnalysisRelationshipMutation)
-func (_e *MockSystemAnalysisService_Expecter) SetSystemAnalysisRelationship(context1 interface{}, uUID interface{}, fn interface{}) *MockSystemAnalysisService_SetSystemAnalysisRelationship_Call {
+func (_e *MockSystemAnalysisService_Expecter) SetSystemAnalysisRelationship(context1 any, uUID any, fn any) *MockSystemAnalysisService_SetSystemAnalysisRelationship_Call {
 	return &MockSystemAnalysisService_SetSystemAnalysisRelationship_Call{Call: _e.mock.On("SetSystemAnalysisRelationship", context1, uUID, fn)}
 }
 
@@ -4351,10 +4423,19 @@ func NewMockProviderEventPipelineService(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockProviderEventPipelineService {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockProviderEventPipelineService{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -4397,7 +4478,7 @@ type MockProviderEventPipelineService_Ingest_Call struct {
 // Ingest is a helper method to define mock.On call
 //   - context1 context.Context
 //   - providerEvent rez.ProviderEvent
-func (_e *MockProviderEventPipelineService_Expecter) Ingest(context1 interface{}, providerEvent interface{}) *MockProviderEventPipelineService_Ingest_Call {
+func (_e *MockProviderEventPipelineService_Expecter) Ingest(context1 any, providerEvent any) *MockProviderEventPipelineService_Ingest_Call {
 	return &MockProviderEventPipelineService_Ingest_Call{Call: _e.mock.On("Ingest", context1, providerEvent)}
 }
 
@@ -4454,7 +4535,7 @@ type MockProviderEventPipelineService_IngestMany_Call struct {
 // IngestMany is a helper method to define mock.On call
 //   - context1 context.Context
 //   - providerEvents []rez.ProviderEvent
-func (_e *MockProviderEventPipelineService_Expecter) IngestMany(context1 interface{}, providerEvents interface{}) *MockProviderEventPipelineService_IngestMany_Call {
+func (_e *MockProviderEventPipelineService_Expecter) IngestMany(context1 any, providerEvents any) *MockProviderEventPipelineService_IngestMany_Call {
 	return &MockProviderEventPipelineService_IngestMany_Call{Call: _e.mock.On("IngestMany", context1, providerEvents)}
 }
 
@@ -4513,7 +4594,7 @@ type MockProviderEventPipelineService_SyncEvents_Call struct {
 //   - integrationID uuid.UUID
 //   - querier rez.ProviderEventQuerier
 //   - cursors rez.ProviderEventSourceCursors
-func (_e *MockProviderEventPipelineService_Expecter) SyncEvents(ctx interface{}, integrationID interface{}, querier interface{}, cursors interface{}) *MockProviderEventPipelineService_SyncEvents_Call {
+func (_e *MockProviderEventPipelineService_Expecter) SyncEvents(ctx any, integrationID any, querier any, cursors any) *MockProviderEventPipelineService_SyncEvents_Call {
 	return &MockProviderEventPipelineService_SyncEvents_Call{Call: _e.mock.On("SyncEvents", ctx, integrationID, querier, cursors)}
 }
 
@@ -4561,10 +4642,19 @@ func NewMockIntegrationService(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockIntegrationService {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockIntegrationService{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -4617,7 +4707,7 @@ type MockIntegrationService_AsInstalledIntegration_Call struct {
 
 // AsInstalledIntegration is a helper method to define mock.On call
 //   - i *ent.Integration
-func (_e *MockIntegrationService_Expecter) AsInstalledIntegration(i interface{}) *MockIntegrationService_AsInstalledIntegration_Call {
+func (_e *MockIntegrationService_Expecter) AsInstalledIntegration(i any) *MockIntegrationService_AsInstalledIntegration_Call {
 	return &MockIntegrationService_AsInstalledIntegration_Call{Call: _e.mock.On("AsInstalledIntegration", i)}
 }
 
@@ -4681,7 +4771,7 @@ type MockIntegrationService_CompleteOAuth2Flow_Call struct {
 //   - ctx context.Context
 //   - integrationName string
 //   - params rez.CompleteIntegrationOAuth2FlowParams
-func (_e *MockIntegrationService_Expecter) CompleteOAuth2Flow(ctx interface{}, integrationName interface{}, params interface{}) *MockIntegrationService_CompleteOAuth2Flow_Call {
+func (_e *MockIntegrationService_Expecter) CompleteOAuth2Flow(ctx any, integrationName any, params any) *MockIntegrationService_CompleteOAuth2Flow_Call {
 	return &MockIntegrationService_CompleteOAuth2Flow_Call{Call: _e.mock.On("CompleteOAuth2Flow", ctx, integrationName, params)}
 }
 
@@ -4743,7 +4833,7 @@ type MockIntegrationService_DeleteInstalled_Call struct {
 // DeleteInstalled is a helper method to define mock.On call
 //   - ctx context.Context
 //   - id uuid.UUID
-func (_e *MockIntegrationService_Expecter) DeleteInstalled(ctx interface{}, id interface{}) *MockIntegrationService_DeleteInstalled_Call {
+func (_e *MockIntegrationService_Expecter) DeleteInstalled(ctx any, id any) *MockIntegrationService_DeleteInstalled_Call {
 	return &MockIntegrationService_DeleteInstalled_Call{Call: _e.mock.On("DeleteInstalled", ctx, id)}
 }
 
@@ -4811,7 +4901,7 @@ type MockIntegrationService_GetAvailableAgentTools_Call struct {
 // GetAvailableAgentTools is a helper method to define mock.On call
 //   - context1 context.Context
 //   - getAvailableAiAgentToolsParams rez.GetAvailableAiAgentToolsParams
-func (_e *MockIntegrationService_Expecter) GetAvailableAgentTools(context1 interface{}, getAvailableAiAgentToolsParams interface{}) *MockIntegrationService_GetAvailableAgentTools_Call {
+func (_e *MockIntegrationService_Expecter) GetAvailableAgentTools(context1 any, getAvailableAiAgentToolsParams any) *MockIntegrationService_GetAvailableAgentTools_Call {
 	return &MockIntegrationService_GetAvailableAgentTools_Call{Call: _e.mock.On("GetAvailableAgentTools", context1, getAvailableAiAgentToolsParams)}
 }
 
@@ -4879,7 +4969,7 @@ type MockIntegrationService_GetInstalledIntegration_Call struct {
 // GetInstalledIntegration is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockIntegrationService_Expecter) GetInstalledIntegration(context1 interface{}, uUID interface{}) *MockIntegrationService_GetInstalledIntegration_Call {
+func (_e *MockIntegrationService_Expecter) GetInstalledIntegration(context1 any, uUID any) *MockIntegrationService_GetInstalledIntegration_Call {
 	return &MockIntegrationService_GetInstalledIntegration_Call{Call: _e.mock.On("GetInstalledIntegration", context1, uUID)}
 }
 
@@ -4936,7 +5026,7 @@ type MockIntegrationService_GetIntegrationDisplayName_Call struct {
 // GetIntegrationDisplayName is a helper method to define mock.On call
 //   - ctx context.Context
 //   - name string
-func (_e *MockIntegrationService_Expecter) GetIntegrationDisplayName(ctx interface{}, name interface{}) *MockIntegrationService_GetIntegrationDisplayName_Call {
+func (_e *MockIntegrationService_Expecter) GetIntegrationDisplayName(ctx any, name any) *MockIntegrationService_GetIntegrationDisplayName_Call {
 	return &MockIntegrationService_GetIntegrationDisplayName_Call{Call: _e.mock.On("GetIntegrationDisplayName", ctx, name)}
 }
 
@@ -5004,7 +5094,7 @@ type MockIntegrationService_InstallFromTarget_Call struct {
 // InstallFromTarget is a helper method to define mock.On call
 //   - context1 context.Context
 //   - integrationInstallationTarget rez.IntegrationInstallationTarget
-func (_e *MockIntegrationService_Expecter) InstallFromTarget(context1 interface{}, integrationInstallationTarget interface{}) *MockIntegrationService_InstallFromTarget_Call {
+func (_e *MockIntegrationService_Expecter) InstallFromTarget(context1 any, integrationInstallationTarget any) *MockIntegrationService_InstallFromTarget_Call {
 	return &MockIntegrationService_InstallFromTarget_Call{Call: _e.mock.On("InstallFromTarget", context1, integrationInstallationTarget)}
 }
 
@@ -5073,7 +5163,7 @@ type MockIntegrationService_InstallNew_Call struct {
 //   - context1 context.Context
 //   - s string
 //   - bytes []byte
-func (_e *MockIntegrationService_Expecter) InstallNew(context1 interface{}, s interface{}, bytes interface{}) *MockIntegrationService_InstallNew_Call {
+func (_e *MockIntegrationService_Expecter) InstallNew(context1 any, s any, bytes any) *MockIntegrationService_InstallNew_Call {
 	return &MockIntegrationService_InstallNew_Call{Call: _e.mock.On("InstallNew", context1, s, bytes)}
 }
 
@@ -5144,7 +5234,7 @@ type MockIntegrationService_IssueWebhookToken_Call struct {
 // IssueWebhookToken is a helper method to define mock.On call
 //   - ctx context.Context
 //   - id uuid.UUID
-func (_e *MockIntegrationService_Expecter) IssueWebhookToken(ctx interface{}, id interface{}) *MockIntegrationService_IssueWebhookToken_Call {
+func (_e *MockIntegrationService_Expecter) IssueWebhookToken(ctx any, id any) *MockIntegrationService_IssueWebhookToken_Call {
 	return &MockIntegrationService_IssueWebhookToken_Call{Call: _e.mock.On("IssueWebhookToken", ctx, id)}
 }
 
@@ -5179,11 +5269,11 @@ func (_c *MockIntegrationService_IssueWebhookToken_Call) RunAndReturn(run func(c
 // ListAllInstalled provides a mock function for the type MockIntegrationService
 func (_mock *MockIntegrationService) ListAllInstalled(ctx context.Context, predicates ...predicate.Integration) ([]rez.InstalledIntegration, error) {
 	// predicate.Integration
-	_va := make([]interface{}, len(predicates))
+	_va := make([]any, len(predicates))
 	for _i := range predicates {
 		_va[_i] = predicates[_i]
 	}
-	var _ca []interface{}
+	var _ca []any
 	_ca = append(_ca, ctx)
 	_ca = append(_ca, _va...)
 	ret := _mock.Called(_ca...)
@@ -5220,9 +5310,9 @@ type MockIntegrationService_ListAllInstalled_Call struct {
 // ListAllInstalled is a helper method to define mock.On call
 //   - ctx context.Context
 //   - predicates ...predicate.Integration
-func (_e *MockIntegrationService_Expecter) ListAllInstalled(ctx interface{}, predicates ...interface{}) *MockIntegrationService_ListAllInstalled_Call {
+func (_e *MockIntegrationService_Expecter) ListAllInstalled(ctx any, predicates ...any) *MockIntegrationService_ListAllInstalled_Call {
 	return &MockIntegrationService_ListAllInstalled_Call{Call: _e.mock.On("ListAllInstalled",
-		append([]interface{}{ctx}, predicates...)...)}
+		append([]any{ctx}, predicates...)...)}
 }
 
 func (_c *MockIntegrationService_ListAllInstalled_Call) Run(run func(ctx context.Context, predicates ...predicate.Integration)) *MockIntegrationService_ListAllInstalled_Call {
@@ -5292,7 +5382,7 @@ type MockIntegrationService_ListInstallable_Call struct {
 
 // ListInstallable is a helper method to define mock.On call
 //   - context1 context.Context
-func (_e *MockIntegrationService_Expecter) ListInstallable(context1 interface{}) *MockIntegrationService_ListInstallable_Call {
+func (_e *MockIntegrationService_Expecter) ListInstallable(context1 any) *MockIntegrationService_ListInstallable_Call {
 	return &MockIntegrationService_ListInstallable_Call{Call: _e.mock.On("ListInstallable", context1)}
 }
 
@@ -5322,11 +5412,11 @@ func (_c *MockIntegrationService_ListInstallable_Call) RunAndReturn(run func(con
 // ListInstallations provides a mock function for the type MockIntegrationService
 func (_mock *MockIntegrationService) ListInstallations(context1 context.Context, integrations ...predicate.Integration) ([]*ent.Integration, error) {
 	// predicate.Integration
-	_va := make([]interface{}, len(integrations))
+	_va := make([]any, len(integrations))
 	for _i := range integrations {
 		_va[_i] = integrations[_i]
 	}
-	var _ca []interface{}
+	var _ca []any
 	_ca = append(_ca, context1)
 	_ca = append(_ca, _va...)
 	ret := _mock.Called(_ca...)
@@ -5363,9 +5453,9 @@ type MockIntegrationService_ListInstallations_Call struct {
 // ListInstallations is a helper method to define mock.On call
 //   - context1 context.Context
 //   - integrations ...predicate.Integration
-func (_e *MockIntegrationService_Expecter) ListInstallations(context1 interface{}, integrations ...interface{}) *MockIntegrationService_ListInstallations_Call {
+func (_e *MockIntegrationService_Expecter) ListInstallations(context1 any, integrations ...any) *MockIntegrationService_ListInstallations_Call {
 	return &MockIntegrationService_ListInstallations_Call{Call: _e.mock.On("ListInstallations",
-		append([]interface{}{context1}, integrations...)...)}
+		append([]any{context1}, integrations...)...)}
 }
 
 func (_c *MockIntegrationService_ListInstallations_Call) Run(run func(context1 context.Context, integrations ...predicate.Integration)) *MockIntegrationService_ListInstallations_Call {
@@ -5436,7 +5526,7 @@ type MockIntegrationService_ListIntegrationEventSyncRuns_Call struct {
 // ListIntegrationEventSyncRuns is a helper method to define mock.On call
 //   - ctx context.Context
 //   - id uuid.UUID
-func (_e *MockIntegrationService_Expecter) ListIntegrationEventSyncRuns(ctx interface{}, id interface{}) *MockIntegrationService_ListIntegrationEventSyncRuns_Call {
+func (_e *MockIntegrationService_Expecter) ListIntegrationEventSyncRuns(ctx any, id any) *MockIntegrationService_ListIntegrationEventSyncRuns_Call {
 	return &MockIntegrationService_ListIntegrationEventSyncRuns_Call{Call: _e.mock.On("ListIntegrationEventSyncRuns", ctx, id)}
 }
 
@@ -5503,7 +5593,7 @@ type MockIntegrationService_ListUserInstallationTargets_Call struct {
 
 // ListUserInstallationTargets is a helper method to define mock.On call
 //   - ctx context.Context
-func (_e *MockIntegrationService_Expecter) ListUserInstallationTargets(ctx interface{}) *MockIntegrationService_ListUserInstallationTargets_Call {
+func (_e *MockIntegrationService_Expecter) ListUserInstallationTargets(ctx any) *MockIntegrationService_ListUserInstallationTargets_Call {
 	return &MockIntegrationService_ListUserInstallationTargets_Call{Call: _e.mock.On("ListUserInstallationTargets", ctx)}
 }
 
@@ -5566,7 +5656,7 @@ type MockIntegrationService_LookupInstallation_Call struct {
 // LookupInstallation is a helper method to define mock.On call
 //   - context1 context.Context
 //   - integration predicate.Integration
-func (_e *MockIntegrationService_Expecter) LookupInstallation(context1 interface{}, integration interface{}) *MockIntegrationService_LookupInstallation_Call {
+func (_e *MockIntegrationService_Expecter) LookupInstallation(context1 any, integration any) *MockIntegrationService_LookupInstallation_Call {
 	return &MockIntegrationService_LookupInstallation_Call{Call: _e.mock.On("LookupInstallation", context1, integration)}
 }
 
@@ -5624,7 +5714,7 @@ type MockIntegrationService_RequestIntegrationEventSync_Call struct {
 //   - ctx context.Context
 //   - id uuid.UUID
 //   - sources []string
-func (_e *MockIntegrationService_Expecter) RequestIntegrationEventSync(ctx interface{}, id interface{}, sources interface{}) *MockIntegrationService_RequestIntegrationEventSync_Call {
+func (_e *MockIntegrationService_Expecter) RequestIntegrationEventSync(ctx any, id any, sources any) *MockIntegrationService_RequestIntegrationEventSync_Call {
 	return &MockIntegrationService_RequestIntegrationEventSync_Call{Call: _e.mock.On("RequestIntegrationEventSync", ctx, id, sources)}
 }
 
@@ -5695,7 +5785,7 @@ type MockIntegrationService_StartOAuth2Flow_Call struct {
 // StartOAuth2Flow is a helper method to define mock.On call
 //   - ctx context.Context
 //   - integrationName string
-func (_e *MockIntegrationService_Expecter) StartOAuth2Flow(ctx interface{}, integrationName interface{}) *MockIntegrationService_StartOAuth2Flow_Call {
+func (_e *MockIntegrationService_Expecter) StartOAuth2Flow(ctx any, integrationName any) *MockIntegrationService_StartOAuth2Flow_Call {
 	return &MockIntegrationService_StartOAuth2Flow_Call{Call: _e.mock.On("StartOAuth2Flow", ctx, integrationName)}
 }
 
@@ -5764,7 +5854,7 @@ type MockIntegrationService_UpdateInstallation_Call struct {
 //   - ctx context.Context
 //   - id uuid.UUID
 //   - setFn func(*ent.IntegrationMutation)
-func (_e *MockIntegrationService_Expecter) UpdateInstallation(ctx interface{}, id interface{}, setFn interface{}) *MockIntegrationService_UpdateInstallation_Call {
+func (_e *MockIntegrationService_Expecter) UpdateInstallation(ctx any, id any, setFn any) *MockIntegrationService_UpdateInstallation_Call {
 	return &MockIntegrationService_UpdateInstallation_Call{Call: _e.mock.On("UpdateInstallation", ctx, id, setFn)}
 }
 
@@ -5807,10 +5897,19 @@ func NewMockOrganizationService(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockOrganizationService {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockOrganizationService{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -5865,7 +5964,7 @@ type MockOrganizationService_CompleteOrgSetup_Call struct {
 //   - context1 context.Context
 //   - uUID uuid.UUID
 //   - completeOrgSetupParams rez.CompleteOrgSetupParams
-func (_e *MockOrganizationService_Expecter) CompleteOrgSetup(context1 interface{}, uUID interface{}, completeOrgSetupParams interface{}) *MockOrganizationService_CompleteOrgSetup_Call {
+func (_e *MockOrganizationService_Expecter) CompleteOrgSetup(context1 any, uUID any, completeOrgSetupParams any) *MockOrganizationService_CompleteOrgSetup_Call {
 	return &MockOrganizationService_CompleteOrgSetup_Call{Call: _e.mock.On("CompleteOrgSetup", context1, uUID, completeOrgSetupParams)}
 }
 
@@ -5938,7 +6037,7 @@ type MockOrganizationService_CreateOrganization_Call struct {
 // CreateOrganization is a helper method to define mock.On call
 //   - context1 context.Context
 //   - fn func(*ent.OrganizationMutation)
-func (_e *MockOrganizationService_Expecter) CreateOrganization(context1 interface{}, fn interface{}) *MockOrganizationService_CreateOrganization_Call {
+func (_e *MockOrganizationService_Expecter) CreateOrganization(context1 any, fn any) *MockOrganizationService_CreateOrganization_Call {
 	return &MockOrganizationService_CreateOrganization_Call{Call: _e.mock.On("CreateOrganization", context1, fn)}
 }
 
@@ -6006,7 +6105,7 @@ type MockOrganizationService_Get_Call struct {
 // Get is a helper method to define mock.On call
 //   - context1 context.Context
 //   - organization predicate.Organization
-func (_e *MockOrganizationService_Expecter) Get(context1 interface{}, organization interface{}) *MockOrganizationService_Get_Call {
+func (_e *MockOrganizationService_Expecter) Get(context1 any, organization any) *MockOrganizationService_Get_Call {
 	return &MockOrganizationService_Get_Call{Call: _e.mock.On("Get", context1, organization)}
 }
 
@@ -6071,7 +6170,7 @@ type MockOrganizationService_IsIncidentManagementEnabled_Call struct {
 
 // IsIncidentManagementEnabled is a helper method to define mock.On call
 //   - context1 context.Context
-func (_e *MockOrganizationService_Expecter) IsIncidentManagementEnabled(context1 interface{}) *MockOrganizationService_IsIncidentManagementEnabled_Call {
+func (_e *MockOrganizationService_Expecter) IsIncidentManagementEnabled(context1 any) *MockOrganizationService_IsIncidentManagementEnabled_Call {
 	return &MockOrganizationService_IsIncidentManagementEnabled_Call{Call: _e.mock.On("IsIncidentManagementEnabled", context1)}
 }
 
@@ -6135,7 +6234,7 @@ type MockOrganizationService_SetPreferences_Call struct {
 //   - context1 context.Context
 //   - uUID uuid.UUID
 //   - fn func(*ent.OrganizationPreferencesMutation)
-func (_e *MockOrganizationService_Expecter) SetPreferences(context1 interface{}, uUID interface{}, fn interface{}) *MockOrganizationService_SetPreferences_Call {
+func (_e *MockOrganizationService_Expecter) SetPreferences(context1 any, uUID any, fn any) *MockOrganizationService_SetPreferences_Call {
 	return &MockOrganizationService_SetPreferences_Call{Call: _e.mock.On("SetPreferences", context1, uUID, fn)}
 }
 
@@ -6172,16 +6271,469 @@ func (_c *MockOrganizationService_SetPreferences_Call) RunAndReturn(run func(con
 	return _c
 }
 
+// NewMockEntityHealthService creates a new instance of MockEntityHealthService. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
+// The first argument is typically a *testing.T value.
+func NewMockEntityHealthService(t interface {
+	mock.TestingT
+	Cleanup(func())
+}) *MockEntityHealthService {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
+	mock := &MockEntityHealthService{}
+	mock.Mock.Test(t)
+
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
+
+	return mock
+}
+
+// MockEntityHealthService is an autogenerated mock type for the EntityHealthService type
+type MockEntityHealthService struct {
+	mock.Mock
+}
+
+type MockEntityHealthService_Expecter struct {
+	mock *mock.Mock
+}
+
+func (_m *MockEntityHealthService) EXPECT() *MockEntityHealthService_Expecter {
+	return &MockEntityHealthService_Expecter{mock: &_m.Mock}
+}
+
+// GetEntityHealth provides a mock function for the type MockEntityHealthService
+func (_mock *MockEntityHealthService) GetEntityHealth(ctx context.Context, scope rez.EntityHealthScopeParams) (*rez.EntityHealth, error) {
+	ret := _mock.Called(ctx, scope)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetEntityHealth")
+	}
+
+	var r0 *rez.EntityHealth
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, rez.EntityHealthScopeParams) (*rez.EntityHealth, error)); ok {
+		return returnFunc(ctx, scope)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, rez.EntityHealthScopeParams) *rez.EntityHealth); ok {
+		r0 = returnFunc(ctx, scope)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*rez.EntityHealth)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, rez.EntityHealthScopeParams) error); ok {
+		r1 = returnFunc(ctx, scope)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockEntityHealthService_GetEntityHealth_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetEntityHealth'
+type MockEntityHealthService_GetEntityHealth_Call struct {
+	*mock.Call
+}
+
+// GetEntityHealth is a helper method to define mock.On call
+//   - ctx context.Context
+//   - scope rez.EntityHealthScopeParams
+func (_e *MockEntityHealthService_Expecter) GetEntityHealth(ctx any, scope any) *MockEntityHealthService_GetEntityHealth_Call {
+	return &MockEntityHealthService_GetEntityHealth_Call{Call: _e.mock.On("GetEntityHealth", ctx, scope)}
+}
+
+func (_c *MockEntityHealthService_GetEntityHealth_Call) Run(run func(ctx context.Context, scope rez.EntityHealthScopeParams)) *MockEntityHealthService_GetEntityHealth_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 rez.EntityHealthScopeParams
+		if args[1] != nil {
+			arg1 = args[1].(rez.EntityHealthScopeParams)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockEntityHealthService_GetEntityHealth_Call) Return(entityHealth *rez.EntityHealth, err error) *MockEntityHealthService_GetEntityHealth_Call {
+	_c.Call.Return(entityHealth, err)
+	return _c
+}
+
+func (_c *MockEntityHealthService_GetEntityHealth_Call) RunAndReturn(run func(ctx context.Context, scope rez.EntityHealthScopeParams) (*rez.EntityHealth, error)) *MockEntityHealthService_GetEntityHealth_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetEntityHealthAssessment provides a mock function for the type MockEntityHealthService
+func (_mock *MockEntityHealthService) GetEntityHealthAssessment(ctx context.Context, id uuid.UUID) (*rez.EntityHealthAssessmentDetail, error) {
+	ret := _mock.Called(ctx, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetEntityHealthAssessment")
+	}
+
+	var r0 *rez.EntityHealthAssessmentDetail
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) (*rez.EntityHealthAssessmentDetail, error)); ok {
+		return returnFunc(ctx, id)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) *rez.EntityHealthAssessmentDetail); ok {
+		r0 = returnFunc(ctx, id)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*rez.EntityHealthAssessmentDetail)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID) error); ok {
+		r1 = returnFunc(ctx, id)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockEntityHealthService_GetEntityHealthAssessment_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetEntityHealthAssessment'
+type MockEntityHealthService_GetEntityHealthAssessment_Call struct {
+	*mock.Call
+}
+
+// GetEntityHealthAssessment is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uuid.UUID
+func (_e *MockEntityHealthService_Expecter) GetEntityHealthAssessment(ctx any, id any) *MockEntityHealthService_GetEntityHealthAssessment_Call {
+	return &MockEntityHealthService_GetEntityHealthAssessment_Call{Call: _e.mock.On("GetEntityHealthAssessment", ctx, id)}
+}
+
+func (_c *MockEntityHealthService_GetEntityHealthAssessment_Call) Run(run func(ctx context.Context, id uuid.UUID)) *MockEntityHealthService_GetEntityHealthAssessment_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockEntityHealthService_GetEntityHealthAssessment_Call) Return(entityHealthAssessmentDetail *rez.EntityHealthAssessmentDetail, err error) *MockEntityHealthService_GetEntityHealthAssessment_Call {
+	_c.Call.Return(entityHealthAssessmentDetail, err)
+	return _c
+}
+
+func (_c *MockEntityHealthService_GetEntityHealthAssessment_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID) (*rez.EntityHealthAssessmentDetail, error)) *MockEntityHealthService_GetEntityHealthAssessment_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetEntityHealthProfile provides a mock function for the type MockEntityHealthService
+func (_mock *MockEntityHealthService) GetEntityHealthProfile(ctx context.Context, scope rez.EntityHealthScopeParams) (*rez.EntityHealthProfileView, error) {
+	ret := _mock.Called(ctx, scope)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetEntityHealthProfile")
+	}
+
+	var r0 *rez.EntityHealthProfileView
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, rez.EntityHealthScopeParams) (*rez.EntityHealthProfileView, error)); ok {
+		return returnFunc(ctx, scope)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, rez.EntityHealthScopeParams) *rez.EntityHealthProfileView); ok {
+		r0 = returnFunc(ctx, scope)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*rez.EntityHealthProfileView)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, rez.EntityHealthScopeParams) error); ok {
+		r1 = returnFunc(ctx, scope)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockEntityHealthService_GetEntityHealthProfile_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetEntityHealthProfile'
+type MockEntityHealthService_GetEntityHealthProfile_Call struct {
+	*mock.Call
+}
+
+// GetEntityHealthProfile is a helper method to define mock.On call
+//   - ctx context.Context
+//   - scope rez.EntityHealthScopeParams
+func (_e *MockEntityHealthService_Expecter) GetEntityHealthProfile(ctx any, scope any) *MockEntityHealthService_GetEntityHealthProfile_Call {
+	return &MockEntityHealthService_GetEntityHealthProfile_Call{Call: _e.mock.On("GetEntityHealthProfile", ctx, scope)}
+}
+
+func (_c *MockEntityHealthService_GetEntityHealthProfile_Call) Run(run func(ctx context.Context, scope rez.EntityHealthScopeParams)) *MockEntityHealthService_GetEntityHealthProfile_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 rez.EntityHealthScopeParams
+		if args[1] != nil {
+			arg1 = args[1].(rez.EntityHealthScopeParams)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockEntityHealthService_GetEntityHealthProfile_Call) Return(entityHealthProfileView *rez.EntityHealthProfileView, err error) *MockEntityHealthService_GetEntityHealthProfile_Call {
+	_c.Call.Return(entityHealthProfileView, err)
+	return _c
+}
+
+func (_c *MockEntityHealthService_GetEntityHealthProfile_Call) RunAndReturn(run func(ctx context.Context, scope rez.EntityHealthScopeParams) (*rez.EntityHealthProfileView, error)) *MockEntityHealthService_GetEntityHealthProfile_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListEntityHealthAssessments provides a mock function for the type MockEntityHealthService
+func (_mock *MockEntityHealthService) ListEntityHealthAssessments(ctx context.Context, params rez.ListEntityHealthAssessmentsParams) (*ent.ListResult[ent.EntityHealthAssessment], error) {
+	ret := _mock.Called(ctx, params)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListEntityHealthAssessments")
+	}
+
+	var r0 *ent.ListResult[ent.EntityHealthAssessment]
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, rez.ListEntityHealthAssessmentsParams) (*ent.ListResult[ent.EntityHealthAssessment], error)); ok {
+		return returnFunc(ctx, params)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, rez.ListEntityHealthAssessmentsParams) *ent.ListResult[ent.EntityHealthAssessment]); ok {
+		r0 = returnFunc(ctx, params)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*ent.ListResult[ent.EntityHealthAssessment])
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, rez.ListEntityHealthAssessmentsParams) error); ok {
+		r1 = returnFunc(ctx, params)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockEntityHealthService_ListEntityHealthAssessments_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListEntityHealthAssessments'
+type MockEntityHealthService_ListEntityHealthAssessments_Call struct {
+	*mock.Call
+}
+
+// ListEntityHealthAssessments is a helper method to define mock.On call
+//   - ctx context.Context
+//   - params rez.ListEntityHealthAssessmentsParams
+func (_e *MockEntityHealthService_Expecter) ListEntityHealthAssessments(ctx any, params any) *MockEntityHealthService_ListEntityHealthAssessments_Call {
+	return &MockEntityHealthService_ListEntityHealthAssessments_Call{Call: _e.mock.On("ListEntityHealthAssessments", ctx, params)}
+}
+
+func (_c *MockEntityHealthService_ListEntityHealthAssessments_Call) Run(run func(ctx context.Context, params rez.ListEntityHealthAssessmentsParams)) *MockEntityHealthService_ListEntityHealthAssessments_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 rez.ListEntityHealthAssessmentsParams
+		if args[1] != nil {
+			arg1 = args[1].(rez.ListEntityHealthAssessmentsParams)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockEntityHealthService_ListEntityHealthAssessments_Call) Return(listResult *ent.ListResult[ent.EntityHealthAssessment], err error) *MockEntityHealthService_ListEntityHealthAssessments_Call {
+	_c.Call.Return(listResult, err)
+	return _c
+}
+
+func (_c *MockEntityHealthService_ListEntityHealthAssessments_Call) RunAndReturn(run func(ctx context.Context, params rez.ListEntityHealthAssessmentsParams) (*ent.ListResult[ent.EntityHealthAssessment], error)) *MockEntityHealthService_ListEntityHealthAssessments_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// PreviewEntityHealthBinding provides a mock function for the type MockEntityHealthService
+func (_mock *MockEntityHealthService) PreviewEntityHealthBinding(ctx context.Context, params rez.PreviewEntityHealthBindingParams) (*rez.EntityHealthBindingPreview, error) {
+	ret := _mock.Called(ctx, params)
+
+	if len(ret) == 0 {
+		panic("no return value specified for PreviewEntityHealthBinding")
+	}
+
+	var r0 *rez.EntityHealthBindingPreview
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, rez.PreviewEntityHealthBindingParams) (*rez.EntityHealthBindingPreview, error)); ok {
+		return returnFunc(ctx, params)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, rez.PreviewEntityHealthBindingParams) *rez.EntityHealthBindingPreview); ok {
+		r0 = returnFunc(ctx, params)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*rez.EntityHealthBindingPreview)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, rez.PreviewEntityHealthBindingParams) error); ok {
+		r1 = returnFunc(ctx, params)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockEntityHealthService_PreviewEntityHealthBinding_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PreviewEntityHealthBinding'
+type MockEntityHealthService_PreviewEntityHealthBinding_Call struct {
+	*mock.Call
+}
+
+// PreviewEntityHealthBinding is a helper method to define mock.On call
+//   - ctx context.Context
+//   - params rez.PreviewEntityHealthBindingParams
+func (_e *MockEntityHealthService_Expecter) PreviewEntityHealthBinding(ctx any, params any) *MockEntityHealthService_PreviewEntityHealthBinding_Call {
+	return &MockEntityHealthService_PreviewEntityHealthBinding_Call{Call: _e.mock.On("PreviewEntityHealthBinding", ctx, params)}
+}
+
+func (_c *MockEntityHealthService_PreviewEntityHealthBinding_Call) Run(run func(ctx context.Context, params rez.PreviewEntityHealthBindingParams)) *MockEntityHealthService_PreviewEntityHealthBinding_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 rez.PreviewEntityHealthBindingParams
+		if args[1] != nil {
+			arg1 = args[1].(rez.PreviewEntityHealthBindingParams)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockEntityHealthService_PreviewEntityHealthBinding_Call) Return(entityHealthBindingPreview *rez.EntityHealthBindingPreview, err error) *MockEntityHealthService_PreviewEntityHealthBinding_Call {
+	_c.Call.Return(entityHealthBindingPreview, err)
+	return _c
+}
+
+func (_c *MockEntityHealthService_PreviewEntityHealthBinding_Call) RunAndReturn(run func(ctx context.Context, params rez.PreviewEntityHealthBindingParams) (*rez.EntityHealthBindingPreview, error)) *MockEntityHealthService_PreviewEntityHealthBinding_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SaveEntityHealthProfile provides a mock function for the type MockEntityHealthService
+func (_mock *MockEntityHealthService) SaveEntityHealthProfile(ctx context.Context, params rez.SaveEntityHealthProfileParams) (*ent.EntityHealthProfile, error) {
+	ret := _mock.Called(ctx, params)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SaveEntityHealthProfile")
+	}
+
+	var r0 *ent.EntityHealthProfile
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, rez.SaveEntityHealthProfileParams) (*ent.EntityHealthProfile, error)); ok {
+		return returnFunc(ctx, params)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, rez.SaveEntityHealthProfileParams) *ent.EntityHealthProfile); ok {
+		r0 = returnFunc(ctx, params)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*ent.EntityHealthProfile)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, rez.SaveEntityHealthProfileParams) error); ok {
+		r1 = returnFunc(ctx, params)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockEntityHealthService_SaveEntityHealthProfile_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SaveEntityHealthProfile'
+type MockEntityHealthService_SaveEntityHealthProfile_Call struct {
+	*mock.Call
+}
+
+// SaveEntityHealthProfile is a helper method to define mock.On call
+//   - ctx context.Context
+//   - params rez.SaveEntityHealthProfileParams
+func (_e *MockEntityHealthService_Expecter) SaveEntityHealthProfile(ctx any, params any) *MockEntityHealthService_SaveEntityHealthProfile_Call {
+	return &MockEntityHealthService_SaveEntityHealthProfile_Call{Call: _e.mock.On("SaveEntityHealthProfile", ctx, params)}
+}
+
+func (_c *MockEntityHealthService_SaveEntityHealthProfile_Call) Run(run func(ctx context.Context, params rez.SaveEntityHealthProfileParams)) *MockEntityHealthService_SaveEntityHealthProfile_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 rez.SaveEntityHealthProfileParams
+		if args[1] != nil {
+			arg1 = args[1].(rez.SaveEntityHealthProfileParams)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockEntityHealthService_SaveEntityHealthProfile_Call) Return(entityHealthProfile *ent.EntityHealthProfile, err error) *MockEntityHealthService_SaveEntityHealthProfile_Call {
+	_c.Call.Return(entityHealthProfile, err)
+	return _c
+}
+
+func (_c *MockEntityHealthService_SaveEntityHealthProfile_Call) RunAndReturn(run func(ctx context.Context, params rez.SaveEntityHealthProfileParams) (*ent.EntityHealthProfile, error)) *MockEntityHealthService_SaveEntityHealthProfile_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // NewMockOutcomeVerificationService creates a new instance of MockOutcomeVerificationService. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
 // The first argument is typically a *testing.T value.
 func NewMockOutcomeVerificationService(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockOutcomeVerificationService {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockOutcomeVerificationService{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -6235,7 +6787,7 @@ type MockOutcomeVerificationService_ListSituationOutcomes_Call struct {
 // ListSituationOutcomes is a helper method to define mock.On call
 //   - ctx context.Context
 //   - situationID uuid.UUID
-func (_e *MockOutcomeVerificationService_Expecter) ListSituationOutcomes(ctx interface{}, situationID interface{}) *MockOutcomeVerificationService_ListSituationOutcomes_Call {
+func (_e *MockOutcomeVerificationService_Expecter) ListSituationOutcomes(ctx any, situationID any) *MockOutcomeVerificationService_ListSituationOutcomes_Call {
 	return &MockOutcomeVerificationService_ListSituationOutcomes_Call{Call: _e.mock.On("ListSituationOutcomes", ctx, situationID)}
 }
 
@@ -6304,7 +6856,7 @@ type MockOutcomeVerificationService_SetSituationOutcome_Call struct {
 //   - ctx context.Context
 //   - situationID uuid.UUID
 //   - params rez.SetSituationOutcomeParams
-func (_e *MockOutcomeVerificationService_Expecter) SetSituationOutcome(ctx interface{}, situationID interface{}, params interface{}) *MockOutcomeVerificationService_SetSituationOutcome_Call {
+func (_e *MockOutcomeVerificationService_Expecter) SetSituationOutcome(ctx any, situationID any, params any) *MockOutcomeVerificationService_SetSituationOutcome_Call {
 	return &MockOutcomeVerificationService_SetSituationOutcome_Call{Call: _e.mock.On("SetSituationOutcome", ctx, situationID, params)}
 }
 
@@ -6347,10 +6899,19 @@ func NewMockUserService(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockUserService {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockUserService{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -6404,7 +6965,7 @@ type MockUserService_Get_Call struct {
 // Get is a helper method to define mock.On call
 //   - context1 context.Context
 //   - user predicate.User
-func (_e *MockUserService_Expecter) Get(context1 interface{}, user interface{}) *MockUserService_Get_Call {
+func (_e *MockUserService_Expecter) Get(context1 any, user any) *MockUserService_Get_Call {
 	return &MockUserService_Get_Call{Call: _e.mock.On("Get", context1, user)}
 }
 
@@ -6472,7 +7033,7 @@ type MockUserService_GetPreferences_Call struct {
 // GetPreferences is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockUserService_Expecter) GetPreferences(context1 interface{}, uUID interface{}) *MockUserService_GetPreferences_Call {
+func (_e *MockUserService_Expecter) GetPreferences(context1 any, uUID any) *MockUserService_GetPreferences_Call {
 	return &MockUserService_GetPreferences_Call{Call: _e.mock.On("GetPreferences", context1, uUID)}
 }
 
@@ -6540,7 +7101,7 @@ type MockUserService_List_Call struct {
 // List is a helper method to define mock.On call
 //   - context1 context.Context
 //   - listUsersParams rez.ListUsersParams
-func (_e *MockUserService_Expecter) List(context1 interface{}, listUsersParams interface{}) *MockUserService_List_Call {
+func (_e *MockUserService_Expecter) List(context1 any, listUsersParams any) *MockUserService_List_Call {
 	return &MockUserService_List_Call{Call: _e.mock.On("List", context1, listUsersParams)}
 }
 
@@ -6609,7 +7170,7 @@ type MockUserService_Set_Call struct {
 //   - context1 context.Context
 //   - uUID uuid.UUID
 //   - fn func(*ent.UserMutation)
-func (_e *MockUserService_Expecter) Set(context1 interface{}, uUID interface{}, fn interface{}) *MockUserService_Set_Call {
+func (_e *MockUserService_Expecter) Set(context1 any, uUID any, fn any) *MockUserService_Set_Call {
 	return &MockUserService_Set_Call{Call: _e.mock.On("Set", context1, uUID, fn)}
 }
 
@@ -6683,7 +7244,7 @@ type MockUserService_SetPreferences_Call struct {
 //   - context1 context.Context
 //   - uUID uuid.UUID
 //   - fn func(*ent.UserPreferencesMutation)
-func (_e *MockUserService_Expecter) SetPreferences(context1 interface{}, uUID interface{}, fn interface{}) *MockUserService_SetPreferences_Call {
+func (_e *MockUserService_Expecter) SetPreferences(context1 any, uUID any, fn any) *MockUserService_SetPreferences_Call {
 	return &MockUserService_SetPreferences_Call{Call: _e.mock.On("SetPreferences", context1, uUID, fn)}
 }
 
@@ -6726,10 +7287,19 @@ func NewMockAiAgentCatalogue(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockAiAgentCatalogue {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockAiAgentCatalogue{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -6829,7 +7399,7 @@ type MockAiAgentCatalogue_InvokeAgentTurn_Call struct {
 // InvokeAgentTurn is a helper method to define mock.On call
 //   - context1 context.Context
 //   - invokeAiAgentTurnParams rez.InvokeAiAgentTurnParams
-func (_e *MockAiAgentCatalogue_Expecter) InvokeAgentTurn(context1 interface{}, invokeAiAgentTurnParams interface{}) *MockAiAgentCatalogue_InvokeAgentTurn_Call {
+func (_e *MockAiAgentCatalogue_Expecter) InvokeAgentTurn(context1 any, invokeAiAgentTurnParams any) *MockAiAgentCatalogue_InvokeAgentTurn_Call {
 	return &MockAiAgentCatalogue_InvokeAgentTurn_Call{Call: _e.mock.On("InvokeAgentTurn", context1, invokeAiAgentTurnParams)}
 }
 
@@ -6897,7 +7467,7 @@ type MockAiAgentCatalogue_MakeInitialTurnInput_Call struct {
 // MakeInitialTurnInput is a helper method to define mock.On call
 //   - context1 context.Context
 //   - agentSession *ent.AgentSession
-func (_e *MockAiAgentCatalogue_Expecter) MakeInitialTurnInput(context1 interface{}, agentSession interface{}) *MockAiAgentCatalogue_MakeInitialTurnInput_Call {
+func (_e *MockAiAgentCatalogue_Expecter) MakeInitialTurnInput(context1 any, agentSession any) *MockAiAgentCatalogue_MakeInitialTurnInput_Call {
 	return &MockAiAgentCatalogue_MakeInitialTurnInput_Call{Call: _e.mock.On("MakeInitialTurnInput", context1, agentSession)}
 }
 
@@ -6965,7 +7535,7 @@ type MockAiAgentCatalogue_ValidateSessionInput_Call struct {
 // ValidateSessionInput is a helper method to define mock.On call
 //   - s string
 //   - bytes []byte
-func (_e *MockAiAgentCatalogue_Expecter) ValidateSessionInput(s interface{}, bytes interface{}) *MockAiAgentCatalogue_ValidateSessionInput_Call {
+func (_e *MockAiAgentCatalogue_Expecter) ValidateSessionInput(s any, bytes any) *MockAiAgentCatalogue_ValidateSessionInput_Call {
 	return &MockAiAgentCatalogue_ValidateSessionInput_Call{Call: _e.mock.On("ValidateSessionInput", s, bytes)}
 }
 
@@ -7003,10 +7573,19 @@ func NewMockAiAgentSessionService(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockAiAgentSessionService {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockAiAgentSessionService{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -7060,7 +7639,7 @@ type MockAiAgentSessionService_AbortAgentTurn_Call struct {
 // AbortAgentTurn is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockAiAgentSessionService_Expecter) AbortAgentTurn(context1 interface{}, uUID interface{}) *MockAiAgentSessionService_AbortAgentTurn_Call {
+func (_e *MockAiAgentSessionService_Expecter) AbortAgentTurn(context1 any, uUID any) *MockAiAgentSessionService_AbortAgentTurn_Call {
 	return &MockAiAgentSessionService_AbortAgentTurn_Call{Call: _e.mock.On("AbortAgentTurn", context1, uUID)}
 }
 
@@ -7117,7 +7696,7 @@ type MockAiAgentSessionService_CheckAgentTokenBudget_Call struct {
 // CheckAgentTokenBudget is a helper method to define mock.On call
 //   - ctx context.Context
 //   - agentName string
-func (_e *MockAiAgentSessionService_Expecter) CheckAgentTokenBudget(ctx interface{}, agentName interface{}) *MockAiAgentSessionService_CheckAgentTokenBudget_Call {
+func (_e *MockAiAgentSessionService_Expecter) CheckAgentTokenBudget(ctx any, agentName any) *MockAiAgentSessionService_CheckAgentTokenBudget_Call {
 	return &MockAiAgentSessionService_CheckAgentTokenBudget_Call{Call: _e.mock.On("CheckAgentTokenBudget", ctx, agentName)}
 }
 
@@ -7185,7 +7764,7 @@ type MockAiAgentSessionService_CreateAgentSession_Call struct {
 // CreateAgentSession is a helper method to define mock.On call
 //   - context1 context.Context
 //   - createAiAgentSessionParams rez.CreateAiAgentSessionParams
-func (_e *MockAiAgentSessionService_Expecter) CreateAgentSession(context1 interface{}, createAiAgentSessionParams interface{}) *MockAiAgentSessionService_CreateAgentSession_Call {
+func (_e *MockAiAgentSessionService_Expecter) CreateAgentSession(context1 any, createAiAgentSessionParams any) *MockAiAgentSessionService_CreateAgentSession_Call {
 	return &MockAiAgentSessionService_CreateAgentSession_Call{Call: _e.mock.On("CreateAgentSession", context1, createAiAgentSessionParams)}
 }
 
@@ -7253,7 +7832,7 @@ type MockAiAgentSessionService_GetAgentSession_Call struct {
 // GetAgentSession is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockAiAgentSessionService_Expecter) GetAgentSession(context1 interface{}, uUID interface{}) *MockAiAgentSessionService_GetAgentSession_Call {
+func (_e *MockAiAgentSessionService_Expecter) GetAgentSession(context1 any, uUID any) *MockAiAgentSessionService_GetAgentSession_Call {
 	return &MockAiAgentSessionService_GetAgentSession_Call{Call: _e.mock.On("GetAgentSession", context1, uUID)}
 }
 
@@ -7320,7 +7899,7 @@ type MockAiAgentSessionService_GetAgentTokenBudget_Call struct {
 
 // GetAgentTokenBudget is a helper method to define mock.On call
 //   - context1 context.Context
-func (_e *MockAiAgentSessionService_Expecter) GetAgentTokenBudget(context1 interface{}) *MockAiAgentSessionService_GetAgentTokenBudget_Call {
+func (_e *MockAiAgentSessionService_Expecter) GetAgentTokenBudget(context1 any) *MockAiAgentSessionService_GetAgentTokenBudget_Call {
 	return &MockAiAgentSessionService_GetAgentTokenBudget_Call{Call: _e.mock.On("GetAgentTokenBudget", context1)}
 }
 
@@ -7383,7 +7962,7 @@ type MockAiAgentSessionService_GetAgentTurn_Call struct {
 // GetAgentTurn is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockAiAgentSessionService_Expecter) GetAgentTurn(context1 interface{}, uUID interface{}) *MockAiAgentSessionService_GetAgentTurn_Call {
+func (_e *MockAiAgentSessionService_Expecter) GetAgentTurn(context1 any, uUID any) *MockAiAgentSessionService_GetAgentTurn_Call {
 	return &MockAiAgentSessionService_GetAgentTurn_Call{Call: _e.mock.On("GetAgentTurn", context1, uUID)}
 }
 
@@ -7451,7 +8030,7 @@ type MockAiAgentSessionService_ListAgentArtifacts_Call struct {
 // ListAgentArtifacts is a helper method to define mock.On call
 //   - context1 context.Context
 //   - listAiAgentArtifactsParams rez.ListAiAgentArtifactsParams
-func (_e *MockAiAgentSessionService_Expecter) ListAgentArtifacts(context1 interface{}, listAiAgentArtifactsParams interface{}) *MockAiAgentSessionService_ListAgentArtifacts_Call {
+func (_e *MockAiAgentSessionService_Expecter) ListAgentArtifacts(context1 any, listAiAgentArtifactsParams any) *MockAiAgentSessionService_ListAgentArtifacts_Call {
 	return &MockAiAgentSessionService_ListAgentArtifacts_Call{Call: _e.mock.On("ListAgentArtifacts", context1, listAiAgentArtifactsParams)}
 }
 
@@ -7519,7 +8098,7 @@ type MockAiAgentSessionService_ListAgentMessages_Call struct {
 // ListAgentMessages is a helper method to define mock.On call
 //   - context1 context.Context
 //   - listAiAgentMessagesParams rez.ListAiAgentMessagesParams
-func (_e *MockAiAgentSessionService_Expecter) ListAgentMessages(context1 interface{}, listAiAgentMessagesParams interface{}) *MockAiAgentSessionService_ListAgentMessages_Call {
+func (_e *MockAiAgentSessionService_Expecter) ListAgentMessages(context1 any, listAiAgentMessagesParams any) *MockAiAgentSessionService_ListAgentMessages_Call {
 	return &MockAiAgentSessionService_ListAgentMessages_Call{Call: _e.mock.On("ListAgentMessages", context1, listAiAgentMessagesParams)}
 }
 
@@ -7587,7 +8166,7 @@ type MockAiAgentSessionService_ListAgentSessionBindings_Call struct {
 // ListAgentSessionBindings is a helper method to define mock.On call
 //   - context1 context.Context
 //   - listAiAgentSessionBindingsParams rez.ListAiAgentSessionBindingsParams
-func (_e *MockAiAgentSessionService_Expecter) ListAgentSessionBindings(context1 interface{}, listAiAgentSessionBindingsParams interface{}) *MockAiAgentSessionService_ListAgentSessionBindings_Call {
+func (_e *MockAiAgentSessionService_Expecter) ListAgentSessionBindings(context1 any, listAiAgentSessionBindingsParams any) *MockAiAgentSessionService_ListAgentSessionBindings_Call {
 	return &MockAiAgentSessionService_ListAgentSessionBindings_Call{Call: _e.mock.On("ListAgentSessionBindings", context1, listAiAgentSessionBindingsParams)}
 }
 
@@ -7655,7 +8234,7 @@ type MockAiAgentSessionService_ListAgentSessions_Call struct {
 // ListAgentSessions is a helper method to define mock.On call
 //   - context1 context.Context
 //   - listAiAgentSessionsParams rez.ListAiAgentSessionsParams
-func (_e *MockAiAgentSessionService_Expecter) ListAgentSessions(context1 interface{}, listAiAgentSessionsParams interface{}) *MockAiAgentSessionService_ListAgentSessions_Call {
+func (_e *MockAiAgentSessionService_Expecter) ListAgentSessions(context1 any, listAiAgentSessionsParams any) *MockAiAgentSessionService_ListAgentSessions_Call {
 	return &MockAiAgentSessionService_ListAgentSessions_Call{Call: _e.mock.On("ListAgentSessions", context1, listAiAgentSessionsParams)}
 }
 
@@ -7723,7 +8302,7 @@ type MockAiAgentSessionService_ListAgentTurns_Call struct {
 // ListAgentTurns is a helper method to define mock.On call
 //   - context1 context.Context
 //   - listAiAgentTurnsParams rez.ListAiAgentTurnsParams
-func (_e *MockAiAgentSessionService_Expecter) ListAgentTurns(context1 interface{}, listAiAgentTurnsParams interface{}) *MockAiAgentSessionService_ListAgentTurns_Call {
+func (_e *MockAiAgentSessionService_Expecter) ListAgentTurns(context1 any, listAiAgentTurnsParams any) *MockAiAgentSessionService_ListAgentTurns_Call {
 	return &MockAiAgentSessionService_ListAgentTurns_Call{Call: _e.mock.On("ListAgentTurns", context1, listAiAgentTurnsParams)}
 }
 
@@ -7758,11 +8337,11 @@ func (_c *MockAiAgentSessionService_ListAgentTurns_Call) RunAndReturn(run func(c
 // LookupAgentSessionBinding provides a mock function for the type MockAiAgentSessionService
 func (_mock *MockAiAgentSessionService) LookupAgentSessionBinding(context1 context.Context, agentSessionBindings ...predicate.AgentSessionBinding) (*ent.AgentSessionBinding, error) {
 	// predicate.AgentSessionBinding
-	_va := make([]interface{}, len(agentSessionBindings))
+	_va := make([]any, len(agentSessionBindings))
 	for _i := range agentSessionBindings {
 		_va[_i] = agentSessionBindings[_i]
 	}
-	var _ca []interface{}
+	var _ca []any
 	_ca = append(_ca, context1)
 	_ca = append(_ca, _va...)
 	ret := _mock.Called(_ca...)
@@ -7799,9 +8378,9 @@ type MockAiAgentSessionService_LookupAgentSessionBinding_Call struct {
 // LookupAgentSessionBinding is a helper method to define mock.On call
 //   - context1 context.Context
 //   - agentSessionBindings ...predicate.AgentSessionBinding
-func (_e *MockAiAgentSessionService_Expecter) LookupAgentSessionBinding(context1 interface{}, agentSessionBindings ...interface{}) *MockAiAgentSessionService_LookupAgentSessionBinding_Call {
+func (_e *MockAiAgentSessionService_Expecter) LookupAgentSessionBinding(context1 any, agentSessionBindings ...any) *MockAiAgentSessionService_LookupAgentSessionBinding_Call {
 	return &MockAiAgentSessionService_LookupAgentSessionBinding_Call{Call: _e.mock.On("LookupAgentSessionBinding",
-		append([]interface{}{context1}, agentSessionBindings...)...)}
+		append([]any{context1}, agentSessionBindings...)...)}
 }
 
 func (_c *MockAiAgentSessionService_LookupAgentSessionBinding_Call) Run(run func(context1 context.Context, agentSessionBindings ...predicate.AgentSessionBinding)) *MockAiAgentSessionService_LookupAgentSessionBinding_Call {
@@ -7873,7 +8452,7 @@ type MockAiAgentSessionService_RequestAgentTurn_Call struct {
 //   - context1 context.Context
 //   - uUID uuid.UUID
 //   - requestAiAgentTurnParams *rez.RequestAiAgentTurnParams
-func (_e *MockAiAgentSessionService_Expecter) RequestAgentTurn(context1 interface{}, uUID interface{}, requestAiAgentTurnParams interface{}) *MockAiAgentSessionService_RequestAgentTurn_Call {
+func (_e *MockAiAgentSessionService_Expecter) RequestAgentTurn(context1 any, uUID any, requestAiAgentTurnParams any) *MockAiAgentSessionService_RequestAgentTurn_Call {
 	return &MockAiAgentSessionService_RequestAgentTurn_Call{Call: _e.mock.On("RequestAgentTurn", context1, uUID, requestAiAgentTurnParams)}
 }
 
@@ -7946,7 +8525,7 @@ type MockAiAgentSessionService_RetryAgentTurn_Call struct {
 // RetryAgentTurn is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockAiAgentSessionService_Expecter) RetryAgentTurn(context1 interface{}, uUID interface{}) *MockAiAgentSessionService_RetryAgentTurn_Call {
+func (_e *MockAiAgentSessionService_Expecter) RetryAgentTurn(context1 any, uUID any) *MockAiAgentSessionService_RetryAgentTurn_Call {
 	return &MockAiAgentSessionService_RetryAgentTurn_Call{Call: _e.mock.On("RetryAgentTurn", context1, uUID)}
 }
 
@@ -7984,10 +8563,19 @@ func NewMockProviderReadService(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockProviderReadService {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockProviderReadService{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -8039,7 +8627,7 @@ type MockProviderReadService_CountTurnProviderReads_Call struct {
 // CountTurnProviderReads is a helper method to define mock.On call
 //   - ctx context.Context
 //   - turnID uuid.UUID
-func (_e *MockProviderReadService_Expecter) CountTurnProviderReads(ctx interface{}, turnID interface{}) *MockProviderReadService_CountTurnProviderReads_Call {
+func (_e *MockProviderReadService_Expecter) CountTurnProviderReads(ctx any, turnID any) *MockProviderReadService_CountTurnProviderReads_Call {
 	return &MockProviderReadService_CountTurnProviderReads_Call{Call: _e.mock.On("CountTurnProviderReads", ctx, turnID)}
 }
 
@@ -8096,7 +8684,7 @@ type MockProviderReadService_FinishProviderRead_Call struct {
 // FinishProviderRead is a helper method to define mock.On call
 //   - context1 context.Context
 //   - finishProviderReadParams rez.FinishProviderReadParams
-func (_e *MockProviderReadService_Expecter) FinishProviderRead(context1 interface{}, finishProviderReadParams interface{}) *MockProviderReadService_FinishProviderRead_Call {
+func (_e *MockProviderReadService_Expecter) FinishProviderRead(context1 any, finishProviderReadParams any) *MockProviderReadService_FinishProviderRead_Call {
 	return &MockProviderReadService_FinishProviderRead_Call{Call: _e.mock.On("FinishProviderRead", context1, finishProviderReadParams)}
 }
 
@@ -8170,7 +8758,7 @@ type MockProviderReadService_StartProviderRead_Call struct {
 // StartProviderRead is a helper method to define mock.On call
 //   - context1 context.Context
 //   - startProviderReadParams rez.StartProviderReadParams
-func (_e *MockProviderReadService_Expecter) StartProviderRead(context1 interface{}, startProviderReadParams interface{}) *MockProviderReadService_StartProviderRead_Call {
+func (_e *MockProviderReadService_Expecter) StartProviderRead(context1 any, startProviderReadParams any) *MockProviderReadService_StartProviderRead_Call {
 	return &MockProviderReadService_StartProviderRead_Call{Call: _e.mock.On("StartProviderRead", context1, startProviderReadParams)}
 }
 
@@ -8208,10 +8796,19 @@ func NewMockAlertService(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockAlertService {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockAlertService{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -8265,7 +8862,7 @@ type MockAlertService_GetAlert_Call struct {
 // GetAlert is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockAlertService_Expecter) GetAlert(context1 interface{}, uUID interface{}) *MockAlertService_GetAlert_Call {
+func (_e *MockAlertService_Expecter) GetAlert(context1 any, uUID any) *MockAlertService_GetAlert_Call {
 	return &MockAlertService_GetAlert_Call{Call: _e.mock.On("GetAlert", context1, uUID)}
 }
 
@@ -8333,7 +8930,7 @@ type MockAlertService_GetAlertEpisode_Call struct {
 // GetAlertEpisode is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockAlertService_Expecter) GetAlertEpisode(context1 interface{}, uUID interface{}) *MockAlertService_GetAlertEpisode_Call {
+func (_e *MockAlertService_Expecter) GetAlertEpisode(context1 any, uUID any) *MockAlertService_GetAlertEpisode_Call {
 	return &MockAlertService_GetAlertEpisode_Call{Call: _e.mock.On("GetAlertEpisode", context1, uUID)}
 }
 
@@ -8401,7 +8998,7 @@ type MockAlertService_GetAlertInstance_Call struct {
 // GetAlertInstance is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockAlertService_Expecter) GetAlertInstance(context1 interface{}, uUID interface{}) *MockAlertService_GetAlertInstance_Call {
+func (_e *MockAlertService_Expecter) GetAlertInstance(context1 any, uUID any) *MockAlertService_GetAlertInstance_Call {
 	return &MockAlertService_GetAlertInstance_Call{Call: _e.mock.On("GetAlertInstance", context1, uUID)}
 }
 
@@ -8469,7 +9066,7 @@ type MockAlertService_GetAlertMetrics_Call struct {
 // GetAlertMetrics is a helper method to define mock.On call
 //   - context1 context.Context
 //   - getAlertMetricsParams rez.GetAlertMetricsParams
-func (_e *MockAlertService_Expecter) GetAlertMetrics(context1 interface{}, getAlertMetricsParams interface{}) *MockAlertService_GetAlertMetrics_Call {
+func (_e *MockAlertService_Expecter) GetAlertMetrics(context1 any, getAlertMetricsParams any) *MockAlertService_GetAlertMetrics_Call {
 	return &MockAlertService_GetAlertMetrics_Call{Call: _e.mock.On("GetAlertMetrics", context1, getAlertMetricsParams)}
 }
 
@@ -8537,7 +9134,7 @@ type MockAlertService_ListAlerts_Call struct {
 // ListAlerts is a helper method to define mock.On call
 //   - context1 context.Context
 //   - listAlertsParams rez.ListAlertsParams
-func (_e *MockAlertService_Expecter) ListAlerts(context1 interface{}, listAlertsParams interface{}) *MockAlertService_ListAlerts_Call {
+func (_e *MockAlertService_Expecter) ListAlerts(context1 any, listAlertsParams any) *MockAlertService_ListAlerts_Call {
 	return &MockAlertService_ListAlerts_Call{Call: _e.mock.On("ListAlerts", context1, listAlertsParams)}
 }
 
@@ -8605,7 +9202,7 @@ type MockAlertService_RecordAlertInstance_Call struct {
 // RecordAlertInstance is a helper method to define mock.On call
 //   - context1 context.Context
 //   - recordAlertInstanceParams rez.RecordAlertInstanceParams
-func (_e *MockAlertService_Expecter) RecordAlertInstance(context1 interface{}, recordAlertInstanceParams interface{}) *MockAlertService_RecordAlertInstance_Call {
+func (_e *MockAlertService_Expecter) RecordAlertInstance(context1 any, recordAlertInstanceParams any) *MockAlertService_RecordAlertInstance_Call {
 	return &MockAlertService_RecordAlertInstance_Call{Call: _e.mock.On("RecordAlertInstance", context1, recordAlertInstanceParams)}
 }
 
@@ -8674,7 +9271,7 @@ type MockAlertService_SetAlertIdentityGroupLabels_Call struct {
 //   - ctx context.Context
 //   - id uuid.UUID
 //   - labels []string
-func (_e *MockAlertService_Expecter) SetAlertIdentityGroupLabels(ctx interface{}, id interface{}, labels interface{}) *MockAlertService_SetAlertIdentityGroupLabels_Call {
+func (_e *MockAlertService_Expecter) SetAlertIdentityGroupLabels(ctx any, id any, labels any) *MockAlertService_SetAlertIdentityGroupLabels_Call {
 	return &MockAlertService_SetAlertIdentityGroupLabels_Call{Call: _e.mock.On("SetAlertIdentityGroupLabels", ctx, id, labels)}
 }
 
@@ -8736,7 +9333,7 @@ type MockAlertService_SettleAlertWindow_Call struct {
 // SettleAlertWindow is a helper method to define mock.On call
 //   - context1 context.Context
 //   - settleAlertWindowParams rez.SettleAlertWindowParams
-func (_e *MockAlertService_Expecter) SettleAlertWindow(context1 interface{}, settleAlertWindowParams interface{}) *MockAlertService_SettleAlertWindow_Call {
+func (_e *MockAlertService_Expecter) SettleAlertWindow(context1 any, settleAlertWindowParams any) *MockAlertService_SettleAlertWindow_Call {
 	return &MockAlertService_SettleAlertWindow_Call{Call: _e.mock.On("SettleAlertWindow", context1, settleAlertWindowParams)}
 }
 
@@ -8804,7 +9401,7 @@ type MockAlertService_SummarizeAlertServiceMatches_Call struct {
 // SummarizeAlertServiceMatches is a helper method to define mock.On call
 //   - ctx context.Context
 //   - integrationID uuid.UUID
-func (_e *MockAlertService_Expecter) SummarizeAlertServiceMatches(ctx interface{}, integrationID interface{}) *MockAlertService_SummarizeAlertServiceMatches_Call {
+func (_e *MockAlertService_Expecter) SummarizeAlertServiceMatches(ctx any, integrationID any) *MockAlertService_SummarizeAlertServiceMatches_Call {
 	return &MockAlertService_SummarizeAlertServiceMatches_Call{Call: _e.mock.On("SummarizeAlertServiceMatches", ctx, integrationID)}
 }
 
@@ -8842,10 +9439,19 @@ func NewMockSituationBriefService(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockSituationBriefService {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockSituationBriefService{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -8899,7 +9505,7 @@ type MockSituationBriefService_GetSituationBrief_Call struct {
 // GetSituationBrief is a helper method to define mock.On call
 //   - ctx context.Context
 //   - situationID uuid.UUID
-func (_e *MockSituationBriefService_Expecter) GetSituationBrief(ctx interface{}, situationID interface{}) *MockSituationBriefService_GetSituationBrief_Call {
+func (_e *MockSituationBriefService_Expecter) GetSituationBrief(ctx any, situationID any) *MockSituationBriefService_GetSituationBrief_Call {
 	return &MockSituationBriefService_GetSituationBrief_Call{Call: _e.mock.On("GetSituationBrief", ctx, situationID)}
 }
 
@@ -8967,7 +9573,7 @@ type MockSituationBriefService_GetSituationSummary_Call struct {
 // GetSituationSummary is a helper method to define mock.On call
 //   - ctx context.Context
 //   - situationID uuid.UUID
-func (_e *MockSituationBriefService_Expecter) GetSituationSummary(ctx interface{}, situationID interface{}) *MockSituationBriefService_GetSituationSummary_Call {
+func (_e *MockSituationBriefService_Expecter) GetSituationSummary(ctx any, situationID any) *MockSituationBriefService_GetSituationSummary_Call {
 	return &MockSituationBriefService_GetSituationSummary_Call{Call: _e.mock.On("GetSituationSummary", ctx, situationID)}
 }
 
@@ -9035,7 +9641,7 @@ type MockSituationBriefService_LatestDeploymentBefore_Call struct {
 // LatestDeploymentBefore is a helper method to define mock.On call
 //   - ctx context.Context
 //   - situationID uuid.UUID
-func (_e *MockSituationBriefService_Expecter) LatestDeploymentBefore(ctx interface{}, situationID interface{}) *MockSituationBriefService_LatestDeploymentBefore_Call {
+func (_e *MockSituationBriefService_Expecter) LatestDeploymentBefore(ctx any, situationID any) *MockSituationBriefService_LatestDeploymentBefore_Call {
 	return &MockSituationBriefService_LatestDeploymentBefore_Call{Call: _e.mock.On("LatestDeploymentBefore", ctx, situationID)}
 }
 
@@ -9103,7 +9709,7 @@ type MockSituationBriefService_ListBriefSegments_Call struct {
 // ListBriefSegments is a helper method to define mock.On call
 //   - ctx context.Context
 //   - situationID uuid.UUID
-func (_e *MockSituationBriefService_Expecter) ListBriefSegments(ctx interface{}, situationID interface{}) *MockSituationBriefService_ListBriefSegments_Call {
+func (_e *MockSituationBriefService_Expecter) ListBriefSegments(ctx any, situationID any) *MockSituationBriefService_ListBriefSegments_Call {
 	return &MockSituationBriefService_ListBriefSegments_Call{Call: _e.mock.On("ListBriefSegments", ctx, situationID)}
 }
 
@@ -9171,7 +9777,7 @@ type MockSituationBriefService_ListBriefServices_Call struct {
 // ListBriefServices is a helper method to define mock.On call
 //   - ctx context.Context
 //   - situationID uuid.UUID
-func (_e *MockSituationBriefService_Expecter) ListBriefServices(ctx interface{}, situationID interface{}) *MockSituationBriefService_ListBriefServices_Call {
+func (_e *MockSituationBriefService_Expecter) ListBriefServices(ctx any, situationID any) *MockSituationBriefService_ListBriefServices_Call {
 	return &MockSituationBriefService_ListBriefServices_Call{Call: _e.mock.On("ListBriefServices", ctx, situationID)}
 }
 
@@ -9239,7 +9845,7 @@ type MockSituationBriefService_ResolveSituation_Call struct {
 // ResolveSituation is a helper method to define mock.On call
 //   - ctx context.Context
 //   - ref string
-func (_e *MockSituationBriefService_Expecter) ResolveSituation(ctx interface{}, ref interface{}) *MockSituationBriefService_ResolveSituation_Call {
+func (_e *MockSituationBriefService_Expecter) ResolveSituation(ctx any, ref any) *MockSituationBriefService_ResolveSituation_Call {
 	return &MockSituationBriefService_ResolveSituation_Call{Call: _e.mock.On("ResolveSituation", ctx, ref)}
 }
 
@@ -9277,10 +9883,19 @@ func NewMockInvestigationOutputService(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockInvestigationOutputService {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockInvestigationOutputService{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -9335,7 +9950,7 @@ type MockInvestigationOutputService_GetInvestigationFindingVersion_Call struct {
 //   - ctx context.Context
 //   - investigationID uuid.UUID
 //   - versionID uuid.UUID
-func (_e *MockInvestigationOutputService_Expecter) GetInvestigationFindingVersion(ctx interface{}, investigationID interface{}, versionID interface{}) *MockInvestigationOutputService_GetInvestigationFindingVersion_Call {
+func (_e *MockInvestigationOutputService_Expecter) GetInvestigationFindingVersion(ctx any, investigationID any, versionID any) *MockInvestigationOutputService_GetInvestigationFindingVersion_Call {
 	return &MockInvestigationOutputService_GetInvestigationFindingVersion_Call{Call: _e.mock.On("GetInvestigationFindingVersion", ctx, investigationID, versionID)}
 }
 
@@ -9409,7 +10024,7 @@ type MockInvestigationOutputService_GetInvestigationHypothesisVersion_Call struc
 //   - ctx context.Context
 //   - investigationID uuid.UUID
 //   - versionID uuid.UUID
-func (_e *MockInvestigationOutputService_Expecter) GetInvestigationHypothesisVersion(ctx interface{}, investigationID interface{}, versionID interface{}) *MockInvestigationOutputService_GetInvestigationHypothesisVersion_Call {
+func (_e *MockInvestigationOutputService_Expecter) GetInvestigationHypothesisVersion(ctx any, investigationID any, versionID any) *MockInvestigationOutputService_GetInvestigationHypothesisVersion_Call {
 	return &MockInvestigationOutputService_GetInvestigationHypothesisVersion_Call{Call: _e.mock.On("GetInvestigationHypothesisVersion", ctx, investigationID, versionID)}
 }
 
@@ -9483,7 +10098,7 @@ type MockInvestigationOutputService_GetInvestigationOutputVersion_Call struct {
 //   - ctx context.Context
 //   - investigationID uuid.UUID
 //   - versionID uuid.UUID
-func (_e *MockInvestigationOutputService_Expecter) GetInvestigationOutputVersion(ctx interface{}, investigationID interface{}, versionID interface{}) *MockInvestigationOutputService_GetInvestigationOutputVersion_Call {
+func (_e *MockInvestigationOutputService_Expecter) GetInvestigationOutputVersion(ctx any, investigationID any, versionID any) *MockInvestigationOutputService_GetInvestigationOutputVersion_Call {
 	return &MockInvestigationOutputService_GetInvestigationOutputVersion_Call{Call: _e.mock.On("GetInvestigationOutputVersion", ctx, investigationID, versionID)}
 }
 
@@ -9556,7 +10171,7 @@ type MockInvestigationOutputService_GetInvestigationReport_Call struct {
 // GetInvestigationReport is a helper method to define mock.On call
 //   - context1 context.Context
 //   - getInvestigationReportParams rez.GetInvestigationReportParams
-func (_e *MockInvestigationOutputService_Expecter) GetInvestigationReport(context1 interface{}, getInvestigationReportParams interface{}) *MockInvestigationOutputService_GetInvestigationReport_Call {
+func (_e *MockInvestigationOutputService_Expecter) GetInvestigationReport(context1 any, getInvestigationReportParams any) *MockInvestigationOutputService_GetInvestigationReport_Call {
 	return &MockInvestigationOutputService_GetInvestigationReport_Call{Call: _e.mock.On("GetInvestigationReport", context1, getInvestigationReportParams)}
 }
 
@@ -9624,7 +10239,7 @@ type MockInvestigationOutputService_ListInvestigationFindings_Call struct {
 // ListInvestigationFindings is a helper method to define mock.On call
 //   - context1 context.Context
 //   - listInvestigationFindingsParams rez.ListInvestigationFindingsParams
-func (_e *MockInvestigationOutputService_Expecter) ListInvestigationFindings(context1 interface{}, listInvestigationFindingsParams interface{}) *MockInvestigationOutputService_ListInvestigationFindings_Call {
+func (_e *MockInvestigationOutputService_Expecter) ListInvestigationFindings(context1 any, listInvestigationFindingsParams any) *MockInvestigationOutputService_ListInvestigationFindings_Call {
 	return &MockInvestigationOutputService_ListInvestigationFindings_Call{Call: _e.mock.On("ListInvestigationFindings", context1, listInvestigationFindingsParams)}
 }
 
@@ -9692,7 +10307,7 @@ type MockInvestigationOutputService_ListInvestigationHypotheses_Call struct {
 // ListInvestigationHypotheses is a helper method to define mock.On call
 //   - context1 context.Context
 //   - listInvestigationHypothesesParams rez.ListInvestigationHypothesesParams
-func (_e *MockInvestigationOutputService_Expecter) ListInvestigationHypotheses(context1 interface{}, listInvestigationHypothesesParams interface{}) *MockInvestigationOutputService_ListInvestigationHypotheses_Call {
+func (_e *MockInvestigationOutputService_Expecter) ListInvestigationHypotheses(context1 any, listInvestigationHypothesesParams any) *MockInvestigationOutputService_ListInvestigationHypotheses_Call {
 	return &MockInvestigationOutputService_ListInvestigationHypotheses_Call{Call: _e.mock.On("ListInvestigationHypotheses", context1, listInvestigationHypothesesParams)}
 }
 
@@ -9761,7 +10376,7 @@ type MockInvestigationOutputService_PublishInvestigationAnswer_Call struct {
 //   - context1 context.Context
 //   - investigationPublicationScope rez.InvestigationPublicationScope
 //   - publishInvestigationAnswerParams rez.PublishInvestigationAnswerParams
-func (_e *MockInvestigationOutputService_Expecter) PublishInvestigationAnswer(context1 interface{}, investigationPublicationScope interface{}, publishInvestigationAnswerParams interface{}) *MockInvestigationOutputService_PublishInvestigationAnswer_Call {
+func (_e *MockInvestigationOutputService_Expecter) PublishInvestigationAnswer(context1 any, investigationPublicationScope any, publishInvestigationAnswerParams any) *MockInvestigationOutputService_PublishInvestigationAnswer_Call {
 	return &MockInvestigationOutputService_PublishInvestigationAnswer_Call{Call: _e.mock.On("PublishInvestigationAnswer", context1, investigationPublicationScope, publishInvestigationAnswerParams)}
 }
 
@@ -9835,7 +10450,7 @@ type MockInvestigationOutputService_PublishInvestigationFinding_Call struct {
 //   - context1 context.Context
 //   - investigationPublicationScope rez.InvestigationPublicationScope
 //   - publishInvestigationFindingParams rez.PublishInvestigationFindingParams
-func (_e *MockInvestigationOutputService_Expecter) PublishInvestigationFinding(context1 interface{}, investigationPublicationScope interface{}, publishInvestigationFindingParams interface{}) *MockInvestigationOutputService_PublishInvestigationFinding_Call {
+func (_e *MockInvestigationOutputService_Expecter) PublishInvestigationFinding(context1 any, investigationPublicationScope any, publishInvestigationFindingParams any) *MockInvestigationOutputService_PublishInvestigationFinding_Call {
 	return &MockInvestigationOutputService_PublishInvestigationFinding_Call{Call: _e.mock.On("PublishInvestigationFinding", context1, investigationPublicationScope, publishInvestigationFindingParams)}
 }
 
@@ -9909,7 +10524,7 @@ type MockInvestigationOutputService_PublishInvestigationHypothesis_Call struct {
 //   - context1 context.Context
 //   - investigationPublicationScope rez.InvestigationPublicationScope
 //   - publishInvestigationHypothesisParams rez.PublishInvestigationHypothesisParams
-func (_e *MockInvestigationOutputService_Expecter) PublishInvestigationHypothesis(context1 interface{}, investigationPublicationScope interface{}, publishInvestigationHypothesisParams interface{}) *MockInvestigationOutputService_PublishInvestigationHypothesis_Call {
+func (_e *MockInvestigationOutputService_Expecter) PublishInvestigationHypothesis(context1 any, investigationPublicationScope any, publishInvestigationHypothesisParams any) *MockInvestigationOutputService_PublishInvestigationHypothesis_Call {
 	return &MockInvestigationOutputService_PublishInvestigationHypothesis_Call{Call: _e.mock.On("PublishInvestigationHypothesis", context1, investigationPublicationScope, publishInvestigationHypothesisParams)}
 }
 
@@ -9983,7 +10598,7 @@ type MockInvestigationOutputService_PublishInvestigationReport_Call struct {
 //   - context1 context.Context
 //   - investigationPublicationScope rez.InvestigationPublicationScope
 //   - publishInvestigationReportParams rez.PublishInvestigationReportParams
-func (_e *MockInvestigationOutputService_Expecter) PublishInvestigationReport(context1 interface{}, investigationPublicationScope interface{}, publishInvestigationReportParams interface{}) *MockInvestigationOutputService_PublishInvestigationReport_Call {
+func (_e *MockInvestigationOutputService_Expecter) PublishInvestigationReport(context1 any, investigationPublicationScope any, publishInvestigationReportParams any) *MockInvestigationOutputService_PublishInvestigationReport_Call {
 	return &MockInvestigationOutputService_PublishInvestigationReport_Call{Call: _e.mock.On("PublishInvestigationReport", context1, investigationPublicationScope, publishInvestigationReportParams)}
 }
 
@@ -10026,10 +10641,19 @@ func NewMockSituationService(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockSituationService {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockSituationService{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -10072,7 +10696,7 @@ type MockSituationService_CaptureDeploymentAction_Call struct {
 // CaptureDeploymentAction is a helper method to define mock.On call
 //   - ctx context.Context
 //   - changePointID uuid.UUID
-func (_e *MockSituationService_Expecter) CaptureDeploymentAction(ctx interface{}, changePointID interface{}) *MockSituationService_CaptureDeploymentAction_Call {
+func (_e *MockSituationService_Expecter) CaptureDeploymentAction(ctx any, changePointID any) *MockSituationService_CaptureDeploymentAction_Call {
 	return &MockSituationService_CaptureDeploymentAction_Call{Call: _e.mock.On("CaptureDeploymentAction", ctx, changePointID)}
 }
 
@@ -10129,7 +10753,7 @@ type MockSituationService_CloseDeclaredSituation_Call struct {
 // CloseDeclaredSituation is a helper method to define mock.On call
 //   - ctx context.Context
 //   - incidentID uuid.UUID
-func (_e *MockSituationService_Expecter) CloseDeclaredSituation(ctx interface{}, incidentID interface{}) *MockSituationService_CloseDeclaredSituation_Call {
+func (_e *MockSituationService_Expecter) CloseDeclaredSituation(ctx any, incidentID any) *MockSituationService_CloseDeclaredSituation_Call {
 	return &MockSituationService_CloseDeclaredSituation_Call{Call: _e.mock.On("CloseDeclaredSituation", ctx, incidentID)}
 }
 
@@ -10198,7 +10822,7 @@ type MockSituationService_CloseSituation_Call struct {
 //   - context1 context.Context
 //   - uUID uuid.UUID
 //   - closeSituationParams rez.CloseSituationParams
-func (_e *MockSituationService_Expecter) CloseSituation(context1 interface{}, uUID interface{}, closeSituationParams interface{}) *MockSituationService_CloseSituation_Call {
+func (_e *MockSituationService_Expecter) CloseSituation(context1 any, uUID any, closeSituationParams any) *MockSituationService_CloseSituation_Call {
 	return &MockSituationService_CloseSituation_Call{Call: _e.mock.On("CloseSituation", context1, uUID, closeSituationParams)}
 }
 
@@ -10271,7 +10895,7 @@ type MockSituationService_CreateSituation_Call struct {
 // CreateSituation is a helper method to define mock.On call
 //   - context1 context.Context
 //   - createSituationParams rez.CreateSituationParams
-func (_e *MockSituationService_Expecter) CreateSituation(context1 interface{}, createSituationParams interface{}) *MockSituationService_CreateSituation_Call {
+func (_e *MockSituationService_Expecter) CreateSituation(context1 any, createSituationParams any) *MockSituationService_CreateSituation_Call {
 	return &MockSituationService_CreateSituation_Call{Call: _e.mock.On("CreateSituation", context1, createSituationParams)}
 }
 
@@ -10339,7 +10963,7 @@ type MockSituationService_DescribeSituation_Call struct {
 // DescribeSituation is a helper method to define mock.On call
 //   - ctx context.Context
 //   - id uuid.UUID
-func (_e *MockSituationService_Expecter) DescribeSituation(ctx interface{}, id interface{}) *MockSituationService_DescribeSituation_Call {
+func (_e *MockSituationService_Expecter) DescribeSituation(ctx any, id any) *MockSituationService_DescribeSituation_Call {
 	return &MockSituationService_DescribeSituation_Call{Call: _e.mock.On("DescribeSituation", ctx, id)}
 }
 
@@ -10407,7 +11031,7 @@ type MockSituationService_GetInvestigationSituation_Call struct {
 // GetInvestigationSituation is a helper method to define mock.On call
 //   - ctx context.Context
 //   - investigationID uuid.UUID
-func (_e *MockSituationService_Expecter) GetInvestigationSituation(ctx interface{}, investigationID interface{}) *MockSituationService_GetInvestigationSituation_Call {
+func (_e *MockSituationService_Expecter) GetInvestigationSituation(ctx any, investigationID any) *MockSituationService_GetInvestigationSituation_Call {
 	return &MockSituationService_GetInvestigationSituation_Call{Call: _e.mock.On("GetInvestigationSituation", ctx, investigationID)}
 }
 
@@ -10475,7 +11099,7 @@ type MockSituationService_GetSituation_Call struct {
 // GetSituation is a helper method to define mock.On call
 //   - context1 context.Context
 //   - situation predicate.Situation
-func (_e *MockSituationService_Expecter) GetSituation(context1 interface{}, situation interface{}) *MockSituationService_GetSituation_Call {
+func (_e *MockSituationService_Expecter) GetSituation(context1 any, situation any) *MockSituationService_GetSituation_Call {
 	return &MockSituationService_GetSituation_Call{Call: _e.mock.On("GetSituation", context1, situation)}
 }
 
@@ -10543,7 +11167,7 @@ type MockSituationService_ListSituationActions_Call struct {
 // ListSituationActions is a helper method to define mock.On call
 //   - ctx context.Context
 //   - situationID uuid.UUID
-func (_e *MockSituationService_Expecter) ListSituationActions(ctx interface{}, situationID interface{}) *MockSituationService_ListSituationActions_Call {
+func (_e *MockSituationService_Expecter) ListSituationActions(ctx any, situationID any) *MockSituationService_ListSituationActions_Call {
 	return &MockSituationService_ListSituationActions_Call{Call: _e.mock.On("ListSituationActions", ctx, situationID)}
 }
 
@@ -10611,7 +11235,7 @@ type MockSituationService_ListSituationEventIDs_Call struct {
 // ListSituationEventIDs is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockSituationService_Expecter) ListSituationEventIDs(context1 interface{}, uUID interface{}) *MockSituationService_ListSituationEventIDs_Call {
+func (_e *MockSituationService_Expecter) ListSituationEventIDs(context1 any, uUID any) *MockSituationService_ListSituationEventIDs_Call {
 	return &MockSituationService_ListSituationEventIDs_Call{Call: _e.mock.On("ListSituationEventIDs", context1, uUID)}
 }
 
@@ -10679,7 +11303,7 @@ type MockSituationService_ListSituationJudgments_Call struct {
 // ListSituationJudgments is a helper method to define mock.On call
 //   - context1 context.Context
 //   - listSituationJudgmentsParams rez.ListSituationJudgmentsParams
-func (_e *MockSituationService_Expecter) ListSituationJudgments(context1 interface{}, listSituationJudgmentsParams interface{}) *MockSituationService_ListSituationJudgments_Call {
+func (_e *MockSituationService_Expecter) ListSituationJudgments(context1 any, listSituationJudgmentsParams any) *MockSituationService_ListSituationJudgments_Call {
 	return &MockSituationService_ListSituationJudgments_Call{Call: _e.mock.On("ListSituationJudgments", context1, listSituationJudgmentsParams)}
 }
 
@@ -10747,7 +11371,7 @@ type MockSituationService_ListSituations_Call struct {
 // ListSituations is a helper method to define mock.On call
 //   - context1 context.Context
 //   - listSituationsParams rez.ListSituationsParams
-func (_e *MockSituationService_Expecter) ListSituations(context1 interface{}, listSituationsParams interface{}) *MockSituationService_ListSituations_Call {
+func (_e *MockSituationService_Expecter) ListSituations(context1 any, listSituationsParams any) *MockSituationService_ListSituations_Call {
 	return &MockSituationService_ListSituations_Call{Call: _e.mock.On("ListSituations", context1, listSituationsParams)}
 }
 
@@ -10815,7 +11439,7 @@ type MockSituationService_LoadObservationEnvelopes_Call struct {
 // LoadObservationEnvelopes is a helper method to define mock.On call
 //   - ctx context.Context
 //   - refs []rez.SituationObservationRef
-func (_e *MockSituationService_Expecter) LoadObservationEnvelopes(ctx interface{}, refs interface{}) *MockSituationService_LoadObservationEnvelopes_Call {
+func (_e *MockSituationService_Expecter) LoadObservationEnvelopes(ctx any, refs any) *MockSituationService_LoadObservationEnvelopes_Call {
 	return &MockSituationService_LoadObservationEnvelopes_Call{Call: _e.mock.On("LoadObservationEnvelopes", ctx, refs)}
 }
 
@@ -10837,8 +11461,8 @@ func (_c *MockSituationService_LoadObservationEnvelopes_Call) Run(run func(ctx c
 	return _c
 }
 
-func (_c *MockSituationService_LoadObservationEnvelopes_Call) Return(vToSituationObservationEnvelope map[rez.SituationObservationRef]rez.SituationObservationEnvelope, err error) *MockSituationService_LoadObservationEnvelopes_Call {
-	_c.Call.Return(vToSituationObservationEnvelope, err)
+func (_c *MockSituationService_LoadObservationEnvelopes_Call) Return(situationObservationRefToSituationObservationEnvelope map[rez.SituationObservationRef]rez.SituationObservationEnvelope, err error) *MockSituationService_LoadObservationEnvelopes_Call {
+	_c.Call.Return(situationObservationRefToSituationObservationEnvelope, err)
 	return _c
 }
 
@@ -10883,7 +11507,7 @@ type MockSituationService_LoadObservationScopes_Call struct {
 // LoadObservationScopes is a helper method to define mock.On call
 //   - ctx context.Context
 //   - refs []rez.SituationObservationRef
-func (_e *MockSituationService_Expecter) LoadObservationScopes(ctx interface{}, refs interface{}) *MockSituationService_LoadObservationScopes_Call {
+func (_e *MockSituationService_Expecter) LoadObservationScopes(ctx any, refs any) *MockSituationService_LoadObservationScopes_Call {
 	return &MockSituationService_LoadObservationScopes_Call{Call: _e.mock.On("LoadObservationScopes", ctx, refs)}
 }
 
@@ -10905,8 +11529,8 @@ func (_c *MockSituationService_LoadObservationScopes_Call) Run(run func(ctx cont
 	return _c
 }
 
-func (_c *MockSituationService_LoadObservationScopes_Call) Return(vToObservationScope map[rez.SituationObservationRef]*ent.ObservationScope, err error) *MockSituationService_LoadObservationScopes_Call {
-	_c.Call.Return(vToObservationScope, err)
+func (_c *MockSituationService_LoadObservationScopes_Call) Return(situationObservationRefToObservationScope map[rez.SituationObservationRef]*ent.ObservationScope, err error) *MockSituationService_LoadObservationScopes_Call {
+	_c.Call.Return(situationObservationRefToObservationScope, err)
 	return _c
 }
 
@@ -10952,7 +11576,7 @@ type MockSituationService_LoadObservations_Call struct {
 //   - ctx context.Context
 //   - refs []rez.SituationObservationRef
 //   - opts rez.LoadSituationObservationsOptions
-func (_e *MockSituationService_Expecter) LoadObservations(ctx interface{}, refs interface{}, opts interface{}) *MockSituationService_LoadObservations_Call {
+func (_e *MockSituationService_Expecter) LoadObservations(ctx any, refs any, opts any) *MockSituationService_LoadObservations_Call {
 	return &MockSituationService_LoadObservations_Call{Call: _e.mock.On("LoadObservations", ctx, refs, opts)}
 }
 
@@ -10979,8 +11603,8 @@ func (_c *MockSituationService_LoadObservations_Call) Run(run func(ctx context.C
 	return _c
 }
 
-func (_c *MockSituationService_LoadObservations_Call) Return(vToSituationObservation map[rez.SituationObservationRef]rez.SituationObservation, err error) *MockSituationService_LoadObservations_Call {
-	_c.Call.Return(vToSituationObservation, err)
+func (_c *MockSituationService_LoadObservations_Call) Return(situationObservationRefToSituationObservation map[rez.SituationObservationRef]rez.SituationObservation, err error) *MockSituationService_LoadObservations_Call {
+	_c.Call.Return(situationObservationRefToSituationObservation, err)
 	return _c
 }
 
@@ -11026,7 +11650,7 @@ type MockSituationService_MarkSituationActionRemedial_Call struct {
 //   - ctx context.Context
 //   - situationID uuid.UUID
 //   - entryID uuid.UUID
-func (_e *MockSituationService_Expecter) MarkSituationActionRemedial(ctx interface{}, situationID interface{}, entryID interface{}) *MockSituationService_MarkSituationActionRemedial_Call {
+func (_e *MockSituationService_Expecter) MarkSituationActionRemedial(ctx any, situationID any, entryID any) *MockSituationService_MarkSituationActionRemedial_Call {
 	return &MockSituationService_MarkSituationActionRemedial_Call{Call: _e.mock.On("MarkSituationActionRemedial", ctx, situationID, entryID)}
 }
 
@@ -11099,7 +11723,7 @@ type MockSituationService_MergeSituations_Call struct {
 // MergeSituations is a helper method to define mock.On call
 //   - context1 context.Context
 //   - mergeSituationsParams rez.MergeSituationsParams
-func (_e *MockSituationService_Expecter) MergeSituations(context1 interface{}, mergeSituationsParams interface{}) *MockSituationService_MergeSituations_Call {
+func (_e *MockSituationService_Expecter) MergeSituations(context1 any, mergeSituationsParams any) *MockSituationService_MergeSituations_Call {
 	return &MockSituationService_MergeSituations_Call{Call: _e.mock.On("MergeSituations", context1, mergeSituationsParams)}
 }
 
@@ -11134,11 +11758,11 @@ func (_c *MockSituationService_MergeSituations_Call) RunAndReturn(run func(conte
 // ObservesEntities provides a mock function for the type MockSituationService
 func (_mock *MockSituationService) ObservesEntities(entityIDs ...uuid.UUID) predicate.SituationObservation {
 	// uuid.UUID
-	_va := make([]interface{}, len(entityIDs))
+	_va := make([]any, len(entityIDs))
 	for _i := range entityIDs {
 		_va[_i] = entityIDs[_i]
 	}
-	var _ca []interface{}
+	var _ca []any
 	_ca = append(_ca, _va...)
 	ret := _mock.Called(_ca...)
 
@@ -11164,9 +11788,9 @@ type MockSituationService_ObservesEntities_Call struct {
 
 // ObservesEntities is a helper method to define mock.On call
 //   - entityIDs ...uuid.UUID
-func (_e *MockSituationService_Expecter) ObservesEntities(entityIDs ...interface{}) *MockSituationService_ObservesEntities_Call {
+func (_e *MockSituationService_Expecter) ObservesEntities(entityIDs ...any) *MockSituationService_ObservesEntities_Call {
 	return &MockSituationService_ObservesEntities_Call{Call: _e.mock.On("ObservesEntities",
-		append([]interface{}{}, entityIDs...)...)}
+		append([]any{}, entityIDs...)...)}
 }
 
 func (_c *MockSituationService_ObservesEntities_Call) Run(run func(entityIDs ...uuid.UUID)) *MockSituationService_ObservesEntities_Call {
@@ -11233,7 +11857,7 @@ type MockSituationService_RaiseSituation_Call struct {
 //   - context1 context.Context
 //   - uUID uuid.UUID
 //   - raiseSituationParams rez.RaiseSituationParams
-func (_e *MockSituationService_Expecter) RaiseSituation(context1 interface{}, uUID interface{}, raiseSituationParams interface{}) *MockSituationService_RaiseSituation_Call {
+func (_e *MockSituationService_Expecter) RaiseSituation(context1 any, uUID any, raiseSituationParams any) *MockSituationService_RaiseSituation_Call {
 	return &MockSituationService_RaiseSituation_Call{Call: _e.mock.On("RaiseSituation", context1, uUID, raiseSituationParams)}
 }
 
@@ -11306,7 +11930,7 @@ type MockSituationService_ReadObservationMetric_Call struct {
 // ReadObservationMetric is a helper method to define mock.On call
 //   - ctx context.Context
 //   - ref rez.SituationObservationRef
-func (_e *MockSituationService_Expecter) ReadObservationMetric(ctx interface{}, ref interface{}) *MockSituationService_ReadObservationMetric_Call {
+func (_e *MockSituationService_Expecter) ReadObservationMetric(ctx any, ref any) *MockSituationService_ReadObservationMetric_Call {
 	return &MockSituationService_ReadObservationMetric_Call{Call: _e.mock.On("ReadObservationMetric", ctx, ref)}
 }
 
@@ -11375,7 +11999,7 @@ type MockSituationService_RecordSituationAction_Call struct {
 //   - ctx context.Context
 //   - situationID uuid.UUID
 //   - params rez.RecordSituationActionParams
-func (_e *MockSituationService_Expecter) RecordSituationAction(ctx interface{}, situationID interface{}, params interface{}) *MockSituationService_RecordSituationAction_Call {
+func (_e *MockSituationService_Expecter) RecordSituationAction(ctx any, situationID any, params any) *MockSituationService_RecordSituationAction_Call {
 	return &MockSituationService_RecordSituationAction_Call{Call: _e.mock.On("RecordSituationAction", ctx, situationID, params)}
 }
 
@@ -11448,7 +12072,7 @@ type MockSituationService_ReportSituation_Call struct {
 // ReportSituation is a helper method to define mock.On call
 //   - context1 context.Context
 //   - reportSituationParams rez.ReportSituationParams
-func (_e *MockSituationService_Expecter) ReportSituation(context1 interface{}, reportSituationParams interface{}) *MockSituationService_ReportSituation_Call {
+func (_e *MockSituationService_Expecter) ReportSituation(context1 any, reportSituationParams any) *MockSituationService_ReportSituation_Call {
 	return &MockSituationService_ReportSituation_Call{Call: _e.mock.On("ReportSituation", context1, reportSituationParams)}
 }
 
@@ -11517,7 +12141,7 @@ type MockSituationService_SetObservationSourceAttention_Call struct {
 //   - ctx context.Context
 //   - id uuid.UUID
 //   - level observationsource.AttentionLevel
-func (_e *MockSituationService_Expecter) SetObservationSourceAttention(ctx interface{}, id interface{}, level interface{}) *MockSituationService_SetObservationSourceAttention_Call {
+func (_e *MockSituationService_Expecter) SetObservationSourceAttention(ctx any, id any, level any) *MockSituationService_SetObservationSourceAttention_Call {
 	return &MockSituationService_SetObservationSourceAttention_Call{Call: _e.mock.On("SetObservationSourceAttention", ctx, id, level)}
 }
 
@@ -11591,7 +12215,7 @@ type MockSituationService_SetSituationHold_Call struct {
 //   - context1 context.Context
 //   - uUID uuid.UUID
 //   - situationHold *rez.SituationHold
-func (_e *MockSituationService_Expecter) SetSituationHold(context1 interface{}, uUID interface{}, situationHold interface{}) *MockSituationService_SetSituationHold_Call {
+func (_e *MockSituationService_Expecter) SetSituationHold(context1 any, uUID any, situationHold any) *MockSituationService_SetSituationHold_Call {
 	return &MockSituationService_SetSituationHold_Call{Call: _e.mock.On("SetSituationHold", context1, uUID, situationHold)}
 }
 
@@ -11665,7 +12289,7 @@ type MockSituationService_SetSituationMute_Call struct {
 //   - context1 context.Context
 //   - uUID uuid.UUID
 //   - situationMute *rez.SituationMute
-func (_e *MockSituationService_Expecter) SetSituationMute(context1 interface{}, uUID interface{}, situationMute interface{}) *MockSituationService_SetSituationMute_Call {
+func (_e *MockSituationService_Expecter) SetSituationMute(context1 any, uUID any, situationMute any) *MockSituationService_SetSituationMute_Call {
 	return &MockSituationService_SetSituationMute_Call{Call: _e.mock.On("SetSituationMute", context1, uUID, situationMute)}
 }
 
@@ -11738,7 +12362,7 @@ type MockSituationService_StartSituationInvestigation_Call struct {
 // StartSituationInvestigation is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockSituationService_Expecter) StartSituationInvestigation(context1 interface{}, uUID interface{}) *MockSituationService_StartSituationInvestigation_Call {
+func (_e *MockSituationService_Expecter) StartSituationInvestigation(context1 any, uUID any) *MockSituationService_StartSituationInvestigation_Call {
 	return &MockSituationService_StartSituationInvestigation_Call{Call: _e.mock.On("StartSituationInvestigation", context1, uUID)}
 }
 
@@ -11796,7 +12420,7 @@ type MockSituationService_SyncIncidentLinks_Call struct {
 //   - ctx context.Context
 //   - incidentID uuid.UUID
 //   - changes rez.IncidentSituationLinkChanges
-func (_e *MockSituationService_Expecter) SyncIncidentLinks(ctx interface{}, incidentID interface{}, changes interface{}) *MockSituationService_SyncIncidentLinks_Call {
+func (_e *MockSituationService_Expecter) SyncIncidentLinks(ctx any, incidentID any, changes any) *MockSituationService_SyncIncidentLinks_Call {
 	return &MockSituationService_SyncIncidentLinks_Call{Call: _e.mock.On("SyncIncidentLinks", ctx, incidentID, changes)}
 }
 
@@ -11839,10 +12463,19 @@ func NewMockOperationalLearningService(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockOperationalLearningService {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockOperationalLearningService{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -11896,7 +12529,7 @@ type MockOperationalLearningService_AcceptProposedOperationalLearning_Call struc
 // AcceptProposedOperationalLearning is a helper method to define mock.On call
 //   - context1 context.Context
 //   - acceptProposedOperationalLearningParams rez.AcceptProposedOperationalLearningParams
-func (_e *MockOperationalLearningService_Expecter) AcceptProposedOperationalLearning(context1 interface{}, acceptProposedOperationalLearningParams interface{}) *MockOperationalLearningService_AcceptProposedOperationalLearning_Call {
+func (_e *MockOperationalLearningService_Expecter) AcceptProposedOperationalLearning(context1 any, acceptProposedOperationalLearningParams any) *MockOperationalLearningService_AcceptProposedOperationalLearning_Call {
 	return &MockOperationalLearningService_AcceptProposedOperationalLearning_Call{Call: _e.mock.On("AcceptProposedOperationalLearning", context1, acceptProposedOperationalLearningParams)}
 }
 
@@ -11964,7 +12597,7 @@ type MockOperationalLearningService_ConfirmOperationalLearning_Call struct {
 // ConfirmOperationalLearning is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockOperationalLearningService_Expecter) ConfirmOperationalLearning(context1 interface{}, uUID interface{}) *MockOperationalLearningService_ConfirmOperationalLearning_Call {
+func (_e *MockOperationalLearningService_Expecter) ConfirmOperationalLearning(context1 any, uUID any) *MockOperationalLearningService_ConfirmOperationalLearning_Call {
 	return &MockOperationalLearningService_ConfirmOperationalLearning_Call{Call: _e.mock.On("ConfirmOperationalLearning", context1, uUID)}
 }
 
@@ -12032,7 +12665,7 @@ type MockOperationalLearningService_CreateOperationalLearning_Call struct {
 // CreateOperationalLearning is a helper method to define mock.On call
 //   - context1 context.Context
 //   - createOperationalLearningParams rez.CreateOperationalLearningParams
-func (_e *MockOperationalLearningService_Expecter) CreateOperationalLearning(context1 interface{}, createOperationalLearningParams interface{}) *MockOperationalLearningService_CreateOperationalLearning_Call {
+func (_e *MockOperationalLearningService_Expecter) CreateOperationalLearning(context1 any, createOperationalLearningParams any) *MockOperationalLearningService_CreateOperationalLearning_Call {
 	return &MockOperationalLearningService_CreateOperationalLearning_Call{Call: _e.mock.On("CreateOperationalLearning", context1, createOperationalLearningParams)}
 }
 
@@ -12100,7 +12733,7 @@ type MockOperationalLearningService_FlagOperationalLearning_Call struct {
 // FlagOperationalLearning is a helper method to define mock.On call
 //   - context1 context.Context
 //   - flagOperationalLearningParams rez.FlagOperationalLearningParams
-func (_e *MockOperationalLearningService_Expecter) FlagOperationalLearning(context1 interface{}, flagOperationalLearningParams interface{}) *MockOperationalLearningService_FlagOperationalLearning_Call {
+func (_e *MockOperationalLearningService_Expecter) FlagOperationalLearning(context1 any, flagOperationalLearningParams any) *MockOperationalLearningService_FlagOperationalLearning_Call {
 	return &MockOperationalLearningService_FlagOperationalLearning_Call{Call: _e.mock.On("FlagOperationalLearning", context1, flagOperationalLearningParams)}
 }
 
@@ -12168,7 +12801,7 @@ type MockOperationalLearningService_GetOperationalLearning_Call struct {
 // GetOperationalLearning is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockOperationalLearningService_Expecter) GetOperationalLearning(context1 interface{}, uUID interface{}) *MockOperationalLearningService_GetOperationalLearning_Call {
+func (_e *MockOperationalLearningService_Expecter) GetOperationalLearning(context1 any, uUID any) *MockOperationalLearningService_GetOperationalLearning_Call {
 	return &MockOperationalLearningService_GetOperationalLearning_Call{Call: _e.mock.On("GetOperationalLearning", context1, uUID)}
 }
 
@@ -12236,7 +12869,7 @@ type MockOperationalLearningService_ListOperationalLearnings_Call struct {
 // ListOperationalLearnings is a helper method to define mock.On call
 //   - context1 context.Context
 //   - listOperationalLearningsParams rez.ListOperationalLearningsParams
-func (_e *MockOperationalLearningService_Expecter) ListOperationalLearnings(context1 interface{}, listOperationalLearningsParams interface{}) *MockOperationalLearningService_ListOperationalLearnings_Call {
+func (_e *MockOperationalLearningService_Expecter) ListOperationalLearnings(context1 any, listOperationalLearningsParams any) *MockOperationalLearningService_ListOperationalLearnings_Call {
 	return &MockOperationalLearningService_ListOperationalLearnings_Call{Call: _e.mock.On("ListOperationalLearnings", context1, listOperationalLearningsParams)}
 }
 
@@ -12304,7 +12937,7 @@ type MockOperationalLearningService_RecallOperationalMemory_Call struct {
 // RecallOperationalMemory is a helper method to define mock.On call
 //   - context1 context.Context
 //   - recallOperationalMemoryParams rez.RecallOperationalMemoryParams
-func (_e *MockOperationalLearningService_Expecter) RecallOperationalMemory(context1 interface{}, recallOperationalMemoryParams interface{}) *MockOperationalLearningService_RecallOperationalMemory_Call {
+func (_e *MockOperationalLearningService_Expecter) RecallOperationalMemory(context1 any, recallOperationalMemoryParams any) *MockOperationalLearningService_RecallOperationalMemory_Call {
 	return &MockOperationalLearningService_RecallOperationalMemory_Call{Call: _e.mock.On("RecallOperationalMemory", context1, recallOperationalMemoryParams)}
 }
 
@@ -12372,7 +13005,7 @@ type MockOperationalLearningService_RetireOperationalLearning_Call struct {
 // RetireOperationalLearning is a helper method to define mock.On call
 //   - context1 context.Context
 //   - retireOperationalLearningParams rez.RetireOperationalLearningParams
-func (_e *MockOperationalLearningService_Expecter) RetireOperationalLearning(context1 interface{}, retireOperationalLearningParams interface{}) *MockOperationalLearningService_RetireOperationalLearning_Call {
+func (_e *MockOperationalLearningService_Expecter) RetireOperationalLearning(context1 any, retireOperationalLearningParams any) *MockOperationalLearningService_RetireOperationalLearning_Call {
 	return &MockOperationalLearningService_RetireOperationalLearning_Call{Call: _e.mock.On("RetireOperationalLearning", context1, retireOperationalLearningParams)}
 }
 
@@ -12429,7 +13062,7 @@ type MockOperationalLearningService_ReviewContradictedLearning_Call struct {
 // ReviewContradictedLearning is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockOperationalLearningService_Expecter) ReviewContradictedLearning(context1 interface{}, uUID interface{}) *MockOperationalLearningService_ReviewContradictedLearning_Call {
+func (_e *MockOperationalLearningService_Expecter) ReviewContradictedLearning(context1 any, uUID any) *MockOperationalLearningService_ReviewContradictedLearning_Call {
 	return &MockOperationalLearningService_ReviewContradictedLearning_Call{Call: _e.mock.On("ReviewContradictedLearning", context1, uUID)}
 }
 
@@ -12497,7 +13130,7 @@ type MockOperationalLearningService_SearchOperationalMemory_Call struct {
 // SearchOperationalMemory is a helper method to define mock.On call
 //   - context1 context.Context
 //   - searchOperationalMemoryParams rez.SearchOperationalMemoryParams
-func (_e *MockOperationalLearningService_Expecter) SearchOperationalMemory(context1 interface{}, searchOperationalMemoryParams interface{}) *MockOperationalLearningService_SearchOperationalMemory_Call {
+func (_e *MockOperationalLearningService_Expecter) SearchOperationalMemory(context1 any, searchOperationalMemoryParams any) *MockOperationalLearningService_SearchOperationalMemory_Call {
 	return &MockOperationalLearningService_SearchOperationalMemory_Call{Call: _e.mock.On("SearchOperationalMemory", context1, searchOperationalMemoryParams)}
 }
 
@@ -12565,7 +13198,7 @@ type MockOperationalLearningService_SupersedeOperationalLearning_Call struct {
 // SupersedeOperationalLearning is a helper method to define mock.On call
 //   - context1 context.Context
 //   - supersedeOperationalLearningParams rez.SupersedeOperationalLearningParams
-func (_e *MockOperationalLearningService_Expecter) SupersedeOperationalLearning(context1 interface{}, supersedeOperationalLearningParams interface{}) *MockOperationalLearningService_SupersedeOperationalLearning_Call {
+func (_e *MockOperationalLearningService_Expecter) SupersedeOperationalLearning(context1 any, supersedeOperationalLearningParams any) *MockOperationalLearningService_SupersedeOperationalLearning_Call {
 	return &MockOperationalLearningService_SupersedeOperationalLearning_Call{Call: _e.mock.On("SupersedeOperationalLearning", context1, supersedeOperationalLearningParams)}
 }
 
@@ -12603,10 +13236,19 @@ func NewMockIncidentDetailsService(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockIncidentDetailsService {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockIncidentDetailsService{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -12649,7 +13291,7 @@ type MockIncidentDetailsService_ArchiveIncident_Call struct {
 // ArchiveIncident is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockIncidentDetailsService_Expecter) ArchiveIncident(context1 interface{}, uUID interface{}) *MockIncidentDetailsService_ArchiveIncident_Call {
+func (_e *MockIncidentDetailsService_Expecter) ArchiveIncident(context1 any, uUID any) *MockIncidentDetailsService_ArchiveIncident_Call {
 	return &MockIncidentDetailsService_ArchiveIncident_Call{Call: _e.mock.On("ArchiveIncident", context1, uUID)}
 }
 
@@ -12717,7 +13359,7 @@ type MockIncidentDetailsService_GetIncident_Call struct {
 // GetIncident is a helper method to define mock.On call
 //   - context1 context.Context
 //   - incident predicate.Incident
-func (_e *MockIncidentDetailsService_Expecter) GetIncident(context1 interface{}, incident interface{}) *MockIncidentDetailsService_GetIncident_Call {
+func (_e *MockIncidentDetailsService_Expecter) GetIncident(context1 any, incident any) *MockIncidentDetailsService_GetIncident_Call {
 	return &MockIncidentDetailsService_GetIncident_Call{Call: _e.mock.On("GetIncident", context1, incident)}
 }
 
@@ -12784,7 +13426,7 @@ type MockIncidentDetailsService_GetIncidentMetadata_Call struct {
 
 // GetIncidentMetadata is a helper method to define mock.On call
 //   - context1 context.Context
-func (_e *MockIncidentDetailsService_Expecter) GetIncidentMetadata(context1 interface{}) *MockIncidentDetailsService_GetIncidentMetadata_Call {
+func (_e *MockIncidentDetailsService_Expecter) GetIncidentMetadata(context1 any) *MockIncidentDetailsService_GetIncidentMetadata_Call {
 	return &MockIncidentDetailsService_GetIncidentMetadata_Call{Call: _e.mock.On("GetIncidentMetadata", context1)}
 }
 
@@ -12847,7 +13489,7 @@ type MockIncidentDetailsService_GetMilestone_Call struct {
 // GetMilestone is a helper method to define mock.On call
 //   - context1 context.Context
 //   - uUID uuid.UUID
-func (_e *MockIncidentDetailsService_Expecter) GetMilestone(context1 interface{}, uUID interface{}) *MockIncidentDetailsService_GetMilestone_Call {
+func (_e *MockIncidentDetailsService_Expecter) GetMilestone(context1 any, uUID any) *MockIncidentDetailsService_GetMilestone_Call {
 	return &MockIncidentDetailsService_GetMilestone_Call{Call: _e.mock.On("GetMilestone", context1, uUID)}
 }
 
@@ -12913,7 +13555,7 @@ type MockIncidentDetailsService_IsObservationFresh_Call struct {
 // IsObservationFresh is a helper method to define mock.On call
 //   - context1 context.Context
 //   - recordObservedIncidentParams rez.RecordObservedIncidentParams
-func (_e *MockIncidentDetailsService_Expecter) IsObservationFresh(context1 interface{}, recordObservedIncidentParams interface{}) *MockIncidentDetailsService_IsObservationFresh_Call {
+func (_e *MockIncidentDetailsService_Expecter) IsObservationFresh(context1 any, recordObservedIncidentParams any) *MockIncidentDetailsService_IsObservationFresh_Call {
 	return &MockIncidentDetailsService_IsObservationFresh_Call{Call: _e.mock.On("IsObservationFresh", context1, recordObservedIncidentParams)}
 }
 
@@ -12971,7 +13613,7 @@ type MockIncidentDetailsService_LinkSituation_Call struct {
 //   - ctx context.Context
 //   - incidentID uuid.UUID
 //   - situationID uuid.UUID
-func (_e *MockIncidentDetailsService_Expecter) LinkSituation(ctx interface{}, incidentID interface{}, situationID interface{}) *MockIncidentDetailsService_LinkSituation_Call {
+func (_e *MockIncidentDetailsService_Expecter) LinkSituation(ctx any, incidentID any, situationID any) *MockIncidentDetailsService_LinkSituation_Call {
 	return &MockIncidentDetailsService_LinkSituation_Call{Call: _e.mock.On("LinkSituation", ctx, incidentID, situationID)}
 }
 
@@ -13044,7 +13686,7 @@ type MockIncidentDetailsService_ListIncidentActions_Call struct {
 // ListIncidentActions is a helper method to define mock.On call
 //   - ctx context.Context
 //   - incidentID uuid.UUID
-func (_e *MockIncidentDetailsService_Expecter) ListIncidentActions(ctx interface{}, incidentID interface{}) *MockIncidentDetailsService_ListIncidentActions_Call {
+func (_e *MockIncidentDetailsService_Expecter) ListIncidentActions(ctx any, incidentID any) *MockIncidentDetailsService_ListIncidentActions_Call {
 	return &MockIncidentDetailsService_ListIncidentActions_Call{Call: _e.mock.On("ListIncidentActions", ctx, incidentID)}
 }
 
@@ -13112,7 +13754,7 @@ type MockIncidentDetailsService_ListIncidentChanges_Call struct {
 // ListIncidentChanges is a helper method to define mock.On call
 //   - ctx context.Context
 //   - incidentID uuid.UUID
-func (_e *MockIncidentDetailsService_Expecter) ListIncidentChanges(ctx interface{}, incidentID interface{}) *MockIncidentDetailsService_ListIncidentChanges_Call {
+func (_e *MockIncidentDetailsService_Expecter) ListIncidentChanges(ctx any, incidentID any) *MockIncidentDetailsService_ListIncidentChanges_Call {
 	return &MockIncidentDetailsService_ListIncidentChanges_Call{Call: _e.mock.On("ListIncidentChanges", ctx, incidentID)}
 }
 
@@ -13179,7 +13821,7 @@ type MockIncidentDetailsService_ListIncidentRoles_Call struct {
 
 // ListIncidentRoles is a helper method to define mock.On call
 //   - context1 context.Context
-func (_e *MockIncidentDetailsService_Expecter) ListIncidentRoles(context1 interface{}) *MockIncidentDetailsService_ListIncidentRoles_Call {
+func (_e *MockIncidentDetailsService_Expecter) ListIncidentRoles(context1 any) *MockIncidentDetailsService_ListIncidentRoles_Call {
 	return &MockIncidentDetailsService_ListIncidentRoles_Call{Call: _e.mock.On("ListIncidentRoles", context1)}
 }
 
@@ -13241,7 +13883,7 @@ type MockIncidentDetailsService_ListIncidentSeverities_Call struct {
 
 // ListIncidentSeverities is a helper method to define mock.On call
 //   - context1 context.Context
-func (_e *MockIncidentDetailsService_Expecter) ListIncidentSeverities(context1 interface{}) *MockIncidentDetailsService_ListIncidentSeverities_Call {
+func (_e *MockIncidentDetailsService_Expecter) ListIncidentSeverities(context1 any) *MockIncidentDetailsService_ListIncidentSeverities_Call {
 	return &MockIncidentDetailsService_ListIncidentSeverities_Call{Call: _e.mock.On("ListIncidentSeverities", context1)}
 }
 
@@ -13303,7 +13945,7 @@ type MockIncidentDetailsService_ListIncidentTags_Call struct {
 
 // ListIncidentTags is a helper method to define mock.On call
 //   - context1 context.Context
-func (_e *MockIncidentDetailsService_Expecter) ListIncidentTags(context1 interface{}) *MockIncidentDetailsService_ListIncidentTags_Call {
+func (_e *MockIncidentDetailsService_Expecter) ListIncidentTags(context1 any) *MockIncidentDetailsService_ListIncidentTags_Call {
 	return &MockIncidentDetailsService_ListIncidentTags_Call{Call: _e.mock.On("ListIncidentTags", context1)}
 }
 
@@ -13365,7 +14007,7 @@ type MockIncidentDetailsService_ListIncidentTypes_Call struct {
 
 // ListIncidentTypes is a helper method to define mock.On call
 //   - context1 context.Context
-func (_e *MockIncidentDetailsService_Expecter) ListIncidentTypes(context1 interface{}) *MockIncidentDetailsService_ListIncidentTypes_Call {
+func (_e *MockIncidentDetailsService_Expecter) ListIncidentTypes(context1 any) *MockIncidentDetailsService_ListIncidentTypes_Call {
 	return &MockIncidentDetailsService_ListIncidentTypes_Call{Call: _e.mock.On("ListIncidentTypes", context1)}
 }
 
@@ -13428,7 +14070,7 @@ type MockIncidentDetailsService_ListIncidents_Call struct {
 // ListIncidents is a helper method to define mock.On call
 //   - context1 context.Context
 //   - listIncidentsParams rez.ListIncidentsParams
-func (_e *MockIncidentDetailsService_Expecter) ListIncidents(context1 interface{}, listIncidentsParams interface{}) *MockIncidentDetailsService_ListIncidents_Call {
+func (_e *MockIncidentDetailsService_Expecter) ListIncidents(context1 any, listIncidentsParams any) *MockIncidentDetailsService_ListIncidents_Call {
 	return &MockIncidentDetailsService_ListIncidents_Call{Call: _e.mock.On("ListIncidents", context1, listIncidentsParams)}
 }
 
@@ -13496,7 +14138,7 @@ type MockIncidentDetailsService_ListMilestones_Call struct {
 // ListMilestones is a helper method to define mock.On call
 //   - ctx context.Context
 //   - incidentID uuid.UUID
-func (_e *MockIncidentDetailsService_Expecter) ListMilestones(ctx interface{}, incidentID interface{}) *MockIncidentDetailsService_ListMilestones_Call {
+func (_e *MockIncidentDetailsService_Expecter) ListMilestones(ctx any, incidentID any) *MockIncidentDetailsService_ListMilestones_Call {
 	return &MockIncidentDetailsService_ListMilestones_Call{Call: _e.mock.On("ListMilestones", ctx, incidentID)}
 }
 
@@ -13564,7 +14206,7 @@ type MockIncidentDetailsService_RecordObservedIncident_Call struct {
 // RecordObservedIncident is a helper method to define mock.On call
 //   - context1 context.Context
 //   - recordObservedIncidentParams rez.RecordObservedIncidentParams
-func (_e *MockIncidentDetailsService_Expecter) RecordObservedIncident(context1 interface{}, recordObservedIncidentParams interface{}) *MockIncidentDetailsService_RecordObservedIncident_Call {
+func (_e *MockIncidentDetailsService_Expecter) RecordObservedIncident(context1 any, recordObservedIncidentParams any) *MockIncidentDetailsService_RecordObservedIncident_Call {
 	return &MockIncidentDetailsService_RecordObservedIncident_Call{Call: _e.mock.On("RecordObservedIncident", context1, recordObservedIncidentParams)}
 }
 
@@ -13622,7 +14264,7 @@ type MockIncidentDetailsService_RemoveIncidentChange_Call struct {
 //   - ctx context.Context
 //   - incidentID uuid.UUID
 //   - linkID uuid.UUID
-func (_e *MockIncidentDetailsService_Expecter) RemoveIncidentChange(ctx interface{}, incidentID interface{}, linkID interface{}) *MockIncidentDetailsService_RemoveIncidentChange_Call {
+func (_e *MockIncidentDetailsService_Expecter) RemoveIncidentChange(ctx any, incidentID any, linkID any) *MockIncidentDetailsService_RemoveIncidentChange_Call {
 	return &MockIncidentDetailsService_RemoveIncidentChange_Call{Call: _e.mock.On("RemoveIncidentChange", ctx, incidentID, linkID)}
 }
 
@@ -13685,7 +14327,7 @@ type MockIncidentDetailsService_SetChatChannel_Call struct {
 //   - ctx context.Context
 //   - id uuid.UUID
 //   - channelID string
-func (_e *MockIncidentDetailsService_Expecter) SetChatChannel(ctx interface{}, id interface{}, channelID interface{}) *MockIncidentDetailsService_SetChatChannel_Call {
+func (_e *MockIncidentDetailsService_Expecter) SetChatChannel(ctx any, id any, channelID any) *MockIncidentDetailsService_SetChatChannel_Call {
 	return &MockIncidentDetailsService_SetChatChannel_Call{Call: _e.mock.On("SetChatChannel", ctx, id, channelID)}
 }
 
@@ -13748,7 +14390,7 @@ type MockIncidentDetailsService_SetChatDetailsMessage_Call struct {
 //   - ctx context.Context
 //   - id uuid.UUID
 //   - messageID string
-func (_e *MockIncidentDetailsService_Expecter) SetChatDetailsMessage(ctx interface{}, id interface{}, messageID interface{}) *MockIncidentDetailsService_SetChatDetailsMessage_Call {
+func (_e *MockIncidentDetailsService_Expecter) SetChatDetailsMessage(ctx any, id any, messageID any) *MockIncidentDetailsService_SetChatDetailsMessage_Call {
 	return &MockIncidentDetailsService_SetChatDetailsMessage_Call{Call: _e.mock.On("SetChatDetailsMessage", ctx, id, messageID)}
 }
 
@@ -13822,7 +14464,7 @@ type MockIncidentDetailsService_SetIncidentChange_Call struct {
 //   - ctx context.Context
 //   - incidentID uuid.UUID
 //   - params rez.SetIncidentChangeParams
-func (_e *MockIncidentDetailsService_Expecter) SetIncidentChange(ctx interface{}, incidentID interface{}, params interface{}) *MockIncidentDetailsService_SetIncidentChange_Call {
+func (_e *MockIncidentDetailsService_Expecter) SetIncidentChange(ctx any, incidentID any, params any) *MockIncidentDetailsService_SetIncidentChange_Call {
 	return &MockIncidentDetailsService_SetIncidentChange_Call{Call: _e.mock.On("SetIncidentChange", ctx, incidentID, params)}
 }
 
@@ -13885,7 +14527,7 @@ type MockIncidentDetailsService_SetMilestoneMetadata_Call struct {
 //   - ctx context.Context
 //   - id uuid.UUID
 //   - metadata map[string]string
-func (_e *MockIncidentDetailsService_Expecter) SetMilestoneMetadata(ctx interface{}, id interface{}, metadata interface{}) *MockIncidentDetailsService_SetMilestoneMetadata_Call {
+func (_e *MockIncidentDetailsService_Expecter) SetMilestoneMetadata(ctx any, id any, metadata any) *MockIncidentDetailsService_SetMilestoneMetadata_Call {
 	return &MockIncidentDetailsService_SetMilestoneMetadata_Call{Call: _e.mock.On("SetMilestoneMetadata", ctx, id, metadata)}
 }
 
@@ -13948,7 +14590,7 @@ type MockIncidentDetailsService_UnlinkSituation_Call struct {
 //   - ctx context.Context
 //   - incidentID uuid.UUID
 //   - situationID uuid.UUID
-func (_e *MockIncidentDetailsService_Expecter) UnlinkSituation(ctx interface{}, incidentID interface{}, situationID interface{}) *MockIncidentDetailsService_UnlinkSituation_Call {
+func (_e *MockIncidentDetailsService_Expecter) UnlinkSituation(ctx any, incidentID any, situationID any) *MockIncidentDetailsService_UnlinkSituation_Call {
 	return &MockIncidentDetailsService_UnlinkSituation_Call{Call: _e.mock.On("UnlinkSituation", ctx, incidentID, situationID)}
 }
 
@@ -14022,7 +14664,7 @@ type MockIncidentDetailsService_UpdateIncident_Call struct {
 //   - context1 context.Context
 //   - uUID uuid.UUID
 //   - updateIncidentParams rez.UpdateIncidentParams
-func (_e *MockIncidentDetailsService_Expecter) UpdateIncident(context1 interface{}, uUID interface{}, updateIncidentParams interface{}) *MockIncidentDetailsService_UpdateIncident_Call {
+func (_e *MockIncidentDetailsService_Expecter) UpdateIncident(context1 any, uUID any, updateIncidentParams any) *MockIncidentDetailsService_UpdateIncident_Call {
 	return &MockIncidentDetailsService_UpdateIncident_Call{Call: _e.mock.On("UpdateIncident", context1, uUID, updateIncidentParams)}
 }
 
@@ -14065,10 +14707,19 @@ func NewMockIncidentManagementService(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockIncidentManagementService {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockIncidentManagementService{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -14122,7 +14773,7 @@ type MockIncidentManagementService_AddMilestone_Call struct {
 // AddMilestone is a helper method to define mock.On call
 //   - context1 context.Context
 //   - addIncidentMilestoneParams rez.AddIncidentMilestoneParams
-func (_e *MockIncidentManagementService_Expecter) AddMilestone(context1 interface{}, addIncidentMilestoneParams interface{}) *MockIncidentManagementService_AddMilestone_Call {
+func (_e *MockIncidentManagementService_Expecter) AddMilestone(context1 any, addIncidentMilestoneParams any) *MockIncidentManagementService_AddMilestone_Call {
 	return &MockIncidentManagementService_AddMilestone_Call{Call: _e.mock.On("AddMilestone", context1, addIncidentMilestoneParams)}
 }
 
@@ -14190,7 +14841,7 @@ type MockIncidentManagementService_Declare_Call struct {
 // Declare is a helper method to define mock.On call
 //   - context1 context.Context
 //   - declareIncidentParams rez.DeclareIncidentParams
-func (_e *MockIncidentManagementService_Expecter) Declare(context1 interface{}, declareIncidentParams interface{}) *MockIncidentManagementService_Declare_Call {
+func (_e *MockIncidentManagementService_Expecter) Declare(context1 any, declareIncidentParams any) *MockIncidentManagementService_Declare_Call {
 	return &MockIncidentManagementService_Declare_Call{Call: _e.mock.On("Declare", context1, declareIncidentParams)}
 }
 
@@ -14259,7 +14910,7 @@ type MockIncidentManagementService_RecordIncidentAction_Call struct {
 //   - ctx context.Context
 //   - incidentID uuid.UUID
 //   - params rez.RecordIncidentActionParams
-func (_e *MockIncidentManagementService_Expecter) RecordIncidentAction(ctx interface{}, incidentID interface{}, params interface{}) *MockIncidentManagementService_RecordIncidentAction_Call {
+func (_e *MockIncidentManagementService_Expecter) RecordIncidentAction(ctx any, incidentID any, params any) *MockIncidentManagementService_RecordIncidentAction_Call {
 	return &MockIncidentManagementService_RecordIncidentAction_Call{Call: _e.mock.On("RecordIncidentAction", ctx, incidentID, params)}
 }
 
@@ -14321,7 +14972,7 @@ type MockIncidentManagementService_RemoveRoleAssignment_Call struct {
 // RemoveRoleAssignment is a helper method to define mock.On call
 //   - ctx context.Context
 //   - assignmentID uuid.UUID
-func (_e *MockIncidentManagementService_Expecter) RemoveRoleAssignment(ctx interface{}, assignmentID interface{}) *MockIncidentManagementService_RemoveRoleAssignment_Call {
+func (_e *MockIncidentManagementService_Expecter) RemoveRoleAssignment(ctx any, assignmentID any) *MockIncidentManagementService_RemoveRoleAssignment_Call {
 	return &MockIncidentManagementService_RemoveRoleAssignment_Call{Call: _e.mock.On("RemoveRoleAssignment", ctx, assignmentID)}
 }
 
@@ -14391,7 +15042,7 @@ type MockIncidentManagementService_SetRoleAssignment_Call struct {
 //   - incidentID uuid.UUID
 //   - roleID uuid.UUID
 //   - userID uuid.UUID
-func (_e *MockIncidentManagementService_Expecter) SetRoleAssignment(ctx interface{}, incidentID interface{}, roleID interface{}, userID interface{}) *MockIncidentManagementService_SetRoleAssignment_Call {
+func (_e *MockIncidentManagementService_Expecter) SetRoleAssignment(ctx any, incidentID any, roleID any, userID any) *MockIncidentManagementService_SetRoleAssignment_Call {
 	return &MockIncidentManagementService_SetRoleAssignment_Call{Call: _e.mock.On("SetRoleAssignment", ctx, incidentID, roleID, userID)}
 }
 
@@ -14470,7 +15121,7 @@ type MockIncidentManagementService_UpdateMilestone_Call struct {
 //   - context1 context.Context
 //   - uUID uuid.UUID
 //   - updateIncidentMilestoneParams rez.UpdateIncidentMilestoneParams
-func (_e *MockIncidentManagementService_Expecter) UpdateMilestone(context1 interface{}, uUID interface{}, updateIncidentMilestoneParams interface{}) *MockIncidentManagementService_UpdateMilestone_Call {
+func (_e *MockIncidentManagementService_Expecter) UpdateMilestone(context1 any, uUID any, updateIncidentMilestoneParams any) *MockIncidentManagementService_UpdateMilestone_Call {
 	return &MockIncidentManagementService_UpdateMilestone_Call{Call: _e.mock.On("UpdateMilestone", context1, uUID, updateIncidentMilestoneParams)}
 }
 
@@ -14513,10 +15164,19 @@ func NewMockIncidentBriefService(t interface {
 	mock.TestingT
 	Cleanup(func())
 }) *MockIncidentBriefService {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
 	mock := &MockIncidentBriefService{}
 	mock.Mock.Test(t)
 
-	t.Cleanup(func() { mock.AssertExpectations(t) })
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
 
 	return mock
 }
@@ -14570,7 +15230,7 @@ type MockIncidentBriefService_GetIncidentBrief_Call struct {
 // GetIncidentBrief is a helper method to define mock.On call
 //   - ctx context.Context
 //   - incidentID uuid.UUID
-func (_e *MockIncidentBriefService_Expecter) GetIncidentBrief(ctx interface{}, incidentID interface{}) *MockIncidentBriefService_GetIncidentBrief_Call {
+func (_e *MockIncidentBriefService_Expecter) GetIncidentBrief(ctx any, incidentID any) *MockIncidentBriefService_GetIncidentBrief_Call {
 	return &MockIncidentBriefService_GetIncidentBrief_Call{Call: _e.mock.On("GetIncidentBrief", ctx, incidentID)}
 }
 

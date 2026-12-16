@@ -785,6 +785,8 @@ type (
 		// consolidated into the survivor's matching row.
 		LearningSubjects   int `json:"learningSubjects"`
 		ChangeInvolvements int `json:"changeInvolvements" doc:"Change points naming the merged entity"`
+		// The merged entity's health profiles retired because the survivor has its own in their environment.
+		RetiredHealthProfiles int `json:"retiredHealthProfiles" doc:"Health profiles of the merged entity retired in favour of the survivor's"`
 	}
 
 	KnowledgeProposalPerson struct {
@@ -808,11 +810,12 @@ func KnowledgeProposalMergeImpactFromRez(preview *rez.MergeEntitiesPreview) *Kno
 		return nil
 	}
 	impact := &KnowledgeProposalMergeImpact{
-		Fingerprint:        preview.Fingerprint,
-		SurvivorName:       preview.Survivor.State.DisplayName,
-		MergedName:         preview.Merged.State.DisplayName,
-		LearningSubjects:   preview.LearningSubjects,
-		ChangeInvolvements: preview.ChangeInvolvements,
+		Fingerprint:           preview.Fingerprint,
+		SurvivorName:          preview.Survivor.State.DisplayName,
+		MergedName:            preview.Merged.State.DisplayName,
+		LearningSubjects:      preview.LearningSubjects,
+		ChangeInvolvements:    preview.ChangeInvolvements,
+		RetiredHealthProfiles: preview.RetiredHealthProfiles,
 	}
 	return impact
 }

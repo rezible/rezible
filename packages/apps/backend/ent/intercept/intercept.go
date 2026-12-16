@@ -31,6 +31,9 @@ import (
 	"github.com/rezible/rezible/ent/discussionthread"
 	"github.com/rezible/rezible/ent/document"
 	"github.com/rezible/rezible/ent/documentaccess"
+	"github.com/rezible/rezible/ent/entityhealthassessment"
+	"github.com/rezible/rezible/ent/entityhealthcheck"
+	"github.com/rezible/rezible/ent/entityhealthprofile"
 	"github.com/rezible/rezible/ent/environment"
 	"github.com/rezible/rezible/ent/environmentalias"
 	"github.com/rezible/rezible/ent/environmentsegment"
@@ -808,6 +811,87 @@ func (f TraverseDocumentAccess) Traverse(ctx context.Context, q ent.Query) error
 		return f(ctx, q)
 	}
 	return fmt.Errorf("unexpected query type %T. expect *ent.DocumentAccessQuery", q)
+}
+
+// The EntityHealthAssessmentFunc type is an adapter to allow the use of ordinary function as a Querier.
+type EntityHealthAssessmentFunc func(context.Context, *ent.EntityHealthAssessmentQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f EntityHealthAssessmentFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.EntityHealthAssessmentQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.EntityHealthAssessmentQuery", q)
+}
+
+// The TraverseEntityHealthAssessment type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseEntityHealthAssessment func(context.Context, *ent.EntityHealthAssessmentQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseEntityHealthAssessment) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseEntityHealthAssessment) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.EntityHealthAssessmentQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.EntityHealthAssessmentQuery", q)
+}
+
+// The EntityHealthCheckFunc type is an adapter to allow the use of ordinary function as a Querier.
+type EntityHealthCheckFunc func(context.Context, *ent.EntityHealthCheckQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f EntityHealthCheckFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.EntityHealthCheckQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.EntityHealthCheckQuery", q)
+}
+
+// The TraverseEntityHealthCheck type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseEntityHealthCheck func(context.Context, *ent.EntityHealthCheckQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseEntityHealthCheck) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseEntityHealthCheck) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.EntityHealthCheckQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.EntityHealthCheckQuery", q)
+}
+
+// The EntityHealthProfileFunc type is an adapter to allow the use of ordinary function as a Querier.
+type EntityHealthProfileFunc func(context.Context, *ent.EntityHealthProfileQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f EntityHealthProfileFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.EntityHealthProfileQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.EntityHealthProfileQuery", q)
+}
+
+// The TraverseEntityHealthProfile type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseEntityHealthProfile func(context.Context, *ent.EntityHealthProfileQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseEntityHealthProfile) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseEntityHealthProfile) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.EntityHealthProfileQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.EntityHealthProfileQuery", q)
 }
 
 // The EnvironmentFunc type is an adapter to allow the use of ordinary function as a Querier.
@@ -3532,6 +3616,12 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.DocumentQuery, predicate.Document, document.OrderOption]{typ: ent.TypeDocument, tq: q}, nil
 	case *ent.DocumentAccessQuery:
 		return &query[*ent.DocumentAccessQuery, predicate.DocumentAccess, documentaccess.OrderOption]{typ: ent.TypeDocumentAccess, tq: q}, nil
+	case *ent.EntityHealthAssessmentQuery:
+		return &query[*ent.EntityHealthAssessmentQuery, predicate.EntityHealthAssessment, entityhealthassessment.OrderOption]{typ: ent.TypeEntityHealthAssessment, tq: q}, nil
+	case *ent.EntityHealthCheckQuery:
+		return &query[*ent.EntityHealthCheckQuery, predicate.EntityHealthCheck, entityhealthcheck.OrderOption]{typ: ent.TypeEntityHealthCheck, tq: q}, nil
+	case *ent.EntityHealthProfileQuery:
+		return &query[*ent.EntityHealthProfileQuery, predicate.EntityHealthProfile, entityhealthprofile.OrderOption]{typ: ent.TypeEntityHealthProfile, tq: q}, nil
 	case *ent.EnvironmentQuery:
 		return &query[*ent.EnvironmentQuery, predicate.Environment, environment.OrderOption]{typ: ent.TypeEnvironment, tq: q}, nil
 	case *ent.EnvironmentAliasQuery:

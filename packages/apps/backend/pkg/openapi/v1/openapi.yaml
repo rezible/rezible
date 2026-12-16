@@ -3487,6 +3487,518 @@ components:
         - token
         - serverUrl
       type: object
+    EntityHealth:
+      additionalProperties: false
+      properties:
+        asOf:
+          description: When the health was derived; every check's status is at this time
+          format: date-time
+          type: string
+        checks:
+          items:
+            $ref: "#/components/schemas/EntityHealthCheckStatus"
+          type: array
+        covered:
+          description: Checks with fresh, valid and sufficient evidence
+          format: int64
+          type: integer
+        entityId:
+          description: The entity, after any merge
+          type: string
+        environmentId:
+          type: string
+        profileId:
+          type: string
+        profileState:
+          enum:
+            - unconfigured
+            - enabled
+            - disabled
+            - retired
+          type: string
+        profileVersion:
+          description: The profile's current version; 0 when unconfigured
+          format: int64
+          type: integer
+        reasons:
+          items:
+            type: string
+          type: array
+        total:
+          description: Checks of the profile's current version
+          format: int64
+          type: integer
+        verdict:
+          enum:
+            - healthy
+            - unhealthy
+            - unknown
+          type: string
+      required:
+        - entityId
+        - environmentId
+        - asOf
+        - profileState
+        - profileVersion
+        - verdict
+        - reasons
+        - covered
+        - total
+        - checks
+      type: object
+    EntityHealthAssessment:
+      additionalProperties: false
+      properties:
+        attributes:
+          $ref: "#/components/schemas/EntityHealthAssessmentAttributes"
+        id:
+          type: string
+      required:
+        - id
+        - attributes
+      type: object
+    EntityHealthAssessmentAttributes:
+      additionalProperties: false
+      properties:
+        checkId:
+          type: string
+        checkName:
+          description: The check's name now
+          type: string
+        config:
+          $ref: "#/components/schemas/EntityHealthCheckConfig"
+          description: The rule as it was when judged
+        environmentId:
+          type: string
+        evidence:
+          $ref: "#/components/schemas/EntityHealthEvidence"
+        evidenceAt:
+          format: date-time
+          type: string
+        profileId:
+          type: string
+        profileVersion:
+          format: int64
+          type: integer
+        reasons:
+          items:
+            type: string
+          type: array
+        recordedAt:
+          format: date-time
+          type: string
+        recordedVerdict:
+          description: The verdict at measurement time, not current health
+          enum:
+            - healthy
+            - unhealthy
+            - unknown
+          type: string
+        segmentId:
+          type: string
+        subjectEntityId:
+          description: The entity the profile named when the assessment was recorded
+          type: string
+        sufficient:
+          type: boolean
+        validUntil:
+          format: date-time
+          type: string
+      required:
+        - profileId
+        - profileVersion
+        - checkId
+        - checkName
+        - subjectEntityId
+        - environmentId
+        - config
+        - recordedVerdict
+        - reasons
+        - sufficient
+        - evidence
+        - evidenceAt
+        - recordedAt
+        - validUntil
+      type: object
+    EntityHealthAssessmentDetail:
+      additionalProperties: false
+      properties:
+        attributes:
+          $ref: "#/components/schemas/EntityHealthAssessmentAttributes"
+        id:
+          type: string
+        sources:
+          $ref: "#/components/schemas/EntityHealthSources"
+          description: The queries the assessment's provider read sent; absent when none was sent
+      required:
+        - id
+        - attributes
+      type: object
+    EntityHealthAttribution:
+      additionalProperties: false
+      properties:
+        confirmedAt:
+          format: date-time
+          type: string
+        confirmedBy:
+          type: string
+        entityId:
+          type: string
+        environmentId:
+          type: string
+        segmentId:
+          type: string
+      required:
+        - confirmedBy
+        - confirmedAt
+        - entityId
+        - environmentId
+      type: object
+    EntityHealthBindingPreview:
+      additionalProperties: false
+      properties:
+        datasource:
+          description: The datasource the read was checked against; save the check with it
+          type: string
+        entityId:
+          type: string
+        environmentId:
+          type: string
+        integrationId:
+          type: string
+        read:
+          $ref: "#/components/schemas/WatchErrorRatioRead"
+        segmentId:
+          type: string
+        seriesSample:
+          description: Up to five matched request series, each with only the labels the read's matchers name. A preview cannot show that the selectors exclude series it did not see.
+          items:
+            additionalProperties:
+              type: string
+            type: object
+          type: array
+        verification:
+          $ref: "#/components/schemas/AutoWatchVerification"
+        warnings:
+          description: "zero_traffic: the matched series had no requests recently, so buckets lack traffic until requests arrive"
+          items:
+            enum:
+              - zero_traffic
+            type: string
+          type: array
+      required:
+        - entityId
+        - environmentId
+        - integrationId
+        - datasource
+        - read
+        - verification
+        - seriesSample
+        - warnings
+      type: object
+    EntityHealthBucket:
+      additionalProperties: false
+      properties:
+        end:
+          format: date-time
+          type: string
+        errors:
+          format: double
+          type: number
+        reason:
+          description: Why a gap could not be judged
+          type: string
+        requests:
+          description: Absent when the provider returned no valid count
+          format: double
+          type: number
+        result:
+          enum:
+            - pass
+            - breach
+            - gap
+          type: string
+        start:
+          format: date-time
+          type: string
+      required:
+        - start
+        - end
+        - result
+      type: object
+    EntityHealthCheck:
+      additionalProperties: false
+      properties:
+        attribution:
+          $ref: "#/components/schemas/EntityHealthAttribution"
+          description: The manager's confirmation of the subject the read isolates
+        config:
+          $ref: "#/components/schemas/EntityHealthCheckConfig"
+        id:
+          type: string
+        invalidation:
+          description: Why the binding was recorded as invalid; the check reads nothing until previewed and confirmed again
+          enum:
+            - datasource_changed
+            - segment_archived
+            - integration_removed
+            - entity_merged
+          type: string
+        name:
+          type: string
+        nextSampleAt:
+          description: When the check's next poll is due; absent while it does not poll
+          format: date-time
+          type: string
+        responsibility:
+          type: string
+        segmentId:
+          description: The segment of the environment the check reads; absent for the whole environment
+          type: string
+      required:
+        - id
+        - name
+        - responsibility
+        - config
+      type: object
+    EntityHealthCheckConfig:
+      additionalProperties: false
+      properties:
+        kind:
+          enum:
+            - request_error_ratio
+          type: string
+        requestErrorRatio:
+          $ref: "#/components/schemas/EntityHealthRequestErrorRatioConfig"
+          description: Set for a request_error_ratio check
+      required:
+        - kind
+      type: object
+    EntityHealthCheckStatus:
+      additionalProperties: false
+      properties:
+        check:
+          $ref: "#/components/schemas/EntityHealthCheck"
+        covered:
+          description: Whether the check's evidence is fresh, valid and sufficient now
+          type: boolean
+        latest:
+          $ref: "#/components/schemas/EntityHealthAssessmentAttributes"
+          description: The check's latest assessment in the profile's current version, as recorded; absent before the first sample
+        latestId:
+          description: Get the latest assessment with its sources from get-entity-health-assessment
+          type: string
+        reasons:
+          items:
+            type: string
+          type: array
+        verdict:
+          description: The check's current verdict
+          enum:
+            - healthy
+            - unhealthy
+            - unknown
+          type: string
+      required:
+        - check
+        - verdict
+        - reasons
+        - covered
+      type: object
+    EntityHealthCost:
+      additionalProperties: false
+      properties:
+        maxQueriesPerDay:
+          description: The most counter queries the profile's checks send in a day when enabled, before verification and retries
+          format: int64
+          type: integer
+        pollMinutes:
+          format: int64
+          type: integer
+        queriesPerRead:
+          description: The most counter queries one range read sends
+          format: int64
+          type: integer
+        readsPerCheckPerDay:
+          description: Range reads one enabled check makes in a day of normal operation
+          format: int64
+          type: integer
+        readsPerDay:
+          description: Range reads the profile's checks make in a day when enabled
+          format: int64
+          type: integer
+      required:
+        - pollMinutes
+        - readsPerCheckPerDay
+        - queriesPerRead
+        - readsPerDay
+        - maxQueriesPerDay
+      type: object
+    EntityHealthEligibility:
+      additionalProperties: false
+      properties:
+        environmentArchived:
+          type: boolean
+        environmentWatchMode:
+          enum:
+            - watched
+            - passive
+          type: string
+        invalidBindings:
+          description: Checks that need a preview and confirmation before the profile can be enabled
+          items:
+            $ref: "#/components/schemas/EntityHealthInvalidBinding"
+          type: array
+        maxEnabledChecks:
+          description: The most checks an organization can poll
+          format: int64
+          type: integer
+        otherEnabledChecks:
+          description: Checks the organization's other profiles poll
+          format: int64
+          type: integer
+      required:
+        - environmentWatchMode
+        - environmentArchived
+        - invalidBindings
+        - otherEnabledChecks
+        - maxEnabledChecks
+      type: object
+    EntityHealthEvidence:
+      additionalProperties: false
+      properties:
+        kind:
+          enum:
+            - request_error_ratio
+          type: string
+        requestErrorRatio:
+          $ref: "#/components/schemas/EntityHealthRequestErrorRatioEvidence"
+      required:
+        - kind
+      type: object
+    EntityHealthInvalidBinding:
+      additionalProperties: false
+      properties:
+        checkId:
+          type: string
+        invalidation:
+          enum:
+            - datasource_changed
+            - segment_archived
+            - integration_removed
+            - entity_merged
+          type: string
+      required:
+        - checkId
+        - invalidation
+      type: object
+    EntityHealthProfile:
+      additionalProperties: false
+      properties:
+        activatedAt:
+          description: When the current version began polling; absent while disabled
+          format: date-time
+          type: string
+        checks:
+          items:
+            $ref: "#/components/schemas/EntityHealthCheck"
+          type: array
+        enabled:
+          type: boolean
+        id:
+          type: string
+        version:
+          format: int64
+          type: integer
+      required:
+        - id
+        - version
+        - enabled
+        - checks
+      type: object
+    EntityHealthProfileView:
+      additionalProperties: false
+      properties:
+        cost:
+          $ref: "#/components/schemas/EntityHealthCost"
+        eligibility:
+          $ref: "#/components/schemas/EntityHealthEligibility"
+        entityId:
+          type: string
+        environmentId:
+          type: string
+        profile:
+          $ref: "#/components/schemas/EntityHealthProfile"
+          description: Absent when the entity has no profile in the environment
+        version:
+          description: The version to save against; 0 creates the profile
+          format: int64
+          type: integer
+      required:
+        - entityId
+        - environmentId
+        - version
+        - eligibility
+        - cost
+      type: object
+    EntityHealthRequestErrorRatioConfig:
+      additionalProperties: false
+      properties:
+        datasource:
+          description: The installation's datasource the read was previewed against
+          type: string
+        integrationId:
+          description: A metrics installation that reads watch metrics
+          type: string
+        maxErrorRatio:
+          description: The most errors over requests each five-minute bucket may have
+          format: double
+          maximum: 1
+          minimum: 0
+          type: number
+        minRequests:
+          description: The requests a five-minute bucket needs to be judged; 0 for the default of 100
+          format: double
+          minimum: 0
+          type: number
+        read:
+          $ref: "#/components/schemas/WatchErrorRatioRead"
+      required:
+        - integrationId
+        - datasource
+        - read
+        - maxErrorRatio
+      type: object
+    EntityHealthRequestErrorRatioEvidence:
+      additionalProperties: false
+      properties:
+        newer:
+          $ref: "#/components/schemas/EntityHealthBucket"
+        older:
+          $ref: "#/components/schemas/EntityHealthBucket"
+        providerReadId:
+          description: The provider read of both buckets; absent when none was sent
+          type: string
+      required:
+        - older
+        - newer
+      type: object
+    EntityHealthSources:
+      additionalProperties: false
+      properties:
+        datasource:
+          type: string
+        errorExploreUrl:
+          type: string
+        errorQuery:
+          type: string
+        requestExploreUrl:
+          type: string
+        requestQuery:
+          type: string
+      required:
+        - datasource
+      type: object
     Environment:
       additionalProperties: false
       properties:
@@ -4146,6 +4658,51 @@ components:
           type: string
         data:
           $ref: "#/components/schemas/DocumentSession"
+      required:
+        - data
+      type: object
+    GetEntityHealthAssessmentResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/GetEntityHealthAssessmentResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/EntityHealthAssessmentDetail"
+      required:
+        - data
+      type: object
+    GetEntityHealthProfileResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/GetEntityHealthProfileResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/EntityHealthProfileView"
+      required:
+        - data
+      type: object
+    GetEntityHealthResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/GetEntityHealthResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/EntityHealth"
       required:
         - data
       type: object
@@ -7250,6 +7807,10 @@ components:
         mergedName:
           description: The entity that becomes a redirect to the survivor
           type: string
+        retiredHealthProfiles:
+          description: Health profiles of the merged entity retired in favour of the survivor's
+          format: int64
+          type: integer
         survivorName:
           description: "The entity that keeps its identity: the one Rezible saw first"
           type: string
@@ -7259,6 +7820,7 @@ components:
         - mergedName
         - learningSubjects
         - changeInvolvements
+        - retiredHealthProfiles
       type: object
     KnowledgeProposalPerson:
       additionalProperties: false
@@ -8451,6 +9013,26 @@ components:
         data:
           items:
             $ref: "#/components/schemas/DiscussionThread"
+          type: array
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+      required:
+        - data
+        - pagination
+      type: object
+    PaginatedResponseBodyEntityHealthAssessment:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/PaginatedResponseBodyEntityHealthAssessment.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          items:
+            $ref: "#/components/schemas/EntityHealthAssessment"
           type: array
         pagination:
           $ref: "#/components/schemas/Pagination"
@@ -10153,6 +10735,84 @@ components:
         - kind
         - occurredAt
         - environmentName
+      type: object
+    SaveEntityHealthCheckInput:
+      additionalProperties: false
+      properties:
+        config:
+          $ref: "#/components/schemas/EntityHealthCheckConfig"
+        id:
+          description: Keeps an existing check of the profile; absent adds one
+          type: string
+        name:
+          maxLength: 200
+          minLength: 1
+          type: string
+        responsibility:
+          maxLength: 4000
+          type: string
+        scopeConfirmed:
+          description: Confirms the previewed read isolates the entity, environment and segment. A new or changed binding, or an invalid one being enabled, needs it.
+          type: boolean
+        segmentId:
+          type: string
+      required:
+        - name
+        - config
+        - scopeConfirmed
+      type: object
+    SaveEntityHealthProfileAttributes:
+      additionalProperties: false
+      properties:
+        checks:
+          items:
+            $ref: "#/components/schemas/SaveEntityHealthCheckInput"
+          minItems: 1
+          type: array
+        enabled:
+          type: boolean
+        environmentId:
+          type: string
+        expectedVersion:
+          description: The version edited; 0 creates the profile
+          format: int64
+          minimum: 0
+          type: integer
+      required:
+        - environmentId
+        - expectedVersion
+        - enabled
+        - checks
+      type: object
+    SaveEntityHealthProfileRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/SaveEntityHealthProfileRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        attributes:
+          $ref: "#/components/schemas/SaveEntityHealthProfileAttributes"
+      required:
+        - attributes
+      type: object
+    SaveEntityHealthProfileResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/SaveEntityHealthProfileResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/EntityHealthProfile"
+      required:
+        - data
       type: object
     SelectKnowledgeGraphEntitiesResponseBody:
       additionalProperties: false
@@ -13923,6 +14583,53 @@ components:
       required:
         - data
       type: object
+    VerifyEntityHealthBindingAttributes:
+      additionalProperties: false
+      properties:
+        environmentId:
+          type: string
+        integrationId:
+          type: string
+        read:
+          $ref: "#/components/schemas/WatchErrorRatioRead"
+        segmentId:
+          description: The segment of the environment the read is confined to
+          type: string
+      required:
+        - environmentId
+        - integrationId
+        - read
+      type: object
+    VerifyEntityHealthBindingRequestBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/VerifyEntityHealthBindingRequestBody.json
+          format: uri
+          readOnly: true
+          type: string
+        attributes:
+          $ref: "#/components/schemas/VerifyEntityHealthBindingAttributes"
+      required:
+        - attributes
+      type: object
+    VerifyEntityHealthBindingResponseBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - /v1/schemas/VerifyEntityHealthBindingResponseBody.json
+          format: uri
+          readOnly: true
+          type: string
+        data:
+          $ref: "#/components/schemas/EntityHealthBindingPreview"
+      required:
+        - data
+      type: object
     VideoConference:
       additionalProperties: false
       properties:
@@ -17152,6 +17859,62 @@ paths:
       summary: Request a session for a document
       tags:
         - documents
+  /entity-health/assessments/{id}:
+    get:
+      description: Gets a recorded assessment with the rule it judged, its bucket results and reasons, and the queries its provider read sent.
+      operationId: get-entity-health-assessment
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetEntityHealthAssessmentResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Get Entity Health Assessment
+      tags:
+        - Entity Health
   /environments:
     get:
       operationId: list-environments
@@ -23254,6 +24017,360 @@ paths:
       summary: Get Knowledge Graph Entity
       tags:
         - Knowledge Graph
+  /knowledge/entities/{id}/health:
+    get:
+      description: Derives the entity's health in the environment now from each check's latest assessment. Evidence expires on every read, whether or not polling runs. Makes no provider call.
+      operationId: get-entity-health
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: environmentId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetEntityHealthResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Get Entity Health
+      tags:
+        - Entity Health
+  /knowledge/entities/{id}/health/assessments:
+    get:
+      description: "Lists the assessments recorded for the entity in the environment, newest evidence first, across every version of its profile. Each is history: its verdict is what was recorded at measurement time."
+      operationId: list-entity-health-assessments
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: environmentId
+          required: true
+          schema:
+            type: string
+        - description: Keeps one check's assessments
+          explode: false
+          in: query
+          name: checkId
+          schema:
+            description: Keeps one check's assessments
+            type: string
+        - explode: false
+          in: query
+          name: page
+          schema:
+            default: 1
+            format: int64
+            minimum: 1
+            type: integer
+        - explode: false
+          in: query
+          name: pageSize
+          schema:
+            default: 25
+            format: int64
+            maximum: 50
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedResponseBodyEntityHealthAssessment"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: List Entity Health Assessments
+      tags:
+        - Entity Health
+  /knowledge/entities/{id}/health/profile:
+    get:
+      description: Gets the entity's health profile in the environment for a manager to edit, with what enabling it needs and its estimated query cost.
+      operationId: get-entity-health-profile
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: environmentId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetEntityHealthProfileResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - app-cookie:
+            - organization:manage
+      summary: Get Entity Health Profile
+      tags:
+        - Entity Health
+    put:
+      description: Creates or replaces the entity's health profile in the environment and chooses whether it polls, at the expected version. Every effective change starts a new version, which resets current evidence for every check. A version conflict changes nothing.
+      operationId: save-entity-health-profile
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveEntityHealthProfileRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SaveEntityHealthProfileResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - app-cookie:
+            - organization:manage
+      summary: Save an Entity Health Profile
+      tags:
+        - Entity Health
+  /knowledge/entities/{id}/health/verify:
+    post:
+      description: Previews what a check's read selects in its installation's current datasource, for the manager to confirm the entity, environment and segment it isolates. Stores nothing.
+      operationId: verify-entity-health-binding
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyEntityHealthBindingRequestBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerifyEntityHealthBindingResponseBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - app-cookie:
+            - organization:manage
+      summary: Verify an Entity Health Binding
+      tags:
+        - Entity Health
   /knowledge/evidence:
     get:
       operationId: list-knowledge-graph-evidence

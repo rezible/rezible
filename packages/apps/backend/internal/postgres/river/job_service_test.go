@@ -167,6 +167,9 @@ func (s *JobServiceSuite) SetupTest() {
 		jobs.DefineWorkerFunc(func(context.Context, jobs.ScanOncallShifts) error { return nil }),
 		jobs.DefineWorkerFunc(func(context.Context, jobs.StartLearningExtraction) error { return nil }),
 		jobs.DefineWorkerFunc(func(context.Context, jobs.RunWatchChecks) error { return nil }),
+		jobs.DefineWorker(river.WorkFunc(func(ctx context.Context, job *river.Job[jobs.RunEntityHealthCheck]) error {
+			return s.observe(ctx, job.ID)
+		})),
 		jobs.DefineWorker[failingJobArgs](failingWorker{}),
 		jobs.DefineWorker(river.WorkFunc(func(ctx context.Context, job *river.Job[blockingJobArgs]) error {
 			s.started <- job.ID
@@ -300,6 +303,39 @@ func (s *JobServiceSuite) TestCancellingAHeldWatchCheckFreesItsDueTime() {
 		s.Require().NotNil(next)
 		s.True(next.UniqueSkippedAsDuplicate, "a running job keeps its due time until it returns, so a check never schedules its own")
 	})
+}
+
+func (s *JobServiceSuite) TestAnEntityHealthWakeUpIsUniqueAndRunsAsItsTenant() {
+	identityCtx, identity := s.NewIdentity(s.db, "Alice")
+	ctx := execution.NewUserContext(execution.NewRootContext(identityCtx, execution.KindAnonymous, execution.SourceHTTP), identity.Session)
+	// insert schedules the wake-up in a transaction, as a profile save or a poll does.
+	insert := func(wakeUp jobs.RunEntityHealthCheck) *rivertype.JobInsertResult {
+		inserted, txErr := ent.WithTxReturning(ctx, s.db, func(ctx context.Context, _ *ent.Client) (*rivertype.JobInsertResult, error) {
+			return s.service.Insert(ctx, wakeUp, &river.InsertOpts{ScheduledAt: wakeUp.WakeAt})
+		})
+		s.Require().NoError(txErr)
+		return inserted
+	}
+	due := jobs.RunEntityHealthCheck{ProfileID: uuid.New(), Version: 1, CheckID: uuid.New(), WakeAt: time.Now().UTC()}
+	first := insert(due)
+	s.Require().False(first.UniqueSkippedAsDuplicate)
+	s.True(insert(due).UniqueSkippedAsDuplicate, "scheduling a wake-up again is one job")
+	later := due
+	later.WakeAt = due.WakeAt.Add(time.Hour)
+	s.False(insert(later).UniqueSkippedAsDuplicate, "another wake-up time is another job")
+	nextVersion := later
+	nextVersion.Version = 2
+	s.False(insert(nextVersion).UniqueSkippedAsDuplicate, "and so is another version's")
+
+	workCtx := s.runWorkers()
+	select {
+	case observed := <-s.observations:
+		s.Equal(first.Job.ID, observed.ID)
+		s.Equal(execution.GetContext(execution.NewTenantContext(ctx, identity.Session.TenantID)), observed.Context,
+			"the wake-up runs as the inserting tenant, without the user")
+	case <-workCtx.Done():
+		s.FailNow("the wake-up was not worked")
+	}
 }
 
 func (s *JobServiceSuite) TestPreparationFailureInsertsNoJobs() {

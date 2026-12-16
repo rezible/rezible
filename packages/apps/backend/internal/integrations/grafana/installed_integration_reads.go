@@ -513,7 +513,7 @@ var _ integrations.WatchMetricReader = (*InstalledIntegration)(nil)
 // watchQueries builds a watch metric definition's PromQL. Every value is quoted, so no field of the definition
 // can add to the query.
 type watchQueries struct {
-	definition schematypes.WatchErrorRatioRead
+	definition schematypes.RequestErrorRatioRead
 }
 
 // selector selects the metric's series with the service matchers and the extra matchers.
@@ -622,6 +622,11 @@ func (ii *InstalledIntegration) VerifyWatchMetric(ctx context.Context, params in
 	if requestErr != nil {
 		return failRead(requestErr)
 	}
+	seriesLabels := make([]map[string]string, len(requestSeries))
+	for i, series := range requestSeries {
+		seriesLabels[i] = series.Metric
+	}
+	verification.SeriesSample = integrations.SampleSeriesLabels(params.Definition, seriesLabels)
 	// The total is assigned only once it is valid, so a failed result always serializes.
 	var requests float64
 	for _, series := range requestSeries {
@@ -635,7 +640,8 @@ func (ii *InstalledIntegration) VerifyWatchMetric(ctx context.Context, params in
 	}
 	verification.Result.Requests = requests
 	verification.Result.SeriesCount = len(requestSeries)
-	if requests == 0 {
+	// Matched series without requests in the hour are zero traffic, not missing series: the checks below still run.
+	if len(requestSeries) == 0 {
 		return fail(schematypes.WatchVerificationNoRequestSeries, "")
 	}
 
@@ -677,7 +683,7 @@ func (ii *InstalledIntegration) VerifyWatchMetric(ctx context.Context, params in
 }
 
 // validateWatchDefinition checks the definition its queries use: label names are written into the query unquoted.
-func validateWatchDefinition(definition schematypes.WatchErrorRatioRead) error {
+func validateWatchDefinition(definition schematypes.RequestErrorRatioRead) error {
 	return watches.ValidateErrorRatioRead(definition)
 }
 

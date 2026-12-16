@@ -217,6 +217,48 @@ func (PruneAgentTranscripts) WorkerExecutionContext() execution.ActorKind {
 	return execution.KindSystem
 }
 
+// RunEntityHealthCheck wakes one check of an entity health profile at WakeAt: to poll its due window, to retry a
+// poll its installation was too busy for, or to recover a claim that expired. Stored state decides whether anything
+// is due; a wake-up for another version of the profile, or one that finds nothing due, does nothing. It is unique by
+// args, so scheduling one wake-up again is one job.
+type RunEntityHealthCheck struct {
+	ProfileID uuid.UUID `json:"profile_id" river:"unique"`
+	Version   int       `json:"version" river:"unique"`
+	CheckID   uuid.UUID `json:"check_id" river:"unique"`
+	WakeAt    time.Time `json:"wake_at" river:"unique"`
+}
+
+func (RunEntityHealthCheck) Kind() string {
+	return "run-entity-health-check"
+}
+
+// InsertOpts allows seven attempts: with River's default backoff of attempt⁴ seconds, the six retries span about 38
+// minutes, so a check outlasts a short database or installation outage. A wake-up that fails to claim, or a poll
+// whose read fails to commit, on the last attempt skips its window and schedules the check's next regular poll. A
+// last attempt that cannot schedule it snoozes, which uses no attempt, and tries again.
+func (RunEntityHealthCheck) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{
+		MaxAttempts: 7,
+		UniqueOpts: river.UniqueOpts{
+			ByArgs:  true,
+			ByState: UniqueStateNonCompleted,
+		},
+	}
+}
+
+// PruneEntityHealthEvidence removes entity health assessments and health check provider reads past retention in
+// every organization.
+type PruneEntityHealthEvidence struct{}
+
+func (PruneEntityHealthEvidence) Kind() string {
+	return "prune-entity-health-evidence"
+}
+
+// WorkerExecutionContext runs the job as the system, since retention spans organizations.
+func (PruneEntityHealthEvidence) WorkerExecutionContext() execution.ActorKind {
+	return execution.KindSystem
+}
+
 type ReconcileInvestigation struct {
 	InvestigationID uuid.UUID `json:"investigation_id"`
 }

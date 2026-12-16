@@ -98,7 +98,7 @@ func ValidateCheckConfig(check schematypes.WatchCheckConfig) error {
 }
 
 // ValidateErrorRatioRead checks an error ratio read against the limits.
-func ValidateErrorRatioRead(ratio schematypes.WatchErrorRatioRead) error {
+func ValidateErrorRatioRead(ratio schematypes.RequestErrorRatioRead) error {
 	if !validMetricName(ratio.RequestMetric) {
 		return invalid("The request metric %q is not a metric name.", ratio.RequestMetric)
 	}

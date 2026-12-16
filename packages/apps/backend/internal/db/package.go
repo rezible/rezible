@@ -128,6 +128,16 @@ var Package = do.Package(
 	}),
 	do.Bind[*AutoWatchDefinitionService, rez.AutoWatchDefinitionService](),
 
+	do.Lazy(func(i do.Injector) (*EntityHealthService, error) {
+		return NewEntityHealthService(
+			do.MustInvoke[rez.Database](i),
+			do.MustInvoke[rez.Clock](i),
+			do.MustInvoke[rez.JobService](i),
+			do.MustInvoke[rez.IntegrationService](i),
+		), nil
+	}),
+	do.Bind[*EntityHealthService, rez.EntityHealthService](),
+
 	do.Lazy(func(i do.Injector) (*WatchService, error) {
 		return NewWatchService(
 			do.MustInvoke[rez.Database](i),
@@ -515,6 +525,7 @@ var Package = do.Package(
 			do.MustInvoke[*AlertService](i),
 			do.MustInvoke[*AuthSessionService](i),
 			do.MustInvoke[*DeploymentAttributionService](i),
+			do.MustInvoke[*EntityHealthService](i),
 			do.MustInvoke[*WatchService](i),
 			do.MustInvoke[*IntegrationsService](i),
 			do.MustInvoke[*InvestigationService](i),

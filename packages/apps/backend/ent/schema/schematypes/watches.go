@@ -55,9 +55,9 @@ const (
 
 // WatchProviderReadCheck reads a metric from one installation. Exactly the struct Read names is set.
 type WatchProviderReadCheck struct {
-	IntegrationID uuid.UUID             `json:"integration_id"`
-	Read          WatchProviderReadKind `json:"read"`
-	ErrorRatio    *WatchErrorRatioRead  `json:"error_ratio,omitempty"`
+	IntegrationID uuid.UUID              `json:"integration_id"`
+	Read          WatchProviderReadKind  `json:"read"`
+	ErrorRatio    *RequestErrorRatioRead `json:"error_ratio,omitempty"`
 	// Thresholds are how the read is judged. A definition may leave them unset; a watch always has them.
 	Thresholds *WatchThresholds `json:"thresholds,omitempty"`
 	// Datasource and ReadEligibility are resolved when a watch is created. A definition leaves them empty. A watch
@@ -66,9 +66,9 @@ type WatchProviderReadCheck struct {
 	ReadEligibility string `json:"read_eligibility,omitempty"`
 }
 
-// WatchErrorRatioRead selects a service's handled requests and says which of them are errors. It is
+// RequestErrorRatioRead selects a service's handled requests and says which of them are errors. It is
 // provider-neutral data: the metrics integration builds its queries from it.
-type WatchErrorRatioRead struct {
+type RequestErrorRatioRead struct {
 	// RequestMetric is the name of a counter of handled requests.
 	RequestMetric   string               `json:"request_metric"`
 	ServiceMatchers []WatchLabelMatcher  `json:"service_matchers"`
@@ -96,7 +96,8 @@ type WatchErrorDefinition struct {
 type WatchVerificationFailure string
 
 const (
-	// WatchVerificationNoRequestSeries is a request query that matched no series with a request in the hour.
+	// WatchVerificationNoRequestSeries is a request query that matched no series. A watch also fails with it a
+	// definition whose matched series had no requests in the hour.
 	WatchVerificationNoRequestSeries WatchVerificationFailure = "no_request_series"
 	// WatchVerificationErrorLabelAbsent is error matcher labels that no matched request series carries together.
 	WatchVerificationErrorLabelAbsent WatchVerificationFailure = "error_label_absent"
@@ -131,6 +132,13 @@ type WatchVerification struct {
 // Verified reports whether the definition passed.
 func (v WatchVerification) Verified() bool {
 	return v.Failure == ""
+}
+
+// ZeroTraffic reports whether the request query matched series that had no requests in the hour. The checks after
+// the request query still ran, so a verification with zero traffic may have passed or failed; each caller decides
+// whether zero traffic is enough.
+func (v WatchVerification) ZeroTraffic() bool {
+	return v.SeriesCount > 0 && v.Requests == 0
 }
 
 // WatchStatus is the state of a watch's current assessment of its check's results.

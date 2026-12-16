@@ -29,7 +29,7 @@ func TestAutoWatchDefinitionServiceSuite(t *testing.T) {
 }
 
 // watchReader is a metrics installation reading datasource that verifies every definition except one whose
-// request metric is failingWatchMetric.
+// request metric is failingWatchMetric, and finds zero traffic on matched series for idleWatchMetric.
 type watchReader struct {
 	*briefInstallation
 	datasource    string
@@ -37,19 +37,27 @@ type watchReader struct {
 	// readBuckets answers bucket reads; without it a bucket read fails. bucketReads records each read's params.
 	readBuckets func(params integrations.WatchBucketReadParams) (*integrations.WatchBucketReadResult, error)
 	bucketReads []integrations.WatchBucketReadParams
+	// sample is the series sample each verification returns.
+	sample []map[string]string
 }
 
-const failingWatchMetric = "unknown_requests_total"
+const (
+	failingWatchMetric = "unknown_requests_total"
+	idleWatchMetric    = "idle_requests_total"
+)
 
 var _ integrations.WatchMetricReader = (*watchReader)(nil)
 
 func (r *watchReader) VerifyWatchMetric(_ context.Context, params integrations.WatchMetricVerifyParams) (*integrations.WatchMetricVerification, error) {
 	r.verifications++
 	result := schematypes.WatchVerification{CheckedAt: params.End, Datasource: r.datasource, SeriesCount: 2, Requests: 1000, Errors: 4}
-	if params.Definition.RequestMetric == failingWatchMetric {
+	switch params.Definition.RequestMetric {
+	case failingWatchMetric:
 		result = schematypes.WatchVerification{CheckedAt: params.End, Datasource: r.datasource, Failure: schematypes.WatchVerificationNoRequestSeries}
+	case idleWatchMetric:
+		result = schematypes.WatchVerification{CheckedAt: params.End, Datasource: r.datasource, SeriesCount: 2}
 	}
-	return &integrations.WatchMetricVerification{Result: result}, nil
+	return &integrations.WatchMetricVerification{Result: result, SeriesSample: r.sample}, nil
 }
 
 func (r *watchReader) ReadWatchBuckets(_ context.Context, params integrations.WatchBucketReadParams) (*integrations.WatchBucketReadResult, error) {
@@ -87,7 +95,7 @@ func (s *dbTestSuite) watchCheck(integrationID uuid.UUID, requestMetric string) 
 		ProviderRead: &schematypes.WatchProviderReadCheck{
 			IntegrationID: integrationID,
 			Read:          schematypes.WatchReadErrorRatio,
-			ErrorRatio: &schematypes.WatchErrorRatioRead{
+			ErrorRatio: &schematypes.RequestErrorRatioRead{
 				RequestMetric: requestMetric,
 				ServiceMatchers: []schematypes.WatchLabelMatcher{
 					{Label: "service", Op: schematypes.WatchMatcherOpEq, Value: "checkout"},
@@ -228,6 +236,23 @@ func (s *AutoWatchDefinitionServiceSuite) TestVerificationGatesReads() {
 	fixed, fixErr := f.edit(ctx, created, "http_requests_total")
 	s.Require().NoError(fixErr)
 	s.NotNil(fixed.VerifiedAt)
+}
+
+func (s *AutoWatchDefinitionServiceSuite) TestZeroTrafficFailsAWatchAsNoRequestSeries() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newAutoWatchDefinitionServiceFixture(ctx, tdb)
+	f.deploy(ctx, "setup", "checkout", nil)
+	config := f.define(ctx, f.serviceID(ctx, "checkout"))
+
+	idle, editErr := f.edit(ctx, config, idleWatchMetric)
+	s.Require().NoError(editErr)
+	s.Nil(idle.VerifiedAt)
+	s.Equal(schematypes.WatchVerification{
+		CheckedAt:   idle.Verification.CheckedAt,
+		Failure:     schematypes.WatchVerificationNoRequestSeries,
+		Datasource:  f.reader.datasource,
+		SeriesCount: 2,
+	}, idle.Verification, "matched series without requests fail as they did before zero traffic was reported")
 }
 
 // eligibility is the read eligibility of the config among the deployment's matches.

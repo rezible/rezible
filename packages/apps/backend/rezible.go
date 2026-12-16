@@ -197,6 +197,9 @@ type (
 		SurvivorID uuid.UUID
 		// Merged is false when the values were already on one entity, so nothing was merged.
 		Merged bool
+		// RetiredHealthProfiles counts the merged entity's health profiles retired because the survivor already
+		// has one in their environment. The survivor's configuration is kept.
+		RetiredHealthProfiles int
 	}
 
 	// MergeEntitiesPreview is what merging two entities would move to the survivor.
@@ -207,6 +210,9 @@ type (
 		LearningSubjects int
 		// ChangeInvolvements are the change point involvements naming the merged entity.
 		ChangeInvolvements int
+		// RetiredHealthProfiles counts the merged entity's health profiles the merge would retire, because the
+		// survivor has its own profile in their environment.
+		RetiredHealthProfiles int
 		// ImpliedProposals are the other proposals confirming would settle, with the status each is shown in, and
 		// Fingerprint identifies the preview with them. Both are set by KnowledgeProposalService.PreviewMerge;
 		// ConfirmProposal requires the fingerprint and settles only those proposals, in those statuses.
@@ -1098,6 +1104,157 @@ type (
 		ResolveWatchCheck(ctx context.Context, check schematypes.WatchCheckConfig) (schematypes.WatchCheckConfig, error)
 	}
 
+	// EntityHealthService manages the health objectives managers declare for a knowledge entity in one
+	// environment, and serves the entity's current health and its recorded assessments. Configuration and preview
+	// require organization management; any member of the organization reads health and assessments. Reads make no
+	// provider or model call and store nothing.
+	EntityHealthService interface {
+		// GetEntityHealth derives the entity's health in the environment now, from each current check's latest
+		// assessment in the profile's current version. An entity without a profile there is unknown, as unconfigured.
+		GetEntityHealth(ctx context.Context, scope EntityHealthScopeParams) (*EntityHealth, error)
+		// ListEntityHealthAssessments lists the assessments recorded for the entity in the environment, newest
+		// evidence first, across every version of its profiles there.
+		ListEntityHealthAssessments(ctx context.Context, params ListEntityHealthAssessmentsParams) (*ent.ListResult[ent.EntityHealthAssessment], error)
+		// GetEntityHealthAssessment returns a recorded assessment with its check and the queries of its provider read.
+		GetEntityHealthAssessment(ctx context.Context, id uuid.UUID) (*EntityHealthAssessmentDetail, error)
+		// GetEntityHealthProfile returns the entity's profile in the environment with its current checks, for a
+		// manager to edit, with what enabling it needs. An entity without a profile there has none to edit.
+		GetEntityHealthProfile(ctx context.Context, scope EntityHealthScopeParams) (*EntityHealthProfileView, error)
+		// PreviewEntityHealthBinding verifies a check's read against its installation's current datasource, for a
+		// manager to confirm the entity, environment and segment its selectors isolate. It stores nothing.
+		PreviewEntityHealthBinding(ctx context.Context, params PreviewEntityHealthBindingParams) (*EntityHealthBindingPreview, error)
+		// SaveEntityHealthProfile creates or replaces the entity's profile in the environment and chooses whether it
+		// polls, at the expected version. Every effective change increments the version, which revokes the checks'
+		// claims and resets their current evidence. A conflict or a rejected check leaves the profile unchanged.
+		SaveEntityHealthProfile(ctx context.Context, params SaveEntityHealthProfileParams) (*ent.EntityHealthProfile, error)
+	}
+
+	// EntityHealthScopeParams names the entity and environment a profile is about. Both are required.
+	EntityHealthScopeParams struct {
+		EntityID      uuid.UUID
+		EnvironmentID uuid.UUID
+	}
+
+	// EntityHealthProfileState is the state of an entity's health profile in one environment.
+	EntityHealthProfileState string
+
+	// EntityHealth is an entity's health in one environment at AsOf, derived with the status of each of its
+	// profile's current checks at the same time. Nothing about it is stored.
+	EntityHealth struct {
+		// Scope is the entity, after any merge, and the environment.
+		Scope EntityHealthScopeParams
+		AsOf  time.Time
+		// Profile is the entity's profile in the environment; nil when it has none.
+		Profile      *ent.EntityHealthProfile
+		ProfileState EntityHealthProfileState
+		Verdict      schematypes.EntityHealthVerdict
+		Reasons      []schematypes.EntityHealthReason
+		// Covered counts the checks with fresh, valid and sufficient evidence, of Total.
+		Covered int
+		Total   int
+		Checks  []EntityHealthCheckStatus
+	}
+
+	// EntityHealthCheckStatus is a configured check's state at its entity's health's AsOf.
+	EntityHealthCheckStatus struct {
+		Check   *ent.EntityHealthCheck
+		Verdict schematypes.EntityHealthVerdict
+		Reasons []schematypes.EntityHealthReason
+		// Covered is a check whose evidence is fresh, valid and sufficient.
+		Covered bool
+		// Latest is the check's latest assessment in its profile's current version, current or not; nil when it has
+		// none. Its verdict is what was recorded, not the check's current verdict.
+		Latest *ent.EntityHealthAssessment
+	}
+
+	ListEntityHealthAssessmentsParams struct {
+		ListParams ent.ListParams
+		Scope      EntityHealthScopeParams
+		// CheckID keeps the assessments of one check; nil keeps every check's.
+		CheckID *uuid.UUID
+	}
+
+	// EntityHealthAssessmentDetail is a recorded assessment with its check and the queries its provider read sent.
+	EntityHealthAssessmentDetail struct {
+		Assessment *ent.EntityHealthAssessment
+		// Evidence is the queries of the assessment's provider read; nil when it has none.
+		Evidence *WatchReadEvidence
+	}
+
+	// EntityHealthProfileView is an entity's profile in one environment as a manager edits it, with what enabling
+	// it needs.
+	EntityHealthProfileView struct {
+		Scope EntityHealthScopeParams
+		// Profile is the profile with its current checks; nil when the entity has none in the environment.
+		Profile     *ent.EntityHealthProfile
+		Environment *ent.Environment
+		// InvalidBindings are the current checks whose binding is known to be invalid now, by check, with why. Each
+		// needs a preview and confirmation before the profile can be enabled.
+		InvalidBindings map[uuid.UUID]schematypes.EntityHealthBindingInvalidation
+		// OtherEnabledChecks counts the checks the organization's other profiles poll, against MaxEnabledChecks.
+		OtherEnabledChecks int
+		MaxEnabledChecks   int
+	}
+
+	PreviewEntityHealthBindingParams struct {
+		Scope EntityHealthScopeParams
+		// SegmentID is the segment of the environment the read is confined to; nil for the whole environment.
+		SegmentID     *uuid.UUID
+		IntegrationID uuid.UUID
+		Read          schematypes.RequestErrorRatioRead
+	}
+
+	// EntityHealthBindingPreview is what a read selects in its installation's current datasource, for a manager to
+	// confirm. A preview cannot establish that the selectors exclude series it did not see.
+	EntityHealthBindingPreview struct {
+		// Scope is the subject the manager confirms the read isolates.
+		Scope         EntityHealthScopeParams
+		SegmentID     *uuid.UUID
+		IntegrationID uuid.UUID
+		Read          schematypes.RequestErrorRatioRead
+		// Verification names the datasource it checked, the request series matched and their recent volume. A read
+		// that failed verification cannot be saved.
+		Verification schematypes.WatchVerification
+		// SeriesSample is up to five matched request series, each with only the labels the read's matchers name.
+		SeriesSample []map[string]string
+		// ZeroTraffic is a verified read whose matched series had no requests recently. It may be saved, but its
+		// buckets lack traffic until requests arrive.
+		ZeroTraffic bool
+	}
+
+	SaveEntityHealthProfileParams struct {
+		Scope EntityHealthScopeParams
+		// ExpectedVersion is the version the manager edited; zero creates the profile.
+		ExpectedVersion int
+		// Enabled chooses whether the profile polls. Enabling needs a watched environment and valid bindings.
+		Enabled bool
+		// Checks replace the profile's checks. A check left out is removed; its assessments remain.
+		Checks []SaveEntityHealthCheckParams
+	}
+
+	SaveEntityHealthCheckParams struct {
+		// ID keeps an existing check of the profile; nil adds one.
+		ID             *uuid.UUID
+		Name           string
+		Responsibility string
+		SegmentID      *uuid.UUID
+		// Config is the check's read, as previewed with its datasource, and its rule. A request error ratio check
+		// without a minimum request count gets the default.
+		Config schematypes.EntityHealthCheckConfig
+		// ScopeConfirmed is the manager's confirmation of the subject the previewed read isolates. A new or changed
+		// binding, or an invalid one being enabled, needs it.
+		ScopeConfirmed bool
+	}
+)
+
+const (
+	EntityHealthProfileUnconfigured EntityHealthProfileState = "unconfigured"
+	EntityHealthProfileEnabled      EntityHealthProfileState = "enabled"
+	EntityHealthProfileDisabled     EntityHealthProfileState = "disabled"
+	EntityHealthProfileRetired      EntityHealthProfileState = "retired"
+)
+
+type (
 	// WatchScopeParams is what a definition or a watch is about: at most one environment and at most one entity,
 	// and at least one of them.
 	WatchScopeParams struct {

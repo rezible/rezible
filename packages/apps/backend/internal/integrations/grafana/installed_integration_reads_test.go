@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -586,8 +588,8 @@ func TestReadsAreMeasured(t *testing.T) {
 	})
 }
 
-func watchDefinition(errors schematypes.WatchErrorDefinition) schematypes.WatchErrorRatioRead {
-	return schematypes.WatchErrorRatioRead{
+func watchDefinition(errors schematypes.WatchErrorDefinition) schematypes.RequestErrorRatioRead {
+	return schematypes.RequestErrorRatioRead{
 		RequestMetric: "http_requests_total",
 		ServiceMatchers: []schematypes.WatchLabelMatcher{
 			{Label: "service", Op: schematypes.WatchMatcherOpEq, Value: `checkout"} or up{a="`},
@@ -642,6 +644,34 @@ func TestVerifyWatchMetric(t *testing.T) {
 		require.Equal(t, testEnd.Add(-time.Hour), verification.Reads[0].Start)
 	})
 
+	t.Run("the sample shows at most five series with only the labels the definition names", func(t *testing.T) {
+		var series []map[string]any
+		for _, status := range []string{"200", "201", "204", "301", "404", "500", "503"} {
+			series = append(series, map[string]any{"service": "checkout", "env": "production", "status": status, "pod": "checkout-" + status, "value": 1.0})
+		}
+		sample := func(errors schematypes.WatchErrorDefinition) []map[string]string {
+			fake := newFakeGrafana(t)
+			fake.respondToQuery("prometheus", "/api/v1/query", verificationRequests, http.StatusOK, vectorBody(t, series...))
+			fake.respond("prometheus", "/api/v1/label/__name__/values", http.StatusOK, labelValuesBody(t, "http_errors_total"))
+			fake.respondToQuery("prometheus", "/api/v1/query", "sum(increase("+watchLabelErrorSelector+"[60m]))", http.StatusOK, vectorBody(t))
+			fake.respondToQuery("prometheus", "/api/v1/query", "sum(increase("+watchCounterErrorSelector+"[60m]))", http.StatusOK, vectorBody(t))
+			installed := fake.install(testSettings)
+			params := integrations.WatchMetricVerifyParams{Definition: watchDefinition(errors), End: testEnd}
+			verification, verifyErr := installed.VerifyWatchMetric(t.Context(), params)
+			require.NoError(t, verifyErr)
+			require.Equal(t, len(series), verification.Result.SeriesCount)
+			return verification.SeriesSample
+		}
+
+		labelled := sample(labelMatchErrors)
+		require.Len(t, labelled, integrations.MaxVerificationSeriesSample)
+		for _, labels := range labelled {
+			require.ElementsMatch(t, []string{"service", "env", "status"}, slices.Collect(maps.Keys(labels)), "unnamed labels are dropped")
+		}
+		require.Equal(t, []map[string]string{{"service": "checkout", "env": "production"}}, sample(separateCounterErrors),
+			"series that differ only in dropped labels are sampled once")
+	})
+
 	t.Run("a separate_counter definition verifies when its counter exists", func(t *testing.T) {
 		fake := newFakeGrafana(t)
 		fake.respondToQuery("prometheus", "/api/v1/query", verificationRequests, http.StatusOK, requestSeries)
@@ -666,22 +696,34 @@ func TestVerifyWatchMetric(t *testing.T) {
 			{Label: "outcome", Op: schematypes.WatchMatcherOpEq, Value: "error"},
 		},
 	}
+	idleSeries := vectorBody(t, map[string]any{"status": "200", "value": 0.0})
 	failures := map[string]struct {
-		requests string
-		names    string
-		errors   schematypes.WatchErrorDefinition
-		failure  schematypes.WatchVerificationFailure
-		detail   string
+		requests    string
+		names       string
+		errors      schematypes.WatchErrorDefinition
+		failure     schematypes.WatchVerificationFailure
+		detail      string
+		zeroTraffic bool
 	}{
 		"no request series": {
 			requests: vectorBody(t),
 			errors:   labelMatchErrors,
 			failure:  schematypes.WatchVerificationNoRequestSeries,
 		},
-		"only series without requests": {
-			requests: vectorBody(t, map[string]any{"status": "200", "value": 0.0}),
-			errors:   labelMatchErrors,
-			failure:  schematypes.WatchVerificationNoRequestSeries,
+		"zero traffic with an error label the series lack": {
+			requests:    vectorBody(t, map[string]any{"code": "200", "value": 0.0}),
+			errors:      labelMatchErrors,
+			failure:     schematypes.WatchVerificationErrorLabelAbsent,
+			detail:      "status",
+			zeroTraffic: true,
+		},
+		"zero traffic with an unknown error metric": {
+			requests:    idleSeries,
+			names:       labelValuesBody(t),
+			errors:      separateCounterErrors,
+			failure:     schematypes.WatchVerificationUnknownErrorMetric,
+			detail:      "http_errors_total",
+			zeroTraffic: true,
 		},
 		"an error label the request series lack": {
 			requests: vectorBody(t, map[string]any{"code": "200", "value": 50.0}),
@@ -737,8 +779,47 @@ func TestVerifyWatchMetric(t *testing.T) {
 			require.False(t, verification.Result.Verified())
 			require.Equal(t, tc.failure, verification.Result.Failure)
 			require.Equal(t, tc.detail, verification.Result.FailureDetail)
+			require.Equal(t, tc.zeroTraffic, verification.Result.ZeroTraffic())
 		})
 	}
+
+	for name, errors := range map[string]schematypes.WatchErrorDefinition{"label_match": labelMatchErrors, "separate_counter": separateCounterErrors} {
+		t.Run(name+" zero traffic on matched series verifies after the error checks", func(t *testing.T) {
+			fake := newFakeGrafana(t)
+			fake.respondToQuery("prometheus", "/api/v1/query", verificationRequests, http.StatusOK, idleSeries)
+			fake.respond("prometheus", "/api/v1/label/__name__/values", http.StatusOK, labelValuesBody(t, "http_errors_total"))
+			errorSelector := watchLabelErrorSelector
+			if errors.Kind == schematypes.WatchErrorSeparateCounter {
+				errorSelector = watchCounterErrorSelector
+			}
+			fake.respondToQuery("prometheus", "/api/v1/query", "sum(increase("+errorSelector+"[60m]))", http.StatusOK, vectorBody(t))
+			installed := fake.install(testSettings)
+
+			params := integrations.WatchMetricVerifyParams{Definition: watchDefinition(errors), End: testEnd}
+			verification, verifyErr := installed.VerifyWatchMetric(t.Context(), params)
+
+			require.NoError(t, verifyErr)
+			require.True(t, verification.Result.Verified())
+			require.True(t, verification.Result.ZeroTraffic())
+			require.Equal(t, 1, verification.Result.SeriesCount)
+			require.Equal(t, "prometheus:prometheus", verification.Result.Datasource)
+		})
+	}
+
+	t.Run("zero traffic with an invalid error sample fails", func(t *testing.T) {
+		fake := newFakeGrafana(t)
+		fake.respondToQuery("prometheus", "/api/v1/query", verificationRequests, http.StatusOK, idleSeries)
+		fake.respondToQuery("prometheus", "/api/v1/query", "sum(increase("+watchLabelErrorSelector+"[60m]))", http.StatusOK,
+			vectorBody(t, map[string]any{"value": -1.0}))
+		installed := fake.install(testSettings)
+
+		params := integrations.WatchMetricVerifyParams{Definition: watchDefinition(labelMatchErrors), End: testEnd}
+		verification, verifyErr := installed.VerifyWatchMetric(t.Context(), params)
+
+		require.NoError(t, verifyErr)
+		require.Equal(t, schematypes.WatchVerificationInvalidSamples, verification.Result.Failure)
+		require.True(t, verification.Result.ZeroTraffic())
+	})
 
 	t.Run("error labels on a series without requests in the hour verify", func(t *testing.T) {
 		fake := newFakeGrafana(t)

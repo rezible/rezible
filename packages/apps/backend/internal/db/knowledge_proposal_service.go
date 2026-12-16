@@ -389,7 +389,7 @@ func (s *KnowledgeProposalService) describeImpact(ctx context.Context, proposal 
 	impact := knowledgegraph.MergeImpact{
 		SurvivorID:       preview.Survivor.ID,
 		MergedID:         preview.Merged.ID,
-		Counts:           []int{preview.LearningSubjects, preview.ChangeInvolvements},
+		Counts:           []int{preview.LearningSubjects, preview.ChangeInvolvements, preview.RetiredHealthProfiles},
 		ImpliedProposals: make([]knowledgegraph.ImpliedProposal, len(implied)),
 	}
 	for i, implied := range implied {

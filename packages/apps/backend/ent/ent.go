@@ -35,6 +35,9 @@ import (
 	"github.com/rezible/rezible/ent/discussionthread"
 	"github.com/rezible/rezible/ent/document"
 	"github.com/rezible/rezible/ent/documentaccess"
+	"github.com/rezible/rezible/ent/entityhealthassessment"
+	"github.com/rezible/rezible/ent/entityhealthcheck"
+	"github.com/rezible/rezible/ent/entityhealthprofile"
 	"github.com/rezible/rezible/ent/environment"
 	"github.com/rezible/rezible/ent/environmentalias"
 	"github.com/rezible/rezible/ent/environmentsegment"
@@ -217,6 +220,9 @@ func checkColumn(t, c string) error {
 			discussionthread.Table:                discussionthread.ValidColumn,
 			document.Table:                        document.ValidColumn,
 			documentaccess.Table:                  documentaccess.ValidColumn,
+			entityhealthassessment.Table:          entityhealthassessment.ValidColumn,
+			entityhealthcheck.Table:               entityhealthcheck.ValidColumn,
+			entityhealthprofile.Table:             entityhealthprofile.ValidColumn,
 			environment.Table:                     environment.ValidColumn,
 			environmentalias.Table:                environmentalias.ValidColumn,
 			environmentsegment.Table:              environmentsegment.ValidColumn,

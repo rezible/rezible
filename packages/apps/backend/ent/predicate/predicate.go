@@ -75,6 +75,15 @@ type Document func(*sql.Selector)
 // DocumentAccess is the predicate function for documentaccess builders.
 type DocumentAccess func(*sql.Selector)
 
+// EntityHealthAssessment is the predicate function for entityhealthassessment builders.
+type EntityHealthAssessment func(*sql.Selector)
+
+// EntityHealthCheck is the predicate function for entityhealthcheck builders.
+type EntityHealthCheck func(*sql.Selector)
+
+// EntityHealthProfile is the predicate function for entityhealthprofile builders.
+type EntityHealthProfile func(*sql.Selector)
+
 // Environment is the predicate function for environment builders.
 type Environment func(*sql.Selector)
 

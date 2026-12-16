@@ -23,7 +23,7 @@ func TestValidateCheckConfig(t *testing.T) {
 			ProviderRead: &schematypes.WatchProviderReadCheck{
 				IntegrationID: uuid.New(),
 				Read:          schematypes.WatchReadErrorRatio,
-				ErrorRatio: &schematypes.WatchErrorRatioRead{
+				ErrorRatio: &schematypes.RequestErrorRatioRead{
 					RequestMetric:   "http_requests_total",
 					ServiceMatchers: []schematypes.WatchLabelMatcher{eq("service", "checkout"), eq("env", "production")},
 					Errors: schematypes.WatchErrorDefinition{
@@ -36,62 +36,62 @@ func TestValidateCheckConfig(t *testing.T) {
 	}
 	cases := []struct {
 		name  string
-		edit  func(*schematypes.WatchCheckConfig, *schematypes.WatchErrorRatioRead)
+		edit  func(*schematypes.WatchCheckConfig, *schematypes.RequestErrorRatioRead)
 		valid bool
 	}{
-		{"a label_match definition", func(*schematypes.WatchCheckConfig, *schematypes.WatchErrorRatioRead) {}, true},
-		{"a separate_counter definition", func(_ *schematypes.WatchCheckConfig, r *schematypes.WatchErrorRatioRead) {
+		{"a label_match definition", func(*schematypes.WatchCheckConfig, *schematypes.RequestErrorRatioRead) {}, true},
+		{"a separate_counter definition", func(_ *schematypes.WatchCheckConfig, r *schematypes.RequestErrorRatioRead) {
 			r.Errors = schematypes.WatchErrorDefinition{Kind: schematypes.WatchErrorSeparateCounter, ErrorMetric: "http_errors_total"}
 		}, true},
-		{"an unknown kind of check", func(c *schematypes.WatchCheckConfig, _ *schematypes.WatchErrorRatioRead) {
+		{"an unknown kind of check", func(c *schematypes.WatchCheckConfig, _ *schematypes.RequestErrorRatioRead) {
 			c.Kind = "log_count"
 		}, false},
-		{"a provider read without its settings", func(c *schematypes.WatchCheckConfig, _ *schematypes.WatchErrorRatioRead) {
+		{"a provider read without its settings", func(c *schematypes.WatchCheckConfig, _ *schematypes.RequestErrorRatioRead) {
 			c.ProviderRead = nil
 		}, false},
-		{"an unknown read", func(c *schematypes.WatchCheckConfig, _ *schematypes.WatchErrorRatioRead) {
+		{"an unknown read", func(c *schematypes.WatchCheckConfig, _ *schematypes.RequestErrorRatioRead) {
 			c.ProviderRead.Read = "latency"
 		}, false},
-		{"an error ratio read without its settings", func(c *schematypes.WatchCheckConfig, _ *schematypes.WatchErrorRatioRead) {
+		{"an error ratio read without its settings", func(c *schematypes.WatchCheckConfig, _ *schematypes.RequestErrorRatioRead) {
 			c.ProviderRead.ErrorRatio = nil
 		}, false},
-		{"no installation", func(c *schematypes.WatchCheckConfig, _ *schematypes.WatchErrorRatioRead) {
+		{"no installation", func(c *schematypes.WatchCheckConfig, _ *schematypes.RequestErrorRatioRead) {
 			c.ProviderRead.IntegrationID = uuid.Nil
 		}, false},
-		{"query text as the metric", func(_ *schematypes.WatchCheckConfig, r *schematypes.WatchErrorRatioRead) {
+		{"query text as the metric", func(_ *schematypes.WatchCheckConfig, r *schematypes.RequestErrorRatioRead) {
 			r.RequestMetric = `up or vector(1)`
 		}, false},
-		{"query text as a label", func(_ *schematypes.WatchCheckConfig, r *schematypes.WatchErrorRatioRead) {
+		{"query text as a label", func(_ *schematypes.WatchCheckConfig, r *schematypes.RequestErrorRatioRead) {
 			r.ServiceMatchers[0].Label = `service="x"} or up{a`
 		}, false},
-		{"no service matchers", func(_ *schematypes.WatchCheckConfig, r *schematypes.WatchErrorRatioRead) {
+		{"no service matchers", func(_ *schematypes.WatchCheckConfig, r *schematypes.RequestErrorRatioRead) {
 			r.ServiceMatchers = nil
 		}, false},
-		{"nine service matchers", func(_ *schematypes.WatchCheckConfig, r *schematypes.WatchErrorRatioRead) {
+		{"nine service matchers", func(_ *schematypes.WatchCheckConfig, r *schematypes.RequestErrorRatioRead) {
 			for len(r.ServiceMatchers) < 9 {
 				r.ServiceMatchers = append(r.ServiceMatchers, eq("label", "value"))
 			}
 		}, false},
-		{"a value over 200 characters", func(_ *schematypes.WatchCheckConfig, r *schematypes.WatchErrorRatioRead) {
+		{"a value over 200 characters", func(_ *schematypes.WatchCheckConfig, r *schematypes.RequestErrorRatioRead) {
 			r.ServiceMatchers[0].Value = strings.Repeat("a", 201)
 		}, false},
-		{"an empty value", func(_ *schematypes.WatchCheckConfig, r *schematypes.WatchErrorRatioRead) {
+		{"an empty value", func(_ *schematypes.WatchCheckConfig, r *schematypes.RequestErrorRatioRead) {
 			r.ServiceMatchers[0].Value = ""
 		}, false},
-		{"a regex that is not RE2", func(_ *schematypes.WatchCheckConfig, r *schematypes.WatchErrorRatioRead) {
+		{"a regex that is not RE2", func(_ *schematypes.WatchCheckConfig, r *schematypes.RequestErrorRatioRead) {
 			r.Errors.ErrorMatchers[0].Value = `(?=5)..`
 		}, false},
-		{"a metric name over 200 characters", func(_ *schematypes.WatchCheckConfig, r *schematypes.WatchErrorRatioRead) {
+		{"a metric name over 200 characters", func(_ *schematypes.WatchCheckConfig, r *schematypes.RequestErrorRatioRead) {
 			r.RequestMetric = strings.Repeat("a", 201)
 		}, false},
-		{"label_match without error matchers", func(_ *schematypes.WatchCheckConfig, r *schematypes.WatchErrorRatioRead) {
+		{"label_match without error matchers", func(_ *schematypes.WatchCheckConfig, r *schematypes.RequestErrorRatioRead) {
 			r.Errors.ErrorMatchers = nil
 		}, false},
-		{"separate_counter with error matchers", func(_ *schematypes.WatchCheckConfig, r *schematypes.WatchErrorRatioRead) {
+		{"separate_counter with error matchers", func(_ *schematypes.WatchCheckConfig, r *schematypes.RequestErrorRatioRead) {
 			r.Errors.Kind = schematypes.WatchErrorSeparateCounter
 			r.Errors.ErrorMetric = "http_errors_total"
 		}, false},
-		{"an unknown error kind", func(_ *schematypes.WatchCheckConfig, r *schematypes.WatchErrorRatioRead) {
+		{"an unknown error kind", func(_ *schematypes.WatchCheckConfig, r *schematypes.RequestErrorRatioRead) {
 			r.Errors.Kind = "promql"
 		}, false},
 	}

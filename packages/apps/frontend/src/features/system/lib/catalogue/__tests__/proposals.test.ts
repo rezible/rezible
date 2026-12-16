@@ -86,8 +86,25 @@ describe("merge impact", () => {
 			mergedName: "checkout",
 			learningSubjects: 2,
 			changeInvolvements: 0,
+			retiredHealthProfiles: 0,
 		});
 		expect(view.moves).toEqual(["2 learnings about it"]);
+		expect(view.retiredHealthProfiles).toBeUndefined();
+	});
+
+	test("retired health profiles are reported apart from what moves", () => {
+		const view = mergeImpactView({
+			fingerprint: "shown",
+			survivorName: "checkout-api",
+			mergedName: "checkout",
+			learningSubjects: 0,
+			changeInvolvements: 0,
+			retiredHealthProfiles: 2,
+		});
+		expect(view.moves).toEqual([]);
+		expect(view.retiredHealthProfiles).toBe(
+			"checkout-api keeps its health configuration; 2 health profiles of checkout are retired, not combined."
+		);
 	});
 });
 

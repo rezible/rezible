@@ -651,6 +651,78 @@ func (f DocumentAccessMutationRuleFunc) EvalMutation(ctx context.Context, m ent.
 	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.DocumentAccessMutation", m)
 }
 
+// The EntityHealthAssessmentQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type EntityHealthAssessmentQueryRuleFunc func(context.Context, *ent.EntityHealthAssessmentQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f EntityHealthAssessmentQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.EntityHealthAssessmentQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.EntityHealthAssessmentQuery", q)
+}
+
+// The EntityHealthAssessmentMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type EntityHealthAssessmentMutationRuleFunc func(context.Context, *ent.EntityHealthAssessmentMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f EntityHealthAssessmentMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.EntityHealthAssessmentMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.EntityHealthAssessmentMutation", m)
+}
+
+// The EntityHealthCheckQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type EntityHealthCheckQueryRuleFunc func(context.Context, *ent.EntityHealthCheckQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f EntityHealthCheckQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.EntityHealthCheckQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.EntityHealthCheckQuery", q)
+}
+
+// The EntityHealthCheckMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type EntityHealthCheckMutationRuleFunc func(context.Context, *ent.EntityHealthCheckMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f EntityHealthCheckMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.EntityHealthCheckMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.EntityHealthCheckMutation", m)
+}
+
+// The EntityHealthProfileQueryRuleFunc type is an adapter to allow the use of ordinary
+// functions as a query rule.
+type EntityHealthProfileQueryRuleFunc func(context.Context, *ent.EntityHealthProfileQuery) error
+
+// EvalQuery return f(ctx, q).
+func (f EntityHealthProfileQueryRuleFunc) EvalQuery(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.EntityHealthProfileQuery); ok {
+		return f(ctx, q)
+	}
+	return Denyf("ent/privacy: unexpected query type %T, expect *ent.EntityHealthProfileQuery", q)
+}
+
+// The EntityHealthProfileMutationRuleFunc type is an adapter to allow the use of ordinary
+// functions as a mutation rule.
+type EntityHealthProfileMutationRuleFunc func(context.Context, *ent.EntityHealthProfileMutation) error
+
+// EvalMutation calls f(ctx, m).
+func (f EntityHealthProfileMutationRuleFunc) EvalMutation(ctx context.Context, m ent.Mutation) error {
+	if m, ok := m.(*ent.EntityHealthProfileMutation); ok {
+		return f(ctx, m)
+	}
+	return Denyf("ent/privacy: unexpected mutation type %T, expect *ent.EntityHealthProfileMutation", m)
+}
+
 // The EnvironmentQueryRuleFunc type is an adapter to allow the use of ordinary
 // functions as a query rule.
 type EnvironmentQueryRuleFunc func(context.Context, *ent.EnvironmentQuery) error
@@ -3108,6 +3180,12 @@ func queryFilter(q ent.Query) (Filter, error) {
 		return q.Filter(), nil
 	case *ent.DocumentAccessQuery:
 		return q.Filter(), nil
+	case *ent.EntityHealthAssessmentQuery:
+		return q.Filter(), nil
+	case *ent.EntityHealthCheckQuery:
+		return q.Filter(), nil
+	case *ent.EntityHealthProfileQuery:
+		return q.Filter(), nil
 	case *ent.EnvironmentQuery:
 		return q.Filter(), nil
 	case *ent.EnvironmentAliasQuery:
@@ -3356,6 +3434,12 @@ func mutationFilter(m ent.Mutation) (Filter, error) {
 	case *ent.DocumentMutation:
 		return m.Filter(), nil
 	case *ent.DocumentAccessMutation:
+		return m.Filter(), nil
+	case *ent.EntityHealthAssessmentMutation:
+		return m.Filter(), nil
+	case *ent.EntityHealthCheckMutation:
+		return m.Filter(), nil
+	case *ent.EntityHealthProfileMutation:
 		return m.Filter(), nil
 	case *ent.EnvironmentMutation:
 		return m.Filter(), nil

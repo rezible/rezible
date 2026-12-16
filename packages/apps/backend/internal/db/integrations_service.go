@@ -21,7 +21,9 @@ import (
 
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
+	ehc "github.com/rezible/rezible/ent/entityhealthcheck"
 	in "github.com/rezible/rezible/ent/integration"
+	"github.com/rezible/rezible/ent/schema/schematypes"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/execution"
 	"github.com/rezible/rezible/pkg/frontend"
@@ -338,9 +340,25 @@ func (s *IntegrationsService) UpdateInstallation(ctx context.Context, id uuid.UU
 	return p.GetInstalledIntegration(intg)
 }
 
+// DeleteInstalled deletes the installation, first invalidating the entity health checks bound to it so their
+// claims are revoked and they need fresh verification against another installation.
 func (s *IntegrationsService) DeleteInstalled(ctx context.Context, id uuid.UUID) error {
-	deleteErr := s.db.Client(ctx).Integration.DeleteOneID(id).Exec(ctx)
-	return deleteErr
+	return s.db.WithTx(ctx, func(ctx context.Context, tx *ent.Client) error {
+		// A health save locks the installations its checks read before their rows, so the installation is locked
+		// before its checks here too.
+		lockInstallation := tx.Integration.Query().
+			Where(in.ID(id)).
+			ForUpdate()
+		if _, lockErr := lockInstallation.Only(ctx); lockErr != nil {
+			return lockErr
+		}
+		health := entityHealthLifecycle{tx: tx, at: time.Now()}
+		invalidation := schematypes.EntityHealthBindingIntegrationRemoved
+		if invalidateErr := health.invalidate(ctx, invalidation, ehc.IntegrationID(id)); invalidateErr != nil {
+			return fmt.Errorf("invalidate installation health checks: %w", invalidateErr)
+		}
+		return tx.Integration.DeleteOneID(id).Exec(ctx)
+	})
 }
 
 func (s *IntegrationsService) IssueWebhookToken(ctx context.Context, id uuid.UUID) (string, error) {
@@ -401,18 +419,27 @@ func (s *IntegrationsService) set(ctx context.Context, id uuid.UUID, setFn func(
 		}
 	}
 
-	var upsert ent.EntityMutator[*ent.Integration, *ent.IntegrationMutation]
-	if curr == nil {
-		upsert = s.db.Client(ctx).Integration.Create()
-	} else {
-		upsert = s.db.Client(ctx).Integration.UpdateOneID(curr.ID)
-	}
-
-	setFn(upsert.Mutation())
-
-	intg, saveErr := upsert.Save(ctx)
+	intg, saveErr := ent.WithTxReturning(ctx, s.db, func(ctx context.Context, tx *ent.Client) (*ent.Integration, error) {
+		var upsert ent.EntityMutator[*ent.Integration, *ent.IntegrationMutation]
+		if curr == nil {
+			upsert = tx.Integration.Create()
+		} else {
+			upsert = tx.Integration.UpdateOneID(curr.ID)
+		}
+		setFn(upsert.Mutation())
+		saved, saveErr := upsert.Save(ctx)
+		if saveErr != nil {
+			return nil, fmt.Errorf("failed to save: %w", saveErr)
+		}
+		if curr != nil {
+			if invalidateErr := s.invalidateHealthBindings(ctx, tx, saved); invalidateErr != nil {
+				return nil, invalidateErr
+			}
+		}
+		return saved, nil
+	})
 	if saveErr != nil {
-		return nil, fmt.Errorf("failed to save: %w", saveErr)
+		return nil, saveErr
 	}
 
 	// TODO: check updated fields?
@@ -428,6 +455,40 @@ func (s *IntegrationsService) set(ctx context.Context, id uuid.UUID, setFn func(
 	}
 
 	return intg, nil
+}
+
+// invalidateHealthBindings invalidates the entity health checks bound to the installation whose verified datasource
+// it no longer reads, so reconnecting it cannot revive their evidence.
+func (s *IntegrationsService) invalidateHealthBindings(ctx context.Context, tx *ent.Client, intg *ent.Integration) error {
+	queryChecks := tx.EntityHealthCheck.Query().
+		Where(ehc.IntegrationID(intg.ID), ehc.RemovedAtIsNil(), ehc.InvalidatedAtIsNil())
+	checks, queryErr := queryChecks.All(ctx)
+	if queryErr != nil {
+		return fmt.Errorf("query installation health checks: %w", queryErr)
+	}
+	if len(checks) == 0 {
+		return nil
+	}
+	// An installation that cannot say which datasource it reads reads none.
+	var datasource string
+	if installed, installedErr := s.AsInstalledIntegration(intg); installedErr == nil {
+		if reader, isReader := installed.(integrations.WatchMetricReader); isReader {
+			if current, datasourceErr := reader.WatchDatasource(); datasourceErr == nil {
+				datasource = current
+			}
+		}
+	}
+	var changed []uuid.UUID
+	for _, check := range checks {
+		if objective := check.Config.RequestErrorRatio; objective == nil || objective.Datasource != datasource {
+			changed = append(changed, check.ID)
+		}
+	}
+	if len(changed) == 0 {
+		return nil
+	}
+	health := entityHealthLifecycle{tx: tx, at: time.Now()}
+	return health.invalidate(ctx, schematypes.EntityHealthBindingDatasourceChanged, ehc.IDIn(changed...))
 }
 
 func (s *IntegrationsService) deleteUserInstallationState(ctx context.Context, userId uuid.UUID, intgName string) error {

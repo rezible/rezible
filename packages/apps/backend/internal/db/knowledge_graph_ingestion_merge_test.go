@@ -11,6 +11,7 @@ import (
 	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/agentturn"
+	"github.com/rezible/rezible/ent/environment"
 	kne "github.com/rezible/rezible/ent/knowledgeentity"
 	kela "github.com/rezible/rezible/ent/knowledgeentitylinkingattribute"
 	ke "github.com/rezible/rezible/ent/knowledgeevidence"
@@ -26,6 +27,8 @@ import (
 	wch "github.com/rezible/rezible/ent/watch"
 	"github.com/rezible/rezible/pkg/errs"
 	"github.com/rezible/rezible/pkg/execution"
+	"github.com/rezible/rezible/pkg/integrations"
+	"github.com/rezible/rezible/pkg/jobs"
 	"github.com/rezible/rezible/pkg/knowledgegraph"
 	"github.com/rezible/rezible/pkg/projections"
 	"github.com/rezible/rezible/test"
@@ -821,4 +824,93 @@ func (s *KnowledgeGraphIngestionServiceSuite) TestMergeHandlesEveryEntityReferen
 	}
 	s.Require().ElementsMatch(referencing.ToSlice(), handled.ToSlice(),
 		"the generated references and the knowledge graph's own columns are every foreign key to knowledge entities or relationships")
+}
+
+// TestMergeMovesHealthProfilesForFreshAttribution merges checkout into checkout-api. Both have a profile in
+// production, so the merged one is retired and the survivor's kept. The merged entity's staging profile moves to the
+// survivor, disabled, and needs its bindings confirmed again.
+func (s *KnowledgeGraphIngestionServiceSuite) TestAMergeDuringAHealthPollDiscardsItsResult() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
+	proposal := f.pendingCheckoutProposal(ctx)
+	name := projections.LinkingAttributeServiceName
+	survivorID := f.entityNamed(ctx, name, "checkout-api")
+	otherID := f.entityNamed(ctx, name, "checkout")
+	health, reader := s.newEntityHealthFixture(ctx, tdb)
+	health.entityID = otherID
+	profile := health.mustSave(0, true, health.check("Checkout", "checkout"))
+	check := profile.Edges.Checks[0]
+	steady := s.scriptedBuckets(func(time.Time) bucketCounts {
+		return bucketCounts{requests: 1000, errors: 5}
+	})
+	reader.readBuckets = func(params integrations.WatchBucketReadParams) (*integrations.WatchBucketReadResult, error) {
+		merge := rez.MergeEntitiesParams{ProposalID: proposal.ID, EntityIDs: [2]uuid.UUID{survivorID, otherID}}
+		_, mergeErr := f.makeService().MergeEntities(ctx, merge)
+		s.Require().NoError(mergeErr)
+		return steady(params)
+	}
+
+	wakeUp := jobs.RunEntityHealthCheck{ProfileID: profile.ID, Version: profile.Version, CheckID: check.ID, WakeAt: healthAt(12)}
+	health.pollAt(ctx, wakeUp, healthAt(12))
+
+	s.Empty(health.assessments(ctx, check.ID), "the result read for the merged entity is discarded")
+	moved := health.getCheck(ctx, check.ID)
+	s.Nil(moved.ClaimToken)
+	s.Require().NotNil(moved.Invalidation)
+	s.Equal(schematypes.EntityHealthBindingEntityMerged, *moved.Invalidation)
+}
+
+func (s *KnowledgeGraphIngestionServiceSuite) TestMergeMovesHealthProfilesForFreshAttribution() {
+	ctx, tdb := s.SetupTestDatabase()
+	f := s.newKnowledgeGraphIngestionServiceFixture(ctx, tdb)
+	proposal := f.pendingCheckoutProposal(ctx)
+	name := projections.LinkingAttributeServiceName
+	survivorID := f.entityNamed(ctx, name, "checkout-api")
+	otherID := f.entityNamed(ctx, name, "checkout")
+	createStaging := tdb.Client(ctx).Environment.Create().
+		SetDisplayName("Staging").
+		SetIsProduction(false).
+		SetWatchMode(environment.WatchModeWatched)
+	stagingID := createStaging.SaveX(ctx).ID
+
+	survivorHealth, _ := s.newEntityHealthFixture(ctx, tdb)
+	survivorHealth.entityID = survivorID
+	survivorProfile := survivorHealth.mustSave(0, true, survivorHealth.check("Checkout API", "checkout-api"))
+	otherHealth := *survivorHealth
+	otherHealth.entityID = otherID
+	retiring := otherHealth.mustSave(0, true, otherHealth.check("Checkout", "checkout"))
+	movingHealth := otherHealth
+	movingHealth.production = stagingID
+	moving := movingHealth.mustSave(0, true, movingHealth.check("Checkout", "checkout"))
+	assessment := otherHealth.recordAssessment(ctx, retiring, retiring.Edges.Checks[0], healthStart, nil)
+
+	preview, previewErr := f.makeService().PreviewMergeEntities(ctx, [2]uuid.UUID{survivorID, otherID})
+	s.Require().NoError(previewErr)
+	s.Equal(1, preview.RetiredHealthProfiles, "the preview shows the profile the survivor's replaces")
+	params := rez.MergeEntitiesParams{ProposalID: proposal.ID, EntityIDs: [2]uuid.UUID{survivorID, otherID}}
+	result, mergeErr := f.makeService().MergeEntities(ctx, params)
+	s.Require().NoError(mergeErr)
+	s.Equal(1, result.RetiredHealthProfiles, "and so does the result")
+	s.Equal(otherID, tdb.Client(ctx).EntityHealthAssessment.GetX(ctx, assessment.ID).SubjectEntityID,
+		"an assessment keeps its original subject")
+
+	kept := survivorHealth.profile()
+	s.Equal(survivorProfile.ID, kept.ID, "the survivor keeps its profile")
+	s.Equal(survivorProfile.Version, kept.Version)
+	s.True(kept.Enabled)
+	s.Nil(kept.Edges.Checks[0].InvalidatedAt)
+
+	retired := tdb.Client(ctx).EntityHealthProfile.GetX(ctx, retiring.ID)
+	s.NotNil(retired.RetiredAt, "the merged entity's profile in the same environment is retired")
+	s.False(retired.Enabled)
+
+	movingHealth.entityID = survivorID
+	moved := movingHealth.profile()
+	s.Equal(moving.ID, moved.ID, "the merged entity's other profile moves to the survivor")
+	s.False(moved.Enabled)
+	s.Equal(2, moved.Version)
+	s.Require().NotNil(moved.Edges.Checks[0].Invalidation)
+	s.Equal(schematypes.EntityHealthBindingEntityMerged, *moved.Edges.Checks[0].Invalidation)
+	_, enableErr := movingHealth.save(movingHealth.adminCtx, 2, true, movingHealth.kept(moved.Edges.Checks[0]))
+	s.Equal(errs.CodeInvalidInput, errs.CodeOf(enableErr), "the moved checks need fresh attribution")
 }

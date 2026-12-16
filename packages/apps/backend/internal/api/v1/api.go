@@ -37,6 +37,7 @@ type Handler struct {
 	*retrospectivesHandler
 	*systemAnalysisHandler
 	*knowledgeGraphHandler
+	*entityHealthHandler
 	*operationalLearningsHandler
 	*watchesHandler
 	*situationsHandler
@@ -80,6 +81,7 @@ func NewHandler(
 	discussions rez.DiscussionService,
 	systemAnalysis rez.SystemAnalysisService,
 	knowledge rez.KnowledgeGraphQueryService,
+	entityHealth rez.EntityHealthService,
 	knowledgeAliases rez.KnowledgeEntityAliasService,
 	proposals rez.KnowledgeProposalService,
 	situations rez.SituationService,
@@ -120,6 +122,7 @@ func NewHandler(
 		retrospectivesHandler:       newRetrospectivesHandler(retros, retroDrafts),
 		systemAnalysisHandler:       newSystemAnalysisHandler(systemAnalysis),
 		knowledgeGraphHandler:       newKnowledgeGraphHandler(knowledge, knowledgeAliases, proposals),
+		entityHealthHandler:         newEntityHealthHandler(entityHealth),
 		operationalLearningsHandler: newOperationalLearningsHandler(learnings),
 		situationsHandler:           newSituationsHandler(bh, situations, situationBriefs, situationNotices, outcomes),
 		discussionHandler:           newDiscussionHandler(discussions),
