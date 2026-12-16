@@ -11,9 +11,6 @@
   "scripts": {
     "run-dev": {
       "command": "PC_DISABLE_TUI=1 just dev demo"
-    },
-    "run-simulation": {
-      "command": "just sim"
     }
   }
 }

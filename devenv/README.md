@@ -61,49 +61,22 @@ The test container remains running after tests finish.
 
 ## Infrastructure and scripts
 
-Docker Compose owns shared PostgreSQL, Dex, optional telemetry, and Alertmanager.
+Docker Compose owns shared PostgreSQL, Dex, and optional telemetry.
 Infrastructure commands use the primary checkout's Compose configuration.
 
 ```sh
 just dev infra-up telemetry
-just dev infra-up alertmanager
 just dev infra-stop telemetry
 ```
 
 Stopping shared infrastructure affects every worktree.
-
-`configs/prometheus.yaml` replaces the Prometheus configuration inside `otel-lgtm`: the image's
-default file plus the alert definitions in `configs/prometheus-alerts.yaml` and the Alertmanager target.
-
-## Simulations
-
-`devenv/simulations` holds simulated services that send real telemetry to `otel-lgtm` and fire a real alert
-through Alertmanager. Demos and launch-plan checks run against them. See
-[simulations/README.md](simulations/README.md); run them with `just sim`.
 
 `Justfile` defines lifecycle sequencing. `scripts/workspace-env.ts` generates the
 workspace configuration, `scripts/database.ts` manages its database, and
 `scripts/dex-client` is a standalone Go module using Dex's official API.
 Service configuration files live in `configs/`.
 
-### Sending simulation alerts to Rezible
-
-The shared Alertmanager's `rezible-dev` receiver posts to Slack and to a Rezible webhook. It reads the webhook
-URL from `devenv/.alertmanager/webhook-url` (gitignored) in the checkout that owns the shared infrastructure.
-`just setup` and `just dev infra-up` create that file with a placeholder; deliveries to the placeholder fail in
-Alertmanager without affecting Slack. This assumes one devenv and one worktree sending alerts.
-
-1. Start the application (`just dev`), and in Settings → Integrations → Alertmanager, install Alertmanager.
-2. Generate a webhook URL there and copy it. It is shown once.
-3. Run `just dev alertmanager-target 'URL'` with the copied URL.
-
-The settings URL uses the worktree's HTTPS alias, which the container cannot resolve. The recipe looks up the
-backend's port in `localias list`, writes `http://host.docker.internal:<port>/webhooks/alertmanager/<token>`,
-and reloads Alertmanager. The backend's port is assigned at launch, so run the recipe again with the same URL
-after each backend restart. Generating a new URL in settings stops the old one working; run the recipe with the
-new one.
-
-### Reading simulation telemetry through Grafana
+### Reading telemetry through Grafana
 
 The Grafana integration reads Loki and Prometheus through the `otel-lgtm` Grafana's data source proxy. Start
 it with `just dev infra-up telemetry`.
@@ -112,8 +85,7 @@ it with `just dev infra-up telemetry`.
    Grafana, replacing any earlier one, and prints the URL and token. Grafana shows a token only once.
 2. Install Grafana in Rezible with that URL (`http://localhost:$GRAFANA_PORT`; the backend runs on the host)
    and token.
-3. Set the data source UIDs: `loki` for logs and `prometheus` for metrics. The simulation's services are named
-   by the `service_name` label in both, which is the default.
+3. Set the data source UIDs: `loki` for logs and `prometheus` for metrics.
 
 `just dev grafana-token delete` removes the account and its tokens.
 

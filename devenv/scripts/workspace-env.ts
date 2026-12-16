@@ -60,7 +60,6 @@ const generateWorkspaceEnv = async () => {
     DEX_PORT: "7012",
     DEX_GRPC_PORT: "7013",
     GRAFANA_PORT: "7014",
-    ALERTMANAGER_PORT: "7015",
     POSTGRES_ADMIN_USER: postgresAdminUser,
     POSTGRES_APP_USER: postgresAppUser,
     POSTGRES_TEST_HOST: "localhost",
