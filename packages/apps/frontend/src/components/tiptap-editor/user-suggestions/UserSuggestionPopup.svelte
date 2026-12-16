@@ -1,8 +1,12 @@
 <script lang="ts">
+	import type { MentionNodeAttrs } from "@tiptap/extension-mention";
 	import type { SuggestionKeyDownProps, SuggestionProps } from "@tiptap/suggestion";
+	import type { User } from "$lib/api";
 	import { cn } from "$lib/utils";
 
-	const { items, command }: SuggestionProps<string, any> = $props();
+	type Props = SuggestionProps<User, MentionNodeAttrs>;
+
+	const { items, command, loading }: Props = $props();
 
 	let highlighted = $state(0);
 	$effect(() => {
@@ -10,15 +14,23 @@
 	});
 
 	const acceptUser = (idx: number) => {
-		const item = items[idx];
-		command({ id: "bleh", label: item });
+		const user = items[idx];
+		command({ id: user.id, label: user.attributes.name });
 	};
 
 	const handleUp = () => {
+		if (items.length === 0) {
+			return true;
+		}
+
 		highlighted = (highlighted + items.length - 1) % items.length;
 		return true;
 	};
 	const handleDown = () => {
+		if (items.length === 0) {
+			return true;
+		}
+
 		highlighted = (highlighted + 1) % items.length;
 		return true;
 	};
@@ -44,16 +56,22 @@
 	};
 </script>
 
-<div class="flex flex-col gap-1 border bg-card">
-	{#if items.length === 0}
-		<div class="mx-2">No result</div>
+<div class="flex flex-col gap-1 rounded-md border bg-card py-1 shadow-md">
+	{#if items.length === 0 && loading}
+		<div class="mx-2 text-muted-foreground">Searching…</div>
+	{:else if items.length === 0}
+		<div class="mx-2">No matching users</div>
 	{:else}
-		{#each items as item, i}
+		{#each items as user, i (user.id)}
 			<button
 				onclick={() => acceptUser(i)}
-				class={cn("px-2", highlighted === i ? "bg-primary text-primary-foreground" : "")}
+				class={cn(
+					"flex flex-col items-start px-2 text-left",
+					highlighted === i ? "bg-primary text-primary-foreground" : ""
+				)}
 			>
-				{item}
+				<span>{user.attributes.name}</span>
+				<span class="text-xs opacity-70">{user.attributes.email}</span>
 			</button>
 		{/each}
 	{/if}

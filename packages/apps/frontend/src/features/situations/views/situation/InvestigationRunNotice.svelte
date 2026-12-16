@@ -35,9 +35,10 @@
 
 {#if notice && visible}
 	<Panel role="status" class={cn("flex items-start gap-3", className)}>
+		<!-- The icon matches the 20px line height of the first line, so it centres on the headline. -->
 		{#if headline}
 			<notice.status.icon
-				class={cn("mt-0.5 size-5 shrink-0", statusToneTextClass[notice.status.tone])}
+				class={cn("size-5 shrink-0", statusToneTextClass[notice.status.tone])}
 				aria-hidden="true"
 			/>
 		{/if}

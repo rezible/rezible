@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { formatCompactTime, formatDuration, formatProseTimes, formatTime } from "./time";
+import { formatCompactTime, formatDuration, formatTime, splitProseTimes } from "./time";
 
 const now = Date.parse("2026-05-14T12:00:00Z");
 const before = (ms: number) => new Date(now - ms).toISOString();
@@ -70,12 +70,22 @@ test("formatCompactTime treats invalid times as unavailable", () => {
 	expect(formatCompactTime("not a date", utc)).toBe("Time unavailable");
 });
 
-test("formatProseTimes writes each valid timestamp in the display timezone and leaves other text", () => {
-	expect(
-		formatProseTimes(
-			"Opened 2026-12-15T07:30:00Z, not at 07:30Z or 2026-13-45T07:30:00Z.",
-			{ timeZone: "Asia/Tokyo" },
-			now
-		)
-	).toBe("Opened 15 Dec, 16:30, not at 07:30Z or 2026-13-45T07:30:00Z.");
+test("splitProseTimes separates valid timestamps from the surrounding text", () => {
+	expect(splitProseTimes("Opened 2026-12-15T07:30:00Z, not at 07:30Z or 2026-13-45T07:30:00Z.")).toEqual([
+		{ kind: "text", text: "Opened " },
+		{ kind: "time", value: "2026-12-15T07:30:00Z" },
+		{ kind: "text", text: ", not at 07:30Z or 2026-13-45T07:30:00Z." },
+	]);
+});
+
+test("splitProseTimes handles timestamps at the start and end of the text", () => {
+	expect(splitProseTimes("2026-12-15T07:30:00Z until 2026-12-15T09:00:00+10:00")).toEqual([
+		{ kind: "time", value: "2026-12-15T07:30:00Z" },
+		{ kind: "text", text: " until " },
+		{ kind: "time", value: "2026-12-15T09:00:00+10:00" },
+	]);
+});
+
+test("splitProseTimes returns text without timestamps as one segment", () => {
+	expect(splitProseTimes("No times here.")).toEqual([{ kind: "text", text: "No times here." }]);
 });

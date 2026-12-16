@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatProseTimes } from "$lib/time";
+	import ProseText from "$components/common/prose-text/ProseText.svelte";
 	import { Button } from "$components/ui/button";
 	import { Skeleton } from "$components/ui/skeleton";
 	import { Spinner } from "$components/ui/spinner";
@@ -115,10 +115,12 @@
 
 {#if understanding.kind === "investigation" && understanding.report.kind === "published"}
 	{@const report = understanding.report}
+	<!-- The report link's overlay covers the panel. Buttons and times sit above it so they keep their own clicks
+	     and hover titles; isolate keeps that stacking inside the panel. -->
 	<Panel
 		as="section"
 		aria-labelledby="understanding-title"
-		class="group relative flex items-center gap-4 transition-colors duration-150 has-[a[data-report-link]:hover]:bg-muted/50 has-[a[data-report-link]:focus-visible]:outline-2 has-[a[data-report-link]:focus-visible]:outline-offset-2 has-[a[data-report-link]:focus-visible]:outline-ring [&_button]:relative"
+		class="group relative isolate flex items-center gap-4 transition-colors duration-150 has-[a[data-report-link]:hover]:bg-muted/50 has-[a[data-report-link]:focus-visible]:outline-2 has-[a[data-report-link]:focus-visible]:outline-offset-2 has-[a[data-report-link]:focus-visible]:outline-ring [&_button]:relative [&_time]:relative [&_time]:z-1"
 	>
 		<div class="flex min-w-0 flex-1 flex-col gap-2">
 			<h2 id="understanding-title" class="region-label">Interpretation report</h2>
@@ -132,7 +134,7 @@
 				class="type-lead max-w-[65ch] text-foreground outline-none after:absolute after:inset-0"
 			>
 				{#if report.summary}
-					{formatProseTimes(report.summary)}
+					<ProseText text={report.summary} />
 				{:else}
 					This report has no summary. Read the full report.
 				{/if}

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatProseTimes } from "$lib/time";
+	import ProseText from "$components/common/prose-text/ProseText.svelte";
 	import RowList from "$components/common/row-list/RowList.svelte";
 	import SectionHeading from "$components/common/section-heading/SectionHeading.svelte";
 	import type { NextCheckView } from "$features/situations/lib/brief";
@@ -15,9 +15,9 @@
 			<li class="flex min-h-[60px] items-baseline gap-3 px-4 py-3">
 				<span class="w-4 shrink-0 text-sm text-muted-foreground tabular-nums">{index + 1}</span>
 				<div class="flex min-w-0 flex-col gap-1">
-					<p class="type-title wrap-anywhere">{formatProseTimes(nextCheck.check)}</p>
+					<p class="type-title wrap-anywhere"><ProseText text={nextCheck.check} /></p>
 					<p class="text-xs leading-relaxed text-muted-foreground wrap-anywhere">
-						{formatProseTimes(nextCheck.reason)}
+						<ProseText text={nextCheck.reason} />
 					</p>
 				</div>
 			</li>

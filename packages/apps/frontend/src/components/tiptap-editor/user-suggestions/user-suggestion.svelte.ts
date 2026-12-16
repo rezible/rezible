@@ -1,45 +1,20 @@
 import type { Content } from "@tiptap/core";
+import type { MentionNodeAttrs } from "@tiptap/extension-mention";
 import type { SuggestionKeyDownProps, SuggestionOptions, SuggestionProps } from "@tiptap/suggestion";
 import { mount, unmount } from "svelte";
+import { listUsers, type User } from "$lib/api";
 import SuggestionPopup from "./UserSuggestionPopup.svelte";
 
-const userList = [
-	"Lea Thompson",
-	"Cyndi Lauper",
-	"Tom Cruise",
-	"Madonna",
-	"Jerry Hall",
-	"Joan Collins",
-	"Winona Ryder",
-	"Christina Applegate",
-	"Alyssa Milano",
-	"Molly Ringwald",
-	"Ally Sheedy",
-	"Debbie Harry",
-	"Olivia Newton-John",
-	"Elton John",
-	"Michael J. Fox",
-	"Axl Rose",
-	"Emilio Estevez",
-	"Ralph Macchio",
-	"Rob Lowe",
-	"Jennifer Grey",
-	"Mickey Rourke",
-	"John Cusack",
-	"Matthew Broderick",
-	"Justine Bateman",
-	"Lisa Bonet",
-];
-
-const getClientRect = (fn: () => DOMRect | null) => {
-	return () => {
-		const fnRes = fn();
-		return fnRes || new DOMRect(0, 0, 0, 0);
-	};
+type PopupExports = {
+	onKeyDown: (props: SuggestionKeyDownProps) => boolean;
 };
 
-export const RezUserSuggestion: Partial<SuggestionOptions<string, any>> = {
+const SUGGESTION_LIMIT = 5;
+const SEARCH_DEBOUNCE_MS = 150;
+
+export const RezUserSuggestion: Partial<SuggestionOptions<User, MentionNodeAttrs>> = {
 	allowSpaces: true,
+	debounce: SEARCH_DEBOUNCE_MS,
 
 	command: ({ editor, range, props }) => {
 		const nodeAfter = editor.view.state.selection.$to.nodeAfter;
@@ -64,66 +39,60 @@ export const RezUserSuggestion: Partial<SuggestionOptions<string, any>> = {
 		window.getSelection()?.collapseToEnd();
 	},
 
-	items: async ({ query }) => {
-		return userList.filter((item) => item.toLowerCase().startsWith(query.toLowerCase())).slice(0, 5);
+	items: async ({ query, signal }) => {
+		const search = query.trim();
+		const { data } = await listUsers({
+			query: {
+				page: 1,
+				pageSize: SUGGESTION_LIMIT,
+				search: search || undefined,
+			},
+			signal,
+		});
+
+		return data?.data ?? [];
 	},
 
+	// The popup mounts outside the editor. Inside the suggestion decoration, ProseMirror would read the
+	// popup's DOM changes as document edits.
 	render: () => {
-		let componentProps = $state<SuggestionProps<string, any>>();
-		let componentOnKeyDown: (props: SuggestionKeyDownProps) => boolean;
-		let unmountComponent: () => void;
-		// let popup: TippyInstance<TippyProps>[];
+		let popupProps = $state<SuggestionProps<User, MentionNodeAttrs>>();
+		let popup: PopupExports | undefined;
+		let unmountPopup: (() => void) | undefined;
 
 		return {
 			onStart: (props) => {
+				popupProps = props;
 				const target = document.createElement("div");
-				if (props.decorationNode) {
-					props.decorationNode.appendChild(target);
-				}
-				componentProps = props;
-				const component = mount(SuggestionPopup, {
-					target,
-					props: componentProps,
-				});
-				componentOnKeyDown = component.onKeyDown;
-				unmountComponent = () => unmount(component);
-
-				if (!props.clientRect) return;
-
-				/*
-				popup = tippy("body", {
-					getReferenceClientRect: getClientRect(props.clientRect),
-					appendTo: () => document.body,
-					content: target,
-					showOnCreate: true,
-					interactive: true,
-					trigger: "manual",
-					placement: "bottom-start",
-				});
-				*/
+				target.className = "z-50";
+				const instance = mount(SuggestionPopup, { target, props: popupProps });
+				const unposition = props.mount(target);
+				popup = instance;
+				unmountPopup = () => {
+					unmount(instance);
+					unposition();
+				};
 			},
 
-			onUpdate(props) {
-				if (componentProps) {
-					componentProps.command = props.command;
-					componentProps.items = props.items;
-				}
-				if (!props.clientRect) return;
-				// popup[0].setProps({ getReferenceClientRect: getClientRect(props.clientRect) });
-			},
-
-			onKeyDown(props) {
-				if (props.event.key === "Escape") {
-					// popup[0].hide();
-					return true;
+			onUpdate: (props) => {
+				if (!popupProps) {
+					return;
 				}
 
-				return componentOnKeyDown(props);
+				popupProps.items = props.items;
+				popupProps.loading = props.loading;
+				popupProps.command = props.command;
 			},
 
-			onExit() {
-				// popup[0].destroy();
-				unmountComponent();
+			onKeyDown: (props) => {
+				return popup?.onKeyDown(props) ?? false;
+			},
+
+			onExit: () => {
+				unmountPopup?.();
+				unmountPopup = undefined;
+				popup = undefined;
+				popupProps = undefined;
 			},
 		};
 	},

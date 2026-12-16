@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatProseTimes } from "$lib/time";
+	import ProseText from "$components/common/prose-text/ProseText.svelte";
 	import { Badge } from "$components/ui/badge";
 	import ContextGroup from "$components/common/context-group/ContextGroup.svelte";
 	import Fact from "$components/common/fact-list/Fact.svelte";
@@ -107,7 +107,7 @@
 					<p class="text-xs text-muted-foreground">{assessment.explanationContext}</p>
 				{/if}
 				<p class="max-w-[72ch] text-sm whitespace-pre-wrap wrap-anywhere">
-					{formatProseTimes(assessment.explanation)}
+					<ProseText text={assessment.explanation} />
 				</p>
 			</div>
 		{/if}

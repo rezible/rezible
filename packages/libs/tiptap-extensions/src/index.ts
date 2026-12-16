@@ -9,6 +9,7 @@ import Bold from "@tiptap/extension-bold";
 import Italic from "@tiptap/extension-italic";
 import { TableKit } from "@tiptap/extension-table";
 import { Markdown } from "@tiptap/markdown";
+import { Marked, type marked } from "marked";
 
 import { HighlightDraftDiscussionExtension } from './highlight-draft-discussions';
 import { RezUserMentionExtension, type SuggestionExtensionType } from './user-mention';
@@ -18,7 +19,8 @@ import { OffsetHeading } from './offset-heading';
 export { OffsetHeading };
 
 export const configureUserMentionExtension = (suggestion?: SuggestionExtensionType) => {
-	return RezUserMentionExtension.configure({suggestion});
+	// Mention resolves its suggestion while rendering, so a schema-only configuration still needs one.
+	return RezUserMentionExtension.configure({suggestion: suggestion ?? {}});
 }
 
 export const configureDraftDiscussionHighlightExtension = (sessionUserId = "") => {
@@ -38,7 +40,7 @@ export const configureBaseExtensions = (undoRedo?: boolean): Extensions => {
 	return [kit, Image];
 }
 
-export const getUserMentionExtension = (suggestion?: SuggestionExtensionType) => RezUserMentionExtension.configure({suggestion});
+export const getUserMentionExtension = configureUserMentionExtension;
 
 export const getHandoverExtensions = (suggestion?: SuggestionExtensionType) => [
 	...configureBaseExtensions(true), 
@@ -82,6 +84,9 @@ export const getReadOnlyDocumentExtensions = (options?: ReadOnlyDocumentOptions)
 		kit,
 		OffsetHeading.configure({ levels: [1, 2, 3, 4, 5, 6], offset }),
 		TableKit.configure({ table: { resizable: false } }),
-		Markdown,
+		// Markdown registers custom tokenizers on its marked instance, which never drops them, so each editor
+		// gets its own rather than adding to the global one. The option is typed as the global `marked`, but the
+		// manager uses only members a `Marked` instance has (use, setOptions, lexer, Lexer, defaults).
+		Markdown.configure({ marked: new Marked() as unknown as typeof marked }),
 	];
 };

@@ -175,22 +175,52 @@ export function formatShortDateTime(
 
 // A full RFC 3339 timestamp: date, "T", hours and minutes, optional seconds and fraction, and "Z" or an offset.
 const RFC3339_TIMESTAMP = /\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:[Zz]|[+-]\d{2}:\d{2})/g;
+const RFC3339_TIMESTAMP_AT_START = new RegExp(`^(?:${RFC3339_TIMESTAMP.source})`);
+
+/** A run of generated prose: plain text, or an instant written as an RFC 3339 timestamp. */
+export type ProseSegment = { kind: "text"; text: string } | { kind: "time"; value: string };
 
 /**
- * Replaces each valid RFC 3339 timestamp in generated prose with `formatShortDateTime`'s text in the display timezone,
- * matching the short times shown elsewhere on the page.
+ * Splits generated prose into text and the valid RFC 3339 timestamps within it, in order. Matches that are not
+ * valid times stay in the text. Text without timestamps is a single text segment.
  */
-export function formatProseTimes(
-	text: string,
-	settings: TimeDisplaySettings = timeDisplay.settings,
-	now = Date.now()
-): string {
-	return text.replace(RFC3339_TIMESTAMP, (value) => {
+export function splitProseTimes(text: string): ProseSegment[] {
+	const segments: ProseSegment[] = [];
+	let textStart = 0;
+
+	for (const match of text.matchAll(RFC3339_TIMESTAMP)) {
+		const value = match[0];
 		if (!isValidTime(value)) {
-			return value;
+			continue;
 		}
-		return formatShortDateTime(value, settings, now);
-	});
+
+		if (match.index > textStart) {
+			segments.push({ kind: "text", text: text.slice(textStart, match.index) });
+		}
+		segments.push({ kind: "time", value });
+		textStart = match.index + value.length;
+	}
+
+	if (textStart < text.length || segments.length === 0) {
+		segments.push({ kind: "text", text: text.slice(textStart) });
+	}
+
+	return segments;
+}
+
+/** The index of the first text that looks like an RFC 3339 timestamp, or -1. The match may not be a valid time. */
+export function findProseTimeCandidate(text: string): number {
+	return text.search(RFC3339_TIMESTAMP);
+}
+
+/** The valid RFC 3339 timestamp at the very start of the text, if there is one. */
+export function readProseTimeAtStart(text: string): string | undefined {
+	const match = RFC3339_TIMESTAMP_AT_START.exec(text);
+	if (!match || !isValidTime(match[0])) {
+		return undefined;
+	}
+
+	return match[0];
 }
 
 /** "45 s", "23 min", "4 h 5 min", "3 d 2 h". Undefined when start is invalid or end < start. End defaults to now. */

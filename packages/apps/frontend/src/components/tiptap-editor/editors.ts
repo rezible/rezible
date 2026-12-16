@@ -10,6 +10,7 @@ import {
 	type ReadOnlyDocumentOptions,
 } from "@rezible/tiptap-extensions";
 import { RezUserSuggestion } from "$src/components/tiptap-editor/user-suggestions/user-suggestion.svelte";
+import { TimestampExtension } from "$src/components/tiptap-editor/timestamp/timestamp.svelte";
 
 export const createMentionEditor = (content: Content, classes = "") => {
 	const baseExtensions = configureBaseExtensions(true);
@@ -64,7 +65,7 @@ export const createPlaybookEditor = (options: Partial<EditorOptions>) => {
 export const createReadOnlyDocumentEditor = (markdown: string, options?: ReadOnlyDocumentOptions) => {
 	return new SvelteEditor({
 		editable: false,
-		extensions: getReadOnlyDocumentExtensions(options),
+		extensions: [...getReadOnlyDocumentExtensions(options), TimestampExtension],
 		content: markdown,
 		contentType: "markdown",
 		editorProps: {

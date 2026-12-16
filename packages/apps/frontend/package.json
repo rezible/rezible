@@ -71,6 +71,7 @@
 		"@tiptap/extension-paragraph": "catalog:documents",
 		"@tiptap/extension-text": "catalog:documents",
 		"@tiptap/extensions": "catalog:documents",
+		"@tiptap/markdown": "catalog:documents",
 		"@tiptap/pm": "catalog:documents",
 		"@tiptap/starter-kit": "catalog:documents",
 		"@tiptap/suggestion": "catalog:documents",

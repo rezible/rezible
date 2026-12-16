@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatProseTimes } from "$lib/time";
+	import ProseText from "$components/common/prose-text/ProseText.svelte";
 	import { resolve } from "$app/paths";
 	import type { SituationSummary } from "$lib/api";
 	import { Skeleton } from "$components/ui/skeleton";
@@ -44,7 +44,7 @@
 	{:else if conclusion?.kind === "text"}
 		<p class="line-clamp-1 text-sm">
 			<span class="text-muted-foreground">Latest conclusion ·</span>
-			{formatProseTimes(conclusion.text)}
+			<ProseText text={conclusion.text} />
 		</p>
 	{:else if summary}
 		<p class="line-clamp-1 text-sm text-muted-foreground wrap-anywhere">{summary}</p>

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatProseTimes } from "$lib/time";
+	import ProseText from "$components/common/prose-text/ProseText.svelte";
 	import { Button } from "$components/ui/button";
 	import EmptyState from "$components/common/empty-state/EmptyState.svelte";
 	import Panel from "$components/common/panel/Panel.svelte";
@@ -60,14 +60,14 @@
 						</div>
 						{#if expanded}
 							<RichTextView
-								markdown={formatProseTimes(row.markdown)}
+								markdown={row.markdown}
 								size="compact"
 								headingOffset={2}
 								label={`${row.title} details`}
 							/>
 						{:else if row.summary}
 							<p class="line-clamp-2 text-sm text-muted-foreground">
-								{formatProseTimes(row.summary)}
+								<ProseText text={row.summary} />
 							</p>
 						{:else if hasDetails}
 							<p class="text-sm text-muted-foreground">Details available.</p>

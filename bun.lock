@@ -64,6 +64,7 @@
         "@tiptap/extension-paragraph": "catalog:documents",
         "@tiptap/extension-text": "catalog:documents",
         "@tiptap/extensions": "catalog:documents",
+        "@tiptap/markdown": "catalog:documents",
         "@tiptap/pm": "catalog:documents",
         "@tiptap/starter-kit": "catalog:documents",
         "@tiptap/suggestion": "catalog:documents",
@@ -152,6 +153,7 @@
         "@tiptap/pm": "catalog:documents",
         "@tiptap/starter-kit": "catalog:documents",
         "@tiptap/suggestion": "catalog:documents",
+        "marked": "catalog:documents",
       },
     },
   },
@@ -197,6 +199,7 @@
       "@tiptap/starter-kit": "3.28.0",
       "@tiptap/suggestion": "3.28.0",
       "@tiptap/y-tiptap": "3.0.7",
+      "marked": "17.0.6",
       "yjs": "13.6.31",
     },
     "tooling": {

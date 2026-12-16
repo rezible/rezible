@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatProseTimes } from "$lib/time";
+	import ProseText from "$components/common/prose-text/ProseText.svelte";
 	import { Button } from "$components/ui/button";
 	import { Skeleton } from "$components/ui/skeleton";
 	import { Spinner } from "$components/ui/spinner";
@@ -56,7 +56,7 @@
 		<section aria-labelledby="conclusion-title" class="flex flex-col gap-2">
 			<h2 id="conclusion-title" class="region-label">Conclusion</h2>
 			<p class="type-lead max-w-[65ch]">
-				{formatProseTimes(controller.conclusion)}
+				<ProseText text={controller.conclusion} />
 			</p>
 		</section>
 	{/if}

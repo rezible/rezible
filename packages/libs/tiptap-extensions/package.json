@@ -19,7 +19,8 @@
     "@tiptap/extensions": "catalog:documents",
     "@tiptap/markdown": "catalog:documents",
     "@tiptap/starter-kit": "catalog:documents",
-    "@tiptap/suggestion": "catalog:documents"
+    "@tiptap/suggestion": "catalog:documents",
+    "marked": "catalog:documents"
   },
   "exports": {
     ".": "./src/index.ts"
