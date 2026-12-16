@@ -64,6 +64,8 @@ func (s *RetrospectiveDraftServiceSuite) TestTheDraftIsComposedFromTheIncidentsE
 	checkoutID := f.knownEntity(ctx, f.serviceRef("checkout"))
 	pool := s.extractedLearning(ctx, learnings, situation, checkoutID, "Checkout's pool saturates under retries.")
 	flags := s.extractedLearning(ctx, learnings, situation, checkoutID, "Checkout's flag cache needs a flush after a rollout.")
+	unlinked := f.create(ctx, map[string][]uuid.UUID{"Checkout": {f.alertEpisode(ctx, "checkout-latency", 5)}})
+	elsewhere := s.extractedLearning(ctx, learnings, unlinked, checkoutID, "Checkout's cache warms slowly.")
 	finding := &ent.InvestigationFindingVersion{ID: uuid.New(), Title: "Pool exhausted", Body: "Retries held every connection."}
 	verification := &ent.OutcomeVerification{
 		ID:              uuid.New(),
@@ -86,8 +88,7 @@ func (s *RetrospectiveDraftServiceSuite) TestTheDraftIsComposedFromTheIncidentsE
 	outcomes.EXPECT().
 		ListSituationOutcomes(mock.Anything, mock.Anything).
 		Return(&rez.SituationOutcomes{Verifications: []*ent.OutcomeVerification{verification}}, nil)
-	incidentBriefs := NewIncidentBriefService(incidents, briefs, outcomes, &WatchService{db: tdb}, learnings)
-	drafts := NewRetrospectiveDraftService(tdb, f.clock, incidentBriefs, learnings)
+	drafts := NewRetrospectiveDraftService(tdb, f.clock, incidents, briefs, outcomes, learnings)
 	retros, retrosErr := NewRetrospectiveService(tdb, nil)
 	s.Require().NoError(retrosErr)
 
@@ -128,7 +129,7 @@ func (s *RetrospectiveDraftServiceSuite) TestTheDraftIsComposedFromTheIncidentsE
 	s.True(built.BuiltAt.Equal(f.clock.Now()), "the draft is composed when read")
 	s.Contains(citations(built, rez.RetrospectiveDraftSituation), rez.RetrospectiveDraftCitation{Kind: rez.RetrospectiveDraftCitesSituation, ID: situation.ID})
 	s.Contains(citations(built, rez.RetrospectiveDraftActions), actionCitation(paused))
-	s.Contains(citations(built, rez.RetrospectiveDraftOutcomes), rez.RetrospectiveDraftCitation{Kind: rez.RetrospectiveDraftCitesOutcomeVerification, ID: verification.ID}, "the brief's evidence is cited")
+	s.Contains(citations(built, rez.RetrospectiveDraftOutcomes), rez.RetrospectiveDraftCitation{Kind: rez.RetrospectiveDraftCitesOutcomeVerification, ID: verification.ID}, "the linked situation's recovery is cited")
 	s.Equal(writtenContent, documentContent(), "reading the draft never writes the document")
 	s.Empty(built.ConfirmedTakeaways)
 
@@ -139,6 +140,10 @@ func (s *RetrospectiveDraftServiceSuite) TestTheDraftIsComposedFromTheIncidentsE
 		changed := rez.ConfirmRetrospectiveTakeawayParams{LearningID: pool.ID, Body: "Checkout's pool is fine."}
 		_, changedErr := drafts.ConfirmRetrospectiveTakeaway(declarerCtx, retro.ID, changed)
 		s.Equal(errs.CodeConflict, errs.CodeOf(changedErr), "only the text the draft shows")
+		other := rez.ConfirmRetrospectiveTakeawayParams{LearningID: elsewhere.ID, Body: elsewhere.Body}
+		_, otherErr := drafts.ConfirmRetrospectiveTakeaway(declarerCtx, retro.ID, other)
+		s.Equal(errs.CodeConflict, errs.CodeOf(otherErr), "only a learning of a linked situation")
+		s.Nil(client.OperationalLearning.GetX(ctx, elsewhere.ID).ConfirmedAt)
 
 		params := rez.ConfirmRetrospectiveTakeawayParams{LearningID: pool.ID, Body: pool.Body}
 		confirmed, confirmErr := drafts.ConfirmRetrospectiveTakeaway(declarerCtx, retro.ID, params)
@@ -186,8 +191,7 @@ func (s *RetrospectiveDraftServiceSuite) TestAnObservedResolutionsDraftListsTheP
 	observed.mustObserve(ctx, 60, new(55))
 
 	learnings := NewOperationalLearningService(tdb, f.clock, &KnowledgeGraphQueryService{db: tdb})
-	incidentBriefs := NewIncidentBriefService(incs.details, mocks.NewMockSituationBriefService(s.T()), mocks.NewMockOutcomeVerificationService(s.T()), &WatchService{db: tdb}, learnings)
-	drafts := NewRetrospectiveDraftService(tdb, f.clock, incidentBriefs, learnings)
+	drafts := NewRetrospectiveDraftService(tdb, f.clock, incs.details, mocks.NewMockSituationBriefService(s.T()), mocks.NewMockOutcomeVerificationService(s.T()), learnings)
 	retro := client.Retrospective.Query().Where(retrospective.IncidentID(id)).OnlyX(ctx)
 	draft, draftErr := drafts.GetRetrospectiveDraft(ctx, retro.ID)
 	s.Require().NoError(draftErr)

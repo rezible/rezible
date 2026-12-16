@@ -299,17 +299,6 @@ var Package = do.Package(
 	}),
 	do.Bind[*SituationBriefService, rez.SituationBriefService](),
 
-	do.Lazy(func(i do.Injector) (*IncidentBriefService, error) {
-		return NewIncidentBriefService(
-			do.MustInvoke[rez.IncidentDetailsService](i),
-			do.MustInvoke[rez.SituationBriefService](i),
-			do.MustInvoke[rez.OutcomeVerificationService](i),
-			do.MustInvoke[rez.WatchService](i),
-			do.MustInvoke[rez.OperationalLearningService](i),
-		), nil
-	}),
-	do.Bind[*IncidentBriefService, rez.IncidentBriefService](),
-
 	do.Lazy(func(i do.Injector) (*SystemAnalysisService, error) {
 		return NewSystemAnalysisService(do.MustInvoke[rez.Database](i))
 	}),
@@ -335,7 +324,9 @@ var Package = do.Package(
 		return NewRetrospectiveDraftService(
 			do.MustInvoke[rez.Database](i),
 			do.MustInvoke[rez.Clock](i),
-			do.MustInvoke[rez.IncidentBriefService](i),
+			do.MustInvoke[rez.IncidentDetailsService](i),
+			do.MustInvoke[rez.SituationBriefService](i),
+			do.MustInvoke[rez.OutcomeVerificationService](i),
 			do.MustInvoke[rez.OperationalLearningService](i),
 		), nil
 	}),

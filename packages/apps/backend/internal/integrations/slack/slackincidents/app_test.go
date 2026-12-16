@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/riverqueue/river"
@@ -149,18 +150,7 @@ func (s *AppSuite) newApp(db rez.Database, jobs rez.JobService, orgs rez.Organiz
 	s.T().Cleanup(server.Close)
 	cfg := s.Config()
 	cfg.Integrations.Slack.ApiUrl = server.URL + "/"
-	briefs := mocks.NewMockIncidentBriefService(s.T())
-	briefs.EXPECT().
-		GetIncidentBrief(mock.Anything, mock.Anything).
-		RunAndReturn(func(ctx context.Context, id uuid.UUID) (*rez.IncidentBrief, error) {
-			inc, incidentErr := incidents.GetIncident(ctx, incident.ID(id))
-			if incidentErr != nil {
-				return nil, incidentErr
-			}
-			return &rez.IncidentBrief{Incident: inc}, nil
-		}).
-		Maybe()
-	return MakeApp(cfg, frontend.NewLinks(cfg.App), db, jobs, orgs, incidents, management, briefs), fake
+	return MakeApp(cfg, frontend.NewLinks(cfg.App), db, jobs, orgs, incidents, management), fake
 }
 
 func (s *AppSuite) TestMessagesKeepTheReferenceOfALongTitle() {
@@ -227,12 +217,18 @@ func (s *AppSuite) TestIncidentEventCreatesChannelAndPinsDetails() {
 	s.Require().NoError(createInstallation.Exec(ctx))
 
 	declarerID := uuid.New()
+	openedAt := time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)
+	earlier := &ent.Situation{ID: uuid.New(), Number: 3, Title: "Checkout latency", OpenedAt: openedAt}
+	later := &ent.Situation{ID: uuid.New(), Number: 4, Title: "Payment <errors>", OpenedAt: openedAt.Add(time.Hour)}
 	inc := &ent.Incident{
 		ID:           uuid.New(),
 		Number:       12,
 		Title:        "Checkout errors after deploy",
 		DeclaredByID: &declarerID,
-		Edges:        ent.IncidentEdges{DeclaredBy: &ent.User{ID: declarerID, Name: "Ava", ChatID: "U0AVA"}},
+		Edges: ent.IncidentEdges{
+			DeclaredBy: &ent.User{ID: declarerID, Name: "Ava", ChatID: "U0AVA"},
+			Situations: []*ent.Situation{earlier, later},
+		},
 	}
 	incidents := mocks.NewMockIncidentDetailsService(s.T())
 	incidents.EXPECT().
@@ -277,6 +273,18 @@ func (s *AppSuite) TestIncidentEventCreatesChannelAndPinsDetails() {
 	s.Len(fake.postsTo(testInstallChannel), 1, "the announcement goes to the channel chosen at install")
 	s.Require().Len(fake.postsTo("C0RESP"), 1, "the channel job posts the details message")
 	s.Equal([]string{inc.ChatDetailsMessageID}, fake.pinned, "the details message is pinned and stored")
+	var details slack.Blocks
+	s.Require().NoError(json.Unmarshal([]byte(fake.postsTo("C0RESP")[0].Get("blocks")), &details))
+	var sections []string
+	for _, block := range details.BlockSet {
+		if section, isSection := block.(*slack.SectionBlock); isSection && section.Text != nil {
+			sections = append(sections, section.Text.Text)
+		}
+	}
+	links := frontend.NewLinks(s.Config().App)
+	situations := fmt.Sprintf("*Situations*\n<%s|SIT-4> · Payment &lt;errors&gt;\n<%s|SIT-3> · Checkout latency",
+		links.Situation(later), links.Situation(earlier))
+	s.Contains(sections, situations, "the details message links the linked situations, newest first")
 
 	for range 2 {
 		s.Require().NoError(app.syncIncidentChannel(ctx, inc.ID), "a sync does not list pins")

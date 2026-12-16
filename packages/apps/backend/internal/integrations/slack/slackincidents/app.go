@@ -27,10 +27,9 @@ type App struct {
 	orgs       rez.OrganizationService
 	incidents  rez.IncidentDetailsService
 	management rez.IncidentManagementService
-	briefs     rez.IncidentBriefService
 }
 
-func MakeApp(cfg rez.Config, links frontend.Links, db rez.Database, js rez.JobService, orgs rez.OrganizationService, incidents rez.IncidentDetailsService, management rez.IncidentManagementService, briefs rez.IncidentBriefService) *App {
+func MakeApp(cfg rez.Config, links frontend.Links, db rez.Database, js rez.JobService, orgs rez.OrganizationService, incidents rez.IncidentDetailsService, management rez.IncidentManagementService) *App {
 	return &App{
 		cfg:        cfg,
 		links:      links,
@@ -39,7 +38,6 @@ func MakeApp(cfg rez.Config, links frontend.Links, db rez.Database, js rez.JobSe
 		orgs:       orgs,
 		incidents:  incidents,
 		management: management,
-		briefs:     briefs,
 	}
 }
 
@@ -56,7 +54,6 @@ func (a *App) MakeMessageHandlers() []rez.MessageEventHandler {
 		messages.NewEventHandler("slack.incidents.updated", a.onIncidentUpdated),
 		messages.NewEventHandler("slack.incidents.milestone_updated", a.onIncidentMilestoneUpdated),
 		messages.NewEventHandler("slack.incidents.situation_updated", a.onSituationUpdated),
-		messages.NewEventHandler("slack.incidents.outcome_verification_changed", a.onOutcomeVerificationChanged),
 	}
 }
 
@@ -148,26 +145,9 @@ func (a *App) onIncidentMilestoneUpdated(ctx context.Context, ev *rez.EventOnInc
 }
 
 // onSituationUpdated schedules a sync of each response channel whose incident the situation is linked to, since
-// the incident's brief shows what is known about it.
+// the incident's details message lists its linked situations.
 func (a *App) onSituationUpdated(ctx context.Context, ev *rez.EventOnSituationUpdated) error {
 	return a.syncSituationIncidents(ctx, ev.SituationID)
-}
-
-// onOutcomeVerificationChanged schedules a sync of the channels of the incidents the verified situation is
-// linked to, since the brief shows its recovery. The sync announces nothing, so it
-// cannot trigger another.
-func (a *App) onOutcomeVerificationChanged(ctx context.Context, ev *rez.EventOnOutcomeVerificationChanged) error {
-	verification, getErr := a.db.Client(ctx).OutcomeVerification.Get(ctx, ev.OutcomeVerificationID)
-	if getErr != nil {
-		if ent.IsNotFound(getErr) {
-			return nil
-		}
-		return fmt.Errorf("get outcome verification: %w", getErr)
-	}
-	if verification.SituationID == nil {
-		return nil
-	}
-	return a.syncSituationIncidents(ctx, *verification.SituationID)
 }
 
 // syncSituationIncidents schedules a sync of each response channel whose incident the situation is linked to.

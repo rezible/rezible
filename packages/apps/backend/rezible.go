@@ -3104,40 +3104,6 @@ type (
 		RecordIncidentAction(ctx context.Context, incidentID uuid.UUID, params RecordIncidentActionParams) (*ent.SystemAnalysisEntry, error)
 	}
 
-	// IncidentBrief is what Rezible states about an incident while it is resolved, from stored state only: the
-	// summaries of its linked situations, its actions, change links and impacts, and the checks to make next.
-	IncidentBrief struct {
-		Incident *ent.Incident
-		// Situations are the summaries of its linked situations, newest first.
-		Situations []IncidentBriefSituation
-		// Actions are its actions and its linked situations', as ListIncidentActions lists them.
-		Actions []*ent.SystemAnalysisEntry
-		// Changes are its change links, as ListIncidentChanges lists them.
-		Changes []*ent.IncidentChange
-		// ChangeLabels name each change link for people, by its ID.
-		ChangeLabels map[uuid.UUID]string
-		// Learnings are those whose evidence is a summarized situation, then active precedents recalled for
-		// the situations' services in their environments, each once, up to the brief's limit.
-		Learnings []*ent.OperationalLearning
-		// LearningsCut is set when the limit cut Learnings.
-		LearningsCut bool
-		// NextChecks are what to check next, written for people, most useful first.
-		NextChecks []string
-	}
-
-	IncidentBriefSituation struct {
-		Summary  *SituationSummary
-		Outcomes *SituationOutcomes
-		// Watches are the watches whose findings the situation observes, as they stand,
-		// each with its verified outcome once there is one, up to the brief's limit.
-		Watches []WatchOutcome
-	}
-
-	IncidentBriefService interface {
-		// GetIncidentBrief composes the incident's brief. It reads no provider and calls no model.
-		GetIncidentBrief(ctx context.Context, incidentID uuid.UUID) (*IncidentBrief, error)
-	}
-
 	EventOnIncidentUpdated struct {
 		Created    bool
 		IncidentId uuid.UUID

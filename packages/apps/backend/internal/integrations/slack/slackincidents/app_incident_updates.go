@@ -13,10 +13,10 @@ import (
 	"github.com/gosimple/slug"
 	"github.com/slack-go/slack"
 
-	rez "github.com/rezible/rezible"
 	"github.com/rezible/rezible/ent"
 	"github.com/rezible/rezible/ent/incident"
 	"github.com/rezible/rezible/internal/integrations/slack"
+	"github.com/rezible/rezible/pkg/frontend"
 )
 
 const (
@@ -34,7 +34,7 @@ const bookmarkTitleIncident = "Open in Rezible"
 type incidentChannel struct {
 	inc         *ent.Incident
 	incidentUrl string
-	briefs      rez.IncidentBriefService
+	links       frontend.Links
 	client      *slackintegration.ClientWrapper
 	config      *slackintegration.InstallationConfig
 	settings    *UserSettingsIncidents
@@ -89,7 +89,7 @@ func (a *App) loadIncidentChannel(ctx context.Context, incidentID uuid.UUID) (*i
 	channel := &incidentChannel{
 		inc:         inc,
 		incidentUrl: a.links.Incident(inc),
-		briefs:      a.briefs,
+		links:       a.links,
 		client:      client,
 		config:      config,
 		settings:    settings,
@@ -322,11 +322,7 @@ func (c *incidentChannel) postAnnouncement(ctx context.Context) error {
 // postDetailsMessage posts and pins the details message, and returns its timestamp. A failed pin is logged
 // rather than returned, so a retry does not post the message again.
 func (c *incidentChannel) postDetailsMessage(ctx context.Context) (string, error) {
-	message, messageErr := c.detailsMessage(ctx)
-	if messageErr != nil {
-		return "", messageErr
-	}
-	msgTs, postErr := c.client.PostMessage(ctx, c.inc.ChatChannelID, message.detailsMessageOptions()...)
+	msgTs, postErr := c.client.PostMessage(ctx, c.inc.ChatChannelID, c.detailsMessage().detailsMessageOptions()...)
 	if postErr != nil {
 		return "", fmt.Errorf("post details message: %w", postErr)
 	}
@@ -345,21 +341,12 @@ func (c *incidentChannel) updateDetailsMessage(ctx context.Context) error {
 	if c.inc.ChatDetailsMessageID == "" {
 		return nil
 	}
-	message, messageErr := c.detailsMessage(ctx)
-	if messageErr != nil {
-		return messageErr
-	}
-	return c.client.UpdateMessage(ctx, c.inc.ChatChannelID, c.inc.ChatDetailsMessageID, message.detailsMessageOptions()...)
+	return c.client.UpdateMessage(ctx, c.inc.ChatChannelID, c.inc.ChatDetailsMessageID, c.detailsMessage().detailsMessageOptions()...)
 }
 
-// detailsMessage renders the details message with the incident's live resolution brief, the same one its page
-// shows.
-func (c *incidentChannel) detailsMessage(ctx context.Context) (*incidentMessages, error) {
-	brief, briefErr := c.briefs.GetIncidentBrief(ctx, c.inc.ID)
-	if briefErr != nil {
-		return nil, fmt.Errorf("get incident brief: %w", briefErr)
-	}
-	return &incidentMessages{inc: c.inc, incidentUrl: c.incidentUrl, brief: brief}, nil
+// detailsMessage renders the details message, which links the incident's situations.
+func (c *incidentChannel) detailsMessage() incidentMessages {
+	return incidentMessages{inc: c.inc, incidentUrl: c.incidentUrl, links: c.links}
 }
 
 func (c *incidentChannel) updateTopic(ctx context.Context) error {

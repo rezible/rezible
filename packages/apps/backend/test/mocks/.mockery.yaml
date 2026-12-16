@@ -20,7 +20,6 @@ packages:
       IntegrationService: {}
       IncidentDetailsService: {}
       IncidentManagementService: {}
-      IncidentBriefService: {}
       KnowledgeGraphQueryService: {}
       KnowledgeEntityAliasService: {}
       SystemAnalysisService: {}
